@@ -67,8 +67,21 @@ export class RoutingProvider {
     return Boolean(this.mapboxToken);
   }
 
-  /** Token Mapbox PÚBLICO (pk.*) para o mapa do frontend. Nunca vaza secret (sk.*). */
+  /**
+   * Token Mapbox PÚBLICO (`pk.*`) para o mapa do frontend.
+   *
+   * Prefere `MAPBOX_PUBLIC_TOKEN`. O fallback para `MAPBOX_TOKEN` existe só
+   * para não quebrar quem já roda com uma variável só — e continua filtrando
+   * por `pk.`, então um segredo `sk.*` nunca sai daqui.
+   *
+   * A separação importa: um `pk.` restrito por URL (o correto para o navegador)
+   * faz as chamadas server-side de Directions e Isochrone tomarem 403, e o
+   * `if (!res.ok) return null` deste arquivo engole o erro em silêncio. O
+   * sintoma seria taxa de entrega e área de cobertura piorando sem nenhum log.
+   */
   get publicMapboxToken(): string | null {
+    const explicit = process.env.MAPBOX_PUBLIC_TOKEN ?? '';
+    if (explicit.startsWith('pk.')) return explicit;
     return this.mapboxToken.startsWith('pk.') ? this.mapboxToken : null;
   }
 

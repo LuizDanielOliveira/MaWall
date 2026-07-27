@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -18,7 +19,10 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
-import { lockBillForUpdate } from '../database/transaction-locks';
+import {
+  lockBillForUpdate,
+  lockRestaurantTableForUpdate,
+} from '../database/transaction-locks';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
@@ -344,6 +348,11 @@ export class OrdersService {
       dto.tableSessionId,
     );
     await this.ensureOrderingAllowed(session, user.tenantId, branchId);
+    if (!session.bill) {
+      throw new ConflictException(
+        'A conta da sessao nao existe. Atualize a mesa antes de criar o pedido.',
+      );
+    }
 
     const existingDraft = await this.prisma.order.findFirst({
       where: {
@@ -359,7 +368,67 @@ export class OrdersService {
       return this.findOne(user, existingDraft.id);
     }
 
-    const order = await this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const lockedBill = await lockBillForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        session.bill!.id,
+      );
+      if (!lockedBill) {
+        throw new ConflictException(
+          'A conta mudou. Atualize a mesa antes de criar o pedido.',
+        );
+      }
+      const lockedTable = await lockRestaurantTableForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        session.tableId,
+      );
+      if (!lockedTable) {
+        throw new ConflictException(
+          'A mesa mudou. Atualize o salao antes de criar o pedido.',
+        );
+      }
+
+      const currentSession = await tx.tableSession.findFirst({
+        where: {
+          id: dto.tableSessionId,
+          tenantId: user.tenantId,
+          branchId,
+        },
+        include: {
+          table: true,
+          bill: true,
+        },
+      });
+      if (
+        !currentSession ||
+        currentSession.status !== TableSessionStatus.OPEN ||
+        currentSession.tableId !== session.tableId ||
+        currentSession.table.currentSessionId !== dto.tableSessionId ||
+        currentSession.bill?.id !== session.bill!.id
+      ) {
+        throw new ConflictException(
+          'O atendimento mudou. Atualize a mesa antes de criar o pedido.',
+        );
+      }
+      await this.ensureOrderingAllowed(currentSession, user.tenantId, branchId);
+
+      const concurrentDraft = await tx.order.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId: dto.tableSessionId,
+          status: OrderStatus.DRAFT,
+        },
+        select: { id: true },
+      });
+      if (concurrentDraft) {
+        return { order: concurrentDraft, created: false as const };
+      }
+
       const created = await tx.order.create({
         data: {
           tenantId: user.tenantId,
@@ -400,8 +469,13 @@ export class OrdersService {
         createdBy: user.sub,
       });
 
-      return created;
+      return { order: created, created: true as const };
     });
+
+    if (!outcome.created) {
+      return this.findOne(user, outcome.order.id);
+    }
+    const order = outcome.order;
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -441,6 +515,17 @@ export class OrdersService {
     const branchId = this.getBranchId(user);
 
     const order = await this.getDraftOrder(user.tenantId, branchId, orderId);
+    if (!order.tableSessionId || !order.session || !order.session.bill) {
+      throw new ConflictException(
+        'O atendimento mudou. Atualize a mesa antes de alterar o pedido.',
+      );
+    }
+    const draftMutationScope = {
+      orderId,
+      tableSessionId: order.tableSessionId,
+      tableId: order.session.tableId,
+      billId: order.session.bill.id,
+    };
 
     const product = await this.prisma.product.findFirst({
       where: {
@@ -519,6 +604,13 @@ export class OrdersService {
     const unitPriceCents = product.priceCents + modifiersTotalCents;
 
     const orderItem = await this.prisma.$transaction(async (tx) => {
+      const current = await this.lockDraftTableOrderForMutation(
+        tx,
+        user,
+        branchId,
+        draftMutationScope,
+      );
+
       const item = await tx.orderItem.create({
         data: {
           tenantId: user.tenantId,
@@ -552,7 +644,7 @@ export class OrdersService {
         data: {
           tenantId: user.tenantId,
           branchId,
-          tableSessionId: order.tableSessionId!,
+          tableSessionId: current.tableSessionId,
           type: 'order.item.added',
           message: `${product.name} adicionado ao pedido`,
           createdBy: user.sub,
@@ -579,7 +671,7 @@ export class OrdersService {
         branchId,
         aggregateType: 'Order',
         aggregateId: orderId,
-        correlationId: order.tableSessionId,
+        correlationId: current.tableSessionId,
         eventType: 'order.item.added',
         payload: this.toJson({
           orderId,
@@ -591,7 +683,7 @@ export class OrdersService {
         }),
         metadata: this.toJson({
           source: 'OrdersService.addItem',
-          tableSessionId: order.tableSessionId!,
+          tableSessionId: current.tableSessionId,
         }),
         createdBy: user.sub,
       });
@@ -656,7 +748,18 @@ export class OrdersService {
   ) {
     const branchId = this.getBranchId(user);
 
-    await this.getDraftOrder(user.tenantId, branchId, orderId);
+    const order = await this.getDraftOrder(user.tenantId, branchId, orderId);
+    if (!order.tableSessionId || !order.session || !order.session.bill) {
+      throw new ConflictException(
+        'O atendimento mudou. Atualize a mesa antes de alterar o pedido.',
+      );
+    }
+    const draftMutationScope = {
+      orderId,
+      tableSessionId: order.tableSessionId,
+      tableId: order.session.tableId,
+      billId: order.session.bill.id,
+    };
 
     const item = await this.prisma.orderItem.findFirst({
       where: {
@@ -686,7 +789,7 @@ export class OrdersService {
       throw new BadRequestException('Apenas itens em draft podem ser editados');
     }
 
-    const { product, ...itemBefore } = item;
+    const product = item.product;
 
     if (dto.quantity !== undefined && dto.quantity !== item.quantity) {
       const settings = await this.settingsService.ensureBranchSettings(
@@ -700,13 +803,65 @@ export class OrdersService {
       );
     }
 
-    const updated = await this.prisma.orderItem.update({
-      where: { id: itemId },
-      data: {
-        quantity: dto.quantity ?? item.quantity,
-        notes: dto.notes !== undefined ? dto.notes : item.notes,
-      },
+    const result = await this.prisma.$transaction(async (tx) => {
+      await this.lockDraftTableOrderForMutation(
+        tx,
+        user,
+        branchId,
+        draftMutationScope,
+      );
+
+      const currentItem = await tx.orderItem.findFirst({
+        where: {
+          id: itemId,
+          orderId,
+          tenantId: user.tenantId,
+          branchId,
+          status: OrderItemStatus.DRAFT,
+        },
+        include: {
+          product: {
+            include: {
+              recipe: {
+                include: {
+                  items: { include: { ingredient: true } },
+                },
+              },
+            },
+          },
+        },
+      });
+      if (!currentItem) {
+        throw new ConflictException(
+          'O item mudou. Atualize o pedido antes de editar.',
+        );
+      }
+
+      if (dto.quantity !== undefined && dto.quantity !== currentItem.quantity) {
+        const currentSettings = await this.settingsService.ensureBranchSettings(
+          user.tenantId,
+          branchId,
+        );
+        this.assertRecipeStockAvailable(
+          currentSettings.blockSaleWithoutStock,
+          currentItem.product,
+          dto.quantity,
+        );
+      }
+
+      const currentItemBefore: Record<string, unknown> = { ...currentItem };
+      delete currentItemBefore.product;
+      const updated = await tx.orderItem.update({
+        where: { id: itemId },
+        data: {
+          quantity: dto.quantity ?? currentItem.quantity,
+          notes: dto.notes !== undefined ? dto.notes : currentItem.notes,
+        },
+      });
+
+      return { before: currentItemBefore, updated };
     });
+    const updated = result.updated;
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -715,7 +870,7 @@ export class OrdersService {
       action: 'order.item_updated',
       entity: 'OrderItem',
       entityId: itemId,
-      before: this.toJson(itemBefore),
+      before: this.toJson(result.before),
       after: this.toJson(updated),
     });
 
@@ -752,6 +907,17 @@ export class OrdersService {
     const branchId = this.getBranchId(user);
 
     const order = await this.getDraftOrder(user.tenantId, branchId, orderId);
+    if (!order.tableSessionId || !order.session || !order.session.bill) {
+      throw new ConflictException(
+        'O atendimento mudou. Atualize a mesa antes de alterar o pedido.',
+      );
+    }
+    const draftMutationScope = {
+      orderId,
+      tableSessionId: order.tableSessionId,
+      tableId: order.session.tableId,
+      billId: order.session.bill.id,
+    };
 
     const item = await this.prisma.orderItem.findFirst({
       where: {
@@ -775,7 +941,32 @@ export class OrdersService {
       );
     }
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const current = await this.lockDraftTableOrderForMutation(
+        tx,
+        user,
+        branchId,
+        draftMutationScope,
+      );
+
+      const currentItem = await tx.orderItem.findFirst({
+        where: {
+          id: itemId,
+          orderId,
+          tenantId: user.tenantId,
+          branchId,
+          status: OrderItemStatus.DRAFT,
+        },
+        include: {
+          product: true,
+        },
+      });
+      if (!currentItem) {
+        throw new ConflictException(
+          'O item mudou. Atualize o pedido antes de cancelar.',
+        );
+      }
+
       const cancelled = await tx.orderItem.update({
         where: { id: itemId },
         data: {
@@ -790,9 +981,9 @@ export class OrdersService {
         data: {
           tenantId: user.tenantId,
           branchId,
-          tableSessionId: order.tableSessionId!,
+          tableSessionId: current.tableSessionId,
           type: 'order.item.cancelled',
-          message: `${item.product.name} removido/cancelado do pedido`,
+          message: `${currentItem.product.name} removido/cancelado do pedido`,
           createdBy: user.sub,
           metadata: this.toJson({
             orderId,
@@ -807,7 +998,7 @@ export class OrdersService {
         branchId,
         aggregateType: 'Order',
         aggregateId: orderId,
-        correlationId: order.tableSessionId,
+        correlationId: current.tableSessionId,
         eventType: 'order.item.cancelled',
         payload: this.toJson({
           orderId,
@@ -816,13 +1007,14 @@ export class OrdersService {
         }),
         metadata: this.toJson({
           source: 'OrdersService.cancelItem',
-          tableSessionId: order.tableSessionId,
+          tableSessionId: current.tableSessionId,
         }),
         createdBy: user.sub,
       });
 
-      return cancelled;
+      return { before: currentItem, cancelled };
     });
+    const updated = result.cancelled;
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -831,7 +1023,7 @@ export class OrdersService {
       action: 'order.item_cancelled',
       entity: 'OrderItem',
       entityId: itemId,
-      before: this.toJson(item),
+      before: this.toJson(result.before),
       after: this.toJson(updated),
     });
 
@@ -914,10 +1106,9 @@ export class OrdersService {
     if (!session.bill) {
       throw new BadRequestException('Conta da sessão não encontrada');
     }
+    const expectedBillId = session.bill.id;
 
     await this.ensureOrderingAllowed(session, user.tenantId, branchId);
-
-    const billId = session.bill.id;
 
     if (order.items.length === 0) {
       throw new BadRequestException('Pedido sem itens para enviar');
@@ -934,14 +1125,121 @@ export class OrdersService {
       );
     }
 
+    let sentItemsCount = order.items.length;
     const sentOrder = await this.prisma.$transaction(async (tx) => {
-      const groupedByStation = new Map<string, typeof order.items>();
-      const serviceItems = order.items.filter(
+      const lockedBill = await lockBillForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        expectedBillId,
+      );
+      if (!lockedBill) {
+        throw new ConflictException(
+          'A conta mudou. Atualize a mesa antes de enviar o pedido.',
+        );
+      }
+
+      const lockedTable = await lockRestaurantTableForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        session.tableId,
+      );
+      if (!lockedTable) {
+        throw new ConflictException(
+          'A mesa mudou. Atualize o atendimento antes de enviar o pedido.',
+        );
+      }
+
+      const lockedOrders = await tx.$queryRaw<Array<{ id: string }>>(
+        Prisma.sql`SELECT "id"
+          FROM "Order"
+          WHERE "id" = ${orderId}
+            AND "tenantId" = ${user.tenantId}
+            AND "branchId" = ${branchId}
+          FOR UPDATE`,
+      );
+      if (lockedOrders.length !== 1) {
+        throw new ConflictException(
+          'O pedido mudou. Atualize a mesa antes de enviar.',
+        );
+      }
+
+      const currentOrder = await tx.order.findFirst({
+        where: {
+          id: orderId,
+          tenantId: user.tenantId,
+          branchId,
+        },
+        include: {
+          session: {
+            include: {
+              table: true,
+              bill: true,
+            },
+          },
+          items: {
+            where: {
+              status: OrderItemStatus.DRAFT,
+            },
+            include: {
+              product: true,
+              modifiers: true,
+            },
+          },
+        },
+      });
+      if (
+        !currentOrder ||
+        currentOrder.status !== OrderStatus.DRAFT ||
+        currentOrder.tableSessionId !== tableSessionId ||
+        !currentOrder.session ||
+        currentOrder.session.status !== TableSessionStatus.OPEN ||
+        currentOrder.session.tableId !== session.tableId ||
+        currentOrder.session.table.currentSessionId !== tableSessionId
+      ) {
+        throw new ConflictException(
+          'O atendimento mudou. Atualize a mesa antes de enviar o pedido.',
+        );
+      }
+      const currentSession = currentOrder.session;
+      const currentBill = currentSession.bill;
+      if (!currentBill) {
+        throw new ConflictException(
+          'A conta mudou. Atualize a mesa antes de enviar o pedido.',
+        );
+      }
+      if (currentBill.id !== expectedBillId) {
+        throw new ConflictException(
+          'A conta mudou. Atualize a mesa antes de enviar o pedido.',
+        );
+      }
+      await this.ensureOrderingAllowed(currentSession, user.tenantId, branchId);
+      if (currentOrder.items.length === 0) {
+        throw new ConflictException(
+          'O pedido nao possui mais itens em rascunho.',
+        );
+      }
+      if (
+        currentOrder.items.some(
+          (item) =>
+            !item.kitchenStationId && item.product.type !== ProductType.SERVICE,
+        )
+      ) {
+        throw new ConflictException(
+          'Um item mudou de praca. Atualize o pedido antes de enviar.',
+        );
+      }
+
+      sentItemsCount = currentOrder.items.length;
+      const currentBillId = currentBill.id;
+      const groupedByStation = new Map<string, typeof currentOrder.items>();
+      const serviceItems = currentOrder.items.filter(
         (item) =>
           !item.kitchenStationId && item.product.type === ProductType.SERVICE,
       );
 
-      for (const item of order.items) {
+      for (const item of currentOrder.items) {
         if (!item.kitchenStationId) {
           continue;
         }
@@ -989,7 +1287,7 @@ export class OrdersService {
             tx,
             user.tenantId,
             branchId,
-            billId,
+            currentBillId,
             item,
           );
         }
@@ -1011,7 +1309,7 @@ export class OrdersService {
           tx,
           user.tenantId,
           branchId,
-          billId,
+          currentBillId,
           item,
         );
       }
@@ -1020,14 +1318,14 @@ export class OrdersService {
       await this.stockService.consumeOrderItemsAtTiming(
         tx,
         user,
-        order.items.map((item) => item.id),
+        currentOrder.items.map((item) => item.id),
         'ON_ORDER_SENT',
       );
 
       const hasProductionItems = groupedByStation.size > 0;
       const totals = await this.recalculateBill(
         tx,
-        billId,
+        currentBillId,
         user.tenantId,
         branchId,
       );
@@ -1044,7 +1342,7 @@ export class OrdersService {
 
       if (hasProductionItems) {
         await tx.restaurantTable.update({
-          where: { id: session.tableId },
+          where: { id: currentSession.tableId },
           data: {
             status: TableStatus.ORDER_IN_PROGRESS,
           },
@@ -1054,8 +1352,8 @@ export class OrdersService {
           data: {
             tenantId: user.tenantId,
             branchId,
-            tableId: session.tableId,
-            fromStatus: session.table.status,
+            tableId: currentSession.tableId,
+            fromStatus: currentSession.table.status,
             toStatus: TableStatus.ORDER_IN_PROGRESS,
             reason: dto.note ?? 'Pedido enviado para preparo',
             createdBy: user.sub,
@@ -1077,7 +1375,7 @@ export class OrdersService {
           createdBy: user.sub,
           metadata: this.toJson({
             orderId,
-            itemsCount: order.items.length,
+            itemsCount: currentOrder.items.length,
             billTotals: totals,
           }),
         },
@@ -1085,7 +1383,7 @@ export class OrdersService {
 
       // Estado por-item resultante do envio, para a projeção item-level:
       // produção → IN_PREPARATION, serviço → DELIVERED.
-      const sentItems = order.items
+      const sentItems = currentOrder.items
         .map(
           (
             item,
@@ -1121,21 +1419,21 @@ export class OrdersService {
         branchId,
         aggregateType: 'Order',
         aggregateId: orderId,
-        correlationId: order.tableSessionId,
+        correlationId: currentOrder.tableSessionId,
         eventType: 'order.sent',
         payload: this.toJson({
           orderId,
-          tableSessionId: order.tableSessionId,
-          billId,
+          tableSessionId: currentOrder.tableSessionId,
+          billId: currentBillId,
           status: updatedOrder.status,
-          itemsCount: order.items.length,
+          itemsCount: currentOrder.items.length,
           hasProductionItems,
           totals,
           items: sentItems,
         }),
         metadata: this.toJson({
           source: 'OrdersService.send',
-          tableSessionId: order.tableSessionId,
+          tableSessionId: currentOrder.tableSessionId,
         }),
         createdBy: user.sub,
       });
@@ -1153,7 +1451,7 @@ export class OrdersService {
       before: this.toJson({ status: order.status }),
       after: this.toJson(sentOrder),
       metadata: this.toJson({
-        itemsCount: order.items.length,
+        itemsCount: sentItemsCount,
       }),
     });
 
@@ -1235,6 +1533,109 @@ export class OrdersService {
     return fullOrder;
   }
 
+  private async lockDraftTableOrderForMutation(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    branchId: string,
+    expected: {
+      orderId: string;
+      tableSessionId: string;
+      tableId: string;
+      billId: string;
+    },
+  ) {
+    const lockedBill = await lockBillForUpdate(
+      tx,
+      user.tenantId,
+      branchId,
+      expected.billId,
+    );
+    if (!lockedBill) {
+      throw new ConflictException(
+        'A conta mudou. Atualize a mesa antes de alterar o pedido.',
+      );
+    }
+
+    const lockedTable = await lockRestaurantTableForUpdate(
+      tx,
+      user.tenantId,
+      branchId,
+      expected.tableId,
+    );
+    if (!lockedTable) {
+      throw new ConflictException(
+        'A mesa mudou. Atualize o atendimento antes de alterar o pedido.',
+      );
+    }
+
+    const lockedOrders = await tx.$queryRaw<Array<{ id: string }>>(
+      Prisma.sql`SELECT "id"
+        FROM "Order"
+        WHERE "id" = ${expected.orderId}
+          AND "tenantId" = ${user.tenantId}
+          AND "branchId" = ${branchId}
+        FOR UPDATE`,
+    );
+    if (lockedOrders.length !== 1) {
+      throw new ConflictException(
+        'O pedido mudou. Atualize a mesa antes de continuar.',
+      );
+    }
+
+    const currentOrder = await tx.order.findFirst({
+      where: {
+        id: expected.orderId,
+        tenantId: user.tenantId,
+        branchId,
+      },
+      include: {
+        session: {
+          include: {
+            table: true,
+            bill: true,
+          },
+        },
+      },
+    });
+    if (
+      !currentOrder ||
+      currentOrder.status !== OrderStatus.DRAFT ||
+      currentOrder.tableSessionId !== expected.tableSessionId ||
+      !currentOrder.session
+    ) {
+      throw new ConflictException(
+        'O pedido mudou. Atualize a mesa antes de continuar.',
+      );
+    }
+
+    const currentSession = currentOrder.session;
+    if (
+      currentSession.status !== TableSessionStatus.OPEN ||
+      currentSession.tableId !== expected.tableId ||
+      currentSession.table.currentSessionId !== expected.tableSessionId
+    ) {
+      throw new ConflictException(
+        'O atendimento mudou. Atualize a mesa antes de continuar.',
+      );
+    }
+
+    const currentBill = currentSession.bill;
+    if (!currentBill || currentBill.id !== expected.billId) {
+      throw new ConflictException(
+        'A conta mudou. Atualize a mesa antes de alterar o pedido.',
+      );
+    }
+
+    await this.ensureOrderingAllowed(currentSession, user.tenantId, branchId);
+
+    return {
+      order: currentOrder,
+      session: currentSession,
+      bill: currentBill,
+      tableSessionId: expected.tableSessionId,
+    };
+  }
+
   private async ensureSessionOpen(
     tenantId: string,
     branchId: string,
@@ -1292,9 +1693,22 @@ export class OrdersService {
       );
     }
 
+    if (!order.session.bill) {
+      throw new ConflictException(
+        'A conta da sessao nao existe. Atualize a mesa antes de alterar o pedido.',
+      );
+    }
+
     await this.ensureOrderingAllowed(order.session, tenantId, branchId);
 
-    return order;
+    return {
+      ...order,
+      tableSessionId: order.tableSessionId,
+      session: {
+        ...order.session,
+        bill: order.session.bill,
+      },
+    };
   }
 
   async cancel(user: JwtPayload, id: string, dto: CancelOrderDto) {

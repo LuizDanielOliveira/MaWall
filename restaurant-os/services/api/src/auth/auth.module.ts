@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
+import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from './jwt.constants';
 import { AuditModule } from '../audit/audit.module';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
@@ -15,7 +16,23 @@ import { IdentityActionService } from './identity-action.service';
 
 @Global()
 @Module({
-  imports: [AuditModule, UsersModule, JwtModule.register({})],
+  imports: [
+    AuditModule,
+    UsersModule,
+    // Algoritmo, emissor e audiencia PINADOS no registro do modulo, para que
+    // nenhum ponto de verificacao possa esquece-los. Sem `algorithms`, o mesmo
+    // segredo aceita HS256/384/512 indistintamente; sem `issuer`/`audience`,
+    // qualquer token assinado com JWT_ACCESS_SECRET por outro processo que
+    // compartilhe o segredo (worker, script, staging) vale como sessao.
+    JwtModule.register({
+      signOptions: { algorithm: JWT_ALGORITHM, issuer: JWT_ISSUER, audience: JWT_AUDIENCE },
+      verifyOptions: {
+        algorithms: [JWT_ALGORITHM],
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      },
+    }),
+  ],
   controllers: [AuthController],
   providers: [
     AuthService,

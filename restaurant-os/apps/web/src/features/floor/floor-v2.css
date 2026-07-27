@@ -4097,7 +4097,18 @@
 
   .ros-floor-v2 .salon-table-list-head,
   .ros-floor-v2 .salon-table-list-row {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 20px;
+    grid-template-columns: minmax(0, 1fr) auto auto 20px;
+  }
+
+  .ros-floor-v2 .salon-table-list-bill {
+    grid-column: auto;
+    padding-left: 0;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .ros-floor-v2 .salon-table-list-bill small {
+    display: none;
   }
 }
 
@@ -5354,6 +5365,13 @@
 }
 
 @media (max-width: 899px) {
+  .salon-page.ros-floor-v3 .salon-floor {
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   .salon-page.ros-floor-v3 .salon-controlbar {
     align-items: stretch;
   }
@@ -5370,6 +5388,10 @@
 
   .salon-page.ros-floor-v3 .salon-floor-stage {
     flex-direction: column;
+    flex: 1 0 300px;
+    order: 0;
+    height: auto;
+    min-height: 300px;
   }
 
   .salon-page.ros-floor-v3 .salon-mode-panel.is-docked {
@@ -5385,13 +5407,18 @@
   }
 
   .salon-page.ros-floor-v3 .salon-table-drawer {
+    position: static;
+    order: 2;
+    flex: 0 0 auto;
     top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
+    right: auto;
+    bottom: auto;
+    left: auto;
     width: 100%;
-    max-height: 62dvh;
-    border-radius: 18px 18px 0 0;
+    max-height: min(62dvh, 520px);
+    border-width: 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 }
 

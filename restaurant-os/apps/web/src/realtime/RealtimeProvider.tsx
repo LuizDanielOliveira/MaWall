@@ -12,14 +12,13 @@ import type { Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
 import i18n from "../i18n";
 import { config } from "../lib/config";
-import { invalidateOperationalQueries } from "./realtime-query-router";
+import {
+  invalidateOperationalQueries,
+  resyncOperationalQueries,
+} from "./realtime-query-router";
 
 export type RealtimeStatus =
-  | "idle"
-  | "connecting"
-  | "connected"
-  | "disconnected"
-  | "error";
+  "idle" | "connecting" | "connected" | "disconnected" | "error";
 
 export type RealtimeEvent = {
   event: string;
@@ -35,7 +34,7 @@ type RealtimeContextValue = {
   lastEventAt: string | null;
   lastDisconnectReason: string | null;
   transport: string | null;
-  /** Re-tenta a conexão do socket imediatamente (ação manual do operador). */
+  /** Re-tenta a conexao do socket imediatamente (acao manual do operador). */
   reconnect: () => void;
 };
 
@@ -79,6 +78,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     let socket: Socket | null = null;
     let connectTimer: number | null = null;
+    let connectionNeedsResync = false;
     const pendingEvents = pendingEventsRef.current;
 
     const flushInvalidations = () => {
@@ -162,15 +162,23 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           setStatus("connected");
           setLastDisconnectReason(null);
           setTransport(activeSocket.io.engine.transport.name);
+          if (connectionNeedsResync) {
+            // Eventos podem ter sido perdidos enquanto o transporte estava
+            // indisponivel. O snapshot HTTP volta a ser a fonte canonica.
+            connectionNeedsResync = false;
+            resyncOperationalQueries(queryClient);
+          }
         };
 
         const handleDisconnect = (reason: string) => {
+          connectionNeedsResync = true;
           setStatus("disconnected");
           setLastDisconnectReason(reason);
           setTransport(null);
         };
 
         const handleConnectError = (error: Error) => {
+          connectionNeedsResync = true;
           setStatus("error");
           setLastDisconnectReason(error.message);
           setTransport(null);
@@ -184,6 +192,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         };
 
         const handleReconnectAttempt = () => {
+          connectionNeedsResync = true;
           setStatus("connecting");
         };
 

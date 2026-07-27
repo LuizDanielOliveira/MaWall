@@ -101,6 +101,9 @@ const MenuCenter = lazy(() =>
     default: MenuCenter,
   })),
 );
+import { StorefrontInbox } from "../features/commerce/StorefrontInbox";
+import { StorefrontAlert } from "../features/commerce/StorefrontAlert";
+
 const OrdersCenter = lazy(() =>
   import("../components/orders/OrdersCenter").then(({ OrdersCenter }) => ({
     default: OrdersCenter,
@@ -160,7 +163,11 @@ function shouldWarmSectionModules() {
 
 function warmSectionModule(section: AppSection) {
   const load = sectionModuleLoaders[section];
-  if (!load || warmedSectionModules.has(section) || !shouldWarmSectionModules()) {
+  if (
+    !load ||
+    warmedSectionModules.has(section) ||
+    !shouldWarmSectionModules()
+  ) {
     return;
   }
 
@@ -321,7 +328,8 @@ export function OperationalDashboard() {
 
   useEffect(() => {
     const candidates = (["kitchen", "orders"] as AppSection[]).filter(
-      (section) => visibleSections.includes(section) && section !== activeSection,
+      (section) =>
+        visibleSections.includes(section) && section !== activeSection,
     );
     if (candidates.length === 0 || !shouldWarmSectionModules()) return;
 
@@ -349,8 +357,7 @@ export function OperationalDashboard() {
 
   const overviewActive = activeSection === "overview";
   const productDataRequired =
-    tableServiceOpen ||
-    ["overview", "floor", "tables"].includes(activeSection);
+    tableServiceOpen || ["overview", "floor", "tables"].includes(activeSection);
 
   const tablesQuery = useQuery({
     queryKey: ["tables"],
@@ -855,24 +862,36 @@ export function OperationalDashboard() {
 
       case "orders":
         return (
-          <OrdersCenter
-            token={token}
-            tables={tables}
-            canView={permissions.includes("order.view")}
-            canCreate={permissions.includes("order.create")}
-            canCreateDelivery={permissions.includes("delivery.create")}
-            canCancel={permissions.includes("order.item.cancel")}
-            realtimeActive={connected}
-            onOpenTable={(tableId) => {
-              setSelectedTableId(tableId);
-              setActiveSection("floor");
-            }}
-            onGoToFloor={() => setActiveSection("floor")}
-            onGoToKitchen={() => setActiveSection("kitchen")}
-            onGoToBar={() => setActiveSection("bar")}
-            onGoToBilling={() => setActiveSection("billing")}
-            onRefreshOperation={refreshOperationalData}
-          />
+          <>
+            {/* Antes da central de pedidos de proposito: o que chegou pelo link
+                ainda NAO e pedido, e cada minuto parado aqui e um cliente
+                esperando sem resposta. */}
+            <StorefrontInbox
+              token={token}
+              canReview={
+                permissions.includes("order.view") &&
+                permissions.includes("order.create")
+              }
+            />
+            <OrdersCenter
+              token={token}
+              tables={tables}
+              canView={permissions.includes("order.view")}
+              canCreate={permissions.includes("order.create")}
+              canCreateDelivery={permissions.includes("delivery.create")}
+              canCancel={permissions.includes("order.item.cancel")}
+              realtimeActive={connected}
+              onOpenTable={(tableId) => {
+                setSelectedTableId(tableId);
+                setActiveSection("floor");
+              }}
+              onGoToFloor={() => setActiveSection("floor")}
+              onGoToKitchen={() => setActiveSection("kitchen")}
+              onGoToBar={() => setActiveSection("bar")}
+              onGoToBilling={() => setActiveSection("billing")}
+              onRefreshOperation={refreshOperationalData}
+            />
+          </>
         );
 
       case "billing":
@@ -969,6 +988,7 @@ export function OperationalDashboard() {
               setActiveSection("floor");
               openTableService(tableId);
             }}
+            onOpenCash={() => setActiveSection("cash")}
           />
         );
 
@@ -1023,6 +1043,7 @@ export function OperationalDashboard() {
             token={token}
             canView={permissions.includes("settings.view")}
             canManage={permissions.includes("settings.manage")}
+            canManageStorefront={permissions.includes("branch.manage")}
             canViewUsers={permissions.includes("user.view")}
             canManageUsers={permissions.includes("user.manage")}
             canViewRoles={permissions.includes("role.view")}
@@ -1039,6 +1060,16 @@ export function OperationalDashboard() {
 
   return (
     <>
+      {/* Fora do AppShell de propósito: o aviso precisa alcançar QUALQUER
+          seção, inclusive as que renderizam em tela cheia. */}
+      <StorefrontAlert
+        token={token}
+        canReview={
+          permissions.includes("order.view") &&
+          permissions.includes("order.create")
+        }
+        onOpenInbox={() => setActiveSection("orders")}
+      />
       <AppShell
         activeSection={activeSection}
         onSectionChange={setActiveSection}

@@ -29,6 +29,7 @@ import { PrismaService } from '../database/prisma.service';
 import {
   lockBillForUpdate,
   lockOpenCashRegisterForPayment,
+  lockRestaurantTableForUpdate,
 } from '../database/transaction-locks';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
@@ -443,6 +444,85 @@ export class BillsService {
       if (recalculated.status !== BillStatus.OPEN) {
         throw new BadRequestException('A conta já foi solicitada');
       }
+
+      const lockedTable = await lockRestaurantTableForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        session.tableId,
+      );
+      if (!lockedTable) {
+        throw new ConflictException(
+          'A mesa mudou enquanto a conta era solicitada. Atualize e tente novamente.',
+        );
+      }
+
+      const currentSession = await tx.tableSession.findFirst({
+        where: {
+          id: tableSessionId,
+          tenantId: user.tenantId,
+          branchId,
+        },
+        include: {
+          table: true,
+          bill: {
+            select: { id: true },
+          },
+        },
+      });
+      if (
+        !currentSession ||
+        currentSession.status !== TableSessionStatus.OPEN ||
+        currentSession.tableId !== session.tableId ||
+        currentSession.table.currentSessionId !== tableSessionId ||
+        currentSession.bill?.id !== bill.id ||
+        recalculated.tableSessionId !== tableSessionId
+      ) {
+        throw new ConflictException(
+          'O atendimento mudou enquanto a conta era solicitada. Atualize e tente novamente.',
+        );
+      }
+
+      const currentDraftOrder = await tx.order.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId,
+          status: OrderStatus.DRAFT,
+        },
+        select: { id: true },
+      });
+      if (currentDraftOrder) {
+        throw new ConflictException(
+          'Existe um pedido em rascunho. Atualize o atendimento antes de solicitar a conta.',
+        );
+      }
+
+      if (billSettings.blockBillRequestWithPendingProduction) {
+        const currentPendingProduction = await tx.kitchenTicket.findFirst({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            status: {
+              in: [
+                KitchenTicketStatus.OPEN,
+                KitchenTicketStatus.IN_PREPARATION,
+                KitchenTicketStatus.READY,
+              ],
+            },
+            order: {
+              tableSessionId,
+            },
+          },
+          select: { id: true },
+        });
+        if (currentPendingProduction) {
+          throw new ConflictException(
+            'Existem itens em produção ou aguardando entrega. Atualize o atendimento antes de solicitar a conta.',
+          );
+        }
+      }
+
       const nextStatus =
         recalculated.totalCents <= recalculated.paidCents
           ? BillStatus.PAID
@@ -456,7 +536,7 @@ export class BillsService {
       });
 
       await tx.restaurantTable.update({
-        where: { id: session.tableId },
+        where: { id: currentSession.tableId },
         data: {
           status: TableStatus.WAITING_PAYMENT,
         },
@@ -466,8 +546,8 @@ export class BillsService {
         data: {
           tenantId: user.tenantId,
           branchId,
-          tableId: session.tableId,
-          fromStatus: session.table.status,
+          tableId: currentSession.tableId,
+          fromStatus: currentSession.table.status,
           toStatus: TableStatus.WAITING_PAYMENT,
           reason: dto.note ?? 'Cliente solicitou conta',
           createdBy: user.sub,
@@ -580,11 +660,60 @@ export class BillsService {
     }
 
     if (bill.status === BillStatus.CLOSED || bill.closedAt) {
-      throw new BadRequestException('Conta jÃ¡ fechada');
+      throw new BadRequestException('Conta ja fechada');
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      await this.recalculateBill(tx, bill.id, user.tenantId, branchId);
+      // Ordem global de locks financeiros: conta -> mesa. Pagamentos usam a
+      // mesma ordem antes de atualizar o status da mesa.
+      const recalculated = await this.recalculateBill(
+        tx,
+        bill.id,
+        user.tenantId,
+        branchId,
+      );
+      if (
+        recalculated.status === BillStatus.CLOSED ||
+        recalculated.status === BillStatus.CANCELLED ||
+        recalculated.closedAt
+      ) {
+        throw new ConflictException(
+          'A conta mudou enquanto era retomada. Atualize e tente novamente.',
+        );
+      }
+
+      const lockedTable = await lockRestaurantTableForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        session.tableId,
+      );
+      if (!lockedTable) {
+        throw new ConflictException(
+          'A mesa mudou enquanto a conta era retomada. Atualize e tente novamente.',
+        );
+      }
+
+      const currentSession = await tx.tableSession.findFirst({
+        where: {
+          id: tableSessionId,
+          tenantId: user.tenantId,
+          branchId,
+        },
+        include: {
+          table: true,
+        },
+      });
+      if (
+        !currentSession ||
+        currentSession.status !== TableSessionStatus.OPEN ||
+        currentSession.tableId !== session.tableId ||
+        currentSession.table.currentSessionId !== tableSessionId
+      ) {
+        throw new ConflictException(
+          'O atendimento mudou enquanto a conta era retomada. Atualize e tente novamente.',
+        );
+      }
 
       const resumedBill = await tx.bill.update({
         where: { id: bill.id },
@@ -593,9 +722,9 @@ export class BillsService {
         },
       });
 
-      if (session.table.status === TableStatus.WAITING_PAYMENT) {
+      if (currentSession.table.status === TableStatus.WAITING_PAYMENT) {
         await tx.restaurantTable.update({
-          where: { id: session.tableId },
+          where: { id: currentSession.tableId },
           data: {
             status: TableStatus.OCCUPIED,
           },
@@ -605,8 +734,8 @@ export class BillsService {
           data: {
             tenantId: user.tenantId,
             branchId,
-            tableId: session.tableId,
-            fromStatus: session.table.status,
+            tableId: currentSession.tableId,
+            fromStatus: currentSession.table.status,
             toStatus: TableStatus.OCCUPIED,
             reason: 'Conta retomada para novo consumo',
             createdBy: user.sub,
@@ -1730,6 +1859,47 @@ export class BillsService {
         );
       }
 
+      if (bill.session && bill.tableSessionId) {
+        const lockedTable = await lockRestaurantTableForUpdate(
+          tx,
+          user.tenantId,
+          branchId,
+          bill.session.tableId,
+        );
+        if (!lockedTable) {
+          throw new ConflictException(
+            'A mesa mudou enquanto a conta era fechada. Atualize e tente novamente.',
+          );
+        }
+
+        const currentSession = await tx.tableSession.findFirst({
+          where: {
+            id: bill.tableSessionId,
+            tenantId: user.tenantId,
+            branchId,
+          },
+          include: {
+            table: true,
+            bill: {
+              select: { id: true },
+            },
+          },
+        });
+        if (
+          !currentSession ||
+          currentSession.status !== TableSessionStatus.OPEN ||
+          currentSession.tableId !== bill.session.tableId ||
+          currentSession.table.currentSessionId !== bill.tableSessionId ||
+          currentSession.table.status !== TableStatus.WAITING_PAYMENT ||
+          currentSession.bill?.id !== bill.id ||
+          recalculated.tableSessionId !== bill.tableSessionId
+        ) {
+          throw new ConflictException(
+            'O atendimento mudou enquanto a conta era fechada. Atualize e tente novamente.',
+          );
+        }
+      }
+
       const now = new Date();
 
       const updatedBill = await tx.bill.update({
@@ -1745,9 +1915,9 @@ export class BillsService {
       const sessionItems = await tx.orderItem.findMany({
         where: {
           order: {
-            ...(bill.orderId
-              ? { id: bill.orderId }
-              : { tableSessionId: bill.tableSessionId }),
+            ...(recalculated.orderId
+              ? { id: recalculated.orderId }
+              : { tableSessionId: recalculated.tableSessionId }),
             tenantId: user.tenantId,
             branchId,
           },
@@ -1761,12 +1931,12 @@ export class BillsService {
         'ON_BILL_CLOSED',
       );
 
-      if (bill.tableSessionId) {
+      if (recalculated.tableSessionId) {
         await tx.tableSessionEvent.create({
           data: {
             tenantId: user.tenantId,
             branchId,
-            tableSessionId: bill.tableSessionId,
+            tableSessionId: recalculated.tableSessionId,
             type: 'bill.closed',
             message: dto.note ?? 'Conta fechada',
             createdBy: user.sub,
@@ -1785,17 +1955,17 @@ export class BillsService {
         branchId,
         aggregateType: 'Bill',
         aggregateId: bill.id,
-        correlationId: bill.tableSessionId,
+        correlationId: recalculated.tableSessionId,
         eventType: 'bill.closed',
         payload: this.toJson({
           billId: bill.id,
-          tableSessionId: bill.tableSessionId,
+          tableSessionId: recalculated.tableSessionId,
           status: updatedBill.status,
           closedAt: now,
         }),
         metadata: this.toJson({
           source: 'BillsService.close',
-          tableSessionId: bill.tableSessionId,
+          tableSessionId: recalculated.tableSessionId,
         }),
         createdBy: user.sub,
       });

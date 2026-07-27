@@ -2763,6 +2763,10 @@ export type AutopilotActionGovernance = {
 };
 export type AutopilotGovernance = {
   killSwitch: boolean;
+  globalEnabled: boolean;
+  emergencyStopped: boolean;
+  emergencyStoppedAt: string | null;
+  inFlightExecutions: number;
   actions: AutopilotActionGovernance[];
 };
 
@@ -4472,7 +4476,14 @@ export const api = {
   },
 
   brainCouncil(token: string) {
-    return apiFetch<Deliberation>("/brain/council", { token });
+    return apiFetch<Deliberation | null>("/brain/council", { token });
+  },
+
+  createBrainCouncilDeliberation(token: string) {
+    return apiFetch<Deliberation>("/brain/council/deliberations", {
+      method: "POST",
+      token,
+    });
   },
 
   brainMenu(token: string) {
@@ -4485,6 +4496,13 @@ export const api = {
 
   brainDaily(token: string) {
     return apiFetch<DailySummary | null>("/brain/daily", { token });
+  },
+
+  refreshBrainDaily(token: string) {
+    return apiFetch<DailySummary>("/brain/daily/summaries", {
+      method: "POST",
+      token,
+    });
   },
 
   brainBenchmark(token: string) {
@@ -4762,6 +4780,26 @@ export const api = {
     });
   },
 
+  emergencyStopAutopilot(token: string) {
+    return apiFetch<AutopilotGovernance>(
+      "/assistant/autopilot/emergency-stop",
+      {
+        method: "POST",
+        token,
+      },
+    );
+  },
+
+  resumeAutopilotAfterEmergencyStop(token: string) {
+    return apiFetch<AutopilotGovernance>(
+      "/assistant/autopilot/emergency-stop",
+      {
+        method: "DELETE",
+        token,
+      },
+    );
+  },
+
   startKitchenTicket(token: string, ticketId: string) {
     return apiFetch<KitchenTicket>(`/kitchen/tickets/${ticketId}/start`, {
       method: "PATCH",
@@ -4781,6 +4819,13 @@ export const api = {
       method: "PATCH",
       token,
     });
+  },
+
+  deliverWaiterTicket(token: string, tableSessionId: string, ticketId: string) {
+    return apiFetch<KitchenTicket>(
+      `/table-sessions/${tableSessionId}/tickets/${ticketId}/deliver`,
+      { method: "PATCH", token },
+    );
   },
 
   markKitchenItemReady(token: string, ticketId: string, itemId: string) {
@@ -6293,4 +6338,104 @@ export const api = {
       });
     },
   },
+
+  /**
+   * Link publico de pedidos. Dois lados: a caixa de entrada (onde um humano
+   * aceita ou recusa o que chegou do link) e a configuracao do endereco.
+   */
+  storefront: {
+    inbox(token: string, status?: PublicOrderTicketStatus) {
+      return apiFetch<PublicOrderTicket[]>("/v1/storefront/orders", {
+        token,
+        query: status ? { status } : undefined,
+      });
+    },
+
+    accept(token: string, ticketId: string) {
+      return apiFetch<{ ticketId: string; orderId: string }>(
+        `/v1/storefront/orders/${ticketId}/accept`,
+        { method: "POST", token },
+      );
+    },
+
+    reject(token: string, ticketId: string, reason: string) {
+      return apiFetch<{ ticketId: string }>(
+        `/v1/storefront/orders/${ticketId}/reject`,
+        { method: "POST", token, body: { reason } },
+      );
+    },
+
+    config(token: string) {
+      return apiFetch<StorefrontConfig>("/v1/storefront/config", { token });
+    },
+
+    claimSlug(token: string, slug: string) {
+      return apiFetch<{ slug: string }>("/v1/storefront/config/slug", {
+        method: "PUT",
+        token,
+        body: { slug },
+      });
+    },
+
+    update(token: string, body: Partial<StorefrontConfigInput>) {
+      return apiFetch<StorefrontConfig>("/v1/storefront/config", {
+        method: "PUT",
+        token,
+        body,
+      });
+    },
+  },
+};
+
+// ── Link publico de pedidos ────────────────────────────────────────────────
+
+export type PublicOrderTicketStatus =
+  | "PENDING_REVIEW"
+  | "ACCEPTED"
+  | "REJECTED"
+  | "EXPIRED";
+
+/** Uma linha do que o cliente montou, com preco CONGELADO no momento do pedido. */
+export type PublicOrderSnapshotLine = {
+  productId: string;
+  name: string;
+  quantity: number;
+  unitPriceCents: number;
+  note: string | null;
+};
+
+export type PublicOrderTicket = {
+  id: string;
+  status: PublicOrderTicketStatus;
+  customerName: string;
+  customerPhone: string;
+  customerNote: string | null;
+  itemsSnapshot: PublicOrderSnapshotLine[];
+  subtotalCents: number;
+  totalCents: number;
+  createdAt: string;
+  expiresAt: string;
+};
+
+export type StorefrontConfig = {
+  enabled: boolean;
+  slug: string | null;
+  /** Enderecos aposentados: seguem reservados e redirecionam para o atual. */
+  retiredSlugs: string[];
+  logoUrl: string | null;
+  autoAccept: boolean;
+  minOrderCents: number;
+  prepMinutesMin: number;
+  prepMinutesMax: number;
+  notice: string | null;
+};
+
+export type StorefrontConfigInput = {
+  enabled: boolean;
+  autoAccept: boolean;
+  minOrderCents: number;
+  prepMinutesMin: number;
+  prepMinutesMax: number;
+  notice: string | null;
+  logoUrl: string | null;
 };

@@ -26,6 +26,30 @@ type TokenSubject = {
   authVersion: number;
 };
 
+/**
+ * Resposta ÚNICA para todo caminho de credencial recusada. Antes, o caminho de
+ * ativação pendente devolvia 'Credenciais invalidas' (sem acento) enquanto os
+ * demais devolviam 'Credenciais inválidas' — um corpo distinguível byte a byte
+ * que revelava "esta conta existe e nunca foi ativada", justamente o alvo mais
+ * fácil: sem MFA e sem titular observando. O motivo real vive no AuditLog.
+ */
+const INVALID_CREDENTIALS = 'Credenciais inválidas';
+
+/**
+ * Hash Argon2id descartável, gerado uma vez por processo, usado para pagar o
+ * MESMO custo de verificação quando não há senha real para conferir.
+ *
+ * Sem isto, e-mail inexistente responde em ~1ms (uma query indexada) enquanto
+ * senha errada responde em ~50-200ms (o KDF). Uma ordem de magnitude é
+ * mensurável pela rede com poucas amostras e enumera o domínio inteiro —
+ * uniformizar só a mensagem (acima) não fecha o vazamento.
+ */
+let decoyPasswordHash: Promise<string> | null = null;
+function decoyHash(): Promise<string> {
+  decoyPasswordHash ??= argon2.hash(randomBytes(32).toString('hex'));
+  return decoyPasswordHash;
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -120,6 +144,7 @@ export class AuthService {
   private async signAccessToken(
     subject: TokenSubject,
     secondFactor?: { verifiedAt: number },
+    actOnBehalfOf?: { sub: string; email: string },
   ) {
     const payload: JwtPayload = {
       sub: subject.id,
@@ -129,6 +154,7 @@ export class AuthService {
       authVersion: subject.authVersion,
       amr: secondFactor ? ['pwd', 'mfa'] : ['pwd'],
       ...(secondFactor ? { mfaVerifiedAt: secondFactor.verifiedAt } : {}),
+      ...(actOnBehalfOf ? { act: actOnBehalfOf } : {}),
     };
 
     const expiresIn = this.configService.get<string>(
@@ -171,8 +197,11 @@ export class AuthService {
     const user = await this.usersService.findByEmail(email);
 
     if (!user) {
+      // Paga o custo do KDF mesmo sem usuário: o tempo de resposta não pode
+      // revelar a existência da conta. O resultado é deliberadamente ignorado.
+      await argon2.verify(await decoyHash(), password).catch(() => false);
       await this.logFailedLogin(email, 'unknown_email', ip);
-      throw new UnauthorizedException('Credenciais inválidas');
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
     // Lockout por conta: checado ANTES de verificar a senha para que, durante
@@ -188,15 +217,18 @@ export class AuthService {
     // nao possui credencial escolhida pelo titular. Nao conte a tentativa como
     // senha errada: o unico caminho valido e o link de ativacao.
     if (user.passwordConfiguredAt === null) {
+      // Mesmo custo e mesma resposta do caminho de senha errada: uma identidade
+      // convidada nao pode ser distinguivel de uma inexistente nem de uma ativa.
+      await argon2.verify(await decoyHash(), password).catch(() => false);
       await this.logFailedLogin(email, 'activation_pending', ip, user);
-      throw new UnauthorizedException('Credenciais invalidas');
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
     const passwordIsValid = await argon2.verify(user.passwordHash, password);
 
     if (!passwordIsValid) {
       await this.registerFailedPasswordAttempt(user, email, ip);
-      throw new UnauthorizedException('Credenciais inválidas');
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
     if (user.failedLoginAttempts > 0 || user.loginLockedUntil) {
@@ -350,7 +382,12 @@ export class AuthService {
       );
     }
 
-    const accessToken = await this.signAccessToken(target);
+    // A sessão nasce marcada com o ator real. Sem isso, tudo que o super-admin
+    // fizer aqui dentro fica indistinguível de ação do próprio cliente.
+    const accessToken = await this.signAccessToken(target, undefined, {
+      sub: actor.sub,
+      email: actor.email,
+    });
     const refreshToken = await this.issueRefreshToken(target.id);
 
     // Auditoria de acesso privilegiado é obrigatória: falha fechada.
@@ -386,11 +423,28 @@ export class AuthService {
     }
 
     const tokenHash = this.hashRefreshToken(rawRefreshToken);
+    // Busca SEM filtrar por revogado: um token já rotacionado sendo reapresentado
+    // é a única evidência de roubo que este fluxo produz, e o filtro a descartava.
     const stored = await this.prisma.refreshToken.findFirst({
-      where: { tokenHash, revokedAt: null, expiresAt: { gt: new Date() } },
+      where: { tokenHash },
     });
 
     if (!stored) {
+      throw new UnauthorizedException('Sessão expirada');
+    }
+
+    if (stored.revokedAt) {
+      // REUSO DETECTADO. Ou o legítimo repetiu um token já trocado (raro, e
+      // inofensivo perder a sessão), ou alguém está usando um token roubado em
+      // paralelo. Não dá para distinguir — então derrubamos a família inteira.
+      await this.revokeAllSessions(
+        stored.userId,
+        'auth.refresh_reuse_detected',
+      );
+      throw new UnauthorizedException('Sessão expirada');
+    }
+
+    if (stored.expiresAt <= new Date()) {
       throw new UnauthorizedException('Sessão expirada');
     }
 
@@ -401,15 +455,31 @@ export class AuthService {
       throw new UnauthorizedException('Sessão expirada');
     }
 
-    // Rotaciona com compare-and-delete: refresh concorrente vira 401, nao 500.
-    const rotated = await this.prisma.refreshToken.deleteMany({
+    // Rotaciona com compare-and-SET: continua atômico (refresh concorrente vira
+    // 401, não 500), mas MARCA em vez de apagar — é a marca que permite detectar
+    // reuso no futuro. Apagar destruía a evidência.
+    const rotated = await this.prisma.refreshToken.updateMany({
       where: {
         id: stored.id,
         tokenHash,
         revokedAt: null,
         expiresAt: { gt: new Date() },
       },
+      data: { revokedAt: new Date() },
     });
+
+    // Limpeza oportunista: marcar em vez de apagar faria a tabela crescer sem
+    // teto. Só remove o que já expirou e não serve mais nem como evidência.
+    await this.prisma.refreshToken
+      .deleteMany({
+        where: {
+          userId: stored.userId,
+          expiresAt: { lt: new Date(Date.now() - this.refreshTtlMs()) },
+        },
+      })
+      .catch(() => {
+        /* melhor-esforço: limpeza nunca derruba um refresh válido */
+      });
 
     if (rotated.count !== 1) {
       throw new UnauthorizedException('Sessao expirada');
@@ -433,6 +503,52 @@ export class AuthService {
     };
   }
 
+  /**
+   * Derruba TODAS as sessões do usuário: apaga os refresh tokens e incrementa
+   * `authVersion`, o que invalida na hora todo access token já emitido (o
+   * JwtAuthGuard compara a versão contra o banco a cada requisição).
+   *
+   * Usado pelo logout e pela detecção de reuso de refresh token. No segundo
+   * caso a auditoria é obrigatória: é o único registro de que houve suspeita de
+   * credencial roubada.
+   */
+  private async revokeAllSessions(userId: string, auditAction?: string) {
+    await this.prisma.$transaction([
+      this.prisma.refreshToken.deleteMany({ where: { userId } }),
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { authVersion: { increment: 1 } },
+      }),
+    ]);
+
+    if (!auditAction) return;
+
+    const user = await this.prisma.user
+      .findUnique({
+        where: { id: userId },
+        select: { tenantId: true, branchId: true },
+      })
+      .catch(() => null);
+    if (!user) return;
+
+    await this.auditLogService
+      .create({
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        userId,
+        action: auditAction,
+        entity: 'auth',
+        entityId: userId,
+        metadata: {
+          reason:
+            'refresh token ja rotacionado foi reapresentado; todas as sessoes foram revogadas',
+        },
+      })
+      .catch(() => {
+        /* auditoria é best-effort — nunca impede a revogação em si */
+      });
+  }
+
   async logout(rawRefreshToken: string | undefined) {
     if (rawRefreshToken) {
       const tokenHash = this.hashRefreshToken(rawRefreshToken);
@@ -444,15 +560,7 @@ export class AuthService {
       if (stored) {
         // Logout é global e deliberadamente invalida JWTs e refresh tokens de
         // todas as sessões do usuário. Sessões por dispositivo virão depois.
-        await this.prisma.$transaction([
-          this.prisma.refreshToken.deleteMany({
-            where: { userId: stored.userId },
-          }),
-          this.prisma.user.update({
-            where: { id: stored.userId },
-            data: { authVersion: { increment: 1 } },
-          }),
-        ]);
+        await this.revokeAllSessions(stored.userId);
       }
     }
     return { success: true };

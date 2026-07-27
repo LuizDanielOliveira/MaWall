@@ -1,106 +1,143 @@
-import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
-import * as THREE from "three";
 import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type RefObject,
+  type WheelEvent as ReactWheelEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  ArrowLeft,
+  Bike,
+  Boxes,
   BrainCircuit,
+  CalendarClock,
+  ChevronLeft,
+  ChevronRight,
+  CircleDot,
   Coins,
+  Flame,
+  Frame,
   Gauge,
-  Moon,
-  Navigation,
+  History as HistoryIcon,
+  Layers,
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Search,
+  ServerCog,
   Sparkles,
-  TrendingUp,
+  UserRound,
+  Users,
+  UtensilsCrossed,
+  Wine,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import type {
   Edge,
   Hub,
-  HubTone,
   ImmersiveIntel,
   ImmersiveOrb,
   Region,
+  RegionKey,
 } from "./immersive-data";
 import type { AgentStatus, Deliberation } from "../../lib/api";
+import { AGENT_FALLBACK_ICON, AGENT_ICON } from "./agents";
 import {
-  useImmersiveFrameScheduler,
-  useImmersiveRenderPolicy,
-} from "../../lib/immersive-performance";
-import { readBrainPalette } from "./brain-palette";
-import i18n from "../../i18n";
-
-/** Tokens --ros-brain-* materializados (CSS var nao vale no WebGL). O modulo
- *  so carrega ao entrar no cerebro (lazy), com o DOM tokenizado ja montado. */
-const BRAIN = readBrainPalette();
-
-const TONE_COLOR: Record<HubTone, string> = {
-  danger: BRAIN.danger,
-  warn: BRAIN.warm,
-  ok: BRAIN.ok,
-  neutral: BRAIN.node,
-  bar: BRAIN.violet,
-};
-
-/** Cor 3D de cada agente da Sinapse. */
-const AGENT_HEX: Record<string, string> = {
-  info: BRAIN.info,
-  violet: BRAIN.violet,
-  cyan: BRAIN.cyan,
-  accent: BRAIN.accent,
-  amber: BRAIN.warm,
-  success: BRAIN.ok,
-  danger: BRAIN.danger,
-};
-
-/** Para onde cada agente projeta seu "nervo" (regiao que ele observa/age). */
-const AGENT_REGION: Record<string, string | null> = {
-  sentinela: "salao",
-  cronista: null, // alimenta o proprio nucleo (memoria)
-  oraculo: "previsao",
-  estrategista: "cozinha",
-  piloto: "caixa",
-  auditor: "salao",
-};
-
-type HubNode = { hub: Hub; pos: THREE.Vector3 };
-
-type LabelHandle = {
-  el: HTMLDivElement;
-  node: HubNode;
-  dot: HTMLElement;
-  nm: HTMLElement;
-  mt: HTMLElement;
-  bar: HTMLElement;
-};
-
-type RegionLabelHandle = { el: HTMLDivElement; pos: THREE.Vector3 };
-
-function glowTexture(): THREE.Texture {
-  const size = 64;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const g = canvas.getContext("2d")!;
-  const rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  rg.addColorStop(0, "rgba(255,255,255,1)");
-  rg.addColorStop(0.3, "rgba(220,236,255,.85)");
-  rg.addColorStop(0.55, "rgba(150,180,255,.35)");
-  rg.addColorStop(1, "rgba(150,180,255,0)");
-  g.fillStyle = rg;
-  g.fillRect(0, 0, size, size);
-  return new THREE.CanvasTexture(canvas);
-}
-
-const jit = () => (Math.random() - 0.5) * 0.5;
+  AGENT_SATELLITES,
+  buildUniverse,
+  DEMO_SCENARIOS,
+  domainPosition,
+  type DomainKey,
+  type DomainSignal,
+  HORIZONS,
+  LENSES,
+  type LensKey,
+  ORBIT,
+  PHASE_LABEL,
+  PIPELINE,
+  type PipelineStage,
+  polar,
+  regionKeyForDomain,
+  TONE_LABEL,
+} from "./universe-model";
+import "./sinapse-live.css";
 
 export type BrainMemory = {
   size: number;
   decisions: number;
   feedbacks: number;
   acceptanceRate: number | null;
-  /** Fase 8-B: % das recomendacoes resolvidas no mundo real (sem clique). */
   resolutionRate: number | null;
   avgResolutionMin: number | null;
-  /** Fase 8-A: permanencia mediana aprendida da casa (min). */
   stayMedianMin: number | null;
 };
+
+type ShiftState = "open" | "closed" | "unknown";
+
+type UniverseState =
+  | "closed"
+  | "degraded"
+  | "waiting"
+  | "investigating"
+  | "observing"
+  | "healthy";
+
+const DOMAIN_ICON: Record<DomainKey, LucideIcon> = {
+  salao: Users,
+  cozinha: Flame,
+  bar: Wine,
+  caixa: Coins,
+  delivery: Bike,
+  reservas: CalendarClock,
+  clientes: UserRound,
+  estoque: Boxes,
+  cardapio: UtensilsCrossed,
+};
+
+const STATE_META: Record<
+  UniverseState,
+  { label: string; degraded: boolean }
+> = {
+  closed: { label: "Turno fechado", degraded: false },
+  degraded: { label: "Degradada", degraded: true },
+  waiting: { label: "Aguardando decisão", degraded: false },
+  investigating: { label: "Investigando", degraded: false },
+  observing: { label: "Em observação", degraded: false },
+  healthy: { label: "Saudável", degraded: false },
+};
+
+function formatClock(date: Date): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(date);
+}
+
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() =>
+    typeof window === "undefined"
+      ? false
+      : window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReduced(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return reduced;
+}
 
 export function CerebroImersivo({
   regions,
@@ -112,6 +149,7 @@ export function CerebroImersivo({
   memory,
   agents,
   council,
+  shiftState = "unknown",
   onExit,
 }: {
   regions: Region[];
@@ -123,1592 +161,1887 @@ export function CerebroImersivo({
   memory: BrainMemory | null;
   agents: AgentStatus[];
   council: Deliberation | null;
+  shiftState?: ShiftState;
   onExit: () => void;
 }) {
-  const { t } = useTranslation();
-  const [chipsVisible, setChipsVisible] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
+  const [lens, setLens] = useState<LensKey>("now");
+  const [selectedDomain, setSelectedDomain] = useState<DomainKey | null>(null);
+  const [selectedHubId, setSelectedHubId] = useState<string | null>(null);
+  const [drawerTab, setDrawerTab] = useState<"why" | "audit">("why");
+  const [horizonIndex, setHorizonIndex] = useState(0);
+  const [snapshotAt, setSnapshotAt] = useState(() => new Date());
 
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const starsRef = useRef<HTMLCanvasElement | null>(null);
-  const brainRef = useRef<HTMLCanvasElement | null>(null);
-  const labelsRef = useRef<HTMLDivElement | null>(null);
-  const flashRef = useRef<HTMLDivElement | null>(null);
-  const thoughtRef = useRef<HTMLSpanElement | null>(null);
-  const deliberationRef = useRef<HTMLDivElement | null>(null);
+  // Fora do Demo a API entrega snapshots, não uma sequência temporal. Manter o
+  // universo estático evita sugerir tráfego ou causalidade que não foi observada.
+  const [demo, setDemo] = useState(false);
+  const [demoScenarioIndex, setDemoScenarioIndex] = useState(0);
+  const [demoStageIndex, setDemoStageIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
 
-  // Dados vivos: refs (nao disparam nem esperam re-render da cena 3D).
-  const hubsRef = useRef<Hub[]>(hubs);
-  const edgesRef = useRef<Edge[]>(edges);
-  const memoryRef = useRef<BrainMemory | null>(memory);
-  const agentsRef = useRef<AgentStatus[]>(agents);
-  const councilRef = useRef<Deliberation | null>(council);
-  hubsRef.current = hubs;
-  edgesRef.current = edges;
-  memoryRef.current = memory;
-  agentsRef.current = agents;
-  councilRef.current = council;
+  // Pergunte ao universo (resolvido do snapshot real, sem inventar resposta).
+  const [query, setQuery] = useState("");
+  const [answer, setAnswer] = useState<UniverseAnswer | null>(null);
+  const commandRef = useRef<HTMLInputElement | null>(null);
 
-  const {
-    dpr,
-    isDocumentVisible,
-    prefersReducedMotion,
-    shouldAnimate,
-  } = useImmersiveRenderPolicy();
-  const { requestFrame, subscribeFrame } =
-    useImmersiveFrameScheduler(shouldAnimate);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef({ x: 0, y: 0, scale: 1 });
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    baseX: number;
+    baseY: number;
+  } | null>(null);
+  const [zoomLabel, setZoomLabel] = useState(1);
 
-  const enterRef = useRef<() => void>(() => {});
-  const starsWarpRef = useRef<() => void>(() => {});
-  const focusRegionRef = useRef<(i: number) => void>(() => {});
+  const universe = useMemo(
+    () => buildUniverse(hubs, edges, intel),
+    [hubs, edges, intel],
+  );
 
-  // Entra automaticamente ao montar: o "de fora" ja e o painel claro
-  // (BrainDashboard); este componente E o "de dentro".
+  const regionByKey = useMemo(
+    () => new Map(regions.map((region) => [region.key, region])),
+    [regions],
+  );
+
+  const caretaker = agents.find((agent) => agent.key === "zelador");
+  const localFallback = Boolean(
+    caretaker &&
+      `${caretaker.metric} ${caretaker.detail}`
+        .toLocaleLowerCase("pt-BR")
+        .includes("modo local"),
+  );
+  const engineDegraded = caretaker?.state === "alert";
+  const activeAgents = useMemo(
+    () => agents.filter((agent) => agent.state !== "idle"),
+    [agents],
+  );
+  const activeAgentKeys = useMemo(
+    () => new Set(activeAgents.map((agent) => agent.key)),
+    [activeAgents],
+  );
+  const engineLabel = localFallback
+    ? "Fallback determinístico por regras"
+    : engineDegraded
+      ? "Motor de linguagem degradado"
+      : caretaker
+        ? "Serviço de linguagem ativo"
+        : "Estado do motor não informado";
+
+  const universeState: UniverseState = useMemo(() => {
+    if (shiftState === "closed") return "closed";
+    if (localFallback || engineDegraded) return "degraded";
+    if (universe.totalSignals === 0 && activeAgents.length === 0)
+      return "observing";
+    if (universe.domains.some((domain) => domain.phase === "attention"))
+      return "waiting";
+    if (agents.some((agent) => agent.state === "working")) return "investigating";
+    return "healthy";
+  }, [
+    activeAgents.length,
+    agents,
+    engineDegraded,
+    localFallback,
+    shiftState,
+    universe.domains,
+    universe.totalSignals,
+  ]);
+
+  const closed = universeState === "closed";
+  const degraded = universeState === "degraded";
+  const liveMonitoring =
+    !closed && !degraded && !prefersReducedMotion &&
+    (universe.totalSignals > 0 || activeAgents.length > 0);
+
+  const activeScenario = DEMO_SCENARIOS[demoScenarioIndex];
+  const activeStep = activeScenario.steps[demoStageIndex];
+
+  const selected = selectedDomain
+    ? (universe.domains.find((domain) => domain.key === selectedDomain) ?? null)
+    : null;
+  const selectedHub = selectedHubId
+    ? (hubs.find((hub) => hub.id === selectedHubId) ?? null)
+    : null;
+
+  // Domínios silenciosos ficam discretos; só os com sinal/risco ganham presença.
+  const activeDomains = useMemo(
+    () => universe.domains.filter((domain) => !domain.silent),
+    [universe.domains],
+  );
+
+  // No modo Demo o campo precisa conter o domínio do cenário e seus destinos,
+  // mesmo silenciosos — senão o pulso e o realce apontariam para o vazio.
+  const fieldDomains = useMemo(() => {
+    if (!demo) return activeDomains;
+    const need = new Set<DomainKey>([
+      activeScenario.domain,
+      ...activeScenario.steps
+        .map((step) => step.target)
+        .filter((target): target is DomainKey => Boolean(target)),
+    ]);
+    const extras = universe.domains.filter(
+      (domain) => domain.silent && need.has(domain.key),
+    );
+    return [...activeDomains, ...extras];
+  }, [activeDomains, activeScenario, demo, universe.domains]);
+  const hiddenSilentCount = universe.domains.length - fieldDomains.length;
+
+  // Hubs do recorte técnico (lente Dependências / drawer).
+  const lensHubs = useMemo(() => {
+    if (lens === "incidents") return hubs.filter((hub) => hub.tone === "danger");
+    return hubs;
+  }, [hubs, lens]);
+  const visibleHubs = selectedDomain
+    ? lensHubs.filter(
+        (hub) => regionKeyForDomain(selectedDomain) === hub.region,
+      )
+    : lensHubs;
+
+  const councilRefs = useMemo(
+    () => new Set(council?.steps.flatMap((step) => step.refs) ?? []),
+    [council],
+  );
+
+  const highlightDomains = useMemo(() => {
+    if (answer) return new Set(answer.domains);
+    if (demo)
+      return new Set<DomainKey>([activeStep.target ?? activeScenario.domain]);
+    // Lente Incidentes: só os domínios que pedem decisão ganham presença; se
+    // não há nenhum, o conjunto vazio apaga tudo — sinal honesto de "sem incidentes".
+    if (lens === "incidents")
+      return new Set<DomainKey>(
+        activeDomains
+          .filter((domain) => domain.hubs.some((hub) => hub.tone === "danger"))
+          .map((domain) => domain.key),
+      );
+    if (selectedDomain) return new Set<DomainKey>([selectedDomain]);
+    return null;
+  }, [
+    answer,
+    demo,
+    activeStep,
+    activeScenario.domain,
+    lens,
+    activeDomains,
+    selectedDomain,
+  ]);
+
+  /* --------------------------------- efeitos ------------------------------- */
+
   useEffect(() => {
-    enterRef.current();
-    if (!prefersReducedMotion) starsWarpRef.current();
-    if (prefersReducedMotion) {
-      setChipsVisible(true);
-      return;
-    }
-    const timer = window.setTimeout(() => setChipsVisible(true), 1300);
-    return () => window.clearTimeout(timer);
+    const requestedDemo = sessionStorage.getItem("ros-sinapse-demo") === "1";
+    if (!requestedDemo) return;
+    sessionStorage.removeItem("ros-sinapse-demo");
+    setDemo(true);
+    setDemoStageIndex(0);
+    setPlaying(!prefersReducedMotion);
   }, [prefersReducedMotion]);
 
   useEffect(() => {
-    requestFrame();
-  }, [agents, council, edges, hubs, memory, requestFrame]);
+    setSnapshotAt(new Date());
+  }, [agents, council, edges, hubs, intel, orbs]);
 
-  // ---- Typewriter do console de raciocinio, sobre pensamentos reais ----
   useEffect(() => {
-    if (!thoughts.length) return;
-    const el = thoughtRef.current;
+    if (!prefersReducedMotion) return;
+    setPlaying(false);
+  }, [prefersReducedMotion]);
+
+  useEffect(() => {
+    const pauseWhenHidden = () => {
+      if (document.hidden) setPlaying(false);
+    };
+    document.addEventListener("visibilitychange", pauseWhenHidden);
+    return () =>
+      document.removeEventListener("visibilitychange", pauseWhenHidden);
+  }, []);
+
+  // Ciclo demonstrativo curto (8–12s): avança um estágio de cada vez.
+  useEffect(() => {
+    if (!demo || !playing || prefersReducedMotion) return;
+    const timer = window.setInterval(() => {
+      setDemoStageIndex((current) => {
+        if (current < PIPELINE.length - 1) return current + 1;
+        setDemoScenarioIndex((scenario) => (scenario + 1) % DEMO_SCENARIOS.length);
+        return 0;
+      });
+    }, 1100);
+    return () => window.clearInterval(timer);
+  }, [demo, playing, prefersReducedMotion]);
+
+  useEffect(() => {
+    if (!selectedDomain) return;
+    if (universe.domains.some((domain) => domain.key === selectedDomain)) return;
+    setSelectedDomain(null);
+  }, [selectedDomain, universe.domains]);
+
+  useEffect(() => {
+    if (!selectedHubId) return;
+    if (hubs.some((hub) => hub.id === selectedHubId)) return;
+    setSelectedHubId(null);
+  }, [hubs, selectedHubId]);
+
+  const drawerOpen = Boolean(selected || selectedHub || demo);
+
+  /* --------------------------------- ações --------------------------------- */
+
+  const applyView = useCallback(() => {
+    const view = viewRef.current;
+    if (stageRef.current) {
+      stageRef.current.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+    }
+  }, []);
+
+  const reframe = useCallback(() => {
+    viewRef.current = { x: 0, y: 0, scale: 1 };
+    setZoomLabel(1);
+    applyView();
+  }, [applyView]);
+
+  const zoomBy = useCallback(
+    (factor: number) => {
+      const next = Math.min(2.2, Math.max(0.55, viewRef.current.scale * factor));
+      viewRef.current = { ...viewRef.current, scale: next };
+      setZoomLabel(Math.round(next * 100) / 100);
+      applyView();
+    },
+    [applyView],
+  );
+
+  const onStagePointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      const target = event.target as HTMLElement;
+      if (target.closest("button, a, input, [role='tab']")) return;
+      dragRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        baseX: viewRef.current.x,
+        baseY: viewRef.current.y,
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    },
+    [],
+  );
+
+  const onStagePointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      // Atualiza o transform direto no nó — sem re-render e sem rAF (60fps).
+      viewRef.current = {
+        ...viewRef.current,
+        x: drag.baseX + (event.clientX - drag.startX),
+        y: drag.baseY + (event.clientY - drag.startY),
+      };
+      applyView();
+    },
+    [applyView],
+  );
+
+  const onStagePointerUp = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
+    },
+    [],
+  );
+
+  const onStageWheel = useCallback(
+    (event: ReactWheelEvent<HTMLDivElement>) => {
+      if (!event.ctrlKey && Math.abs(event.deltaY) < 2) return;
+      zoomBy(event.deltaY < 0 ? 1.08 : 0.94);
+    },
+    [zoomBy],
+  );
+
+  function selectDomain(key: DomainKey) {
+    setSelectedHubId(null);
+    setAnswer(null);
+    setDrawerTab("why");
+    setSelectedDomain((current) => (current === key ? null : key));
+  }
+
+  function closeDrawer() {
+    setSelectedDomain(null);
+    setSelectedHubId(null);
+  }
+
+  function toggleDemo() {
+    setDemo((current) => {
+      const next = !current;
+      setDemoStageIndex(0);
+      setSelectedDomain(null);
+      setSelectedHubId(null);
+      setAnswer(null);
+      setPlaying(next ? !prefersReducedMotion : false);
+      return next;
+    });
+  }
+
+  function togglePlayback() {
+    if (!demo) return;
     if (prefersReducedMotion) {
-      if (el) el.textContent = thoughts[0];
+      setDemoStageIndex((current) => {
+        if (current < PIPELINE.length - 1) return current + 1;
+        setDemoScenarioIndex((s) => (s + 1) % DEMO_SCENARIOS.length);
+        return 0;
+      });
       return;
     }
-    if (!isDocumentVisible) return;
-    let ti = 0;
-    let ci = 0;
-    let phase: "typing" | "hold" | "clear" = "typing";
-    let hold = 0;
-    const timer = window.setInterval(() => {
-      const el = thoughtRef.current;
-      if (!el) return;
-      const text = thoughts[ti % thoughts.length];
-      if (phase === "typing") {
-        ci++;
-        el.textContent = text.slice(0, ci);
-        if (ci >= text.length) {
-          phase = "hold";
-          hold = 0;
-        }
-      } else if (phase === "hold") {
-        hold++;
-        if (hold > 55) phase = "clear";
-      } else {
-        ci -= 4;
-        if (ci <= 0) {
-          ci = 0;
-          ti = (ti + 1) % thoughts.length;
-          phase = "typing";
-        }
-        el.textContent = text.slice(0, Math.max(0, ci));
-      }
-    }, 40);
-    return () => window.clearInterval(timer);
-  }, [isDocumentVisible, prefersReducedMotion, thoughts]);
+    setPlaying((current) => !current);
+  }
 
-  // ---- Estrelas de fundo (canvas 2D) + efeito de warp ----
+  function stepDemo(offset: number) {
+    setPlaying(false);
+    setDemoStageIndex((current) => {
+      const next = current + offset;
+      if (next < 0) return 0;
+      if (next > PIPELINE.length - 1) return PIPELINE.length - 1;
+      return next;
+    });
+  }
+
+  function changeScenario(offset: number) {
+    setDemoScenarioIndex(
+      (current) => (current + offset + DEMO_SCENARIOS.length) % DEMO_SCENARIOS.length,
+    );
+    setDemoStageIndex(0);
+  }
+
+  const runAnswer = useCallback(
+    (question: string) => {
+      const resolved = resolveQuestion(question, universe, intel, thoughts, council);
+      setAnswer(resolved);
+      setSelectedDomain(null);
+      setSelectedHubId(null);
+    },
+    [council, intel, thoughts, universe],
+  );
+
+  function onLensChange(next: LensKey) {
+    setLens(next);
+    setSelectedDomain(null);
+    setSelectedHubId(null);
+    setAnswer(null);
+    if (next !== "future") setHorizonIndex(0);
+  }
+
+  // Navegação por teclado da barra de lentes (roving tabindex, padrão APG).
+  function onLensKeyDown(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    let nextIndex: number;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown")
+      nextIndex = (index + 1) % LENSES.length;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp")
+      nextIndex = (index - 1 + LENSES.length) % LENSES.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = LENSES.length - 1;
+    else return;
+    event.preventDefault();
+    onLensChange(LENSES[nextIndex].key);
+    const tabs =
+      event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+        '[role="tab"]',
+      );
+    tabs?.[nextIndex]?.focus();
+  }
+
+  // Navegação por teclado entre os domínios (usa a contagem REAL de nós no DOM,
+  // que difere de activeDomains no modo Demo).
+  function onDomainKeyDown(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    const nodes =
+      event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+        "[data-domain-node]",
+      );
+    const count = nodes?.length ?? 0;
+    if (count === 0) return;
+    let nextIndex: number;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown")
+      nextIndex = (index + 1) % count;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp")
+      nextIndex = (index - 1 + count) % count;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = count - 1;
+    else return;
+    event.preventDefault();
+    nodes?.[nextIndex]?.focus();
+  }
+
   useEffect(() => {
-    const canvas = starsRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d")!;
-    const resize = () => {
-      canvas.width = window.innerWidth * dpr;
-      canvas.height = window.innerHeight * dpr;
-      requestFrame();
-    };
-    resize();
-    window.addEventListener("resize", resize);
-
-    const palette = BRAIN.stars;
-    const stars = Array.from({ length: 260 }, (_, i) => ({
-      x: Math.random(),
-      y: Math.random(),
-      z: Math.random() * 0.8 + 0.2,
-      r: Math.random() * 1.6 + 0.4,
-      tw: Math.random() * 6.28,
-      sp: Math.random() * 2 + 0.5,
-      c: palette[i % palette.length],
-      vx: (Math.random() - 0.5) * 0.006,
-      vy: (Math.random() - 0.5) * 0.006,
-    }));
-    const streaks: Array<{ a: number; d: number; v: number; len: number }> = [];
-
-    let warping = false;
-    let warpStart = 0;
-    starsWarpRef.current = () => {
-      if (prefersReducedMotion) {
-        warping = false;
-        if (flashRef.current) flashRef.current.style.opacity = "0";
-        requestFrame();
-        return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        if (answer) setAnswer(null);
+        else if (drawerOpen) closeDrawer();
       }
-      warping = true;
-      warpStart = performance.now();
-      requestFrame();
-    };
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [answer, drawerOpen]);
 
-    const t0 = performance.now();
-    const drawStars = (frameTime: number) => {
-      const t = (frameTime - t0) / 1000;
-      const W = canvas.width;
-      const H = canvas.height;
-      ctx.clearRect(0, 0, W, H);
-
-      if (warping) {
-        const p = Math.min(1, (frameTime - warpStart) / 1500);
-        if (streaks.length < 220) {
-          for (let k = 0; k < 12; k++) {
-            streaks.push({
-              a: Math.random() * 6.28,
-              d: Math.random() * 0.15,
-              v: 0.006 + Math.random() * 0.02,
-              len: 0,
-            });
-          }
-        }
-        ctx.lineCap = "round";
-        const cx = W / 2;
-        const cy = H / 2;
-        for (const s of streaks) {
-          s.d += s.v * (1 + p * 6);
-          s.len = Math.min(0.5, s.len + 0.02);
-          const r1 = s.d * Math.max(W, H);
-          const r2 = (s.d + s.len) * Math.max(W, H);
-          ctx.strokeStyle = `rgba(200,224,255,${0.15 + p * 0.5})`;
-          ctx.lineWidth = (1 + p * 2.2) * dpr;
-          ctx.beginPath();
-          ctx.moveTo(cx + Math.cos(s.a) * r1, cy + Math.sin(s.a) * r1);
-          ctx.lineTo(cx + Math.cos(s.a) * r2, cy + Math.sin(s.a) * r2);
-          ctx.stroke();
-        }
-        for (let i = streaks.length - 1; i >= 0; i--)
-          if (streaks[i].d > 0.8) streaks.splice(i, 1);
-        if (flashRef.current)
-          flashRef.current.style.opacity = (
-            Math.sin(Math.min(1, p / 0.9) * Math.PI) * 0.85
-          ).toFixed(3);
-        if (p >= 1) {
-          warping = false;
-          streaks.length = 0;
-          if (flashRef.current) flashRef.current.style.opacity = "0";
-        }
-        return;
-      }
-
-      for (const s of stars) {
-        s.x += (s.vx * s.z * 0.4) / (W / 1000 || 1);
-        s.y += (s.vy * s.z * 0.4) / (H / 1000 || 1);
-        if (s.x < 0) s.x += 1;
-        if (s.x > 1) s.x -= 1;
-        if (s.y < 0) s.y += 1;
-        if (s.y > 1) s.y -= 1;
-        const a = 0.4 + 0.55 * Math.sin(s.tw + t * s.sp);
-        ctx.globalAlpha = Math.max(0.05, a) * s.z;
-        ctx.fillStyle = s.c;
-        ctx.beginPath();
-        ctx.arc(s.x * W, s.y * H, s.r * s.z * dpr, 0, 6.28);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    };
-    const unsubscribeFrame = subscribeFrame(drawStars);
-    requestFrame();
-
-    return () => {
-      unsubscribeFrame();
-      window.removeEventListener("resize", resize);
-    };
-  }, [dpr, prefersReducedMotion, requestFrame, subscribeFrame]);
-
-  // ---- Universo 3D (WebGL) ----
+  // O palco é remontado ao sair/voltar da lente Dependências; reconcilia o
+  // transform imperativo (pan/zoom) com o estado que sobreviveu ao remount.
   useEffect(() => {
-    const canvas = brainRef.current;
-    const labelsHost = labelsRef.current;
-    if (!canvas || !labelsHost) return;
+    if (lens !== "dependencies") applyView();
+  }, [lens, applyView]);
 
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      alpha: true,
-      antialias: true,
-    });
-    renderer.setPixelRatio(dpr);
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
+  const forecastReadout = useMemo(
+    () => buildForecastReadout(intel, horizonIndex),
+    [intel, horizonIndex],
+  );
 
-    const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x05080f, 0.13);
-    const camera = new THREE.PerspectiveCamera(
-      55,
-      window.innerWidth / window.innerHeight,
-      0.05,
-      100,
-    );
-    const sprite = glowTexture();
-
-    // Poeira ambiente do universo.
-    const N = 5200;
-    const apos = new Float32Array(N * 3);
-    const acol = new Float32Array(N * 3);
-    const cyan = new THREE.Color(0x9fc4ff);
-    const white = new THREE.Color(0xffffff);
-    const indigo = new THREE.Color(0x8f9dff);
-    for (let i = 0; i < N; i++) {
-      const u = Math.random();
-      const v = Math.random();
-      const th = 2 * Math.PI * u;
-      const ph = Math.acos(2 * v - 1);
-      const rr = 2.4 * Math.pow(Math.random(), 0.5) + 0.3;
-      apos[i * 3] = Math.sin(ph) * Math.cos(th) * rr;
-      apos[i * 3 + 1] = Math.sin(ph) * Math.sin(th) * rr * 0.8;
-      apos[i * 3 + 2] = Math.cos(ph) * rr;
-      const pick = Math.random();
-      const cc = (pick < 0.5 ? white : pick < 0.8 ? cyan : indigo)
-        .clone()
-        .multiplyScalar(0.55 + Math.random() * 0.45);
-      acol[i * 3] = cc.r;
-      acol[i * 3 + 1] = cc.g;
-      acol[i * 3 + 2] = cc.b;
-    }
-    const ageo = new THREE.BufferGeometry();
-    ageo.setAttribute("position", new THREE.BufferAttribute(apos, 3));
-    ageo.setAttribute("color", new THREE.BufferAttribute(acol, 3));
-    const ambGroup = new THREE.Group();
-    ambGroup.add(
-      new THREE.Points(
-        ageo,
-        new THREE.PointsMaterial({
-          size: 0.028,
-          map: sprite,
-          vertexColors: true,
-          transparent: true,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          sizeAttenuation: true,
-          opacity: 0.9,
-        }),
-      ),
-    );
-    ambGroup.add(
-      new THREE.Points(
-        ageo,
-        new THREE.PointsMaterial({
-          size: 0.08,
-          map: sprite,
-          vertexColors: true,
-          transparent: true,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          sizeAttenuation: true,
-          opacity: 0.08,
-        }),
-      ),
-    );
-    scene.add(ambGroup);
-
-    // Ilhas-regiao: glow suave + rotulo.
-    const regions3D = regions.map((r) => ({
-      ...r,
-      pos: new THREE.Vector3(...r.center),
-    }));
-    const rpos = new Float32Array(regions3D.length * 3);
-    const rcol = new Float32Array(regions3D.length * 3);
-    regions3D.forEach((r, i) => {
-      rpos[i * 3] = r.pos.x;
-      rpos[i * 3 + 1] = r.pos.y;
-      rpos[i * 3 + 2] = r.pos.z;
-      const c = new THREE.Color(r.color);
-      rcol[i * 3] = c.r;
-      rcol[i * 3 + 1] = c.g;
-      rcol[i * 3 + 2] = c.b;
-    });
-    const rgeo = new THREE.BufferGeometry();
-    rgeo.setAttribute("position", new THREE.BufferAttribute(rpos, 3));
-    rgeo.setAttribute("color", new THREE.BufferAttribute(rcol, 3));
-    scene.add(
-      new THREE.Points(
-        rgeo,
-        new THREE.PointsMaterial({
-          size: 1.05,
-          map: sprite,
-          vertexColors: true,
-          transparent: true,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          sizeAttenuation: true,
-          opacity: 0.14,
-        }),
-      ),
-    );
-
-    // ---- Nucleo de MEMORIA: para onde os dados vao depois de usados. ----
-    // Cresce com o conhecimento real (decisoes + vereditos) e pulsa a cada
-    // ingestao. E o "aprendizado" visivel: neuronios → nucleo → memoria.
-    const memCenter = new THREE.Vector3(0, 0, 0);
-    const makeMemSprite = (color: number, opacity: number) => {
-      const s = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: sprite,
-          color,
-          transparent: true,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          opacity,
-        }),
-      );
-      scene.add(s);
-      return s;
-    };
-    const memCore = makeMemSprite(0xf2f7ff, 0.95);
-    const memMid = makeMemSprite(0x9fc4ff, 0.4);
-    const memOuter = makeMemSprite(0x8f9dff, 0.16);
-    let memPulse = 0;
-    const memBaseScale = () => {
-      const size = memoryRef.current?.size ?? 0;
-      return 0.34 + Math.min(0.85, Math.log10(1 + size) * 0.3);
-    };
-
-    // ---- CORPO DO CEREBRO: osso (esqueleto de lattice) + carne (membrana
-    // translucida). O organismo ganha VOLUME — nao e mais so um ponto de luz.
-    // A carne respira com o coracao; o esqueleto gira devagar, vivo.
-    const brainBody = new THREE.Group();
-    brainBody.rotation.z = 0.25;
-    scene.add(brainBody);
-
-    // Osso: duas cascas de lattice (o esqueleto que sustenta a memoria).
-    const boneMatA = new THREE.LineBasicMaterial({
-      color: 0x9aa6ff,
-      transparent: true,
-      opacity: 0.22,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const boneMatB = new THREE.LineBasicMaterial({
-      color: 0x7f8fe0,
-      transparent: true,
-      opacity: 0.14,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const boneGeoA = new THREE.WireframeGeometry(
-      new THREE.IcosahedronGeometry(0.62, 1),
-    );
-    const boneA = new THREE.LineSegments(boneGeoA, boneMatA);
-    const boneGeoB = new THREE.WireframeGeometry(
-      new THREE.IcosahedronGeometry(0.5, 1),
-    );
-    const boneB = new THREE.LineSegments(boneGeoB, boneMatB);
-    boneB.rotation.y = 0.7;
-    brainBody.add(boneA, boneB);
-
-    // Carne: membrana que envolve o esqueleto e pulsa com o batimento.
-    const fleshMat = new THREE.MeshBasicMaterial({
-      color: 0x6f9bff,
-      transparent: true,
-      opacity: 0.05,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.BackSide,
-    });
-    const fleshGeo = new THREE.IcosahedronGeometry(0.74, 3);
-    const flesh = new THREE.Mesh(fleshGeo, fleshMat);
-    brainBody.add(flesh);
-
-    // Pacotes de ingestao: cada dado usado viaja do seu hub ate o nucleo.
-    const ING = 120;
-    const ingestion = Array.from({ length: ING }, () => ({
-      h: 0,
-      t: Math.random(),
-      sp: 0.003 + Math.random() * 0.007,
-    }));
-    const ipos = new Float32Array(ING * 3);
-    const icol = new Float32Array(ING * 3);
-    const igeo = new THREE.BufferGeometry();
-    igeo.setAttribute("position", new THREE.BufferAttribute(ipos, 3));
-    igeo.setAttribute("color", new THREE.BufferAttribute(icol, 3));
-    scene.add(
-      new THREE.Points(
-        igeo,
-        new THREE.PointsMaterial({
-          size: 0.06,
-          map: sprite,
-          vertexColors: true,
-          transparent: true,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          sizeAttenuation: true,
-          opacity: 0.9,
-        }),
-      ),
-    );
-    const whiteColor = new THREE.Color(0xffffff);
-
-    // ---- AGENTES da Sinapse: 6 entidades vivas orbitando o nucleo. Cada uma
-    // e um servico real; o estado (alert/working/idle) vem do backend e muda
-    // o brilho, a velocidade da orbita e a intensidade do nervo ate o nucleo.
-    type AgentEntity = {
-      key: string;
-      core: THREE.Sprite;
-      halo: THREE.Sprite;
-      labelEl: HTMLDivElement;
-      angle: number;
-      color: THREE.Color;
-      pos: THREE.Vector3;
-      region: THREE.Vector3 | null;
-      state: AgentStatus["state"];
-    };
-    const AGENT_ORBIT_R = 1.05;
-    const agentEntities: AgentEntity[] = [];
-
-    const orbitRing = new THREE.Mesh(
-      new THREE.TorusGeometry(AGENT_ORBIT_R, 0.004, 8, 120),
-      new THREE.MeshBasicMaterial({
-        color: 0x8f9dff,
-        transparent: true,
-        opacity: 0.12,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    orbitRing.rotation.x = Math.PI / 2.35;
-    scene.add(orbitRing);
-
-    const buildAgents = () => {
-      for (const a of agentEntities) {
-        scene.remove(a.core, a.halo);
-        a.labelEl.remove();
-      }
-      agentEntities.length = 0;
-      const list = agentsRef.current;
-      list.forEach((agent, i) => {
-        const hex = AGENT_HEX[agent.tone] ?? BRAIN.accent;
-        const color = new THREE.Color(hex);
-        const core = new THREE.Sprite(
-          new THREE.SpriteMaterial({
-            map: sprite,
-            color,
-            transparent: true,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            opacity: 0.95,
-          }),
-        );
-        const halo = new THREE.Sprite(
-          new THREE.SpriteMaterial({
-            map: sprite,
-            color,
-            transparent: true,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            opacity: 0.3,
-          }),
-        );
-        scene.add(core, halo);
-        const el = document.createElement("div");
-        el.className = `bi-agent-lbl state-${agent.state}`;
-        el.style.color = hex;
-        el.style.setProperty("--agent", hex);
-        const dot = document.createElement("b");
-        const name = document.createElement("span");
-        name.className = "bi-agent-nm";
-        const role = document.createElement("span");
-        role.className = "bi-agent-rl";
-        el.append(dot, name, role);
-        labelsHost.appendChild(el);
-        name.textContent = agent.name;
-        role.textContent = `${agent.role} · ${agent.metric}`;
-        const regionKey = AGENT_REGION[agent.key] ?? null;
-        const regionPos = regionKey
-          ? (regions3D.find((r) => r.key === regionKey)?.pos ?? null)
-          : null;
-        agentEntities.push({
-          key: agent.key,
-          core,
-          halo,
-          labelEl: el,
-          angle: (i / Math.max(1, list.length)) * Math.PI * 2,
-          color,
-          pos: new THREE.Vector3(),
-          region: regionPos ? regionPos.clone() : null,
-          state: agent.state,
-        });
-      });
-    };
-    buildAgents();
-    const agentSig = () =>
-      agentsRef.current.map((a) => `${a.key}:${a.state}:${a.metric}`).join("|");
-    let lastAgentSig = agentSig();
-
-    // ---- Coracao: o nucleo bate num ritmo. A batida pulsa o proprio nucleo e
-    // da um empurrao no sangue (sem anel expandindo — so o pulso interno).
-    const HEART_PERIOD = 1.5;
-    let lastBeat = -HEART_PERIOD;
-    let beatPulse = 0;
-
-    // ---- Nervos: fluxo agente → nucleo (o agente alimentando a memoria).
-    const NERVE = 96;
-    const nerve = Array.from({ length: NERVE }, () => ({
-      a: 0,
-      t: Math.random(),
-      sp: 0.012 + Math.random() * 0.02,
-    }));
-    const nvpos = new Float32Array(NERVE * 3);
-    const nvcol = new Float32Array(NERVE * 3);
-    const nvgeo = new THREE.BufferGeometry();
-    nvgeo.setAttribute("position", new THREE.BufferAttribute(nvpos, 3));
-    nvgeo.setAttribute("color", new THREE.BufferAttribute(nvcol, 3));
-    scene.add(
-      new THREE.Points(
-        nvgeo,
-        new THREE.PointsMaterial({
-          size: 0.075,
-          map: sprite,
-          vertexColors: true,
-          transparent: true,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          sizeAttenuation: true,
-          opacity: 0.95,
-        }),
-      ),
-    );
-
-    // ---- CONSELHO ao vivo: a deliberacao REAL acontecendo no organismo.
-    // Percorre os passos em ordem; o agente que "fala" acende, e quando ele
-    // responde a outro (addressed) um arco de sinapse liga os dois com um
-    // pulso viajando. E literalmente ver os agentes trabalhando juntos.
-    const COUNCIL_STEP_MS = 2400;
-    let councilIdx = 0;
-    let councilStepAt = performance.now();
-    let councilSig = "";
-    let lastCaptionIdx = -1;
-    const ARC_SEG = 26;
-    const arcPos = new Float32Array(ARC_SEG * 3);
-    const arcGeo = new THREE.BufferGeometry();
-    arcGeo.setAttribute("position", new THREE.BufferAttribute(arcPos, 3));
-    const arcLine = new THREE.Line(
-      arcGeo,
-      new THREE.LineBasicMaterial({
-        color: 0xdfeaff,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    scene.add(arcLine);
-    const arcPulse = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: sprite,
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    arcPulse.scale.setScalar(0.16);
-    scene.add(arcPulse);
-    const arcTmpMid = new THREE.Vector3();
-    const bezier = (
-      out: THREE.Vector3,
-      a: THREE.Vector3,
-      m: THREE.Vector3,
-      b: THREE.Vector3,
-      t: number,
-    ) => {
-      const it = 1 - t;
-      out.set(
-        it * it * a.x + 2 * it * t * m.x + t * t * b.x,
-        it * it * a.y + 2 * it * t * m.y + t * t * b.y,
-        it * it * a.z + 2 * it * t * m.z + t * t * b.z,
-      );
-    };
-
-    // Rotulo da memoria (HTML projetado, atualizado com dados reais).
-    // Texto via i18n.t em tempo de sync (a cada ~2.5s), nunca por frame.
-    const memLabel = document.createElement("div");
-    memLabel.className = "bi-mem-lbl";
-    labelsHost.appendChild(memLabel);
-    const memLabelPos = new THREE.Vector3(0, -0.62, 0);
-    const updateMemLabel = () => {
-      const mem = memoryRef.current;
-      const title = i18n.t("brainImmersive.memoryLabel.title");
-      if (!mem) {
-        memLabel.textContent = title;
-        return;
-      }
-      const acc =
-        mem.acceptanceRate != null
-          ? ` · ${i18n.t("brainImmersive.memoryLabel.acceptance", { pct: Math.round(mem.acceptanceRate * 100) })}`
-          : "";
-      const summary = document.createElement("span");
-      summary.textContent =
-        i18n.t("brainImmersive.memoryLabel.summary", {
-          records: mem.size.toLocaleString("pt-BR"),
-          decisions: mem.decisions.toLocaleString("pt-BR"),
-          feedbacks: mem.feedbacks.toLocaleString("pt-BR"),
-        }) + acc;
-      const children: Node[] = [document.createTextNode(title), summary];
-      if (mem.resolutionRate != null) {
-        const resolution = document.createElement("span");
-        resolution.textContent = mem.avgResolutionMin
-          ? i18n.t("brainImmersive.memoryLabel.resolvedRealWithTime", {
-              pct: Math.round(mem.resolutionRate * 100),
-              minutes: mem.avgResolutionMin,
-            })
-          : i18n.t("brainImmersive.memoryLabel.resolvedReal", {
-              pct: Math.round(mem.resolutionRate * 100),
-            });
-        children.push(resolution);
-      }
-      if (mem.stayMedianMin != null) {
-        const pattern = document.createElement("span");
-        pattern.textContent = i18n.t("brainImmersive.memoryLabel.stayPattern", {
-          minutes: mem.stayMedianMin,
-        });
-        children.push(pattern);
-      }
-      memLabel.replaceChildren(...children);
-    };
-    updateMemLabel();
-
-    // Hubs: posicao fixa por id (jitter estavel dentro da regiao).
-    const jitterById = new Map<string, THREE.Vector3>();
-    function nodeFor(hub: Hub): HubNode {
-      const region =
-        regions3D.find((r) => r.key === hub.region) ?? regions3D[0];
-      let offset = jitterById.get(hub.id);
-      if (!offset) {
-        offset = new THREE.Vector3(jit(), jit() * 0.7, jit());
-        jitterById.set(hub.id, offset);
-      }
-      return { hub, pos: region.pos.clone().add(offset) };
-    }
-
-    let nodes: HubNode[] = hubsRef.current.map(nodeFor);
-    const MAX_HUBS = 64;
-    const hpos = new Float32Array(MAX_HUBS * 3);
-    const hcol = new Float32Array(MAX_HUBS * 3);
-    const hgeo = new THREE.BufferGeometry();
-    hgeo.setAttribute("position", new THREE.BufferAttribute(hpos, 3));
-    hgeo.setAttribute("color", new THREE.BufferAttribute(hcol, 3));
-    const hubPoints = new THREE.Points(
-      hgeo,
-      new THREE.PointsMaterial({
-        size: 0.17,
-        map: sprite,
-        vertexColors: true,
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        sizeAttenuation: true,
-        opacity: 1,
-      }),
-    );
-    const hubHalo = new THREE.Points(
-      hgeo,
-      new THREE.PointsMaterial({
-        size: 0.36,
-        map: sprite,
-        vertexColors: true,
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        sizeAttenuation: true,
-        opacity: 0.26,
-      }),
-    );
-    scene.add(hubPoints, hubHalo);
-
-    // Arestas + pacotes de eventos fluindo entre hubs.
-    const MAX_EDGES = 96;
-    const lpos = new Float32Array(MAX_EDGES * 6);
-    const lcol = new Float32Array(MAX_EDGES * 6);
-    const lgeo = new THREE.BufferGeometry();
-    lgeo.setAttribute("position", new THREE.BufferAttribute(lpos, 3));
-    lgeo.setAttribute("color", new THREE.BufferAttribute(lcol, 3));
-    const lines = new THREE.LineSegments(
-      lgeo,
-      new THREE.LineBasicMaterial({
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.16,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    scene.add(lines);
-
-    const P = 240;
-    const packets = Array.from({ length: P }, () => ({
-      e: 0,
-      t: Math.random(),
-      sp: 0.004 + Math.random() * 0.012,
-    }));
-    const ppos = new Float32Array(P * 3);
-    const pcol = new Float32Array(P * 3);
-    const pgeo = new THREE.BufferGeometry();
-    pgeo.setAttribute("position", new THREE.BufferAttribute(ppos, 3));
-    pgeo.setAttribute("color", new THREE.BufferAttribute(pcol, 3));
-    scene.add(
-      new THREE.Points(
-        pgeo,
-        new THREE.PointsMaterial({
-          size: 0.085,
-          map: sprite,
-          vertexColors: true,
-          transparent: true,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          sizeAttenuation: true,
-          opacity: 1,
-        }),
-      ),
-    );
-
-    // Rotulos HTML projetados por frame.
-    const regionLabels: RegionLabelHandle[] = regions3D.map((r) => {
-      const el = document.createElement("div");
-      el.className = "bi-rlbl";
-      el.textContent = r.name;
-      labelsHost.appendChild(el);
-      return { el, pos: r.pos };
-    });
-
-    let labels: LabelHandle[] = [];
-    function rebuildLabels() {
-      labelsHost!.querySelectorAll(".bi-lbl").forEach((el) => el.remove());
-      labels = nodes.map(({ hub, pos }) => {
-        const el = document.createElement("div");
-        el.className = "bi-lbl";
-        const col = TONE_COLOR[hub.tone];
-        el.style.color = col;
-        el.style.borderColor = `${col}55`;
-        const dot = document.createElement("b");
-        dot.style.background = col;
-        dot.style.boxShadow = `0 0 8px ${col}`;
-        const nm = document.createElement("span");
-        nm.className = "bi-lbl-nm";
-        const mt = document.createElement("span");
-        mt.className = "bi-lbl-mt";
-        mt.style.color = BRAIN.muted;
-        mt.style.fontSize = "10px";
-        const bar = document.createElement("i");
-        bar.className = "bi-lbl-bar";
-        el.append(dot, nm, mt, bar);
-        labelsHost!.appendChild(el);
-        nm.textContent = hub.name;
-        mt.textContent = `· ${hub.message}`;
-        bar.style.width = `${Math.round(hub.progress * 100)}%`;
-        return { el, node: { hub, pos }, dot, nm, mt, bar };
-      });
-    }
-    rebuildLabels();
-
-    // Controles de orbita (arrastar + scroll) + foco por regiao.
-    let az = 0.6;
-    let pol = 1.2;
-    let rad = 6.4;
-    let targetRad = 6.4;
-    let azVel = 0;
-    let polVel = 0;
-    let dragging = false;
-    let lx = 0;
-    let ly = 0;
-    const target = new THREE.Vector3(0, 0, 0);
-    const targetGoal = new THREE.Vector3(0, 0, 0);
-    let pendingFocus: number | null = null;
-    let warp = false;
-    let warpStart = 0;
-    let warpFromRad = rad;
-
-    focusRegionRef.current = (i: number) => {
-      pendingFocus = i;
-      requestFrame();
-    };
-    enterRef.current = () => {
-      if (prefersReducedMotion) {
-        warp = false;
-        targetRad = 1.75;
-        rad = 1.75;
-        requestFrame();
-        return;
-      }
-      warp = true;
-      warpStart = performance.now();
-      warpFromRad = rad;
-      targetRad = 1.75;
-      requestFrame();
-    };
-
-    const onDown = (e: PointerEvent) => {
-      dragging = true;
-      lx = e.clientX;
-      ly = e.clientY;
-      if (rootRef.current) rootRef.current.style.cursor = "grabbing";
-    };
-    const onMove = (e: PointerEvent) => {
-      if (!dragging) return;
-      azVel = -(e.clientX - lx) * 0.005;
-      polVel = -(e.clientY - ly) * 0.005;
-      lx = e.clientX;
-      ly = e.clientY;
-      requestFrame();
-    };
-    const onUp = () => {
-      dragging = false;
-      if (rootRef.current) rootRef.current.style.cursor = "grab";
-    };
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      targetRad = Math.max(
-        0.6,
-        Math.min(7.5, targetRad * (1 + e.deltaY * 0.0011)),
-      );
-      requestFrame();
-    };
-    canvas.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-
-    const resize = () => {
-      renderer.setSize(window.innerWidth, window.innerHeight, false);
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      requestFrame();
-    };
-    window.addEventListener("resize", resize);
-
-    let lastT = performance.now();
-    let lastSync = 0;
-    const tmp = new THREE.Vector3();
-
-    const syncFromData = () => {
-      nodes = hubsRef.current.map(nodeFor);
-      const idIndex = new Map(nodes.map((n, i) => [n.hub.id, i]));
-      nodes.forEach((n, i) => {
-        if (i >= MAX_HUBS) return;
-        hpos[i * 3] = n.pos.x;
-        hpos[i * 3 + 1] = n.pos.y;
-        hpos[i * 3 + 2] = n.pos.z;
-        const c = new THREE.Color(TONE_COLOR[n.hub.tone]);
-        hcol[i * 3] = c.r;
-        hcol[i * 3 + 1] = c.g;
-        hcol[i * 3 + 2] = c.b;
-      });
-      hgeo.setDrawRange(0, Math.min(nodes.length, MAX_HUBS));
-      hgeo.attributes.position.needsUpdate = true;
-      hgeo.attributes.color.needsUpdate = true;
-
-      const validEdges = edgesRef.current
-        .map((e) => [idIndex.get(e.from), idIndex.get(e.to)] as const)
-        .filter(
-          (pair): pair is [number, number] =>
-            pair[0] != null && pair[1] != null,
-        )
-        .slice(0, MAX_EDGES);
-      validEdges.forEach(([a, b], i) => {
-        const pa = nodes[a].pos;
-        const pb = nodes[b].pos;
-        lpos[i * 6] = pa.x;
-        lpos[i * 6 + 1] = pa.y;
-        lpos[i * 6 + 2] = pa.z;
-        lpos[i * 6 + 3] = pb.x;
-        lpos[i * 6 + 4] = pb.y;
-        lpos[i * 6 + 5] = pb.z;
-        for (let s = 0; s < 2; s++) {
-          lcol[i * 6 + s * 3] = 0.5;
-          lcol[i * 6 + s * 3 + 1] = 0.62;
-          lcol[i * 6 + s * 3 + 2] = 0.85;
-        }
-      });
-      lgeo.setDrawRange(0, validEdges.length * 2);
-      lgeo.attributes.position.needsUpdate = true;
-      lgeo.attributes.color.needsUpdate = true;
-
-      for (const p of packets) {
-        p.e = validEdges.length
-          ? Math.floor(Math.random() * validEdges.length)
-          : 0;
-      }
-
-      rebuildLabels();
-      updateMemLabel();
-      const sig = agentSig();
-      if (sig !== lastAgentSig) {
-        buildAgents();
-        lastAgentSig = sig;
-      }
-      return validEdges;
-    };
-    let currentEdges = syncFromData();
-
-    const animate = (now: number) => {
-      const dt = Math.min(0.05, (now - lastT) / 1000);
-      lastT = now;
-
-      if (now - lastSync > 2500) {
-        currentEdges = syncFromData();
-        lastSync = now;
-      }
-
-      if (pendingFocus != null) {
-        targetGoal.copy(regions3D[pendingFocus].pos);
-        targetRad = 2.2;
-        pendingFocus = null;
-      }
-      target.lerp(targetGoal, 0.05);
-
-      az += azVel;
-      pol += polVel;
-      azVel *= 0.9;
-      polVel *= 0.9;
-      if (!dragging) az += 0.0006;
-      pol = Math.max(0.3, Math.min(2.85, pol));
-
-      if (warp) {
-        const p = Math.min(1, (now - warpStart) / 1500);
-        rad = warpFromRad + (1.75 - warpFromRad) * (p * p * (3 - 2 * p));
-        camera.fov = 55 + Math.sin(p * Math.PI) * 34;
-        camera.updateProjectionMatrix();
-        if (p >= 1) warp = false;
-      } else {
-        rad += (targetRad - rad) * 0.06;
-        if (camera.fov !== 55) {
-          camera.fov += (55 - camera.fov) * 0.1;
-          camera.updateProjectionMatrix();
-        }
-      }
-      const sp = Math.sin(pol);
-      camera.position.set(
-        target.x + rad * sp * Math.sin(az),
-        target.y + rad * Math.cos(pol),
-        target.z + rad * sp * Math.cos(az),
-      );
-      camera.lookAt(target);
-      ambGroup.rotation.y += 0.0004;
-
-      // Pacotes viajando pelas arestas reais.
-      for (let i = 0; i < packets.length; i++) {
-        const pk = packets[i];
-        if (!currentEdges.length) continue;
-        pk.t += pk.sp;
-        if (pk.t >= 1) {
-          const [, bIdx] = currentEdges[pk.e];
-          const lb = labels[bIdx];
-          if (lb) {
-            lb.el.style.boxShadow = `0 0 16px ${lb.el.style.color}`;
-            window.setTimeout(() => {
-              if (lb.el) lb.el.style.boxShadow = "none";
-            }, 220);
-          }
-          pk.t = 0;
-          pk.e = Math.floor(Math.random() * currentEdges.length);
-          pk.sp = 0.004 + Math.random() * 0.012;
-        }
-        const [aIdx, bIdx] = currentEdges[pk.e] ?? [0, 0];
-        const a = nodes[aIdx]?.pos;
-        const b = nodes[bIdx]?.pos;
-        if (a && b) {
-          ppos[i * 3] = a.x + (b.x - a.x) * pk.t;
-          ppos[i * 3 + 1] = a.y + (b.y - a.y) * pk.t;
-          ppos[i * 3 + 2] = a.z + (b.z - a.z) * pk.t;
-          const c = new THREE.Color(TONE_COLOR[nodes[aIdx].hub.tone]);
-          pcol[i * 3] = c.r;
-          pcol[i * 3 + 1] = c.g;
-          pcol[i * 3 + 2] = c.b;
-        }
-      }
-      pgeo.setDrawRange(0, currentEdges.length ? packets.length : 0);
-      pgeo.attributes.position.needsUpdate = true;
-      pgeo.attributes.color.needsUpdate = true;
-
-      // Ingestao: dado usado viaja hub → nucleo (aprendizado visivel).
-      for (let i = 0; i < ingestion.length; i++) {
-        const ig = ingestion[i];
-        if (!nodes.length) break;
-        ig.t += ig.sp;
-        if (ig.t >= 1) {
-          ig.t = 0;
-          ig.h = Math.floor(Math.random() * nodes.length);
-          ig.sp = 0.003 + Math.random() * 0.007;
-          memPulse = Math.min(1.4, memPulse + 0.28);
-        }
-        const from = nodes[ig.h % nodes.length]?.pos;
-        if (!from) continue;
-        const t = ig.t;
-        const arc = Math.sin(t * Math.PI) * 0.16;
-        ipos[i * 3] = from.x + (memCenter.x - from.x) * t;
-        ipos[i * 3 + 1] = from.y + (memCenter.y - from.y) * t + arc;
-        ipos[i * 3 + 2] = from.z + (memCenter.z - from.z) * t;
-        const c = new THREE.Color(
-          TONE_COLOR[nodes[ig.h % nodes.length].hub.tone],
-        ).lerp(whiteColor, t * 0.85);
-        icol[i * 3] = c.r;
-        icol[i * 3 + 1] = c.g;
-        icol[i * 3 + 2] = c.b;
-      }
-      igeo.setDrawRange(0, nodes.length ? ingestion.length : 0);
-      igeo.attributes.position.needsUpdate = true;
-      igeo.attributes.color.needsUpdate = true;
-
-      // ---- CORACAO: batida ritmica. A cada batida o nucleo pulsa e o sangue
-      // ganha um empurrao (o organismo pulsa como um todo — sem anel).
-      const tSec = now / 1000;
-      if (tSec - lastBeat >= HEART_PERIOD) {
-        lastBeat = tSec;
-        beatPulse = 1;
-        memPulse = Math.min(1.6, memPulse + 0.5);
-      }
-      beatPulse = Math.max(0, beatPulse - dt * 1.7);
-
-      // ---- CONSELHO ao vivo: qual agente esta "falando" agora e a quem responde.
-      const council = councilRef.current;
-      let speakerKey: string | null = null;
-      let addressedKey: string | null = null;
-      let stepLocalT = 0;
-      if (council && council.steps.length) {
-        const sig = council.steps.map((s) => s.agentKey).join(">");
-        if (sig !== councilSig) {
-          councilSig = sig;
-          councilIdx = 0;
-          councilStepAt = now;
-          lastCaptionIdx = -1;
-        }
-        if (now - councilStepAt > COUNCIL_STEP_MS) {
-          councilIdx = (councilIdx + 1) % council.steps.length;
-          councilStepAt = now;
-        }
-        stepLocalT = Math.min(1, (now - councilStepAt) / COUNCIL_STEP_MS);
-        const step = council.steps[councilIdx];
-        speakerKey = step.agentKey;
-        addressedKey = step.addressed ?? null;
-        // Legenda sincronizada (atualiza so na virada do passo, nao a cada frame).
-        if (councilIdx !== lastCaptionIdx && deliberationRef.current) {
-          lastCaptionIdx = councilIdx;
-          const hex = AGENT_HEX[step.tone] ?? BRAIN.accent;
-          const indicator = document.createElement("i");
-          indicator.style.background = hex;
-          indicator.style.boxShadow = `0 0 10px ${hex}`;
-          const speaker = document.createElement("b");
-          speaker.style.color = hex;
-          speaker.textContent = step.agentName;
-          const act = document.createElement("em");
-          act.textContent = step.act;
-          const text = document.createElement("span");
-          text.textContent = step.text;
-          const content: Node[] = [
-            indicator,
-            speaker,
-            document.createTextNode(" "),
-            act,
-          ];
-          if (step.addressed) {
-            const addressed = document.createElement("u");
-            addressed.textContent = `→ ${step.addressed}`;
-            content.push(document.createTextNode(" "), addressed);
-          }
-          content.push(text);
-          deliberationRef.current.replaceChildren(...content);
-        }
-      }
-
-      // ---- AGENTES: orbitam o nucleo; alert = mais rapido e mais brilhante.
-      // O agente que fala no Conselho ganha um destaque forte (pulso vivo).
-      for (const ag of agentEntities) {
-        const speed =
-          ag.state === "alert" ? 0.5 : ag.state === "working" ? 0.28 : 0.12;
-        ag.angle += speed * dt;
-        const bob = Math.sin(ag.angle * 2 + tSec) * 0.12;
-        ag.pos.set(
-          memCenter.x + Math.cos(ag.angle) * AGENT_ORBIT_R,
-          memCenter.y + bob,
-          memCenter.z + Math.sin(ag.angle) * AGENT_ORBIT_R,
-        );
-        const isSpeaking = ag.key === speakerKey;
-        const isAddressed = ag.key === addressedKey;
-        const speakBoost = isSpeaking ? 0.5 : isAddressed ? 0.28 : 0;
-        const beat = 1 + speakBoost;
-        const bright =
-          ag.state === "idle" ? 0.5 : ag.state === "alert" ? 1 : 0.8;
-        ag.core.position.copy(ag.pos);
-        ag.halo.position.copy(ag.pos);
-        ag.core.scale.setScalar(0.17 * beat);
-        ag.halo.scale.setScalar(0.5 * beat);
-        (ag.core.material as THREE.SpriteMaterial).opacity = Math.min(
-          1,
-          0.7 + bright * 0.25 + speakBoost * 0.4,
-        );
-        (ag.halo.material as THREE.SpriteMaterial).opacity =
-          0.14 + bright * 0.2 + speakBoost * 0.35;
-        if (ag.labelEl) ag.labelEl.classList.toggle("is-speaking", isSpeaking);
-      }
-
-      // Arco de sinapse: liga quem fala a quem ele responde (a colaboracao
-      // visivel), com um pulso branco viajando de um agente ao outro.
-      const arcMat = arcLine.material as THREE.LineBasicMaterial;
-      const pulseMat = arcPulse.material as THREE.SpriteMaterial;
-      const speaker = speakerKey
-        ? agentEntities.find((a) => a.key === speakerKey)
-        : null;
-      const addressed = addressedKey
-        ? agentEntities.find((a) => a.key === addressedKey)
-        : null;
-      if (speaker && addressed) {
-        arcTmpMid
-          .copy(speaker.pos)
-          .add(addressed.pos)
-          .multiplyScalar(0.5)
-          .multiplyScalar(1.4);
-        for (let s = 0; s < ARC_SEG; s++) {
-          bezier(tmp, speaker.pos, arcTmpMid, addressed.pos, s / (ARC_SEG - 1));
-          arcPos[s * 3] = tmp.x;
-          arcPos[s * 3 + 1] = tmp.y;
-          arcPos[s * 3 + 2] = tmp.z;
-        }
-        arcGeo.setDrawRange(0, ARC_SEG);
-        arcGeo.attributes.position.needsUpdate = true;
-        const fade = Math.sin(Math.min(1, stepLocalT * 1.3) * Math.PI);
-        arcMat.opacity = 0.55 * fade;
-        const pt = Math.min(1, stepLocalT * 1.25);
-        bezier(tmp, speaker.pos, arcTmpMid, addressed.pos, pt);
-        arcPulse.position.copy(tmp);
-        pulseMat.opacity = 0.9 * fade;
-      } else {
-        arcMat.opacity *= 0.86;
-        pulseMat.opacity *= 0.86;
-      }
-
-      // ---- NERVOS: sangue do agente → nucleo (alimenta a memoria).
-      for (let i = 0; i < nerve.length; i++) {
-        const nv = nerve[i];
-        if (agentEntities.length === 0) break;
-        nv.t += nv.sp;
-        if (nv.t >= 1) {
-          nv.t = 0;
-          nv.a = Math.floor(Math.random() * agentEntities.length);
-          nv.sp = 0.012 + Math.random() * 0.02;
-        }
-        const ag = agentEntities[nv.a % agentEntities.length];
-        // agentes em espera quase nao emitem; alert emitem forte.
-        const emit =
-          ag.state === "idle" ? 0.15 : ag.state === "alert" ? 1 : 0.6;
-        const t = nv.t;
-        const arc = Math.sin(t * Math.PI) * 0.12;
-        nvpos[i * 3] = ag.pos.x + (memCenter.x - ag.pos.x) * t;
-        nvpos[i * 3 + 1] = ag.pos.y + (memCenter.y - ag.pos.y) * t + arc;
-        nvpos[i * 3 + 2] = ag.pos.z + (memCenter.z - ag.pos.z) * t;
-        const c = ag.color
-          .clone()
-          .lerp(whiteColor, t * 0.8)
-          .multiplyScalar(emit);
-        nvcol[i * 3] = c.r;
-        nvcol[i * 3 + 1] = c.g;
-        nvcol[i * 3 + 2] = c.b;
-      }
-      nvgeo.setDrawRange(0, agentEntities.length ? nerve.length : 0);
-      nvgeo.attributes.position.needsUpdate = true;
-      nvgeo.attributes.color.needsUpdate = true;
-
-      // Nucleo (MEMORIA VIVA): ESTAVEL — cresce so com o tamanho real da
-      // memoria, sem pulsar (o batimento saiu a pedido do usuario).
-      memPulse = Math.max(0, memPulse - dt * 1.6);
-      const base = memBaseScale();
-      memCore.scale.setScalar(base * 0.8);
-      memMid.scale.setScalar(base * 1.9);
-      memOuter.scale.setScalar(base * 3.4);
-      (memCore.material as THREE.SpriteMaterial).opacity = 0.9;
-
-      // Corpo: o esqueleto (osso) gira devagar; a carne (membrana) fica
-      // ESTAVEL — sem respirar/pulsar (so o giro e vivo).
-      brainBody.rotation.y += dt * 0.12;
-      boneB.rotation.y -= dt * 0.09;
-      boneB.rotation.x += dt * 0.05;
-      // Fica sempre confortavelmente dentro da orbita dos agentes (1.05).
-      const bodyScale = Math.min(1.18, base * 1.12);
-      brainBody.scale.setScalar(bodyScale);
-      flesh.scale.setScalar(1);
-      fleshMat.opacity = 0.06;
-      boneMatA.opacity = 0.22;
-
-      renderer.render(scene, camera);
-
-      const Wd = window.innerWidth;
-      const Hd = window.innerHeight;
-      for (const l of labels) {
-        tmp.copy(l.node.pos).project(camera);
-        if (tmp.z > 1) {
-          l.el.style.opacity = "0";
-          continue;
-        }
-        const x = (tmp.x * 0.5 + 0.5) * Wd;
-        const y = (-tmp.y * 0.5 + 0.5) * Hd;
-        const dist = camera.position.distanceTo(l.node.pos);
-        const op = Math.max(0, Math.min(1, 1.6 - dist * 0.32));
-        const sc = Math.max(0.5, Math.min(1.25, 1.4 - dist * 0.16));
-        l.el.style.transform = `translate(-50%,-50%) translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${sc.toFixed(2)})`;
-        l.el.style.opacity = op.toFixed(2);
-        l.el.style.zIndex = String(1000 - Math.round(dist * 100));
-      }
-      for (const l of regionLabels) {
-        tmp.copy(l.pos).project(camera);
-        if (tmp.z > 1) {
-          l.el.style.opacity = "0";
-          continue;
-        }
-        const x = (tmp.x * 0.5 + 0.5) * Wd;
-        const y = (-tmp.y * 0.5 + 0.5) * Hd;
-        const dist = camera.position.distanceTo(l.pos);
-        const op = Math.max(0, Math.min(0.6, 1.4 - dist * 0.2));
-        const sc = Math.max(0.7, Math.min(1.6, 1.7 - dist * 0.14));
-        l.el.style.transform = `translate(-50%,-50%) translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${sc.toFixed(2)})`;
-        l.el.style.opacity = op.toFixed(2);
-      }
-      // Rotulos dos agentes (nome + papel + metrica), projetados por frame.
-      for (const ag of agentEntities) {
-        tmp.copy(ag.pos).project(camera);
-        if (tmp.z > 1) {
-          ag.labelEl.style.opacity = "0";
-          continue;
-        }
-        const x = (tmp.x * 0.5 + 0.5) * Wd;
-        const y = (-tmp.y * 0.5 + 0.5) * Hd;
-        const dist = camera.position.distanceTo(ag.pos);
-        const op = Math.max(0, Math.min(1, 1.7 - dist * 0.28));
-        const sc = Math.max(0.55, Math.min(1.15, 1.3 - dist * 0.14));
-        ag.labelEl.style.transform = `translate(-50%,-50%) translate(${x.toFixed(1)}px,${(y - 20).toFixed(1)}px) scale(${sc.toFixed(2)})`;
-        ag.labelEl.style.opacity = op.toFixed(2);
-        ag.labelEl.style.zIndex = String(1200 - Math.round(dist * 100));
-      }
-
-      tmp.copy(memLabelPos).project(camera);
-      if (tmp.z > 1) {
-        memLabel.style.opacity = "0";
-      } else {
-        const x = (tmp.x * 0.5 + 0.5) * Wd;
-        const y = (-tmp.y * 0.5 + 0.5) * Hd;
-        const dist = camera.position.distanceTo(memLabelPos);
-        memLabel.style.transform = `translate(-50%,0) translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
-        memLabel.style.opacity = Math.max(
-          0,
-          Math.min(0.95, 1.7 - dist * 0.22),
-        ).toFixed(2);
-      }
-    };
-    const unsubscribeFrame = subscribeFrame(animate);
-    requestFrame();
-
-    return () => {
-      unsubscribeFrame();
-      canvas.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      canvas.removeEventListener("wheel", onWheel);
-      window.removeEventListener("resize", resize);
-      labelsHost.replaceChildren();
-      sprite.dispose();
-      ageo.dispose();
-      rgeo.dispose();
-      hgeo.dispose();
-      lgeo.dispose();
-      pgeo.dispose();
-      igeo.dispose();
-      nvgeo.dispose();
-      boneGeoA.dispose();
-      boneGeoB.dispose();
-      fleshGeo.dispose();
-      arcGeo.dispose();
-      renderer.dispose();
-    };
-    // Cena montada uma vez; dados vivos chegam via refs (hubsRef/edgesRef).
-  }, [dpr, prefersReducedMotion, regions, requestFrame, subscribeFrame]);
+  const rootClass = [
+    "sinapse-live",
+    "universo",
+    `state-${universeState}`,
+    liveMonitoring ? "is-live" : "is-still",
+    demo ? "is-demo" : "",
+    drawerOpen ? "has-drawer" : "",
+    selectedDomain || selectedHub ? "has-selection" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
-    <div
-      ref={rootRef}
-      className="brain-immersive"
-      data-render-mode={shouldAnimate ? "continuous" : "on-demand"}
-    >
-      <canvas ref={starsRef} className="bi-canvas bi-z1" />
-      <div className="bi-glow-overlay" />
-      <canvas ref={brainRef} className="bi-canvas bi-z2" />
-      <div ref={labelsRef} className="bi-labels" />
-      <div className="bi-vignette" />
-      <div ref={flashRef} className="bi-flash" />
-
-      <div className="bi-header">
-        <div className="bi-brand">
-          <div className="bi-brand-icon">
-            <BrainCircuit size={21} />
-          </div>
-          <div>
-            <div className="bi-brand-title">{t("brainImmersive.header.title")}</div>
-            <div className="bi-brand-sub">
-              {t("brainImmersive.header.subtitle")}
+    <div className={rootClass}>
+      <header className="su-header">
+        <div className="su-brand">
+          <button
+            type="button"
+            className="su-icon-button"
+            onClick={onExit}
+            aria-label="Sair do universo"
+          >
+            <ArrowLeft size={18} aria-hidden="true" />
+          </button>
+          <span className="su-brand-mark" aria-hidden="true">
+            <BrainCircuit size={20} />
+          </span>
+          <div className="su-brand-copy">
+            <span className="su-eyebrow">IA operacional</span>
+            <div className="su-brand-row">
+              <h1>Universo operacional da Sinapse</h1>
+              {demo && <span className="su-demo-badge">Demonstração</span>}
             </div>
           </div>
         </div>
-        <div className="bi-header-actions">
-          <button type="button" className="bi-exit" onClick={onExit}>
-            <X size={15} /> {t("brainImmersive.header.exit")}
+
+        <div className="su-status" aria-live="polite">
+          <span
+            className={`su-state-chip ${STATE_META[universeState].degraded ? "is-degraded" : ""} phase-${statePhase(universeState)}`}
+          >
+            <CircleDot size={12} aria-hidden="true" />
+            {demo ? "Cenário simulado" : STATE_META[universeState].label}
+          </span>
+          <span className="su-status-meta" title={caretaker?.detail}>
+            <ServerCog size={12} aria-hidden="true" />
+            {demo ? "Motor simulado" : engineLabel}
+          </span>
+          <span className="su-status-meta">
+            <HistoryIcon size={12} aria-hidden="true" />
+            Snapshot {formatClock(snapshotAt)}
+          </span>
+        </div>
+
+        <div className="su-header-actions">
+          <button
+            type="button"
+            className={`su-button su-demo-button ${demo ? "is-active" : ""}`}
+            onClick={toggleDemo}
+            aria-pressed={demo}
+          >
+            <Sparkles size={15} aria-hidden="true" />
+            {demo ? "Encerrar demo" : "Demonstração"}
+          </button>
+          <button
+            type="button"
+            className="su-icon-button"
+            onClick={reframe}
+            aria-label="Reenquadrar o universo"
+            title="Reenquadrar"
+          >
+            <Frame size={17} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="su-icon-button"
+            onClick={onExit}
+            aria-label="Fechar universo"
+          >
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
-      </div>
+      </header>
 
-      <div className={`bi-chips ${chipsVisible ? "is-visible" : ""}`}>
-        {regions.map((r, i) => (
+      {degraded && !demo && (
+        <div className="su-degraded-banner" role="status">
+          <Gauge size={15} aria-hidden="true" />
+          <span>
+            <strong>Operação degradada.</strong>{" "}
+            {localFallback
+              ? "O Zelador informa que a Sinapse está usando regras determinísticas locais — nenhuma conexão de modelo de linguagem ou custo é presumido nesta tela."
+              : "O motor de linguagem está sob investigação. As leituras seguem determinísticas até a recuperação."}
+          </span>
+        </div>
+      )}
+
+      <nav className="su-lensbar" role="tablist" aria-label="Lentes do universo">
+        {LENSES.map((item, index) => (
           <button
-            key={r.key}
+            key={item.key}
             type="button"
-            className="bi-chip"
-            onClick={() => focusRegionRef.current(i)}
+            role="tab"
+            aria-selected={lens === item.key}
+            tabIndex={lens === item.key ? 0 : -1}
+            className={lens === item.key ? "is-active" : ""}
+            onClick={() => onLensChange(item.key)}
+            onKeyDown={(event) => onLensKeyDown(event, index)}
+            title={item.hint}
           >
-            <span
-              className="bi-chip-dot"
-              style={{ background: r.color, boxShadow: `0 0 8px ${r.color}` }}
-            />
-            {r.name}
+            {item.label}
           </button>
         ))}
-      </div>
+      </nav>
 
-      <IntelPanel intel={intel} />
+      <main className="su-stage-wrap">
+        {lens === "dependencies" ? (
+          <DependenciesLens
+            hubs={visibleHubs}
+            edges={edges}
+            regionByKey={regionByKey}
+            selectedHubId={selectedHubId}
+            onSelectHub={(id) => {
+              setSelectedDomain(null);
+              setAnswer(null);
+              setDrawerTab("why");
+              setSelectedHubId(id);
+            }}
+          />
+        ) : (
+          <div
+            className="su-viewport"
+            onPointerDown={onStagePointerDown}
+            onPointerMove={onStagePointerMove}
+            onPointerUp={onStagePointerUp}
+            onPointerCancel={onStagePointerUp}
+            onWheel={onStageWheel}
+          >
+            <div className="su-stage" ref={stageRef}>
+              <UniverseField
+                domains={fieldDomains}
+                silentCount={hiddenSilentCount}
+                links={universe.links}
+                highlight={highlightDomains}
+                selectedDomain={selectedDomain}
+                activeAgentKeys={activeAgentKeys}
+                lens={lens}
+                demo={demo}
+                demoDomain={activeScenario.domain}
+                demoTarget={activeStep.target ?? activeScenario.domain}
+                demoState={activeStep.state}
+                councilRefs={councilRefs}
+                horizonIndex={horizonIndex}
+                onSelectDomain={selectDomain}
+                onDomainKeyDown={onDomainKeyDown}
+              />
+              <CoreNode
+                state={universeState}
+                engineLabel={demo ? "Motor simulado" : engineLabel}
+                live={liveMonitoring}
+                closedAt={closed ? formatClock(snapshotAt) : null}
+                activeDomains={universe.activeDomains}
+                totalDomains={universe.domains.length}
+                totalSignals={universe.totalSignals}
+                fillsInMin={intel.fillsInMin}
+                demo={demo}
+                demoStep={demo ? activeStep.label : null}
+                onAsk={() => commandRef.current?.focus()}
+              />
+            </div>
 
-      <div className="bi-orbs">
-        {orbs.map((o) => (
-          <div key={o.key} className="bi-orb">
-            <span className="bi-orb-dot" style={{ background: o.color }} />
-            <span className="bi-orb-value">
-              {o.value}
-              <span className="bi-orb-unit">{o.unit}</span>
-            </span>
-            <span className="bi-orb-label">{o.label}</span>
-          </div>
-        ))}
-        {memory && (
-          <div className="bi-orb bi-orb-memory">
-            <span className="bi-orb-dot" style={{ background: BRAIN.violet }} />
-            <span className="bi-orb-value">
-              {memory.size.toLocaleString("pt-BR")}
-            </span>
-            <span className="bi-orb-label">{t("brainImmersive.orbs.memory")}</span>
+            <button
+              type="button"
+              className="su-silent-chip"
+              onClick={() => setLens("dependencies")}
+              title="Ver domínios silenciosos no grafo técnico"
+              hidden={hiddenSilentCount === 0}
+            >
+              <Layers size={13} aria-hidden="true" />
+              {hiddenSilentCount} domínio
+              {hiddenSilentCount === 1 ? "" : "s"} silencios
+              {hiddenSilentCount === 1 ? "o" : "os"}
+            </button>
+
+            <div className="su-zoom">
+              <button type="button" className="su-icon-button" onClick={() => zoomBy(0.9)} aria-label="Afastar o universo">
+                <Minus size={15} aria-hidden="true" />
+              </button>
+              <span aria-hidden="true">{Math.round(zoomLabel * 100)}%</span>
+              <button type="button" className="su-icon-button" onClick={() => zoomBy(1.1)} aria-label="Aproximar o universo">
+                <Plus size={15} aria-hidden="true" />
+              </button>
+            </div>
+
+            <p className="su-canvas-note">
+              {demo
+                ? `Demonstração: ${activeScenario.title}. Etapa ${demoStageIndex + 1} de ${activeScenario.steps.length}.`
+                : universe.totalSignals === 0
+                  ? "Núcleo em observação. Não há reprodução temporal fora do modo Demo."
+                  : `${universe.totalSignals} sinais reais em ${universe.activeDomains} domínios. Não há reprodução temporal fora do modo Demo.`}
+            </p>
           </div>
         )}
-      </div>
 
-      <div className="bi-console">
-        <div className="bi-console-card">
-          <div className="bi-console-head">
-            <span className="bi-console-icon">
-              <Sparkles size={12} />
-            </span>
-            <span className="bi-console-title">
-              {t("brainImmersive.console.title")}
-            </span>
-            <span className="bi-console-tag">{t("brainImmersive.console.tag")}</span>
-          </div>
-          <div
-            className="bi-console-flow"
-            aria-label={t("brainImmersive.console.flowAria")}
+        {lens === "future" && !demo && (
+          <FutureScrubber
+            index={horizonIndex}
+            onChange={setHorizonIndex}
+            reduced={prefersReducedMotion}
+            readout={forecastReadout}
+          />
+        )}
+
+        {(lens === "memory" || lens === "learning") && !demo && (
+          <LensOverlay lens={lens} memory={memory} intel={intel} />
+        )}
+
+        {demo && (
+          <DemoControls
+            scenarioIndex={demoScenarioIndex}
+            stageIndex={demoStageIndex}
+            playing={playing}
+            reduced={prefersReducedMotion}
+            step={activeStep}
+            onToggle={togglePlayback}
+            onStep={stepDemo}
+            onRestart={() => {
+              setDemoStageIndex(0);
+              setPlaying(false);
+            }}
+            onScenario={changeScenario}
+          />
+        )}
+      </main>
+
+      {!demo && <PipelineRibbon council={council} selected={selected} />}
+
+      <CommandBar
+        value={query}
+        answer={answer}
+        onChange={setQuery}
+        onSubmit={runAnswer}
+        onClear={() => {
+          setQuery("");
+          setAnswer(null);
+        }}
+        inputRef={commandRef}
+      />
+
+      <Drawer
+        open={drawerOpen}
+        tab={drawerTab}
+        onTab={setDrawerTab}
+        onClose={closeDrawer}
+        demo={demo}
+        scenario={demo ? activeScenario : null}
+        step={demo ? activeStep : null}
+        stageIndex={demoStageIndex}
+        domain={selected}
+        hub={selectedHub}
+        regionName={
+          selectedHub
+            ? (regionByKey.get(selectedHub.region)?.name ?? selectedHub.region)
+            : selected
+              ? (selected.regionKey
+                  ? (regionByKey.get(selected.regionKey)?.name ?? selected.label)
+                  : selected.label)
+              : null
+        }
+        intel={intel}
+        council={council}
+        thoughts={thoughts}
+      />
+    </div>
+  );
+}
+
+function statePhase(state: UniverseState): string {
+  if (state === "degraded" || state === "closed") return "silent";
+  if (state === "waiting") return "attention";
+  if (state === "investigating") return "inferred";
+  if (state === "observing") return "observed";
+  return "executed";
+}
+
+/* ============================== Campo do universo ========================== */
+
+function UniverseField({
+  domains,
+  silentCount,
+  links,
+  highlight,
+  selectedDomain,
+  activeAgentKeys,
+  lens,
+  demo,
+  demoDomain,
+  demoTarget,
+  demoState,
+  councilRefs,
+  horizonIndex,
+  onSelectDomain,
+  onDomainKeyDown,
+}: {
+  domains: DomainSignal[];
+  silentCount: number;
+  links: Array<{ from: DomainKey; to: DomainKey; weight: number }>;
+  highlight: Set<DomainKey> | null;
+  selectedDomain: DomainKey | null;
+  activeAgentKeys: Set<string>;
+  lens: LensKey;
+  demo: boolean;
+  demoDomain: DomainKey;
+  demoTarget: DomainKey;
+  demoState: string;
+  councilRefs: Set<string>;
+  horizonIndex: number;
+  onSelectDomain: (key: DomainKey) => void;
+  onDomainKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => void;
+}) {
+  const positioned = useMemo(
+    () =>
+      domains.map((domain) => ({
+        domain,
+        pos: domainPosition(domain),
+      })),
+    [domains],
+  );
+  const posByKey = useMemo(
+    () => new Map(positioned.map((entry) => [entry.domain.key, entry.pos])),
+    [positioned],
+  );
+
+  const orbitsToShow = [ORBIT.r1, ORBIT.r2];
+
+  return (
+    <>
+      <svg
+        className="su-links"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="xMidYMid meet"
+        aria-hidden="true"
+      >
+        {orbitsToShow.map((r) => (
+          <circle key={r} className="su-orbit-ring" cx="50" cy="50" r={r} />
+        ))}
+
+        {/* Conexões domínio → núcleo (observadas). Espessura = pressão/sinais. */}
+        {positioned.map(({ domain, pos }) => {
+          const strong =
+            highlight === null || highlight.has(domain.key) ? "is-strong" : "is-dim";
+          const inferred = lens === "future" ? "is-inferred" : "";
+          return (
+            <line
+              key={`core-${domain.key}`}
+              className={`su-link phase-${domain.phase} ${strong} ${inferred}`}
+              x1={pos.x}
+              y1={pos.y}
+              x2="50"
+              y2="50"
+              style={
+                {
+                  "--su-w": `${0.4 + Math.min(2.4, domain.count * 0.16 + domain.urgency * 1.4)}`,
+                } as CSSProperties
+              }
+            />
+          );
+        })}
+
+        {/* Relações domínio ↔ domínio (arestas reais entre hubs). */}
+        {links.map((link) => {
+          const from = posByKey.get(link.from);
+          const to = posByKey.get(link.to);
+          if (!from || !to) return null;
+          return (
+            <line
+              key={`${link.from}-${link.to}`}
+              className="su-link-cross"
+              x1={from.x}
+              y1={from.y}
+              x2={to.x}
+              y2={to.y}
+              style={{ "--su-w": `${0.3 + Math.min(1.4, link.weight * 0.3)}` } as CSSProperties}
+            />
+          );
+        })}
+
+        {/* Pulso do ciclo demonstrativo: viaja a conexão até o núcleo (CSS). */}
+        {demo &&
+          (() => {
+            const origin = posByKey.get(demoDomain) ?? posByKey.get(demoTarget);
+            if (!origin) return null;
+            return (
+              <line
+                className={`su-pulse-line state-${demoState}`}
+                x1={origin.x}
+                y1={origin.y}
+                x2="50"
+                y2="50"
+                pathLength={100}
+              />
+            );
+          })()}
+
+        {/* Onda única ao mudar o horizonte (Futuro), remonta e toca uma vez. */}
+        {lens === "future" && (
+          <circle
+            key={`wave-${horizonIndex}`}
+            className="su-forecast-wave"
+            cx="50"
+            cy="50"
+            r="6"
+          />
+        )}
+      </svg>
+
+      {/* Satélites — agentes na borda externa (discretos até atuarem). */}
+      {AGENT_SATELLITES.map((sat) => {
+        const pos = polar(sat.angle, ORBIT.agents);
+        return (
+          <span
+            key={sat.key}
+            className={`su-agent-sat ${activeAgentKeys.has(sat.key) ? "is-active" : ""}`}
+            style={{ left: `${pos.x}%`, top: `${pos.y}%` } as CSSProperties}
+            aria-hidden="true"
+            title={sat.label}
           >
-            <span>
-              <b>{t("brainImmersive.console.inputLabel")}</b>{" "}
-              {t("brainImmersive.console.inputDetail")}
-            </span>
-            <i>→</i>
-            <span>
-              <b>{t("brainImmersive.console.decisionLabel")}</b>{" "}
-              {t("brainImmersive.console.decisionDetail")}
-            </span>
-            <i>→</i>
-            <span>
-              <b>{t("brainImmersive.console.outputLabel")}</b>{" "}
-              {t("brainImmersive.console.outputDetail")}
-            </span>
-          </div>
-          <div className="bi-console-body">
-            <span ref={thoughtRef} />
-            <span className="bi-caret" />
-          </div>
-        </div>
-      </div>
+            <SatelliteIcon agentKey={sat.key} />
+          </span>
+        );
+      })}
 
-      <div className={`bi-hint ${chipsVisible ? "is-visible" : ""}`}>
-        <span>{t("brainImmersive.hint.drag")}</span>
-        <span>{t("brainImmersive.hint.scroll")}</span>
+      {/* Domínios ativos — presença normal, posição estável. */}
+      {positioned.map(({ domain, pos }, index) => {
+        const Icon = DOMAIN_ICON[domain.key];
+        const highlighted = highlight === null || highlight.has(domain.key);
+        const linkedCouncil = domain.hubs.some((hub) => councilRefs.has(hub.id));
+        const isSelected = selectedDomain === domain.key;
+        // Ao selecionar, o domínio se aproxima visualmente do núcleo (16%).
+        const px = isSelected ? pos.x + (50 - pos.x) * 0.16 : pos.x;
+        const py = isSelected ? pos.y + (50 - pos.y) * 0.16 : pos.y;
+        return (
+          <button
+            key={domain.key}
+            type="button"
+            data-domain-node
+            className={`su-domain phase-${domain.phase} ${isSelected ? "is-selected" : ""} ${highlighted ? "" : "is-dim"} ${linkedCouncil ? "has-council" : ""}`}
+            style={
+              {
+                left: `${px}%`,
+                top: `${py}%`,
+                "--su-size": `${1 + Math.min(0.7, domain.count * 0.05)}`,
+              } as CSSProperties
+            }
+            tabIndex={index === 0 ? 0 : -1}
+            aria-pressed={selectedDomain === domain.key}
+            aria-label={`${domain.label}: ${domain.headline}`}
+            onClick={() => onSelectDomain(domain.key)}
+            onKeyDown={(event) => onDomainKeyDown(event, index)}
+          >
+            <span className="su-domain-halo" aria-hidden="true" />
+            <span className="su-domain-core" aria-hidden="true">
+              <Icon size={17} />
+              {domain.count > 0 && <b className="su-domain-count">{domain.count}</b>}
+            </span>
+            <span className="su-domain-tip">
+              <strong>{domain.label}</strong>
+              <small>{domain.headline}</small>
+            </span>
+          </button>
+        );
+      })}
+
+      {silentCount > 0 && (
+        <span className="su-silent-note" aria-hidden="true">
+          {silentCount} silencioso{silentCount === 1 ? "" : "s"}
+        </span>
+      )}
+    </>
+  );
+}
+
+function SatelliteIcon({ agentKey }: { agentKey: string }) {
+  const Icon = AGENT_ICON[agentKey] ?? AGENT_FALLBACK_ICON;
+  return <Icon size={13} aria-hidden="true" />;
+}
+
+/* ================================== Núcleo ================================= */
+
+function CoreNode({
+  state,
+  engineLabel,
+  live,
+  closedAt,
+  activeDomains,
+  totalDomains,
+  totalSignals,
+  fillsInMin,
+  demo,
+  demoStep,
+  onAsk,
+}: {
+  state: UniverseState;
+  engineLabel: string;
+  live: boolean;
+  closedAt: string | null;
+  activeDomains: number;
+  totalDomains: number;
+  totalSignals: number;
+  fillsInMin: number | null;
+  demo: boolean;
+  demoStep: string | null;
+  onAsk: () => void;
+}) {
+  const phase = statePhase(state);
+  return (
+    <div
+      className={`su-core phase-${phase} ${live ? "is-live" : "is-still"} ${state === "degraded" ? "is-fractured" : ""}`}
+      onDoubleClick={onAsk}
+      role="button"
+      tabIndex={0}
+      aria-label="Núcleo da Sinapse. Ative para perguntar à Sinapse."
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onAsk();
+        }
+      }}
+    >
+      <span className="su-core-ring" aria-hidden="true" />
+      <span className="su-core-ring is-outer" aria-hidden="true" />
+      <div className="su-core-face">
+        <span className="su-core-glyph" aria-hidden="true">
+          <BrainCircuit size={26} />
+        </span>
+        <strong>{demo ? "Cenário simulado" : STATE_META[state].label}</strong>
+        {closedAt ? (
+          <small>Último estado verificável de {closedAt}</small>
+        ) : demo ? (
+          <small>{demoStep}</small>
+        ) : (
+          <small>{engineLabel}</small>
+        )}
+        {!closedAt && !demo && (
+          <span className="su-core-metric">
+            {totalSignals > 0
+              ? `${activeDomains}/${totalDomains} domínios · ${totalSignals} sinais`
+              : fillsInMin != null
+                ? `Lotação prevista em ${fillsInMin} min`
+                : "Sem sinais neste snapshot"}
+          </span>
+        )}
       </div>
     </div>
   );
 }
 
-function fmtMoney(cents: number): string {
-  return `R$ ${(cents / 100).toFixed(2).replace(".", ",")}`;
-}
-function fmtMin(min: number): string {
-  if (min < 60) return `${min}min`;
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  return m > 0 ? `${h}h${m}` : `${h}h`;
+/* =============================== Lente Futuro ============================== */
+
+type ForecastReadout = {
+  headline: string;
+  detail: string;
+  available: boolean;
+};
+
+function buildForecastReadout(
+  intel: ImmersiveIntel,
+  index: number,
+): ForecastReadout {
+  const horizon = HORIZONS[index] ?? HORIZONS[0];
+  if (intel.fillsInMin == null) {
+    return {
+      available: false,
+      headline: horizon.label,
+      detail: "A previsão de ocupação não está disponível neste contrato.",
+    };
+  }
+  if (horizon.atMin == null) {
+    return {
+      available: true,
+      headline: "Turno",
+      detail: `A lotação total é prevista em ${intel.fillsInMin} min a partir de agora.`,
+    };
+  }
+  const reached = intel.fillsInMin <= horizon.atMin;
+  return {
+    available: true,
+    headline: horizon.label,
+    detail: reached
+      ? `Neste horizonte o salão deve estar lotado (previsão de lotação em ${intel.fillsInMin} min).`
+      : `Ainda há folga neste horizonte; a lotação é prevista em ${intel.fillsInMin} min.`,
+  };
 }
 
-/**
- * HUD de INTELIGENCIA dentro do organismo: tudo que a Sinapse mediu/aprendeu,
- * com dado real — impacto economico (Passo 3), credito por contexto (Passo 2,
- * bandit), confianca (metacognicao), descobertas (sono) e iniciativa.
- */
-function IntelPanel({ intel }: { intel: ImmersiveIntel }) {
-  const { t } = useTranslation();
-  const hasArms = intel.arms.length > 0;
+function FutureScrubber({
+  index,
+  onChange,
+  reduced,
+  readout,
+}: {
+  index: number;
+  onChange: (index: number) => void;
+  reduced: boolean;
+  readout: ForecastReadout;
+}) {
   return (
-    <aside className="bi-intel" aria-label={t("brainImmersive.intel.aria")}>
-      <div className="bi-intel-head">
-        <span className="bi-intel-pulse" />
-        {t("brainImmersive.intel.title")}
+    <section className="su-scrubber" aria-label="Horizonte de previsão">
+      <div className="su-scrubber-readout">
+        <span className="su-section-label">Futuro · {readout.headline}</span>
+        <p className={readout.available ? "" : "is-muted"}>{readout.detail}</p>
       </div>
-
-      {intel.impact && (
-        <div className="bi-intel-impact">
-          <div className="bi-intel-impact-icon">
-            <Coins size={16} />
-          </div>
-          <div className="bi-intel-impact-body">
-            <span className="bi-intel-impact-label">
-              {t("brainImmersive.intel.impactWindow", {
-                days: intel.impact.windowDays,
-              })}
-            </span>
-            <strong className="bi-intel-impact-money">
-              {fmtMoney(intel.impact.realizedCents)}
-            </strong>
-            <span className="bi-intel-impact-sub">
-              {t("brainImmersive.intel.impactSub", {
-                time: fmtMin(intel.impact.realizedMinutes),
-                rate:
-                  intel.impact.hitRate != null
-                    ? Math.round(intel.impact.hitRate * 100)
-                    : "—",
-              })}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {hasArms && (
-        <div className="bi-intel-block">
-          <span className="bi-intel-block-title">
-            <TrendingUp size={12} /> {t("brainImmersive.intel.whatWorks")}
-          </span>
-          {intel.arms.map((a) => {
-            const pct = Math.round(a.rate * 100);
-            const tone = pct >= 60 ? "ok" : pct >= 40 ? "mid" : "low";
-            return (
-              <div
-                key={`${a.label}-${a.bucket}`}
-                className={`bi-intel-arm is-${tone}`}
-              >
-                <span className="bi-intel-arm-name">
-                  {a.label} · {a.bucket}
-                </span>
-                <span className="bi-intel-arm-bar">
-                  <i style={{ width: `${pct}%` }} />
-                </span>
-                <span className="bi-intel-arm-pct">{pct}%</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {intel.autonomy.length > 0 && (
-        <div className="bi-intel-block">
-          <span className="bi-intel-block-title">
-            <Gauge size={12} /> {t("brainImmersive.intel.autonomy")}
-          </span>
-          {intel.autonomy.map((r) => (
-            <div key={r.label} className={`bi-intel-auton dir-${r.direction}`}>
-              <span className="bi-intel-auton-name">{r.label}</span>
-              <span className="bi-intel-auton-ladder">
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <i
-                    key={i}
-                    className={
-                      i === r.stepIndex ? "on" : i < r.stepIndex ? "fill" : ""
-                    }
-                  />
-                ))}
-              </span>
-              <span className="bi-intel-auton-lvl">
-                {r.direction === "up" && "▲"}
-                {r.direction === "down" && "▼"} {r.levelLabel}
-              </span>
-            </div>
+      <div className="su-scrubber-track" role="group" aria-label="Horizontes">
+        <input
+          type="range"
+          min={0}
+          max={HORIZONS.length - 1}
+          step={1}
+          value={index}
+          aria-label="Horizonte da previsão de ocupação"
+          aria-valuetext={HORIZONS[index]?.label}
+          onChange={(event) => onChange(Number(event.target.value))}
+          className={reduced ? "no-motion" : ""}
+        />
+        <div className="su-scrubber-stops" aria-hidden="true">
+          {HORIZONS.map((horizon, i) => (
+            <button
+              key={horizon.key}
+              type="button"
+              className={i === index ? "is-active" : ""}
+              onClick={() => onChange(i)}
+              tabIndex={-1}
+            >
+              {horizon.label}
+            </button>
           ))}
         </div>
-      )}
+      </div>
+    </section>
+  );
+}
 
-      {intel.delivery &&
-        (intel.delivery.dispatched > 0 || intel.delivery.pending > 0) && (
-          <div className="bi-intel-block">
-            <span className="bi-intel-block-title">
-              <Navigation size={12} /> {t("brainImmersive.intel.routes")}
-            </span>
-            <div className="bi-intel-deliv">
-              <span>
-                <b>{intel.delivery.dispatched}</b>{" "}
-                {t("brainImmersive.intel.enRoute")}
-              </span>
-              <span>
-                <b>{intel.delivery.pending}</b>{" "}
-                {t("brainImmersive.intel.pendingDeliveries")}
-              </span>
-              <span>
-                <b>{intel.delivery.routeKm}</b>{" "}
-                {t("brainImmersive.intel.routedKm")}
-              </span>
+/* =============================== Demo controls ============================= */
+
+function DemoControls({
+  scenarioIndex,
+  stageIndex,
+  playing,
+  reduced,
+  step,
+  onToggle,
+  onStep,
+  onRestart,
+  onScenario,
+}: {
+  scenarioIndex: number;
+  stageIndex: number;
+  playing: boolean;
+  reduced: boolean;
+  step: (typeof DEMO_SCENARIOS)[number]["steps"][number];
+  onToggle: () => void;
+  onStep: (offset: number) => void;
+  onRestart: () => void;
+  onScenario: (offset: number) => void;
+}) {
+  return (
+    <section className="su-demo-controls" aria-label="Controle da demonstração">
+      <div className="su-demo-scenario">
+        <button type="button" className="su-icon-button" onClick={() => onScenario(-1)} aria-label="Cenário anterior">
+          <ChevronLeft size={15} aria-hidden="true" />
+        </button>
+        <span>
+          Cenário {scenarioIndex + 1}/{DEMO_SCENARIOS.length}
+        </span>
+        <button type="button" className="su-icon-button" onClick={() => onScenario(1)} aria-label="Próximo cenário">
+          <ChevronRight size={15} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="su-demo-transport">
+        <button type="button" className="su-icon-button" onClick={onRestart} aria-label="Reiniciar ciclo">
+          <RotateCcw size={15} aria-hidden="true" />
+        </button>
+        <button type="button" className="su-icon-button" onClick={() => onStep(-1)} aria-label="Etapa anterior" disabled={stageIndex === 0}>
+          <ChevronLeft size={15} aria-hidden="true" />
+        </button>
+        <button type="button" className="su-button su-primary-button" onClick={onToggle}>
+          {reduced ? (
+            <ChevronRight size={15} aria-hidden="true" />
+          ) : playing ? (
+            <Pause size={15} aria-hidden="true" />
+          ) : (
+            <Play size={15} aria-hidden="true" />
+          )}
+          {reduced ? "Avançar" : playing ? "Pausar" : "Reproduzir"}
+        </button>
+        <button type="button" className="su-icon-button" onClick={() => onStep(1)} aria-label="Próxima etapa" disabled={stageIndex >= PIPELINE.length - 1}>
+          <ChevronRight size={15} aria-hidden="true" />
+        </button>
+      </div>
+      <div className={`su-demo-current state-${step.state}`}>
+        <span className="su-section-label">{PIPELINE[stageIndex]?.label}</span>
+        <strong>{step.label}</strong>
+        <small>{step.agent}</small>
+      </div>
+    </section>
+  );
+}
+
+/* =============================== Lens overlay ============================= */
+
+function LensOverlay({
+  lens,
+  memory,
+  intel,
+}: {
+  lens: LensKey;
+  memory: BrainMemory | null;
+  intel: ImmersiveIntel;
+}) {
+  return (
+    <section
+      className="su-lens-overlay"
+      aria-label={lens === "memory" ? "Memória da Sinapse" : "Aprendizado da Sinapse"}
+    >
+      {lens === "memory" ? (
+        <>
+          <span className="su-section-label">Memória e medição</span>
+          {memory ? (
+            <div className="su-lens-stats">
+              <div>
+                <strong>{memory.size.toLocaleString("pt-BR")}</strong>
+                <small>registros de memória</small>
+              </div>
+              <div>
+                <strong>{memory.decisions}</strong>
+                <small>decisões</small>
+              </div>
+              <div>
+                <strong>{memory.feedbacks}</strong>
+                <small>feedbacks humanos</small>
+              </div>
+              {memory.acceptanceRate != null && (
+                <div>
+                  <strong>{Math.round(memory.acceptanceRate * 100)}%</strong>
+                  <small>aceitação</small>
+                </div>
+              )}
+              {memory.resolutionRate != null && (
+                <div>
+                  <strong>{Math.round(memory.resolutionRate * 100)}%</strong>
+                  <small>resolvidas no mundo real</small>
+                </div>
+              )}
+              {memory.stayMedianMin != null && (
+                <div>
+                  <strong>{memory.stayMedianMin} min</strong>
+                  <small>permanência mediana</small>
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          ) : (
+            <p className="is-muted">A memória não trouxe métricas neste contrato.</p>
+          )}
+        </>
+      ) : (
+        <>
+          <span className="su-section-label">O que a IA aprendeu que funciona</span>
+          {intel.arms.length > 0 ? (
+            <ul className="su-list">
+              {intel.arms.map((arm, index) => (
+                <li key={index}>
+                  <strong>
+                    {arm.label} · {arm.bucket}
+                  </strong>
+                  <small>
+                    {Math.round(arm.rate * 100)}% em {arm.sample} casos
+                  </small>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="is-muted">Ainda não há crédito de aprendizado suficiente.</p>
+          )}
+          {intel.impact && (
+            <p className="su-lens-impact">
+              Impacto medido: {intel.impact.realizedMinutes} min e R${" "}
+              {(intel.impact.realizedCents / 100).toFixed(2)} em{" "}
+              {intel.impact.windowDays} dias.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
 
-      <div className="bi-intel-stats">
-        <div className="bi-intel-stat">
-          <Gauge size={13} />
-          <strong>
-            {intel.confidence != null
-              ? `${Math.round(intel.confidence * 100)}%`
-              : "—"}
-          </strong>
-          <span>{t("brainImmersive.intel.confidence")}</span>
-        </div>
-        <div className="bi-intel-stat">
-          <Moon size={13} />
-          <strong>{intel.hypotheses}</strong>
-          <span>{t("brainImmersive.intel.discoveries")}</span>
-        </div>
-        <div className="bi-intel-stat">
-          <Sparkles size={13} />
-          <strong>{intel.nudges}</strong>
-          <span>{t("brainImmersive.intel.initiatives")}</span>
-        </div>
-        {intel.fillsInMin != null && (
-          <div className="bi-intel-stat">
-            <TrendingUp size={13} />
-            <strong>~{intel.fillsInMin}min</strong>
-            <span>{t("brainImmersive.intel.fillsIn")}</span>
+/* ============================== Pipeline ribbon =========================== */
+
+function PipelineRibbon({
+  council,
+  selected,
+}: {
+  council: Deliberation | null;
+  selected: DomainSignal | null;
+}) {
+  const councilStages = useMemo(() => {
+    if (!council || !selected) return new Set<PipelineStage>();
+    const refs = new Set(selected.hubs.map((hub) => hub.id));
+    const stages = new Set<PipelineStage>();
+    for (const step of council.steps) {
+      if (step.refs.some((ref) => refs.has(ref))) {
+        const map: Record<string, PipelineStage> = {
+          observa: "perceive",
+          contextualiza: "context",
+          antecipa: "forecast",
+          propoe: "propose",
+          questiona: "verify",
+          protege: "verify",
+          decide: "approve",
+        };
+        const mapped = map[step.act];
+        if (mapped) stages.add(mapped);
+      }
+    }
+    return stages;
+  }, [council, selected]);
+
+  return (
+    <section className="su-pipeline" aria-label="Pipeline verificável">
+      <div className="su-pipeline-copy">
+        <span className="su-section-label">Pipeline verificável</span>
+        <small>
+          {selected && councilStages.size > 0
+            ? "Estágios marcados vêm dos atos registrados no Conselho para este domínio."
+            : "O contrato não expõe o estágio de cada sinal; nenhuma etapa é presumida."}
+        </small>
+      </div>
+      <ol>
+        {PIPELINE.map((stage, index) => {
+          const done = councilStages.has(stage.key);
+          return (
+            <li
+              key={stage.key}
+              className={done ? "is-complete" : ""}
+              aria-label={`Etapa ${index + 1}: ${stage.label} — ${done ? "registrada" : "não registrada"}`}
+            >
+              <span aria-hidden="true">{done ? "✓" : index + 1}</span>
+              <strong>{stage.label}</strong>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/* ================================ Command bar ============================= */
+
+type UniverseAnswer = {
+  text: string;
+  domains: DomainKey[];
+  evidence: string[];
+};
+
+const SUGGESTIONS = [
+  "O que faço primeiro?",
+  "Qual setor está sob pressão?",
+  "O que deve acontecer nos próximos 40 minutos?",
+  "Por que essa recomendação foi criada?",
+];
+
+function resolveQuestion(
+  question: string,
+  universe: ReturnType<typeof buildUniverse>,
+  intel: ImmersiveIntel,
+  thoughts: string[],
+  council: Deliberation | null,
+): UniverseAnswer {
+  const q = question.toLocaleLowerCase("pt-BR");
+  const ranked = [...universe.domains]
+    .filter((domain) => !domain.silent)
+    .sort((a, b) => b.urgency - a.urgency || b.count - a.count);
+
+  if (q.includes("pressão") || q.includes("pressao") || q.includes("setor")) {
+    const pressured = ranked.filter((domain) => domain.urgency > 0);
+    if (pressured.length === 0)
+      return { text: "Nenhum setor está sob pressão neste snapshot.", domains: [], evidence: [] };
+    return {
+      text: `Sob pressão agora: ${pressured.map((d) => d.label).join(", ")}.`,
+      domains: pressured.map((d) => d.key),
+      evidence: pressured.slice(0, 3).map((d) => `${d.label}: ${d.headline}`),
+    };
+  }
+
+  if (q.includes("40") || q.includes("minuto") || q.includes("acontecer") || q.includes("futuro")) {
+    if (intel.fillsInMin == null)
+      return {
+        text: "A previsão de ocupação não está disponível neste contrato.",
+        domains: [],
+        evidence: [],
+      };
+    return {
+      text: `A ocupação total é prevista em ${intel.fillsInMin} min. Acompanhe salão e reservas.`,
+      domains: ["salao", "reservas"],
+      evidence: [`Previsão de lotação em ${intel.fillsInMin} min`],
+    };
+  }
+
+  if (q.includes("por que") || q.includes("porque") || q.includes("recomend")) {
+    if (council?.conclusion)
+      return {
+        text: council.conclusion,
+        domains: ranked.slice(0, 1).map((d) => d.key),
+        evidence: council.steps.slice(0, 3).map((s) => `${s.agentName}: ${s.text}`),
+      };
+    if (thoughts[0])
+      return { text: thoughts[0], domains: ranked.slice(0, 1).map((d) => d.key), evidence: [] };
+    return { text: "Nenhuma recomendação vinculada neste snapshot.", domains: [], evidence: [] };
+  }
+
+  // Padrão: "o que faço primeiro?" → o domínio de maior atenção.
+  const focus = ranked[0];
+  if (!focus)
+    return { text: "Sem sinais suficientes neste snapshot para priorizar.", domains: [], evidence: [] };
+  return {
+    text: `Comece por ${focus.label}: ${focus.headline}.`,
+    domains: [focus.key],
+    evidence: focus.hubs.slice(0, 3).map((hub) => `${hub.name} · ${hub.message}`),
+  };
+}
+
+function CommandBar({
+  value,
+  answer,
+  onChange,
+  onSubmit,
+  onClear,
+  inputRef,
+}: {
+  value: string;
+  answer: UniverseAnswer | null;
+  onChange: (value: string) => void;
+  onSubmit: (question: string) => void;
+  onClear: () => void;
+  inputRef: RefObject<HTMLInputElement | null>;
+}) {
+  return (
+    <section className="su-command" aria-label="Pergunte ao universo">
+      {answer && (
+        <div className="su-answer" role="status" aria-live="polite">
+          <div>
+            <strong>{answer.text}</strong>
+            {answer.evidence.length > 0 && (
+              <ul>
+                {answer.evidence.map((item, index) => (
+                  <li key={index}>{item}</li>
+                ))}
+              </ul>
+            )}
           </div>
+          <button type="button" className="su-icon-button" onClick={onClear} aria-label="Limpar resposta">
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      <form
+        className="su-command-bar"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (value.trim()) onSubmit(value.trim());
+        }}
+      >
+        <Search size={16} aria-hidden="true" />
+        <input
+          ref={inputRef}
+          type="text"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder="Pergunte ao universo: o que precisa de atenção agora?"
+          aria-label="Pergunte ao universo"
+        />
+        <div className="su-command-chips">
+          {SUGGESTIONS.map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              onClick={() => {
+                onChange(suggestion);
+                onSubmit(suggestion);
+              }}
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
+      </form>
+    </section>
+  );
+}
+
+/* ============================ Lente Dependências ========================== */
+
+function DependenciesLens({
+  hubs,
+  edges,
+  regionByKey,
+  selectedHubId,
+  onSelectHub,
+}: {
+  hubs: Hub[];
+  edges: Edge[];
+  regionByKey: Map<RegionKey, Region>;
+  selectedHubId: string | null;
+  onSelectHub: (id: string) => void;
+}) {
+  const hubById = useMemo(() => new Map(hubs.map((hub) => [hub.id, hub])), [hubs]);
+  // Relações observadas (arestas reais) por hub — a leitura técnica prometida.
+  const relatedByHub = useMemo(() => {
+    const map = new Map<string, string[]>();
+    const add = (id: string, label: string) => {
+      const list = map.get(id) ?? [];
+      if (!list.includes(label)) list.push(label);
+      map.set(id, list);
+    };
+    for (const edge of edges) {
+      const from = hubById.get(edge.from);
+      const to = hubById.get(edge.to);
+      if (from && to) {
+        add(edge.from, `→ ${to.name}`);
+        add(edge.to, `← ${from.name}`);
+      }
+    }
+    return map;
+  }, [edges, hubById]);
+  const relationCount = edges.filter(
+    (edge) => hubById.has(edge.from) && hubById.has(edge.to),
+  ).length;
+
+  return (
+    <div className="su-dependencies">
+      <div className="su-dependencies-head">
+        <span className="su-section-label">Grafo técnico</span>
+        <strong>
+          {hubs.length} hub{hubs.length === 1 ? "" : "s"} · {relationCount} relaç
+          {relationCount === 1 ? "ão" : "ões"} observada
+          {relationCount === 1 ? "" : "s"}
+        </strong>
+        <p>
+          A leitura técnica preservada: cada hub carrega o id real da entidade e
+          suas relações observadas.{" "}
+          {hubs.length > 24 ? "Mostrando 24 para manter o grafo legível." : ""}
+        </p>
+      </div>
+      <div className="su-dependencies-grid">
+        {hubs.length === 0 ? (
+          <div className="su-empty">Nenhum hub disponível neste recorte.</div>
+        ) : (
+          visibleHubsSlice(hubs).map((hub) => {
+            const relations = relatedByHub.get(hub.id) ?? [];
+            return (
+              <button
+                key={hub.id}
+                type="button"
+                className={`su-hub tone-${hub.tone} ${selectedHubId === hub.id ? "is-selected" : ""}`}
+                aria-pressed={selectedHubId === hub.id}
+                onClick={() => onSelectHub(hub.id)}
+              >
+                <span className="su-hub-dot" aria-hidden="true" />
+                <span className="su-hub-body">
+                  <strong>{hub.name}</strong>
+                  <small>
+                    {regionByKey.get(hub.region)?.name ?? hub.region} ·{" "}
+                    {hub.message}
+                  </small>
+                  <code className="su-hub-id">{hub.id}</code>
+                  {relations.length > 0 && (
+                    <small className="su-hub-rel">
+                      {relations.slice(0, 3).join("  ")}
+                      {relations.length > 3 ? ` +${relations.length - 3}` : ""}
+                    </small>
+                  )}
+                </span>
+              </button>
+            );
+          })
         )}
       </div>
+    </div>
+  );
+}
+
+function visibleHubsSlice(visibleHubs: Hub[]): Hub[] {
+  return visibleHubs.slice(0, 24);
+}
+
+/* ================================== Drawer ================================ */
+
+function Drawer({
+  open,
+  tab,
+  onTab,
+  onClose,
+  demo,
+  scenario,
+  step,
+  stageIndex,
+  domain,
+  hub,
+  regionName,
+  intel,
+  council,
+  thoughts,
+}: {
+  open: boolean;
+  tab: "why" | "audit";
+  onTab: (tab: "why" | "audit") => void;
+  onClose: () => void;
+  demo: boolean;
+  scenario: (typeof DEMO_SCENARIOS)[number] | null;
+  step: (typeof DEMO_SCENARIOS)[number]["steps"][number] | null;
+  stageIndex: number;
+  domain: DomainSignal | null;
+  hub: Hub | null;
+  regionName: string | null;
+  intel: ImmersiveIntel;
+  council: Deliberation | null;
+  thoughts: string[];
+}) {
+  if (!open) return null;
+
+  const heading = demo && scenario
+    ? scenario.title
+    : hub
+      ? hub.name
+      : domain
+        ? domain.label
+        : "";
+
+  return (
+    <aside className="su-drawer" aria-label="Por que a Sinapse concluiu isso">
+      <div className="su-drawer-head">
+        <div>
+          {demo && <span className="su-demo-badge">Demonstração</span>}
+          <span className="su-section-label">
+            {demo ? "Cenário simulado" : hub ? "Hub real" : "Domínio"}
+          </span>
+          <h2>{heading}</h2>
+        </div>
+        <button type="button" className="su-icon-button" onClick={onClose} aria-label="Fechar painel">
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="su-drawer-tabs" role="tablist" aria-label="Seções do painel">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "why"}
+          className={tab === "why" ? "is-active" : ""}
+          onClick={() => onTab("why")}
+        >
+          Por que a Sinapse concluiu isso
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "audit"}
+          className={tab === "audit" ? "is-active" : ""}
+          onClick={() => onTab("audit")}
+        >
+          Auditoria
+        </button>
+      </div>
+
+      {tab === "why" ? (
+        <div className="su-drawer-body">
+          {demo && scenario && step ? (
+            <DemoWhy scenario={scenario} step={step} stageIndex={stageIndex} />
+          ) : hub ? (
+            <HubWhy hub={hub} regionName={regionName} intel={intel} council={council} />
+          ) : domain ? (
+            <DomainWhy domain={domain} regionName={regionName} intel={intel} council={council} thoughts={thoughts} />
+          ) : null}
+        </div>
+      ) : (
+        <div className="su-drawer-body">
+          <AuditPanel
+            demo={demo}
+            scenario={scenario}
+            hub={hub}
+            domain={domain}
+            regionName={regionName}
+            intel={intel}
+          />
+        </div>
+      )}
+
+      {demo && (
+        <p className="su-drawer-disclaimer">
+          Este cenário serve para demonstrar comportamento e não entra na
+          auditoria, no caixa ou na memória real.
+        </p>
+      )}
     </aside>
+  );
+}
+
+function Section({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="su-drawer-section">
+      <span className="su-section-label">{label}</span>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function DomainWhy({
+  domain,
+  regionName,
+  intel,
+  council,
+  thoughts,
+}: {
+  domain: DomainSignal;
+  regionName: string | null;
+  intel: ImmersiveIntel;
+  council: Deliberation | null;
+  thoughts: string[];
+}) {
+  const relatedCouncil = council?.steps.filter((step) =>
+    step.refs.some((ref) => domain.hubs.some((hub) => hub.id === ref)),
+  );
+  return (
+    <>
+      <span className={`su-state-badge phase-${domain.phase}`}>
+        {PHASE_LABEL[domain.phase]}
+      </span>
+      <Section label="O que aconteceu">
+        {domain.count > 0 ? (
+          <ul className="su-list">
+            {domain.hubs.slice(0, 6).map((hub) => (
+              <li key={hub.id}>
+                <strong>{hub.name}</strong>
+                <small>{hub.message}</small>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>{domain.headline}</p>
+        )}
+      </Section>
+      <Section label="Qual é a evidência">
+        {relatedCouncil && relatedCouncil.length > 0 ? (
+          <ul className="su-list">
+            {relatedCouncil.slice(0, 4).map((step, index) => (
+              <li key={index}>
+                <strong>{step.agentName}</strong>
+                <small>{step.text}</small>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>
+            {domain.count} sinal{domain.count === 1 ? "" : "is"} real
+            {domain.count === 1 ? "" : "s"} em {regionName ?? domain.label}. O
+            evidence ledger por evento não é exposto pelo snapshot.
+          </p>
+        )}
+      </Section>
+      <Section label="Qual o impacto">
+        {intel.impact ? (
+          <p>
+            No período de {intel.impact.windowDays} dias a Sinapse já realizou{" "}
+            {intel.impact.realizedMinutes} min e R${" "}
+            {(intel.impact.realizedCents / 100).toFixed(2)} (impacto global, não
+            atribuído a este domínio).
+          </p>
+        ) : (
+          <p>Impacto ainda não quantificado pelo contrato atual.</p>
+        )}
+      </Section>
+      <Section label="Próxima ação sugerida">
+        <p>
+          {thoughts[0] ??
+            (domain.phase === "attention"
+              ? "Priorize este domínio: há sinal pedindo decisão humana."
+              : "Nenhuma ação de um clique vinculada a este domínio agora.")}
+        </p>
+      </Section>
+      <Section label="Resultado">
+        <p>Não vinculado neste snapshot — o resultado real é medido após a decisão.</p>
+      </Section>
+    </>
+  );
+}
+
+function HubWhy({
+  hub,
+  regionName,
+  intel,
+  council,
+}: {
+  hub: Hub;
+  regionName: string | null;
+  intel: ImmersiveIntel;
+  council: Deliberation | null;
+}) {
+  const relatedCouncil = council?.steps.filter((step) => step.refs.includes(hub.id));
+  return (
+    <>
+      <span className={`su-state-badge tone-${hub.tone}`}>{TONE_LABEL[hub.tone]}</span>
+      <Section label="O que aconteceu">
+        <p>
+          <strong>{hub.name}</strong> — {hub.message} · progresso{" "}
+          {Math.round(hub.progress * 100)}%
+        </p>
+      </Section>
+      <Section label="Qual é a evidência">
+        {relatedCouncil && relatedCouncil.length > 0 ? (
+          <ul className="su-list">
+            {relatedCouncil.slice(0, 4).map((step, index) => (
+              <li key={index}>
+                <strong>{step.agentName}</strong>
+                <small>{step.text}</small>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>
+            Origem: {regionName ?? hub.region}. Evidence ledger por evento não
+            exposto; o id real do hub é {hub.id}.
+          </p>
+        )}
+      </Section>
+      <Section label="Qual o impacto">
+        <p>
+          {intel.confidence != null
+            ? `Confiança global ${Math.round(intel.confidence * 100)}% (não atribuída a este hub).`
+            : "Confiança por hub não disponível."}
+        </p>
+      </Section>
+      <Section label="Resultado">
+        <p>Não vinculado neste snapshot.</p>
+      </Section>
+    </>
+  );
+}
+
+function DemoWhy({
+  scenario,
+  step,
+  stageIndex,
+}: {
+  scenario: (typeof DEMO_SCENARIOS)[number];
+  step: (typeof DEMO_SCENARIOS)[number]["steps"][number];
+  stageIndex: number;
+}) {
+  return (
+    <>
+      <span className={`su-state-badge state-${step.state}`}>{step.label}</span>
+      <Section label="O que aconteceu">
+        <p>{step.detail}</p>
+      </Section>
+      <Section label="Qual é a evidência">
+        <ul className="su-list">
+          {scenario.steps.slice(0, stageIndex + 1).map((item, index) => (
+            <li key={index}>
+              <strong>{item.agent}</strong>
+              <small>{item.evidence}</small>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section label="Qual o impacto">
+        <p>{scenario.confidence} · {scenario.permission}</p>
+      </Section>
+      <Section label="Próxima ação sugerida">
+        <p>{stageIndex >= 3 ? scenario.steps[3].detail : "Ainda não produzida no ciclo."}</p>
+      </Section>
+      <Section label="Resultado">
+        <p>{stageIndex >= 6 ? scenario.result : "Ainda não medido no ciclo."}</p>
+      </Section>
+    </>
+  );
+}
+
+function AuditPanel({
+  demo,
+  scenario,
+  hub,
+  domain,
+  regionName,
+  intel,
+}: {
+  demo: boolean;
+  scenario: (typeof DEMO_SCENARIOS)[number] | null;
+  hub: Hub | null;
+  domain: DomainSignal | null;
+  regionName: string | null;
+  intel: ImmersiveIntel;
+}) {
+  const rows: Array<[string, string]> = demo && scenario
+    ? [
+        ["ID e horário", `${scenario.eventId} · ${scenario.received}`],
+        ["Origem", scenario.domain],
+        ["Ferramenta", scenario.tool],
+        ["Latência", scenario.latency],
+        ["Custo", scenario.cost],
+        ["Confiança", scenario.confidence],
+        ["Permissão", scenario.permission],
+        ["Limitações", "Valores simulados; fora da auditoria e do caixa reais."],
+      ]
+    : hub
+      ? [
+          ["ID", hub.id],
+          ["Origem", regionName ?? hub.region],
+          ["Horário por evento", "Não exposto neste snapshot"],
+          ["Latência / custo", "Não exposto neste contrato"],
+          [
+            "Confiança",
+            intel.confidence != null
+              ? `${Math.round(intel.confidence * 100)}% global`
+              : "Não disponível",
+          ],
+          ["Limitações", "Sem evidence ledger por evento; sem chain-of-thought."],
+        ]
+      : domain
+        ? [
+            ["Domínio", domain.label],
+            ["Origem", regionName ?? domain.label],
+            ["Sinais reais", String(domain.count)],
+            ["Horário por evento", "Não exposto neste snapshot"],
+            [
+              "Confiança",
+              intel.confidence != null
+                ? `${Math.round(intel.confidence * 100)}% global`
+                : "Não disponível",
+            ],
+            ["Limitações", "Contagem e tom derivam de hubs; sem timestamp por evento."],
+          ]
+        : [];
+
+  return (
+    <dl className="su-audit-list">
+      {rows.map(([label, val]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{val}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

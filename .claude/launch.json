@@ -4,15 +4,43 @@
     {
       "name": "web-preview",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--dir", "restaurant-os/apps/web", "exec", "vite", "--port", "5174", "--strictPort"],
+      "runtimeArgs": [
+        "--dir",
+        "restaurant-os/apps/web",
+        "exec",
+        "vite",
+        "--port",
+        "5174",
+        "--strictPort"
+      ],
       "port": 5174,
       "autoPort": false
     },
     {
       "name": "api",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--dir", "restaurant-os/services/api", "run", "start:dev"],
+      "runtimeArgs": [
+        "--dir",
+        "restaurant-os/services/api",
+        "run",
+        "start:dev"
+      ],
       "port": 3333,
+      "autoPort": false
+    },
+    {
+      "name": "menu",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--dir",
+        "restaurant-os/apps/menu",
+        "exec",
+        "vite",
+        "--port",
+        "5176",
+        "--strictPort"
+      ],
+      "port": 5176,
       "autoPort": false
     }
   ]

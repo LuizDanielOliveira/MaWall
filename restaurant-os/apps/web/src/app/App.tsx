@@ -4,6 +4,8 @@ import { LoginPage } from "../auth/LoginPage";
 import { RecoveryCodesPage } from "../auth/RecoveryCodesPage";
 import { SetPasswordPage } from "../auth/SetPasswordPage";
 import { RestaurantBootScreen } from "../components/boot/RestaurantBootScreen";
+import { SmallScreenGate } from "../components/layout/SmallScreenGate";
+import { useViewportAccess } from "../lib/use-viewport-access";
 import { isWaiterOnly } from "../waiter/waiter-data";
 
 const OperationalDashboard = lazy(() =>
@@ -44,6 +46,9 @@ function LazyScreen({
 export function App() {
   const { token, user, initializing, recoveryCodes } = useAuth();
   const path = typeof window !== "undefined" ? window.location.pathname : "/";
+  // A trava de viewport e avaliada em todo render autenticado, mas a decisao e
+  // pura e vive em lib/viewport-gate — aqui so escolhemos o que montar.
+  const { access, width } = useViewportAccess({ pathname: path, user });
 
   if (recoveryCodes) {
     return <RecoveryCodesPage />;
@@ -59,6 +64,12 @@ export function App() {
 
   if (!token || !user) {
     return <LoginPage />;
+  }
+
+  // Celular e territorio do modo garcom. Abaixo do limiar o shell operacional
+  // NAO monta — nada de 12 queries pollando atras de uma tela espremida.
+  if (!access.allowed) {
+    return <SmallScreenGate access={access} width={width} />;
   }
 
   // Area da plataforma (super-admin): criacao/gestao de contas de clientes.

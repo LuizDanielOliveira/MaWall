@@ -194,11 +194,6 @@ export function useFloorCamera(input: {
       return;
     }
 
-    if (!manuallyAdjustedRef.current) {
-      animateCamera(fittedCamera);
-      return;
-    }
-
     if (input.selectedBounds) {
       animateCamera(
         ensureFloorTargetVisible({
@@ -208,6 +203,11 @@ export function useFloorCamera(input: {
           insets: input.safeInsets,
         }),
       );
+      return;
+    }
+
+    if (!manuallyAdjustedRef.current) {
+      animateCamera(fittedCamera);
     }
   }, [
     animateCamera,

@@ -47,6 +47,7 @@ import { CoreAiModule } from './core-ai/core-ai.module';
 import { BrainModule } from './brain/brain.module';
 import { DeliveryModule } from './delivery/delivery.module';
 import { CsrfOriginGuard } from './auth/guards/csrf-origin.guard';
+import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { RedisThrottlerOptionsFactory } from './rate-limit/redis-throttler.storage';
 import { HttpObservabilityInterceptor } from './observability/http-observability.interceptor';
 import { ObservabilityModule } from './observability/observability.module';
@@ -58,6 +59,7 @@ import { ImpactModule } from './impact/impact.module';
 import { CommercialModule } from './commercial/commercial.module';
 import { IntegrationsModule } from './integrations/integrations.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
+import { PublicStoreModule } from './public-store/public-store.module';
 
 @Module({
   imports: [
@@ -121,11 +123,21 @@ import { OnboardingModule } from './onboarding/onboarding.module';
     PaymentsModule,
     DocumentsModule,
     RealtimeModule,
+    PublicStoreModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: CsrfOriginGuard },
     // Aplica o rate limiting a todas as rotas HTTP.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Autenticacao FECHADA por padrao. Antes disto o `JwtAuthGuard` era opt-in
+    // por controller: uma rota nova sem `@UseGuards` nascia publica, e o custo
+    // do esquecimento era silencioso. Agora o default e exigir credencial, e
+    // abrir exige `@PublicRoute('motivo')` — declaracao explicita, verificada
+    // em runtime por `route-authentication-contract.spec.ts`.
+    //
+    // Ordem importa: CSRF e rate limit rejeitam origem cruzada e enxurrada
+    // ANTES de este guard tocar o banco para recarregar o usuario.
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
     // Correlaciona, mede e registra toda requisição antes dos demais interceptors.
     { provide: APP_INTERCEPTOR, useClass: HttpObservabilityInterceptor },
     // Aplica Idempotency-Key a comandos HTTP autenticados e evita retries duplicados.

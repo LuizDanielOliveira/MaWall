@@ -15767,29 +15767,37 @@ textarea:focus-visible {
 .bi-orb-unit { font-size: 11px; color: #8fa0b2; margin-left: 2px; }
 .bi-orb-label { margin-left: auto; font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #7e8ea0; }
 
-/* Fallback do lazy-load do organismo 3D (enquanto o chunk do three carrega). */
+/* Fallback de segurança do grafo. A abertura comum aquece o chunk antes da
+   troca; se este fallback aparecer, herda o tema em vez de tomar a viewport. */
 .bi-loading {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 18px;
-  background: radial-gradient(circle at 50% 45%, #0b1220, #05070d 70%);
-  color: #cbd5e1;
+  min-height: min(38rem, calc(100dvh - 9rem));
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
 }
 .bi-loading p { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; }
 .bi-loading-orb {
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #7dd3fc, #2563eb 60%, #1e1b4b);
-  box-shadow: 0 0 40px rgba(56, 189, 248, 0.55);
+  background: var(--ros-brand-action);
+  box-shadow: 0 0 0 8px var(--ros-brand-soft);
   animation: bi-loading-pulse 1.2s ease-in-out infinite;
 }
 @keyframes bi-loading-pulse { 0%, 100% { transform: scale(0.85); opacity: 0.7; } 50% { transform: scale(1.1); opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bi-loading-orb {
+    animation: none;
+  }
+}
 
 .bi-console {
   position: absolute;

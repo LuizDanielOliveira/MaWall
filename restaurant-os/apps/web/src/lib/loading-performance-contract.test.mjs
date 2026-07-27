@@ -16,6 +16,8 @@ const [
   loginStyles,
   dashboard,
   shell,
+  floorSection,
+  brainCenter,
   vite,
 ] = await Promise.all([
   read("../../index.html"),
@@ -28,6 +30,8 @@ const [
   read("../login.css"),
   read("../pages/OperationalDashboard.tsx"),
   read("../components/layout/AppShell.tsx"),
+  read("../features/floor/FloorSection.tsx"),
+  read("../components/brain/BrainCenter.tsx"),
   read("../../vite.config.ts"),
 ]);
 
@@ -121,4 +125,47 @@ test("navigation warms likely chunks and unrelated routes do not wait for tables
   );
   assert.match(vite, /theme-boot\\\.js/);
   assert.match(vite, /assets\\\/pt-BR-/);
+});
+
+test("entering the floor editor keeps the operational map visible while its chunk loads", () => {
+  assert.match(floorSection, /const loadFloorMapCanvas/);
+  assert.match(floorSection, /void loadFloorMapCanvas\(\)\.catch/);
+  assert.match(floorSection, /const \[editorPending, startEditorTransition\]/);
+  assert.match(
+    floorSection,
+    /startEditorTransition\(\(\) => setEditingMap\(true\)\)/,
+  );
+  assert.match(floorSection, /aria-busy=\{editorPending\}/);
+});
+
+test("opening the Sinapse graph keeps the command center visible while its chunk loads", () => {
+  assert.match(brainCenter, /function loadImmersiveModule\(\)/);
+  assert.match(brainCenter, /await loadImmersiveModule\(\)/);
+  assert.match(
+    brainCenter,
+    /startImmersiveTransition\(\(\) => setImmersiveOpen\(true\)\)/,
+  );
+  assert.match(brainCenter, /immersiveLoading=\{immersiveLoading\}/);
+  assert.match(
+    styles,
+    /\.bi-loading\s*\{[\s\S]*?background:\s*var\(--ros-surface\)/,
+  );
+  assert.match(
+    styles,
+    /@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.bi-loading-orb\s*\{[\s\S]*?animation:\s*none/,
+  );
+});
+
+test("Sinapse defers secondary contracts until their tab or deep graph needs them", () => {
+  assert.match(brainCenter, /const \[activeTab, setActiveTab\]/);
+  assert.match(
+    brainCenter,
+    /const deepDataRequested = immersiveOpen \|\| immersiveLoading/,
+  );
+  assert.match(brainCenter, /activeTab === "forecast"/);
+  assert.match(brainCenter, /activeTab === "memory"/);
+  assert.match(brainCenter, /activeTab === "autonomy"/);
+  assert.match(brainCenter, /activeTab === "health"/);
+  assert.match(brainCenter, /activeTab === "audit"/);
+  assert.match(brainCenter, /onActiveTabChange=\{setActiveTab\}/);
 });

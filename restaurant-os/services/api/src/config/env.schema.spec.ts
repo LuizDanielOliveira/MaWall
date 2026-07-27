@@ -499,3 +499,103 @@ describe('partner API, webhooks and secret vault validation', () => {
     ).toThrow('capacidade global');
   });
 });
+
+/**
+ * O storefront publico e a primeira superficie anonima de ESCRITA do sistema.
+ * Duas variaveis deixam de ser opcionais quando ele liga, e o motivo de cada
+ * uma e uma falha real, nao burocracia.
+ */
+describe('storefront publico', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+    NODE_ENV: 'development',
+  };
+  const tokenSecret = 'ab'.repeat(32);
+
+  it('deixa tudo opcional enquanto o storefront esta desligado', () => {
+    const env = validateEnv(base);
+    expect(env.PUBLIC_STORE_ENABLED).toBe('false');
+    expect(env.PUBLIC_STORE_TOKEN_SECRET).toBeUndefined();
+  });
+
+  it('exige TRUST_PROXY ao ligar: sem ela o rate limit agrupa todos no proxy', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        PUBLIC_STORE_ENABLED: 'true',
+        PUBLIC_STORE_TOKEN_SECRET: tokenSecret,
+      }),
+    ).toThrow('TRUST_PROXY');
+
+    // String vazia nao conta como configurada: `app.set('trust proxy')` so roda
+    // com valor nao-vazio, entao aceitar '' daria falsa sensacao de protecao.
+    expect(() =>
+      validateEnv({
+        ...base,
+        PUBLIC_STORE_ENABLED: 'true',
+        PUBLIC_STORE_TOKEN_SECRET: tokenSecret,
+        TRUST_PROXY: '   ',
+      }),
+    ).toThrow('TRUST_PROXY');
+  });
+
+  it('exige chave propria de token ao ligar', () => {
+    expect(() =>
+      validateEnv({ ...base, PUBLIC_STORE_ENABLED: 'true', TRUST_PROXY: '1' }),
+    ).toThrow('PUBLIC_STORE_TOKEN_SECRET');
+  });
+
+  it('recusa reusar a chave mestra de segredos', () => {
+    // O token de acompanhamento circula em WhatsApp. Compartilhar a chave faria
+    // o vazamento dele virar pista sobre a chave que cifra segredo TOTP.
+    expect(() =>
+      validateEnv({
+        ...base,
+        PUBLIC_STORE_ENABLED: 'true',
+        TRUST_PROXY: '1',
+        SECRETS_MASTER_KEY: tokenSecret,
+        PUBLIC_STORE_TOKEN_SECRET: tokenSecret,
+      }),
+    ).toThrow('dominios de confianca diferentes');
+  });
+
+  it('NAO acopla Nominatim ao storefront — guardava a porta errada', () => {
+    // Uma versao anterior exigia `NOMINATIM_URL` para ligar o link publico.
+    // Estava errado: o storefront geocodifica com Mapbox v6 e resolve a
+    // estrutura do endereco pelo CEP; quem usa Nominatim e a cotacao do BALCAO,
+    // que e autenticada. A trava bloqueava um deploy por um risco que este
+    // interruptor nao controla.
+    expect(() =>
+      validateEnv({
+        ...base,
+        NODE_ENV: 'production',
+        MFA_ENCRYPTION_KEY: 'ab'.repeat(32),
+        PUBLIC_STORE_ENABLED: 'true',
+        TRUST_PROXY: '1',
+        PUBLIC_STORE_TOKEN_SECRET: tokenSecret,
+      }),
+    ).not.toThrow();
+  });
+
+  it('recusa token de navegador que nao seja publico', () => {
+    // Um `sk.*` aqui iria parar dentro do bundle do frontend.
+    expect(() =>
+      validateEnv({ ...base, MAPBOX_PUBLIC_TOKEN: 'sk.segredo' }),
+    ).toThrow('MAPBOX_PUBLIC_TOKEN');
+  });
+
+  it('aceita a configuracao completa', () => {
+    const env = validateEnv({
+      ...base,
+      PUBLIC_STORE_ENABLED: 'true',
+      TRUST_PROXY: '1',
+      PUBLIC_STORE_TOKEN_SECRET: tokenSecret,
+      NOMINATIM_URL: 'https://nominatim.interno.mawall.app',
+    });
+    expect(env.PUBLIC_STORE_ORDER_LIMIT).toBe(5);
+    expect(env.PUBLIC_STORE_ORDER_WINDOW_SECONDS).toBe(600);
+    expect(env.PUBLIC_STORE_READ_LIMIT).toBe(120);
+  });
+});

@@ -14,7 +14,8 @@
       "BackgroundDeadLetterResolutionRepairItem",
       "Plan",
       "PlanVersion",
-      "PlanEntitlement"
+      "PlanEntitlement",
+      "StorefrontReservedSlug"
     ],
     "tenant": [
       "Branch",
@@ -90,7 +91,10 @@
       "IntegrationWebhookReceipt",
       "FiscalDocumentMirror",
       "ImpactMetricRollup",
-      "AiInterventionExposure"
+      "AiInterventionExposure",
+      "ProductModifierGroup",
+      "BranchStorefrontSlug",
+      "PublicOrderTicket"
     ],
     "branchOptional": [
       "User",
@@ -126,7 +130,6 @@
       "MfaLoginChallenge",
       "AccountActionToken",
       "ProductComponent",
-      "ProductModifierGroup",
       "MenuVersionProduct",
       "KitchenTicketItem",
       "BillSplitItem",
@@ -138,352 +141,640 @@
       "model": "OperationalMetricSnapshot",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "OperationalMetricSnapshot_tenantId_branchId_fkey"
     },
     {
       "model": "BranchSettings",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "BranchSettings_tenantId_branchId_fkey"
     },
     {
       "model": "UserRole",
       "field": "user",
       "target": "User",
-      "fields": ["tenantId", "userId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "userId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "UserRole_tenantId_userId_fkey"
     },
     {
       "model": "UserRole",
       "field": "role",
       "target": "Role",
-      "fields": ["tenantId", "roleId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "roleId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "UserRole_tenantId_roleId_fkey"
     },
     {
       "model": "RestaurantTable",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "RestaurantTable_tenantId_branchId_fkey"
     },
     {
       "model": "TableSession",
       "field": "table",
       "target": "RestaurantTable",
-      "fields": ["tenantId", "branchId", "tableId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "tableId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "TableSession_tenantId_branchId_tableId_fkey"
     },
     {
       "model": "KitchenStation",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "KitchenStation_tenantId_branchId_fkey"
     },
     {
       "model": "Product",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "Product_tenantId_branchId_fkey"
     },
     {
       "model": "Order",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "Order_tenantId_branchId_fkey"
     },
     {
       "model": "Order",
       "field": "session",
       "target": "TableSession",
-      "fields": ["tenantId", "branchId", "tableSessionId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "tableSessionId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "Order_tenantId_branchId_tableSessionId_fkey"
     },
     {
       "model": "OrderItem",
       "field": "order",
       "target": "Order",
-      "fields": ["tenantId", "branchId", "orderId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "orderId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "OrderItem_tenantId_branchId_orderId_fkey"
     },
     {
       "model": "OrderItem",
       "field": "product",
       "target": "Product",
-      "fields": ["tenantId", "branchId", "productId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "productId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "OrderItem_tenantId_branchId_productId_fkey"
     },
     {
       "model": "KitchenTicket",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "KitchenTicket_tenantId_branchId_fkey"
     },
     {
       "model": "KitchenTicket",
       "field": "order",
       "target": "Order",
-      "fields": ["tenantId", "branchId", "orderId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "orderId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "KitchenTicket_tenantId_branchId_orderId_fkey"
     },
     {
       "model": "KitchenTicket",
       "field": "kitchenStation",
       "target": "KitchenStation",
-      "fields": ["tenantId", "branchId", "kitchenStationId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "kitchenStationId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "KitchenTicket_tenantId_branchId_kitchenStationId_fkey"
     },
     {
       "model": "Bill",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "Bill_tenantId_branchId_fkey"
     },
     {
       "model": "Bill",
       "field": "session",
       "target": "TableSession",
-      "fields": ["tenantId", "branchId", "tableSessionId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "tableSessionId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "Bill_tenantId_branchId_tableSessionId_fkey"
     },
     {
       "model": "Bill",
       "field": "order",
       "target": "Order",
-      "fields": ["tenantId", "branchId", "orderId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "orderId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "Bill_tenantId_branchId_orderId_fkey"
     },
     {
       "model": "BillItem",
       "field": "bill",
       "target": "Bill",
-      "fields": ["tenantId", "branchId", "billId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "billId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "BillItem_tenantId_branchId_billId_fkey"
     },
     {
       "model": "BillSplit",
       "field": "bill",
       "target": "Bill",
-      "fields": ["tenantId", "branchId", "billId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "billId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "BillSplit_tenantId_branchId_billId_fkey"
     },
     {
       "model": "CashRegister",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "CashRegister_tenantId_branchId_fkey"
     },
     {
       "model": "ExternalPaymentRecord",
       "field": "bill",
       "target": "Bill",
-      "fields": ["tenantId", "branchId", "billId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "billId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "ExternalPaymentRecord_tenantId_branchId_billId_fkey"
     },
     {
       "model": "ExternalPaymentRecord",
       "field": "cashRegister",
       "target": "CashRegister",
-      "fields": ["tenantId", "branchId", "cashRegisterId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "cashRegisterId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "ExternalPaymentRecord_tenantId_branchId_cashRegisterId_fkey"
     },
     {
       "model": "ExternalPaymentRecord",
       "field": "idempotencyKey",
       "target": "IdempotencyKey",
-      "fields": ["tenantId", "branchId", "idempotencyKeyId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "idempotencyKeyId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "ExternalPaymentRecord_tenantId_branchId_idempotencyKeyId_fkey"
     },
     {
       "model": "CashMethodReconciliation",
       "field": "cashRegister",
       "target": "CashRegister",
-      "fields": ["tenantId", "branchId", "cashRegisterId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "cashRegisterId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "CashMethodReconciliation_tenantId_branchId_cashRegisterId_fkey"
     },
     {
       "model": "CashMovement",
       "field": "cashRegister",
       "target": "CashRegister",
-      "fields": ["tenantId", "branchId", "cashRegisterId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "cashRegisterId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "CashMovement_tenantId_branchId_cashRegisterId_fkey"
     },
     {
       "model": "AiInsight",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "AiInsight_tenantId_branchId_fkey"
     },
     {
       "model": "AiRecommendation",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "AiRecommendation_tenantId_branchId_fkey"
     },
     {
       "model": "AiActionExecution",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "AiActionExecution_tenantId_branchId_fkey"
     },
     {
       "model": "AiActionExecution",
       "field": "recommendation",
       "target": "AiRecommendation",
-      "fields": ["tenantId", "branchId", "recommendationId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "recommendationId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "AiActionExecution_tenantId_branchId_recommendationId_fkey"
     },
     {
       "model": "AiForecast",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "AiForecast_tenantId_branchId_fkey"
     },
     {
       "model": "IntegrationReconciliationAssessment",
       "field": "connection",
       "target": "IntegrationConnection",
-      "fields": ["tenantId", "branchId", "connectionId"],
-      "references": ["tenantId", "branchId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId",
+        "connectionId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
       "constraint": "IntegrationReconciliationAssessment_scope_fkey"
     },
     {
       "model": "DataRetentionHold",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "DataRetentionHold_tenantId_branchId_fkey"
     },
     {
       "model": "DataRetentionRun",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "DataRetentionRun_tenantId_branchId_fkey"
     },
     {
       "model": "EventStoreEntry",
       "field": "tenant",
       "target": "Tenant",
-      "fields": ["tenantId"],
-      "references": ["id"],
+      "fields": [
+        "tenantId"
+      ],
+      "references": [
+        "id"
+      ],
       "constraint": "EventStoreEntry_tenantId_fkey"
     },
     {
       "model": "EventStoreEntry",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "EventStoreEntry_tenantId_branchId_fkey"
     },
     {
       "model": "OutboxEvent",
       "field": "tenant",
       "target": "Tenant",
-      "fields": ["tenantId"],
-      "references": ["id"],
+      "fields": [
+        "tenantId"
+      ],
+      "references": [
+        "id"
+      ],
       "constraint": "OutboxEvent_tenantId_fkey"
     },
     {
       "model": "OutboxEvent",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "OutboxEvent_tenantId_branchId_fkey"
     },
     {
       "model": "IdempotencyKey",
       "field": "tenant",
       "target": "Tenant",
-      "fields": ["tenantId"],
-      "references": ["id"],
+      "fields": [
+        "tenantId"
+      ],
+      "references": [
+        "id"
+      ],
       "constraint": "IdempotencyKey_tenantId_fkey"
     },
     {
       "model": "IdempotencyKey",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "IdempotencyKey_tenantId_branchId_fkey"
     },
     {
       "model": "InboxMessage",
       "field": "tenant",
       "target": "Tenant",
-      "fields": ["tenantId"],
-      "references": ["id"],
+      "fields": [
+        "tenantId"
+      ],
+      "references": [
+        "id"
+      ],
       "constraint": "InboxMessage_tenantId_fkey"
     },
     {
       "model": "InboxMessage",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "InboxMessage_tenantId_branchId_fkey"
     },
     {
       "model": "KafkaInboxAttempt",
       "field": "tenant",
       "target": "Tenant",
-      "fields": ["tenantId"],
-      "references": ["id"],
+      "fields": [
+        "tenantId"
+      ],
+      "references": [
+        "id"
+      ],
       "constraint": "KafkaInboxAttempt_tenantId_fkey"
     },
     {
       "model": "KafkaInboxAttempt",
       "field": "branch",
       "target": "Branch",
-      "fields": ["tenantId", "branchId"],
-      "references": ["tenantId", "id"],
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
       "constraint": "KafkaInboxAttempt_tenantId_branchId_fkey"
     }
   ],

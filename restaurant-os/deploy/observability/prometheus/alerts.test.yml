@@ -193,3 +193,48 @@ tests:
               summary: MaWall transactional outbox is not ready
               description: The outbox relay is enabled but its consolidated readiness signal has remained unhealthy or absent for one minute.
               runbook: docs/resposta-a-incidentes.md#mawalloutboxnotready
+
+  - name: a single tenant isolation violation pages immediately
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_tenant_guard_violations_total{model="Bill",operation="findMany",kind="result"}'
+        values: "0 0 1 1 1"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MaWallTenantIsolationViolation
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall crossed the tenant isolation boundary
+              description: A query in an authenticated request touched another tenant's data. In log mode the response was still delivered.
+              runbook: docs/resposta-a-incidentes.md#mawalltenantisolationviolation
+
+  - name: a quiet isolation counter does not alert
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_tenant_guard_violations_total{model="Bill",operation="findMany",kind="result"}'
+        values: "0x8"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: MaWallTenantIsolationViolation
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: MaWallTenantIsolationMetricMissing
+        exp_alerts: []
+
+  - name: losing the isolation metric is itself an alert
+    interval: 1m
+    input_series:
+      - series: up
+        values: "1x14"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: MaWallTenantIsolationMetricMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: MaWall tenant isolation metric is missing
+              description: The isolation counter stopped being scraped; a violation would now be invisible.
+              runbook: docs/resposta-a-incidentes.md#mawalltenantisolationmetricmissing

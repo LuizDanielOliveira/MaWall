@@ -1,5 +1,9 @@
 {
-  "moduleFileExtensions": ["js", "json", "ts"],
+  "moduleFileExtensions": [
+    "js",
+    "json",
+    "ts"
+  ],
   "rootDir": "../src",
   "testEnvironment": "node",
   "testMatch": [
@@ -22,7 +26,10 @@
     "<rootDir>/database/ai-operational-boundary.integration.spec.ts",
     "<rootDir>/database/tenant-isolation.integration.spec.ts",
     "<rootDir>/database/tenant-guard.integration.spec.ts",
+    "<rootDir>/products/product-modifier-group-isolation.integration.spec.ts",
+    "<rootDir>/public-store/public-store.integration.spec.ts",
     "<rootDir>/users/users-last-owner.integration.spec.ts",
+    "<rootDir>/users/auth-user-lookup.integration.spec.ts",
     "<rootDir>/commercial/onda3-database-invariants.integration.spec.ts",
     "<rootDir>/integrations/integration-webhook-revision.integration.spec.ts",
     "<rootDir>/integrations/integration-replay-reconciliation.integration.spec.ts",

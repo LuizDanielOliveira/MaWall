@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [policy, platform, platformStyles, brain, globalStyles] =
+const [policy, platform, platformStyles, brain, brainStyles] =
   await Promise.all([
     readFile(new URL("./immersive-performance.ts", import.meta.url), "utf8"),
     readFile(new URL("../pages/PlatformUniverse.tsx", import.meta.url), "utf8"),
@@ -11,7 +11,10 @@ const [policy, platform, platformStyles, brain, globalStyles] =
       new URL("../components/brain/CerebroImersivo.tsx", import.meta.url),
       "utf8",
     ),
-    readFile(new URL("../styles.css", import.meta.url), "utf8"),
+    readFile(
+      new URL("../components/brain/sinapse-live.css", import.meta.url),
+      "utf8",
+    ),
   ]);
 
 test("immersive render policy caps DPR and reacts to motion and visibility", () => {
@@ -44,17 +47,24 @@ test("platform universe switches its fiber loop to on-demand rendering", () => {
   );
 });
 
-test("brain canvases share one scheduler and never own competing RAF loops", () => {
-  assert.match(brain, /useImmersiveFrameScheduler\(shouldAnimate\)/);
-  assert.match(brain, /renderer\.setPixelRatio\(dpr\)/);
-  assert.match(brain, /subscribeFrame\(drawStars\)/);
-  assert.match(brain, /subscribeFrame\(animate\)/);
+test("Sinapse live graph is event-driven DOM/SVG and owns no render loop", () => {
+  assert.doesNotMatch(brain, /@react-three|from\s+["']three|<Canvas/);
+  assert.match(brain, /className="slg-graph-panel"/);
+  assert.match(brain, /<svg/);
+  assert.match(brain, /visibleHubs\.slice\(0,\s*24\)/);
+  assert.match(brain, /document\.addEventListener\("visibilitychange"/);
+  assert.match(brain, /prefers-reduced-motion:\s*reduce/);
+  assert.match(brain, /sessionStorage\.getItem\("ros-sinapse-demo"\)/);
+  assert.doesNotMatch(brain, /Math\.random\s*\(/);
   assert.doesNotMatch(brain, /requestAnimationFrame\s*\(/);
   assert.doesNotMatch(brain, /cancelAnimationFrame\s*\(/);
-  assert.match(policy, /const subscribersRef = useRef\(new Set/);
-  assert.match(policy, /for \(const subscriber of subscribersRef\.current\)/);
   assert.match(
-    globalStyles,
-    /@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.brain-immersive/,
+    brainStyles,
+    /@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*?animation-duration:\s*0\.01ms/,
   );
+  assert.match(
+    brainStyles,
+    /\.slg-packet-flight\.is-snapshot\s*\{[\s\S]*?animation:\s*none/,
+  );
+  assert.match(brainStyles, /animation-play-state:\s*paused/);
 });

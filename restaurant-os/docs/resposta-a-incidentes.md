@@ -276,6 +276,41 @@ Trate como SEV2. Inspecione fila/retry, memória e destino Tempo. Não habilite
 exportador de debug detalhado com payload e não transforme falha do collector em
 readiness da aplicação.
 
+### MaWallTenantIsolationViolation
+
+**Trate como SEV1.** Uma consulta dentro de uma requisição autenticada tocou
+dados de outro cliente. Se `TENANT_GUARD_MODE=log`, a resposta **foi entregue** —
+assuma vazamento até provar o contrário.
+
+Ordem de trabalho:
+
+1. Leia os rótulos do alerta: `model`, `operation`, `kind`.
+   `kind=args` significa que a consulta declarou um `tenantId` diferente do
+   autenticado — quase sempre um bug de código. `kind=result` significa que
+   linhas de outro tenant **saíram** do banco — assuma exposição de dados.
+2. Correlacione pelo log estruturado `event=tenant_guard_violation` e pelo
+   `x-request-id` da janela para identificar rota, ator e tenants envolvidos.
+3. Se `kind=result`: acione o processo de incidente de dados pessoais da
+   [baseline LGPD](./lgpd-baseline-operacional.md). Registre quais tenants,
+   quais campos e quantos registros.
+4. Contenção: `TENANT_GUARD_MODE=enforce` transforma a violação em erro em vez
+   de resposta entregue. É mais seguro para os dados e mais barulhento para a
+   operação — decida com o dono do produto, e prefira enforce se `kind=result`.
+5. Só depois corrija a consulta e adicione o escopo de tenant.
+
+Não silencie este alerta. Ele não tem `for:` de propósito: uma única ocorrência
+já é suficiente para acordar alguém.
+
+### MaWallTenantIsolationMetricMissing
+
+Trate como SEV2, e como **SEV1 se houver outro incidente aberto**. A série é
+emitida sempre, inclusive zerada; sumir significa que perdemos a única evidência
+de isolamento entre clientes e que uma violação passaria despercebida.
+
+Causa mais comum: `/api/metrics` deixou de ser coletado. Em produção o endpoint
+falha fechado (404) quando `METRICS_TOKEN` não está definido — confirme a
+variável antes de investigar o Prometheus.
+
 ## Incidentes de segurança, LGPD e IA
 
 Para possível incidente de dados, siga também

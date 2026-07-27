@@ -454,8 +454,10 @@ button.ds-metric-clickable {
   color: var(--ros-text-soft);
 }
 
+/* `--ros-danger` (600) sobre o canvas marfim da 4,36:1 — reprova AA. A variante
+   `-strong` (700) da 6,21:1. Vale para todo uso do token como TEXTO. */
 .ds-field-req {
-  color: var(--ros-danger);
+  color: var(--ros-danger-strong);
   margin-left: 2px;
 }
 

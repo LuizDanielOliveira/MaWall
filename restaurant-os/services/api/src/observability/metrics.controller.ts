@@ -10,11 +10,16 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Response } from 'express';
 import { MetricsService } from './metrics.service';
+import { PublicRoute } from '../auth/decorators/public-route.decorator';
 
 function digest(value: string) {
   return createHash('sha256').update(value).digest();
 }
 
+@PublicRoute(
+  'Scrape do Prometheus, que nao carrega sessao de usuario. Autenticado por ' +
+    'METRICS_TOKEN com comparacao timing-safe em assertEnabledAndAuthorized.',
+)
 @Controller('metrics')
 @SkipThrottle()
 export class MetricsController {

@@ -279,7 +279,7 @@ export class OperationalAlertsService {
     },
   ) {
     const branchId = this.getBranchId(user);
-    const allowed = this.allowedModules(await this.userPermissions(user.sub));
+    const allowed = this.allowedModules(await this.userPermissions(user.tenantId, user.sub));
 
     const alerts = await this.prisma.operationalAlert.findMany({
       where: {
@@ -307,7 +307,7 @@ export class OperationalAlertsService {
 
   async summary(user: JwtPayload) {
     const branchId = this.getBranchId(user);
-    const allowed = this.allowedModules(await this.userPermissions(user.sub));
+    const allowed = this.allowedModules(await this.userPermissions(user.tenantId, user.sub));
     const alerts = await this.prisma.operationalAlert.findMany({
       where: { tenantId: user.tenantId, branchId, status: { in: ACTIVE } },
       select: { type: true, severity: true },
@@ -585,7 +585,7 @@ export class OperationalAlertsService {
     });
     if (!alert) throw new NotFoundException('Alerta não encontrado.');
 
-    const allowed = this.allowedModules(await this.userPermissions(user.sub));
+    const allowed = this.allowedModules(await this.userPermissions(user.tenantId, user.sub));
     if (!allowed.has(moduleOfType(alert.type))) {
       throw new NotFoundException('Alerta não encontrado.');
     }
@@ -906,9 +906,15 @@ export class OperationalAlertsService {
     };
   }
 
-  private async userPermissions(userId: string): Promise<Set<string>> {
+  private async userPermissions(
+    tenantId: string,
+    userId: string,
+  ): Promise<Set<string>> {
     const roles = await this.prisma.userRole.findMany({
-      where: { userId },
+      // `UserRole` e tenant-scoped: consultar so por `userId` deixava a leitura
+      // fora do escopo do tenant autenticado. Todos os chamadores ja tem o
+      // JwtPayload em maos, entao passar o tenant nao custa nada.
+      where: { tenantId, userId },
       select: {
         role: {
           select: {

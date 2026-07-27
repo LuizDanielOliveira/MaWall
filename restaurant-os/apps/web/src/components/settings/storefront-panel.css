@@ -1,0 +1,320 @@
+/**
+ * Aba "Link publico" em Configuracoes.
+ *
+ * Tokens do design system, sem cor literal. O par `--ros-brand-action` +
+ * `--ros-on-brand` anda SEMPRE junto no botao primario: fixar so um dos dois
+ * foi como o CTA do garcom acabou com 3,21:1 de contraste.
+ */
+
+.sfp {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 44rem;
+}
+
+.sfp__loading {
+  color: var(--ros-ink-muted);
+}
+
+.sfp__head h3 {
+  margin: 0 0 0.375rem;
+  font-family: var(--ros-font-display);
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.sfp__head p {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  max-width: 38rem;
+}
+
+.sfp__failure {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  /* `-strong` e nao `-danger`: a variante 600 mede 3,98:1 sobre o fundo suave
+     e reprova como texto. */
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  font-size: 0.875rem;
+}
+
+.sfp__block {
+  display: grid;
+  gap: 0.875rem;
+  padding: 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+}
+
+.sfp__block--link {
+  background: var(--ros-brand-soft);
+  border-color: color-mix(in srgb, var(--ros-brand-action) 26%, transparent);
+}
+
+.sfp__grid {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.sfp__field {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.sfp__label {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.sfp__hint {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+/* ── Endereco ─────────────────────────────────────────────────────────── */
+
+.sfp__slug {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+  overflow: hidden;
+}
+
+.sfp__slug:focus-within {
+  border-color: var(--ros-brand-action);
+}
+
+/* O prefixo fixo mostra que o dono escolhe so a ULTIMA parte — sem isso ele
+   tenta digitar a URL inteira. */
+.sfp__prefix {
+  display: flex;
+  align-items: center;
+  padding: 0 0.5rem 0 0.75rem;
+  color: var(--ros-ink-muted);
+  font-family: var(--ros-font-mono);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  border-right: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+}
+
+.sfp__slug input {
+  flex: 1;
+  min-width: 6rem;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: none;
+  background: transparent;
+  color: var(--ros-ink);
+  font-family: var(--ros-font-mono);
+  font-size: 0.9375rem;
+}
+
+.sfp__slug input:focus {
+  outline: none;
+}
+
+.sfp__linkrow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ros-brand-strong);
+  min-width: 0;
+}
+
+.sfp__url {
+  font-family: var(--ros-font-mono);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.sfp__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* ── Botoes ───────────────────────────────────────────────────────────── */
+
+.sfp__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4375rem;
+  min-height: 2.5rem;
+  padding: 0 0.875rem;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-sm);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.sfp__btn--primary {
+  justify-self: start;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+.sfp__btn--ghost {
+  background: var(--ros-surface);
+  border-color: var(--ros-border-strong);
+  color: var(--ros-ink);
+}
+
+.sfp__btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ── Toggle ───────────────────────────────────────────────────────────── */
+
+.sfp__toggle {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.sfp__toggle-text {
+  min-width: 0;
+}
+
+.sfp__switch {
+  position: relative;
+  flex: none;
+  width: 2.75rem;
+  height: 1.625rem;
+  margin-top: 0.125rem;
+}
+
+.sfp__switch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.sfp__switch span {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-border-strong);
+  transition: background 160ms ease;
+  pointer-events: none;
+}
+
+.sfp__switch span::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--ros-surface-raised, #fff);
+  box-shadow: var(--ros-shadow-xs);
+  transition: transform 160ms ease;
+}
+
+.sfp__switch input:checked + span {
+  background: var(--ros-brand-action);
+}
+
+.sfp__switch input:checked + span::after {
+  transform: translateX(1.125rem);
+}
+
+.sfp__switch input:focus-visible + span {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 2px;
+}
+
+.sfp__switch input:disabled + span {
+  opacity: 0.5;
+}
+
+/* ── Numero ───────────────────────────────────────────────────────────── */
+
+.sfp__number {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+  overflow: hidden;
+}
+
+.sfp__number:focus-within {
+  border-color: var(--ros-brand-action);
+}
+
+.sfp__unit {
+  display: flex;
+  align-items: center;
+  padding: 0 0.5rem 0 0.75rem;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+  border-right: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+}
+
+.sfp__number input {
+  flex: 1;
+  min-width: 3rem;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: none;
+  background: transparent;
+  color: var(--ros-ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.sfp__number input:focus {
+  outline: none;
+}
+
+/* ── Aviso e enderecos antigos ────────────────────────────────────────── */
+
+.sfp__block > .sfp__field input[type="text"] {
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-ink);
+  font: inherit;
+}
+
+.sfp__retired {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.sfp__retired code {
+  display: inline-block;
+  padding: 0.1875rem 0.5rem;
+  border-radius: var(--ros-radius-pill);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+  color: var(--ros-ink-muted);
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+}

@@ -447,6 +447,8 @@ export class ProductsService {
 
     return this.prisma.productModifierGroup.findMany({
       where: {
+        tenantId: user.tenantId,
+        branchId,
         productId: id,
       },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
@@ -492,13 +494,20 @@ export class ProductsService {
     await this.prisma.$transaction(async (tx) => {
       await tx.productModifierGroup.deleteMany({
         where: {
+          tenantId: user.tenantId,
+          branchId,
           productId: id,
         },
       });
 
       if (dto.groups.length > 0) {
         await tx.productModifierGroup.createMany({
+          // O escopo vem do PRODUTO ja validado acima, nunca do DTO: se viesse
+          // da entrada, a FK composta seria satisfeita pelo proprio atacante e
+          // a garantia do banco viraria decorativa.
           data: dto.groups.map((group) => ({
+            tenantId: user.tenantId,
+            branchId,
             productId: id,
             modifierGroupId: group.modifierGroupId,
             sortOrder: group.sortOrder,

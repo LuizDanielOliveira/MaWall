@@ -3,6 +3,8 @@ import {
   collectExplicitTenantIds,
   createTenantGuardHook,
   loadTenantScopedModels,
+  readTenantGuardViolations,
+  resetTenantGuardViolations,
   resolveTenantGuardMode,
   TenantIsolationViolationError,
 } from './tenant-guard.extension';
@@ -21,7 +23,91 @@ function hook(mode: 'off' | 'log' | 'enforce' = 'enforce') {
 }
 
 describe('tenant-guard', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetTenantGuardViolations();
+  });
+
+  // A metrica e o pre-requisito para decidir o `enforce` com evidencia. Estes
+  // casos garantem que ela conte nos DOIS modos e que ligar a contagem nao
+  // altere nada do comportamento observavel — se alterasse, instrumentar
+  // producao seria um risco em si.
+  describe('metrica de violacao', () => {
+    it('conta em modo log SEM mudar args nem resultado', async () => {
+      const { tenantContext, guard } = hook('log');
+      const linha = { id: 'o1', tenantId: 'outro-tenant' };
+      const query = jest.fn().mockResolvedValue(linha);
+      const args = { where: { id: 'o1' } };
+
+      const resultado = await tenantContext.runWithTenant('tenant-a', () =>
+        guard({ model: 'Order', operation: 'findUnique', args, query }),
+      );
+
+      expect(resultado).toBe(linha);
+      expect(query).toHaveBeenCalledWith(args);
+      expect(readTenantGuardViolations()).toEqual([
+        { model: 'Order', operation: 'findUnique', kind: 'result', count: 1 },
+      ]);
+    });
+
+    it('conta tambem em modo enforce, antes de lancar', async () => {
+      const { tenantContext, guard } = hook('enforce');
+      const query = jest.fn().mockResolvedValue(null);
+
+      await expect(
+        tenantContext.runWithTenant('tenant-a', () =>
+          guard({
+            model: 'Order',
+            operation: 'updateMany',
+            args: { where: { tenantId: 'tenant-b' } },
+            query,
+          }),
+        ),
+      ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+
+      // A serie temporal nao pode mudar de significado quando o modo mudar.
+      expect(readTenantGuardViolations()).toEqual([
+        { model: 'Order', operation: 'updateMany', kind: 'args', count: 1 },
+      ]);
+    });
+
+    it('acumula por modelo, operacao e tipo', async () => {
+      const { tenantContext, guard } = hook('log');
+      const run = (model: string, operation: string) =>
+        tenantContext.runWithTenant('tenant-a', () =>
+          guard({
+            model,
+            operation,
+            args: { where: { tenantId: 'tenant-b' } },
+            query: jest.fn().mockResolvedValue(null),
+          }),
+        );
+
+      await run('Order', 'findMany');
+      await run('Order', 'findMany');
+      await run('User', 'findMany');
+
+      expect(readTenantGuardViolations()).toEqual([
+        { model: 'Order', operation: 'findMany', kind: 'args', count: 2 },
+        { model: 'User', operation: 'findMany', kind: 'args', count: 1 },
+      ]);
+    });
+
+    it('nao conta quando nao ha violacao', async () => {
+      const { tenantContext, guard } = hook('enforce');
+
+      await tenantContext.runWithTenant('tenant-a', () =>
+        guard({
+          model: 'Order',
+          operation: 'findMany',
+          args: { where: { tenantId: 'tenant-a' } },
+          query: jest.fn().mockResolvedValue([{ id: 'o1', tenantId: 'tenant-a' }]),
+        }),
+      );
+
+      expect(readTenantGuardViolations()).toEqual([]);
+    });
+  });
 
   describe('resolveTenantGuardMode', () => {
     it('respeita configuração explícita', () => {
@@ -56,6 +142,92 @@ describe('tenant-guard', () => {
           data: { tenantId: 'd' },
         }).sort(),
       ).toEqual(['a', 'b', 'c', 'd']);
+    });
+  });
+
+  /**
+   * `TENANT_GUARD_MODE` é `log` em produção por causa da dívida de consultas sem
+   * escopo herdada das rotas autenticadas. A superfície pública anônima resolve
+   * o tenant a partir de entrada do visitante — o vetor exato que este guard
+   * existe para pegar — e não pode herdar essa tolerância.
+   */
+  describe('isolamento estrito por requisição', () => {
+    const alheia = { id: 'x', tenantId: 'outro-tenant' };
+
+    it('lança em modo log quando a requisição pediu isolamento estrito', async () => {
+      const { guard, tenantContext } = hook('log');
+      const query = jest.fn().mockResolvedValue([alheia]);
+
+      await tenantContext.runWithTenant('meu-tenant', async () => {
+        tenantContext.enforceStrictIsolation();
+        await expect(
+          guard({ model: 'User', operation: 'findMany', args: {}, query }),
+        ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+      });
+    });
+
+    it('contraprova: a MESMA consulta apenas registra sem o pedido estrito', async () => {
+      const { guard, tenantContext } = hook('log');
+      const query = jest.fn().mockResolvedValue([alheia]);
+
+      // Sem esta contraprova, o teste acima passaria mesmo que o modo `log`
+      // tivesse virado `enforce` para todo mundo por engano.
+      await tenantContext.runWithTenant('meu-tenant', async () => {
+        await expect(
+          guard({ model: 'User', operation: 'findMany', args: {}, query }),
+        ).resolves.toEqual([alheia]);
+      });
+    });
+
+    it('conta a violação na requisição que a causou', async () => {
+      const { guard, tenantContext } = hook('log');
+      const query = jest.fn().mockResolvedValue([alheia]);
+
+      await tenantContext.runWithTenant('meu-tenant', async () => {
+        expect(tenantContext.isolationViolations()).toBe(0);
+        await guard({ model: 'User', operation: 'findMany', args: {}, query });
+        expect(tenantContext.isolationViolations()).toBe(1);
+      });
+
+      // Fora do contexto o contador não vaza para a próxima requisição.
+      expect(tenantContext.isolationViolations()).toBe(0);
+    });
+
+    it('não contamina requisições vizinhas em concorrência', async () => {
+      const { guard, tenantContext } = hook('log');
+      const limpa = jest.fn().mockResolvedValue([{ id: 'y', tenantId: 'a' }]);
+      const suja = jest.fn().mockResolvedValue([alheia]);
+
+      // É exatamente aqui que o contador de nível de módulo falha: ele somaria
+      // a violação de uma requisição no total da outra.
+      const [violacoesA, violacoesB] = await Promise.all([
+        tenantContext.runWithTenant('a', async () => {
+          await guard({ model: 'User', operation: 'findMany', args: {}, query: limpa });
+          return tenantContext.isolationViolations();
+        }),
+        tenantContext.runWithTenant('b', async () => {
+          await guard({ model: 'User', operation: 'findMany', args: {}, query: suja });
+          return tenantContext.isolationViolations();
+        }),
+      ]);
+
+      expect({ violacoesA, violacoesB }).toEqual({
+        violacoesA: 0,
+        violacoesB: 1,
+      });
+    });
+
+    it('estrito não afrouxa o bypass legítimo de plataforma', async () => {
+      const { guard, tenantContext } = hook('log');
+      const query = jest.fn().mockResolvedValue([alheia]);
+
+      await tenantContext.runWithTenant('meu-tenant', async () => {
+        tenantContext.elevateToPlatform();
+        tenantContext.enforceStrictIsolation();
+        await expect(
+          guard({ model: 'User', operation: 'findMany', args: {}, query }),
+        ).resolves.toEqual([alheia]);
+      });
     });
   });
 

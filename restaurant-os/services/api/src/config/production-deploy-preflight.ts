@@ -110,6 +110,10 @@ export function checkProductionDeploy(
   }
 
   checkProfile(parsed.data, profile, issues);
+  // Recebe o environment CRU: precisamos distinguir "ausente" de "default do
+  // schema". `TRUST_PROXY` e `TENANT_GUARD_MODE` sao ambos `.optional()`, entao
+  // `parsed.data` nao consegue provar que o operador os declarou.
+  checkProxyAndIsolation(environment, profile, issues);
   checkRedis(parsed.data, issues);
   checkKafkaAndOutbox(parsed.data, issues);
   checkKafkaConsumer(environment, profile, issues);
@@ -184,6 +188,53 @@ export function productionDeployPreflightCli(
       }),
     );
     return 1;
+  }
+}
+
+/**
+ * Dois controles que o preflight nao cobria e cujo defeito e SILENCIOSO: nada
+ * quebra visivelmente quando estao errados, e por isso um ambiente novo sobe
+ * comprometido sem aviso.
+ *
+ * TRUST_PROXY — atras de um reverse proxy (a Railway e um), sem `trust proxy`
+ * o Express reporta o IP DO PROXY em `req.ip` para 100% das requisicoes. Isso
+ * colapsa o tracker do rate limit (redis-throttler.storage.ts usa `req.ip`) num
+ * unico bucket global: o teto de 5/min do /auth/login passa a valer para a
+ * plataforma inteira, e a auditoria grava o balanceador no lugar do cliente.
+ * Todas as defesas por IP (lockout, throttle, enumeracao) ficam sobre chao falso.
+ *
+ * TENANT_GUARD_MODE — ausente, `resolveTenantGuardMode` escolhe 'log' em
+ * producao: o guard de isolamento entre clientes REGISTRA a violacao e ENTREGA
+ * a resposta. Aqui exigimos DECLARACAO EXPLICITA, nao um valor especifico:
+ * passar para 'enforce' e uma decisao operacional que precisa de janela de
+ * observacao da metrica antes (um dos 369 acessos sem escopo pode passar a
+ * lancar em producao). O que o preflight impede e o default silencioso.
+ */
+function checkProxyAndIsolation(
+  environment: Record<string, unknown>,
+  profile: ProductionDeployProfile,
+  issues: ProductionDeployIssue[],
+) {
+  // Só a API termina requisição HTTP; worker e consumer não têm `req.ip`.
+  if (profile === 'api') {
+    const trustProxy =
+      typeof environment.TRUST_PROXY === 'string'
+        ? environment.TRUST_PROXY.trim()
+        : '';
+    // `api.bootstrap.ts` so aplica `app.set('trust proxy', ...)` quando a
+    // variavel tem conteudo; 'false' e string vazia deixam o Express no default
+    // (desligado), que e exatamente o estado silenciosamente quebrado.
+    if (!trustProxy || trustProxy.toLowerCase() === 'false') {
+      addIssue(issues, 'TRUST_PROXY_REQUIRED', 'TRUST_PROXY');
+    }
+  }
+
+  const guardMode =
+    typeof environment.TENANT_GUARD_MODE === 'string'
+      ? environment.TENANT_GUARD_MODE.trim()
+      : '';
+  if (!guardMode) {
+    addIssue(issues, 'TENANT_GUARD_MODE_REQUIRED', 'TENANT_GUARD_MODE');
   }
 }
 

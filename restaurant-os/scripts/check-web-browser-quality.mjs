@@ -42,34 +42,65 @@ const testedPages = [
   { path: "/login", readySelector: "main h1", minimumInteractiveControls: 2 },
   { path: "/app/overview", readySelector: "#ros-overview-title" },
   { path: "/app/floor", readySelector: ".salon-page.ros-floor-v2" },
+  { path: "/app/ai", readySelector: ".syn-center" },
   { path: "/app/tables", readySelector: ".table-directory-page" },
-  {
-    path: "/app/kitchen",
-    readySelector: ".production-page-stack .production-board",
-  },
-  {
-    path: "/app/bar",
-    readySelector: ".production-page-stack .production-board",
-  },
-  { path: "/app/alerts", readySelector: ".alr-page" },
+  // Seletores alinhados ao KDS dual-mode (kds/KdsSection.tsx) e a torre de
+  // controle (components/alerts/AlertsCenter.tsx). Os anteriores
+  // (`.production-page-stack .production-board` e `.alr-page`) apontavam para
+  // classes que os refactors removeram, entao estas quatro rotas — cozinha,
+  // bar, alertas e o KDS inteiro — estavam sem cobertura real: o gate abortava
+  // por timeout de seletor antes de auditar qualquer coisa.
+  { path: "/app/kitchen", readySelector: ".kds-page-stack .kds-controlbar" },
+  { path: "/app/bar", readySelector: ".kds-page-stack .kds-controlbar" },
+  { path: "/app/alerts", readySelector: ".alerts-tower" },
   { path: "/app/delivery", readySelector: ".rd-page" },
   { path: "/app/orders", readySelector: ".commerce-v2--orders" },
   { path: "/app/billing", readySelector: ".commerce-v2--billing" },
   { path: "/app/cash", readySelector: ".commerce-v2--cash" },
   { path: "/app/menu", readySelector: ".menu-center" },
   { path: "/app/inventory", readySelector: ".inventory-center" },
-  { path: "/app/customers", readySelector: ".cust-page" },
+  // `consultation` marca as seções que a trava de viewport permite abaixo de
+  // ADMIN_MIN_WIDTH (apps/web/src/lib/viewport-gate.js). Elas continuam sendo
+  // auditadas nos viewports de celular; as operacionais, não — lá renderiza a
+  // tela de contenção, e auditar a contenção é trabalho do contrato dedicado.
+  { path: "/app/customers", readySelector: ".cust-page", consultation: true },
   { path: "/app/reservations", readySelector: ".rsv-page" },
-  { path: "/app/reports/impact", readySelector: "#impact-title" },
+  {
+    path: "/app/reports/impact",
+    readySelector: "#impact-title",
+    consultation: true,
+  },
   { path: "/app/integrations", readySelector: "#integrations-title" },
   { path: "/app/onboarding", readySelector: "#onboarding-title" },
-  { path: "/app/settings", readySelector: ".set-page" },
+  { path: "/app/settings", readySelector: ".set-page", consultation: true },
   {
     path: "/app/settings/subscription",
     readySelector: "#subscription-title",
+    consultation: true,
   },
+  // A trava de viewport em si precisa ser auditada onde ela aparece: rota
+  // operacional em largura de celular. Sem esta entrada, a tela de contenção
+  // seria o único estado do produto sem prova de contraste, foco e overflow.
+  // A chave do baseline é `viewport:path`; esta entrada e a operacional de
+  // /app/floor rodam em viewports disjuntos, então não colidem.
+  { path: "/app/floor", readySelector: ".ros-screen-gate", phoneOnly: true },
   { path: "/waiter/tables", readySelector: ".wt-page" },
   { path: "/waiter/orders", readySelector: ".wt-priorities-page" },
+  {
+    path: "/waiter/tables/quality-waiter-table-5",
+    readySelector: ".wt-table-detail-page",
+    waiterMobileOnly: true,
+  },
+  {
+    path: "/waiter/tables/quality-waiter-table-3/order",
+    readySelector: ".wt-page-cart",
+    waiterMobileOnly: true,
+  },
+  {
+    path: "/waiter/tables/quality-waiter-table-6/checkout",
+    readySelector: ".wt-checkout-page",
+    waiterMobileOnly: true,
+  },
   {
     path: "/platform",
     readySelector: "h1.pc-title",
@@ -79,8 +110,49 @@ const testedPages = [
     readySelector: "#pt-plan-title",
   },
 ];
+/**
+ * `phone: true` marca as larguras abaixo de ADMIN_MIN_WIDTH (768) —
+ * apps/web/src/lib/viewport-gate.js. Lá o shell operacional não monta: só
+ * /waiter, /login e as seções de consulta. `mobile: true` liga a emulação de
+ * toque, que vale para celular E tablet.
+ */
 const viewports = [
-  { name: "mobile", width: 390, height: 844, deviceScaleFactor: 1 },
+  {
+    name: "waiter-360",
+    width: 360,
+    height: 800,
+    deviceScaleFactor: 1,
+    mobile: true,
+    phone: true,
+    waiterOnly: true,
+  },
+  {
+    name: "mobile",
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true,
+    phone: true,
+  },
+  {
+    name: "waiter-430",
+    width: 430,
+    height: 932,
+    deviceScaleFactor: 1,
+    mobile: true,
+    phone: true,
+    waiterOnly: true,
+  },
+  // A trava permite a operação de 768px para cima, então a faixa 768–1280
+  // precisa ser provada — antes disso o gate saltava de 430 direto para 1280.
+  //
+  // `mobile` fica FALSO de propósito. A flag do CDP não significa "tela de
+  // toque": ela emula um DISPOSITIVO móvel (UA, tratamento de viewport meta,
+  // pointer coarse). Aqui a variável que queremos isolar é a LARGURA — se a
+  // operação continua íntegra entre 768 e 1280. Alvo de toque e comportamento
+  // de dispositivo móvel seguem cobertos pelos três viewports de celular acima.
+  { name: "tablet-portrait", width: 768, height: 1024, deviceScaleFactor: 1 },
+  { name: "tablet-landscape", width: 1024, height: 768, deviceScaleFactor: 1 },
   { name: "short", width: 1280, height: 640, deviceScaleFactor: 1 },
   { name: "compact", width: 1366, height: 768, deviceScaleFactor: 1 },
   { name: "desktop", width: 1440, height: 900, deviceScaleFactor: 1 },
@@ -155,6 +227,23 @@ async function main() {
     assert(auditedViewports.length > 0, "WEB_BROWSER_UNKNOWN_VIEWPORT_FILTER");
     for (const viewport of auditedViewports) {
       for (const page of auditedPages) {
+        if (viewport.waiterOnly && !page.path.startsWith("/waiter/")) continue;
+        // Rotas de detalhe do garçom são de celular: não as audite em tablet.
+        if (page.waiterMobileOnly && !viewport.phone) continue;
+        // A tela de contenção só existe abaixo do limiar.
+        if (page.phoneOnly && !viewport.phone) continue;
+        // Em largura de celular o shell operacional não monta (trava de
+        // viewport). Só /waiter, /login, as seções de consulta e a própria
+        // tela de contenção são auditáveis.
+        if (
+          viewport.phone &&
+          !page.phoneOnly &&
+          !page.path.startsWith("/waiter/") &&
+          page.path !== "/login" &&
+          !page.consultation
+        ) {
+          continue;
+        }
         results.push(
           await auditPage({
             browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
@@ -165,6 +254,7 @@ async function main() {
         );
       }
     }
+    assert(results.length > 0, "WEB_BROWSER_EMPTY_ROUTE_VIEWPORT_MATRIX");
 
     const qualityFailures = results.flatMap((result) =>
       result.failures.map(
@@ -188,7 +278,16 @@ async function main() {
           };
     const failures = [...qualityFailures, ...baseline.failures];
     if (failures.length > 0) {
-      throw new Error(`WEB_BROWSER_QUALITY_FAILED\n- ${failures.join("\n- ")}`);
+      const interactionDiagnostics = results
+        .filter((result) => result.failures.length > 0)
+        .map((result) => ({
+          path: result.path,
+          viewport: result.viewport,
+          checks: result.interaction?.checks ?? [],
+        }));
+      throw new Error(
+        `WEB_BROWSER_QUALITY_FAILED\n- ${failures.join("\n- ")}\nINTERACTION_DIAGNOSTICS:${JSON.stringify(interactionDiagnostics)}`,
+      );
     }
 
     console.log(
@@ -312,13 +411,13 @@ async function auditPage({
       width: viewport.width,
       height: viewport.height,
       deviceScaleFactor: viewport.deviceScaleFactor,
-      mobile: viewport.name === "mobile",
+      mobile: Boolean(viewport.mobile),
       screenWidth: viewport.width,
       screenHeight: viewport.height,
     });
     await cdp.send("Emulation.setTouchEmulationEnabled", {
-      enabled: viewport.name === "mobile",
-      maxTouchPoints: viewport.name === "mobile" ? 5 : 1,
+      enabled: Boolean(viewport.mobile),
+      maxTouchPoints: viewport.mobile ? 5 : 1,
     });
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `
@@ -1166,6 +1265,314 @@ function authenticatedQualityFixtureScript() {
     ],
     events: [],
   };
+  const waiterScenarios = [
+    { code: "01", status: "DIRTY" },
+    { code: "02", status: "AVAILABLE" },
+    {
+      code: "03",
+      status: "OCCUPIED",
+      partySize: 3,
+      minutes: 8,
+      billStatus: "OPEN",
+      totalCents: 4890,
+      paidCents: 0,
+      orderStatus: "DRAFT",
+      itemStatus: "DRAFT",
+      ticketStatus: null,
+    },
+    {
+      code: "04",
+      status: "ORDER_IN_PROGRESS",
+      partySize: 2,
+      minutes: 24,
+      billStatus: "OPEN",
+      totalCents: 7860,
+      paidCents: 0,
+      orderStatus: "IN_PREPARATION",
+      itemStatus: "IN_PREPARATION",
+      ticketStatus: "IN_PREPARATION",
+    },
+    {
+      code: "05",
+      status: "ORDER_IN_PROGRESS",
+      partySize: 5,
+      minutes: 31,
+      billStatus: "OPEN",
+      totalCents: 15440,
+      paidCents: 0,
+      orderStatus: "READY",
+      itemStatus: "READY",
+      ticketStatus: "READY",
+    },
+    {
+      code: "06",
+      status: "WAITING_PAYMENT",
+      partySize: 4,
+      minutes: 66,
+      billStatus: "PAYMENT_REQUESTED",
+      totalCents: 13200,
+      paidCents: 0,
+      orderStatus: "DELIVERED",
+      itemStatus: "DELIVERED",
+      ticketStatus: "DELIVERED",
+    },
+    {
+      code: "07",
+      status: "WAITING_PAYMENT",
+      partySize: 3,
+      minutes: 58,
+      billStatus: "PARTIALLY_PAID",
+      totalCents: 13200,
+      paidCents: 5200,
+      orderStatus: "DELIVERED",
+      itemStatus: "DELIVERED",
+      ticketStatus: "DELIVERED",
+    },
+    {
+      code: "08",
+      status: "WAITING_SERVICE",
+      partySize: 2,
+      minutes: 17,
+      billStatus: "OPEN",
+      totalCents: 4800,
+      paidCents: 0,
+      orderStatus: "DELIVERED",
+      itemStatus: "DELIVERED",
+      ticketStatus: "DELIVERED",
+    },
+  ];
+  const waiterOpenedAt = (minutes) =>
+    new Date(Date.parse(now) - minutes * 60_000).toISOString();
+  const waiterOrderFor = (scenario, index, sessionId) => {
+    if (!scenario.orderStatus) return null;
+    const product = qualityProducts[(index - 1) % qualityProducts.length];
+    const orderId = `quality-waiter-order-${index}`;
+    const item = {
+      id: `quality-waiter-item-${index}`,
+      orderId,
+      productId: product.id,
+      quantity: index === 5 ? 3 : 1,
+      unitPriceCents: product.priceCents,
+      totalCents: product.priceCents * (index === 5 ? 3 : 1),
+      status: scenario.itemStatus,
+      notes: null,
+      createdAt: waiterOpenedAt(Math.max(2, scenario.minutes - 2)),
+      product,
+      modifiers: [],
+      kitchenTicketItems: [],
+    };
+    return {
+      id: orderId,
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      tableSessionId: sessionId,
+      channel: "DINE_IN",
+      code: `W-${String(100 + index)}`,
+      status: scenario.orderStatus,
+      sentAt:
+        scenario.orderStatus === "DRAFT"
+          ? null
+          : waiterOpenedAt(Math.max(1, scenario.minutes - 5)),
+      createdAt: waiterOpenedAt(Math.max(2, scenario.minutes - 2)),
+      updatedAt: now,
+      items: [item],
+      kitchenTickets: scenario.ticketStatus
+        ? [
+            {
+              id: `quality-waiter-ticket-${index}`,
+              tenantId: "quality-tenant",
+              branchId: "quality-branch",
+              orderId,
+              kitchenStationId: "quality-station-main",
+              status: scenario.ticketStatus,
+              priority: 0,
+              createdAt: waiterOpenedAt(Math.max(1, scenario.minutes - 5)),
+              kitchenStation: {
+                id: "quality-station-main",
+                tenantId: "quality-tenant",
+                branchId: "quality-branch",
+                name: "Cozinha principal",
+                type: "KITCHEN",
+                isActive: true,
+                sortOrder: 0,
+                createdAt: now,
+                updatedAt: now,
+              },
+              items: [],
+            },
+          ]
+        : [],
+    };
+  };
+  const waiterBillFor = (scenario, index, sessionId, order) => {
+    if (!scenario.billStatus) return null;
+    const payment =
+      scenario.paidCents > 0
+        ? {
+            id: `quality-waiter-payment-${index}`,
+            tenantId: "quality-tenant",
+            branchId: "quality-branch",
+            billId: `quality-waiter-bill-${index}`,
+            method: "CREDIT_CARD",
+            amountCents: scenario.paidCents,
+            status: "CONFIRMED",
+            note: "Parcial auditada",
+            createdAt: waiterOpenedAt(12),
+            updatedAt: waiterOpenedAt(12),
+          }
+        : null;
+    return {
+      id: `quality-waiter-bill-${index}`,
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      tableSessionId: sessionId,
+      orderId: order?.id ?? null,
+      channel: "DINE_IN",
+      status: scenario.billStatus,
+      subtotalCents: scenario.totalCents,
+      serviceFeeCents: 0,
+      discountCents: 0,
+      totalCents: scenario.totalCents,
+      paidCents: scenario.paidCents,
+      openedAt: waiterOpenedAt(scenario.minutes),
+      closedAt: null,
+      createdAt: waiterOpenedAt(scenario.minutes),
+      updatedAt: now,
+      items: (order?.items ?? []).map((item) => ({
+        id: `quality-waiter-bill-item-${index}`,
+        billId: `quality-waiter-bill-${index}`,
+        orderItemId: item.id,
+        description: item.product.name,
+        quantity: item.quantity,
+        unitPriceCents: item.unitPriceCents,
+        totalCents: item.totalCents,
+        createdAt: item.createdAt,
+      })),
+      payments: payment ? [payment] : [],
+    };
+  };
+  const waiterSessionDetails = [];
+  const waiterTables = waiterScenarios.map((scenario, zeroIndex) => {
+    const index = zeroIndex + 1;
+    const sessionId =
+      scenario.partySize == null ? null : `quality-waiter-session-${index}`;
+    const order = sessionId ? waiterOrderFor(scenario, index, sessionId) : null;
+    const bill = sessionId
+      ? waiterBillFor(scenario, index, sessionId, order)
+      : null;
+    const compactSession = sessionId
+      ? {
+          id: sessionId,
+          partySize: scenario.partySize,
+          waiterId: "quality-waiter",
+          waiterName: "Garcom de qualidade",
+          openedAt: waiterOpenedAt(scenario.minutes),
+          status: "OPEN",
+          customer: null,
+          bill,
+          orders: order ? [order] : [],
+        }
+      : null;
+    const table = {
+      id: `quality-waiter-table-${index}`,
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      floorAreaId: "quality-area-main",
+      code: scenario.code,
+      name: `Mesa ${scenario.code}`,
+      capacity: index === 5 ? 6 : index % 2 === 0 ? 4 : 2,
+      minCapacity: 2,
+      status: scenario.status,
+      currentSessionId: sessionId,
+      sortOrder: index,
+      createdAt: now,
+      updatedAt: now,
+      floorArea: { id: "quality-area-main", name: "Salao principal" },
+      sessions: compactSession ? [compactSession] : [],
+    };
+    if (compactSession) {
+      waiterSessionDetails.push({
+        ...compactSession,
+        tenantId: "quality-tenant",
+        branchId: "quality-branch",
+        tableId: table.id,
+        customerId: null,
+        openedBy: "quality-waiter",
+        closedBy: null,
+        closedAt: null,
+        createdAt: compactSession.openedAt,
+        updatedAt: now,
+        table: { ...table, sessions: [] },
+        events: [
+          {
+            id: `quality-waiter-event-arrival-${index}`,
+            type: "table.session.opened",
+            createdAt: compactSession.openedAt,
+          },
+          ...(order
+            ? [
+                {
+                  id: `quality-waiter-event-order-${index}`,
+                  type: "order.created",
+                  createdAt: order.createdAt,
+                },
+              ]
+            : []),
+          ...(scenario.billStatus === "PAYMENT_REQUESTED" ||
+          scenario.billStatus === "PARTIALLY_PAID"
+            ? [
+                {
+                  id: `quality-waiter-event-bill-${index}`,
+                  type: "bill.payment_requested",
+                  createdAt: waiterOpenedAt(14),
+                },
+              ]
+            : []),
+        ],
+      });
+    }
+    return table;
+  });
+  const waiterFixtures = {
+    "/api/auth/me": {
+      id: "quality-waiter",
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      email: "waiter-quality@example.invalid",
+      name: "Garcom de qualidade",
+      roles: ["waiter"],
+      permissions: [
+        "table.view",
+        "table.manage",
+        "table.status.update",
+        "table.session.open",
+        "table.session.close",
+        "table.session.transfer",
+        "order.view",
+        "order.create",
+        "order.manage",
+        "bill.view",
+        "bill.manage",
+        "bill.payment.register",
+        "product.view",
+        "category.view",
+      ],
+      isSuperAdmin: false,
+    },
+    "/api/tables": waiterTables,
+    "/api/table-sessions/open": waiterSessionDetails,
+    "/api/categories": [qualityCategory],
+    "/api/products": qualityProducts,
+  };
+  for (const product of qualityProducts) {
+    waiterFixtures[`/api/products/${product.id}`] = product;
+    waiterFixtures[`/api/products/${product.id}/modifier-groups`] =
+      product.modifierGroups ?? [];
+  }
+  for (const session of waiterSessionDetails) {
+    waiterFixtures[`/api/table-sessions/${session.id}`] = session;
+    waiterFixtures[`/api/bills/session/${session.id}`] = session.bill;
+  }
   const fixtures = {
     "/api/auth/me": {
       id: "quality-user",
@@ -1206,8 +1613,22 @@ function authenticatedQualityFixtureScript() {
         "alert.view",
         "report.view",
         "report.export",
+        // Sem `delivery.view` a secao nao entra em `visibleSections`
+        // (pages/operational-shared.ts:128) e /app/delivery cai no fallback —
+        // a rota respondia, mas renderizava o Mapa do salao. As demais liberam
+        // as acoes que as checagens de interacao do gate exercitam.
+        "delivery.view",
+        "delivery.create",
+        "delivery.assign",
+        "delivery.dispatch",
+        "delivery.deliver",
+        "delivery.return",
+        "delivery.courier.manage",
+        "delivery.config.manage",
         "settings.view",
         "settings.manage",
+        // Publicar o link publico e mais privilegiado que ajustar preferencia.
+        "branch.manage",
         "user.view",
         "user.manage",
         "role.view",
@@ -1290,6 +1711,18 @@ function authenticatedQualityFixtureScript() {
         module: "roles",
       },
     ],
+    "/api/v1/storefront/orders": [],
+    "/api/v1/storefront/config": {
+      enabled: false,
+      slug: null,
+      retiredSlugs: [],
+      logoUrl: null,
+      autoAccept: false,
+      minOrderCents: 0,
+      prepMinutesMin: 20,
+      prepMinutesMax: 40,
+      notice: null,
+    },
     "/api/settings/branch": {
       id: "quality-branch-settings",
       branchId: "quality-branch",
@@ -1705,11 +2138,48 @@ function authenticatedQualityFixtureScript() {
     },
   };
   const serialized = JSON.stringify(fixtures);
+  const serializedWaiter = JSON.stringify(waiterFixtures);
   return `
     (() => {
       const fixtures = ${serialized};
+      const waiterFixtures = ${serializedWaiter};
+      const waiterRoute = globalThis.location.pathname.startsWith("/waiter/");
+      const activeFixtures = waiterRoute ? waiterFixtures : fixtures;
       fixtures["/api/auth/me"].isSuperAdmin = globalThis.location.pathname.startsWith("/platform");
+      if (waiterRoute) {
+        try {
+          sessionStorage.setItem("ros-waiter-table-filter", "all");
+        } catch {}
+      }
+      const waiterAudit = {
+        scenarioCount: waiterFixtures["/api/tables"].length,
+        requests: [],
+      };
+      globalThis.__waiterQuality = waiterAudit;
       const nativeFetch = globalThis.fetch.bind(globalThis);
+      const jsonResponse = (payload, status = 200) =>
+        Promise.resolve(new Response(JSON.stringify(payload), {
+          status,
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+          },
+        }));
+      const waiterSessions = () =>
+        Object.entries(waiterFixtures)
+          .filter(([path, candidate]) =>
+            path.startsWith("/api/table-sessions/quality-waiter-session-") &&
+            candidate &&
+            !Array.isArray(candidate),
+          )
+          .map(([, candidate]) => candidate);
+      const findWaiterOrder = (orderId) => {
+        for (const session of waiterSessions()) {
+          const order = session.orders?.find((candidate) => candidate.id === orderId);
+          if (order) return { session, order };
+        }
+        return null;
+      };
       globalThis.fetch = (input, init = {}) => {
         const raw = typeof input === "string" ? input : input.url;
         const url = new URL(raw, globalThis.location.href);
@@ -1717,20 +2187,156 @@ function authenticatedQualityFixtureScript() {
           return nativeFetch(input, init);
         }
         const method = String(init.method || "GET").toUpperCase();
-        const value = fixtures[url.pathname];
-        if (method === "GET" && value !== undefined) {
-          return Promise.resolve(new Response(JSON.stringify(value), {
-            status: 200,
-            headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-          }));
+        let body = null;
+        if (typeof init.body === "string" && init.body.length > 0) {
+          try { body = JSON.parse(init.body); } catch { body = init.body; }
         }
-        return Promise.resolve(new Response(JSON.stringify({
+        const auditRequest = waiterRoute
+          ? { method, path: url.pathname, body, status: null, ok: null }
+          : null;
+        if (auditRequest) waiterAudit.requests.push(auditRequest);
+        const respond = (payload, status = 200) => {
+          if (auditRequest) {
+            auditRequest.status = status;
+            auditRequest.ok = status >= 200 && status < 300;
+          }
+          return jsonResponse(payload, status);
+        };
+        const value = activeFixtures[url.pathname];
+        if (method === "GET" && value !== undefined) {
+          return respond(value);
+        }
+        const segments = url.pathname.split("/");
+        if (
+          waiterRoute &&
+          method === "POST" &&
+          segments.length === 5 &&
+          segments[2] === "orders" &&
+          segments[4] === "items"
+        ) {
+          const match = findWaiterOrder(segments[3]);
+          const product = waiterFixtures["/api/products"].find(
+            (candidate) => candidate.id === body?.productId,
+          );
+          if (match && product) {
+            const quantity = Math.max(1, Number(body?.quantity ?? 1));
+            const item = {
+              id: "quality-waiter-item-added-" + (match.order.items.length + 1),
+              orderId: match.order.id,
+              productId: product.id,
+              quantity,
+              unitPriceCents: product.priceCents,
+              totalCents: product.priceCents * quantity,
+              status: "DRAFT",
+              notes: body?.notes ?? null,
+              createdAt: new Date().toISOString(),
+              product,
+              modifiers: [],
+              kitchenTicketItems: [],
+            };
+            match.order.items.push(item);
+            match.order.updatedAt = item.createdAt;
+            return respond(match.order);
+          }
+        }
+        if (
+          waiterRoute &&
+          method === "PATCH" &&
+          segments.length === 5 &&
+          segments[2] === "orders" &&
+          segments[4] === "send"
+        ) {
+          const match = findWaiterOrder(segments[3]);
+          if (match) {
+            match.order.status = "SENT";
+            match.order.sentAt = new Date().toISOString();
+            match.order.updatedAt = match.order.sentAt;
+            for (const item of match.order.items) {
+              if (item.status === "DRAFT") item.status = "PENDING";
+            }
+            return respond(match.order);
+          }
+        }
+        if (
+          waiterRoute &&
+          method === "PATCH" &&
+          segments.length === 7 &&
+          segments[2] === "table-sessions" &&
+          segments[4] === "tickets" &&
+          segments[6] === "deliver"
+        ) {
+          const session = waiterSessions().find(
+            (candidate) => candidate.id === segments[3],
+          );
+          const order = session?.orders?.find((candidate) =>
+            candidate.kitchenTickets?.some(
+              (ticket) => ticket.id === segments[5],
+            ),
+          );
+          const ticket = order?.kitchenTickets?.find(
+            (candidate) => candidate.id === segments[5],
+          );
+          if (order && ticket) {
+            const deliveredAt = new Date().toISOString();
+            ticket.status = "DELIVERED";
+            ticket.updatedAt = deliveredAt;
+            order.updatedAt = deliveredAt;
+            for (const item of order.items ?? []) {
+              if (item.status === "READY") item.status = "DELIVERED";
+            }
+            return respond(ticket);
+          }
+        }
+        if (
+          waiterRoute &&
+          method === "POST" &&
+          segments.length === 5 &&
+          segments[2] === "bills" &&
+          segments[4] === "payments"
+        ) {
+          const billId = segments[3];
+          let updatedBill = null;
+          const updateBill = (bill) => {
+            if (!bill || bill.id !== billId) return;
+            const received = Math.max(0, Number(body?.amountCents ?? 0));
+            const applied = Math.min(
+              received,
+              Math.max(0, bill.totalCents - bill.paidCents),
+            );
+            bill.paidCents += applied;
+            bill.status =
+              bill.paidCents >= bill.totalCents ? "PAID" : "PARTIALLY_PAID";
+            bill.updatedAt = new Date().toISOString();
+            bill.payments = [
+              ...(bill.payments ?? []),
+              {
+                id:
+                  "quality-waiter-payment-runtime-" +
+                  String(bill.payments?.length ?? 0),
+                billId,
+                method: body?.method ?? "CASH",
+                amountCents: received,
+                status: "CONFIRMED",
+                note: body?.note ?? null,
+                createdAt: bill.updatedAt,
+                updatedAt: bill.updatedAt,
+              },
+            ];
+            updatedBill = bill;
+          };
+          for (const session of waiterSessions()) updateBill(session.bill);
+          for (const table of waiterFixtures["/api/tables"]) {
+            for (const session of table.sessions ?? []) updateBill(session.bill);
+          }
+          for (const [path, candidate] of Object.entries(waiterFixtures)) {
+            if (path.startsWith("/api/bills/session/")) updateBill(candidate);
+          }
+          if (updatedBill) return respond(updatedBill);
+        }
+        return respond({
           code: "QUALITY_FIXTURE_NOT_IMPLEMENTED",
           message: "Endpoint fora do fixture deterministico do gate.",
-        }), {
-          status: 503,
-          headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-        }));
+        }, 503);
       };
     })();
   `;
@@ -2683,6 +3289,17 @@ async function browserCloseIntermediateVisualState({ pathname, state }) {
 async function browserInteractionAudit(pathname) {
   const failures = [];
   const result = { pathname, checks: [], failures };
+
+  // Abaixo do limiar de viewport o shell operacional é substituído pela tela de
+  // contenção (apps/web/src/lib/viewport-gate.js). Nenhuma interação de rota
+  // existe ali — as checagens estruturais e de contraste seguem valendo, mas
+  // procurar o localizador do salão numa tela que não é o salão só produziria
+  // falha falsa. A guarda é por PRESENÇA da contenção, não por rota, para que
+  // qualquer rota auditada em celular no futuro herde o comportamento.
+  if (document.querySelector(".ros-screen-gate")) {
+    result.viewportGate = true;
+    return result;
+  }
   const settle = () =>
     new Promise((resolvePromise) =>
       requestAnimationFrame(() =>
@@ -3354,12 +3971,240 @@ async function browserInteractionAudit(pathname) {
     }
   }
 
+  if (pathname === "/app/ai") {
+    const center = document.querySelector(".syn-center");
+    const tabs = [...document.querySelectorAll('.syn-tabs [role="tab"]')];
+    const tabNames = tabs.map((tab) =>
+      tab.textContent?.replace(/\s+/g, " ").trim(),
+    );
+    const forecastTab = document.querySelector("#syn-tab-forecast");
+    if (forecastTab instanceof HTMLElement) {
+      forecastTab.click();
+      await waitFor(
+        () => document.querySelector("#syn-panel-forecast") || null,
+      );
+    }
+    const forecastPanelVisible = isVisible(
+      document.querySelector("#syn-panel-forecast"),
+    );
+    result.checks.push({
+      name: "sinapse-command-center",
+      centerVisible: isVisible(center),
+      tabs: tabNames,
+      tabCount: tabs.length,
+      forecastPanelVisible,
+    });
+    if (!isVisible(center)) {
+      failures.push("Sinapse command center is not visible");
+    }
+    if (tabs.length !== 6) {
+      failures.push(`Sinapse exposes ${tabs.length} tabs instead of 6`);
+    }
+    if (!forecastPanelVisible) {
+      failures.push("Sinapse forecast tab does not switch its panel");
+    }
+
+    const nowTab = document.querySelector("#syn-tab-now");
+    if (nowTab instanceof HTMLElement) {
+      nowTab.click();
+      await waitFor(() => document.querySelector("#syn-panel-now") || null);
+    }
+
+    const liveTrigger = findButtonByText("abrir grafo operacional");
+    if (liveTrigger instanceof HTMLElement) {
+      liveTrigger.click();
+    }
+    const liveGraph = await waitFor(() => {
+      const candidate = document.querySelector(".sinapse-live");
+      return isVisible(candidate) ? candidate : null;
+    }, 5_000);
+    const modeTabs = liveGraph
+      ? [...liveGraph.querySelectorAll('.slg-modebar [role="tab"]')]
+      : [];
+    const graphUsesCanvas = Boolean(liveGraph?.querySelector("canvas"));
+    const demoInitiallyActive = Boolean(
+      liveGraph?.classList.contains("is-demo"),
+    );
+    const demoTrigger =
+      liveGraph?.querySelector(".slg-demo-button") ??
+      (liveGraph ? findButtonByText("demonstração", liveGraph) : null);
+    const demoTriggerVisible = isVisible(demoTrigger);
+    let demoTriggerInViewport = false;
+    let demoTriggerUnoccluded = false;
+    if (demoTriggerVisible && demoTrigger instanceof HTMLElement) {
+      const bounds = demoTrigger.getBoundingClientRect();
+      const clientX = bounds.left + bounds.width / 2;
+      const clientY = bounds.top + bounds.height / 2;
+      demoTriggerInViewport =
+        bounds.left >= 0 &&
+        bounds.top >= 0 &&
+        bounds.right <= window.innerWidth &&
+        bounds.bottom <= window.innerHeight;
+      const hitTarget = demoTriggerInViewport
+        ? document.elementFromPoint(clientX, clientY)
+        : null;
+      demoTriggerUnoccluded =
+        hitTarget instanceof Element &&
+        (hitTarget === demoTrigger || demoTrigger.contains(hitTarget));
+      if (demoTriggerUnoccluded && !demoInitiallyActive) {
+        const pointerInit = {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          pointerId: 73,
+          pointerType: "mouse",
+          isPrimary: true,
+          button: 0,
+          buttons: 1,
+          clientX,
+          clientY,
+        };
+        hitTarget.dispatchEvent(new PointerEvent("pointerdown", pointerInit));
+        hitTarget.dispatchEvent(
+          new PointerEvent("pointerup", { ...pointerInit, buttons: 0 }),
+        );
+        hitTarget.dispatchEvent(
+          new MouseEvent("click", {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            button: 0,
+            clientX,
+            clientY,
+          }),
+        );
+      }
+    }
+    const demoActive = Boolean(
+      await waitFor(() =>
+        document.querySelector(".sinapse-live.is-demo") ? true : null,
+      ),
+    );
+    result.checks.push({
+      name: "sinapse-operational-live-graph",
+      opened: Boolean(liveGraph),
+      modeCount: modeTabs.length,
+      graphUsesCanvas,
+      demoInitiallyActive,
+      demoTriggerVisible,
+      demoTriggerInViewport,
+      demoTriggerUnoccluded,
+      demoExplicitlyActivated: demoActive,
+    });
+    if (!liveGraph) {
+      failures.push("Sinapse live graph does not open");
+    }
+    if (modeTabs.length !== 6) {
+      failures.push(`Sinapse live graph exposes ${modeTabs.length} modes`);
+    }
+    if (graphUsesCanvas) {
+      failures.push("Sinapse live graph still renders a canvas/WebGL surface");
+    }
+    if (demoInitiallyActive) {
+      failures.push("Sinapse demo activates without an explicit request");
+    }
+    if (!demoTriggerVisible) {
+      failures.push("Sinapse explicit demonstration control is not visible");
+    }
+    if (!demoTriggerInViewport) {
+      failures.push(
+        "Sinapse explicit demonstration control escapes the viewport",
+      );
+    }
+    if (!demoTriggerUnoccluded) {
+      failures.push(
+        "Sinapse explicit demonstration control is occluded or cannot receive a pointer hit",
+      );
+    }
+    if (!demoActive) {
+      failures.push("Sinapse explicit demonstration does not activate");
+    }
+
+    const closeLive = document.querySelector(
+      '.sinapse-live [aria-label="Fechar fluxo vivo"]',
+    );
+    if (closeLive instanceof HTMLElement) {
+      closeLive.click();
+    }
+    const liveClosed = await waitFor(
+      () => !document.querySelector(".sinapse-live") || null,
+      4_000,
+    );
+    if (!liveClosed) {
+      failures.push("Sinapse live graph does not return to the command center");
+    }
+  }
+
   if (pathname === "/app/floor") {
     const permanentSearch = document.querySelector(
       ".salon-search-float, .salon-search-input",
     );
     if (permanentSearch) {
       failures.push("floor keeps a permanent search field over the canvas");
+    }
+
+    const visibleTableList = [
+      ...document.querySelectorAll(".salon-table-list"),
+    ].find(isVisible);
+    if (visibleTableList && window.innerWidth <= 640) {
+      const listRows = [
+        ...visibleTableList.querySelectorAll(".salon-table-list-row"),
+      ].filter(isVisible);
+      const rowRects = listRows.map(rect).filter(Boolean);
+      const rowsContainContent = listRows.every((row) => {
+        const rowRect = rect(row);
+        if (!rowRect) return false;
+        return [...row.children]
+          .filter((child) => {
+            const childRect = rect(child);
+            if (!childRect) return false;
+            const style = getComputedStyle(child);
+            return (
+              childRect.width > 0 &&
+              childRect.height > 0 &&
+              style.display !== "none" &&
+              style.visibility !== "hidden"
+            );
+          })
+          .every((child) => {
+            const childRect = rect(child);
+            return (
+              childRect &&
+              childRect.top >= rowRect.top - 1 &&
+              childRect.bottom <= rowRect.bottom + 1
+            );
+          });
+      });
+      const rowsDoNotOverlap = rowRects.every(
+        (rowRect, index) =>
+          index === rowRects.length - 1 ||
+          rowRect.bottom <= rowRects[index + 1].top + 1,
+      );
+      const billsAlignWithIdentity = listRows.every((row) => {
+        const identityRect = rect(
+          row.querySelector(".salon-table-list-identity"),
+        );
+        const billRect = rect(row.querySelector(".salon-table-list-bill"));
+        if (!identityRect || !billRect) return false;
+        const identityCenter = (identityRect.top + identityRect.bottom) / 2;
+        const billCenter = (billRect.top + billRect.bottom) / 2;
+        return Math.abs(identityCenter - billCenter) <= 4;
+      });
+      result.checks.push({
+        name: "floor-mobile-table-list-geometry",
+        rowCount: listRows.length,
+        rowsContainContent,
+        rowsDoNotOverlap,
+        billsAlignWithIdentity,
+      });
+      if (!rowsContainContent || !rowsDoNotOverlap) {
+        failures.push("mobile floor table rows overlap or clip their content");
+      }
+      if (!billsAlignWithIdentity) {
+        failures.push(
+          "mobile floor table bills fall onto a compressed second row",
+        );
+      }
     }
 
     window.dispatchEvent(
@@ -3381,23 +4226,8 @@ async function browserInteractionAudit(pathname) {
     const shortcutOpenedGlobalPalette = Boolean(
       document.querySelector(".cmdp-dialog"),
     );
-    if (locator instanceof HTMLElement && shortcutOpenedGlobalPalette) {
-      const localClose = locator.querySelector("header button");
-      if (localClose instanceof HTMLElement) {
-        localClose.click();
-      }
-      document.querySelector(".cmdp-backdrop")?.dispatchEvent(
-        new MouseEvent("mousedown", {
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-      await settle();
-      await new Promise((resolvePromise) =>
-        window.setTimeout(resolvePromise, 80),
-      );
-      locator = null;
-      locatorOpenMethod = "menu";
+    if (shortcutOpenedGlobalPalette) {
+      failures.push("floor shortcut also opens the global command palette");
     }
     if (!(locator instanceof HTMLElement)) {
       const globalPalette = document.querySelector(".cmdp-dialog");
@@ -3742,7 +4572,14 @@ async function browserInteractionAudit(pathname) {
     const currentTables = [
       ...document.querySelectorAll("[data-floor-table-id]"),
     ];
-    const secondTable = currentTables[Math.min(3, currentTables.length - 1)];
+    const secondTable = currentTables.reduce((lowest, candidate) => {
+      if (!(candidate instanceof Element)) return lowest;
+      if (!(lowest instanceof Element)) return candidate;
+      return candidate.getBoundingClientRect().bottom >
+        lowest.getBoundingClientRect().bottom
+        ? candidate
+        : lowest;
+    }, null);
     const secondTableId = secondTable?.getAttribute("data-floor-table-id");
     const secondActivation = await activateWithPointer(secondTable);
     if (!secondActivation) {
@@ -3804,12 +4641,16 @@ async function browserInteractionAudit(pathname) {
         before.sceneViewBox === snapshot.sceneViewBox &&
         JSON.stringify(before.camera) === JSON.stringify(snapshot.camera),
     );
+    const zoomStable = comparedSnapshots.every(
+      (snapshot) => before.camera?.zoom === snapshot.camera?.zoom,
+    );
     result.checks.push({
       name: "floor-selection-safe-insets",
       tableDeltas,
       maximumDelta,
       scrollDelta,
       cameraStable,
+      zoomStable,
       firstSafety,
       secondSafety,
       beforeScale: before.stageScale,
@@ -3822,6 +4663,23 @@ async function browserInteractionAudit(pathname) {
       failures.push(
         "second selected floor table is not fully visible outside the contextual drawer",
       );
+    }
+    if (!zoomStable) {
+      failures.push(
+        "ordinary floor selection changes zoom instead of using the minimum camera translation",
+      );
+    }
+    const secondInspectorClose = document.querySelector(
+      "[data-floor-inspector-close], .salon-context-close",
+    );
+    if (secondInspectorClose instanceof Element) {
+      const closeActivation = await activateWithPointer(secondInspectorClose);
+      if (!closeActivation) {
+        failures.push("second floor inspector close control is occluded");
+      }
+    }
+    if (document.querySelector("[data-floor-inspector]")) {
+      failures.push("second floor inspector remains mounted after close");
     }
 
     const operationDock = [
@@ -3988,6 +4846,539 @@ async function browserInteractionAudit(pathname) {
           "floor movement radar remains visible after leaving Flow",
         );
       }
+    }
+
+    const sampleEffectiveBackground = (x, y) => {
+      const element = document.elementFromPoint(x, y);
+      let current = element;
+      while (current instanceof Element) {
+        const background = getComputedStyle(current).backgroundColor;
+        const channels = background.match(
+          /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)/i,
+        );
+        if (channels) {
+          const alpha = channels[4] === undefined ? 1 : Number(channels[4]);
+          if (alpha >= 0.92) {
+            const red = Number(channels[1]);
+            const green = Number(channels[2]);
+            const blue = Number(channels[3]);
+            return {
+              red,
+              green,
+              blue,
+              alpha,
+              luminance: (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255,
+              source:
+                current === document.documentElement
+                  ? "html"
+                  : current === document.body
+                    ? "body"
+                    : current.className || current.tagName,
+            };
+          }
+        }
+        current = current.parentElement;
+      }
+      return null;
+    };
+
+    const auditRouteTransition = async ({
+      href,
+      originSelector,
+      readySelector,
+      label,
+    }) => {
+      const link = document.querySelector(`a[href="${href}"]`);
+      const samples = [];
+      let blankFrameCount = 0;
+      let sampling = true;
+      const captureFrame = () => {
+        if (
+          !document.querySelector(readySelector) &&
+          !document.querySelector(originSelector)
+        ) {
+          blankFrameCount += 1;
+        }
+        const points = [
+          [window.innerWidth * 0.5, window.innerHeight * 0.5],
+          [window.innerWidth * 0.34, window.innerHeight * 0.38],
+          [window.innerWidth * 0.66, window.innerHeight * 0.62],
+        ];
+        samples.push(
+          ...points
+            .map(([x, y]) => sampleEffectiveBackground(x, y))
+            .filter(Boolean),
+        );
+        if (sampling) requestAnimationFrame(captureFrame);
+      };
+
+      captureFrame();
+      const navigationTrigger =
+        link instanceof HTMLElement ? "link" : "browser-history";
+      if (link instanceof HTMLElement) {
+        link.click();
+      } else {
+        window.history.pushState({}, "", href);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }
+      captureFrame();
+      const destination = await waitFor(
+        () => document.querySelector(readySelector),
+        5_000,
+      );
+      await settle();
+      sampling = false;
+
+      const isDark =
+        document.documentElement.dataset.theme === "dark" ||
+        getComputedStyle(document.documentElement).colorScheme === "dark";
+      const whiteSamples = samples.filter(
+        ({ red, green, blue, alpha }) =>
+          alpha >= 0.92 && red >= 238 && green >= 238 && blue >= 238,
+      );
+      const maximumLuminance = samples.reduce(
+        (maximum, sample) => Math.max(maximum, sample.luminance),
+        0,
+      );
+      const check = {
+        name: label,
+        destinationLoaded: destination instanceof Element,
+        currentPathname: window.location.pathname,
+        navigationTrigger,
+        darkTheme: isDark,
+        sampleCount: samples.length,
+        blankFrameCount,
+        whiteSampleCount: whiteSamples.length,
+        maximumLuminance,
+        whiteSampleSources: [
+          ...new Set(whiteSamples.map((sample) => String(sample.source))),
+        ].slice(0, 5),
+      };
+      result.checks.push(check);
+      if (!(destination instanceof Element)) {
+        failures.push(`${label} destination did not become ready`);
+      }
+      if (blankFrameCount > 0) {
+        failures.push(
+          `${label} removed the current screen for ${blankFrameCount} frames before the destination was ready`,
+        );
+      }
+      if (isDark && whiteSamples.length > 0) {
+        failures.push(
+          `${label} rendered ${whiteSamples.length} near-white transition samples in dark mode`,
+        );
+      }
+      return check;
+    };
+
+    await auditRouteTransition({
+      href: "/app/ai",
+      originSelector: ".salon-page",
+      readySelector: ".syn-center",
+      label: "dark-route-transition-floor-to-ai",
+    });
+    await auditRouteTransition({
+      href: "/app/floor",
+      originSelector: ".syn-center",
+      readySelector: ".salon-page",
+      label: "dark-route-transition-ai-to-floor",
+    });
+  }
+
+  if (pathname.startsWith("/waiter/")) {
+    const bottomTabs = [
+      ...document.querySelectorAll(".wt-bottomnav .wt-tab"),
+    ].filter(isVisible);
+    const compactTargets = bottomTabs.filter((tab) => {
+      const bounds = tab.getBoundingClientRect();
+      return bounds.width < 44 || bounds.height < 44;
+    });
+    result.checks.push({
+      name: "waiter-mobile-shell",
+      bottomTabs: bottomTabs.length,
+      compactTargets: compactTargets.length,
+      scenarioCount: globalThis.__waiterQuality?.scenarioCount ?? null,
+    });
+    if (bottomTabs.length !== 2) {
+      failures.push(
+        `waiter mobile shell exposes ${bottomTabs.length} bottom tabs instead of 2`,
+      );
+    }
+    if (compactTargets.length > 0) {
+      failures.push("waiter bottom navigation has targets below 44px");
+    }
+    if (globalThis.__waiterQuality?.scenarioCount !== 8) {
+      failures.push(
+        "waiter browser fixture does not expose exactly 8 scenarios",
+      );
+    }
+  }
+
+  if (pathname === "/waiter/tables") {
+    const filters = document.querySelector(".wt-filter-chips");
+    const visibleFilterButtons = () =>
+      [
+        ...(filters?.querySelectorAll("button:not(.wt-chip-clear)") ?? []),
+      ].filter(isVisible);
+    const filterButtons = visibleFilterButtons();
+    const selectPersistedFilter = async (expectedFilter) => {
+      for (let index = 0; index < filterButtons.length; index += 1) {
+        const candidate = visibleFilterButtons()[index];
+        if (!(candidate instanceof HTMLButtonElement)) continue;
+        candidate.click();
+        const selected = await waitFor(() => {
+          let persisted = null;
+          try {
+            persisted = sessionStorage.getItem("ros-waiter-table-filter");
+          } catch {}
+          return persisted === expectedFilter &&
+            candidate.getAttribute("aria-pressed") === "true"
+            ? candidate
+            : null;
+        }, 600);
+        if (selected) return selected;
+      }
+      return null;
+    };
+    const allFilter = await selectPersistedFilter("all");
+    const rows = [...document.querySelectorAll(".wt-table-row")].filter(
+      isVisible,
+    );
+    const rowsWithSingleAction = rows.filter(
+      (row) => row.querySelectorAll(".wt-table-row-action").length === 1,
+    ).length;
+    const attentionFilter = await selectPersistedFilter("attention");
+    const persistedFilter = (() => {
+      try {
+        return sessionStorage.getItem("ros-waiter-table-filter");
+      } catch {
+        return null;
+      }
+    })();
+    const filteredRows = [...document.querySelectorAll(".wt-table-row")].filter(
+      isVisible,
+    ).length;
+    result.checks.push({
+      name: "waiter-table-operational-states",
+      filters: filterButtons.length,
+      rows: rows.length,
+      rowsWithSingleAction,
+      filteredRows,
+      persistedFilter,
+      allFilterSelected: allFilter instanceof HTMLElement,
+      attentionFilterSelected: attentionFilter instanceof HTMLElement,
+    });
+    if (filterButtons.length !== 4) {
+      failures.push(
+        `waiter table list exposes ${filterButtons.length} filters instead of 4`,
+      );
+    }
+    if (rows.length !== 8) {
+      failures.push(
+        `waiter table fixture renders ${rows.length} rows instead of 8`,
+      );
+    }
+    if (rowsWithSingleAction !== rows.length) {
+      failures.push(
+        "waiter table row does not expose exactly one derived action",
+      );
+    }
+    if (!(allFilter instanceof HTMLElement)) {
+      failures.push("waiter table list could not select the all filter");
+    }
+    if (!(attentionFilter instanceof HTMLElement)) {
+      failures.push("waiter table list exposes no attention filter");
+    } else if (persistedFilter !== "attention") {
+      failures.push("waiter table filter selection was not persisted");
+    }
+  }
+
+  if (pathname === "/waiter/orders") {
+    const categoryFilters = [
+      ...document.querySelectorAll(
+        ".wt-priority-categories button:not([disabled])",
+      ),
+    ].filter(isVisible);
+    const priorityRows = [
+      ...document.querySelectorAll(".wt-priority-queue .wt-priority-row"),
+    ].filter(isVisible);
+    const rowsWithSingleAction = priorityRows.filter(
+      (row) => row.querySelectorAll(".wt-priority-action").length === 1,
+    ).length;
+    const enabledActions = [
+      ...document.querySelectorAll(
+        ".wt-priority-queue .wt-priority-action:not([disabled])",
+      ),
+    ].filter(isVisible);
+    const originalPathname = window.location.pathname;
+    const firstAction = enabledActions[0];
+    if (firstAction instanceof HTMLButtonElement) firstAction.click();
+    const navigatedPathname = await waitFor(() =>
+      window.location.pathname !== originalPathname
+        ? window.location.pathname
+        : null,
+    );
+    result.checks.push({
+      name: "waiter-orders-priority-queue",
+      categoryFilters: categoryFilters.length,
+      priorityRows: priorityRows.length,
+      rowsWithSingleAction,
+      enabledActions: enabledActions.length,
+      navigatedPathname,
+    });
+    if (categoryFilters.length !== 7) {
+      failures.push(
+        `waiter priority queue exposes ${categoryFilters.length} category filters instead of 7`,
+      );
+    }
+    if (priorityRows.length === 0) {
+      failures.push("waiter priority queue renders no operational priorities");
+    }
+    if (rowsWithSingleAction !== priorityRows.length) {
+      failures.push(
+        "waiter priority row does not expose exactly one derived action",
+      );
+    }
+    if (!(firstAction instanceof HTMLButtonElement)) {
+      failures.push("waiter priority queue exposes no enabled action");
+    } else if (
+      !navigatedPathname ||
+      !navigatedPathname.startsWith("/waiter/tables/")
+    ) {
+      failures.push("waiter priority action did not navigate to its workflow");
+    }
+  }
+
+  if (pathname === "/waiter/tables/quality-waiter-table-5") {
+    const nowSurfaces = [...document.querySelectorAll(".wt-now-action")].filter(
+      isVisible,
+    );
+    const primaryActions = [
+      ...document.querySelectorAll(".wt-now-action .wt-primary-cta"),
+    ].filter(isVisible);
+    const primaryAction = primaryActions[0];
+    const primaryActionEnabled =
+      primaryAction instanceof HTMLButtonElement && !primaryAction.disabled;
+    const primaryActionLabel = primaryAction?.textContent
+      ?.replace(/\s+/g, " ")
+      .trim();
+    const timelineSteps = [
+      ...document.querySelectorAll(".wt-timeline-row"),
+    ].filter(isVisible);
+    const secondary = document.querySelector("details.wt-secondary-actions");
+    const summary = secondary?.querySelector("summary");
+    if (summary instanceof HTMLElement) {
+      summary.click();
+      await settle();
+    }
+    const secondaryOpened =
+      secondary instanceof HTMLDetailsElement && secondary.open;
+    if (primaryActionEnabled) primaryAction.click();
+    const actionResponse = await waitFor(() => {
+      const request = globalThis.__waiterQuality?.requests.find(
+        (candidate) =>
+          candidate.method === "PATCH" &&
+          candidate.path ===
+            "/api/table-sessions/quality-waiter-session-5/tickets/quality-waiter-ticket-5/deliver",
+      );
+      return request?.status != null ? request : null;
+    });
+    const successNotice = await waitFor(() => {
+      const candidate = document.querySelector('.wt-toast-info[role="status"]');
+      return isVisible(candidate) ? candidate : null;
+    });
+    result.checks.push({
+      name: "waiter-table-detail-progressive-actions",
+      nowSurfaces: nowSurfaces.length,
+      primaryActions: primaryActions.length,
+      primaryActionEnabled,
+      primaryActionLabel: primaryActionLabel || null,
+      actionStatus: actionResponse?.status ?? null,
+      actionSucceeded: actionResponse?.ok === true,
+      successNoticeVisible: successNotice instanceof HTMLElement,
+      timelineSteps: timelineSteps.length,
+      secondaryOpened,
+    });
+    if (nowSurfaces.length !== 1) {
+      failures.push(
+        `waiter detail exposes ${nowSurfaces.length} now surfaces instead of 1`,
+      );
+    }
+    if (primaryActions.length !== 1) {
+      failures.push(
+        `waiter detail exposes ${primaryActions.length} primary CTA buttons instead of 1`,
+      );
+    } else if (!primaryActionEnabled) {
+      failures.push("waiter detail primary CTA is disabled");
+    }
+    if (!actionResponse || actionResponse.ok !== true) {
+      failures.push(
+        `waiter detail primary CTA did not complete successfully (status ${actionResponse?.status ?? "missing"})`,
+      );
+    }
+    if (!(successNotice instanceof HTMLElement)) {
+      failures.push(
+        "waiter detail primary CTA rendered no visual success confirmation",
+      );
+    }
+    if (timelineSteps.length !== 6) {
+      failures.push(
+        `waiter detail exposes ${timelineSteps.length} progress steps instead of 6`,
+      );
+    }
+    if (!secondaryOpened) {
+      failures.push("waiter detail secondary actions disclosure did not open");
+    }
+  }
+
+  if (pathname === "/waiter/tables/quality-waiter-table-3/order") {
+    const initialCartItems = [
+      ...document.querySelectorAll(".wt-cart-item"),
+    ].filter(isVisible).length;
+    const products = [...document.querySelectorAll(".wt-product")].filter(
+      isVisible,
+    );
+    const product = products[1] ?? products[0];
+    if (product instanceof HTMLElement) {
+      product.click();
+    }
+    const addResponse = await waitFor(() => {
+      const request = globalThis.__waiterQuality?.requests.find(
+        (request) =>
+          request.method === "POST" &&
+          request.path === "/api/orders/quality-waiter-order-3/items",
+      );
+      return request?.status != null ? request : null;
+    });
+    const cartItemsAfterAdd = await waitFor(() => {
+      const count = [...document.querySelectorAll(".wt-cart-item")].filter(
+        isVisible,
+      ).length;
+      return count > initialCartItems ? count : null;
+    });
+    const sendButton = await waitFor(() => {
+      const candidate = document.querySelector(".wt-cartbar .wt-btn-primary");
+      return candidate instanceof HTMLButtonElement && !candidate.disabled
+        ? candidate
+        : null;
+    });
+    if (sendButton instanceof HTMLElement) sendButton.click();
+    const sendResponse = await waitFor(() => {
+      const request = globalThis.__waiterQuality?.requests.find(
+        (request) =>
+          request.method === "PATCH" &&
+          request.path === "/api/orders/quality-waiter-order-3/send",
+      );
+      return request?.status != null ? request : null;
+    });
+    const sentReceipt = await waitFor(() => {
+      const candidate = document.querySelector(".wt-order-receipt.is-sent");
+      return isVisible(candidate) ? candidate : null;
+    });
+    const sendCount =
+      globalThis.__waiterQuality?.requests.filter(
+        (request) =>
+          request.method === "PATCH" &&
+          request.path === "/api/orders/quality-waiter-order-3/send",
+      ).length ?? 0;
+    result.checks.push({
+      name: "waiter-order-add-and-send",
+      productCount: products.length,
+      initialCartItems,
+      cartItemsAfterAdd,
+      addStatus: addResponse?.status ?? null,
+      addSucceeded: addResponse?.ok === true,
+      sendStatus: sendResponse?.status ?? null,
+      sendSucceeded: sendResponse?.ok === true,
+      sentReceiptVisible: sentReceipt instanceof HTMLElement,
+      sendCount,
+      finalPathname: window.location.pathname,
+    });
+    if (!(product instanceof HTMLElement) || !addResponse) {
+      failures.push(
+        "waiter order product interaction did not receive a response",
+      );
+    } else if (addResponse.ok !== true) {
+      failures.push(
+        `waiter order add request failed with status ${addResponse.status}`,
+      );
+    }
+    if (cartItemsAfterAdd == null) {
+      failures.push("waiter order cart did not render the added product");
+    }
+    if (!(sendButton instanceof HTMLElement) || !sendResponse) {
+      failures.push("waiter order send interaction did not receive a response");
+    } else if (sendResponse.ok !== true) {
+      failures.push(
+        `waiter order send request failed with status ${sendResponse.status}`,
+      );
+    }
+    if (!(sentReceipt instanceof HTMLElement)) {
+      failures.push("waiter order rendered no confirmed-send receipt");
+    }
+    if (sendCount !== 1) {
+      failures.push(`waiter order emitted ${sendCount} send requests`);
+    }
+    if (
+      window.location.pathname !== "/waiter/tables/quality-waiter-table-3/order"
+    ) {
+      failures.push(
+        "waiter order navigated before send receipt acknowledgement",
+      );
+    }
+  }
+
+  if (pathname === "/waiter/tables/quality-waiter-table-6/checkout") {
+    const originalPathname = window.location.pathname;
+    const payButton = await waitFor(() => {
+      const candidate = document.querySelector(
+        ".wt-actions-fixed .wt-btn-primary",
+      );
+      return candidate instanceof HTMLButtonElement && !candidate.disabled
+        ? candidate
+        : null;
+    });
+    if (payButton instanceof HTMLElement) payButton.click();
+    const paymentResponse = await waitFor(() => {
+      const request = globalThis.__waiterQuality?.requests.find(
+        (request) =>
+          request.method === "POST" &&
+          request.path === "/api/bills/quality-waiter-bill-6/payments",
+      );
+      return request?.status != null ? request : null;
+    });
+    const receipt = await waitFor(() =>
+      document.querySelector(".wt-payment-success .wt-payment-receipt"),
+    );
+    const receiptAmount = receipt?.querySelector("strong")?.textContent?.trim();
+    const stayedOnCheckout = window.location.pathname === originalPathname;
+    result.checks.push({
+      name: "waiter-checkout-confirmation",
+      paymentStatus: paymentResponse?.status ?? null,
+      paymentSucceeded: paymentResponse?.ok === true,
+      receiptVisible: receipt instanceof HTMLElement,
+      receiptAmount: receiptAmount ?? null,
+      stayedOnCheckout,
+    });
+    if (!(payButton instanceof HTMLElement) || !paymentResponse) {
+      failures.push(
+        "waiter checkout payment interaction did not receive a response",
+      );
+    } else if (paymentResponse.ok !== true) {
+      failures.push(
+        `waiter checkout payment failed with status ${paymentResponse.status}`,
+      );
+    }
+    if (!(receipt instanceof HTMLElement)) {
+      failures.push("waiter checkout did not render a payment receipt");
+    }
+    if (!receiptAmount || !receiptAmount.includes("132")) {
+      failures.push(
+        "waiter checkout receipt does not highlight amount received",
+      );
+    }
+    if (!stayedOnCheckout) {
+      failures.push("waiter checkout navigated before receipt acknowledgement");
     }
   }
 

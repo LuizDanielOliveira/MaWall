@@ -16,10 +16,16 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { PublicRoute } from '../auth/decorators/public-route.decorator';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { IntegrationProviderWebhookService } from './integration-provider-webhook.service';
 
+@PublicRoute(
+  'Webhook de provedor externo, que nao possui sessao. Autenticado pela assinatura ' +
+    'HMAC do corpo cru conferida contra o segredo da conexao, com janela de timestamp ' +
+    'e deduplicacao por x-provider-event-id.',
+)
 @ApiExcludeController()
 @Controller('integrations/v1/providers')
 export class IntegrationProviderWebhookController {

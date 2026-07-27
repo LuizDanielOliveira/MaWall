@@ -1,0 +1,14 @@
+-- Exatamente UM comando SQL neste arquivo.
+--
+-- ProductModifierGroup liga um produto a um grupo de modificadores usando FKs
+-- SIMPLES (productId -> Product.id, modifierGroupId -> ModifierGroup.id). Como
+-- nenhuma das duas carrega tenant, nada no BANCO impede ligar o produto do
+-- restaurante A ao grupo de precos do restaurante B. Hoje so o codigo de
+-- aplicacao impede (products.service.ts confere tenantId/branchId dos grupos
+-- antes de gravar), e o guard de isolamento nao alcanca: o modelo esta na
+-- classe `inherited` do tenant-isolation.contract.json, portanto fora do Set de
+-- loadTenantScopedModels(), e o guard so inspeciona linhas de TOPO do
+-- resultado -- filho de include passa direto.
+--
+-- Entra nulavel: o backfill vem em migracao propria, antes do NOT NULL.
+ALTER TABLE "ProductModifierGroup" ADD COLUMN "tenantId" TEXT;

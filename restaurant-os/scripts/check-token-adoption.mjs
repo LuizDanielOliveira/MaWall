@@ -47,6 +47,17 @@ const VOCAB_SOURCES = [
 /** Arquivos ignorados na contagem por área (além do substrato). */
 const SCAN_EXCLUDE = new Set([join("design-system", "v2", "tokens.css")]);
 
+/**
+ * Hexadecimais que são dados do próprio motor de temas, não pintura avulsa de
+ * componentes. O runtime precisa serializar a preferência do usuário e o
+ * painel precisa mostrar amostras light/dark independentes do tema corrente.
+ */
+const HEX_LITERAL_EXCLUDE = new Set([
+  join("design-system", "v2", "accent-runtime.ts"),
+  join("design-system", "v2", "theme.ts"),
+  join("components", "settings", "PersonalizationPanel.tsx"),
+]);
+
 const BYTE_TOLERANCE = 1024;
 
 function walk(dir, out = []) {
@@ -93,6 +104,12 @@ function countMatches(text, re) {
   re.lastIndex = 0;
   while (re.exec(text) !== null) n += 1;
   return n;
+}
+
+function stripSourceComments(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
 function main() {
@@ -144,7 +161,9 @@ function main() {
       }
     }
 
-    const hexCount = countMatches(text, HEX_RE);
+    const hexCount = HEX_LITERAL_EXCLUDE.has(rel)
+      ? 0
+      : countMatches(stripSourceComments(text), HEX_RE);
     if (isTsx) bucket.tsxHexLiterals += hexCount;
     else bucket.cssHexLiterals += hexCount;
   }

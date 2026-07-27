@@ -10,6 +10,19 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
+
+/** Forma crua devolvida pela query de identidade (ver `findAuthUserById`). */
+type AuthUserRow = {
+  id: string;
+  tenantId: string;
+  branchId: string | null;
+  email: string;
+  name: string;
+  authVersion: number | bigint | string;
+  status: string;
+  roles: string[] | null;
+  permissions: string[] | null;
+};
 import { RealtimeService } from '../realtime/realtime.service';
 import type {
   CreateUserDto,
@@ -57,25 +70,60 @@ export class UsersService {
     });
   }
 
+  /**
+   * Identidade + cargos + permissões numa ÚNICA ida ao banco.
+   *
+   * Este é o caminho mais quente do sistema: o `JwtAuthGuard` o executa em TODA
+   * requisição autenticada (356 rotas), e o gateway de realtime o executa na
+   * conexão e no sweep periódico de reautorização.
+   *
+   * Antes, era um `include` de quatro níveis
+   * (user → roles → role → permissions → permission). Como o schema não habilita
+   * `previewFeatures = ["relationJoins"]`, a estratégia padrão do Prisma para
+   * `include` aninhado é **uma query por nível de relação** — cinco statements e
+   * cinco aquisições de um pool de dez, antes de o handler começar.
+   *
+   * NÃO há cache aqui, de propósito. Cachear exigiria uma chave, e a única
+   * disponível sem consultar o banco é o `authVersion` do próprio JWT — o que
+   * inverteria a garantia: um usuário revogado (authVersion incrementado no
+   * banco) continuaria batendo numa entrada de cache com a versão antiga, e a
+   * comparação do guard passaria. O banco precisa continuar sendo a autoridade.
+   */
   async findAuthUserById(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      include: {
-        roles: {
-          include: {
-            role: {
-              include: {
-                permissions: {
-                  include: {
-                    permission: true,
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    });
+    const rows = await this.prisma.$queryRaw<AuthUserRow[]>(Prisma.sql`
+      SELECT
+        u."id",
+        u."tenantId",
+        u."branchId",
+        u."email",
+        u."name",
+        u."authVersion",
+        u."status"::text AS "status",
+        COALESCE(
+          ARRAY(
+            SELECT DISTINCT r."key"
+            FROM "UserRole" ur
+            JOIN "Role" r ON r."id" = ur."roleId"
+            WHERE ur."userId" = u."id"
+          ),
+          ARRAY[]::text[]
+        ) AS "roles",
+        COALESCE(
+          ARRAY(
+            SELECT DISTINCT p."key"
+            FROM "UserRole" ur
+            JOIN "RolePermission" rp ON rp."roleId" = ur."roleId"
+            JOIN "Permission" p ON p."id" = rp."permissionId"
+            WHERE ur."userId" = u."id"
+          ),
+          ARRAY[]::text[]
+        ) AS "permissions"
+      FROM "User" u
+      WHERE u."id" = ${userId}
+      LIMIT 1
+    `);
+
+    const user = rows[0];
 
     // Usuário desativado/bloqueado perde acesso imediatamente, mesmo com
     // um access token ainda válido (não dependemos da expiração do JWT).
@@ -83,27 +131,18 @@ export class UsersService {
       return null;
     }
 
-    const roles = user.roles.map((userRole) => userRole.role.key);
-
-    const permissions = Array.from(
-      new Set(
-        user.roles.flatMap((userRole) =>
-          userRole.role.permissions.map(
-            (rolePermission) => rolePermission.permission.key,
-          ),
-        ),
-      ),
-    );
-
     return {
       id: user.id,
       tenantId: user.tenantId,
       branchId: user.branchId,
       email: user.email,
       name: user.name,
-      authVersion: user.authVersion,
-      roles,
-      permissions,
+      // `authVersion` é `Int` no schema, mas o driver pode devolvê-lo como
+      // BigInt/string em SQL bruto. O guard compara com `===` contra o número do
+      // JWT, então normalizar aqui é obrigatório — sem isto toda sessão cairia.
+      authVersion: Number(user.authVersion),
+      roles: user.roles ?? [],
+      permissions: user.permissions ?? [],
     };
   }
 

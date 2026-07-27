@@ -6,6 +6,14 @@ import {
   type AuthUser,
   type QueuedMutationSpec,
 } from "../lib/api";
+import {
+  isSafeMutationContext,
+  parsePersistedQueue,
+  safeMutationContext,
+  validateQueuedMutationInput,
+  type InvalidPersistedMutation,
+  type SafeMutationContext,
+} from "./offline-queue-schema";
 
 /**
  * M4 — fila offline do waiter: mutacoes que falharam por FALTA DE REDE ficam
@@ -40,18 +48,19 @@ export function offlineQueueScopeFor(
   });
 }
 
-function normalizeScope(scope: OfflineQueueScope): OfflineQueueScope | null {
+function normalizeScope(scope: unknown): OfflineQueueScope | null {
+  if (typeof scope !== "object" || scope === null) return null;
+  const candidate = scope as Partial<OfflineQueueScope>;
   if (
-    !scope ||
-    typeof scope.tenantId !== "string" ||
-    typeof scope.userId !== "string" ||
-    (scope.branchId !== null && typeof scope.branchId !== "string")
+    typeof candidate.tenantId !== "string" ||
+    typeof candidate.userId !== "string" ||
+    (candidate.branchId !== null && typeof candidate.branchId !== "string")
   ) {
     return null;
   }
-  const tenantId = scope.tenantId.trim();
-  const userId = scope.userId.trim();
-  const branchId = scope.branchId?.trim() || null;
+  const tenantId = candidate.tenantId.trim();
+  const userId = candidate.userId.trim();
+  const branchId = candidate.branchId?.trim() || null;
   if (!tenantId || !userId) return null;
   return { tenantId, branchId, userId };
 }
@@ -97,10 +106,11 @@ export interface QueuedMutation {
   scope: OfflineQueueScope;
 }
 
-type DroppedMutation = Pick<
-  QueuedMutation,
-  "id" | "createdAt" | "labelKey" | "idempotencyKey"
-> & {
+type DroppedMutation = {
+  id: string;
+  createdAt: string;
+  labelKey: string;
+  idempotencyKey?: string;
   /** Escopo declarado no item; null denuncia payload legado/adulterado. */
   scope: OfflineQueueScope | null;
   droppedAt: string;
@@ -108,31 +118,82 @@ type DroppedMutation = Pick<
     | "server_rejected"
     | "queue_full"
     | "storage_unavailable"
-    | "identity_mismatch";
+    | "identity_mismatch"
+    | "invalid_payload";
   status?: number;
+  /** Contexto deliberadamente sem corpo, IDs ou dados do cliente. */
+  context?: SafeMutationContext;
+  invalidCode?: InvalidPersistedMutation["code"];
 };
 
-type Snapshot = {
+export type Snapshot = {
   pending: QueuedMutation[];
   flushing: boolean;
+  /** Total cumulativo nesta sessao de replays confirmados e removidos da fila. */
+  appliedCount: number;
   /** Itens nao aplicados, persistidos ate confirmacao humana. */
   droppedCount: number;
+  /** Conflitos de concorrencia (409/412) que exigem reconciliacao humana. */
+  conflictCount: number;
+  /** Demais recusas 4xx do servidor, separadas dos conflitos. */
+  rejectedCount: number;
 };
 
 const flushingScopes = new Set<string>();
+const volatileAppliedCounts = new Map<string, number>();
 const volatileDroppedCounts = new Map<string, number>();
 const cachedSnapshots = new Map<string, Snapshot>();
+const invalidQueueFingerprints = new Map<string, string>();
 const listeners = new Set<() => void>();
 
 function readQueue(scope: OfflineQueueScope): QueuedMutation[] {
   if (typeof localStorage === "undefined") return [];
+  const normalizedScope = requireScope(scope);
+  const id = scopeId(normalizedScope);
+  const key = storageKey(STORAGE_KEY, normalizedScope);
   try {
-    const raw = localStorage.getItem(storageKey(STORAGE_KEY, scope));
-    const parsed = raw ? (JSON.parse(raw) as QueuedMutation[]) : [];
-    return Array.isArray(parsed) ? parsed : [];
+    const raw = localStorage.getItem(key);
+    if (!raw) {
+      invalidQueueFingerprints.delete(id);
+      return [];
+    }
+
+    const parsed = parsePersistedQueue(raw);
+    if (parsed.invalid.length === 0) {
+      invalidQueueFingerprints.delete(id);
+      return parsed.queue;
+    }
+
+    // Substitui o payload por sua parte validada antes de notificar listeners.
+    // Mesmo que o storage negue a escrita, somente `parsed.queue` segue para
+    // replay nesta sessao.
+    const fingerprint = fingerprintRaw(raw);
+    const firstObservation = invalidQueueFingerprints.get(id) !== fingerprint;
+    invalidQueueFingerprints.set(id, fingerprint);
+    try {
+      localStorage.setItem(key, JSON.stringify(parsed.queue));
+    } catch {
+      // A quarentena em memoria ainda impede qualquer fetch do item invalido.
+    }
+    if (firstObservation) {
+      recordInvalidPersistedMutations(
+        normalizedScope,
+        parsed.invalid.slice(0, MAX_DEAD_LETTERS),
+      );
+    }
+    return parsed.queue;
   } catch {
     return [];
   }
+}
+
+function fingerprintRaw(raw: string): string {
+  let hash = 2_166_136_261;
+  for (let index = 0; index < raw.length; index += 1) {
+    hash ^= raw.charCodeAt(index);
+    hash = Math.imul(hash, 16_777_619);
+  }
+  return `${raw.length}:${hash >>> 0}`;
 }
 
 function writeQueue(
@@ -153,14 +214,129 @@ function writeQueue(
 function readDeadLetters(scope: OfflineQueueScope): DroppedMutation[] {
   if (typeof localStorage === "undefined") return [];
   try {
-    const raw = localStorage.getItem(
-      storageKey(DEAD_LETTER_STORAGE_KEY, scope),
-    );
-    const parsed = raw ? (JSON.parse(raw) as DroppedMutation[]) : [];
-    return Array.isArray(parsed) ? parsed : [];
+    const key = storageKey(DEAD_LETTER_STORAGE_KEY, scope);
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const valid = parsed.filter(isDroppedMutation).slice(-MAX_DEAD_LETTERS);
+    if (valid.length !== parsed.length) {
+      try {
+        localStorage.setItem(key, JSON.stringify(valid));
+      } catch {
+        // O snapshot usa apenas registros validados mesmo sem poder sanea-los.
+      }
+    }
+    return valid;
   } catch {
     return [];
   }
+}
+
+function isDroppedMutation(value: unknown): value is DroppedMutation {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const candidate = value as Partial<DroppedMutation>;
+  const validReasons: DroppedMutation["reason"][] = [
+    "server_rejected",
+    "queue_full",
+    "storage_unavailable",
+    "identity_mismatch",
+    "invalid_payload",
+  ];
+  const validInvalidCodes: InvalidPersistedMutation["code"][] = [
+    "invalid_json",
+    "invalid_container",
+    "invalid_entry",
+    "duplicate_entry",
+    "queue_overflow",
+    "payload_too_large",
+  ];
+  return (
+    typeof candidate.id === "string" &&
+    candidate.id.length > 0 &&
+    candidate.id.length <= 500 &&
+    typeof candidate.createdAt === "string" &&
+    candidate.createdAt.length <= 100 &&
+    Number.isFinite(Date.parse(candidate.createdAt)) &&
+    typeof candidate.labelKey === "string" &&
+    candidate.labelKey.length > 0 &&
+    candidate.labelKey.length <= 500 &&
+    (candidate.idempotencyKey === undefined ||
+      (typeof candidate.idempotencyKey === "string" &&
+        candidate.idempotencyKey.length > 0 &&
+        candidate.idempotencyKey.length <= 500)) &&
+    (candidate.scope === null || normalizeScope(candidate.scope) !== null) &&
+    typeof candidate.droppedAt === "string" &&
+    candidate.droppedAt.length <= 100 &&
+    Number.isFinite(Date.parse(candidate.droppedAt)) &&
+    typeof candidate.reason === "string" &&
+    validReasons.includes(candidate.reason) &&
+    (candidate.status === undefined ||
+      (Number.isInteger(candidate.status) &&
+        candidate.status >= 100 &&
+        candidate.status <= 599)) &&
+    (candidate.context === undefined ||
+      isSafeMutationContext(candidate.context)) &&
+    (candidate.invalidCode === undefined ||
+      validInvalidCodes.includes(candidate.invalidCode))
+  );
+}
+
+function appendDeadLetters(
+  storageScope: OfflineQueueScope,
+  droppedEntries: DroppedMutation[],
+): void {
+  if (droppedEntries.length === 0) return;
+  const normalizedStorageScope = requireScope(storageScope);
+
+  if (typeof localStorage !== "undefined") {
+    try {
+      const incomingIds = new Set(droppedEntries.map((entry) => entry.id));
+      const deadLetters = [
+        ...readDeadLetters(normalizedStorageScope).filter(
+          (candidate) => !incomingIds.has(candidate.id),
+        ),
+        ...droppedEntries,
+      ].slice(-MAX_DEAD_LETTERS);
+      localStorage.setItem(
+        storageKey(DEAD_LETTER_STORAGE_KEY, normalizedStorageScope),
+        JSON.stringify(deadLetters),
+      );
+      notify();
+      return;
+    } catch {
+      // Se o storage inteiro estiver indisponivel, ao menos sinaliza na sessao.
+    }
+  }
+
+  const id = scopeId(normalizedStorageScope);
+  volatileDroppedCounts.set(
+    id,
+    (volatileDroppedCounts.get(id) ?? 0) + droppedEntries.length,
+  );
+  notify();
+}
+
+function recordInvalidPersistedMutations(
+  storageScope: OfflineQueueScope,
+  invalidEntries: InvalidPersistedMutation[],
+): void {
+  const now = new Date().toISOString();
+  appendDeadLetters(
+    storageScope,
+    invalidEntries.map((invalid) => ({
+      id: newIdempotencyKey(),
+      createdAt: now,
+      labelKey: "waiter.offline.invalidPayload",
+      scope: storageScope,
+      droppedAt: now,
+      reason: "invalid_payload",
+      context: invalid.context ?? undefined,
+      invalidCode: invalid.code,
+    })),
+  );
 }
 
 function recordDroppedMutation(
@@ -179,35 +355,20 @@ function recordDroppedMutation(
     droppedAt: new Date().toISOString(),
     reason,
     status,
+    context: safeMutationContext(entry.spec) ?? undefined,
   };
-
-  if (typeof localStorage !== "undefined") {
-    try {
-      const deadLetters = [
-        ...readDeadLetters(normalizedStorageScope).filter(
-          (candidate) => candidate.id !== entry.id,
-        ),
-        dropped,
-      ].slice(-MAX_DEAD_LETTERS);
-      localStorage.setItem(
-        storageKey(DEAD_LETTER_STORAGE_KEY, normalizedStorageScope),
-        JSON.stringify(deadLetters),
-      );
-      notify();
-      return;
-    } catch {
-      // Se o storage inteiro estiver indisponivel, ao menos sinaliza na sessao.
-    }
-  }
-
-  const id = scopeId(normalizedStorageScope);
-  volatileDroppedCounts.set(id, (volatileDroppedCounts.get(id) ?? 0) + 1);
-  notify();
+  appendDeadLetters(normalizedStorageScope, [dropped]);
 }
 
 function notify(): void {
   cachedSnapshots.clear();
   for (const listener of listeners) listener();
+}
+
+function recordAppliedMutation(scope: OfflineQueueScope): void {
+  const id = scopeId(scope);
+  volatileAppliedCounts.set(id, (volatileAppliedCounts.get(id) ?? 0) + 1);
+  notify();
 }
 
 /** Erro de REDE (fetch rejeitado/offline) — HTTP com resposta nao conta. */
@@ -228,6 +389,7 @@ export function enqueueOfflineMutation(
   idempotencyKey = newIdempotencyKey(),
 ): QueuedMutation {
   const normalizedScope = requireScope(scope);
+  validateQueuedMutationInput(labelKey, spec);
   const entry: QueuedMutation = {
     id: newIdempotencyKey(),
     createdAt: new Date().toISOString(),
@@ -265,6 +427,7 @@ export async function executeOfflineMutation<T>(
 ): Promise<OfflineMutationResult<T>> {
   const normalizedScope = scope ? requireScope(scope) : null;
   if (!normalizedScope) throw new Error("offline_queue_scope_required");
+  validateQueuedMutationInput(labelKey, spec);
   const idempotencyKey = newIdempotencyKey();
   try {
     return {
@@ -304,7 +467,9 @@ export async function flushOfflineQueue(
       try {
         await replayQueuedMutation(token, head.spec, head.idempotencyKey);
         queue = rest;
-        writeQueue(normalizedScope, queue);
+        if (writeQueue(normalizedScope, queue)) {
+          recordAppliedMutation(normalizedScope);
+        }
       } catch (error) {
         if (
           error instanceof ApiError &&
@@ -395,7 +560,10 @@ function handleOnline(): void {
 const EMPTY_SNAPSHOT: Snapshot = {
   pending: [],
   flushing: false,
+  appliedCount: 0,
   droppedCount: 0,
+  conflictCount: 0,
+  rejectedCount: 0,
 };
 
 function getSnapshot(scope: OfflineQueueScope | null): Snapshot {
@@ -405,12 +573,19 @@ function getSnapshot(scope: OfflineQueueScope | null): Snapshot {
   const id = scopeId(normalizedScope);
   let snapshot = cachedSnapshots.get(id);
   if (!snapshot) {
+    const deadLetters = readDeadLetters(normalizedScope);
+    const isConflict = (entry: DroppedMutation) =>
+      entry.reason === "server_rejected" &&
+      (entry.status === 409 || entry.status === 412);
     snapshot = {
       pending: readQueue(normalizedScope),
       flushing: flushingScopes.has(id),
-      droppedCount:
-        readDeadLetters(normalizedScope).length +
-        (volatileDroppedCounts.get(id) ?? 0),
+      appliedCount: volatileAppliedCounts.get(id) ?? 0,
+      droppedCount: deadLetters.length + (volatileDroppedCounts.get(id) ?? 0),
+      conflictCount: deadLetters.filter(isConflict).length,
+      rejectedCount: deadLetters.filter(
+        (entry) => entry.reason === "server_rejected" && !isConflict(entry),
+      ).length,
     };
     cachedSnapshots.set(id, snapshot);
   }

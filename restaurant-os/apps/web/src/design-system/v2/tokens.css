@@ -51,7 +51,7 @@
     --ros-color-success-600: #247a55;
     --ros-color-success-100: #ddeee4;
     --ros-color-warning-700: #855506;
-    --ros-color-warning-600: #a66b08;
+    --ros-color-warning-600: #956006;
     --ros-color-warning-100: #f7ecd4;
     --ros-color-danger-700: #9d332f;
     --ros-color-danger-600: #c4423e;
@@ -66,7 +66,7 @@
     --ros-surface-raised: #ffffff;
     --ros-surface-soft: #faf8f3;
     --ros-critical: #c4423e;
-    --ros-attention: #a66b08;
+    --ros-attention: var(--ros-color-warning-600);
     --ros-surface-inverse: var(--ros-color-graphite-900);
     --ros-surface-inverse-raised: var(--ros-color-graphite-800);
     --ros-text: var(--ros-color-graphite-900);

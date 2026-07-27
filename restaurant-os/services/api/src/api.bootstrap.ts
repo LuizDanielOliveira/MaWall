@@ -10,7 +10,8 @@ import { AppModule } from './app.module';
 import { PartnerApiModule } from './partner-api/partner-api.module';
 import { PARTNER_API_VERSION } from '@restaurant-os/contracts';
 
-function parseTrustProxy(value: string) {
+/** Exportada para o spec provar o comportamento de `req.ip` sem subir o Nest. */
+export function parseTrustProxy(value: string) {
   const normalized = value.trim().toLowerCase();
   if (!normalized || normalized === 'false') return false;
   if (normalized === 'true') return 1;

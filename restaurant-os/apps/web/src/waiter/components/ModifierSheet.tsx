@@ -12,13 +12,20 @@ type Props = {
   groups: ProductModifierGroup[];
   busy?: boolean;
   onClose: () => void;
-  onConfirm: (modifiers: ChosenModifier[]) => void;
+  onConfirm: (modifiers: ChosenModifier[], notes?: string) => void;
 };
 
-export function ModifierSheet({ product, groups, busy, onClose, onConfirm }: Props) {
+export function ModifierSheet({
+  product,
+  groups,
+  busy,
+  onClose,
+  onConfirm,
+}: Props) {
   const { t } = useTranslation();
   // selecao por grupo: groupId -> modifierIds[]
   const [selected, setSelected] = useState<Record<string, string[]>>({});
+  const [notes, setNotes] = useState("");
 
   const toggle = (groupId: string, modifierId: string, maxSelected: number) => {
     setSelected((prev) => {
@@ -27,7 +34,10 @@ export function ModifierSheet({ product, groups, busy, onClose, onConfirm }: Pro
         return { ...prev, [groupId]: [modifierId] };
       }
       if (current.includes(modifierId)) {
-        return { ...prev, [groupId]: current.filter((id) => id !== modifierId) };
+        return {
+          ...prev,
+          [groupId]: current.filter((id) => id !== modifierId),
+        };
       }
       if (current.length >= maxSelected) return prev;
       return { ...prev, [groupId]: [...current, modifierId] };
@@ -56,7 +66,7 @@ export function ModifierSheet({ product, groups, busy, onClose, onConfirm }: Pro
         mods.push({ modifierId: id, quantity: 1 });
       }
     }
-    onConfirm(mods);
+    onConfirm(mods, notes.trim() || undefined);
   };
 
   return (
@@ -79,7 +89,9 @@ export function ModifierSheet({ product, groups, busy, onClose, onConfirm }: Pro
           {busy
             ? t("waiter.modifierSheet.adding")
             : extraCents > 0
-              ? t("waiter.modifierSheet.addWithPrice", { price: money(extraCents) })
+              ? t("waiter.modifierSheet.addWithPrice", {
+                  price: money(extraCents),
+                })
               : t("waiter.modifierSheet.add")}
         </button>
       }
@@ -109,9 +121,7 @@ export function ModifierSheet({ product, groups, busy, onClose, onConfirm }: Pro
                       type="button"
                       className={`wt-modopt ${on ? "is-on" : ""}`}
                       aria-pressed={on}
-                      onClick={() =>
-                        toggle(g.id, modifier.id, g.maxSelected)
-                      }
+                      onClick={() => toggle(g.id, modifier.id, g.maxSelected)}
                     >
                       <span
                         className={`wt-modmark ${single ? "round" : ""}`}
@@ -132,6 +142,16 @@ export function ModifierSheet({ product, groups, busy, onClose, onConfirm }: Pro
           </div>
         );
       })}
+      <label className="wt-modifier-notes">
+        <span>{t("waiter.modifierSheet.notesLabel")}</span>
+        <textarea
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+          placeholder={t("waiter.modifierSheet.notesPlaceholder")}
+          rows={3}
+          maxLength={500}
+        />
+      </label>
     </Modal>
   );
 }

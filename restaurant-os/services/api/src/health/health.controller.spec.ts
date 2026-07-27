@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { PrismaService } from '../database/prisma.service';
 import type { OutboxObservabilityService } from '../domain-events/outbox-observability.service';
@@ -114,5 +114,73 @@ describe('HealthController', () => {
     expect(metrics.renderPrometheus()).toContain(
       'restaurant_os_dependency_ready{dependency="outbox"} 0',
     );
+  });
+
+  /**
+   * A rota de outbox e a unica de health que EXECUTA trabalho (refreshNow
+   * agrega sobre OutboxEvent). Aberta, virava amplificacao barata e revelava o
+   * estado do pipeline. Passou a exigir o mesmo METRICS_TOKEN das metricas.
+   */
+  describe('autorizacao da rota operacional de outbox', () => {
+    function controllerWith(environment: Record<string, string>) {
+      const prisma = {
+        $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+      } as unknown as PrismaService;
+      const outbox = outboxFixture();
+      const scopedConfig = {
+        get: (key: string, fallback: unknown) => environment[key] ?? fallback,
+      } as unknown as ConfigService;
+      return {
+        controller: new HealthController(
+          prisma,
+          new MetricsService(),
+          scopedConfig,
+          outbox.service,
+        ),
+        outbox,
+      };
+    }
+
+    it('some em producao quando METRICS_TOKEN nao esta configurado', async () => {
+      const { controller, outbox } = controllerWith({ NODE_ENV: 'production' });
+
+      await expect(controller.outboxOperations(undefined)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      // Falha fechada ANTES de tocar o banco.
+      expect(outbox.refreshNow).not.toHaveBeenCalled();
+    });
+
+    it('recusa token errado sem revelar que a rota existe', async () => {
+      const { controller, outbox } = controllerWith({
+        NODE_ENV: 'production',
+        METRICS_TOKEN: 'a'.repeat(40),
+      });
+
+      await expect(
+        controller.outboxOperations('Bearer token-errado'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(outbox.refreshNow).not.toHaveBeenCalled();
+    });
+
+    it('aceita o token correto', async () => {
+      const token = 'b'.repeat(40);
+      const { controller, outbox } = controllerWith({
+        NODE_ENV: 'production',
+        METRICS_TOKEN: token,
+      });
+
+      const response = await controller.outboxOperations(`Bearer ${token}`);
+      expect(response).toHaveProperty('status', 'ok');
+      expect(outbox.refreshNow).toHaveBeenCalledTimes(1);
+    });
+
+    it('permanece aberta em desenvolvimento sem token', async () => {
+      const { controller } = controllerWith({ NODE_ENV: 'development' });
+      await expect(controller.outboxOperations(undefined)).resolves.toHaveProperty(
+        'status',
+        'ok',
+      );
+    });
   });
 });

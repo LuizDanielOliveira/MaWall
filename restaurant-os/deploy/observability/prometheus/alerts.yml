@@ -161,6 +161,35 @@ groups:
           description: The oldest unpublished integration event has remained in the outbox for more than two minutes across five minutes.
           runbook: docs/resposta-a-incidentes.md#mawalloutboxbacklogold
 
+  - name: mawall-tenant-isolation
+    interval: 30s
+    rules:
+      # Em producao o guard roda em modo `log` por padrao: ele REGISTRA a
+      # violacao e ENTREGA a resposta. Qualquer valor acima de zero significa
+      # que uma consulta autenticada tocou dados de outro cliente — num SaaS
+      # multi-tenant isso e incidente, nao aviso. Sem `for:`, deliberadamente:
+      # uma unica ocorrencia ja precisa acordar alguem.
+      - alert: MaWallTenantIsolationViolation
+        expr: sum(increase(restaurant_os_tenant_guard_violations_total[5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall crossed the tenant isolation boundary
+          description: A query in an authenticated request touched another tenant's data. In log mode the response was still delivered.
+          runbook: docs/resposta-a-incidentes.md#mawalltenantisolationviolation
+
+      # A serie e sempre emitida, mesmo zerada. Se ela sumir, perdemos a unica
+      # evidencia de isolamento — e a ausencia seria indistinguivel de "tudo bem".
+      - alert: MaWallTenantIsolationMetricMissing
+        expr: absent(restaurant_os_tenant_guard_violations_total)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: MaWall tenant isolation metric is missing
+          description: The isolation counter stopped being scraped; a violation would now be invisible.
+          runbook: docs/resposta-a-incidentes.md#mawalltenantisolationmetricmissing
+
   - name: mawall-telemetry-delivery
     interval: 30s
     rules:

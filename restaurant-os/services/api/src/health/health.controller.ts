@@ -1,10 +1,22 @@
-import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Headers,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { PrismaService } from '../database/prisma.service';
 import { OutboxObservabilityService } from '../domain-events/outbox-observability.service';
 import { MetricsService } from '../observability/metrics.service';
+import { PublicRoute } from '../auth/decorators/public-route.decorator';
 
+@PublicRoute(
+  'Sondas de liveness/readiness do balanceador, que consulta antes de existir sessao. ' +
+    'Nao expoem dado de tenant; /health/operations/outbox exige METRICS_TOKEN internamente.',
+)
 @Controller('health')
 export class HealthController {
   constructor(
@@ -63,9 +75,23 @@ export class HealthController {
     };
   }
 
-  /** Saude do outbound. Monitorar sem usar como gatilho de restart da API. */
+  /**
+   * Saude do outbound. Monitorar sem usar como gatilho de restart da API.
+   *
+   * Diferente de `/health` e `/health/ready`, esta rota EXECUTA trabalho:
+   * `refreshNow()` agrega sobre OutboxEvent, uma tabela de alto volume. Aberta,
+   * ela convertia uma requisicao HTTP barata numa agregacao de banco — e ainda
+   * revelava a um terceiro se o pipeline de eventos esta degradado, que e
+   * inteligencia util para escolher o momento de um ataque.
+   *
+   * Reusa o mesmo METRICS_TOKEN do endpoint de metricas: e o mesmo publico
+   * (a coleta de observabilidade), e em producao falha fechado sem o segredo.
+   */
   @Get('operations/outbox')
-  async outboxOperations() {
+  async outboxOperations(
+    @Headers('authorization') authorization: string | undefined,
+  ) {
+    this.assertObservabilityAuthorized(authorization);
     const startedAt = performance.now();
     const outboxTimeoutMs = this.config.get<number>(
       'HEALTH_OUTBOX_TIMEOUT_MS',
@@ -115,6 +141,33 @@ export class HealthController {
       snapshotAgeSeconds: outbox.snapshotAgeSeconds,
       timestamp: new Date().toISOString(),
     };
+  }
+
+  /**
+   * Mesma politica de `MetricsController`: em producao, sem `METRICS_TOKEN`
+   * configurado a rota some (404). Fora de producao, sem token configurado ela
+   * fica aberta para nao atrapalhar o desenvolvimento local.
+   */
+  private assertObservabilityAuthorized(authorization: string | undefined) {
+    const configuredToken = this.config.get<string>('METRICS_TOKEN', '').trim();
+    if (!configuredToken) {
+      if (this.config.get<string>('NODE_ENV', 'development') === 'production') {
+        throw new NotFoundException();
+      }
+      return;
+    }
+
+    const providedToken = authorization?.match(/^Bearer (.+)$/i)?.[1] ?? '';
+    // Comparacao em tempo constante sobre digests de tamanho fixo: comparar as
+    // strings cruas vazaria o comprimento e o prefixo do segredo pelo tempo.
+    if (
+      !timingSafeEqual(
+        createHash('sha256').update(providedToken).digest(),
+        createHash('sha256').update(configuredToken).digest(),
+      )
+    ) {
+      throw new NotFoundException();
+    }
   }
 
   private async withTimeout<T>(operation: Promise<T>, timeoutMs: number) {

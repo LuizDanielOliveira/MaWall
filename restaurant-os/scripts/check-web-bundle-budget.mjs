@@ -13,20 +13,29 @@ const js = files.filter((file) => file.name.endsWith(".js"));
 const css = files.filter((file) => file.name.endsWith(".css"));
 const entry = largest(js.filter((file) => /^index-[^.]+\.js$/.test(file.name)), "entry JS");
 const globalCss = largest(css, "global CSS");
-// Vite may name the isolated immersive runtime after our shared render policy
-// instead of Three's source module. Both names represent the same lazy 3D
-// boundary and must stay under the dedicated budget.
-const three = largest(
+// A Sinapse não carrega mais Three/WebGL: seu grafo operacional DOM/SVG tem
+// uma fronteira lazy pequena e própria. O universo 3D da plataforma continua
+// isolado em outra rota e recebe um orçamento explícito, sem mascarar as rotas
+// operacionais comuns.
+const sinapseLive = largest(
   js.filter(
-    (file) =>
-      file.name.startsWith("three.module-") ||
-      file.name.startsWith("immersive-performance-"),
+    (file) => file.name.startsWith("CerebroImersivo-"),
   ),
-  "immersive Three.js chunk",
+  "Sinapse operational graph chunk",
+);
+const platformUniverse = largest(
+  js.filter((file) => file.name.startsWith("PlatformUniverse-")),
+  "platform 3D universe chunk",
 );
 const dashboard = largest(js.filter((file) => file.name.startsWith("OperationalDashboard-")), "dashboard chunk");
 const route = largest(
-  js.filter((file) => file !== entry && file !== three && !file.name.startsWith("workbox-")),
+  js.filter(
+    (file) =>
+      file !== entry &&
+      file !== sinapseLive &&
+      file !== platformUniverse &&
+      !file.name.startsWith("workbox-"),
+  ),
   "route chunk",
 );
 
@@ -35,7 +44,18 @@ const budgets = [
   { label: "entry JS", value: entry.gzip, max: 165 * KIB, file: entry.name },
   { label: "global CSS", value: globalCss.gzip, max: 100 * KIB, file: globalCss.name },
   { label: "largest lazy route", value: route.gzip, max: 70 * KIB, file: route.name },
-  { label: "Three.js", value: three.gzip, max: 195 * KIB, file: three.name },
+  {
+    label: "Sinapse live graph",
+    value: sinapseLive.gzip,
+    max: 20 * KIB,
+    file: sinapseLive.name,
+  },
+  {
+    label: "platform 3D route",
+    value: platformUniverse.gzip,
+    max: 270 * KIB,
+    file: platformUniverse.name,
+  },
   {
     label: "dashboard initial path",
     value: entry.gzip + globalCss.gzip + dashboard.gzip,

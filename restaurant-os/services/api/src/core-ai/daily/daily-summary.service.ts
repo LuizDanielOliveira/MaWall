@@ -29,7 +29,6 @@ export class DailySummaryService {
   private readonly logger = new Logger(DailySummaryService.name);
   private readonly client: Anthropic | null;
   private readonly model: string;
-  private static readonly STALE_MS = 30 * 60 * 1000; // recomputa a cada 30min
 
   constructor(
     config: ConfigService,
@@ -179,34 +178,29 @@ export class DailySummaryService {
     return enhanced;
   }
 
+  /**
+   * Pure read model for dashboards. It never refreshes data, calls the LLM or
+   * persists an insight. Use `refresh` from an explicit command instead.
+   */
   async latest(
     tenantId: string,
     branchId: string,
-    now: Date = new Date(),
   ): Promise<DailySummary | null> {
     const row = await this.prisma.aiInsight.findFirst({
       where: { tenantId, branchId, type: 'DAILY_SUMMARY', title: DAILY_TITLE },
       orderBy: { createdAt: 'desc' },
-      select: { data: true, createdAt: true },
+      select: { data: true },
     });
-    const parsed = this.parse(row?.data);
-    const sameDay =
-      row && startOfDay(row.createdAt).getTime() === startOfDay(now).getTime();
-    const fresh =
-      parsed &&
-      sameDay &&
-      now.getTime() - (row as { createdAt: Date }).createdAt.getTime() <
-        DailySummaryService.STALE_MS;
-    if (fresh) return parsed;
+    return this.parse(row?.data);
+  }
 
-    try {
-      return await this.computeAndStore(tenantId, branchId, now);
-    } catch (error) {
-      this.logger.warn(
-        `Falha ao computar resumo do dia: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      return parsed;
-    }
+  /** Explicit command used by POST /brain/daily/summaries. */
+  refresh(
+    tenantId: string,
+    branchId: string,
+    now: Date = new Date(),
+  ): Promise<DailySummary> {
+    return this.computeAndStore(tenantId, branchId, now);
   }
 
   private async narrate(

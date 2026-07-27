@@ -2516,6 +2516,7 @@ export function SalonView({
           {selectedTable && selectedRow && !isMovementQueueOpen && (
             <aside
               className="salon-table-drawer"
+              data-floor-inspector={selectedTable.id}
               role="dialog"
               aria-label={t("floor.operations.aria", {
                 table: selectedTable.name ?? selectedTable.code,
@@ -2543,6 +2544,7 @@ export function SalonView({
                 <button
                   type="button"
                   className="salon-context-close"
+                  data-floor-inspector-close
                   onClick={() => setSelectedTableId(null)}
                   aria-label={t("floor.drawer.closeContext")}
                 >

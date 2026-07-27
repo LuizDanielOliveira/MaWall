@@ -574,10 +574,206 @@ model Branch {
   apiCredentials          ApiCredential[]
   webhookEndpoints        WebhookEndpoint[]
   webhookDeliveries       WebhookDelivery[]
+  storefrontSlugs         BranchStorefrontSlug[]
+  publicOrderTickets      PublicOrderTicket[]
+
+  /// Portao do link publico. Default `false`: nenhuma loja fica exposta por
+  /// acidente, e o resolvedor devolve 404 antes de tocar qualquer query de
+  /// negocio. O DADO e o portao — sobrevive a alguem esquecer um decorator.
+  publicOrderingEnabled Boolean @default(false)
+  publicStoreLogoUrl    String?
 
   @@unique([tenantId, slug])
   @@unique([tenantId, id])
   @@index([tenantId])
+}
+
+enum StorefrontSlugStatus {
+  ACTIVE
+  RETIRED
+}
+
+/// Endereco publico da loja. Namespace UNICO GLOBAL, com ativos e aposentados na
+/// MESMA tabela.
+///
+/// `Branch.slug` nao serve: e `@@unique([tenantId, slug])`, ou seja, unico por
+/// tenant. Dois restaurantes podem ter "centro" legitimamente.
+///
+/// Guardar aposentados aqui e o ponto central: se o slug abandonado por A
+/// pudesse ser reivindicado por B, todo link ja impresso, ja postado no
+/// Instagram e ja encaminhado no WhatsApp passaria a entregar os pedidos, os
+/// telefones e os enderecos dos clientes de A ao concorrente. Aposentar reserva
+/// para sempre, e o resolvedor responde 308 para o slug atual da mesma filial.
+model BranchStorefrontSlug {
+  id        String               @id @default(uuid())
+  slug      String               @unique
+  tenantId  String
+  branchId  String
+  status    StorefrontSlugStatus @default(ACTIVE)
+  createdBy String
+  createdAt DateTime             @default(now())
+  retiredAt DateTime?
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, branchId])
+  @@index([status])
+}
+
+/// Palavras que nunca podem virar slug de loja, guardadas no BANCO e nao num
+/// array TypeScript: a reserva precisa valer para qualquer processo que escreva
+/// na tabela, inclusive seed, importador e console de suporte.
+model StorefrontReservedSlug {
+  slug String @id
+}
+
+enum PublicOrderTicketStatus {
+  PENDING_REVIEW
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+/// De onde veio a coordenada que o entregador vai usar.
+///
+/// Enum porque e decisao NOSSA e alimenta regra: `PIN_CONFIRMED` vence tudo,
+/// porque foi um humano olhando o mapa e dizendo "a porta e aqui". A qualidade
+/// bruta que o provedor reporta fica em texto separado — aquele vocabulario e
+/// dele e muda quando ele muda.
+///
+/// A ordem importa: entregar no lugar errado e o erro mais caro da operacao, e
+/// e o unico que o cliente sente duas vezes (espera e depois reclama).
+enum GeocodePrecisionSource {
+  /// O cliente arrastou o pino e confirmou. Melhor fonte que existe.
+  PIN_CONFIRMED
+  /// GPS do aparelho, com raio de erro conhecido em metros.
+  GPS
+  /// Geocodificacao do endereco digitado. Pode ser a porta ou a interpolacao
+  /// do numero ao longo da quadra.
+  GEOCODE
+  /// Centro do CEP. Serve para calcular taxa, NAO para achar a casa.
+  CEP_CENTROID
+}
+
+/// Como o cliente do link DECLARA que vai pagar.
+///
+/// Nao e `PaymentMethod` de proposito. Aquele enum descreve o que o caixa
+/// REGISTROU; este descreve uma intencao de quem nao tem conta no sistema.
+/// Um anonimo nao pode escolher COURTESY nem PENDING, e CARD_ON_DELIVERY so
+/// vira CREDIT_MACHINE ou DEBIT_MACHINE quando alguem ve o que a maquininha
+/// aprovou. Colapsar os dois faria a intencao do cliente virar registro
+/// financeiro sem ninguem conferir.
+enum PublicOrderPaymentIntent {
+  CASH_ON_DELIVERY
+  CARD_ON_DELIVERY
+  PIX_ON_DELIVERY
+  /// Declarado e DESLIGADO na v1. O cliente PagSeguro nao tem `refund` e
+  /// `PaymentCharge.billId` e obrigatorio enquanto o ticket anonimo nao tem
+  /// conta — entao recusar um pedido ja pago exigiria estorno manual no painel
+  /// do provedor, com o cliente no telefone. O valor existe aqui para a v2 nao
+  /// precisar de migracao de enum.
+  PIX_ONLINE
+}
+
+/// A UNICA tabela que a superficie anonima escreve.
+///
+/// Um pedido vindo do link NAO cria `Order`, `KitchenTicket`, `Bill` nem
+/// movimento de estoque. `DirectOrderService.create` nasce `IN_PREPARATION`,
+/// gera comanda e consome estoque na mesma transacao — e com
+/// `autoMarkProductUnavailableWithoutStock` ligado, um trote marcaria produto
+/// como esgotado para o SALAO INTEIRO. Entao o anonimo grava intencao, e so o
+/// aceite autenticado do operador materializa o pedido.
+model PublicOrderTicket {
+  id                String                  @id @default(uuid())
+  tenantId          String
+  branchId          String
+  /// Idempotencia do cliente. Ver @@unique abaixo.
+  clientRequestId   String
+  /// SHA-256 do token de acompanhamento. O token cru so existe na resposta e na
+  /// URL do cliente: um dump de banco nao vira acesso a todos os pedidos.
+  trackingTokenHash String                  @unique
+  status            PublicOrderTicketStatus @default(PENDING_REVIEW)
+  channel           OrderChannel
+  customerName      String
+  customerPhone     String
+  customerNote      String?
+
+  /// Sem default de proposito: default silencioso e como o restaurante descobre
+  /// na porta que ninguem sabe como o cliente vai pagar.
+  paymentIntent        PublicOrderPaymentIntent
+  /// Quanto o cliente vai entregar em dinheiro. `null` significa "levo contado"
+  /// — semanticamente diferente de `0`, que seria um valor informado errado.
+  cashTenderedCents    Int?
+  /// Troco COMBINADO, calculado pelo servidor e congelado aqui.
+  ///
+  /// Redundante em relacao a (tendered - total) de proposito: se o total for
+  /// recalculado no aceite, o entregador precisa levar o troco que foi
+  /// PROMETIDO ao cliente, nao um numero novo que ninguem combinou.
+  cashChangeCents      Int?
+  paymentIntentNote    String?
+  /// Endereco ESTRUTURADO. Antes existia so `addressLabel`, que recebia o
+  /// `display_name` do OSM — uma string onde o numero da casa se perde no meio
+  /// e ninguem consegue conferir campo a campo.
+  addressLabel         String?
+  addressStreet        String?
+  addressNumber        String?
+  addressComplement    String?
+  addressDistrict      String?
+  addressCity          String?
+  addressState         String?
+  addressPostalCode    String?
+  /// "Portao verde ao lado da farmacia". E o que salva a entrega quando o mapa
+  /// acerta a coordenada e erra a porta.
+  addressReference     String?
+  /// Coordenada que o entregador vai seguir. Depois do pino confirmado, e a
+  /// posicao que o CLIENTE apontou — nao a que o geocoder chutou.
+  latitude             Float?
+  longitude            Float?
+  precisionSource      GeocodePrecisionSource?
+  /// Raio de erro estimado, em metros. Registrado para o operador saber quando
+  /// desconfiar: 12 m e a porta; 800 m e o bairro.
+  precisionMeters      Int?
+  /// Metros de ROTA, nao de linha reta. Um rio entre a loja e o cliente nao
+  /// aparece na distancia geometrica e aparece na conta do entregador.
+  distanceMeters       Int?
+  deliveryFeeCents     Int                      @default(0)
+  /// A taxa saiu de uma ESTIMATIVA em linha reta, nao da rota real.
+  ///
+  /// Acontece quando o roteador esta fora do ar. A conta continua possivel, mas
+  /// um rio ou uma via expressa entre a loja e o cliente nao aparecem na linha
+  /// reta e aparecem no bolso do entregador. O operador precisa VER isso antes
+  /// de aceitar, senao a diferenca so aparece na reclamacao.
+  deliveryFeeEstimated Boolean                  @default(false)
+  /// O que o cliente VIU, com preco e nome congelados. O cache do cardapio pode
+  /// estar ate 2 min desatualizado; o pedido nao pode. O aceite revalida contra
+  /// o preco vigente e mostra a diferenca ao operador antes de confirmar.
+  itemsSnapshot        Json
+  subtotalCents        Int
+  totalCents           Int
+  menuEtag             String
+  orderId              String?                  @unique
+  rejectReason         String?
+  reviewedBy           String?
+  reviewedAt           DateTime?
+  /// Ticket nao revisado vira EXPIRED por job. Sem isso a caixa de entrada
+  /// acumula lixo para sempre.
+  expiresAt            DateTime
+  /// IP e dado pessoal (LGPD). Hash com sal permite bloquear repetidor sem
+  /// guardar o endereco.
+  sourceIpHash         String
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  /// Idempotencia FORA do IdempotencyService de proposito: aquele conta chaves
+  /// ambiguas por tenant sem separar origem anonima da origem do operador, e ao
+  /// atingir o teto TODO comando idempotente do tenant passa a receber 429 —
+  /// inclusive fluxo de pagamento. Aqui um duplo-toque colide numa unique e
+  /// devolve a linha existente. Sem lock, sem cota, sem coleta patologica.
+  @@unique([tenantId, branchId, clientRequestId])
+  @@index([tenantId, branchId, status, createdAt])
+  @@index([tenantId, branchId, expiresAt])
 }
 
 model BranchSettings {
@@ -666,6 +862,34 @@ model BranchSettings {
   // Personalização — cor de ação do sistema (hex #rrggbb). Null = coral padrão.
   accentColor String?
 
+  // Link público de pedidos
+  /// Pedido do link entra direto na cozinha, ou espera alguem aceitar?
+  /// Default `false` (aceite humano): um trote anonimo nao vira comida
+  /// preparada, entregador despachado nem produto marcado como esgotado para o
+  /// salao inteiro. Quem tem tablet dedicado e alguem olhando liga o automatico.
+  publicOrderAutoAccept      Boolean @default(false)
+  publicOrderAcceptsPickup   Boolean @default(true)
+  publicOrderAcceptsDelivery Boolean @default(false)
+  publicOrderMinTotalCents   Int     @default(0)
+  /// Teto de valor por pedido anonimo. `DirectOrderService.validateInput` hoje
+  /// permite 50 itens x quantidade 100 = 5.000 unidades numa tacada.
+  publicOrderMaxTotalCents   Int     @default(50000)
+  publicOrderMaxItems        Int     @default(30)
+  /// Teto AGREGADO por filial, independente de IP: CGNAT compartilha endereco e
+  /// um /64 IPv6 se troca a vontade, entao limite por IP sozinho nao segura.
+  publicOrderHourlyCap       Int     @default(120)
+  publicStorePrepMinutesMin  Int     @default(20)
+  publicStorePrepMinutesMax  Int     @default(40)
+  publicStoreNotice          String?
+
+  /// Teto de troco por pedido. R$100 e nao R$200: o telefone do link nao tem
+  /// verificacao, e dez trotes de R$30 declarando pagamento com R$230 colocam
+  /// R$2.000 na carteira de entregadores rumo a enderecos onde ninguem atende.
+  publicOrderMaxChangeCents       Int @default(10000)
+  /// Teto AGREGADO de troco por hora na filial. O teto por pedido sozinho nao
+  /// impede o mesmo ataque distribuido em varios pedidos pequenos.
+  publicOrderChangeHourlyCapCents Int @default(30000)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -682,18 +906,18 @@ model BranchSettings {
  */
 
 model User {
-  id           String     @id @default(uuid())
-  tenantId     String
-  branchId     String?
-  name         String
-  email        String     @unique
-  passwordHash String
-  status       UserStatus @default(ACTIVE)
-  authVersion  Int        @default(1)
+  id                   String     @id @default(uuid())
+  tenantId             String
+  branchId             String?
+  name                 String
+  email                String     @unique
+  passwordHash         String
+  status               UserStatus @default(ACTIVE)
+  authVersion          Int        @default(1)
   // Convites criam a identidade sem compartilhar uma senha inicial. Enquanto
   // nulo, nenhuma autenticacao por senha e aceita para essa identidade.
   passwordConfiguredAt DateTime?
-  lastLoginAt  DateTime?
+  lastLoginAt          DateTime?
 
   // Lockout por conta (S2 do plano-apex-total): contador de senhas erradas e
   // janela de bloqueio. O rate-limit por IP continua existindo em paralelo.
@@ -705,13 +929,13 @@ model User {
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
 
-  roles              UserRole[]
-  refreshTokens      RefreshToken[]
-  notifications      Notification[]
-  mfaCredential      MultiFactorCredential?
-  mfaEnrollment      MfaEnrollment?
-  mfaRecoveryCodes   MfaRecoveryCode[]
-  mfaLoginChallenges MfaLoginChallenge[]
+  roles               UserRole[]
+  refreshTokens       RefreshToken[]
+  notifications       Notification[]
+  mfaCredential       MultiFactorCredential?
+  mfaEnrollment       MfaEnrollment?
+  mfaRecoveryCodes    MfaRecoveryCode[]
+  mfaLoginChallenges  MfaLoginChallenge[]
   accountActionTokens AccountActionToken[]
 
   @@unique([tenantId, id])
@@ -1135,6 +1359,10 @@ model Reservation {
   @@index([tenantId, branchId])
   @@index([customerId])
   @@index([tableId])
+  // O indice de startsAt isolado nao serve a consulta real, que sempre traz
+  // tenant+filial: num banco multi-tenant o planner o descarta ou varre todos
+  // os clientes no periodo.
+  @@index([tenantId, branchId, startsAt])
   @@index([startsAt])
   @@index([status])
 }
@@ -1386,6 +1614,10 @@ model ModifierGroup {
   modifiers Modifier[]
   products  ProductModifierGroup[]
 
+  /// Alvo da FK composta de ProductModifierGroup. Uma chave estrangeira so pode
+  /// apontar para colunas com unicidade declarada; sem isto o vinculo continuaria
+  /// podendo cruzar tenants. Product ja tinha o equivalente.
+  @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
   @@index([isActive])
 }
@@ -1411,17 +1643,27 @@ model Modifier {
   @@index([modifierGroupId])
 }
 
+/// Juncao produto <-> grupo de modificadores.
+///
+/// As FKs sao COMPOSTAS de proposito. Com FK simples (apenas productId e
+/// modifierGroupId) nada no banco impedia ligar o produto de um restaurante ao
+/// grupo de precos de outro: so o codigo de aplicacao conferia, e o guard de
+/// isolamento nao alcanca esta tabela -- ele inspeciona linhas de topo do
+/// resultado, e um grupo trazido por `include` viaja como filho.
 model ProductModifierGroup {
   id              String   @id @default(uuid())
+  tenantId        String
+  branchId        String
   productId       String
   modifierGroupId String
   sortOrder       Int      @default(0)
   createdAt       DateTime @default(now())
 
-  product       Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
-  modifierGroup ModifierGroup @relation(fields: [modifierGroupId], references: [id], onDelete: Cascade)
+  product       Product       @relation(fields: [tenantId, branchId, productId], references: [tenantId, branchId, id], onDelete: Cascade)
+  modifierGroup ModifierGroup @relation(fields: [tenantId, branchId, modifierGroupId], references: [tenantId, branchId, id], onDelete: Cascade)
 
   @@unique([productId, modifierGroupId])
+  @@index([tenantId, branchId])
   @@index([productId])
   @@index([modifierGroupId])
   @@index([sortOrder])
@@ -1500,6 +1742,9 @@ model Order {
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
+  // Sort PADRAO da listagem de pedidos. Sem ele o planner filtrava por
+  // [tenantId, branchId] e ordenava o conjunto inteiro a cada pagina.
+  @@index([tenantId, branchId, createdAt])
   @@index([tenantId, branchId, sentAt])
   @@index([tableSessionId])
   @@index([tenantId, branchId, channel])
@@ -1674,20 +1919,20 @@ model BillItem {
 }
 
 model BillSplit {
-  id         String   @id @default(uuid())
+  id         String        @id @default(uuid())
   tenantId   String
   branchId   String
   billId     String
   mode       BillSplitMode @default(EQUAL)
   name       String?
-  totalCents Int      @default(0)
-  isPaid     Boolean  @default(false)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  totalCents Int           @default(0)
+  isPaid     Boolean       @default(false)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
 
   bill Bill @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Cascade)
 
-  items    BillSplitItem[]
+  items          BillSplitItem[]
   payments       ExternalPaymentRecord[]
   paymentCharges PaymentCharge[]
 
@@ -1744,7 +1989,7 @@ model PaymentCharge {
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 
-  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  branch    Branch     @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
   bill      Bill       @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Cascade)
   billSplit BillSplit? @relation(fields: [tenantId, branchId, billSplitId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_billSplit_scope_fkey")
 
@@ -1776,15 +2021,17 @@ model ExternalPaymentRecord {
   reviewNote            String?
   createdAt             DateTime      @default(now())
 
-  bill           Bill            @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Cascade)
-  billSplit      BillSplit?      @relation(fields: [tenantId, branchId, billSplitId], references: [tenantId, branchId, id], onDelete: Restrict, map: "ExternalPaymentRecord_billSplit_scope_fkey")
-  cashRegister   CashRegister?   @relation(fields: [tenantId, branchId, cashRegisterId], references: [tenantId, branchId, id], onDelete: NoAction)
-  idempotencyKey IdempotencyKey? @relation(fields: [tenantId, branchId, idempotencyKeyId], references: [tenantId, branchId, id], onDelete: Restrict)
+  bill           Bill              @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Cascade)
+  billSplit      BillSplit?        @relation(fields: [tenantId, branchId, billSplitId], references: [tenantId, branchId, id], onDelete: Restrict, map: "ExternalPaymentRecord_billSplit_scope_fkey")
+  cashRegister   CashRegister?     @relation(fields: [tenantId, branchId, cashRegisterId], references: [tenantId, branchId, id], onDelete: NoAction)
+  idempotencyKey IdempotencyKey?   @relation(fields: [tenantId, branchId, idempotencyKeyId], references: [tenantId, branchId, id], onDelete: Restrict)
   reversals      PaymentReversal[]
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, idempotencyKeyId], map: "ExternalPaymentRecord_tenant_branch_idempotency_key")
   @@index([tenantId, branchId])
+  // Janela de createdAt nos relatorios de pagamento.
+  @@index([tenantId, branchId, createdAt])
   @@index([billId])
   @@index([billSplitId])
   @@index([cashRegisterId])
@@ -1889,6 +2136,9 @@ model CashMovement {
   cashRegister CashRegister @relation(fields: [tenantId, branchId, cashRegisterId], references: [tenantId, branchId, id], onDelete: Cascade)
 
   @@index([tenantId, branchId])
+  // O fechamento de caixa varre movimentos por periodo e nao tinha nenhum
+  // indice de data.
+  @@index([tenantId, branchId, createdAt])
   @@index([cashRegisterId])
   @@index([type])
 }
@@ -2002,6 +2252,7 @@ model StockMovement {
   @@index([tenantId, branchId])
   @@index([ingredientId])
   @@index([type])
+  @@index([tenantId, branchId, createdAt])
   @@index([createdAt])
 }
 

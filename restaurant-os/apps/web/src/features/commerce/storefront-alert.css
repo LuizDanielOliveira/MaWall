@@ -1,0 +1,131 @@
+/**
+ * Faixa de pedido novo. Fica ACIMA de tudo, mas nao trava a tela: o gerente
+ * pode estar no meio de um pagamento, e roubar o foco ali e como se perde
+ * dinheiro de verdade.
+ */
+
+.sfa {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  /* Acima do shell e dos overlays de secao, ABAIXO de dialogo modal — um
+     dialogo aberto ja tem o foco do operador e nao pode ser coberto. */
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  box-shadow: var(--ros-shadow-md);
+  animation: sfa-drop 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Som bloqueado: a faixa PRECISA compensar visualmente, senao o alarme falha
+   em silencio — que e o pior desfecho possivel. Pulsa devagar e troca o icone. */
+.sfa--muted {
+  animation:
+    sfa-drop 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    sfa-pulse 1.6s ease-in-out 260ms infinite;
+}
+
+.sfa__icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ros-on-brand) 18%, transparent);
+}
+
+.sfa__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.sfa__title {
+  font-family: var(--ros-font-display);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.sfa__meta {
+  font-size: 0.8125rem;
+  /* `color-mix` sobre a PROPRIA cor de texto: mantem o contraste relativo ao
+     fundo da marca nos dois temas, sem fixar cor. */
+  color: color-mix(in srgb, var(--ros-on-brand) 78%, transparent);
+}
+
+.sfa__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex: none;
+}
+
+.sfa__btn {
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid transparent;
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Sobre o fundo da marca, o botao primario INVERTE: fundo do texto, texto do
+   fundo. Continua sendo o mesmo par de tokens — nenhuma cor fixa. */
+.sfa__btn--primary {
+  background: var(--ros-on-brand);
+  color: var(--ros-brand-action);
+}
+
+.sfa__btn--ghost {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--ros-on-brand) 45%, transparent);
+  color: var(--ros-on-brand);
+}
+
+.sfa__btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@keyframes sfa-drop {
+  from {
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes sfa-pulse {
+  50% {
+    background: var(--ros-brand-strong);
+  }
+}
+
+/* Movimento aqui e aviso, nao enfeite: quem pediu menos movimento continua
+   vendo a faixa, so nao pulsando. */
+@media (prefers-reduced-motion: reduce) {
+  .sfa,
+  .sfa--muted {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .sfa {
+    flex-wrap: wrap;
+  }
+  .sfa__actions {
+    width: 100%;
+  }
+  .sfa__btn {
+    flex: 1;
+  }
+}

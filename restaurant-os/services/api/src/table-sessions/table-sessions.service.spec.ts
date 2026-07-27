@@ -1,4 +1,11 @@
-import { BillStatus, TableSessionStatus, TableStatus } from '@prisma/client';
+import {
+  BillStatus,
+  KitchenTicketStatus,
+  OrderStatus,
+  StationType,
+  TableSessionStatus,
+  TableStatus,
+} from '@prisma/client';
 import { TableSessionsService } from './table-sessions.service';
 
 describe('TableSessionsService concurrency guards', () => {
@@ -67,6 +74,12 @@ describe('TableSessionsService concurrency guards', () => {
       customer: {
         findFirst: jest.fn().mockResolvedValue(null),
       },
+      kitchenTicket: {
+        findFirst: jest.fn().mockResolvedValue({
+          status: KitchenTicketStatus.READY,
+          kitchenStation: { type: StationType.KITCHEN },
+        }),
+      },
       $transaction: jest
         .fn()
         .mockImplementation(
@@ -113,6 +126,63 @@ describe('TableSessionsService concurrency guards', () => {
     expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       tx.tableSession.create.mock.invocationCallOrder[0],
     );
+  });
+
+  it('confirms that a ready ticket belongs to the requested table session', async () => {
+    const { prisma, service } = createService();
+
+    await expect(
+      service.readyTicketScope(user as never, 'session-1', 'ticket-1'),
+    ).resolves.toBe('kitchen');
+
+    expect(prisma.kitchenTicket.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 'ticket-1',
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        order: { tableSessionId: 'session-1' },
+      },
+      select: {
+        status: true,
+        kitchenStation: { select: { type: true } },
+      },
+    });
+  });
+
+  it('routes a ready bar ticket through the bar transition', async () => {
+    const { prisma, service } = createService();
+    prisma.kitchenTicket.findFirst.mockResolvedValueOnce({
+      status: KitchenTicketStatus.READY,
+      kitchenStation: { type: StationType.BAR },
+    });
+
+    await expect(
+      service.readyTicketScope(user as never, 'session-1', 'ticket-bar'),
+    ).resolves.toBe('bar');
+  });
+
+  it('accepts an already delivered ticket so waiter retries stay idempotent', async () => {
+    const { prisma, service } = createService();
+    prisma.kitchenTicket.findFirst.mockResolvedValueOnce({
+      status: KitchenTicketStatus.DELIVERED,
+      kitchenStation: { type: StationType.KITCHEN },
+    });
+
+    await expect(
+      service.readyTicketScope(user as never, 'session-1', 'ticket-1'),
+    ).resolves.toBe('kitchen');
+  });
+
+  it('rejects delivery when the ticket is neither ready nor delivered', async () => {
+    const { prisma, service } = createService();
+    prisma.kitchenTicket.findFirst.mockResolvedValueOnce({
+      status: KitchenTicketStatus.CANCELLED,
+      kitchenStation: { type: StationType.KITCHEN },
+    });
+
+    await expect(
+      service.readyTicketScope(user as never, 'session-1', 'ticket-1'),
+    ).rejects.toThrow('Apenas tickets prontos podem ser entregues');
   });
 
   it('rejects a transfer when the session moved after the preflight locks were chosen', async () => {
@@ -185,6 +255,223 @@ describe('TableSessionsService concurrency guards', () => {
     expect(tx.restaurantTable.update).not.toHaveBeenCalled();
     expect(tx.tableSession.update).not.toHaveBeenCalled();
     expect(tx.tableStatusHistory.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects close when a transfer moved the session after preflight', async () => {
+    const initialSession = {
+      id: 'session-close',
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      tableId: 'table-source',
+      status: TableSessionStatus.OPEN,
+      bill: null,
+      table: {
+        id: 'table-source',
+        code: '01',
+        status: TableStatus.OCCUPIED,
+        currentSessionId: 'session-close',
+      },
+    };
+    const movedSession = {
+      ...initialSession,
+      tableId: 'table-target',
+      table: {
+        id: 'table-target',
+        code: '02',
+        status: TableStatus.OCCUPIED,
+        currentSessionId: initialSession.id,
+      },
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'table-source' }]),
+      tableSession: {
+        findFirst: jest.fn().mockResolvedValue(movedSession),
+        update: jest.fn(),
+      },
+      restaurantTable: { update: jest.fn() },
+      kitchenTicket: { findFirst: jest.fn() },
+      bill: { update: jest.fn() },
+      tableStatusHistory: { create: jest.fn() },
+      tableSessionEvent: { create: jest.fn() },
+    };
+    const prisma = {
+      tableSession: {
+        findFirst: jest.fn().mockResolvedValue(initialSession),
+      },
+      branchSettings: {
+        findUnique: jest.fn().mockResolvedValue({
+          autoSetTableDirtyAfterSessionClose: true,
+        }),
+      },
+      $transaction: jest
+        .fn()
+        .mockImplementation(
+          (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        ),
+    };
+    const service = new TableSessionsService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      { emitToBranch: jest.fn(), emitToSession: jest.fn() } as never,
+    );
+
+    await expect(
+      service.close(user as never, initialSession.id, {}),
+    ).rejects.toThrow('A sessao mudou. Atualize o salao antes de fechar.');
+
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.tableSession.findFirst).toHaveBeenCalled();
+    expect(tx.tableSession.update).not.toHaveBeenCalled();
+    expect(tx.restaurantTable.update).not.toHaveBeenCalled();
+    expect(tx.kitchenTicket.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('locks bill before table and blocks a draft before closing the session', async () => {
+    const closeSession = {
+      id: 'session-close-draft',
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      tableId: 'table-close-draft',
+      status: TableSessionStatus.OPEN,
+      bill: {
+        id: 'bill-close-draft',
+        totalCents: 0,
+        status: BillStatus.OPEN,
+      },
+      table: {
+        id: 'table-close-draft',
+        code: '04',
+        status: TableStatus.OCCUPIED,
+        currentSessionId: 'session-close-draft',
+      },
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked' }]),
+      tableSession: {
+        findFirst: jest.fn().mockResolvedValue(closeSession),
+        update: jest.fn(),
+      },
+      order: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'order-draft' }),
+      },
+      kitchenTicket: { findFirst: jest.fn() },
+      bill: { update: jest.fn() },
+      restaurantTable: { update: jest.fn() },
+      tableStatusHistory: { create: jest.fn() },
+      tableSessionEvent: { create: jest.fn() },
+    };
+    const prisma = {
+      tableSession: {
+        findFirst: jest.fn().mockResolvedValue(closeSession),
+      },
+      branchSettings: {
+        findUnique: jest.fn().mockResolvedValue({
+          autoSetTableDirtyAfterSessionClose: true,
+        }),
+      },
+      $transaction: jest
+        .fn()
+        .mockImplementation(
+          (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        ),
+    };
+    const service = new TableSessionsService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      { emitToBranch: jest.fn(), emitToSession: jest.fn() } as never,
+    );
+
+    await expect(
+      service.close(user as never, closeSession.id, {}),
+    ).rejects.toThrow('Existe um pedido em rascunho');
+
+    const lockTargets = tx.$queryRaw.mock.calls.map(
+      ([query]) => (query as { values: unknown[] }).values[0],
+    );
+    expect(lockTargets).toEqual([closeSession.bill.id, closeSession.table.id]);
+    expect(tx.order.findFirst).toHaveBeenCalledWith({
+      where: {
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        tableSessionId: closeSession.id,
+        status: OrderStatus.DRAFT,
+      },
+      select: { id: true },
+    });
+    expect(tx.tableSession.update).not.toHaveBeenCalled();
+    expect(tx.restaurantTable.update).not.toHaveBeenCalled();
+    expect(tx.bill.update).not.toHaveBeenCalled();
+    expect(tx.kitchenTicket.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('locks bill before table and rejects cancel when send won the race', async () => {
+    const cancelSession = {
+      id: 'session-cancel',
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      tableId: 'table-cancel',
+      status: TableSessionStatus.OPEN,
+      bill: {
+        id: 'bill-cancel',
+        status: BillStatus.OPEN,
+      },
+      table: {
+        id: 'table-cancel',
+        code: '05',
+        status: TableStatus.OCCUPIED,
+        currentSessionId: 'session-cancel',
+      },
+      orders: [{ id: 'order-1', status: OrderStatus.DRAFT }],
+    };
+    const sentSession = {
+      ...cancelSession,
+      orders: [{ id: 'order-1', status: OrderStatus.IN_PREPARATION }],
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked' }]),
+      tableSession: {
+        findFirst: jest.fn().mockResolvedValue(sentSession),
+        update: jest.fn(),
+      },
+      order: { updateMany: jest.fn() },
+      bill: { update: jest.fn() },
+      restaurantTable: { update: jest.fn() },
+      tableStatusHistory: { create: jest.fn() },
+      tableSessionEvent: { create: jest.fn() },
+    };
+    const prisma = {
+      tableSession: {
+        findFirst: jest.fn().mockResolvedValue(cancelSession),
+      },
+      $transaction: jest
+        .fn()
+        .mockImplementation(
+          (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        ),
+    };
+    const service = new TableSessionsService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      { emitToBranch: jest.fn(), emitToSession: jest.fn() } as never,
+    );
+
+    await expect(
+      service.cancel(user as never, cancelSession.id, {}),
+    ).rejects.toThrow(
+      'A sessao recebeu pedidos enquanto era cancelada. Atualize o atendimento.',
+    );
+
+    const lockTargets = tx.$queryRaw.mock.calls.map(
+      ([query]) => (query as { values: unknown[] }).values[0],
+    );
+    expect(lockTargets).toEqual([
+      cancelSession.bill.id,
+      cancelSession.table.id,
+    ]);
+    expect(tx.tableSession.update).not.toHaveBeenCalled();
+    expect(tx.order.updateMany).not.toHaveBeenCalled();
+    expect(tx.restaurantTable.update).not.toHaveBeenCalled();
+    expect(tx.bill.update).not.toHaveBeenCalled();
   });
 });
 
@@ -329,11 +616,11 @@ describe('TableSessionsService merge', () => {
       }),
     );
     expect(fixture.tx.bill.update).toHaveBeenCalledWith({
-      where: { id: fixture.source.bill.id },
+      where: { id: fixture.source.bill.id, tenantId: user.tenantId },
       data: expect.objectContaining({ status: BillStatus.CANCELLED }),
     });
     expect(fixture.tx.restaurantTable.update).toHaveBeenCalledWith({
-      where: { id: fixture.source.tableId },
+      where: { id: fixture.source.tableId, tenantId: user.tenantId },
       data: { status: TableStatus.DIRTY, currentSessionId: null },
     });
     expect(fixture.events.appendWithin).toHaveBeenCalledWith(
@@ -346,6 +633,24 @@ describe('TableSessionsService merge', () => {
         releasedTableId: fixture.source.tableId,
       }),
     );
+  });
+
+  it('locks sorted bills before sorted tables during merge', async () => {
+    const fixture = createMergeService();
+
+    await fixture.service.merge(user as never, fixture.source.id, {
+      targetSessionId: fixture.target.id,
+    });
+
+    const lockTargets = fixture.tx.$queryRaw.mock.calls.map(
+      ([query]) => (query as { values: unknown[] }).values[0],
+    );
+    expect(lockTargets).toEqual([
+      fixture.source.bill.id,
+      fixture.target.bill.id,
+      fixture.source.table.id,
+      fixture.target.table.id,
+    ]);
   });
 
   it('refuses to merge after a payment, split or external charge exists', async () => {

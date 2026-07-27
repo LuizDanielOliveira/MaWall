@@ -2,13 +2,16 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
-import type { JwtPayload } from '../auth/auth.types';
+import { Throttle } from '@nestjs/throttler';
+import type { AuthenticatedRequest, JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -157,16 +160,39 @@ export class AiController {
     return this.autopilot.setEnabled(user, dto.actionKey, dto.enabled);
   }
 
+  // Kill switch por filial: um unico comando atomico, auditado e fail-closed.
+  @RequirePermissions('table.manage')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('autopilot/emergency-stop')
+  emergencyStopAutopilot(@CurrentUser() user: JwtPayload) {
+    this.requireBranch(user);
+    return this.autopilot.emergencyStop(user);
+  }
+
+  // Remove apenas o latch; nenhuma capacidade e religada automaticamente.
+  @RequirePermissions('table.manage')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @Delete('autopilot/emergency-stop')
+  resumeAutopilotAfterEmergencyStop(@CurrentUser() user: JwtPayload) {
+    this.requireBranch(user);
+    return this.autopilot.resumeAfterEmergencyStop(user);
+  }
+
   // "Pergunte ao cérebro" (Degrau 3): chat com tool-use sobre a evidência real.
   @RequirePermissions('report.view')
   @Post('chat')
-  askChat(@CurrentUser() user: JwtPayload, @Body() dto: AssistantChatDto) {
+  askChat(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: AssistantChatDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
     const branchId = this.requireBranch(user);
     return this.chat.ask(
       user.tenantId,
       branchId,
       dto.question,
       dto.history ?? [],
+      request.authUser?.permissions ?? [],
     );
   }
 

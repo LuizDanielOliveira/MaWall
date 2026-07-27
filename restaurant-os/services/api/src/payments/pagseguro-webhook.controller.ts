@@ -1,6 +1,7 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { PublicRoute } from '../auth/decorators/public-route.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { PaymentChargesService } from './payment-charges.service';
 
@@ -10,6 +11,11 @@ import { PaymentChargesService } from './payment-charges.service';
  * ao provedor. Payload forjado no máximo dispara uma consulta inócua.
  * Responde 200 sempre — provedor não distingue nossos estados internos.
  */
+@PublicRoute(
+  'Webhook do PagSeguro, que nao possui sessao no sistema. Nao confia no corpo: ' +
+    'o payload so aponta QUAL cobranca olhar e quem decide pago e a re-consulta ' +
+    'autenticada ao provedor, entao payload forjado nao altera estado financeiro.',
+)
 @ApiExcludeController()
 @Controller('payments/webhooks')
 export class PagSeguroWebhookController {

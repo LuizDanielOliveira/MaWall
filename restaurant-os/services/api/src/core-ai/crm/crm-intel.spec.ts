@@ -52,6 +52,12 @@ describe('crm-intel (núcleo puro)', () => {
     expect(ev.find((e) => e.ref === 'customer:vip')?.summary).toContain(
       'ticket médio',
     );
+    expect(ev.find((e) => e.ref === 'customer:vip')?.summary).not.toContain(
+      'vip',
+    );
+    expect(ev.find((e) => e.ref === 'customer:vip')?.summary).toMatch(
+      /Cliente #[A-F0-9]{8}/,
+    );
   });
 
   it('lista sem notáveis devolve vazio (não polui o briefing)', () => {

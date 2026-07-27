@@ -10,6 +10,7 @@ const tableKeys = [
 const orderKeys = ["orders", "kitchen", "bar", "bills"];
 
 const billKeys = [
+  "bill",
   "bills",
   "cash-register-current",
   "cash-registers",
@@ -41,6 +42,43 @@ const menuKeys = [
   "product-recipe",
 ];
 
+const operationalResyncKeys = Array.from(
+  new Set([
+    ...tableKeys,
+    ...orderKeys,
+    ...billKeys,
+    ...inventoryKeys,
+    ...menuKeys,
+    "reservations",
+    "waitlist",
+    "operational-alerts",
+    "operational-alerts-summary",
+    "ai-learning",
+    "brain",
+    "assistant",
+    "customers",
+    "customer-detail",
+    "customer-history",
+    "branch-settings",
+    "settings",
+  ]),
+);
+
+/**
+ * Apos uma interrupcao do socket nao ha como provar que todos os eventos
+ * intermediarios chegaram. Marca todo o snapshot operacional como stale e
+ * refaz imediatamente apenas as queries ativas; as inativas serao atualizadas
+ * quando voltarem a ser observadas.
+ */
+export function resyncOperationalQueries(queryClient: QueryClient): void {
+  for (const key of operationalResyncKeys) {
+    void queryClient.invalidateQueries({
+      queryKey: [key],
+      refetchType: "active",
+    });
+  }
+}
+
 export function invalidateOperationalQueries(
   events: string | readonly string[],
   queryClient: QueryClient,
@@ -55,10 +93,13 @@ export function invalidateOperationalQueries(
       event.startsWith("session.") ||
       event.startsWith("floor_map.");
     const orderEvent = event.startsWith("order.");
+    // Prefixo COMPOSTO: `startsWith("order.")` nao casa com `public_order.`.
+    // Sem esta linha, um pedido chegado do link publico so apareceria na caixa
+    // de entrada depois que alguem apertasse F5 — com um cliente esperando.
+    const storefrontEvent = event.startsWith("public_order.");
     const productionEvent =
       event.startsWith("kitchen.") || event.startsWith("bar.");
-    const billEvent =
-      event.startsWith("bill.") || event.startsWith("payment.");
+    const billEvent = event.startsWith("bill.") || event.startsWith("payment.");
     const cashEvent =
       event.startsWith("cash.") ||
       event.startsWith("cash_register.") ||
@@ -106,6 +147,13 @@ export function invalidateOperationalQueries(
       orderKeys.forEach((key) => keys.add(key));
     }
 
+    if (storefrontEvent) {
+      keys.add("storefront-inbox");
+      // `public_order.accepted` materializa um Order de verdade: a lista de
+      // pedidos e a fila da cozinha precisam refletir isso na mesma hora.
+      orderKeys.forEach((key) => keys.add(key));
+    }
+
     if (billEvent || cashEvent) {
       billKeys.forEach((key) => keys.add(key));
     }
@@ -119,8 +167,8 @@ export function invalidateOperationalQueries(
     }
 
     if (reservationEvent) {
-      ["reservations", "waitlist", "tables", "table-sessions"].forEach(
-        (key) => keys.add(key),
+      ["reservations", "waitlist", "tables", "table-sessions"].forEach((key) =>
+        keys.add(key),
       );
     }
 

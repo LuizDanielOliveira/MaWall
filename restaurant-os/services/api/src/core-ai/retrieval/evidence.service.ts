@@ -130,8 +130,6 @@ export class EvidenceService {
           select: {
             id: true,
             code: true,
-            customerName: true,
-            neighborhood: true,
             dispatchedAt: true,
             etaMinutes: true,
           },
@@ -157,7 +155,9 @@ export class EvidenceService {
           evidence.push({
             ref: `delivery:${d.id}`,
             kind: 'delivery_late',
-            summary: `entrega ${d.code} para ${d.customerName} atrasada ${outMin - limitMin} min${d.neighborhood ? ` (${d.neighborhood})` : ''}`,
+            // Código e atraso bastam para agir. Nome e localização permanecem
+            // no módulo de delivery, protegido pela permissão própria.
+            summary: `entrega ${d.code} atrasada ${outMin - limitMin} min`,
           });
         }
       }

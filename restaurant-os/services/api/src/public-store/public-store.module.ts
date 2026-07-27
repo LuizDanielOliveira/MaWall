@@ -1,0 +1,49 @@
+import { Module } from '@nestjs/common';
+import { AuditModule } from '../audit/audit.module';
+import { DatabaseModule } from '../database/database.module';
+import { RoutingProvider } from '../delivery/routing-provider';
+import { OrdersModule } from '../orders/orders.module';
+import { RealtimeModule } from '../realtime/realtime.module';
+import { DeliveryQuoteService } from './delivery-quote.service';
+import { PublicGeocodingService } from './public-geocoding.service';
+import { PublicMenuService } from './public-menu.service';
+import { PublicOrderInboxController } from './public-order-inbox.controller';
+import { PublicOrderInboxService } from './public-order-inbox.service';
+import { PublicOrderService } from './public-order.service';
+import { PublicStoreResolverService } from './public-store-resolver.service';
+import { PublicStoreController } from './public-store.controller';
+import { PublicStoreGuard } from './public-store.guard';
+import { StorefrontAdminController } from './storefront-admin.controller';
+import { StorefrontAdminService } from './storefront-admin.service';
+
+/**
+ * Storefront público: a superfície anônima e o seu contrapeso autenticado.
+ *
+ * Os dois controllers vivem no mesmo módulo de propósito. Quem for mexer no
+ * caminho anônimo enxerga, no mesmo diretório, o que precisa acontecer do outro
+ * lado para o pedido virar comida — e vice-versa.
+ */
+@Module({
+  imports: [DatabaseModule, RealtimeModule, OrdersModule, AuditModule],
+  controllers: [
+    PublicStoreController,
+    PublicOrderInboxController,
+    StorefrontAdminController,
+  ],
+  providers: [
+    PublicStoreResolverService,
+    PublicStoreGuard,
+    PublicMenuService,
+    // `RoutingProvider` entra como provider, e não via `DeliveryModule`: ele não
+    // tem dependência injetada nenhuma (lê `process.env` direto) e importar o
+    // módulo inteiro traria `DeliveryController` — 20 rotas autenticadas —
+    // para dentro do grafo do storefront público sem necessidade.
+    RoutingProvider,
+    PublicGeocodingService,
+    DeliveryQuoteService,
+    PublicOrderService,
+    PublicOrderInboxService,
+    StorefrontAdminService,
+  ],
+})
+export class PublicStoreModule {}

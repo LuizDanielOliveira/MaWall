@@ -12,6 +12,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { KitchenService } from '../kitchen/kitchen.service';
+import { TicketActionDto } from '../kitchen/dto/ticket-action.dto';
 import { CancelTableSessionDto } from './dto/cancel-table-session.dto';
 import { CloseTableSessionDto } from './dto/close-table-session.dto';
 import { CreateTableSessionEventDto } from './dto/create-table-session-event.dto';
@@ -24,7 +26,10 @@ import { TableSessionsService } from './table-sessions.service';
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('table-sessions')
 export class TableSessionsController {
-  constructor(private readonly tableSessionsService: TableSessionsService) {}
+  constructor(
+    private readonly tableSessionsService: TableSessionsService,
+    private readonly kitchenService: KitchenService,
+  ) {}
 
   @RequirePermissions('table.view')
   @Get('open')
@@ -88,6 +93,22 @@ export class TableSessionsController {
     @Body() dto: TransferTableSessionDto,
   ) {
     return this.tableSessionsService.transfer(user, id, dto);
+  }
+
+  @RequirePermissions('table.manage')
+  @Patch(':id/tickets/:ticketId/deliver')
+  async deliverReadyTicket(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('ticketId') ticketId: string,
+    @Body() dto: TicketActionDto,
+  ) {
+    const scope = await this.tableSessionsService.readyTicketScope(
+      user,
+      id,
+      ticketId,
+    );
+    return this.kitchenService.deliverTicket(user, scope, ticketId, dto, id);
   }
 
   @RequirePermissions('table.session.merge')

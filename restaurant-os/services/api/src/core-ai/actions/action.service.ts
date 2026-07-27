@@ -57,6 +57,10 @@ export type ActionKey =
   | 'menu.pause_item'
   | 'inventory.create_purchase_draft';
 
+export type AutomatedExecutionGuard = (
+  tx: Prisma.TransactionClient,
+) => Promise<void>;
+
 export interface ActionRecoveryResult {
   recoveredExecutions: number;
   failed: number;
@@ -512,6 +516,7 @@ export class ActionService {
     tenantId: string,
     branchId: string,
     recommendationId: string,
+    guard?: AutomatedExecutionGuard,
   ) {
     const { recommendation, data, catalog } = await this.loadExecutable(
       tenantId,
@@ -536,6 +541,7 @@ export class ActionService {
       data,
       AUTOPILOT_ACTOR,
       true,
+      guard,
     );
     if (!claim.claimed) {
       const receipt = await this.existingReceipt(recommendation.id);
@@ -1033,6 +1039,7 @@ export class ActionService {
     data: ActionData,
     actorId: string,
     automated: boolean,
+    automatedGuard?: AutomatedExecutionGuard,
   ) {
     const now = new Date();
     const executionKey = this.executionKey(recommendation.id);
@@ -1040,6 +1047,9 @@ export class ActionService {
     const target = this.actionTarget(data);
 
     return this.prisma.$transaction(async (tx) => {
+      if (automated) {
+        await automatedGuard?.(tx);
+      }
       const reservationKey = this.usageKey('execution', [
         recommendation.tenantId,
         recommendation.branchId,

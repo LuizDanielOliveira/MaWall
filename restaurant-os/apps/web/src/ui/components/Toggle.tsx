@@ -6,12 +6,14 @@ export function Toggle({
   onChange,
   label,
   description,
+  ariaLabel,
   disabled,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: ReactNode;
   description?: ReactNode;
+  ariaLabel?: string;
   disabled?: boolean;
 }) {
   const id = useId();
@@ -23,6 +25,7 @@ export function Toggle({
         role="switch"
         checked={checked}
         disabled={disabled}
+        aria-label={ariaLabel}
         onChange={(event) => onChange(event.target.checked)}
       />
       <span className="ds-toggle-track">

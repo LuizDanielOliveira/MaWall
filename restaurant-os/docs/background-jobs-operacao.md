@@ -347,6 +347,17 @@ do relay pertence a `GET /api/health/operations/outbox`, que força um refresh,
 tem timeout próprio e responde 503 quando o snapshot está ausente/antigo, há
 dead-letter, lease expirada ou publisher em quarentena.
 
+Essa rota **exige autenticação** (`Authorization: Bearer $METRICS_TOKEN`), o
+mesmo segredo do endpoint de métricas. Diferente das demais rotas de health, ela
+executa trabalho de banco — aberta, convertia uma requisição barata numa
+agregação sobre `OutboxEvent` e revelava o estado do pipeline a terceiros. Em
+produção, sem `METRICS_TOKEN` configurado ela responde 404 (falha fechada).
+
+```bash
+curl -sS -H "Authorization: Bearer $METRICS_TOKEN" \
+  https://<api>/api/health/operations/outbox
+```
+
 O snapshot é fail-closed. Qualquer uma destas condições torna `ready=false`:
 
 - nenhum worker com heartbeat ainda válido;

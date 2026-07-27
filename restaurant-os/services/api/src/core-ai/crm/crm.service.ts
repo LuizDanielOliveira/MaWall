@@ -44,7 +44,6 @@ export class CrmService {
         customerId: true,
         partySize: true,
         startsAt: true,
-        customer: { select: { name: true } },
       },
     });
     if (reservations.length === 0) return [];
@@ -104,7 +103,9 @@ export class CrmService {
       return {
         reservationId: r.id,
         customerId: r.customerId as string,
-        name: r.customer?.name ?? 'Cliente',
+        // O nome civil não participa do raciocínio. O núcleo puro gera um
+        // pseudônimo estável usando somente o identificador interno.
+        name: '',
         minutesUntil: Math.round(
           (r.startsAt.getTime() - now.getTime()) / 60_000,
         ),

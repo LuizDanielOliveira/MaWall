@@ -17,6 +17,11 @@ describe('production deploy preflight', () => {
     REDIS_URL: 'rediss://user:secret@redis.internal:6379',
     KAFKA_ENABLED: 'false',
     OUTBOX_RELAY_ENABLED: 'false',
+    // Um contrato de producao COMPLETO declara os dois controles cujo defeito e
+    // silencioso: sem eles nada quebra visivelmente, e o ambiente sobe com o
+    // rate limit num bucket global e o isolamento de tenant sem bloqueio.
+    TRUST_PROXY: '1',
+    TENANT_GUARD_MODE: 'enforce',
   };
 
   it('accepts a complete API production contract', () => {
@@ -24,6 +29,78 @@ describe('production deploy preflight', () => {
       ok: true,
       issues: [],
     });
+  });
+
+  it('refuses an API deploy without TRUST_PROXY', () => {
+    for (const value of [undefined, '', '   ', 'false', 'FALSE']) {
+      const environment: Record<string, unknown> = { ...base };
+      if (value === undefined) delete environment.TRUST_PROXY;
+      else environment.TRUST_PROXY = value;
+
+      const result = checkProductionDeploy(environment, 'api');
+      expect(result.ok).toBe(false);
+      expect(result.issues).toContainEqual({
+        code: 'TRUST_PROXY_REQUIRED',
+        name: 'TRUST_PROXY',
+      });
+    }
+  });
+
+  it('accepts the hop-count and allowlist forms of TRUST_PROXY', () => {
+    for (const value of ['1', '2', 'true', '10.0.0.0/8', 'loopback']) {
+      const result = checkProductionDeploy(
+        { ...base, TRUST_PROXY: value },
+        'api',
+      );
+      expect(result.issues).not.toContainEqual({
+        code: 'TRUST_PROXY_REQUIRED',
+        name: 'TRUST_PROXY',
+      });
+    }
+  });
+
+  it('does not demand TRUST_PROXY from processes without HTTP', () => {
+    const worker: Record<string, unknown> = {
+      ...base,
+      BACKGROUND_JOBS_ROLE: 'worker',
+      BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+      BACKGROUND_JOBS_WORKER_LANES: 'critical',
+      WORKER_HEALTH_ENABLED: 'true',
+    };
+    delete worker.TRUST_PROXY;
+
+    expect(checkProductionDeploy(worker, 'worker').issues).not.toContainEqual({
+      code: 'TRUST_PROXY_REQUIRED',
+      name: 'TRUST_PROXY',
+    });
+  });
+
+  it('refuses any profile that leaves TENANT_GUARD_MODE implicit', () => {
+    // O default silencioso e 'log': o guard REGISTRA a violacao de isolamento e
+    // ENTREGA a resposta. Exigimos declaracao explicita — nao um valor — porque
+    // migrar para 'enforce' precisa de janela de observacao da metrica antes.
+    const environment: Record<string, unknown> = { ...base };
+    delete environment.TENANT_GUARD_MODE;
+
+    const result = checkProductionDeploy(environment, 'api');
+    expect(result.ok).toBe(false);
+    expect(result.issues).toContainEqual({
+      code: 'TENANT_GUARD_MODE_REQUIRED',
+      name: 'TENANT_GUARD_MODE',
+    });
+  });
+
+  it('accepts log while the enforce rollout is observed', () => {
+    for (const mode of ['log', 'enforce']) {
+      const result = checkProductionDeploy(
+        { ...base, TENANT_GUARD_MODE: mode },
+        'api',
+      );
+      expect(result.issues).not.toContainEqual({
+        code: 'TENANT_GUARD_MODE_REQUIRED',
+        name: 'TENANT_GUARD_MODE',
+      });
+    }
   });
 
   it('requires the secret master key only when the Nuvem Fiscal profile is enabled', () => {

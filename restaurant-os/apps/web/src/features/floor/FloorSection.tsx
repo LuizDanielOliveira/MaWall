@@ -1,5 +1,5 @@
 import { Map } from "lucide-react";
-import { lazy, useState, type ReactNode } from "react";
+import { lazy, useState, useTransition, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -9,11 +9,17 @@ import {
 } from "../../lib/api";
 import { FloorModal } from "../../components/floor-map/FloorModal";
 
+const loadFloorMapCanvas = () =>
+  import("../../components/floor-map/FloorMapCanvas");
 const FloorMapCanvas = lazy(() =>
-  import("../../components/floor-map/FloorMapCanvas").then(({ FloorMapCanvas }) => ({ default: FloorMapCanvas })),
+  loadFloorMapCanvas().then(({ FloorMapCanvas }) => ({
+    default: FloorMapCanvas,
+  })),
 );
 const SalonView = lazy(() =>
-  import("../../components/floor-map/SalonView").then(({ SalonView }) => ({ default: SalonView })),
+  import("../../components/floor-map/SalonView").then(({ SalonView }) => ({
+    default: SalonView,
+  })),
 );
 
 export function FloorSection({
@@ -40,6 +46,7 @@ export function FloorSection({
 }) {
   const { t } = useTranslation();
   const [editingMap, setEditingMap] = useState(false);
+  const [editorPending, startEditorTransition] = useTransition();
   const [enterEditorOpen, setEnterEditorOpen] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [seedError, setSeedError] = useState<string | null>(null);
@@ -53,9 +60,7 @@ export function FloorSection({
       await onRefresh();
     } catch (err) {
       setSeedError(
-        err instanceof ApiError
-          ? err.message
-          : t("overview.floor.seedError"),
+        err instanceof ApiError ? err.message : t("overview.floor.seedError"),
       );
     } finally {
       setSeeding(false);
@@ -80,10 +85,14 @@ export function FloorSection({
                 onClick={() => void handleSeedDefault()}
                 disabled={seeding}
               >
-                {seeding ? t("overview.floor.creating") : t("overview.floor.createDefault")}
+                {seeding
+                  ? t("overview.floor.creating")
+                  : t("overview.floor.createDefault")}
               </button>
             )}
-            {seedError && <span className="floor-empty-error">{seedError}</span>}
+            {seedError && (
+              <span className="floor-empty-error">{seedError}</span>
+            )}
           </div>
         </section>
       </div>
@@ -92,7 +101,10 @@ export function FloorSection({
 
   if (editingMap) {
     return (
-      <div className="cc-floor-page is-editing">
+      <div
+        className={`cc-floor-page is-editing${editorPending ? " is-transitioning" : ""}`}
+        aria-busy={editorPending}
+      >
         <FloorMapCanvas
           token={token}
           tables={tables}
@@ -103,21 +115,29 @@ export function FloorSection({
           onRefresh={onRefresh}
           canEdit={canEditMap}
           defaultEditorMode
-          onEditorModeChange={setEditingMap}
+          onEditorModeChange={(nextMode) => {
+            startEditorTransition(() => setEditingMap(nextMode));
+          }}
         />
       </div>
     );
   }
 
   return (
-    <div className="cc-floor-page">
+    <div
+      className={`cc-floor-page${editorPending ? " is-transitioning" : ""}`}
+      aria-busy={editorPending}
+    >
       <SalonView
         token={token}
         tables={tables}
         canEdit={canEditMap}
         onOpenTable={onOpenTable}
         onChangeStatus={onChangeStatus}
-        onEditMap={() => setEnterEditorOpen(true)}
+        onEditMap={() => {
+          void loadFloorMapCanvas().catch(() => undefined);
+          setEnterEditorOpen(true);
+        }}
       />
       {/* Editor é experiência separada: modal próprio (sem window.confirm). */}
       {enterEditorOpen && (
@@ -138,7 +158,7 @@ export function FloorSection({
               tone: "primary",
               onSelect: () => {
                 setEnterEditorOpen(false);
-                setEditingMap(true);
+                startEditorTransition(() => setEditingMap(true));
               },
             },
           ]}

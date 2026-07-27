@@ -171,6 +171,15 @@ test("salon map exposes bounded zoom, fit and keyboard-safe navigation", () => {
   assert.match(salonLiveSceneSource, /focus\(\{ preventScroll: true \}\)/);
   assert.match(salonLiveSceneSource, /data-floor-inspector-close/);
   assert.match(floorV2StylesSource, /\.salon-live-viewport:focus-visible/);
+  assert.ok(
+    useFloorCameraSource.indexOf("if (input.selectedBounds)") <
+      useFloorCameraSource.indexOf("if (!manuallyAdjustedRef.current)"),
+    "selection must use minimum visibility translation before any full fit",
+  );
+  assert.match(
+    floorV2StylesSource,
+    /@media \(max-width:\s*899px\)[\s\S]*?\.salon-page\.ros-floor-v3 \.salon-table-drawer\s*\{[\s\S]*?position:\s*static/,
+  );
   assert.doesNotMatch(salonViewSource, /selectTableWithoutMovingMap/);
 });
 

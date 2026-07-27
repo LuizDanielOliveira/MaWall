@@ -135,7 +135,12 @@ const RAIL_NOW_ORDER: AppSection[] = [
   "delivery",
 ];
 
-const MOBILE_BAR_ORDER: AppSection[] = ["overview", "floor", "orders", "kitchen"];
+const MOBILE_BAR_ORDER: AppSection[] = [
+  "overview",
+  "floor",
+  "orders",
+  "kitchen",
+];
 
 // Rotulos e descricoes das secoes vivem em nav.<id>.label / nav.<id>.desc (i18n).
 const sections: Array<{
@@ -472,9 +477,7 @@ export function AppShell({
   );
   const railNow = useMemo(() => {
     const pinned = new Set(effectivePins);
-    return RAIL_NOW_ORDER.filter(
-      (id) => visibleIds.has(id) && !pinned.has(id),
-    )
+    return RAIL_NOW_ORDER.filter((id) => visibleIds.has(id) && !pinned.has(id))
       .map((id) => sectionOf(id))
       .filter((section): section is (typeof sections)[number] =>
         Boolean(section),
@@ -655,8 +658,7 @@ export function AppShell({
         target instanceof HTMLTextAreaElement ||
         (target instanceof HTMLElement && target.isContentEditable);
       const reopensPalette =
-        ((event.ctrlKey || event.metaKey) &&
-          event.key.toLowerCase() === "k") ||
+        ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") ||
         (!isTyping && event.key === "/");
       if (
         reopensPalette ||
@@ -688,8 +690,10 @@ export function AppShell({
       if (event.key === "Backspace") {
         event.preventDefault();
         event.stopPropagation();
-        pendingPaletteQueryRef.current =
-          pendingPaletteQueryRef.current.slice(0, -1);
+        pendingPaletteQueryRef.current = pendingPaletteQueryRef.current.slice(
+          0,
+          -1,
+        );
         if (paletteBufferRef.current) {
           paletteBufferRef.current.value = pendingPaletteQueryRef.current;
           paletteBufferRef.current.focus({ preventScroll: true });
@@ -833,7 +837,9 @@ export function AppShell({
           ? themeMenuRef.current
           : null;
       container
-        ?.querySelector<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])')
+        ?.querySelector<HTMLElement>(
+          'button, a[href], [tabindex]:not([tabindex="-1"])',
+        )
         ?.focus({ preventScroll: true });
     });
     return () => {
@@ -941,7 +947,10 @@ export function AppShell({
     });
   }
 
-  function applyTheme(preference: ThemePreference, origin?: { x: number; y: number }) {
+  function applyTheme(
+    preference: ThemePreference,
+    origin?: { x: number; y: number },
+  ) {
     cancelPendingPaletteLoad();
     setThemePreferenceAnimated(preference, origin);
     setThemeMenuOpen(false);
@@ -1481,7 +1490,10 @@ export function AppShell({
               {/* Mobile não tem rail/avatar: a conta vive no rodapé da central. */}
               {isMobile && (
                 <div className="ros-modules-account">
-                  <span className="ros-rail-avatar is-static" aria-hidden="true">
+                  <span
+                    className="ros-rail-avatar is-static"
+                    aria-hidden="true"
+                  >
                     {userName.slice(0, 1).toUpperCase()}
                   </span>
                   <span className="ros-modules-account-id">

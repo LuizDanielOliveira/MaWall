@@ -1,236 +1,471 @@
-import { useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { formatTime as fmtTime } from "../../ui/formatters";
-import { AlertCircle, ChefHat, CircleDollarSign, Clock, Search, Sparkles, Users, Zap } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import type { RestaurantTable, TableStatus } from "../../lib/api";
-import { useAuth } from "../../auth/auth-context";
 import {
-  elapsedLabel,
-  money,
-  openSessionOf,
-  tableStatusInfo,
-  tableTotalCents,
-  useWaiterTables,
+  AlertCircle,
+  ChefHat,
+  CheckCircle2,
+  CircleDollarSign,
+  Clock3,
+  Search,
+  Sparkles,
+  Users,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../../auth/auth-context";
+import type { AuthUser, RestaurantTable } from "../../lib/api";
+import {
   isWaiterOnly,
+  openSessionOf,
   prioritiesFromTables,
+  resolveWaiterTable,
   tableBelongsToWaiter,
+  useWaiterClock,
+  useWaiterTables,
+  type WaiterPriority,
 } from "../waiter-data";
 
-type Filter =
-  | "all"
-  | "mine"
-  | "attention"
-  | "free"
-  | "busy"
-  | "production"
-  | "bill"
-  | "cleaning"
-  | "blocked";
+type Filter = "mine" | "attention" | "all" | "free";
 
-const FILTERS: { id: Filter; labelKey: string }[] = [
+const FILTERS: Array<{ id: Filter; labelKey: string }> = [
   { id: "mine", labelKey: "waiter.tables.filters.mine" },
   { id: "attention", labelKey: "waiter.tables.filters.attention" },
   { id: "all", labelKey: "waiter.tables.filters.all" },
   { id: "free", labelKey: "waiter.tables.filters.free" },
-  { id: "busy", labelKey: "waiter.tables.filters.busy" },
-  { id: "production", labelKey: "waiter.tables.filters.production" },
-  { id: "bill", labelKey: "waiter.tables.filters.bill" },
-  { id: "cleaning", labelKey: "waiter.tables.filters.cleaning" },
-  { id: "blocked", labelKey: "waiter.tables.filters.blocked" },
 ];
 
-function matchesFilter(table: RestaurantTable, filter: Filter, waiterId?: string | null): boolean {
-  const status = table.status;
-  switch (filter) {
-    case "mine":
-      return tableBelongsToWaiter(table, waiterId);
-    case "attention":
-      return status === "WAITING_SERVICE" || status === "WAITING_PAYMENT" || (openSessionOf(table)?.orders ?? []).some((order) => order.status === "READY" || order.status === "PARTIALLY_READY" || order.status === "DRAFT");
-    case "all":
-      return true;
-    case "free":
-      return status === "AVAILABLE";
-    case "busy":
-      return status === "OCCUPIED";
-    case "production":
-      return status === "ORDER_IN_PROGRESS";
-    case "bill":
-      return status === "WAITING_PAYMENT";
-    case "cleaning":
-      return status === "DIRTY";
-    case "blocked":
-      return status === "BLOCKED";
+const FILTER_STORAGE_PREFIX = "ros-waiter-table-filter";
+
+function filterStorageKey(user: AuthUser | null): string {
+  return [
+    FILTER_STORAGE_PREFIX,
+    user?.tenantId ?? "anonymous",
+    user?.branchId ?? "all-branches",
+    user?.id ?? "anonymous",
+  ].join(":");
+}
+
+function storedFilter(storageKey: string): Filter | null {
+  if (typeof window === "undefined") return null;
+  const value = window.sessionStorage.getItem(storageKey);
+  return FILTERS.some((filter) => filter.id === value)
+    ? (value as Filter)
+    : null;
+}
+
+function matchesFilter(
+  table: RestaurantTable,
+  filter: Filter,
+  waiterId?: string | null,
+): boolean {
+  if (filter === "mine") return tableBelongsToWaiter(table, waiterId);
+  if (filter === "free") return table.status === "AVAILABLE";
+  if (filter === "attention") {
+    return resolveWaiterTable(table).severity > 0;
   }
-}
-
-function primaryActionKey(status: TableStatus): string {
-  if (status === "AVAILABLE") return "waiter.tables.action.open";
-  if (status === "WAITING_PAYMENT") return "waiter.tables.action.receive";
-  if (status === "DIRTY") return "waiter.tables.action.clean";
-  if (status === "BLOCKED") return "waiter.tables.action.unblock";
-  if (status === "ORDER_IN_PROGRESS") return "waiter.tables.action.follow";
-  return "waiter.tables.action.serve";
-}
-
-function formatTime(iso?: string | null): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return fmtTime(iso);
-}
-
-function TableCard({ table, owned, priorities }: { table: RestaurantTable; owned: boolean; priorities: number }) {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const info = tableStatusInfo(table.status);
-  const session = openSessionOf(table);
-  const total = tableTotalCents(table);
-
-  const statusLine = (() => {
-    if (session) {
-      const arrivedAt = formatTime(session.openedAt);
-      return arrivedAt
-        ? t("waiter.tables.statusLine.arrived", { time: arrivedAt })
-        : t("waiter.tables.statusLine.open");
-    }
-    if (table.status === "DIRTY") return t("waiter.tables.statusLine.awaitingCleaning");
-    if (table.status === "BLOCKED") return t("waiter.tables.statusLine.outOfUse");
-    return t("waiter.tables.statusLine.free");
-  })();
-
-  return (
-    <button
-      type="button"
-      className={`wt-card wt-card-${info.tone}`}
-      onClick={() => navigate(`/tables/${table.id}`)}
-    >
-      <div className="wt-card-top">
-        <strong className="wt-card-code">{t("waiter.common.table", { code: table.code })}</strong>
-        <div className="wt-card-badges">{owned && <span className="wt-owner-badge">{t("waiter.tables.ownerBadge")}</span>}<span className={`wt-badge wt-st-${info.tone}`}>{info.label}</span></div>
-      </div>
-
-      <div className="wt-card-meta">
-        {session ? (
-          <>
-            <span>
-              <Users size={14} /> {session.partySize ?? "—"}
-            </span>
-            <span>
-              <Clock size={14} /> {elapsedLabel(session.openedAt)}
-            </span>
-          </>
-        ) : (
-          <span>
-            <Users size={14} /> {t("waiter.common.seats", { count: table.capacity })}
-          </span>
-        )}
-      </div>
-
-      <span className="wt-card-statusline">{statusLine}</span>
-      {priorities > 0 && <span className="wt-card-priority"><Zap size={12} /> {t("waiter.tables.pendingActions", { count: priorities })}</span>}
-
-      <div className="wt-card-bottom">
-        <span className="wt-card-total">
-          {total > 0 ? money(total) : "—"}
-        </span>
-        <span className="wt-card-action">{t(primaryActionKey(table.status))}</span>
-      </div>
-    </button>
-  );
+  return true;
 }
 
 export function WaiterTables() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
+  useWaiterClock();
   const { data: tables, isLoading, isError } = useWaiterTables();
-  const [filter, setFilter] = useState<Filter>(() => isWaiterOnly(user) ? "mine" : "all");
+  const ownOnly = isWaiterOnly(user);
+  const storageKey = filterStorageKey(user);
+  const [filter, setFilter] = useState<Filter>(
+    () => storedFilter(storageKey) ?? (ownOnly ? "mine" : "all"),
+  );
   const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const pulse = useMemo(() => {
+  useEffect(() => {
+    const saved = storedFilter(storageKey);
+    setFilter(saved ?? (ownOnly ? "mine" : "all"));
+  }, [ownOnly, storageKey]);
+
+  useEffect(() => {
+    window.sessionStorage.setItem(storageKey, filter);
+  }, [filter, storageKey]);
+
+  useEffect(() => {
+    if (searchOpen) searchRef.current?.focus();
+  }, [searchOpen]);
+
+  const priorities = useMemo(
+    () =>
+      prioritiesFromTables(tables ?? [], user?.id, ownOnly, user?.permissions),
+    [tables, user?.id, user?.permissions, ownOnly],
+  );
+  const firstPriority = priorities[0] ?? null;
+
+  const summary = useMemo(() => {
     const list = tables ?? [];
     return {
-      open: list.filter((table) => Boolean(openSessionOf(table))).length,
-      payment: list.filter((table) => table.status === "WAITING_PAYMENT").length,
-      dirty: list.filter((table) => table.status === "DIRTY").length,
-      calls: list.filter((table) => table.status === "WAITING_SERVICE").length,
-      mine: list.filter((table) => tableBelongsToWaiter(table, user?.id)).length,
-      ready: list.filter((table) => (openSessionOf(table)?.orders ?? []).some((order) => order.status === "READY" || order.status === "PARTIALLY_READY")).length,
+      mine: list.filter((table) => tableBelongsToWaiter(table, user?.id))
+        .length,
+      ready: priorities.filter((priority) => priority.category === "ready")
+        .length,
+      calls: priorities.filter((priority) => priority.category === "call")
+        .length,
+      bills: priorities.filter((priority) => priority.category === "payment")
+        .length,
     };
-  }, [tables, user?.id]);
-
-  const priorities = useMemo(() => prioritiesFromTables(tables ?? [], user?.id, isWaiterOnly(user)), [tables, user]);
-  const prioritiesByTable = useMemo(() => priorities.reduce((map, priority) => map.set(priority.tableId, (map.get(priority.tableId) ?? 0) + 1), new Map<string, number>()), [priorities]);
+  }, [priorities, tables, user?.id]);
 
   const visible = useMemo(() => {
-    const list = tables ?? [];
-    const term = search.trim().toLowerCase();
-    return [...list]
-      .filter((t) => matchesFilter(t, filter, user?.id))
-      .filter(
-        (t) =>
-          !term ||
-          t.code.toLowerCase().includes(term) ||
-          (t.name ?? "").toLowerCase().includes(term),
-      )
-      .sort((a, b) =>
-        a.code.localeCompare(b.code, "pt-BR", { numeric: true }),
-      );
-  }, [tables, filter, search, user?.id]);
+    const term = search.trim().toLocaleLowerCase();
+    return [...(tables ?? [])]
+      .filter((table) => matchesFilter(table, filter, user?.id))
+      .filter((table) => {
+        if (!term) return true;
+        const session = openSessionOf(table);
+        const searchable = [
+          table.code,
+          table.name,
+          session?.customer?.name,
+          session?.bill?.id,
+          ...(session?.orders ?? []).map((order) => order.id),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLocaleLowerCase();
+        return searchable.includes(term);
+      })
+      .sort((a, b) => a.code.localeCompare(b.code, "pt-BR", { numeric: true }));
+  }, [filter, search, tables, user?.id]);
+
+  const openSearch = () => setSearchOpen(true);
+  const closeSearch = () => {
+    setSearch("");
+    setSearchOpen(false);
+  };
 
   return (
-    <div className="wt-page">
-      <section className="wt-shift-card wt-shift-command">
-        <div><span>{t("waiter.tables.headerKicker")}</span><h1>{t("waiter.tables.headerTitle")}</h1><small>{priorities.length ? t("waiter.tables.headerPending", { count: priorities.length }) : t("waiter.tables.headerCalm")}</small></div>
-        <div className="wt-shift-orbit" aria-hidden="true"><Sparkles size={22} /><i /><i /><i /></div>
+    <div className="wt-page wt-floor-page">
+      <section className="wt-now-section" aria-labelledby="wt-now-title">
+        <header className="wt-section-heading">
+          <div>
+            <span className="wt-kicker">{t("waiter.tables.nowKicker")}</span>
+            <h1 id="wt-now-title">
+              {priorities.length > 0
+                ? t("waiter.tables.nowCount", {
+                    count: priorities.length,
+                  })
+                : t("waiter.tables.nowCalm")}
+            </h1>
+          </div>
+          {priorities.length > 1 && (
+            <button
+              type="button"
+              className="wt-text-action"
+              onClick={() => navigate("/orders")}
+            >
+              {t("waiter.tables.viewQueue")}
+            </button>
+          )}
+        </header>
+
+        {firstPriority ? (
+          <NowCard
+            priority={firstPriority}
+            onOpen={() =>
+              navigate(
+                firstPriority.action.href || `/tables/${firstPriority.tableId}`,
+              )
+            }
+          />
+        ) : (
+          <div className="wt-now-calm">
+            <CheckCircle2 size={20} />
+            <span>{t("waiter.tables.nowCalmBody")}</span>
+          </div>
+        )}
+
+        {priorities.length > 1 && (
+          <div
+            className="wt-now-queue"
+            aria-label={t("waiter.tables.nextActions")}
+          >
+            {priorities.slice(1, 4).map((priority) => (
+              <button
+                key={`${priority.kind}-${priority.tableId}`}
+                type="button"
+                onClick={() =>
+                  navigate(
+                    priority.action.href || `/tables/${priority.tableId}`,
+                  )
+                }
+              >
+                <span className={`wt-priority-mark is-${priority.category}`} />
+                <strong>{priority.title}</strong>
+                <small>{waitLabel(priority.waitMinutes, t)}</small>
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
-      <div className="wt-metrics wt-metrics-command">
-        <div><Users size={16} /><span>{t("waiter.tables.metricMine")}</span><strong>{pulse.mine}</strong><small>{t("waiter.tables.metricMineDetail", { count: pulse.open })}</small></div>
-        <div className={pulse.calls ? "is-alert" : ""}><AlertCircle size={16} /><span>{t("waiter.tables.metricCalls")}</span><strong>{pulse.calls}</strong><small>{t("waiter.tables.metricCallsDetail")}</small></div>
-        <div className={pulse.ready ? "is-ready" : ""}><ChefHat size={16} /><span>{t("waiter.tables.metricReady")}</span><strong>{pulse.ready}</strong><small>{t("waiter.tables.metricReadyDetail")}</small></div>
-        <div className={pulse.payment ? "is-payment" : ""}><CircleDollarSign size={16} /><span>{t("waiter.tables.metricBills")}</span><strong>{pulse.payment}</strong><small>{t("waiter.tables.metricBillsDetail")}</small></div>
-        <div><Sparkles size={16} /><span>{t("waiter.tables.metricCleaning")}</span><strong>{pulse.dirty}</strong><small>{t("waiter.tables.metricCleaningDetail")}</small></div>
-      </div>
-
-      {priorities.length > 0 && <section className="wt-priority-rail"><header><div><Zap size={15} /><span>{t("waiter.tables.railTitle")}</span></div><small>{t("waiter.tables.railSubtitle")}</small></header><div>{priorities.slice(0, 4).map((priority) => <button key={`${priority.kind}-${priority.tableId}`} onClick={() => navigate(`/tables/${priority.tableId}`)}><i className={`tone-${priority.kind}`} /><span><strong>{priority.title}</strong><small>{priority.detail}</small></span><b>{t("waiter.tables.act")}</b></button>)}</div></section>}
-
-      <div className="wt-search">
-        <Search size={18} />
-        <input
-          inputMode="search"
-          aria-label={t("waiter.tables.searchAria")}
-          placeholder={t("waiter.tables.searchPlaceholder")}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+      <section
+        className="wt-shift-summary"
+        aria-label={t("waiter.tables.shiftSummary")}
+      >
+        <SummaryItem
+          icon={<Users size={16} />}
+          label={t("waiter.tables.metricMine")}
+          value={summary.mine}
         />
-      </div>
+        <SummaryItem
+          icon={<ChefHat size={16} />}
+          label={t("waiter.tables.metricReady")}
+          value={summary.ready}
+          tone={summary.ready > 0 ? "success" : undefined}
+        />
+        <SummaryItem
+          icon={<AlertCircle size={16} />}
+          label={t("waiter.tables.metricCalls")}
+          value={summary.calls}
+          tone={summary.calls > 0 ? "danger" : undefined}
+        />
+        <SummaryItem
+          icon={<CircleDollarSign size={16} />}
+          label={t("waiter.tables.metricBills")}
+          value={summary.bills}
+          tone={summary.bills > 0 ? "warning" : undefined}
+        />
+      </section>
 
-      <div className="wt-chips">
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            className={`wt-chip ${filter === f.id ? "is-active" : ""}`}
-            onClick={() => setFilter(f.id)}
-          >
-            {t(f.labelKey)}
-          </button>
-        ))}
-      </div>
+      <section className="wt-table-directory" aria-labelledby="wt-tables-title">
+        <header className="wt-directory-header">
+          <div>
+            <h2 id="wt-tables-title">{t("waiter.shell.tables")}</h2>
+            <span>
+              {t("waiter.tables.tableCount", {
+                count: visible.length,
+              })}
+            </span>
+          </div>
+          {!searchOpen && (
+            <button
+              type="button"
+              className="wt-search-trigger"
+              onClick={openSearch}
+              aria-label={t("waiter.tables.searchAria")}
+            >
+              <Search size={19} />
+            </button>
+          )}
+        </header>
 
-      {isLoading && <div className="wt-empty">{t("waiter.tables.loading")}</div>}
-      {isError && <div className="wt-empty">{t("waiter.tables.loadError")}</div>}
-      {!isLoading && !isError && visible.length === 0 && (
-        <div className="wt-empty">{t("waiter.tables.emptyFilter")}</div>
-      )}
+        {searchOpen && (
+          <div className="wt-search wt-search-expanded">
+            <Search size={18} />
+            <input
+              ref={searchRef}
+              inputMode="search"
+              aria-label={t("waiter.tables.searchAria")}
+              placeholder={t("waiter.tables.searchExpanded")}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <button
+              type="button"
+              onClick={closeSearch}
+              aria-label={t("waiter.tables.clearSearch")}
+            >
+              <X size={18} />
+            </button>
+          </div>
+        )}
 
-      <div className="wt-cards">
-        {visible.map((table) => (
-          <TableCard key={table.id} table={table} owned={tableBelongsToWaiter(table, user?.id)} priorities={prioritiesByTable.get(table.id) ?? 0} />
-        ))}
-      </div>
+        <div className="wt-chips wt-filter-chips">
+          {FILTERS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`wt-chip ${filter === item.id ? "is-active" : ""}`}
+              aria-pressed={filter === item.id}
+              onClick={() => setFilter(item.id)}
+            >
+              {t(item.labelKey)}
+            </button>
+          ))}
+          {(filter !== (ownOnly ? "mine" : "all") || search) && (
+            <button
+              type="button"
+              className="wt-chip wt-chip-clear"
+              onClick={() => {
+                setFilter(ownOnly ? "mine" : "all");
+                setSearch("");
+              }}
+            >
+              <X size={14} />
+              {t("waiter.tables.clearFilters")}
+            </button>
+          )}
+        </div>
+
+        {isLoading && (
+          <div className="wt-empty">{t("waiter.tables.loading")}</div>
+        )}
+        {isError && (
+          <div className="wt-empty" role="alert">
+            {t("waiter.tables.loadError")}
+          </div>
+        )}
+        {!isLoading && !isError && visible.length === 0 && (
+          <div className="wt-empty">{t("waiter.tables.emptyFilter")}</div>
+        )}
+
+        <div className="wt-table-rows">
+          {visible.map((table) => (
+            <TableRow key={table.id} table={table} />
+          ))}
+        </div>
+      </section>
     </div>
   );
+}
+
+function NowCard({
+  priority,
+  onOpen,
+}: {
+  priority: WaiterPriority;
+  onOpen: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <article
+      className={`wt-now-card is-severity-${priority.severity}`}
+      aria-label={priority.title}
+    >
+      <span className="wt-now-accent" aria-hidden="true" />
+      <div className="wt-now-copy">
+        <span className="wt-now-meta">
+          {priority.severity === 3
+            ? t("waiter.priorities.urgent")
+            : t("waiter.priorities.next")}
+          {priority.waitMinutes > 0 &&
+            ` · ${waitLabel(priority.waitMinutes, t)}`}
+        </span>
+        <strong>{priority.title}</strong>
+        <p>{priority.detail}</p>
+      </div>
+      <button
+        type="button"
+        className="wt-btn wt-btn-primary wt-now-action"
+        disabled={!priority.action.allowed}
+        onClick={onOpen}
+      >
+        {priority.action.label}
+      </button>
+      <aside className="wt-now-sinapse">
+        <Sparkles size={15} />
+        <div>
+          <strong>{t("waiter.tables.sinapseSuggests")}</strong>
+          <span>
+            {priority.evidence[0] ?? priority.detail}
+            {` · ${confidenceLabel(priority.confidence, t)}`}
+          </span>
+        </div>
+      </aside>
+    </article>
+  );
+}
+
+function TableRow({ table }: { table: RestaurantTable }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const session = openSessionOf(table);
+  const resolved = resolveWaiterTable(table, user?.permissions);
+  const people = session?.partySize;
+  const target = resolved.primaryAction.href || `/tables/${table.id}`;
+
+  return (
+    <article className={`wt-table-row is-${resolved.tone}`}>
+      <span className="wt-table-row-accent" aria-hidden="true" />
+      <button
+        type="button"
+        className="wt-table-row-main"
+        onClick={() => navigate(`/tables/${table.id}`)}
+        aria-label={`${t("waiter.common.table", { code: table.code })}: ${resolved.label}`}
+      >
+        <span className="wt-table-row-title">
+          <strong>{t("waiter.common.table", { code: table.code })}</strong>
+          <span className={`wt-badge wt-st-${resolved.tone}`}>
+            {resolved.label}
+          </span>
+        </span>
+        <span className="wt-table-row-meta">
+          {session ? (
+            <>
+              <Users size={14} />
+              {t("waiter.tables.people", {
+                count: people ?? 0,
+              })}
+              <Clock3 size={14} />
+              {waitLabel(resolved.waitMinutes, t)}
+            </>
+          ) : (
+            <>
+              <Users size={14} />
+              {t("waiter.common.seats", { count: table.capacity })}
+            </>
+          )}
+        </span>
+        <span className="wt-table-row-evidence">{resolved.evidence[0]}</span>
+      </button>
+      <button
+        type="button"
+        className="wt-table-row-action"
+        disabled={!resolved.primaryAction.allowed}
+        onClick={() => navigate(target)}
+      >
+        {resolved.primaryAction.label}
+      </button>
+    </article>
+  );
+}
+
+function SummaryItem({
+  icon,
+  label,
+  value,
+  tone,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: number;
+  tone?: "success" | "warning" | "danger";
+}) {
+  return (
+    <div className={tone ? `is-${tone}` : undefined}>
+      {icon}
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+function waitLabel(
+  minutes: number,
+  t: ReturnType<typeof useTranslation>["t"],
+): string {
+  if (minutes <= 0) return t("ui.time.now");
+  return t("waiter.common.waitMinutes", {
+    count: minutes,
+  });
+}
+
+function confidenceLabel(
+  confidence: number,
+  t: ReturnType<typeof useTranslation>["t"],
+): string {
+  return t("waiter.common.confidence", {
+    value: Math.round(Math.max(0, Math.min(1, confidence)) * 100),
+  });
 }

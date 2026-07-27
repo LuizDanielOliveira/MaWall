@@ -229,9 +229,12 @@ const contracts = [
   [
     browserQuality.includes("floor-command-surface-viewport") &&
       browserQuality.includes("floor-mobile-command-surface-viewport") &&
-      browserQuality.includes("floor camera changed after table selection") &&
+      browserQuality.includes("floor-selection-safe-insets") &&
       browserQuality.includes(
-        "floor movement dock covers the spatial scene or a table",
+        "selected floor table is not fully visible outside the contextual drawer",
+      ) &&
+      browserQuality.includes(
+        "floor movement dock covers a table",
       ),
     "dynamic floor camera, dock and mobile viewport audit",
   ],

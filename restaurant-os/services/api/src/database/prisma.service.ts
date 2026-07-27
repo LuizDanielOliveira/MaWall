@@ -95,9 +95,22 @@ export class PrismaService
       connectionString,
       nodeEnvironment,
     );
-    const configuredSearchPath = target.schema
-      ? `-c search_path=${target.schema}`
-      : undefined;
+    // Teto de tempo por statement. Sem ele o padrao do PostgreSQL e ZERO — sem
+    // limite — e uma query patologica segura um slot de um pool de 10
+    // indefinidamente. Como /health/ready usa o mesmo pool, a saturacao derruba
+    // o healthcheck, o Railway reinicia, a query e reexecutada, e o restart nao
+    // converge. Jobs que precisam de mais tempo elevam o valor por transacao
+    // (`SET LOCAL statement_timeout`), como retention e impact ja fazem.
+    const statementTimeoutMs = configService.get<number>(
+      'DATABASE_STATEMENT_TIMEOUT_MS',
+      10_000,
+    );
+    const connectionOptions = [
+      target.schema ? `-c search_path=${target.schema}` : null,
+      statementTimeoutMs > 0 ? `-c statement_timeout=${statementTimeoutMs}` : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
 
     const pool = new Pool({
       connectionString,
@@ -109,7 +122,7 @@ export class PrismaService
       // conexao. Os dois precisam apontar ao mesmo schema em qualquer ambiente;
       // caso contrario locks, fences e invariantes podem atingir outro schema
       // enquanto o CRUD usa o schema configurado.
-      ...(configuredSearchPath ? { options: configuredSearchPath } : {}),
+      ...(connectionOptions ? { options: connectionOptions } : {}),
     });
 
     const adapter = new PrismaPg(pool, {

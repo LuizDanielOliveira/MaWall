@@ -1,0 +1,349 @@
+import type { ConfigService } from '@nestjs/config';
+import { GeocodePrecisionSource } from '@prisma/client';
+import type { PrismaService } from '../database/prisma.service';
+import type { RealRoute, RoutingProvider } from '../delivery/routing-provider';
+import { haversineMeters, type PrecisionCandidate } from './address-precision';
+import { DeliveryQuoteService } from './delivery-quote.service';
+import type { ResolvedStore } from './public-store-resolver.service';
+import { PublicStoreController } from './public-store.controller';
+
+/**
+ * O `quoteToken` é a peça que permite o storefront público existir sem que o
+ * cliente escolha a própria taxa de entrega. Ele carrega dinheiro (feeCents),
+ * obrigação (withinRange) e destino (coordenada) sem nada disso passar pelo
+ * corpo da requisição de pedido — então a única coisa entre um estranho e uma
+ * entrega grátis para o outro lado da cidade é a assinatura.
+ *
+ * Estes testes são sobre isso e sobre a segunda promessa do serviço: que a
+ * taxa sai da distância de RUA, e que quando ela não sai, a resposta DIZ.
+ */
+describe('cotacao de entrega do storefront', () => {
+  const LOJA = { lat: -23.5613, lng: -46.6565 };
+  // ~700 m em linha reta da loja. A rota de rua é sempre maior; quanto,
+  // depende do quarteirão — que é exatamente o ponto.
+  const CLIENTE = { latitude: -23.5551, longitude: -46.6521 };
+
+  const store: ResolvedStore = {
+    tenantId: 'tenant-a',
+    branchId: 'branch-a',
+    name: 'Loja A',
+    slug: 'loja-a',
+    logoUrl: null,
+    timezone: 'America/Sao_Paulo',
+    currency: 'BRL',
+  };
+
+  const outraLoja: ResolvedStore = {
+    ...store,
+    tenantId: 'tenant-b',
+    branchId: 'branch-b',
+    slug: 'loja-b',
+  };
+
+  function build(route: Partial<RealRoute> | Error | null) {
+    const prisma = {
+      branch: {
+        findFirst: jest.fn().mockResolvedValue({
+          latitude: LOJA.lat,
+          longitude: LOJA.lng,
+          deliveryConfig: {
+            maxKm: 10,
+            zones: [
+              { maxKm: 3, feeCents: 500 },
+              { maxKm: 6, feeCents: 800 },
+              { maxKm: 10, feeCents: 1_200 },
+            ],
+          },
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const routing = {
+      route: jest.fn(() =>
+        route instanceof Error
+          ? Promise.reject(route)
+          : Promise.resolve(
+              route === null
+                ? null
+                : {
+                    geometry: [],
+                    durationSec: 600,
+                    distanceMeters: 1_000,
+                    source: 'mapbox',
+                    liveTraffic: true,
+                    ...route,
+                  },
+            ),
+      ),
+    } as unknown as RoutingProvider;
+
+    const config = {
+      get: jest.fn((key: string) =>
+        key === 'PUBLIC_STORE_TOKEN_SECRET' ? 'ab'.repeat(32) : undefined,
+      ),
+    } as unknown as ConfigService;
+
+    return new DeliveryQuoteService(prisma, routing, config);
+  }
+
+  const coordinate: PrecisionCandidate = {
+    ...CLIENTE,
+    source: GeocodePrecisionSource.GEOCODE,
+    meters: 15,
+  };
+
+  function request() {
+    return {
+      address: {
+        postalCode: '01310100',
+        street: 'Avenida Paulista',
+        district: 'Bela Vista',
+        city: 'Sao Paulo',
+        state: 'SP',
+      },
+      number: '1578',
+      complement: 'apto 91',
+      reference: 'portao verde',
+      coordinate,
+    };
+  }
+
+  describe('assinatura do token', () => {
+    it('recusa token forjado — mexer no payload invalida a assinatura', async () => {
+      const service = build({ distanceMeters: 1_000, source: 'mapbox' });
+      const quoted = await service.quote(store, request());
+
+      expect(quoted.delivery.feeCents).toBe(500);
+
+      // O ataque óbvio: decodificar, zerar a taxa, recodificar. O payload é
+      // base64url LEGÍVEL de propósito — o segredo não é o conteúdo, é a
+      // assinatura. Se isto passasse, toda entrega da plataforma seria grátis.
+      const [body, signature] = quoted.quoteToken.split('.');
+      const payload = JSON.parse(
+        Buffer.from(body, 'base64url').toString('utf8'),
+      );
+      payload.feeCents = 0;
+      payload.distanceMeters = 1;
+      const forged = `${Buffer.from(JSON.stringify(payload), 'utf8').toString(
+        'base64url',
+      )}.${signature}`;
+
+      expect(service.verifyQuoteToken(forged, store)).toBeNull();
+      // Contraprova: o token intacto continua valendo, senão o teste acima
+      // passaria com uma verificação que recusa tudo.
+      expect(service.verifyQuoteToken(quoted.quoteToken, store)).toMatchObject({
+        feeCents: 500,
+      });
+    });
+
+    it('recusa token de OUTRA loja, mesmo com assinatura boa', async () => {
+      const service = build({ distanceMeters: 1_000, source: 'mapbox' });
+      const quoted = await service.quote(store, request());
+
+      // O segredo é da plataforma, não da loja: a assinatura confere. Sem a
+      // checagem de destinatário, a cotação barata da loja do centro pagaria a
+      // entrega da loja do subúrbio — inclusive de outro TENANT.
+      expect(service.verifyQuoteToken(quoted.quoteToken, outraLoja)).toBeNull();
+      expect(service.verifyQuoteToken(quoted.quoteToken, store)).not.toBeNull();
+    });
+
+    it('recusa token expirado', async () => {
+      const service = build({ distanceMeters: 1_000, source: 'mapbox' });
+      const quoted = await service.quote(store, request());
+
+      // 30 min é a validade. Congelar taxa para sempre deixaria um link antigo
+      // valendo depois de a loja reajustar as zonas.
+      jest.useFakeTimers().setSystemTime(Date.now() + 31 * 60_000);
+      try {
+        expect(service.verifyQuoteToken(quoted.quoteToken, store)).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('recusa lixo, token sem assinatura e valor que nao e string', () => {
+      const service = build(null);
+      for (const candidate of ['', '.', 'abc', 'abc.', undefined, null, 42]) {
+        expect(service.verifyQuoteToken(candidate, store)).toBeNull();
+      }
+    });
+  });
+
+  describe('a taxa sai da rua, nao da regua', () => {
+    it('cobra pela distancia de ROTA, nao pela linha reta', async () => {
+      // 7 km de rua entre dois pontos separados por menos de 1 km em linha
+      // reta é o dia a dia de quem entrega: rio, viaduto sem retorno, via
+      // expressa. A régua diria R$ 5; a rua custa R$ 12.
+      const service = build({ distanceMeters: 7_000, source: 'mapbox' });
+      const quoted = await service.quote(store, request());
+
+      const reta = haversineMeters(
+        { latitude: LOJA.lat, longitude: LOJA.lng },
+        CLIENTE,
+      );
+      expect(reta).toBeLessThan(3_000);
+
+      expect(quoted.delivery).toMatchObject({
+        distanceMeters: 7_000,
+        feeCents: 1_200,
+        estimated: false,
+        withinRange: true,
+      });
+    });
+
+    it('marca `estimated` quando o roteador rejeita', async () => {
+      const service = build(new Error('mapbox fora do ar'));
+      const quoted = await service.quote(store, request());
+
+      const reta = haversineMeters(
+        { latitude: LOJA.lat, longitude: LOJA.lng },
+        CLIENTE,
+      );
+
+      // Cair para linha reta é aceitável; cair em SILÊNCIO não é. O operador
+      // precisa saber que a taxa é um palpite antes de mandar o entregador.
+      expect(quoted.delivery).toMatchObject({
+        distanceMeters: reta,
+        estimated: true,
+        etaMinutes: null,
+      });
+    });
+
+    it('marca `estimated` quando o provedor degrada para linha reta sozinho', async () => {
+      // `RoutingProvider.route()` NUNCA rejeita: ele próprio cai para
+      // `source: 'straight'`. Olhar só a exceção deixaria o roteador fora do ar
+      // passar como rota real, e a taxa estimada seria apresentada como certa.
+      const service = build({ distanceMeters: 9_000, source: 'straight' });
+      const quoted = await service.quote(store, request());
+
+      const reta = haversineMeters(
+        { latitude: LOJA.lat, longitude: LOJA.lng },
+        CLIENTE,
+      );
+      expect(quoted.delivery.estimated).toBe(true);
+      expect(quoted.delivery.distanceMeters).toBe(reta);
+    });
+
+    it('fica fora de area alem do raio, e nao cobra por isso', async () => {
+      const service = build({ distanceMeters: 40_000, source: 'mapbox' });
+      const quoted = await service.quote(store, request());
+
+      expect(quoted.delivery).toMatchObject({
+        withinRange: false,
+        feeCents: 0,
+      });
+      // O token é emitido mesmo assim, carregando a recusa: é ele que faz o
+      // POST /orders barrar o pedido, em vez de a tela decidir sozinha.
+      expect(
+        service.verifyQuoteToken(quoted.quoteToken, store),
+      ).toMatchObject({ withinRange: false });
+    });
+
+    it('sem coordenada nenhuma, nao ha entrega possivel', async () => {
+      const service = build({ distanceMeters: 1_000, source: 'mapbox' });
+      const quoted = await service.quote(store, {
+        ...request(),
+        coordinate: null,
+      });
+
+      // Geocoder fora do ar, CEP que ele não conhece e cliente que não
+      // arrastou o pino: o entregador receberia um endereço sem destino.
+      expect(quoted.coordinate).toBeNull();
+      expect(quoted.delivery.withinRange).toBe(false);
+      expect(quoted.precision.preciseEnough).toBe(false);
+    });
+  });
+
+  it('carrega o endereco estruturado dentro do token', async () => {
+    const service = build({ distanceMeters: 1_000, source: 'mapbox' });
+    const quoted = await service.quote(store, request());
+
+    // Endereço, coordenada e precisão viajam assinados. Reenviá-los no corpo
+    // do pedido deixaria a comanda dizer uma coisa e a cotação outra.
+    expect(service.verifyQuoteToken(quoted.quoteToken, store)).toMatchObject({
+      address: {
+        street: 'Avenida Paulista',
+        number: '1578',
+        complement: 'apto 91',
+        district: 'Bela Vista',
+        city: 'Sao Paulo',
+        state: 'SP',
+        postalCode: '01310100',
+        reference: 'portao verde',
+      },
+      latitude: CLIENTE.latitude,
+      longitude: CLIENTE.longitude,
+      precisionSource: GeocodePrecisionSource.GEOCODE,
+      precisionMeters: 15,
+    });
+  });
+});
+
+/**
+ * A rota de cotacao gasta dinheiro de verdade: cada chamada consome um geocode
+ * e uma rota da Mapbox, ambos cobrados por requisicao. O teto por IP limita o
+ * ritmo, nao o alvo — o slug de qualquer loja publicada e publico, entao sem
+ * uma recusa ANTES do geocoder bastava um laco contra uma loja que so faz
+ * retirada para queimar a cota dela em cotacoes que o pedido recusaria depois.
+ */
+describe('cotacao gasta geocoder pago', () => {
+  function buildController(acceptsDelivery: boolean) {
+    const geocoding = { resolve: jest.fn() };
+    const quotes = { quote: jest.fn() };
+    const prisma = {
+      branchSettings: {
+        findFirst: jest.fn().mockResolvedValue(
+          acceptsDelivery ? { publicOrderAcceptsDelivery: true } : null,
+        ),
+      },
+    };
+
+    const controller = new PublicStoreController(
+      null as never,
+      null as never,
+      geocoding as never,
+      quotes as never,
+      prisma as never,
+    );
+
+    return { controller, geocoding, quotes };
+  }
+
+  const store: ResolvedStore = {
+    tenantId: 'tenant-a',
+    branchId: 'branch-a',
+    name: 'Loja A',
+    slug: 'loja-a',
+    logoUrl: null,
+    timezone: 'America/Sao_Paulo',
+    currency: 'BRL',
+  };
+
+  const pedido = {
+    postalCode: '01310100',
+    number: '1578',
+  } as never;
+
+  it('recusa antes de chamar o geocoder quando a loja nao entrega', async () => {
+    const { controller, geocoding, quotes } = buildController(false);
+
+    await expect(controller.quote(store, pedido)).rejects.toThrow(
+      'nao esta entregando',
+    );
+
+    // O ponto do teste nao e a recusa: e ONDE ela acontece. Recusar depois do
+    // geocoder daria a mesma resposta ao cliente e a mesma fatura a loja.
+    expect(geocoding.resolve).not.toHaveBeenCalled();
+    expect(quotes.quote).not.toHaveBeenCalled();
+  });
+
+  it('cota normalmente quando a filial aceita entrega', async () => {
+    const { controller, geocoding, quotes } = buildController(true);
+    geocoding.resolve.mockResolvedValue({ address: null, coordinate: null });
+
+    await controller.quote(store, pedido);
+
+    expect(geocoding.resolve).toHaveBeenCalledTimes(1);
+    expect(quotes.quote).toHaveBeenCalledTimes(1);
+  });
+});

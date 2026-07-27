@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { BackgroundWorkerLane } from '../background-jobs/background-jobs.types';
+import { readTenantGuardViolations } from '../database/tenant-guard.extension';
 
 const HTTP_DURATION_BUCKETS_SECONDS = [
   0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10,
@@ -366,6 +367,28 @@ export class MetricsService {
       lines.push(
         `restaurant_os_dependency_ready${labels} ${dependency.ready}`,
         `restaurant_os_dependency_probe_duration_seconds${labels} ${dependency.durationSeconds.toFixed(6)}`,
+      );
+    }
+
+    // Isolamento entre clientes. Em modo `log` o guard entrega a resposta e so
+    // registra; sem esta serie a violacao morre num logger que ninguem le.
+    // A serie e SEMPRE emitida, mesmo zerada, para que o alerta consiga
+    // distinguir "nenhuma violacao" de "metrica ausente".
+    const violations = readTenantGuardViolations();
+    lines.push(
+      '# HELP restaurant_os_tenant_guard_violations_total Consultas que tocaram dados de outro tenant num contexto autenticado.',
+      '# TYPE restaurant_os_tenant_guard_violations_total counter',
+    );
+    if (violations.length === 0) {
+      lines.push('restaurant_os_tenant_guard_violations_total 0');
+    }
+    for (const violation of violations) {
+      lines.push(
+        `restaurant_os_tenant_guard_violations_total${labelSet({
+          model: violation.model,
+          operation: violation.operation,
+          kind: violation.kind,
+        })} ${violation.count}`,
       );
     }
 

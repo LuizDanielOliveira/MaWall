@@ -1,0 +1,507 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { OrderChannel, Prisma, PublicOrderTicketStatus } from '@prisma/client';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { composeAddressLine } from './brazilian-address';
+import {
+  DeliveryQuoteService,
+  type QuoteTokenPayload,
+} from './delivery-quote.service';
+import type { CreatePublicOrderDto } from './dto/create-public-order.dto';
+import { PublicMenuService } from './public-menu.service';
+import { resolvePaymentIntent } from './payment-intent';
+import type { ResolvedStore } from './public-store-resolver.service';
+import {
+  ITEM_NOTE_MAX,
+  ORDER_NOTE_MAX,
+  sanitizeName,
+  sanitizePhone,
+  sanitizeText,
+} from './sanitize';
+
+/** Tempo mínimo de preenchimento aceito. Ver `elapsedMs` no DTO. */
+const MIN_FILL_MS = 3_000;
+/** Ticket não revisado neste prazo vira EXPIRED por job. */
+const TICKET_TTL_HOURS = 6;
+
+export type PublicOrderAccepted = {
+  trackingToken: string;
+  status: PublicOrderTicketStatus;
+  totalCents: number;
+};
+
+type SnapshotLine = {
+  productId: string;
+  name: string;
+  quantity: number;
+  unitPriceCents: number;
+  note: string | null;
+};
+
+/**
+ * Recepção do pedido anônimo.
+ *
+ * O ponto central deste serviço é o que ele NÃO faz: não cria `Order`, não cria
+ * `KitchenTicket`, não abre `Bill`, não move estoque, não imprime.
+ *
+ * `DirectOrderService.create` faz todas essas coisas numa transação e o pedido
+ * nasce `IN_PREPARATION`. Com `autoMarkProductUnavailableWithoutStock` ligado,
+ * um trote anônimo marcaria produto como esgotado para o SALÃO INTEIRO — o
+ * cliente sentado na mesa 4 deixaria de conseguir pedir por causa de um robô.
+ * Então o anônimo grava intenção numa única linha, e o aceite autenticado do
+ * operador é quem materializa o pedido.
+ */
+@Injectable()
+export class PublicOrderService {
+  private readonly logger = new Logger(PublicOrderService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly menu: PublicMenuService,
+    private readonly realtime: RealtimeService,
+    private readonly config: ConfigService,
+    private readonly quotes: DeliveryQuoteService,
+  ) {}
+
+  async create(
+    store: ResolvedStore,
+    dto: CreatePublicOrderDto,
+    sourceIp: string,
+  ): Promise<PublicOrderAccepted> {
+    if (this.looksAutomated(dto)) {
+      // Resposta indistinguível de sucesso, com token que não resolve em lugar
+      // nenhum. Recusar explicitamente ensinaria o autor do robô a contornar.
+      return {
+        trackingToken: newTrackingToken().token,
+        status: PublicOrderTicketStatus.PENDING_REVIEW,
+        totalCents: 0,
+      };
+    }
+
+    const customerName = sanitizeName(dto.customerName);
+    const customerPhone = sanitizePhone(dto.customerPhone);
+    if (!customerName || !customerPhone) {
+      throw new BadRequestException('Confira o nome e o telefone');
+    }
+
+    const settings = await this.prisma.branchSettings.findFirst({
+      where: { tenantId: store.tenantId, branchId: store.branchId },
+      select: {
+        publicOrderMaxItems: true,
+        publicOrderMinTotalCents: true,
+        publicOrderMaxTotalCents: true,
+        publicOrderAcceptsPickup: true,
+        publicOrderAcceptsDelivery: true,
+        publicOrderHourlyCap: true,
+        publicOrderMaxChangeCents: true,
+        publicOrderChangeHourlyCapCents: true,
+      },
+    });
+    if (!settings) {
+      throw new ConflictException('A loja nao esta recebendo pedidos agora');
+    }
+
+    // A modalidade escolhida precisa estar LIGADA nesta filial. Antes daqui o
+    // `channel` era `TAKEAWAY` fixo: um pedido de entrega virava retirada em
+    // silêncio, e o cliente descobria esperando em casa por comida que ficou no
+    // balcão.
+    const wantsDelivery = dto.fulfillment === 'DELIVERY';
+    const modeEnabled = wantsDelivery
+      ? settings.publicOrderAcceptsDelivery
+      : settings.publicOrderAcceptsPickup;
+
+    if (!modeEnabled) {
+      throw new ConflictException(
+        wantsDelivery
+          ? 'Esta loja nao esta entregando agora'
+          : 'Esta loja nao esta aceitando retirada agora',
+      );
+    }
+
+    // A cotacao e conferida ANTES de qualquer escrita e antes do cardapio: um
+    // pedido que nao tem para onde ir nao deve deixar rastro nem custar uma
+    // leitura do menu.
+    const quote = wantsDelivery ? this.requireQuote(store, dto) : null;
+
+    const open = await this.isOpen(store);
+    if (!open) {
+      throw new ConflictException('A loja esta fechada no momento');
+    }
+
+    await this.assertWithinHourlyCap(store, settings.publicOrderHourlyCap);
+
+    // O cardápio é a fonte de verdade do PREÇO. O corpo da requisição nunca
+    // informa valor: se informasse, o cliente escolheria quanto pagar.
+    const menu = await this.menu.build(store);
+    const catalog = new Map(
+      menu.categories
+        .flatMap((category) => category.items)
+        .map((item) => [item.id, item]),
+    );
+
+    const lines: SnapshotLine[] = [];
+    let totalQuantity = 0;
+    for (const item of dto.items) {
+      const product = catalog.get(item.productId);
+      // Produto de outra filial, inativo, esgotado ou fora do link cai aqui
+      // com a MESMA mensagem: o endpoint não confirma quais ids existem.
+      if (!product || !product.available) {
+        throw new BadRequestException('Um item do pedido nao esta disponivel');
+      }
+      totalQuantity += item.quantity;
+      lines.push({
+        productId: product.id,
+        name: product.name,
+        quantity: item.quantity,
+        unitPriceCents: product.priceCents,
+        note: sanitizeText(item.note, ITEM_NOTE_MAX) || null,
+      });
+    }
+
+    if (totalQuantity > settings.publicOrderMaxItems) {
+      throw new BadRequestException(
+        `Pedido acima do limite de ${settings.publicOrderMaxItems} itens`,
+      );
+    }
+
+    const subtotalCents = lines.reduce(
+      (total, line) => total + line.unitPriceCents * line.quantity,
+      0,
+    );
+
+    // O mínimo e o teto olham o SUBTOTAL, não o total: a taxa de entrega é
+    // custo de logística, não valor de comida. Somá-la faria um pedido de
+    // R$ 18 "atingir" um mínimo de R$ 20 sem que a cozinha vendesse mais nada.
+    if (subtotalCents < settings.publicOrderMinTotalCents) {
+      throw new BadRequestException('Pedido abaixo do minimo da loja');
+    }
+    if (subtotalCents > settings.publicOrderMaxTotalCents) {
+      // Teto de valor: um trote grande custa mais caro ao restaurante do que
+      // muitos trotes pequenos.
+      throw new BadRequestException('Pedido acima do limite da loja');
+    }
+
+    // A taxa vem do TOKEN VERIFICADO, nunca do corpo.
+    const deliveryFeeCents = quote?.feeCents ?? 0;
+    const totalCents = subtotalCents + deliveryFeeCents;
+
+    // Depois do total, porque o troco depende dele — e o cliente paga a comida
+    // MAIS a entrega. Calcular o troco sobre o subtotal mandaria o entregador
+    // com a taxa a menos no bolso. E ANTES de qualquer escrita: um pedido com
+    // pagamento impossível não deve deixar rastro.
+    const payment = resolvePaymentIntent(dto, totalCents, {
+      maxChangeCents: settings.publicOrderMaxChangeCents,
+      // Fechado na v1 por decisão de produto — ver o comentário do enum.
+      onlinePixEnabled: false,
+    });
+
+    if (payment.cashChangeCents !== null && payment.cashChangeCents > 0) {
+      await this.assertWithinChangeCap(
+        store,
+        payment.cashChangeCents,
+        settings.publicOrderChangeHourlyCapCents,
+      );
+    }
+
+    const { token, hash } = newTrackingToken();
+    const expiresAt = new Date(Date.now() + TICKET_TTL_HOURS * 3_600_000);
+
+    try {
+      const ticket = await this.prisma.publicOrderTicket.create({
+        data: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          clientRequestId: dto.clientRequestId,
+          trackingTokenHash: hash,
+          channel: wantsDelivery
+            ? OrderChannel.DELIVERY
+            : OrderChannel.TAKEAWAY,
+          customerName,
+          customerPhone,
+          customerNote: sanitizeText(dto.note, ORDER_NOTE_MAX) || null,
+          paymentIntent: payment.paymentIntent,
+          cashTenderedCents: payment.cashTenderedCents,
+          cashChangeCents: payment.cashChangeCents,
+          paymentIntentNote:
+            sanitizeText(dto.paymentIntentNote, ITEM_NOTE_MAX) || null,
+          ...addressColumns(quote),
+          itemsSnapshot: lines as unknown as Prisma.InputJsonValue,
+          subtotalCents,
+          totalCents,
+          menuEtag: menu.etag,
+          expiresAt,
+          sourceIpHash: this.hashIp(sourceIp, store.branchId),
+        },
+        select: { id: true, status: true, totalCents: true },
+      });
+
+      // A caixa de entrada precisa acender NA HORA. Um pedido que fica
+      // esperando alguém apertar F5 é um cliente esperando sem saber.
+      this.realtime.emitToBranch(
+        store.tenantId,
+        store.branchId,
+        'public_order.received',
+        { ticketId: ticket.id, totalCents: ticket.totalCents },
+      );
+
+      return {
+        trackingToken: token,
+        status: ticket.status,
+        totalCents: ticket.totalCents,
+      };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        // Duplo-toque ou reenvio: devolve o pedido que já existe em vez de
+        // criar um segundo. O token não é reemitido — quem tem o original
+        // continua acompanhando; quem não tem não deveria receber um.
+        const existing = await this.prisma.publicOrderTicket.findFirst({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            clientRequestId: dto.clientRequestId,
+          },
+          select: { status: true, totalCents: true },
+        });
+        if (existing) {
+          return {
+            trackingToken: token,
+            status: existing.status,
+            totalCents: existing.totalCents,
+          };
+        }
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Exige e verifica a cotação de entrega.
+   *
+   * Três recusas distintas, com mensagens que dizem O QUE FAZER:
+   *
+   *   - sem token: o cliente pulou a etapa do endereço (ou uma tela antiga
+   *     ainda não a conhece);
+   *   - token inválido/expirado/de outra loja: `verifyQuoteToken` devolve
+   *     `null` para os três, de propósito — distinguir só ajudaria quem tenta
+   *     forjar;
+   *   - fora da área: a cotação é legítima e diz que a loja não vai até lá.
+   *     Aceitar seria prometer uma entrega que ninguém faz.
+   *
+   * As três saem como 422, e não como 400, porque a tela precisa mandar o
+   * cliente para lugares DIFERENTES. O 400 deste endpoint já significa "a
+   * sacola está errada" (item esgotado, abaixo do mínimo, acima do teto) e a
+   * tela responde a ele pedindo para revisar a sacola. Uma cotação vencida é um
+   * problema de ENDEREÇO: o cliente ficaria relendo uma sacola correta enquanto
+   * o botão continua recusando. O corpo está sintaticamente válido — o que não
+   * se sustenta é o token, que é exatamente o que 422 nomeia.
+   */
+  private requireQuote(
+    store: ResolvedStore,
+    dto: CreatePublicOrderDto,
+  ): QuoteTokenPayload {
+    if (!dto.quoteToken) {
+      throw new UnprocessableEntityException(
+        'Confirme o endereco de entrega antes de finalizar o pedido',
+      );
+    }
+
+    const quote = this.quotes.verifyQuoteToken(dto.quoteToken, store);
+    if (!quote) {
+      throw new UnprocessableEntityException(
+        'A cotacao de entrega expirou. Confira o endereco novamente.',
+      );
+    }
+
+    if (!quote.withinRange) {
+      throw new UnprocessableEntityException(
+        'Este endereco esta fora da area de entrega desta loja',
+      );
+    }
+
+    return quote;
+  }
+
+  /**
+   * Teto AGREGADO por filial na última hora.
+   *
+   * O limite por IP do controller não segura sozinho: CGNAT compartilha
+   * endereço entre milhares de assinantes (e pune vizinho inocente), enquanto
+   * um /64 IPv6 dá 18 quintilhões de endereços para quem quiser trocar. Este
+   * teto olha a LOJA, não quem pede, e é a única defesa que continua valendo
+   * quando o atacante troca de IP a cada requisição.
+   *
+   * Conta tickets, não pedidos aceitos: o custo que interessa conter é o de
+   * encher a caixa de entrada do gerente, que acontece antes de qualquer
+   * aceite.
+   */
+  private async assertWithinHourlyCap(store: ResolvedStore, cap: number) {
+    if (cap <= 0) return;
+
+    const lastHour = await this.prisma.publicOrderTicket.count({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        createdAt: { gte: new Date(Date.now() - 3_600_000) },
+      },
+    });
+
+    if (lastHour >= cap) {
+      // 503 e não 429: o problema não é a taxa DESTE cliente — ele pode estar
+      // pedindo pela primeira vez. A loja é que está sem capacidade de receber.
+      throw new ServiceUnavailableException(
+        'A loja recebeu muitos pedidos agora. Tente em alguns minutos.',
+      );
+    }
+  }
+
+  /**
+   * Teto AGREGADO de troco por hora na filial.
+   *
+   * O teto por pedido sozinho não impede o mesmo ataque distribuído: dez
+   * pedidos de R$ 30 declarando pagamento com R$ 130 cada um respeitam o limite
+   * individual e ainda colocam R$ 1.000 em espécie na rua. Isto olha a soma.
+   */
+  private async assertWithinChangeCap(
+    store: ResolvedStore,
+    changeCents: number,
+    cap: number,
+  ) {
+    if (cap <= 0) return;
+
+    const lastHour = await this.prisma.publicOrderTicket.aggregate({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        createdAt: { gte: new Date(Date.now() - 3_600_000) },
+        status: {
+          // Ticket recusado ou expirado não tirou dinheiro de lugar nenhum:
+          // contá-lo puniria o restaurante pelos próprios trotes que ele barrou.
+          in: [
+            PublicOrderTicketStatus.PENDING_REVIEW,
+            PublicOrderTicketStatus.ACCEPTED,
+          ],
+        },
+      },
+      _sum: { cashChangeCents: true },
+    });
+
+    const already = lastHour._sum.cashChangeCents ?? 0;
+    if (already + changeCents > cap) {
+      throw new BadRequestException(
+        'Nao conseguimos garantir troco agora. Pague com o valor exato ou escolha cartao.',
+      );
+    }
+  }
+
+  /**
+   * "Aberto" = a filial habilitou o link E existe turno aberto.
+   *
+   * Não existe modelo de horário de funcionamento no schema, e inventar um
+   * seria pior que usar o sinal verdadeiro: turno aberto significa que tem
+   * gente na cozinha agora. Um cardápio que aceita pedido às 23h de uma loja
+   * que fechou às 22h produz comida que ninguém prepara.
+   */
+  private async isOpen(store: ResolvedStore) {
+    const openShifts = await this.prisma.shift.count({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        status: 'OPEN',
+      },
+    });
+    return openShifts > 0;
+  }
+
+  private looksAutomated(dto: CreatePublicOrderDto) {
+    if (typeof dto.website === 'string' && dto.website.length > 0) return true;
+    return typeof dto.elapsedMs === 'number' && dto.elapsedMs < MIN_FILL_MS;
+  }
+
+  /**
+   * IP é dado pessoal sob a LGPD. O hash com sal por filial permite reconhecer
+   * um repetidor sem guardar o endereço de ninguém.
+   */
+  private hashIp(ip: string, branchId: string) {
+    const secret =
+      this.config.get<string>('PUBLIC_STORE_TOKEN_SECRET') ?? 'dev-only';
+    return createHash('sha256')
+      .update(`${secret}:${branchId}:${ip}`)
+      .digest('hex');
+  }
+}
+
+/**
+ * Colunas de endereço da comanda, todas derivadas do TOKEN VERIFICADO.
+ *
+ * Retirada não escreve nenhuma delas: gravar um endereço num pedido que o
+ * cliente vem buscar produziria uma comanda que parece entrega e um pedido que
+ * o entregador poderia pegar por engano.
+ */
+function addressColumns(quote: QuoteTokenPayload | null) {
+  if (!quote) return {};
+
+  const address = quote.address;
+  return {
+    // A linha única é montada aqui e não no cliente: é o que sai na impressora
+    // térmica e no aplicativo do entregador, e precisa ser a mesma frase nos
+    // dois lugares.
+    addressLabel: composeAddressLine({
+      street: address.street,
+      number: address.number,
+      complement: address.complement,
+      district: address.district,
+      city: address.city,
+      state: address.state,
+      reference: address.reference,
+    }),
+    addressStreet: address.street || null,
+    addressNumber: address.number || null,
+    addressComplement: address.complement,
+    addressDistrict: address.district || null,
+    addressCity: address.city || null,
+    addressState: address.state || null,
+    addressPostalCode: address.postalCode || null,
+    addressReference: address.reference,
+    latitude: quote.latitude,
+    longitude: quote.longitude,
+    precisionSource: quote.precisionSource,
+    precisionMeters: quote.precisionMeters,
+    distanceMeters: quote.distanceMeters,
+    deliveryFeeCents: quote.feeCents,
+    // Vem do token ASSINADO: o cliente nao consegue esconder que a taxa dele
+    // foi estimada em linha reta.
+    deliveryFeeEstimated: quote.estimated,
+  };
+}
+
+/**
+ * O token cru só existe na resposta e na URL do cliente; o banco guarda o
+ * SHA-256. Um dump não vira acesso a todos os pedidos em acompanhamento.
+ */
+export function newTrackingToken() {
+  const token = randomBytes(32).toString('base64url');
+  return { token, hash: hashTrackingToken(token) };
+}
+
+export function hashTrackingToken(token: string) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+/** Comparação em tempo constante, mesmo padrão do `METRICS_TOKEN`. */
+export function trackingTokenMatches(candidate: string, storedHash: string) {
+  const a = Buffer.from(hashTrackingToken(candidate), 'hex');
+  const b = Buffer.from(storedHash, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
+}

@@ -266,6 +266,13 @@ export class RealtimeService {
     if (event.startsWith('table.') || event.startsWith('table_session.')) {
       return ['table.view'];
     }
+    // Antes da regra de `order.`, que nao casa com o prefixo composto. Sem esta
+    // entrada o evento cairia no retorno vazio e seria emitido para a sala da
+    // FILIAL INTEIRA — todo mundo conectado veria os totais dos pedidos do link,
+    // inclusive quem nao tem permissao para ver pedido.
+    if (event.startsWith('public_order.')) {
+      return ['order.view'];
+    }
     if (event.startsWith('order.')) {
       return ['order.view'];
     }

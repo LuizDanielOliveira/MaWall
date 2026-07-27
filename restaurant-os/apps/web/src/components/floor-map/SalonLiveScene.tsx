@@ -414,11 +414,12 @@ export function SalonLiveScene({
   const selectedBounds = selectedGeometry
     ? centeredFloorItemBounds(selectedGeometry)
     : null;
-  const safeInsets = drawerOpen
-    ? compactViewport
-      ? { bottom: 260 }
-      : { right: 376 }
-    : undefined;
+  // No layout compacto o contexto vira uma folha abaixo do mapa, sem cobrir o
+  // viewport SVG. Reservar sua altura dentro da câmera reduzia o espaço útil a
+  // poucos pixels e empurrava a mesa selecionada para fora do topo. Em telas
+  // largas o drawer realmente sobrepõe a lateral direita e precisa do inset.
+  const safeInsets =
+    drawerOpen && !compactViewport ? { right: 376 } : undefined;
   const {
     viewportRef,
     viewport,

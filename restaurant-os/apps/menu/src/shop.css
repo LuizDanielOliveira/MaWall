@@ -1,0 +1,962 @@
+/**
+ * Storefront público — linguagem visual das 6 telas de referência.
+ *
+ * Tokens copiados de `apps/web/src/design-system/v2/tokens.css` em vez de
+ * importados: os dois apps têm build separado, e importar arrastaria os 430 KiB
+ * de CSS do sistema de gestão para a tela de quem só quer pedir comida. O que
+ * está aqui é o subconjunto que esta página usa, com os MESMOS valores.
+ *
+ * CONTRASTE — medido, não estimado:
+ *   branco sobre terracota #c63817 ......... 5,28:1  AA
+ *   grafite #171719 sobre coral #ff6b4a .... 6,35:1  AA
+ *   BRANCO sobre coral ..................... 2,82:1  REPROVA
+ * Por isso o texto do botão primário é sempre `var(--ros-on-brand)`, que troca
+ * de valor entre os temas. Cor fixa aqui reproduziria o bug do CTA do garçom.
+ */
+
+:root {
+  --ros-font-display: 'Space Grotesk Variable', 'Space Grotesk', system-ui, sans-serif;
+  --ros-font-ui: 'Hanken Grotesk Variable', 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+
+  --ros-canvas: #f3efe7;
+  --ros-canvas-soft: #faf8f3;
+  --ros-surface: #ffffff;
+  --ros-surface-soft: #faf8f3;
+
+  --ros-ink: #201c18;
+  --ros-ink-muted: rgba(32, 28, 24, 0.62);
+  --ros-ink-faint: rgba(32, 28, 24, 0.45);
+
+  --ros-brand: #c63817;
+  --ros-brand-action: #c63817;
+  --ros-brand-strong: #a93017;
+  --ros-brand-soft: #f9e3db;
+  --ros-on-brand: #ffffff;
+
+  --ros-border: rgba(40, 32, 24, 0.12);
+  --ros-border-strong: rgba(40, 32, 24, 0.2);
+
+  --ros-danger-strong: #a3231f;
+  --ros-success-strong: #1c6144;
+
+  --ros-radius-sm: 0.75rem;
+  --ros-radius-md: 1rem;
+  --ros-radius-lg: 1.5rem;
+  --ros-radius-pill: 999px;
+
+  --ros-shadow-sm: 0 10px 26px -14px rgba(24, 16, 8, 0.2), 0 2px 8px -4px rgba(24, 16, 8, 0.1);
+  --ros-shadow-md: 0 18px 48px -20px rgba(24, 16, 8, 0.24), 0 4px 14px -6px rgba(24, 16, 8, 0.12);
+  --ros-shadow-lg: 0 40px 80px -36px rgba(24, 16, 8, 0.34), 0 8px 24px -12px rgba(24, 16, 8, 0.18);
+
+  --shop-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --shop-bar-height: 4.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ros-canvas: #171719;
+    --ros-canvas-soft: #1d1d20;
+    --ros-surface: #232326;
+    --ros-surface-soft: #1d1d20;
+
+    --ros-ink: #f3efe7;
+    --ros-ink-muted: rgba(243, 239, 231, 0.66);
+    --ros-ink-faint: rgba(243, 239, 231, 0.46);
+
+    --ros-brand: #ff6b4a;
+    --ros-brand-action: #ff6b4a;
+    --ros-brand-strong: #ff8a6d;
+    --ros-brand-soft: rgba(255, 107, 74, 0.14);
+    /* Grafite, NÃO branco: branco sobre coral mede 2,82:1 e reprova. */
+    --ros-on-brand: #171719;
+
+    --ros-border: rgba(243, 239, 231, 0.14);
+    --ros-border-strong: rgba(243, 239, 231, 0.24);
+
+    --ros-danger-strong: #ff9d94;
+    --ros-success-strong: #7fd6ae;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ros-canvas);
+  color: var(--ros-ink);
+  font-family: var(--ros-font-ui);
+  font-size: 1rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  /* iOS: impede zoom involuntário ao focar campo e o “pulo” do teclado. */
+  -webkit-text-size-adjust: 100%;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 2px;
+  border-radius: var(--ros-radius-sm);
+}
+
+/* ── Estrutura ────────────────────────────────────────────────────────── */
+
+.shop {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  /* A barra fixa inferior não pode cobrir o último item da lista. */
+  padding-bottom: calc(var(--shop-bar-height) + env(safe-area-inset-bottom, 0px));
+}
+
+.shop-wrap {
+  width: 100%;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+/* ── Cabeçalho da loja ────────────────────────────────────────────────── */
+
+.shop-header {
+  background: var(--ros-canvas-soft);
+  border-bottom: 1px solid var(--ros-border);
+  padding: 1.5rem 0 1.25rem;
+}
+
+.shop-header__row {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.shop-header__logo {
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: var(--ros-radius-md);
+  object-fit: cover;
+  background: var(--ros-brand-soft);
+  flex: none;
+}
+
+.shop-header__name {
+  font-family: var(--ros-font-display);
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.shop-header__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  color: var(--ros-ink-muted);
+  font-size: 0.875rem;
+}
+
+.shop-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.shop-pill--open {
+  color: var(--ros-success-strong);
+  border-color: color-mix(in srgb, var(--ros-success-strong) 32%, transparent);
+}
+
+.shop-pill--closed {
+  color: var(--ros-danger-strong);
+  border-color: color-mix(in srgb, var(--ros-danger-strong) 32%, transparent);
+}
+
+.shop-pill__dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.shop-notice {
+  margin-top: 0.875rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-size: 0.875rem;
+}
+
+/* ── Busca e categorias ───────────────────────────────────────────────── */
+
+.shop-search {
+  position: relative;
+  margin: 1rem 0 0.75rem;
+}
+
+.shop-search input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  /* 16px evita o zoom automático do Safari iOS ao focar. */
+  font-size: 1rem;
+}
+
+.shop-catnav {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.625rem 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: color-mix(in srgb, var(--ros-canvas) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.shop-catnav::-webkit-scrollbar {
+  display: none;
+}
+
+.shop-catnav__chip {
+  flex: none;
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+  border-radius: var(--ros-radius-pill);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms var(--shop-ease), color 140ms var(--shop-ease);
+}
+
+.shop-catnav__chip[aria-current='true'] {
+  background: var(--ros-brand-action);
+  border-color: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+/* ── Lista do cardápio ────────────────────────────────────────────────── */
+
+.shop-section {
+  padding-top: 1.25rem;
+  scroll-margin-top: 4rem;
+}
+
+.shop-section__title {
+  font-family: var(--ros-font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0 0 0.75rem;
+}
+
+.shop-card {
+  width: 100%;
+  display: flex;
+  gap: 0.875rem;
+  align-items: flex-start;
+  text-align: left;
+  padding: 0.875rem;
+  margin-bottom: 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  cursor: pointer;
+  transition: border-color 140ms var(--shop-ease), transform 140ms var(--shop-ease);
+}
+
+.shop-card:hover:not(:disabled) {
+  border-color: var(--ros-border-strong);
+}
+
+.shop-card:active:not(:disabled) {
+  transform: scale(0.995);
+}
+
+.shop-card:disabled {
+  cursor: not-allowed;
+  /* Esgotado fica VISÍVEL e desabilitado. Sumir parece erro do site; riscado
+     comunica a verdade da operação. */
+  opacity: 0.55;
+}
+
+.shop-card__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.shop-card__name {
+  font-weight: 600;
+  margin: 0;
+}
+
+.shop-card__desc {
+  margin: 0.1875rem 0 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.875rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.shop-card__price {
+  margin-top: 0.5rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-card__thumb {
+  width: 5rem;
+  height: 5rem;
+  flex: none;
+  border-radius: var(--ros-radius-sm);
+  object-fit: cover;
+  background: var(--ros-surface-soft);
+}
+
+.shop-tag {
+  display: inline-block;
+  margin-top: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border);
+  color: var(--ros-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/* ── Barra fixa inferior ──────────────────────────────────────────────── */
+
+.shop-bar {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 20;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--ros-canvas) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--ros-border);
+}
+
+.shop-bar__inner {
+  max-width: 44rem;
+  margin: 0 auto;
+}
+
+/* ── Botões ───────────────────────────────────────────────────────────── */
+
+.shop-btn {
+  width: 100%;
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 140ms var(--shop-ease), transform 140ms var(--shop-ease);
+}
+
+/* Fundo e texto SEMPRE do mesmo par de tokens. Fixar um dos dois é como o CTA
+   do garçom acabou com 3,21:1. */
+.shop-btn--primary {
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+.shop-btn--primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.shop-btn--primary:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.shop-btn--ghost {
+  background: transparent;
+  border-color: var(--ros-border-strong);
+  color: var(--ros-ink);
+}
+
+.shop-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Bloqueio EXPLICADO: o slot do CTA vira a frase que diz o que falta, em vez
+   de um botão cinza sem motivo. */
+.shop-btn--blocked {
+  background: var(--ros-surface);
+  border-color: var(--ros-border);
+  color: var(--ros-ink-muted);
+  font-weight: 500;
+  font-size: 0.9375rem;
+  cursor: default;
+  opacity: 1;
+}
+
+.shop-btn__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.375rem;
+  height: 1.375rem;
+  padding: 0 0.375rem;
+  border-radius: var(--ros-radius-pill);
+  background: color-mix(in srgb, var(--ros-on-brand) 22%, transparent);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-btn__spacer {
+  flex: 1;
+}
+
+/* ── Bottom sheet do item ─────────────────────────────────────────────── */
+
+.shop-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(23, 19, 16, 0.44);
+  animation: shop-fade 160ms var(--shop-ease);
+}
+
+.shop-sheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 31;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 0.75rem 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  background: var(--ros-surface);
+  border-radius: var(--ros-radius-lg) var(--ros-radius-lg) 0 0;
+  box-shadow: var(--ros-shadow-lg);
+  animation: shop-rise 220ms var(--shop-ease);
+}
+
+.shop-sheet__inner {
+  max-width: 44rem;
+  margin: 0 auto;
+}
+
+.shop-sheet__grip {
+  width: 2.25rem;
+  height: 0.25rem;
+  margin: 0 auto 0.875rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-border-strong);
+}
+
+.shop-sheet__hero {
+  width: 100%;
+  height: 11rem;
+  object-fit: cover;
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-soft);
+  margin-bottom: 0.875rem;
+}
+
+.shop-sheet__title {
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+.shop-sheet__desc {
+  margin: 0.375rem 0 0;
+  color: var(--ros-ink-muted);
+}
+
+/* ── Campos ───────────────────────────────────────────────────────────── */
+
+.shop-field {
+  display: block;
+  margin-top: 1rem;
+}
+
+.shop-field__label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin-bottom: 0.375rem;
+}
+
+.shop-field__hint {
+  margin: 0.375rem 0 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+}
+
+.shop-field input,
+.shop-field textarea {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-canvas-soft);
+  font-size: 1rem;
+  resize: none;
+}
+
+.shop-field input:focus,
+.shop-field textarea:focus {
+  border-color: var(--ros-brand-action);
+}
+
+.shop-field--invalid input {
+  border-color: var(--ros-danger-strong);
+}
+
+/* Isca: fora da tela, fora do fluxo de foco e escondida de leitor de tela.
+   `display: none` seria pior — alguns robôs pulam campos não renderizados. */
+.shop-honeypot {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* ── Stepper ──────────────────────────────────────────────────────────── */
+
+.shop-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-canvas-soft);
+}
+
+.shop-stepper button {
+  width: 2.25rem;
+  height: 2.25rem;
+  border: none;
+  border-radius: 50%;
+  background: var(--ros-surface);
+  font-size: 1.125rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.shop-stepper button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.shop-stepper__value {
+  min-width: 2rem;
+  text-align: center;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Sacola ───────────────────────────────────────────────────────────── */
+
+.shop-line {
+  display: flex;
+  gap: 0.875rem;
+  align-items: flex-start;
+  padding: 0.875rem 0;
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.shop-line__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.shop-line__note {
+  margin: 0.25rem 0 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+}
+
+.shop-totals {
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+}
+
+.shop-totals__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.9375rem;
+}
+
+.shop-totals__row--total {
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--ros-border);
+  color: var(--ros-ink);
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.shop-totals__row strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Estados ──────────────────────────────────────────────────────────── */
+
+.shop-state {
+  padding: 3rem 1rem;
+  text-align: center;
+}
+
+.shop-state__title {
+  font-family: var(--ros-font-display);
+  font-size: 1.125rem;
+  font-weight: 650;
+  margin: 0 0 0.375rem;
+}
+
+.shop-state__body {
+  margin: 0 auto 1.25rem;
+  max-width: 26rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-error {
+  margin: 1rem 0 0;
+  padding: 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  background: color-mix(in srgb, var(--ros-danger-strong) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ros-danger-strong) 30%, transparent);
+  color: var(--ros-danger-strong);
+  font-size: 0.9375rem;
+}
+
+.shop-skeleton {
+  border-radius: var(--ros-radius-md);
+  background: linear-gradient(
+    90deg,
+    var(--ros-surface-soft) 25%,
+    var(--ros-surface) 50%,
+    var(--ros-surface-soft) 75%
+  );
+  background-size: 200% 100%;
+  animation: shop-shimmer 1.4s linear infinite;
+}
+
+/* ── Confirmação ──────────────────────────────────────────────────────── */
+
+.shop-done {
+  padding: 2.5rem 0 1rem;
+  text-align: center;
+}
+
+.shop-done__mark {
+  width: 3.5rem;
+  height: 3.5rem;
+  margin: 0 auto 1rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  animation: shop-pop 320ms var(--shop-ease);
+}
+
+.shop-done__title {
+  font-family: var(--ros-font-display);
+  font-size: 1.375rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  margin: 0 0 0.375rem;
+}
+
+.shop-done__body {
+  margin: 0 auto;
+  max-width: 26rem;
+  color: var(--ros-ink-muted);
+}
+
+/* ── Movimento ────────────────────────────────────────────────────────── */
+
+@keyframes shop-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes shop-rise {
+  from {
+    transform: translateY(14%);
+    opacity: 0;
+  }
+}
+
+@keyframes shop-pop {
+  from {
+    transform: scale(0.72);
+    opacity: 0;
+  }
+}
+
+@keyframes shop-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/**
+ * Movimento aqui é feedback, não decoração — então some por completo quando o
+ * sistema pede. `0.01ms` em vez de `none` para que os eventos `animationend`
+ * ainda disparem e nenhuma tela fique presa esperando.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── Escolha de pagamento ─────────────────────────────────────────────── */
+
+.shop-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.shop-choice {
+  flex: 1 1 8rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 140ms var(--shop-ease), background 140ms var(--shop-ease);
+}
+
+/* Selecionado usa o par completo de tokens de marca. Pintar só o fundo e
+   deixar a cor herdar foi como o CTA do garçom acabou com 3,21:1. */
+.shop-choice[aria-checked='true'] {
+  background: var(--ros-brand-action);
+  border-color: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  font-weight: 600;
+}
+
+/* ── Endereço da entrega ──────────────────────────────────────────────── */
+
+/* "opcional" faz parte do rótulo, com peso menor: escondê-lo em um hint faria
+   o cliente parar para preencher o que podia pular. */
+.shop-field__optional {
+  color: var(--ros-ink-faint);
+  font-weight: 500;
+}
+
+/* O que o CEP resolveu é do SERVIDOR — é o texto que o entregador vai ler.
+   Aparece como leitura, não como campo, para não divergir do ticket. */
+.shop-resolved {
+  margin: 0.625rem 0 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  font-size: 0.9375rem;
+}
+
+.shop-resolved__city {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+}
+
+/* Aviso NEUTRO, propositalmente diferente de `.shop-error`. Permissão negada e
+   endereço fora da área não são falhas do cliente e não podem ser pintados de
+   vermelho como se fossem. */
+.shop-note {
+  margin: 1rem 0 0;
+  padding: 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+  color: var(--ros-ink-muted);
+  font-size: 0.9375rem;
+}
+
+.shop-note strong {
+  color: var(--ros-ink);
+}
+
+.shop-quote {
+  margin-top: 1rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--ros-radius-md);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+
+.shop-quote__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.shop-quote__row strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-quote__meta {
+  margin: 0.25rem 0 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+}
+
+.shop-summary {
+  margin-top: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--ros-radius-md);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+
+.shop-summary__line {
+  margin: 0;
+  font-weight: 600;
+}
+
+.shop-summary__meta {
+  margin: 0.25rem 0 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+}
+
+/* ── Confirmação do pino ──────────────────────────────────────────────── */
+
+.shop-pin {
+  margin-top: 1.5rem;
+}
+
+.shop-pin__actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.shop-pin__actions .shop-btn {
+  flex: 1 1 8rem;
+}
+
+.shop-map {
+  position: relative;
+  margin-top: 0.5rem;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--ros-radius-md);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface-soft);
+}
+
+.shop-map__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* No modo ajuste a imagem passa das bordas do quadro: sem essa folga, arrastar
+   revelaria um vazio branco que parece tela quebrada. A folga também é o limite
+   do arrasto — a conversão de pixel para coordenada usa a mesma fração. */
+.shop-map--adjust .shop-map__img {
+  inset: -15%;
+  width: 130%;
+  height: 130%;
+}
+
+/* O pino é CRAVADO no centro e o mapa é que anda. É o que garante que o ponto
+   gravado seja exatamente o que o cliente estava vendo ao confirmar. */
+.shop-map__pin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(24, 16, 8, 0.35));
+}
+
+.shop-map__grab {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  /* O dedo move o MAPA, não rola a página: sem isso o arrasto vertical vira
+     scroll e o cliente nunca consegue subir o pino. */
+  touch-action: none;
+}
+
+.shop-map__grab:active {
+  cursor: grabbing;
+}
+
+/* Atribuição obrigatória do mapa. Fica FORA da imagem porque o modo ajuste
+   corta as bordas dela. */
+.shop-map__credit {
+  margin: 0.25rem 0 0;
+  color: var(--ros-ink-faint);
+  font-size: 0.6875rem;
+  text-align: right;
+}

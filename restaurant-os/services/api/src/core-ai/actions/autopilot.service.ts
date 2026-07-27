@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../../auth/auth.types';
@@ -23,9 +28,11 @@ import {
  */
 
 export const AUTOPILOT_CONFIG_TITLE = 'autopilot-config';
+export const AUTOPILOT_CONFIG_STATE_KEY = 'core-ai:autopilot-config:v1';
 /** Aplicações manuais necessárias antes de liberar o toggle de uma ação. */
 export const AUTOPILOT_MIN_MANUAL = 5;
 const GOVERNANCE_WINDOW_DAYS = 30;
+const AUTOPILOT_TRANSACTION_TIMEOUT_MS = 30_000;
 
 export interface AutopilotActionGovernance {
   actionKey: ActionKey;
@@ -38,11 +45,20 @@ export interface AutopilotActionGovernance {
 }
 
 export interface AutopilotGovernance {
+  /** Compatibilidade: true quando o executor pode ser habilitado. */
   killSwitch: boolean;
+  globalEnabled: boolean;
+  emergencyStopped: boolean;
+  emergencyStoppedAt: string | null;
+  inFlightExecutions: number;
   actions: AutopilotActionGovernance[];
 }
 
-type AutopilotConfig = Partial<Record<ActionKey, boolean>>;
+type AutopilotConfig = Partial<Record<ActionKey, boolean>> & {
+  emergencyStopped?: boolean;
+  emergencyStoppedAt?: string;
+  emergencyStoppedBy?: string;
+};
 
 /**
  * Fail-safe global: autonomia só existe com opt-in textual explícito.
@@ -74,18 +90,7 @@ export class AutopilotService {
     tenantId: string,
     branchId: string,
   ): Promise<AutopilotConfig> {
-    const row = await this.prisma.aiInsight.findFirst({
-      where: {
-        tenantId,
-        branchId,
-        type: 'GENERAL',
-        title: AUTOPILOT_CONFIG_TITLE,
-      },
-      orderBy: { createdAt: 'desc' },
-      select: { data: true },
-    });
-    const data = (row?.data ?? {}) as AutopilotConfig;
-    return data;
+    return this.getConfigWithin(this.prisma, tenantId, branchId);
   }
 
   /** Estado de governança de cada ação do catálogo (para a UI decidir o toggle). */
@@ -94,49 +99,72 @@ export class AutopilotService {
     branchId: string,
   ): Promise<AutopilotGovernance> {
     const config = await this.getConfig(tenantId, branchId);
+    const globalEnabled = this.globalEnabled();
     const since = new Date(
       Date.now() - GOVERNANCE_WINDOW_DAYS * 24 * 60 * 60 * 1000,
     );
     const keys = Object.keys(ACTION_CATALOG) as ActionKey[];
 
-    const actions = await Promise.all(
-      keys.map(async (actionKey) => {
-        const [manualApplied, autoApplied] = await Promise.all([
-          this.prisma.aiRecommendation.count({
-            where: {
-              tenantId,
-              branchId,
-              actionKey,
-              status: 'APPLIED',
-              appliedBy: { not: AUTOPILOT_ACTOR },
-              appliedAt: { gte: since },
-            },
-          }),
-          this.prisma.aiRecommendation.count({
-            where: {
-              tenantId,
-              branchId,
-              actionKey,
-              status: 'APPLIED',
-              appliedBy: AUTOPILOT_ACTOR,
-              appliedAt: { gte: since },
-            },
-          }),
-        ]);
-        const eligible = manualApplied >= AUTOPILOT_MIN_MANUAL;
-        return {
-          actionKey,
-          label: ACTION_CATALOG[actionKey].label,
-          enabled: Boolean(config[actionKey]) && eligible,
-          eligible,
-          manualApplied,
-          autoApplied,
-          minManual: AUTOPILOT_MIN_MANUAL,
-        } satisfies AutopilotActionGovernance;
+    const [actions, inFlightExecutions] = await Promise.all([
+      Promise.all(
+        keys.map(async (actionKey) => {
+          const [manualApplied, autoApplied] = await Promise.all([
+            this.prisma.aiRecommendation.count({
+              where: {
+                tenantId,
+                branchId,
+                actionKey,
+                status: 'APPLIED',
+                appliedBy: { not: AUTOPILOT_ACTOR },
+                appliedAt: { gte: since },
+              },
+            }),
+            this.prisma.aiRecommendation.count({
+              where: {
+                tenantId,
+                branchId,
+                actionKey,
+                status: 'APPLIED',
+                appliedBy: AUTOPILOT_ACTOR,
+                appliedAt: { gte: since },
+              },
+            }),
+          ]);
+          const eligible = manualApplied >= AUTOPILOT_MIN_MANUAL;
+          return {
+            actionKey,
+            label: ACTION_CATALOG[actionKey].label,
+            enabled:
+              globalEnabled &&
+              !config.emergencyStopped &&
+              Boolean(config[actionKey]) &&
+              eligible,
+            eligible,
+            manualApplied,
+            autoApplied,
+            minManual: AUTOPILOT_MIN_MANUAL,
+          } satisfies AutopilotActionGovernance;
+        }),
+      ),
+      this.prisma.aiActionExecution.count({
+        where: {
+          tenantId,
+          branchId,
+          automated: true,
+          status: { in: ['CLAIMED', 'EXECUTING'] },
+        },
       }),
-    );
+    ]);
 
-    return { killSwitch: this.globalEnabled(), actions };
+    return {
+      // Campo legado consumido pela UI como "executor disponivel".
+      killSwitch: globalEnabled && !config.emergencyStopped,
+      globalEnabled,
+      emergencyStopped: Boolean(config.emergencyStopped),
+      emergencyStoppedAt: config.emergencyStoppedAt ?? null,
+      inFlightExecutions,
+      actions,
+    };
   }
 
   /** Liga/desliga uma ação. Ligar exige elegibilidade (gate por dados). */
@@ -167,47 +195,251 @@ export class AutopilotService {
       }
     }
 
-    const config = await this.getConfig(tenantId, branchId);
-    const next = { ...config, [key]: enabled };
+    await this.prisma.$transaction(
+      async (tx) => {
+        await this.lockGovernanceWithin(tx, tenantId, branchId);
+        const config = await this.getConfigWithin(tx, tenantId, branchId);
+        if (enabled && config.emergencyStopped) {
+          throw new ConflictException({
+            code: 'AUTOPILOT_EMERGENCY_STOPPED',
+            message:
+              'A parada de emergencia esta ativa. Libere a reativacao antes de ligar uma acao.',
+          });
+        }
+        if (enabled && !this.globalEnabled()) {
+          throw new BadRequestException(
+            'Piloto automatico bloqueado globalmente.',
+          );
+        }
 
-    const existing = await this.prisma.aiInsight.findFirst({
+        const next = { ...config, [key]: enabled };
+        await this.persistConfigWithin(tx, tenantId, branchId, next);
+        await this.audit.createWithin(tx, {
+          tenantId,
+          branchId,
+          userId: user.sub,
+          action: 'ai.autopilot.config',
+          entity: 'Autopilot',
+          entityId: key,
+          before: config as Prisma.InputJsonValue,
+          after: next as Prisma.InputJsonValue,
+          metadata: { actionKey: key, enabled },
+        });
+      },
+      { maxWait: 5_000, timeout: AUTOPILOT_TRANSACTION_TIMEOUT_MS },
+    );
+
+    return this.getGovernance(tenantId, branchId);
+  }
+
+  /**
+   * Kill switch por filial. Configuracao, latch e auditoria comprometem na
+   * mesma transacao sob advisory lock; qualquer falha impede sucesso parcial.
+   */
+  async emergencyStop(user: JwtPayload): Promise<AutopilotGovernance> {
+    const tenantId = user.tenantId;
+    const branchId = user.branchId as string;
+    const now = new Date();
+
+    await this.prisma.$transaction(
+      async (tx) => {
+        await this.lockGovernanceWithin(tx, tenantId, branchId);
+        const before = await this.getConfigWithin(tx, tenantId, branchId);
+        const after: AutopilotConfig = {
+          ...before,
+          emergencyStopped: true,
+          emergencyStoppedAt: now.toISOString(),
+          emergencyStoppedBy: user.sub,
+        };
+        const disabledKeys: ActionKey[] = [];
+        for (const key of Object.keys(ACTION_CATALOG) as ActionKey[]) {
+          if (before[key]) disabledKeys.push(key);
+          after[key] = false;
+        }
+
+        await this.persistConfigWithin(tx, tenantId, branchId, after, now);
+        await this.audit.createWithin(tx, {
+          tenantId,
+          branchId,
+          userId: user.sub,
+          action: 'ai.autopilot.emergency_stop',
+          entity: 'Autopilot',
+          entityId: branchId,
+          before: before as Prisma.InputJsonValue,
+          after: after as Prisma.InputJsonValue,
+          metadata: {
+            disabledActionKeys: disabledKeys,
+            disabledCount: disabledKeys.length,
+          },
+        });
+      },
+      { maxWait: 5_000, timeout: AUTOPILOT_TRANSACTION_TIMEOUT_MS },
+    );
+
+    return this.getGovernance(tenantId, branchId);
+  }
+
+  /**
+   * Remove somente o latch. Nenhuma acao e religada automaticamente: o
+   * operador precisa habilitar cada capacidade novamente, de forma explicita.
+   */
+  async resumeAfterEmergencyStop(
+    user: JwtPayload,
+  ): Promise<AutopilotGovernance> {
+    const tenantId = user.tenantId;
+    const branchId = user.branchId as string;
+    const now = new Date();
+
+    await this.prisma.$transaction(
+      async (tx) => {
+        await this.lockGovernanceWithin(tx, tenantId, branchId);
+        const before = await this.getConfigWithin(tx, tenantId, branchId);
+        const after: AutopilotConfig = { ...before, emergencyStopped: false };
+        delete after.emergencyStoppedAt;
+        delete after.emergencyStoppedBy;
+
+        await this.persistConfigWithin(tx, tenantId, branchId, after, now);
+        await this.audit.createWithin(tx, {
+          tenantId,
+          branchId,
+          userId: user.sub,
+          action: 'ai.autopilot.emergency_stop.release',
+          entity: 'Autopilot',
+          entityId: branchId,
+          before: before as Prisma.InputJsonValue,
+          after: after as Prisma.InputJsonValue,
+          metadata: { actionsRestored: 0 },
+        });
+      },
+      { maxWait: 5_000, timeout: AUTOPILOT_TRANSACTION_TIMEOUT_MS },
+    );
+
+    return this.getGovernance(tenantId, branchId);
+  }
+
+  /**
+   * Executado dentro da transacao que reivindica a acao automatica. O mesmo
+   * lock usado pelo kill switch define uma fronteira atomica: depois do stop
+   * comprometer, nenhuma nova execucao consegue ser reivindicada.
+   */
+  async assertAutomatedExecutionAllowedWithin(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    actionKey: ActionKey,
+  ): Promise<void> {
+    await this.lockGovernanceWithin(tx, tenantId, branchId);
+    const config = await this.getConfigWithin(tx, tenantId, branchId);
+    if (
+      !this.globalEnabled() ||
+      config.emergencyStopped ||
+      config[actionKey] !== true
+    ) {
+      throw new ConflictException({
+        code: 'AUTOPILOT_EXECUTION_BLOCKED',
+        message: 'Execucao automatica bloqueada pela governanca da filial.',
+      });
+    }
+  }
+
+  private async lockGovernanceWithin(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+  ): Promise<void> {
+    const lockIdentity = `core-ai:autopilot-governance:${tenantId}:${branchId}`;
+    await tx.$queryRaw<Array<{ locked: boolean }>>(
+      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockIdentity}, 0)) IS NULL AS "locked"`,
+    );
+  }
+
+  private async getConfigWithin(
+    client: Pick<PrismaService, 'aiInsight'> | Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+  ): Promise<AutopilotConfig> {
+    const keyed = await client.aiInsight.findUnique({
+      where: {
+        tenantId_branchId_stateKey: {
+          tenantId,
+          branchId,
+          stateKey: AUTOPILOT_CONFIG_STATE_KEY,
+        },
+      },
+      select: { data: true },
+    });
+    if (keyed) return this.parseConfig(keyed.data);
+
+    const legacy = await client.aiInsight.findFirst({
       where: {
         tenantId,
         branchId,
+        stateKey: null,
         type: 'GENERAL',
         title: AUTOPILOT_CONFIG_TITLE,
       },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { data: true },
     });
-    const payload = {
-      type: 'GENERAL' as const,
-      title: AUTOPILOT_CONFIG_TITLE,
-      summary: `Piloto automático: ${Object.values(next).filter(Boolean).length} ação(ões) ligada(s)`,
-      data: next as unknown as Prisma.InputJsonValue,
-    };
-    if (existing) {
-      await this.prisma.aiInsight.update({
-        where: { id: existing.id },
-        data: payload,
-      });
-    } else {
-      await this.prisma.aiInsight.create({
-        data: { tenantId, branchId, ...payload },
-      });
+    return this.parseConfig(legacy?.data);
+  }
+
+  private parseConfig(data: unknown): AutopilotConfig {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+    const raw = data as Record<string, unknown>;
+    const parsed: AutopilotConfig = {};
+    for (const key of Object.keys(ACTION_CATALOG) as ActionKey[]) {
+      if (typeof raw[key] === 'boolean') parsed[key] = raw[key];
     }
+    if (raw.emergencyStopped === true) parsed.emergencyStopped = true;
+    if (typeof raw.emergencyStoppedAt === 'string') {
+      parsed.emergencyStoppedAt = raw.emergencyStoppedAt;
+    }
+    if (typeof raw.emergencyStoppedBy === 'string') {
+      parsed.emergencyStoppedBy = raw.emergencyStoppedBy;
+    }
+    return parsed;
+  }
 
-    await this.audit.create({
-      tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'ai.autopilot.config',
-      entity: 'Autopilot',
-      entityId: key,
-      metadata: { actionKey: key, enabled },
+  private async persistConfigWithin(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    config: AutopilotConfig,
+    now: Date = new Date(),
+  ): Promise<void> {
+    const enabledCount = (Object.keys(ACTION_CATALOG) as ActionKey[]).filter(
+      (key) => config[key] === true,
+    ).length;
+    const summary = config.emergencyStopped
+      ? 'Piloto automatico: parada de emergencia ativa'
+      : `Piloto automatico: ${enabledCount} acao(oes) ligada(s)`;
+    await tx.aiInsight.upsert({
+      where: {
+        tenantId_branchId_stateKey: {
+          tenantId,
+          branchId,
+          stateKey: AUTOPILOT_CONFIG_STATE_KEY,
+        },
+      },
+      update: {
+        type: 'GENERAL',
+        title: AUTOPILOT_CONFIG_TITLE,
+        summary,
+        data: config as Prisma.InputJsonValue,
+        createdAt: now,
+      },
+      create: {
+        tenantId,
+        branchId,
+        stateKey: AUTOPILOT_CONFIG_STATE_KEY,
+        type: 'GENERAL',
+        title: AUTOPILOT_CONFIG_TITLE,
+        summary,
+        data: config as Prisma.InputJsonValue,
+        createdAt: now,
+      },
     });
-
-    return this.getGovernance(tenantId, branchId);
   }
 
   /**
@@ -284,6 +516,13 @@ export class AutopilotService {
               branch.tenantId,
               branch.id,
               rec.id,
+              (tx) =>
+                this.assertAutomatedExecutionAllowedWithin(
+                  tx,
+                  branch.tenantId,
+                  branch.id,
+                  rec.actionKey as ActionKey,
+                ),
             );
             executed += 1;
             await this.notifyManagers(branch.tenantId, branch.id, result);

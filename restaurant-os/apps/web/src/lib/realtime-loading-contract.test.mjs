@@ -10,6 +10,10 @@ const viteSource = readFileSync(
   new URL("../../vite.config.ts", import.meta.url),
   "utf8",
 );
+const queryRouterSource = readFileSync(
+  new URL("../realtime/realtime-query-router.ts", import.meta.url),
+  "utf8",
+);
 
 test("realtime transport is loaded only after an authenticated token exists", () => {
   const tokenGate = providerSource.indexOf("if (!token)");
@@ -26,7 +30,10 @@ test("realtime transport is loaded only after an authenticated token exists", ()
     providerSource,
     /import\s*\{[^}]*\bio\b[^}]*\}\s*from\s*["']socket\.io-client["']/,
   );
-  assert.match(providerSource, /import type \{ Socket \} from "socket\.io-client"/);
+  assert.match(
+    providerSource,
+    /import type \{ Socket \} from "socket\.io-client"/,
+  );
   assert.match(
     providerSource,
     /await import\("socket\.io-client"\);\s*if \(cancelled\) return;/,
@@ -48,7 +55,10 @@ test("logout during transport loading cannot create or retain a socket", () => {
   const cancellation = providerSource.indexOf("cancelled = true", finalCleanup);
   const disposal = providerSource.indexOf("disposeSocket?.()", finalCleanup);
   assert.ok(finalCleanup >= 0 && cancellation > finalCleanup);
-  assert.ok(disposal > cancellation, "cleanup must cancel before disconnecting");
+  assert.ok(
+    disposal > cancellation,
+    "cleanup must cancel before disconnecting",
+  );
   assert.match(providerSource.slice(finalCleanup), /socket = null/);
 });
 
@@ -61,13 +71,22 @@ test("dynamic loading preserves realtime lifecycle and query invalidation", () =
     '"realtime.error"',
     '"reconnect_attempt"',
   ]) {
-    assert.ok(providerSource.includes(event), `missing realtime event ${event}`);
+    assert.ok(
+      providerSource.includes(event),
+      `missing realtime event ${event}`,
+    );
   }
   assert.match(providerSource, /activeSocket\.onAny\(handleAnyEvent\)/);
   assert.match(providerSource, /activeSocket\.offAny\(handleAnyEvent\)/);
-  assert.match(providerSource, /invalidateOperationalQueries\(eventNames, queryClient\)/);
+  assert.match(
+    providerSource,
+    /invalidateOperationalQueries\(eventNames, queryClient\)/,
+  );
   assert.match(providerSource, /window\.setTimeout\(flushInvalidations, 50\)/);
-  assert.match(providerSource, /const eventsRef = useRef<RealtimeEvent\[]>\(\[]\)/);
+  assert.match(
+    providerSource,
+    /const eventsRef = useRef<RealtimeEvent\[]>\(\[]\)/,
+  );
   assert.doesNotMatch(providerSource, /setEvents\(/);
   assert.match(providerSource, /scheduleEventRender\(emittedAt\)/);
   assert.match(providerSource, /1_000 - elapsed/);
@@ -75,6 +94,24 @@ test("dynamic loading preserves realtime lifecycle and query invalidation", () =
     providerSource,
     /window\.clearTimeout\(lastEventRenderTimerRef\.current\)/,
   );
+});
+
+test("reconnection refreshes active operational truth after missed events", () => {
+  assert.match(providerSource, /let connectionNeedsResync = false/);
+  assert.match(
+    providerSource,
+    /const handleDisconnect[\s\S]*?connectionNeedsResync = true/,
+  );
+  assert.match(
+    providerSource,
+    /const handleReconnectAttempt[\s\S]*?connectionNeedsResync = true/,
+  );
+  assert.match(
+    providerSource,
+    /if \(connectionNeedsResync\)[\s\S]*?resyncOperationalQueries\(queryClient\)/,
+  );
+  assert.match(queryRouterSource, /export function resyncOperationalQueries/);
+  assert.match(queryRouterSource, /refetchType: "active"/);
 });
 
 test("PWA precaches only the shell and caches authenticated assets on demand", () => {
@@ -93,7 +130,7 @@ test("PWA precaches only the shell and caches authenticated assets on demand", (
   assert.match(
     viteSource,
     /\(\?:\\bfrom\\s\*\|\\bimport\\s\*\)/,
-    'offline dependency graph must follow static imports only',
+    "offline dependency graph must follow static imports only",
   );
   assert.match(viteSource, /cacheName: 'restaurant-os-runtime-code-v1'/);
   assert.match(viteSource, /cacheName: 'restaurant-os-runtime-fonts-v1'/);

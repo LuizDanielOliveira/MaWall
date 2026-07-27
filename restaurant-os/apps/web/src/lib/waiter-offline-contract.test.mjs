@@ -5,6 +5,7 @@ import test from "node:test";
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 const queue = await read("../waiter/offline-queue.ts");
+const queueSchema = await read("../waiter/offline-queue-schema.ts");
 const shell = await read("../waiter/WaiterShell.tsx");
 const order = await read("../waiter/routes/WaiterOrder.tsx");
 const tableDetail = await read("../waiter/routes/WaiterTableDetail.tsx");
@@ -60,6 +61,29 @@ test("fila e dead-letter sao isoladas por tenant, filial e usuario", () => {
   assert.match(shell, /offlineQueueScopeFor\(user\)/);
   assert.match(order, /offlineQueueScopeFor\(user\)/);
   assert.match(tableDetail, /offlineQueueScopeFor\(user\)/);
+});
+
+test("payload persistido passa por schema e allowlist antes de qualquer replay", () => {
+  assert.match(queue, /parsePersistedQueue\(raw\)/);
+  assert.match(queue, /validateQueuedMutationInput\(labelKey, spec\)/);
+  assert.match(
+    queueSchema,
+    /\^\\\/tables\\\/[\s\S]*?\\\/status\$/,
+    "status de mesa usa rota ancorada",
+  );
+  assert.match(
+    queueSchema,
+    /\^\\\/orders\\\/[\s\S]*?\\\/items\$/,
+    "item de pedido usa rota ancorada",
+  );
+  assert.doesNotMatch(
+    queue,
+    /JSON\.parse\(raw\) as QueuedMutation\[\]/,
+    "cast TypeScript nao substitui validacao em runtime",
+  );
+  assert.match(queue, /recordInvalidPersistedMutations/);
+  assert.match(queue, /reason: "invalid_payload"/);
+  assert.match(queue, /context: safeMutationContext\(entry\.spec\)/);
 });
 
 test("so erro de REDE entra na fila; recusa do servidor nunca", () => {
@@ -225,6 +249,23 @@ test("rejeicoes permanentes ficam visiveis ate confirmacao humana", () => {
   assert.match(shell, /offline\.droppedCount > 0/);
   assert.match(shell, /clearDroppedCount\(offlineScope\)/);
   assert.match(shell, /waiter\.offline\.droppedAria/);
+  assert.match(queue, /recordAppliedMutation\(normalizedScope\)/);
+  assert.match(shell, /offline\.appliedCount - previousAppliedRef\.current/);
+  assert.doesNotMatch(
+    shell,
+    /previousPendingRef/,
+    "fila vazia nao prova que a acao foi aceita; ela pode ter virado dead-letter",
+  );
+  assert.match(
+    shell,
+    /const canRetry = state === "pending" \|\| state === "degraded"/,
+    "somente backlog executavel ou realtime degradado oferece retry",
+  );
+  assert.doesNotMatch(
+    shell,
+    /state !== "offline" && state !== "syncing"/,
+    "dead-letter e conflito nao podem prometer um replay que nao existe",
+  );
 });
 
 test("impressao termica: bytes do API + WebSerial com fallback HTML", () => {

@@ -5,11 +5,28 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import { TenantContextService } from '../../database/tenant-context.service';
 import { UsersService } from '../../users/users.service';
 import type { AuthenticatedRequest, JwtPayload } from '../auth.types';
+import { PUBLIC_ROUTE_KEY } from '../decorators/public-route.decorator';
+
+/**
+ * Marca que esta requisição já passou pelo guard. Este guard roda como
+ * `APP_GUARD` global E continua declarado em `@UseGuards` na maioria dos
+ * controllers — os dois são desejáveis (o global fecha o default, o explícito
+ * documenta a intenção no ponto de uso), mas sem esta marca ele executaria
+ * `findAuthUserById` DUAS vezes por requisição em ~356 rotas, desfazendo a
+ * redução de 5 statements para 1.
+ *
+ * É um `Symbol` e não uma string para que nada vindo do cliente possa colidir
+ * com a chave e forjar uma requisição "já autenticada".
+ */
+const RESOLVED = Symbol('jwtAuthGuard.resolved');
+
+type ResolvedRequest = AuthenticatedRequest & { [RESOLVED]?: true };
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -18,10 +35,31 @@ export class JwtAuthGuard implements CanActivate {
     private readonly configService: ConfigService,
     private readonly usersService: UsersService,
     private readonly tenantContext: TenantContextService,
+    private readonly reflector?: Reflector,
   ) {}
 
   async canActivate(context: ExecutionContext) {
-    const request: Request = context.switchToHttp().getRequest<Request>();
+    // Contexto não-HTTP (WebSocket) não passa por aqui: o RealtimeGateway
+    // autentica no `handleConnection` — verifica o token, recarrega o usuário
+    // pelo banco, compara o contexto de segurança e derruba a conexão quando
+    // não confere — e cada `@SubscribeMessage` reexamina `client.data.user` e
+    // a permissão. Rodar este guard ali quebraria o realtime sem ganho:
+    // `switchToHttp()` não devolve requisição num contexto de socket.
+    if (typeof context.getType === 'function' && context.getType() !== 'http') {
+      return true;
+    }
+
+    if (this.isPublicRoute(context)) {
+      return true;
+    }
+
+    const request = context.switchToHttp().getRequest<ResolvedRequest>();
+
+    if (request?.[RESOLVED]) {
+      // Já resolvido nesta mesma requisição pelo guard global; o resultado
+      // (user, authUser, tenant vinculado) continua válido.
+      return true;
+    }
 
     const token: string | null = this.extractTokenFromHeader(request);
 
@@ -55,12 +93,35 @@ export class JwtAuthGuard implements CanActivate {
     const authenticatedRequest = request as AuthenticatedRequest;
     authenticatedRequest.user = payload;
     authenticatedRequest.authUser = authUser;
+    Object.defineProperty(authenticatedRequest, RESOLVED, {
+      value: true,
+      enumerable: false,
+      configurable: true,
+    });
 
     // Liga o enforcement runtime de isolamento (tenant-guard do Prisma) ao
     // tenant autenticado desta requisição.
     this.tenantContext.bindTenant(authUser.tenantId);
 
     return true;
+  }
+
+  /**
+   * Uma rota só escapa do JWT se ALGUÉM a declarou pública por escrito.
+   * Sem `Reflector` (guard instanciado à mão) a resposta é "não é pública":
+   * na dúvida, exigir credencial.
+   */
+  private isPublicRoute(context: ExecutionContext) {
+    if (!this.reflector) {
+      return false;
+    }
+
+    const reason = this.reflector.getAllAndOverride<string>(PUBLIC_ROUTE_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
+    return typeof reason === 'string' && reason.length > 0;
   }
 
   private hasValidSecurityClaims(payload: JwtPayload) {

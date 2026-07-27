@@ -1,4 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { EvidenceService } from '../retrieval/evidence.service';
 import { PatternService, curveAverage } from '../patterns/pattern.service';
@@ -47,6 +51,12 @@ export interface Deliberation {
   conclusion: string;
   decisionId: string | null;
 }
+
+type PersistedDeliberationRow = {
+  id: string;
+  createdAt: Date;
+  decisionData: unknown;
+};
 
 interface Proposal {
   text: string;
@@ -296,8 +306,29 @@ export class CouncilService {
     private readonly calibration: CalibrationService,
   ) {}
 
+  /**
+   * Read model for the Council screen.
+   *
+   * This method is intentionally side-effect free: it only materializes the
+   * latest persisted deliberation and never gathers live evidence or creates a
+   * new decision log. New deliberations must go through `deliberate`.
+   */
+  async latest(
+    tenantId: string,
+    branchId: string,
+  ): Promise<Deliberation | null> {
+    const row = await this.prisma.aiDecisionLog.findFirst({
+      where: { tenantId, branchId, decisionType: 'deliberation' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, createdAt: true, decisionData: true },
+    });
+
+    return row ? materializeDeliberation(row) : null;
+  }
+
   async deliberate(tenantId: string, branchId: string): Promise<Deliberation> {
     const now = new Date();
+    const generatedAt = now.toISOString();
     const [
       { riskLevel, evidence },
       profile,
@@ -401,7 +432,7 @@ export class CouncilService {
     });
 
     // Observabilidade: a deliberação entra no mesmo pulmão (auditável).
-    let decisionId: string | null = null;
+    let decisionId: string;
     try {
       const log = await this.prisma.aiDecisionLog.create({
         data: {
@@ -409,12 +440,20 @@ export class CouncilService {
           branchId,
           decisionType: 'deliberation',
           decisionData: {
+            version: 2,
+            generatedAt,
             question: core.question,
             conclusion: core.conclusion,
             steps: core.steps.map((s) => ({
+              // Retained for compatibility with existing analytics.
               agent: s.agentKey,
+              agentKey: s.agentKey,
+              agentName: s.agentName,
+              tone: s.tone,
               act: s.act,
               text: s.text,
+              refs: s.refs,
+              addressed: s.addressed ?? null,
             })),
           },
         },
@@ -422,14 +461,121 @@ export class CouncilService {
       });
       decisionId = log.id;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Log da deliberação falhou: ${message}`);
+      this.logger.error(
+        JSON.stringify({
+          event: 'council_deliberation_persist_failed',
+          errorType: error instanceof Error ? error.name : 'unknown',
+        }),
+      );
+      throw new ServiceUnavailableException({
+        code: 'COUNCIL_DELIBERATION_PERSIST_FAILED',
+        message:
+          'Nao foi possivel registrar a deliberacao. Tente novamente em instantes.',
+      });
     }
 
     return {
-      generatedAt: now.toISOString(),
+      generatedAt,
       decisionId,
       ...core,
     };
   }
+}
+
+const COUNCIL_ACTS = new Set<CouncilAct>([
+  'observa',
+  'contextualiza',
+  'antecipa',
+  'propoe',
+  'questiona',
+  'protege',
+  'decide',
+]);
+
+const AGENT_PRESENTATION: Record<string, { name: string; tone: string }> = {
+  sentinela: { name: 'Sentinela', tone: 'info' },
+  cronista: { name: 'Cronista', tone: 'violet' },
+  oraculo: { name: 'Oráculo', tone: 'cyan' },
+  estrategista: { name: 'Estrategista', tone: 'accent' },
+  auditor: { name: 'Auditor', tone: 'success' },
+  guardiao: { name: 'Guardião', tone: 'amber' },
+  piloto: { name: 'Piloto', tone: 'amber' },
+};
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}
+
+/**
+ * Materializes both the complete v2 payload and legacy Council logs. Legacy
+ * rows did not persist refs/addressed/tone/name; they remain readable with safe
+ * presentation defaults while new rows retain the full audit trail.
+ */
+export function materializeDeliberation(
+  row: PersistedDeliberationRow,
+): Deliberation | null {
+  const data = record(row.decisionData);
+  if (
+    !data ||
+    typeof data.question !== 'string' ||
+    typeof data.conclusion !== 'string' ||
+    !Array.isArray(data.steps)
+  ) {
+    return null;
+  }
+
+  const steps: DeliberationStep[] = [];
+  for (const rawStep of data.steps) {
+    const step = record(rawStep);
+    if (!step) continue;
+    const agentKey =
+      typeof step.agentKey === 'string'
+        ? step.agentKey
+        : typeof step.agent === 'string'
+          ? step.agent
+          : null;
+    if (
+      !agentKey ||
+      typeof step.act !== 'string' ||
+      !COUNCIL_ACTS.has(step.act as CouncilAct) ||
+      typeof step.text !== 'string'
+    ) {
+      continue;
+    }
+    const presentation = AGENT_PRESENTATION[agentKey] ?? {
+      name: agentKey,
+      tone: 'info',
+    };
+    steps.push({
+      agentKey,
+      agentName:
+        typeof step.agentName === 'string' ? step.agentName : presentation.name,
+      tone: typeof step.tone === 'string' ? step.tone : presentation.tone,
+      act: step.act as CouncilAct,
+      text: step.text,
+      refs: stringArray(step.refs),
+      ...(typeof step.addressed === 'string'
+        ? { addressed: step.addressed }
+        : {}),
+    });
+  }
+
+  return {
+    generatedAt:
+      typeof data.generatedAt === 'string'
+        ? data.generatedAt
+        : row.createdAt.toISOString(),
+    question: data.question,
+    steps,
+    conclusion: data.conclusion,
+    decisionId: row.id,
+  };
 }

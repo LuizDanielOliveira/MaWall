@@ -1,0 +1,305 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import {
+  ADMIN_MIN_WIDTH,
+  ADMIN_MIN_WIDTH_QUERY,
+  SMALL_SCREEN_SECTIONS,
+  isSmallScreenSection,
+  resolveViewportAccess,
+} from "./viewport-gate.js";
+import { DASHBOARD_SECTION_IDS } from "./dashboard-route.js";
+
+const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+
+const app = await read("../app/App.tsx");
+const gate = await read("../components/layout/SmallScreenGate.tsx");
+const gateCss = await read("../components/layout/small-screen-gate.css");
+const hook = await read("./use-viewport-access.ts");
+const ptBR = await read("../i18n/locales/pt-BR.ts");
+const enUS = await read("../i18n/locales/en-US.ts");
+
+/* ---- Política -------------------------------------------------------------- */
+
+test("o limiar é 768px e existe num lugar só", () => {
+  assert.equal(ADMIN_MIN_WIDTH, 768);
+  assert.equal(ADMIN_MIN_WIDTH_QUERY, "(min-width: 768px)");
+  assert.doesNotMatch(
+    hook,
+    /\(min-width:\s*\d/,
+    "o hook não pode reescrever a media query — ela vem de viewport-gate",
+  );
+});
+
+test("as seções de consulta existem no roteador e nenhuma é operacional", () => {
+  const operational = [
+    "overview",
+    "floor",
+    "tables",
+    "kitchen",
+    "bar",
+    "orders",
+    "billing",
+    "cash",
+    "menu",
+    "inventory",
+    "reservations",
+    "alerts",
+    "delivery",
+  ];
+
+  for (const section of SMALL_SCREEN_SECTIONS) {
+    assert.ok(
+      DASHBOARD_SECTION_IDS.includes(section),
+      `${section} precisa ser uma seção real do dashboard`,
+    );
+    assert.ok(
+      !operational.includes(section),
+      `${section} comanda a operação e não pode abrir em tela pequena`,
+    );
+    assert.ok(isSmallScreenSection(section));
+  }
+
+  for (const section of operational) {
+    assert.ok(
+      !isSmallScreenSection(section),
+      `${section} não pode estar na allowlist`,
+    );
+  }
+});
+
+/* ---- Decisão -------------------------------------------------------------- */
+
+const PHONE = 390;
+const TABLET = 768;
+
+test("o modo garçom nunca é bloqueado por largura", () => {
+  for (const pathname of [
+    "/waiter",
+    "/waiter/tables",
+    "/waiter/tables/abc/order",
+    "/waiter/tables/abc/checkout",
+  ]) {
+    for (const width of [320, PHONE, 430, TABLET, 1920]) {
+      const access = resolveViewportAccess({ width, pathname });
+      assert.equal(access.allowed, true, `${pathname} @ ${width} deve abrir`);
+      assert.equal(access.scope, "waiter");
+    }
+  }
+});
+
+test("no limiar exato a operação abre; um pixel abaixo, não", () => {
+  assert.equal(
+    resolveViewportAccess({ width: TABLET, pathname: "/app/floor" }).allowed,
+    true,
+    "768px é inclusivo — foi a largura escolhida para permitir tablet retrato",
+  );
+  assert.equal(
+    resolveViewportAccess({ width: TABLET - 1, pathname: "/app/floor" }).allowed,
+    false,
+  );
+});
+
+test("seções operacionais são bloqueadas no celular e as de consulta passam", () => {
+  for (const section of ["floor", "kitchen", "bar", "cash", "billing"]) {
+    const access = resolveViewportAccess({
+      width: PHONE,
+      pathname: `/app/${section}`,
+    });
+    assert.equal(access.allowed, false, `${section} deve bloquear`);
+    assert.equal(access.reason, "operational-section");
+    assert.deepEqual(access.allowedSections, SMALL_SCREEN_SECTIONS);
+  }
+
+  for (const section of SMALL_SCREEN_SECTIONS) {
+    const access = resolveViewportAccess({
+      width: PHONE,
+      pathname: `/app/${section}`,
+    });
+    assert.equal(access.allowed, true, `${section} deve abrir`);
+    assert.equal(access.scope, "consultation");
+  }
+});
+
+test("KDS e plataforma são superfícies de tela grande", () => {
+  for (const pathname of ["/kds", "/kds?queue=kitchen", "/platform"]) {
+    const access = resolveViewportAccess({ width: PHONE, pathname });
+    assert.equal(access.allowed, false);
+    assert.equal(access.reason, "large-screen-surface");
+  }
+});
+
+test("a raiz autenticada não entrega shell operacional no celular", () => {
+  const access = resolveViewportAccess({ width: PHONE, pathname: "/" });
+  assert.equal(access.allowed, false);
+  assert.equal(access.reason, "operational-section");
+});
+
+test("largura desconhecida falha ABERTA e nunca esconde a operação", () => {
+  for (const width of [Number.NaN, 0, undefined, null]) {
+    const access = resolveViewportAccess({ width, pathname: "/app/floor" });
+    assert.equal(
+      access.allowed,
+      true,
+      "sem largura confiável, bloquear seria pior que permitir",
+    );
+  }
+});
+
+test("a oferta de modo garçom depende de permissão", () => {
+  const blocked = { width: PHONE, pathname: "/app/floor" };
+  assert.equal(
+    resolveViewportAccess({ ...blocked, hasWaiterAccess: true }).offerWaiter,
+    true,
+  );
+  assert.equal(
+    resolveViewportAccess({ ...blocked, hasWaiterAccess: false }).offerWaiter,
+    false,
+    "oferecer /waiter sem table.view manda o operador para uma tela vazia",
+  );
+});
+
+/* ---- Integração no App ---------------------------------------------------- */
+
+test("App monta a trava antes de qualquer superfície administrativa", () => {
+  const gateIndex = app.indexOf("if (!access.allowed)");
+  const platformIndex = app.indexOf('path.startsWith("/platform")');
+  const waiterIndex = app.indexOf('path.startsWith("/waiter")');
+  const dashboardIndex = app.indexOf("<OperationalDashboard />");
+
+  assert.ok(gateIndex > 0, "App precisa consultar a decisão da trava");
+  assert.ok(
+    gateIndex < platformIndex,
+    "a trava deve preceder a área de plataforma",
+  );
+  assert.ok(gateIndex < waiterIndex, "a trava avalia /waiter e o libera");
+  assert.ok(
+    gateIndex < dashboardIndex,
+    "o dashboard operacional não pode montar atrás da trava",
+  );
+
+  const loginIndex = app.indexOf("<LoginPage />");
+  assert.ok(
+    loginIndex < gateIndex,
+    "o login precisa abrir no celular — autenticar vem antes da trava",
+  );
+
+  const setPasswordIndex = app.indexOf("<SetPasswordPage />");
+  assert.ok(
+    setPasswordIndex < gateIndex,
+    "definir senha por link precisa abrir no celular",
+  );
+});
+
+test("a trava desmonta o shell em vez de sobrepor", () => {
+  assert.match(
+    app,
+    /if \(!access\.allowed\) \{\s*return <SmallScreenGate/,
+    "retorno antecipado: nada de 12 queries pollando atrás da tela",
+  );
+});
+
+/* ---- Tela de contenção ---------------------------------------------------- */
+
+test("a tela de contenção é acessível e oferece as duas saídas", () => {
+  assert.match(gate, /<main\b/, "estado terminal ocupa a página");
+  assert.match(gate, /<h1 className="ros-screen-gate-title">/);
+  assert.equal(
+    [...gate.matchAll(/<h1\b/g)].length,
+    1,
+    "a tela sem shell é dona do único H1",
+  );
+  assert.match(gate, /href="\/waiter\/tables"/);
+  assert.match(gate, /access\.allowedSections\.map/);
+  assert.match(gate, /dashboardSectionPath\(section\)/);
+  assert.match(
+    gate,
+    /aria-label=\{t\("viewportGate\.consultationAria"\)\}/,
+    "a lista de saídas precisa de nome acessível",
+  );
+});
+
+test("nenhuma string da tela de contenção nasce fora de t()", () => {
+  // Nome de marca não se traduz — a tela de boot usa o mesmo literal.
+  const BRAND = new Set([">Restaurant OS<"]);
+  const literals = (
+    gate.match(
+      />[ \n]*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-Za-zÁ-úç]+(?: [A-Za-zÁ-úç]+){1,6}[ \n]*</g,
+    ) ?? []
+  ).filter((literal) => !BRAND.has(literal.trim()));
+
+  assert.deepEqual(
+    literals,
+    [],
+    `texto literal em JSX: ${JSON.stringify(literals)}`,
+  );
+});
+
+test("as chaves existem nos DOIS catálogos", () => {
+  const keys = [
+    "brandTagline",
+    "eyebrow",
+    "title",
+    "detailOperational",
+    "detailLargeSurface",
+    "waiterCta",
+    "waiterCtaHint",
+    "consultationAria",
+    "consultationLabel",
+    "diagnostic",
+  ];
+  for (const catalog of [ptBR, enUS]) {
+    assert.match(catalog, /^ {2}viewportGate: \{$/m);
+    for (const key of keys) {
+      assert.match(
+        catalog,
+        new RegExp(`^ {4}${key}:`, "m"),
+        `chave ausente: viewportGate.${key}`,
+      );
+    }
+  }
+});
+
+/* ---- CSS ------------------------------------------------------------------ */
+
+test("a tela respeita tema, alvo de toque e redução de movimento", () => {
+  assert.match(gateCss, /\[data-theme="dark"\] \.ros-screen-gate \{/);
+  assert.match(gateCss, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(
+    gateCss,
+    /animation: none;/,
+    "o movimento de entrada precisa ser desligável",
+  );
+
+  const touchTargets = [...gateCss.matchAll(/min-height:\s*(\d+)px/g)].map(
+    (match) => Number(match[1]),
+  );
+  assert.ok(touchTargets.length >= 2, "os controles devem declarar altura");
+  for (const target of touchTargets) {
+    assert.ok(
+      target >= 44,
+      `alvo de toque de ${target}px é pequeno para dedo em movimento`,
+    );
+  }
+
+  const smallFonts = [...gateCss.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)]
+    .map((match) => Number(match[1]))
+    .filter((size) => size < 11);
+  assert.deepEqual(
+    smallFonts,
+    [],
+    "nada abaixo de 11px numa tela lida em celular",
+  );
+});
+
+test("o hook observa media query, não innerWidth em render", () => {
+  assert.match(hook, /window\.matchMedia\(ADMIN_MIN_WIDTH_QUERY\)/);
+  assert.match(hook, /addEventListener\("change", sync\)/);
+  assert.match(hook, /removeEventListener\("change", sync\)/);
+  assert.match(
+    hook,
+    /orientationchange/,
+    "girar o tablet precisa reavaliar a decisão",
+  );
+});

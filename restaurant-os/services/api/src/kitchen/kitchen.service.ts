@@ -484,21 +484,80 @@ export class KitchenService {
     scope: TicketScope,
     ticketId: string,
     dto: TicketActionDto,
+    expectedTableSessionId?: string,
   ) {
     const branchId = this.getBranchId(user);
 
-    const ticket = await this.getTicketForAction(
-      user.tenantId,
-      branchId,
-      scope,
-      ticketId,
-    );
-
-    if (ticket.status !== KitchenTicketStatus.READY) {
-      throw new BadRequestException('Apenas tickets READY podem ser entregues');
-    }
-
     const result = await this.prisma.$transaction(async (tx) => {
+      const lockedTickets = expectedTableSessionId
+        ? await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT ticket."id"
+            FROM "KitchenTicket" AS ticket
+            INNER JOIN "Order" AS restaurant_order
+              ON restaurant_order."id" = ticket."orderId"
+              AND restaurant_order."tenantId" = ticket."tenantId"
+              AND restaurant_order."branchId" = ticket."branchId"
+            WHERE ticket."id" = ${ticketId}
+              AND ticket."tenantId" = ${user.tenantId}
+              AND ticket."branchId" = ${branchId}
+              AND restaurant_order."tableSessionId" = ${expectedTableSessionId}
+            FOR UPDATE OF ticket, restaurant_order
+          `)
+        : await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT ticket."id"
+            FROM "KitchenTicket" AS ticket
+            INNER JOIN "Order" AS restaurant_order
+              ON restaurant_order."id" = ticket."orderId"
+              AND restaurant_order."tenantId" = ticket."tenantId"
+              AND restaurant_order."branchId" = ticket."branchId"
+            WHERE ticket."id" = ${ticketId}
+              AND ticket."tenantId" = ${user.tenantId}
+              AND ticket."branchId" = ${branchId}
+            FOR UPDATE OF ticket, restaurant_order
+          `);
+
+      if (lockedTickets.length === 0) {
+        if (expectedTableSessionId) {
+          throw new ConflictException(
+            'O ticket mudou de sessao. Atualize a mesa antes de entregar.',
+          );
+        }
+        throw new NotFoundException('Ticket não encontrado');
+      }
+
+      const ticket = await tx.kitchenTicket.findFirst({
+        where: {
+          id: ticketId,
+          tenantId: user.tenantId,
+          branchId,
+          kitchenStation: this.getStationWhere(scope),
+          order: expectedTableSessionId
+            ? { tableSessionId: expectedTableSessionId }
+            : undefined,
+        },
+        include: this.ticketInclude(),
+      });
+      if (!ticket) {
+        throw new ConflictException(
+          'O ticket mudou. Atualize a fila antes de entregar.',
+        );
+      }
+      if (
+        expectedTableSessionId &&
+        ticket.status === KitchenTicketStatus.DELIVERED
+      ) {
+        // O modo garcom pode repetir a mesma entrega quando a resposta 2xx se
+        // perde ou quando um lote teve sucesso parcial. Para a mesma sessao, o
+        // estado terminal ja confirmado e um sucesso idempotente sem efeitos.
+        return {
+          alreadyDelivered: true as const,
+          ticket,
+        };
+      }
+      if (ticket.status !== KitchenTicketStatus.READY) {
+        throw new ConflictException('Apenas tickets READY podem ser entregues');
+      }
+
       const now = new Date();
 
       const updatedTicket = await tx.kitchenTicket.update({
@@ -567,11 +626,17 @@ export class KitchenService {
       });
 
       return {
+        alreadyDelivered: false as const,
+        beforeTicket: ticket,
         updatedTicket,
         tableChange,
         stockChanges,
       };
     });
+
+    if (result.alreadyDelivered) {
+      return this.findOne(user, scope, ticketId);
+    }
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -580,7 +645,7 @@ export class KitchenService {
       action: `${scope}.ticket_delivered`,
       entity: 'KitchenTicket',
       entityId: ticketId,
-      before: this.toJson({ status: ticket.status }),
+      before: this.toJson({ status: result.beforeTicket.status }),
       after: this.toJson(result.updatedTicket),
     });
 

@@ -1,10 +1,27 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Banknote, CreditCard, ReceiptText } from "lucide-react";
+import {
+  ArrowLeft,
+  Banknote,
+  CheckCircle2,
+  CreditCard,
+  Minus,
+  Plus,
+  ReceiptText,
+  Users,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
-import { api, ApiError, type Bill, type PaymentMethod } from "../../lib/api";
+import {
+  api,
+  ApiError,
+  type Bill,
+  type BillItem,
+  type BillSplit,
+  type ExternalPaymentRecord,
+  type PaymentMethod,
+} from "../../lib/api";
 import { haptic } from "../../lib/haptics";
 import { parseMoneyToCents } from "../../ui/formatters";
 import { paymentMethodLabel } from "../../ui/status";
@@ -16,6 +33,7 @@ import {
   useSessionDetail,
   useWaiterTables,
 } from "../waiter-data";
+import { useWaiterDemo } from "../waiter-demo";
 
 const METHODS: PaymentMethod[] = [
   "CASH",
@@ -25,47 +43,265 @@ const METHODS: PaymentMethod[] = [
   "VOUCHER",
 ];
 
+type SplitMode = "EQUAL" | "BY_SEAT" | "BY_ITEM";
+type ItemAllocation = Record<string, number>;
+type SplitRequest = Parameters<typeof api.splitBill>[2];
+
+const SPLIT_MIN = 2;
+const SPLIT_MAX = 12;
+
 function amountToInput(cents: number) {
   return (Math.max(0, cents) / 100).toFixed(2).replace(".", ",");
+}
+
+function unitPriceOf(item: BillItem) {
+  return Math.round(item.totalCents / Math.max(1, item.quantity));
+}
+
+function hasPaymentHistory(bill: Bill | null) {
+  return Boolean(
+    bill &&
+    (bill.paidCents > 0 ||
+      (bill.payments?.length ?? 0) > 0 ||
+      (bill.splits ?? []).some((split) => (split.payments?.length ?? 0) > 0)),
+  );
+}
+
+function findCanonicalRegisteredPayment(
+  bill: Bill,
+  intent: {
+    method: PaymentMethod;
+    amountCents: number;
+    note?: string;
+    billSplitId?: string;
+  },
+  knownPaymentIds: ReadonlySet<string>,
+): ExternalPaymentRecord | null {
+  const normalizedIntentNote = intent.note?.trim() || null;
+  const matching = (bill.payments ?? []).filter(
+    (payment) =>
+      payment.method === intent.method &&
+      (payment.billSplitId ?? null) === (intent.billSplitId ?? null) &&
+      (payment.tenderedCents ?? payment.amountCents) === intent.amountCents &&
+      (payment.note?.trim() || null) === normalizedIntentNote,
+  );
+  const unseen = matching.filter((payment) => !knownPaymentIds.has(payment.id));
+  return unseen.at(-1) ?? matching.at(-1) ?? null;
+}
+
+function canonicalReceiptAmounts(payment: ExternalPaymentRecord) {
+  const receivedCents = payment.tenderedCents ?? payment.amountCents;
+  return {
+    appliedCents: payment.amountCents,
+    changeCents:
+      payment.changeCents ?? Math.max(0, receivedCents - payment.amountCents),
+  };
+}
+
+function demoSplitBill(bill: Bill, request: SplitRequest): Bill {
+  const now = new Date().toISOString();
+  const base = {
+    tenantId: bill.tenantId,
+    branchId: bill.branchId,
+    billId: bill.id,
+  };
+
+  if (request.mode !== "BY_ITEM") {
+    const baseCents = Math.floor(bill.totalCents / request.count);
+    const remainder = bill.totalCents % request.count;
+    return {
+      ...bill,
+      updatedAt: now,
+      splits: Array.from({ length: request.count }, (_, index) => ({
+        ...base,
+        id: `demo-split-${index + 1}`,
+        mode: request.mode,
+        name:
+          request.names?.[index] ??
+          (request.mode === "BY_SEAT" ? `${index + 1}` : null),
+        totalCents: baseCents + (index < remainder ? 1 : 0),
+        isPaid: false,
+        payments: [],
+      })),
+    };
+  }
+
+  const itemsById = new Map((bill.items ?? []).map((item) => [item.id, item]));
+  const rawTotals = request.groups.map((group) =>
+    group.items.reduce((total, entry) => {
+      const item = itemsById.get(entry.billItemId);
+      return total + (item ? unitPriceOf(item) * entry.quantity : 0);
+    }, 0),
+  );
+  const rawTotal = Math.max(
+    1,
+    rawTotals.reduce((total, current) => total + current, 0),
+  );
+  let distributed = 0;
+  const splits: BillSplit[] = request.groups.map((group, index) => {
+    const isLast = index === request.groups.length - 1;
+    const totalCents = isLast
+      ? bill.totalCents - distributed
+      : Math.floor((bill.totalCents * rawTotals[index]) / rawTotal);
+    distributed += totalCents;
+    return {
+      ...base,
+      id: `demo-split-${index + 1}`,
+      mode: "BY_ITEM",
+      name: group.name ?? `${index + 1}`,
+      totalCents,
+      isPaid: false,
+      items: group.items.map((entry, itemIndex) => {
+        const item = itemsById.get(entry.billItemId);
+        return {
+          id: `demo-split-item-${index + 1}-${itemIndex + 1}`,
+          billItemId: entry.billItemId,
+          quantity: entry.quantity,
+          totalCents: (item ? unitPriceOf(item) : 0) * entry.quantity,
+        };
+      }),
+      payments: [],
+    };
+  });
+  return { ...bill, updatedAt: now, splits };
 }
 
 export function WaiterCheckout() {
   const { t } = useTranslation();
   const { tableId } = useParams();
   const navigate = useNavigate();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const { demoMode } = useWaiterDemo();
   const queryClient = useQueryClient();
 
-  const { data: tables } = useWaiterTables();
+  const { data: tables, isLoading: tablesLoading } = useWaiterTables();
   const table = (tables ?? []).find((candidate) => candidate.id === tableId);
   const tableSession = table ? openSessionOf(table) : null;
-  const { data: detail } = useSessionDetail(tableSession?.id);
-  const { data: sessionBill } = useBillBySession(tableSession?.id);
+  const { data: detail, isLoading: detailLoading } = useSessionDetail(
+    tableSession?.id,
+  );
+  const {
+    data: sessionBill,
+    isLoading: billLoading,
+    isError: billError,
+  } = useBillBySession(tableSession?.id);
   const session = detail ?? tableSession;
-  const bill = (sessionBill ?? detail?.bill ?? tableSession?.bill ?? null) as Bill | null;
+  const canonicalBill = (sessionBill ??
+    detail?.bill ??
+    tableSession?.bill ??
+    null) as Bill | null;
+  const [demoBillOverride, setDemoBillOverride] = useState<Bill | null>(null);
+  const bill =
+    demoBillOverride?.id === canonicalBill?.id
+      ? demoBillOverride
+      : canonicalBill;
 
   const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [amountText, setAmountText] = useState("");
   const [note, setNote] = useState("");
+  const [billSplitId, setBillSplitId] = useState<string | null>(null);
+  const [splitBuilderOpen, setSplitBuilderOpen] = useState(false);
+  const [splitMode, setSplitMode] = useState<SplitMode>("BY_SEAT");
+  const [splitCount, setSplitCount] = useState(SPLIT_MIN);
+  const [itemGroups, setItemGroups] = useState<ItemAllocation[]>([]);
+  const [currentItemGroup, setCurrentItemGroup] = useState<ItemAllocation>({});
   const [error, setError] = useState<string | null>(null);
+  const [confirmRelease, setConfirmRelease] = useState(false);
+  const [releaseComplete, setReleaseComplete] = useState(false);
+  const [releaseSnapshot, setReleaseSnapshot] = useState<{
+    tableCode: string;
+    totalCents: number;
+  } | null>(null);
+  const [receipt, setReceipt] = useState<{
+    receivedCents: number;
+    appliedCents: number;
+    remainingCents: number;
+    changeCents: number;
+    method: PaymentMethod;
+  } | null>(null);
 
-  const remaining = billRemainingCents(bill);
+  const canRegisterPayment = Boolean(
+    user?.permissions.includes("bill.payment.register"),
+  );
+  const canCloseBill = Boolean(user?.permissions.includes("bill.close"));
+  const canCloseSession = Boolean(
+    user?.permissions.includes("table.session.close"),
+  );
+  const items = bill?.items ?? [];
+  const splitLocked = hasPaymentHistory(bill);
+  const canRelease = Boolean(
+    bill &&
+    canCloseSession &&
+    (bill.status === "CLOSED" || bill.totalCents <= 0 || canCloseBill),
+  );
+
+  const unpaidSplits = useMemo(
+    () =>
+      (bill?.splits ?? [])
+        .map((split, index) => ({
+          ...split,
+          displayName:
+            split.name ??
+            t("waiter.checkout.splitFallback", { count: index + 1 }),
+          remainingCents: splitRemainingCents(split),
+        }))
+        .filter((split) => split.remainingCents > 0),
+    [bill?.splits, t],
+  );
+  const effectiveBillSplitId = unpaidSplits.some(
+    (split) => split.id === billSplitId,
+  )
+    ? billSplitId
+    : (unpaidSplits[0]?.id ?? null);
+  const selectedSplit =
+    unpaidSplits.find((split) => split.id === effectiveBillSplitId) ?? null;
+  const billRemaining = billRemainingCents(bill);
+  const remaining = selectedSplit?.remainingCents ?? billRemaining;
   const amountCents = parseMoneyToCents(amountText);
-  const changeCents = method === "CASH" ? Math.max(0, amountCents - remaining) : 0;
+  const changeCents =
+    method === "CASH" ? Math.max(0, amountCents - remaining) : 0;
   const quickAmounts = useMemo(
-    () => method === "CASH"
-      ? [
-          { label: t("waiter.checkout.quickExact"), value: remaining },
-          { label: t("waiter.checkout.quickNext10"), value: Math.ceil(remaining / 1000) * 1000 },
-          { label: t("waiter.checkout.quickNext50"), value: Math.ceil(remaining / 5000) * 5000 },
-        ]
-      : [
-          { label: t("waiter.checkout.quickRemaining"), value: remaining },
-          { label: t("waiter.checkout.quickHalf"), value: Math.ceil(remaining / 2) },
-          { label: t("waiter.checkout.quickQuarter"), value: Math.ceil(remaining / 4) },
-        ],
+    () =>
+      method === "CASH"
+        ? [
+            { label: t("waiter.checkout.quickExact"), value: remaining },
+            {
+              label: t("waiter.checkout.quickNext10"),
+              value: Math.ceil(remaining / 1000) * 1000,
+            },
+            {
+              label: t("waiter.checkout.quickNext50"),
+              value: Math.ceil(remaining / 5000) * 5000,
+            },
+          ]
+        : [],
     [remaining, method, t],
   );
+
+  const closedItemAllocation = useMemo(() => {
+    const allocation: ItemAllocation = {};
+    itemGroups.forEach((group) => {
+      Object.entries(group).forEach(([itemId, quantity]) => {
+        allocation[itemId] = (allocation[itemId] ?? 0) + quantity;
+      });
+    });
+    return allocation;
+  }, [itemGroups]);
+  const currentItemUnits = Object.values(currentItemGroup).reduce(
+    (total, quantity) => total + quantity,
+    0,
+  );
+  const unallocatedItemUnits =
+    items.reduce(
+      (total, item) =>
+        total +
+        Math.max(0, item.quantity - (closedItemAllocation[item.id] ?? 0)),
+      0,
+    ) - currentItemUnits;
+  const finalItemGroupCount =
+    itemGroups.length +
+    (currentItemUnits > 0 ? 1 : 0) +
+    (unallocatedItemUnits > 0 ? 1 : 0);
 
   useEffect(() => {
     if (bill?.id) {
@@ -73,50 +309,264 @@ export function WaiterCheckout() {
     }
   }, [bill?.id, remaining]);
 
+  useEffect(() => {
+    if (!tableSession?.id) return;
+    setDemoBillOverride(null);
+    setReceipt(null);
+    setReleaseComplete(false);
+    setReleaseSnapshot(null);
+    setConfirmRelease(false);
+    setSplitBuilderOpen(false);
+    setItemGroups([]);
+    setCurrentItemGroup({});
+  }, [tableSession?.id]);
+
+  useEffect(() => {
+    if (session?.partySize && session.partySize >= SPLIT_MIN) {
+      setSplitCount(Math.min(SPLIT_MAX, session.partySize));
+    }
+  }, [session?.id, session?.partySize]);
+
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["tables"] }),
-      queryClient.invalidateQueries({ queryKey: ["table-session-detail", session?.id] }),
-      queryClient.invalidateQueries({ queryKey: ["bill", "session", session?.id] }),
+      queryClient.invalidateQueries({
+        queryKey: ["table-session-detail", session?.id],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["bill", "session", session?.id],
+      }),
       queryClient.invalidateQueries({ queryKey: ["bills"] }),
       queryClient.invalidateQueries({ queryKey: ["cash-register-current"] }),
     ]);
 
+  const splitBill = useMutation({
+    mutationFn: async (request: SplitRequest) => {
+      if (!bill) throw new Error(t("waiter.checkout.errors.noBill"));
+      if (!canRegisterPayment)
+        throw new Error(t("waiter.checkout.errors.splitPermission"));
+      if (splitLocked) throw new Error(t("waiter.checkout.errors.splitLocked"));
+
+      if (demoMode) {
+        return { updated: demoSplitBill(bill, request), demo: true };
+      }
+      return {
+        updated: await api.splitBill(token ?? "", bill.id, request),
+        demo: false,
+      };
+    },
+    onSuccess: ({ updated, demo }) => {
+      haptic("success");
+      setError(null);
+      if (demo) {
+        setDemoBillOverride(updated);
+      } else if (session?.id) {
+        queryClient.setQueryData(["bill", "session", session.id], updated);
+        void refresh();
+      }
+      const firstOpenSplit = (updated.splits ?? []).find(
+        (candidate) => splitRemainingCents(candidate) > 0,
+      );
+      setBillSplitId(firstOpenSplit?.id ?? null);
+      setSplitBuilderOpen(false);
+      setItemGroups([]);
+      setCurrentItemGroup({});
+    },
+    onError: (err) => {
+      haptic("error");
+      setError(
+        err instanceof ApiError || err instanceof Error
+          ? err.message
+          : t("waiter.checkout.errors.split"),
+      );
+    },
+  });
+
+  const applySplit = (request: SplitRequest) => {
+    if (
+      (bill?.splits?.length ?? 0) > 0 &&
+      !window.confirm(t("waiter.checkout.splitReplaceConfirm"))
+    ) {
+      return;
+    }
+    splitBill.mutate(request);
+  };
+
+  const setCurrentItemQuantity = (itemId: string, quantity: number) => {
+    setCurrentItemGroup((current) => {
+      const next = { ...current };
+      if (quantity <= 0) delete next[itemId];
+      else next[itemId] = quantity;
+      return next;
+    });
+  };
+
+  const closeCurrentItemGroup = () => {
+    if (currentItemUnits <= 0) return;
+    setItemGroups((groups) => [...groups, currentItemGroup]);
+    setCurrentItemGroup({});
+  };
+
+  const resetItemSplit = () => {
+    setItemGroups([]);
+    setCurrentItemGroup({});
+  };
+
+  const submitItemSplit = () => {
+    const groups = [...itemGroups];
+    if (currentItemUnits > 0) groups.push(currentItemGroup);
+
+    const allocated: ItemAllocation = {};
+    groups.forEach((group) => {
+      Object.entries(group).forEach(([itemId, quantity]) => {
+        allocated[itemId] = (allocated[itemId] ?? 0) + quantity;
+      });
+    });
+    const remainder: ItemAllocation = {};
+    items.forEach((item) => {
+      const remainingQuantity = item.quantity - (allocated[item.id] ?? 0);
+      if (remainingQuantity > 0) remainder[item.id] = remainingQuantity;
+    });
+    if (Object.keys(remainder).length > 0) groups.push(remainder);
+    if (groups.length < SPLIT_MIN) return;
+
+    applySplit({
+      mode: "BY_ITEM",
+      groups: groups.map((group, index) => ({
+        name: t("waiter.checkout.splitPersonName", { count: index + 1 }),
+        items: Object.entries(group)
+          .filter(([, quantity]) => quantity > 0)
+          .map(([billItemId, quantity]) => ({ billItemId, quantity })),
+      })),
+    });
+  };
+
   const pay = useMutation({
     mutationFn: async () => {
       if (!bill) throw new Error(t("waiter.checkout.errors.noBill"));
-      if (amountCents <= 0) throw new Error(t("waiter.checkout.errors.noAmount"));
-      if (amountCents > remaining && method !== "CASH") throw new Error(t("waiter.checkout.errors.overCash"));
+      if (amountCents <= 0)
+        throw new Error(t("waiter.checkout.errors.noAmount"));
+      if (amountCents > remaining && method !== "CASH")
+        throw new Error(t("waiter.checkout.errors.overCash"));
 
-      if (bill.status !== "PAYMENT_REQUESTED" && bill.status !== "PARTIALLY_PAID") {
+      if (
+        bill.status !== "PAYMENT_REQUESTED" &&
+        bill.status !== "PARTIALLY_PAID"
+      ) {
         throw new Error(t("waiter.checkout.errors.notRequested"));
       }
 
+      const appliedAmountCents = Math.min(amountCents, remaining);
       const payment = {
         method,
         amountCents,
+        ...(effectiveBillSplitId ? { billSplitId: effectiveBillSplitId } : {}),
         note: note.trim() || undefined,
       };
+      if (demoMode) {
+        const paidNow = appliedAmountCents;
+        const demoSplits = effectiveBillSplitId
+          ? (bill.splits ?? []).map((split) => {
+              if (split.id !== effectiveBillSplitId) return split;
+              const nextPaid = Math.min(
+                split.totalCents,
+                split.totalCents - splitRemainingCents(split) + paidNow,
+              );
+              return {
+                ...split,
+                isPaid: nextPaid >= split.totalCents,
+                payments: [
+                  ...(split.payments ?? []),
+                  {
+                    id: `demo-payment-${Date.now()}`,
+                    amountCents: paidNow,
+                    reversals: [],
+                  },
+                ],
+              };
+            })
+          : bill.splits;
+        return {
+          updated: {
+            ...bill,
+            paidCents: Math.min(bill.totalCents, bill.paidCents + paidNow),
+            status:
+              bill.paidCents + paidNow >= bill.totalCents
+                ? ("PAID" as const)
+                : ("PARTIALLY_PAID" as const),
+            splits: demoSplits,
+          },
+          idempotencyKey: "demo-payment",
+          payment,
+          receiptAmounts: {
+            appliedCents: appliedAmountCents,
+            changeCents:
+              payment.method === "CASH"
+                ? Math.max(0, payment.amountCents - appliedAmountCents)
+                : 0,
+          },
+          demo: true,
+        };
+      }
+      const knownPaymentIds = new Set(
+        (bill.payments ?? []).map((knownPayment) => knownPayment.id),
+      );
       const registration = await api.registerBillPayment(
         token ?? "",
         bill.id,
         payment,
       );
+      const canonicalPayment = findCanonicalRegisteredPayment(
+        registration.bill,
+        payment,
+        knownPaymentIds,
+      );
+      if (!canonicalPayment) {
+        throw new Error(t("waiter.checkout.confirmationPending"));
+      }
       return {
         updated: registration.bill,
         idempotencyKey: registration.idempotencyKey,
         payment,
+        receiptAmounts: canonicalReceiptAmounts(canonicalPayment),
+        demo: false,
       };
     },
-    onSuccess: async ({ updated, payment, idempotencyKey }) => {
+    onSuccess: async ({
+      updated,
+      payment,
+      receiptAmounts,
+      idempotencyKey,
+      demo,
+    }) => {
       haptic("success");
       setError(null);
-      await refresh();
       const nextRemaining = billRemainingCents(updated);
+      if (demo) {
+        setDemoBillOverride(updated);
+      } else if (session?.id) {
+        queryClient.setQueryData(["bill", "session", session.id], updated);
+      }
       setAmountText(nextRemaining > 0 ? amountToInput(nextRemaining) : "0,00");
-      await api.confirmBillPaymentIntent(updated.id, payment, idempotencyKey);
-      if (nextRemaining <= 0) {
-        navigate(`/tables/${tableId}`);
+      setReceipt({
+        receivedCents: payment.amountCents,
+        appliedCents: receiptAmounts.appliedCents,
+        remainingCents: nextRemaining,
+        changeCents: receiptAmounts.changeCents,
+        method: payment.method,
+      });
+      if (!demo) {
+        try {
+          await api.confirmBillPaymentIntent(
+            updated.id,
+            payment,
+            idempotencyKey,
+          );
+        } catch {
+          setError(t("waiter.checkout.confirmationPending"));
+        } finally {
+          await refresh();
+        }
       }
     },
     onError: (err) => {
@@ -129,10 +579,265 @@ export function WaiterCheckout() {
     },
   });
 
+  const finishTable = useMutation({
+    mutationFn: async () => {
+      if (!bill) throw new Error(t("waiter.checkout.errors.noBill"));
+      if (!session) throw new Error(t("waiter.detail.errors.noSession"));
+      if (billRemainingCents(bill) > 0)
+        throw new Error(t("waiter.checkout.errors.releaseOpenAmount"));
+      if (!canCloseSession)
+        throw new Error(t("waiter.checkout.errors.releasePermission"));
+      if (bill.totalCents > 0 && bill.status !== "CLOSED" && !canCloseBill) {
+        throw new Error(t("waiter.checkout.errors.releasePermission"));
+      }
+
+      if (demoMode) return { demo: true };
+
+      let currentBill = await api.billBySession(token ?? "", session.id);
+      if (billRemainingCents(currentBill) > 0) {
+        throw new Error(t("waiter.checkout.errors.releaseOpenAmount"));
+      }
+
+      if (currentBill.totalCents > 0 && currentBill.status !== "CLOSED") {
+        try {
+          currentBill = await api.closeBill(token ?? "", currentBill.id, {
+            note: t("waiter.reasons.billClosed"),
+          });
+        } catch (closeError) {
+          let closeWasCommitted = false;
+          try {
+            const verifiedBill = await api.bill(token ?? "", currentBill.id);
+            closeWasCommitted = verifiedBill.status === "CLOSED";
+            currentBill = verifiedBill;
+          } catch {
+            // A tentativa original continua sendo a verdade do erro.
+          }
+          if (!closeWasCommitted) throw closeError;
+        }
+      }
+
+      const currentSession = await api.tableSession(token ?? "", session.id);
+      if (currentSession.status === "CLOSED") return { demo: false };
+      try {
+        await api.closeTableSession(token ?? "", session.id, {
+          note: t("waiter.reasons.sessionClosed"),
+        });
+      } catch (closeError) {
+        let closeWasCommitted = false;
+        try {
+          const verifiedSession = await api.tableSession(
+            token ?? "",
+            session.id,
+          );
+          closeWasCommitted = verifiedSession.status === "CLOSED";
+        } catch {
+          // Um retry seguro refaz apenas a etapa ainda nao confirmada.
+        }
+        if (!closeWasCommitted) throw closeError;
+      }
+      return { demo: false };
+    },
+    onSuccess: async ({ demo }) => {
+      haptic("success");
+      setError(null);
+      setConfirmRelease(false);
+      setReleaseSnapshot({
+        tableCode: table?.code ?? "",
+        totalCents: bill?.totalCents ?? 0,
+      });
+      setReleaseComplete(true);
+      if (!demo) await refresh();
+    },
+    onError: (err) => {
+      haptic("error");
+      setConfirmRelease(false);
+      setError(
+        err instanceof ApiError || err instanceof Error
+          ? err.message
+          : t("waiter.checkout.errors.release"),
+      );
+    },
+  });
+
+  if (tablesLoading && !table && !releaseComplete) {
+    return <CheckoutState message={t("waiter.tables.loading")} />;
+  }
+  if (!table && !releaseComplete) {
+    return <CheckoutState message={t("waiter.detail.notFound")} />;
+  }
+  if (!tableSession && !releaseComplete) {
+    return <CheckoutState message={t("waiter.detail.errors.noSession")} />;
+  }
+  if ((detailLoading || billLoading) && !sessionBill && !releaseComplete) {
+    return <CheckoutState message={t("waiter.tables.loading")} />;
+  }
+  if ((billError || !bill) && !releaseComplete) {
+    return <CheckoutState message={t("waiter.checkout.errors.noBill")} />;
+  }
+
+  if (receipt || releaseComplete || (bill && billRemaining <= 0)) {
+    const paymentSettled =
+      releaseComplete || (receipt?.remainingCents ?? billRemaining) <= 0;
+    const displayedTotal = bill?.totalCents ?? releaseSnapshot?.totalCents ?? 0;
+    const displayedTableCode = table?.code ?? releaseSnapshot?.tableCode ?? "";
+    return (
+      <div className="wt-page wt-checkout-page wt-payment-success">
+        <div className="wt-backbar">
+          <button
+            type="button"
+            className="wt-iconbtn"
+            onClick={() => navigate(`/tables/${tableId}`)}
+            aria-label={t("waiter.detail.backAria")}
+          >
+            <ArrowLeft size={20} />
+          </button>
+          <strong>
+            {t("waiter.checkout.header", { code: displayedTableCode })}
+          </strong>
+        </div>
+
+        <section
+          className="wt-payment-receipt"
+          role="status"
+          aria-live="polite"
+        >
+          <span className="wt-payment-receipt-icon">
+            <CheckCircle2 size={28} />
+          </span>
+          <span>
+            {releaseComplete
+              ? t("waiter.checkout.releasedTitle")
+              : receipt
+                ? t("waiter.checkout.successTitle")
+                : t("waiter.checkout.settledTitle")}
+          </span>
+          {receipt ? (
+            <>
+              <strong>{money(receipt.receivedCents)}</strong>
+              <small>
+                {t("waiter.checkout.successMethod", {
+                  method: paymentMethodLabel[receipt.method],
+                })}
+              </small>
+            </>
+          ) : (
+            <strong>{money(displayedTotal)}</strong>
+          )}
+          {releaseComplete && (
+            <small>{t("waiter.checkout.releasedBody")}</small>
+          )}
+        </section>
+
+        {receipt && (
+          <section className="wt-panel wt-payment-balance">
+            <div>
+              <span>{t("waiter.checkout.applied")}</span>
+              <strong>{money(receipt.appliedCents)}</strong>
+            </div>
+            <div>
+              <span>{t("waiter.checkout.successRemaining")}</span>
+              <strong>{money(receipt.remainingCents)}</strong>
+            </div>
+            {receipt.changeCents > 0 && (
+              <div>
+                <span>{t("waiter.checkout.changeToCustomer")}</span>
+                <strong>{money(receipt.changeCents)}</strong>
+              </div>
+            )}
+          </section>
+        )}
+
+        {paymentSettled && !releaseComplete && (
+          <div
+            className={`wt-release-confirm ${
+              confirmRelease ? "is-confirming" : ""
+            }`}
+            role={confirmRelease ? "alert" : "status"}
+          >
+            <strong>{t("waiter.checkout.releaseTitle")}</strong>
+            <span>
+              {confirmRelease
+                ? t("waiter.checkout.finishConfirm")
+                : t("waiter.checkout.releaseBody")}
+            </span>
+          </div>
+        )}
+        {error && (
+          <div className="wt-toast-error" role="alert">
+            {error}
+          </div>
+        )}
+        {!canRelease && paymentSettled && !releaseComplete && (
+          <div className="wt-toast-info" role="status">
+            {t("waiter.checkout.errors.releasePermission")}
+          </div>
+        )}
+
+        <div
+          className={`wt-actions wt-actions-fixed ${
+            confirmRelease ? "wt-actions-confirm" : ""
+          }`}
+        >
+          {confirmRelease ? (
+            <>
+              <button
+                type="button"
+                className="wt-btn wt-btn-secondary"
+                disabled={finishTable.isPending}
+                onClick={() => setConfirmRelease(false)}
+              >
+                {t("waiter.checkout.cancelRelease")}
+              </button>
+              <button
+                type="button"
+                className="wt-btn wt-btn-primary"
+                disabled={finishTable.isPending || !canRelease}
+                onClick={() => finishTable.mutate()}
+              >
+                {finishTable.isPending
+                  ? t("waiter.checkout.releasing")
+                  : t("waiter.checkout.confirmRelease")}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="wt-btn wt-btn-primary"
+              disabled={
+                finishTable.isPending ||
+                (!releaseComplete && paymentSettled && !canRelease)
+              }
+              onClick={() => {
+                if (releaseComplete) {
+                  navigate("/tables");
+                } else if (paymentSettled) {
+                  setError(null);
+                  setConfirmRelease(true);
+                } else {
+                  setReceipt(null);
+                }
+              }}
+            >
+              {releaseComplete
+                ? t("waiter.checkout.backToFloor")
+                : paymentSettled
+                  ? t("waiter.checkout.finishTable")
+                  : t("waiter.checkout.continuePayment")}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="wt-page wt-checkout-page">
       <div className="wt-backbar">
-        <button className="wt-iconbtn" onClick={() => navigate(`/tables/${tableId}`)}>
+        <button
+          className="wt-iconbtn"
+          aria-label={t("waiter.detail.backAria")}
+          onClick={() => navigate(`/tables/${tableId}`)}
+        >
           <ArrowLeft size={20} />
         </button>
         <strong>{t("waiter.checkout.header", { code: table?.code })}</strong>
@@ -142,7 +847,13 @@ export function WaiterCheckout() {
         <span>{t("waiter.checkout.heroRemaining")}</span>
         <strong>{money(remaining)}</strong>
         <small>
-          {t("waiter.checkout.heroDetail", { total: money(bill?.totalCents ?? 0), paid: money(bill?.paidCents ?? 0) })}{changeCents > 0 ? t("waiter.checkout.heroChange", { change: money(changeCents) }) : ""}
+          {t("waiter.checkout.heroDetail", {
+            total: money(bill?.totalCents ?? 0),
+            paid: money(bill?.paidCents ?? 0),
+          })}
+          {changeCents > 0
+            ? t("waiter.checkout.heroChange", { change: money(changeCents) })
+            : ""}
         </small>
       </section>
 
@@ -151,29 +862,320 @@ export function WaiterCheckout() {
           <ReceiptText size={18} />
           <strong>{t("waiter.checkout.amountTitle")}</strong>
         </div>
+        {(bill?.totalCents ?? 0) > 0 && (
+          <div className="wt-split-builder">
+            <div className="wt-split-builder-head">
+              <span>
+                <Users size={17} />
+                <span>
+                  <strong>{t("waiter.checkout.splitTitle")}</strong>
+                  <small>
+                    {(bill?.splits?.length ?? 0) > 0
+                      ? t("waiter.checkout.splitCreated", {
+                          count: bill?.splits?.length ?? 0,
+                        })
+                      : t("waiter.checkout.splitOptional")}
+                  </small>
+                </span>
+              </span>
+              {canRegisterPayment && !splitLocked && (
+                <button
+                  type="button"
+                  className="wt-split-toggle"
+                  aria-expanded={splitBuilderOpen}
+                  disabled={pay.isPending || splitBill.isPending}
+                  onClick={() => setSplitBuilderOpen((current) => !current)}
+                >
+                  {(bill?.splits?.length ?? 0) > 0
+                    ? t("waiter.checkout.splitAdjust")
+                    : t("waiter.checkout.splitOpen")}
+                </button>
+              )}
+            </div>
+
+            {splitLocked && (
+              <p className="wt-split-lock" role="status">
+                {t("waiter.checkout.splitLocked")}
+              </p>
+            )}
+
+            {splitBuilderOpen && !splitLocked && canRegisterPayment && (
+              <div className="wt-split-builder-body">
+                <div
+                  className="wt-split-modes"
+                  role="group"
+                  aria-label={t("waiter.checkout.splitModeAria")}
+                >
+                  {(["EQUAL", "BY_SEAT", "BY_ITEM"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={splitMode === mode ? "is-active" : ""}
+                      aria-pressed={splitMode === mode}
+                      disabled={mode === "BY_ITEM" && items.length === 0}
+                      onClick={() => {
+                        setSplitMode(mode);
+                        resetItemSplit();
+                      }}
+                    >
+                      {t(`waiter.checkout.splitModes.${mode}`)}
+                    </button>
+                  ))}
+                </div>
+
+                {splitMode !== "BY_ITEM" ? (
+                  <div className="wt-split-count">
+                    <span>{t("waiter.checkout.splitCount")}</span>
+                    <div className="wt-split-stepper">
+                      <button
+                        type="button"
+                        aria-label={t("waiter.checkout.splitDecrease")}
+                        disabled={splitCount <= SPLIT_MIN}
+                        onClick={() =>
+                          setSplitCount((count) =>
+                            Math.max(SPLIT_MIN, count - 1),
+                          )
+                        }
+                      >
+                        <Minus size={17} />
+                      </button>
+                      <strong>{splitCount}</strong>
+                      <button
+                        type="button"
+                        aria-label={t("waiter.checkout.splitIncrease")}
+                        disabled={splitCount >= SPLIT_MAX}
+                        onClick={() =>
+                          setSplitCount((count) =>
+                            Math.min(SPLIT_MAX, count + 1),
+                          )
+                        }
+                      >
+                        <Plus size={17} />
+                      </button>
+                    </div>
+                    <small>
+                      {t("waiter.checkout.splitPreview", {
+                        amount: money(
+                          Math.ceil((bill?.totalCents ?? 0) / splitCount),
+                        ),
+                      })}
+                    </small>
+                    <button
+                      type="button"
+                      className="wt-btn wt-btn-primary wt-split-apply"
+                      disabled={splitBill.isPending || pay.isPending}
+                      onClick={() =>
+                        applySplit({
+                          mode: splitMode === "EQUAL" ? "EQUAL" : "BY_SEAT",
+                          count: splitCount,
+                        })
+                      }
+                    >
+                      {splitBill.isPending
+                        ? t("waiter.checkout.splitting")
+                        : t("waiter.checkout.splitCreate")}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="wt-split-by-item">
+                    <p>{t("waiter.checkout.splitItemHint")}</p>
+                    <div className="wt-split-item-list">
+                      {items.map((item) => {
+                        const available = Math.max(
+                          0,
+                          item.quantity - (closedItemAllocation[item.id] ?? 0),
+                        );
+                        const current = currentItemGroup[item.id] ?? 0;
+                        return (
+                          <div className="wt-split-item-row" key={item.id}>
+                            <span>
+                              <strong>{item.nameSnapshot}</strong>
+                              <small>
+                                {t("waiter.checkout.splitItemQuantity", {
+                                  count: item.quantity,
+                                  amount: money(unitPriceOf(item)),
+                                })}
+                              </small>
+                            </span>
+                            <div className="wt-split-item-stepper">
+                              <button
+                                type="button"
+                                aria-label={t(
+                                  "waiter.checkout.splitItemDecrease",
+                                  { name: item.nameSnapshot },
+                                )}
+                                disabled={current <= 0}
+                                onClick={() =>
+                                  setCurrentItemQuantity(item.id, current - 1)
+                                }
+                              >
+                                <Minus size={15} />
+                              </button>
+                              <strong>{current}</strong>
+                              <button
+                                type="button"
+                                aria-label={t(
+                                  "waiter.checkout.splitItemIncrease",
+                                  { name: item.nameSnapshot },
+                                )}
+                                disabled={current >= available}
+                                onClick={() =>
+                                  setCurrentItemQuantity(item.id, current + 1)
+                                }
+                              >
+                                <Plus size={15} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {itemGroups.length > 0 && (
+                      <div className="wt-split-group-summary" role="status">
+                        {itemGroups.map((group, index) => (
+                          <span key={index}>
+                            {t("waiter.checkout.splitPersonSummary", {
+                              count: index + 1,
+                              items: Object.values(group).reduce(
+                                (total, quantity) => total + quantity,
+                                0,
+                              ),
+                            })}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="wt-split-item-progress">
+                      <button
+                        type="button"
+                        disabled={currentItemUnits <= 0}
+                        onClick={closeCurrentItemGroup}
+                      >
+                        {t("waiter.checkout.splitClosePerson", {
+                          count: itemGroups.length + 1,
+                        })}
+                      </button>
+                      <span>
+                        {t("waiter.checkout.splitUnitsRemaining", {
+                          count: unallocatedItemUnits,
+                        })}
+                      </span>
+                    </div>
+                    <div className="wt-split-item-actions">
+                      <button
+                        type="button"
+                        className="wt-btn wt-btn-secondary"
+                        disabled={
+                          splitBill.isPending ||
+                          (itemGroups.length === 0 && currentItemUnits === 0)
+                        }
+                        onClick={resetItemSplit}
+                      >
+                        {t("waiter.checkout.splitReset")}
+                      </button>
+                      <button
+                        type="button"
+                        className="wt-btn wt-btn-primary"
+                        disabled={
+                          splitBill.isPending || finalItemGroupCount < SPLIT_MIN
+                        }
+                        onClick={submitItemSplit}
+                      >
+                        {splitBill.isPending
+                          ? t("waiter.checkout.splitting")
+                          : t("waiter.checkout.splitCreateItems")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {unpaidSplits.length > 0 && (
+          <div
+            className="wt-chips wt-payment-targets"
+            role="group"
+            aria-label={t("waiter.checkout.splitAria")}
+          >
+            {unpaidSplits.map((split) => (
+              <button
+                key={split.id}
+                type="button"
+                className={`wt-chip ${
+                  split.id === effectiveBillSplitId ? "is-active" : ""
+                }`}
+                aria-pressed={split.id === effectiveBillSplitId}
+                onClick={() => setBillSplitId(split.id)}
+              >
+                <span>{split.displayName}</span>
+                <strong>{money(split.remainingCents)}</strong>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="wt-money-input">
           <span>R$</span>
           <input
             inputMode="decimal"
+            aria-label={t("waiter.checkout.amountTitle")}
             value={amountText}
             onChange={(event) => setAmountText(event.target.value)}
             placeholder="0,00"
           />
         </div>
-        {method === "CASH" && <div className="wt-change-preview"><span>{t("waiter.checkout.applied")} <strong>{money(Math.min(amountCents, remaining))}</strong></span><span>{t("waiter.checkout.changeToCustomer")} <strong>{money(changeCents)}</strong></span></div>}
-        <div className="wt-quick-grid">
-          {quickAmounts.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              disabled={item.value <= 0}
-              onClick={() => setAmountText(amountToInput(item.value))}
-            >
-              <strong>{item.label}</strong>
-              <span>{money(item.value)}</span>
-            </button>
-          ))}
+        <div
+          className="wt-payment-split"
+          aria-label={t("waiter.checkout.amountMode")}
+        >
+          <button
+            type="button"
+            onClick={() => setAmountText(amountToInput(remaining))}
+          >
+            {t("waiter.checkout.totalPayment")}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (amountCents >= remaining || amountCents <= 0) {
+                setAmountText(
+                  amountToInput(Math.max(1, Math.ceil(remaining / 2))),
+                );
+              }
+            }}
+          >
+            {t("waiter.checkout.partialPayment")}
+          </button>
         </div>
+        {method === "CASH" && (
+          <div className="wt-change-preview">
+            <span>
+              {t("waiter.checkout.applied")}{" "}
+              <strong>{money(Math.min(amountCents, remaining))}</strong>
+            </span>
+            <span>
+              {t("waiter.checkout.changeToCustomer")}{" "}
+              <strong>{money(changeCents)}</strong>
+            </span>
+          </div>
+        )}
+        {quickAmounts.length > 0 && (
+          <div className="wt-quick-grid">
+            {quickAmounts.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                disabled={item.value <= 0}
+                onClick={() => setAmountText(amountToInput(item.value))}
+              >
+                <strong>{item.label}</strong>
+                <span>{money(item.value)}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="wt-panel">
@@ -181,12 +1183,20 @@ export function WaiterCheckout() {
           <CreditCard size={18} />
           <strong>{t("waiter.checkout.methodTitle")}</strong>
         </div>
-        <div className="wt-pay-methods">
+        <div
+          className="wt-pay-methods"
+          role="radiogroup"
+          aria-label={t("waiter.checkout.methodTitle")}
+        >
           {METHODS.map((m) => (
             <button
               key={m}
               type="button"
               className={`wt-pay-method ${method === m ? "is-active" : ""}`}
+              role="radio"
+              aria-checked={method === m}
+              aria-pressed={method === m}
+              aria-label={paymentMethodLabel[m]}
               onClick={() => setMethod(m)}
             >
               {m === "CASH" ? <Banknote size={18} /> : <CreditCard size={18} />}
@@ -206,7 +1216,11 @@ export function WaiterCheckout() {
         />
       </label>
 
-      {error && <div className="wt-toast-error">{error}</div>}
+      {error && (
+        <div className="wt-toast-error" role="alert">
+          {error}
+        </div>
+      )}
 
       <div className="wt-actions wt-actions-fixed">
         <button
@@ -216,15 +1230,49 @@ export function WaiterCheckout() {
             remaining <= 0 ||
             amountCents <= 0 ||
             pay.isPending ||
+            splitBill.isPending ||
             !bill ||
+            ((bill.splits?.length ?? 0) > 0 && !effectiveBillSplitId) ||
+            !canRegisterPayment ||
             (method !== "CASH" && amountCents > remaining) ||
-            (bill.status !== "PAYMENT_REQUESTED" && bill.status !== "PARTIALLY_PAID")
+            (bill.status !== "PAYMENT_REQUESTED" &&
+              bill.status !== "PARTIALLY_PAID")
           }
           onClick={() => pay.mutate()}
         >
-          {pay.isPending ? t("waiter.checkout.registering") : t("waiter.checkout.register", { amount: money(amountCents) })}
+          {pay.isPending
+            ? t("waiter.checkout.registering")
+            : t("waiter.checkout.register", {
+                amount: money(Math.min(amountCents, remaining)),
+              })}
         </button>
       </div>
     </div>
   );
+}
+
+function CheckoutState({ message }: { message: string }) {
+  return (
+    <div className="wt-page wt-checkout-page">
+      <div className="wt-empty" role="status">
+        {message}
+      </div>
+    </div>
+  );
+}
+
+function splitRemainingCents(
+  split: NonNullable<Bill["splits"]>[number],
+): number {
+  const paid = (split.payments ?? []).reduce(
+    (total, payment) =>
+      total +
+      payment.amountCents -
+      (payment.reversals ?? []).reduce(
+        (reversed, reversal) => reversed + reversal.amountCents,
+        0,
+      ),
+    0,
+  );
+  return Math.max(0, split.totalCents - paid);
 }

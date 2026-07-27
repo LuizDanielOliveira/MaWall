@@ -6,6 +6,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -89,10 +90,17 @@ export class BrainController {
     return this.agents.roster(user.tenantId, this.requireBranch(user));
   }
 
-  // CONSELHO: a deliberação multi-agente ao vivo (os agentes debatendo).
+  // CONSELHO: leitura pura da ultima deliberacao materializada.
   @RequirePermissions('report.view')
   @Get('council')
   councilDeliberation(@CurrentUser() user: JwtPayload) {
+    return this.council.latest(user.tenantId, this.requireBranch(user));
+  }
+
+  @RequirePermissions('report.view')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('council/deliberations')
+  createCouncilDeliberation(@CurrentUser() user: JwtPayload) {
     return this.council.deliberate(user.tenantId, this.requireBranch(user));
   }
 
@@ -110,11 +118,18 @@ export class BrainController {
     return this.demand.latest(user.tenantId, this.requireBranch(user));
   }
 
-  // Resumo do dia (Degrau 5): narrativa gerencial + custo da própria IA.
+  // Resumo do dia: leitura pura da ultima narrativa materializada.
   @RequirePermissions('report.view')
   @Get('daily')
   dailySummary(@CurrentUser() user: JwtPayload) {
     return this.daily.latest(user.tenantId, this.requireBranch(user));
+  }
+
+  @RequirePermissions('report.view')
+  @Throttle({ default: { limit: 2, ttl: 5 * 60_000 } })
+  @Post('daily/summaries')
+  refreshDailySummary(@CurrentUser() user: JwtPayload) {
+    return this.daily.refresh(user.tenantId, this.requireBranch(user));
   }
 
   // Benchmark multi-filial (Degrau 5): compara as filiais do tenant.

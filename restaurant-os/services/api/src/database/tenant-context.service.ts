@@ -6,6 +6,32 @@ export type TenantContext = {
   tenantId: string | null;
   /** Cross-tenant legítimo (super-admin de plataforma, auditado nas rotas). */
   bypass: boolean;
+  /**
+   * Violações de isolamento observadas NESTA requisição.
+   *
+   * O `tenant-guard.extension.ts` também conta, mas num `Map` de nível de
+   * módulo — de processo inteiro, sem escopo. Aquele contador serve para
+   * alimentar métrica; não serve para decidir nada sobre uma requisição:
+   * sob concorrência ele soma a violação de outra requisição e perde a sua, e
+   * o teto de séries silencia rótulos novos. Aqui a contagem vive no
+   * `AsyncLocalStorage`, então pertence a quem a causou.
+   */
+  isolationViolations: number;
+  /**
+   * Bloqueia violação de isolamento NESTA requisição, mesmo com o guard global
+   * em modo `log`.
+   *
+   * `TENANT_GUARD_MODE` é `log` em produção por causa da dívida de consultas
+   * sem escopo acumulada nas rotas autenticadas — ligar `enforce` global às
+   * cegas lançaria exceção em qualquer uma delas. Código novo não tem essa
+   * dívida e não deveria herdar a tolerância dela.
+   *
+   * Isto é um flag de CONTEXTO e não um segundo `PrismaClient` de propósito:
+   * um client dedicado traria um segundo pool de conexões (o principal tem 10),
+   * duplicaria `statement_timeout` e `search_path`, e não valeria dentro de uma
+   * `$transaction` aberta pelo client principal.
+   */
+  strictIsolation: boolean;
 };
 
 /**
@@ -20,12 +46,23 @@ const storage = new AsyncLocalStorage<TenantContext>();
 export class TenantContextService {
   /** Abre um contexto vazio para a requisição (middleware, antes dos guards). */
   open<T>(callback: () => T): T {
-    return storage.run({ tenantId: null, bypass: false }, callback);
+    return storage.run(
+      {
+        tenantId: null,
+        bypass: false,
+        isolationViolations: 0,
+        strictIsolation: false,
+      },
+      callback,
+    );
   }
 
   /** Executa um bloco já com tenant fixo (jobs, testes). */
   runWithTenant<T>(tenantId: string, callback: () => T): T {
-    return storage.run({ tenantId, bypass: false }, callback);
+    return storage.run(
+      { tenantId, bypass: false, isolationViolations: 0, strictIsolation: false },
+      callback,
+    );
   }
 
   /** Vincula o tenant autenticado ao contexto aberto (JwtAuthGuard). */
@@ -38,6 +75,32 @@ export class TenantContextService {
   elevateToPlatform() {
     const store = storage.getStore();
     if (store) store.bypass = true;
+  }
+
+  /**
+   * Exige isolamento estrito nesta requisição: violação passa a LANÇAR mesmo
+   * com o guard global em `log`. Usado pela superfície pública anônima, onde o
+   * tenant vem de entrada do visitante.
+   *
+   * Só aperta, nunca afrouxa — não existe caminho para desligar.
+   */
+  enforceStrictIsolation() {
+    const store = storage.getStore();
+    if (store) store.strictIsolation = true;
+  }
+
+  /**
+   * Registra uma violação na requisição corrente. Chamado pelo guard do Prisma
+   * em QUALQUER modo — inclusive `log`, porque contar não é bloquear.
+   */
+  recordIsolationViolation() {
+    const store = storage.getStore();
+    if (store) store.isolationViolations += 1;
+  }
+
+  /** Violações desta requisição. Zero quando não há contexto aberto. */
+  isolationViolations() {
+    return storage.getStore()?.isolationViolations ?? 0;
   }
 
   current(): TenantContext | undefined {

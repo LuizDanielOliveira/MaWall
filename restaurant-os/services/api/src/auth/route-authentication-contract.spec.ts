@@ -1,0 +1,235 @@
+import { RequestMethod } from '@nestjs/common';
+import { MODULE_METADATA, PATH_METADATA, METHOD_METADATA } from '@nestjs/common/constants';
+import { APP_GUARD } from '@nestjs/core';
+import { AppModule } from '../app.module';
+import { PUBLIC_ROUTE_KEY } from './decorators/public-route.decorator';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+
+/**
+ * O `JwtAuthGuard` é `APP_GUARD`: toda rota nasce FECHADA. Abrir exige
+ * `@PublicRoute(motivo)`.
+ *
+ * Este contrato existe porque a garantia real não é o guard — é a revisão.
+ * Um `@PublicRoute` adicionado sem que ninguém perceba tem exatamente o mesmo
+ * efeito que a rota esquecida sem `@UseGuards` que existia antes. Então a
+ * lista abaixo é a fronteira externa do sistema, escrita à mão: quem abrir uma
+ * porta nova precisa vir aqui, escrever qual é, e explicar quem a guarda.
+ *
+ * NÃO percorremos o sistema de arquivos procurando `*.controller.ts` — isso
+ * erraria por omissão (controller não registrado em módulo nenhum) e por
+ * excesso (controller de exemplo). Percorremos o grafo de `imports` do
+ * `AppModule`, que é a mesma fonte que o Nest usa para registrar as rotas.
+ */
+
+type PublicRoute = {
+  route: string;
+  controller: string;
+  handler: string;
+  reason: string;
+};
+
+/**
+ * A fronteira externa da API. Cada linha é uma decisão consciente.
+ *
+ * Ao adicionar: confirme que a rota tem autenticação PRÓPRIA (chave, assinatura,
+ * token de uso único) ou que não expõe absolutamente nada de nenhum tenant.
+ */
+// Nota: `AppController` (`GET /`) NÃO aparece aqui porque não está registrado
+// em módulo nenhum — é sobra do scaffold do Nest, código morto. Deixá-lo sem
+// `@PublicRoute` é deliberado: se alguém registrá-lo um dia, este contrato
+// falha e obriga a decisão em vez de herdar uma aprovação antiga.
+const EXPECTED_PUBLIC_ROUTES = [
+  'GET /health',
+  'GET /health/background-jobs',
+  'GET /health/operations/outbox',
+  'GET /health/ready',
+  'GET /metrics',
+  'GET /v1/branches',
+  'GET /v1/orders',
+  'GET /v1/orders/:id',
+  'GET /v1/payments',
+  'GET /v1/products',
+  'POST /auth/account-action/complete',
+  'POST /auth/login',
+  'POST /auth/logout',
+  'POST /auth/mfa/login/complete',
+  'POST /auth/password-reset/request',
+  'POST /auth/refresh',
+  'POST /integrations/v1/providers/:provider/connections/:publicId/events',
+  'POST /payments/webhooks/pagseguro',
+  // Storefront público. Não são rotas sem guarda: o `PublicStoreGuard` toma o
+  // lugar do JWT, resolvendo o slug, vinculando o tenant ao contexto e exigindo
+  // isolamento estrito. O POST grava intenção numa única tabela; quem
+  // materializa o pedido é o aceite autenticado do operador.
+  'GET /public/v1/s/:storeSlug',
+  'GET /public/v1/s/:storeSlug/menu',
+  'GET /public/v1/s/:storeSlug/status',
+  'GET /public/v1/s/:storeSlug/t/:trackingToken',
+  'POST /public/v1/s/:storeSlug/orders',
+  // Cotação de entrega: não grava nada e não cria pedido. Devolve taxa,
+  // distância e coordenada dentro de um token assinado por HMAC, vinculado à
+  // loja e válido por 30 minutos — é ele, e não o corpo da requisição, que
+  // informa o preço da entrega ao POST de pedido.
+  'POST /public/v1/s/:storeSlug/quote',
+] as const;
+
+describe('contrato de autenticação das rotas', () => {
+  const routes = collectRoutes();
+  const publicRoutes = routes.filter((route) => route.reason !== null) as PublicRoute[];
+
+  it('registra o JwtAuthGuard como guard global', () => {
+    // Sem esta linha no `AppModule`, tudo o mais neste arquivo continua verde
+    // e a API inteira fica aberta: as rotas seguem "não marcadas como
+    // públicas", mas não haveria nada exigindo credencial delas. É a única
+    // asserção aqui que olha a ligação em vez do metadado.
+    const providers = Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AppModule);
+
+    const globalGuards = (providers as Array<Record<string, unknown>>)
+      .filter((provider) => provider?.provide === APP_GUARD)
+      .map((provider) => (provider.useClass as { name?: string })?.name);
+
+    expect(globalGuards).toContain(JwtAuthGuard.name);
+  });
+
+  it('encontra o grafo de rotas do AppModule', () => {
+    // Sanidade: se a travessia quebrar (mudança no Nest, módulo dinâmico novo),
+    // o teste passaria vazio e daria falsa segurança. Este número é um piso,
+    // não um alvo — a API tinha ~356 rotas quando o contrato foi escrito.
+    expect(routes.length).toBeGreaterThan(300);
+  });
+
+  it('só expõe publicamente as rotas revisadas', () => {
+    const found = publicRoutes.map((route) => route.route).sort();
+
+    // Comparação de conjuntos inteiros, não `toContain`: pega tanto a rota
+    // aberta sem revisão quanto a exceção que deixou de ser necessária e
+    // ficou para trás.
+    expect(found).toEqual([...EXPECTED_PUBLIC_ROUTES].sort());
+  });
+
+  it('exige justificativa descritiva em cada exceção', () => {
+    for (const route of publicRoutes) {
+      expect(route.reason.length).toBeGreaterThanOrEqual(40);
+    }
+  });
+
+  it('nenhuma rota de escrita pública fica sem defesa declarada no motivo', () => {
+    // Toda rota pública que MUDA estado precisa dizer, por escrito, o que a
+    // autentica no lugar do JWT. Ler o motivo tem que bastar para o revisor
+    // decidir — sem abrir o controller.
+    const evidence =
+      /assinatura|token|chave|challengeToken|refresh|isca|teto de|uso unico|re-consulta/i;
+
+    const writes = publicRoutes.filter((route) => route.route.startsWith('POST '));
+    expect(writes.length).toBeGreaterThan(0);
+
+    for (const route of writes) {
+      expect({ route: route.route, reason: route.reason }).toMatchObject({
+        reason: expect.stringMatching(evidence),
+      });
+    }
+  });
+});
+
+function collectRoutes() {
+  const collected: Array<{
+    route: string;
+    controller: string;
+    handler: string;
+    reason: string | null;
+  }> = [];
+
+  for (const controller of collectControllers(AppModule)) {
+    const controllerPath = normalize(
+      Reflect.getMetadata(PATH_METADATA, controller) as unknown,
+    );
+    const classReason = readReason(controller);
+    const prototype = controller.prototype as Record<string, unknown>;
+
+    for (const name of Object.getOwnPropertyNames(prototype)) {
+      if (name === 'constructor') continue;
+
+      const handler = prototype[name];
+      if (typeof handler !== 'function') continue;
+
+      const methodMetadata = Reflect.getMetadata(METHOD_METADATA, handler);
+      if (methodMetadata === undefined) continue;
+
+      const handlerPath = normalize(Reflect.getMetadata(PATH_METADATA, handler));
+      const verb = RequestMethod[methodMetadata as number] ?? String(methodMetadata);
+      const path = joinPath(controllerPath, handlerPath);
+
+      collected.push({
+        route: `${verb} ${path}`,
+        controller: controller.name,
+        handler: name,
+        // `@PublicRoute` no método vence o da classe, igual ao
+        // `getAllAndOverride` que o guard usa em runtime.
+        reason: readReason(handler) ?? classReason,
+      });
+    }
+  }
+
+  return collected;
+}
+
+/** Percorre `imports` recursivamente, tolerando módulos dinâmicos e ciclos. */
+function collectControllers(root: unknown) {
+  const controllers = new Set<new (...args: never[]) => unknown>();
+  const visited = new Set<unknown>();
+  const queue: unknown[] = [root];
+
+  while (queue.length > 0) {
+    const current = unwrapModule(queue.shift());
+    if (!current || visited.has(current)) continue;
+    visited.add(current);
+
+    const own = Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, current);
+    if (Array.isArray(own)) {
+      for (const controller of own) {
+        if (typeof controller === 'function') {
+          controllers.add(controller as new (...args: never[]) => unknown);
+        }
+      }
+    }
+
+    const imports = Reflect.getMetadata(MODULE_METADATA.IMPORTS, current);
+    if (Array.isArray(imports)) {
+      queue.push(...imports);
+    }
+  }
+
+  return controllers;
+}
+
+/**
+ * `imports` aceita a classe do módulo, um módulo dinâmico (`{ module, ... }`)
+ * e uma Promise de qualquer um dos dois. Só os dois primeiros carregam
+ * controllers de forma inspecionável sem instanciar a aplicação.
+ */
+function unwrapModule(entry: unknown) {
+  if (!entry) return null;
+  if (typeof entry === 'function') return entry;
+  if (typeof entry === 'object' && 'module' in (entry as object)) {
+    return (entry as { module: unknown }).module;
+  }
+  return null;
+}
+
+function readReason(target: unknown): string | null {
+  const reason = Reflect.getMetadata(PUBLIC_ROUTE_KEY, target as object);
+  return typeof reason === 'string' && reason.length > 0 ? reason : null;
+}
+
+function normalize(value: unknown) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.replace(/^\/+|\/+$/g, '');
+  return trimmed;
+}
+
+function joinPath(controllerPath: string, handlerPath: string) {
+  const segments = [controllerPath, handlerPath].filter(
+    (segment) => segment.length > 0,
+  );
+  return `/${segments.join('/')}`;
+}

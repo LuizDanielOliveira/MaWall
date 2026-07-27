@@ -18,6 +18,7 @@ import { randomBytes } from 'node:crypto';
 import { AuthService } from './auth.service';
 import type { JwtPayload } from './auth.types';
 import { CurrentUser } from './decorators/current-user.decorator';
+import { PublicRoute } from './decorators/public-route.decorator';
 import { LoginDto } from './dto/login.dto';
 import {
   CompleteAccountActionDto,
@@ -52,6 +53,10 @@ export class AuthController {
     private readonly identityActions: IdentityActionService,
   ) {}
 
+  @PublicRoute(
+    'Recuperacao de senha: por definicao chamada por quem NAO consegue autenticar. ' +
+      'Resposta uniforme (nao revela se o e-mail existe) e teto de 3/min por IP.',
+  )
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
   @Post('password-reset/request')
@@ -59,6 +64,10 @@ export class AuthController {
     return this.identityActions.requestPasswordReset(dto.email, ip);
   }
 
+  @PublicRoute(
+    'Conclusao de acao de identidade (definir senha/ativar conta) pelo destinatario ' +
+      'do e-mail, que ainda nao tem sessao. Autenticada pelo token de uso unico do link.',
+  )
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
   @Post('account-action/complete')
@@ -149,6 +158,11 @@ export class AuthController {
     res.clearCookie(CSRF_COOKIE, { ...base, httpOnly: false, path: '/' });
   }
 
+  @PublicRoute(
+    'Porta de entrada da sessao: exigir JWT aqui tornaria impossivel obter um. ' +
+      'Protegida por teto de 5/min por IP, mensagem unica e hash-isca no caminho ' +
+      'sem senha real (nao vaza existencia de conta por conteudo nem por tempo).',
+  )
   // Anti-brute-force: no maximo 5 tentativas de login por minuto por IP.
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
@@ -179,6 +193,10 @@ export class AuthController {
     return { mfaRequired: false, user, csrfToken };
   }
 
+  @PublicRoute(
+    'Segundo fator do login: o usuario ainda nao tem token de acesso, so o ' +
+      'challengeToken emitido no primeiro fator, que e o que autentica esta chamada.',
+  )
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
   @Post('mfa/login/complete')
@@ -300,6 +318,11 @@ export class AuthController {
     return { user, impersonating: true, csrfToken };
   }
 
+  @PublicRoute(
+    'Renovacao de sessao: e chamada JUSTAMENTE quando o access token expirou, ' +
+      'entao exigir um seria contraditorio. Autenticada pelo cookie de refresh, ' +
+      'que rotaciona a cada uso e cuja reapresentacao revoga a familia inteira.',
+  )
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post('refresh')
   async refresh(
@@ -319,6 +342,11 @@ export class AuthController {
     return { user, csrfToken };
   }
 
+  @PublicRoute(
+    'Encerrar sessao precisa funcionar com token ja expirado ou invalido — caso ' +
+      'contrario o usuario fica preso numa sessao que nao consegue derrubar. ' +
+      'Opera apenas sobre o refresh apresentado e sempre limpa os cookies.',
+  )
   @Post('logout')
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const current = req.cookies?.[REFRESH_COOKIE] as string | undefined;

@@ -459,8 +459,19 @@ describe('OrdersService workflow guards', () => {
       status: OrderStatus.DRAFT,
       tableSessionId: 'session-1',
       session: {
-        table: { status: TableStatus.OCCUPIED },
-        bill: { status: BillStatus.OPEN, closedAt: null },
+        id: 'session-1',
+        status: TableSessionStatus.OPEN,
+        tableId: 'table-1',
+        table: {
+          id: 'table-1',
+          status: TableStatus.OCCUPIED,
+          currentSessionId: 'session-1',
+        },
+        bill: {
+          id: 'bill-1',
+          status: BillStatus.OPEN,
+          closedAt: null,
+        },
       },
     };
     const product = {
@@ -495,6 +506,10 @@ describe('OrdersService workflow guards', () => {
       ],
     };
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked' }]),
+      order: {
+        findFirst: jest.fn().mockResolvedValue(order),
+      },
       orderItem: {
         create: jest.fn().mockResolvedValue({ id: 'item-1' }),
       },

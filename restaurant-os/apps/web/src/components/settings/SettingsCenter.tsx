@@ -9,6 +9,7 @@ import {
   ChefHat,
   CreditCard,
   Landmark,
+  Link2,
   Lock,
   Map,
   Package,
@@ -33,6 +34,7 @@ import { AdminCenter } from "../admin/AdminCenter";
 import { SubscriptionPanel } from "../commercial/SubscriptionPanel";
 import { DeliveryLocationCard } from "../delivery/DeliveryLocationCard";
 import { MfaSecurityPanel } from "./MfaSecurityPanel";
+import { StorefrontPanel } from "./StorefrontPanel";
 import { PersonalizationPanel } from "./PersonalizationPanel";
 import { settingGroups, type SettingField } from "./settings.config";
 
@@ -40,6 +42,10 @@ type Props = {
   token: string | null;
   canView: boolean;
   canManage: boolean;
+  /** `branch.manage`: publicar o link e uma acao mais privilegiada que ajustar
+   * uma preferencia, e o backend exige essa permissao. Sem esta prop a aba
+   * apareceria para quem levaria 403 ao salvar. */
+  canManageStorefront: boolean;
   canViewUsers: boolean;
   canManageUsers: boolean;
   canViewRoles: boolean;
@@ -66,6 +72,7 @@ export function SettingsCenter({
   token,
   canView,
   canManage,
+  canManageStorefront,
   canViewUsers,
   canManageUsers,
   canViewRoles,
@@ -147,6 +154,15 @@ export function SettingsCenter({
               {t("settings.tabs.personalization", "Personalização")}
             </button>
           )}
+          {canManageStorefront && (
+            <button
+              className={active === "storefront" ? "is-active" : ""}
+              onClick={() => selectPanel("storefront")}
+            >
+              <Link2 size={16} />
+              {t("settings.tabs.storefront", "Link público")}
+            </button>
+          )}
           {showAdmin && (
             <button
               className={active === "users" ? "is-active" : ""}
@@ -168,10 +184,15 @@ export function SettingsCenter({
         </nav>
 
         <div className="set-body">
-          {active === "subscription" ? (
+          {active === "storefront" ? (
+            <StorefrontPanel token={token} canManage={canManageStorefront} />
+          ) : active === "subscription" ? (
             <SubscriptionPanel token={token as string} />
           ) : active === "personalization" ? (
-            <PersonalizationPanel token={token as string} canManage={canManage} />
+            <PersonalizationPanel
+              token={token as string}
+              canManage={canManage}
+            />
           ) : active === "personal-security" ? (
             <MfaSecurityPanel token={token as string} />
           ) : active === "users" ? (

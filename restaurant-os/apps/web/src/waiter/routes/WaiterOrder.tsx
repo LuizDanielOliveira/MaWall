@@ -1,5 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Minus, Plus, Search, Trash2, XCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Minus,
+  Plus,
+  Search,
+  Trash2,
+  WifiOff,
+  XCircle,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
@@ -30,6 +39,7 @@ import {
   useSessionDetail,
   useWaiterTables,
 } from "../waiter-data";
+import { useWaiterDemo } from "../waiter-demo";
 
 type QuantityChange = {
   item: OrderItem;
@@ -42,15 +52,32 @@ export function WaiterOrder() {
   const { tableId } = useParams();
   const navigate = useNavigate();
   const { token, user } = useAuth();
+  const { demoMode } = useWaiterDemo();
+  const canCreateOrder = Boolean(user?.permissions.includes("order.create"));
+  const canAddItem = Boolean(user?.permissions.includes("order.item.add"));
+  const canCancelItem = Boolean(
+    user?.permissions.includes("order.item.cancel"),
+  );
+  const canSendOrder = Boolean(
+    user?.permissions.includes("order.send_to_kitchen"),
+  );
   const offlineScope = useMemo(() => offlineQueueScopeFor(user), [user]);
   const offline = useOfflineQueue(offlineScope);
   const queryClient = useQueryClient();
 
-  const { data: tables } = useWaiterTables();
+  const { data: tables, isLoading: tablesLoading } = useWaiterTables();
   const table = (tables ?? []).find((candidate) => candidate.id === tableId);
   const session = table ? openSessionOf(table) : null;
-  const { data: detail } = useSessionDetail(session?.id);
-  const draftOrder = detail?.orders?.find((o) => o.status === "DRAFT") ?? null;
+  const {
+    data: detail,
+    isLoading: detailLoading,
+    refetch: refetchDetail,
+  } = useSessionDetail(session?.id);
+  const draftOrder =
+    detail?.orders?.find((order) => order.status === "DRAFT") ?? null;
+  const compactDraftOrder =
+    session?.orders?.find((order) => order.status === "DRAFT") ?? null;
+  const draftOrderId = draftOrder?.id ?? compactDraftOrder?.id ?? null;
   const draftItems = useMemo(
     () => (draftOrder?.items ?? []).filter((item) => item.status === "DRAFT"),
     [draftOrder?.items],
@@ -59,6 +86,31 @@ export function WaiterOrder() {
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [sendReceipt, setSendReceipt] = useState<{
+    orderId: string;
+    queued: boolean;
+    stations: string[];
+  } | null>(null);
+  const sendReceiptRef = useRef(sendReceipt);
+  const observedQueuedSendRef = useRef<string | null>(null);
+  const verifyingQueuedSendRef = useRef<string | null>(null);
+  sendReceiptRef.current = sendReceipt;
+  const [recentProductIds, setRecentProductIds] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const parsed = JSON.parse(
+        window.localStorage.getItem("ros-waiter-recent-products") ?? "[]",
+      );
+      return Array.isArray(parsed)
+        ? parsed
+            .filter((id): id is string => typeof id === "string")
+            .slice(0, 8)
+        : [];
+    } catch {
+      return [];
+    }
+  });
   const [tappedId, setTappedId] = useState<string | null>(null);
   const [quantityShadow, setQuantityShadow] = useState<Record<string, number>>(
     {},
@@ -75,13 +127,12 @@ export function WaiterOrder() {
   const { data: categories } = useQuery({
     queryKey: ["categories"],
     queryFn: () => api.categories(token ?? ""),
-    enabled: Boolean(token),
+    enabled: Boolean(token && !demoMode),
   });
   const { data: products, isLoading } = useQuery({
     queryKey: ["products"],
-    queryFn: () =>
-      api.products(token ?? "", { isActive: true, isAvailable: true }),
-    enabled: Boolean(token),
+    queryFn: () => api.products(token ?? "", { isActive: true }),
+    enabled: Boolean(token && !demoMode),
   });
 
   const refreshOrder = useCallback(() => {
@@ -116,21 +167,29 @@ export function WaiterOrder() {
   }, [commitQuantityShadow, draftItems]);
 
   const pendingDraftMutationCount = useMemo(() => {
-    if (!draftOrder) return 0;
-    const prefix = `/orders/${draftOrder.id}/`;
+    if (!draftOrderId) return 0;
+    const prefix = `/orders/${draftOrderId}/`;
     return offline.pending.filter((entry) => entry.spec.path.startsWith(prefix))
       .length;
-  }, [draftOrder, offline.pending]);
+  }, [draftOrderId, offline.pending]);
   const queuedQuantities = useMemo(
     () =>
       projectQueuedQuantities(
         offline.pending,
-        draftOrder?.id ?? null,
+        draftOrderId,
         draftItems.map((item) => item.id),
       ),
-    [draftItems, draftOrder?.id, offline.pending],
+    [draftItems, draftOrderId, offline.pending],
   );
   const previousPendingDraftCount = useRef(pendingDraftMutationCount);
+  const queuedSendPending = Boolean(
+    sendReceipt?.queued &&
+    offline.pending.some(
+      (entry) =>
+        entry.spec.path === `/orders/${sendReceipt.orderId}/send` &&
+        entry.spec.method === "PATCH",
+    ),
+  );
 
   useEffect(() => {
     const previous = previousPendingDraftCount.current;
@@ -143,6 +202,68 @@ export function WaiterOrder() {
     }
   }, [commitQuantityShadow, pendingDraftMutationCount, refreshOrder]);
 
+  useEffect(() => {
+    if (!sendReceipt?.queued) {
+      observedQueuedSendRef.current = null;
+      return;
+    }
+
+    const orderId = sendReceipt.orderId;
+    if (queuedSendPending) {
+      observedQueuedSendRef.current = orderId;
+      return;
+    }
+    if (
+      offline.flushing ||
+      observedQueuedSendRef.current !== orderId ||
+      verifyingQueuedSendRef.current === orderId
+    ) {
+      return;
+    }
+
+    // A remocao da fila pode significar aplicacao ou rejeicao. Somente o
+    // estado canonico da sessao decide qual recibo a interface deve mostrar.
+    verifyingQueuedSendRef.current = orderId;
+    void refetchDetail()
+      .then((result) => {
+        if (result.isError || !result.data) return;
+        const currentReceipt = sendReceiptRef.current;
+        if (!currentReceipt?.queued || currentReceipt.orderId !== orderId) {
+          return;
+        }
+
+        const replayedOrder = result.data.orders?.find(
+          (order) => order.id === orderId,
+        );
+        if (
+          !replayedOrder ||
+          replayedOrder.status === "DRAFT" ||
+          replayedOrder.status === "CANCELLED"
+        ) {
+          haptic("error");
+          setNotice(null);
+          setSendReceipt(null);
+          setError(t("waiter.order.errors.sendReplayRejected"));
+          return;
+        }
+
+        const stations = Array.from(
+          new Set(
+            (replayedOrder.kitchenTickets ?? [])
+              .map((ticket) => ticket.kitchenStation?.name)
+              .filter((name): name is string => Boolean(name)),
+          ),
+        );
+        haptic("success");
+        setError(null);
+        setNotice(null);
+        setSendReceipt({ orderId, queued: false, stations });
+      })
+      .finally(() => {
+        verifyingQueuedSendRef.current = null;
+      });
+  }, [offline.flushing, queuedSendPending, refetchDetail, sendReceipt, t]);
+
   const mutationError = (fallback: string) => (err: unknown) => {
     haptic("error");
     setError(err instanceof ApiError ? err.message : fallback);
@@ -152,8 +273,9 @@ export function WaiterOrder() {
     mutationFn: async (input: {
       productId: string;
       modifiers?: ChosenModifier[];
+      notes?: string;
     }) => {
-      let orderId = draftOrder?.id;
+      let orderId = draftOrderId;
       if (!orderId) {
         try {
           // Criar um pedido offline exigiria um ID gerado no cliente e um
@@ -184,14 +306,27 @@ export function WaiterOrder() {
             productId: input.productId,
             quantity: 1,
             modifiers: input.modifiers,
+            notes: input.notes,
           },
         },
       );
     },
-    onSuccess: () => {
+    onSuccess: (_result, variables) => {
       haptic("confirm");
       setError(null);
       setPending(null);
+      const productId = variables.productId;
+      if (productId) {
+        const next = [
+          productId,
+          ...recentProductIds.filter((id) => id !== productId),
+        ].slice(0, 8);
+        setRecentProductIds(next);
+        window.localStorage.setItem(
+          "ros-waiter-recent-products",
+          JSON.stringify(next),
+        );
+      }
       refreshOrder();
     },
     onError: mutationError(t("waiter.order.errors.add")),
@@ -199,9 +334,24 @@ export function WaiterOrder() {
 
   async function onTapProduct(product: Product) {
     setError(null);
+    if (demoMode) {
+      haptic("warning");
+      setNotice(t("waiter.demo.readOnly"));
+      return;
+    }
     setTappedId(product.id);
     try {
-      const groups = (await api.productModifierGroups(token ?? "", product.id))
+      if (product.modifierGroups?.length === 0) {
+        addItem.mutate({ productId: product.id });
+        return;
+      }
+      const groups = (
+        await queryClient.fetchQuery({
+          queryKey: ["product-modifier-groups", product.id],
+          queryFn: () => api.productModifierGroups(token ?? "", product.id),
+          staleTime: 5 * 60_000,
+        })
+      )
         .filter((g) => g.modifierGroup.isActive)
         .sort((a, b) => a.sortOrder - b.sortOrder);
       if (groups.length === 0) {
@@ -209,8 +359,8 @@ export function WaiterOrder() {
       } else {
         setPending({ product, groups });
       }
-    } catch {
-      addItem.mutate({ productId: product.id });
+    } catch (err) {
+      mutationError(t("waiter.order.errors.modifiers"))(err);
     } finally {
       setTappedId(null);
     }
@@ -228,11 +378,34 @@ export function WaiterOrder() {
           body: { note: t("waiter.reasons.orderSent") },
         },
       ),
-    onSuccess: () => {
-      haptic("success");
+    onSuccess: (result) => {
       setError(null);
+      if (result.queued) {
+        haptic("confirm");
+        setNotice(t("waiter.order.sendQueued"));
+        setSendReceipt({
+          orderId: draftOrder!.id,
+          queued: true,
+          stations: [],
+        });
+        refreshOrder();
+        return;
+      }
+      haptic("success");
+      const stations = Array.from(
+        new Set(
+          (result.value.kitchenTickets ?? [])
+            .map((ticket) => ticket.kitchenStation?.name)
+            .filter((name): name is string => Boolean(name)),
+        ),
+      );
+      setNotice(null);
+      setSendReceipt({
+        orderId: result.value.id,
+        queued: false,
+        stations,
+      });
       refreshOrder();
-      navigate(`/tables/${tableId}`);
     },
     onError: mutationError(t("waiter.order.errors.send")),
   });
@@ -249,7 +422,14 @@ export function WaiterOrder() {
           body: { reason: t("waiter.reasons.draftCancelled") },
         },
       ),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if (result.queued) {
+        haptic("confirm");
+        setError(null);
+        setNotice(t("waiter.order.cancelQueued"));
+        refreshOrder();
+        return;
+      }
       refreshOrder();
       navigate(`/tables/${tableId}`);
     },
@@ -310,6 +490,12 @@ export function WaiterOrder() {
     (sum, item) => sum + itemTotal(item, quantityFor(item)),
     0,
   );
+  const cancelQueued = Boolean(
+    draftOrderId &&
+    offline.pending.some(
+      (entry) => entry.spec.path === `/orders/${draftOrderId}/cancel`,
+    ),
+  );
 
   const queueQuantityChange = (item: OrderItem, delta: number) => {
     const previous =
@@ -327,11 +513,95 @@ export function WaiterOrder() {
 
   const visibleProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return (products ?? [])
+    const catalog: Product[] = demoMode
+      ? [
+          {
+            id: "demo-product-1",
+            tenantId: "demo",
+            branchId: "demo",
+            categoryId: null,
+            kitchenStationId: null,
+            type: "SIMPLE",
+            sku: null,
+            name: t("waiter.demo.productMain"),
+            description: t("waiter.demo.productMainDetail"),
+            imageUrl: null,
+            priceCents: 3490,
+            costCents: 0,
+            preparationTimeMinutes: 18,
+            isActive: true,
+            isAvailable: true,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          },
+          {
+            id: "demo-product-2",
+            tenantId: "demo",
+            branchId: "demo",
+            categoryId: null,
+            kitchenStationId: null,
+            type: "SIMPLE",
+            sku: null,
+            name: t("waiter.demo.productDrink"),
+            description: null,
+            imageUrl: null,
+            priceCents: 890,
+            costCents: 0,
+            preparationTimeMinutes: 2,
+            isActive: true,
+            isAvailable: true,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          },
+          {
+            id: "demo-product-3",
+            tenantId: "demo",
+            branchId: "demo",
+            categoryId: null,
+            kitchenStationId: null,
+            type: "SIMPLE",
+            sku: null,
+            name: t("waiter.demo.productSoldOut"),
+            description: null,
+            imageUrl: null,
+            priceCents: 2290,
+            costCents: 0,
+            preparationTimeMinutes: 12,
+            isActive: true,
+            isAvailable: false,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          },
+        ]
+      : (products ?? []);
+    return catalog
       .filter((p) => !categoryId || p.categoryId === categoryId)
       .filter((p) => !term || p.name.toLowerCase().includes(term))
-      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  }, [products, categoryId, search]);
+      .sort(
+        (a, b) =>
+          Number(b.isAvailable) - Number(a.isAvailable) ||
+          a.name.localeCompare(b.name, "pt-BR"),
+      );
+  }, [products, categoryId, search, demoMode, t]);
+
+  const recentProducts = useMemo(
+    () =>
+      recentProductIds
+        .map((id) => visibleProducts.find((product) => product.id === id))
+        .filter((product): product is Product => Boolean(product))
+        .slice(0, 4),
+    [recentProductIds, visibleProducts],
+  );
+
+  if (tablesLoading && !table) {
+    return (
+      <div className="wt-page">
+        <div className="wt-empty" role="status">
+          {t("waiter.tables.loading")}
+        </div>
+      </div>
+    );
+  }
 
   if (!session) {
     return (
@@ -339,6 +609,7 @@ export function WaiterOrder() {
         <div className="wt-backbar">
           <button
             className="wt-iconbtn"
+            aria-label={t("waiter.detail.backAria")}
             onClick={() => navigate(`/tables/${tableId}`)}
           >
             <ArrowLeft size={20} />
@@ -352,48 +623,78 @@ export function WaiterOrder() {
 
   return (
     <div className="wt-page wt-page-cart">
-      <div className="wt-backbar">
-        <button
-          className="wt-iconbtn"
-          onClick={() => navigate(`/tables/${tableId}`)}
-        >
-          <ArrowLeft size={20} />
-        </button>
-        <strong>{t("waiter.order.header", { code: table?.code })}</strong>
+      <div className="wt-order-toolbar">
+        <div className="wt-backbar">
+          <button
+            className="wt-iconbtn"
+            aria-label={t("waiter.detail.backAria")}
+            onClick={() => navigate(`/tables/${tableId}`)}
+          >
+            <ArrowLeft size={20} />
+          </button>
+          <strong>{t("waiter.order.header", { code: table?.code })}</strong>
+        </div>
+
+        <div className="wt-search">
+          <Search size={18} />
+          <input
+            inputMode="search"
+            aria-label={t("waiter.order.searchAria")}
+            placeholder={t("waiter.order.searchPlaceholder")}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+
+        <div className="wt-chips">
+          <button
+            type="button"
+            className={`wt-chip ${categoryId === null ? "is-active" : ""}`}
+            aria-pressed={categoryId === null}
+            onClick={() => setCategoryId(null)}
+          >
+            {t("waiter.order.allCategories")}
+          </button>
+          {(categories ?? [])
+            .filter((c) => c.isActive)
+            .map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`wt-chip ${categoryId === c.id ? "is-active" : ""}`}
+                aria-pressed={categoryId === c.id}
+                onClick={() => setCategoryId(c.id)}
+              >
+                {c.name}
+              </button>
+            ))}
+        </div>
       </div>
 
-      <div className="wt-search">
-        <Search size={18} />
-        <input
-          inputMode="search"
-          aria-label={t("waiter.order.searchAria")}
-          placeholder={t("waiter.order.searchPlaceholder")}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
-
-      <div className="wt-chips">
-        <button
-          className={`wt-chip ${categoryId === null ? "is-active" : ""}`}
-          onClick={() => setCategoryId(null)}
-        >
-          {t("waiter.order.allCategories")}
-        </button>
-        {(categories ?? [])
-          .filter((c) => c.isActive)
-          .map((c) => (
-            <button
-              key={c.id}
-              className={`wt-chip ${categoryId === c.id ? "is-active" : ""}`}
-              onClick={() => setCategoryId(c.id)}
-            >
-              {c.name}
-            </button>
-          ))}
-      </div>
-
-      {error && <div className="wt-toast-error">{error}</div>}
+      {error && (
+        <div className="wt-toast-error" role="alert" aria-live="assertive">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="wt-toast-info" role="status">
+          {(sendReceipt?.queued || cancelQueued) && <WifiOff size={16} />}
+          {notice}
+        </div>
+      )}
+      {pendingDraftMutationCount > 0 && (
+        <div className="wt-order-sync-note" role="status">
+          <WifiOff size={15} />
+          {t("waiter.order.pendingSync", {
+            count: pendingDraftMutationCount,
+          })}
+        </div>
+      )}
+      {detailLoading && (
+        <div className="wt-order-sync-note" role="status">
+          {t("waiter.order.loadingDraft")}
+        </div>
+      )}
       {isLoading && (
         <div className="wt-empty">{t("waiter.order.loadingMenu")}</div>
       )}
@@ -422,7 +723,12 @@ export function WaiterOrder() {
                     <div className="wt-cart-quantity">
                       <button
                         type="button"
-                        disabled={changeQuantity.isPending}
+                        disabled={
+                          cancelQueued ||
+                          (displayedQuantity <= 1
+                            ? !canCancelItem
+                            : !canAddItem)
+                        }
                         onClick={() => queueQuantityChange(item, -1)}
                         aria-label={t("waiter.order.decreaseAria", {
                           name:
@@ -435,7 +741,7 @@ export function WaiterOrder() {
                       <strong>{displayedQuantity}</strong>
                       <button
                         type="button"
-                        disabled={changeQuantity.isPending}
+                        disabled={cancelQueued || !canAddItem}
                         onClick={() => queueQuantityChange(item, 1)}
                         aria-label={t("waiter.order.increaseAria", {
                           name:
@@ -448,7 +754,7 @@ export function WaiterOrder() {
                       <button
                         type="button"
                         className="is-remove"
-                        disabled={changeQuantity.isPending}
+                        disabled={cancelQueued || !canCancelItem}
                         onClick={() =>
                           queueQuantityChange(item, -displayedQuantity)
                         }
@@ -462,50 +768,142 @@ export function WaiterOrder() {
               })}
             </div>
           )}
-          <button
-            type="button"
-            className="wt-link-danger"
-            disabled={cancelOrder.isPending}
-            onClick={() => cancelOrder.mutate()}
-          >
-            <XCircle size={17} />
-            {cancelOrder.isPending
-              ? t("waiter.order.cancellingOrder")
-              : t("waiter.order.cancelOrder")}
-          </button>
+          {canCancelItem && (
+            <button
+              type="button"
+              className="wt-link-danger"
+              disabled={cancelOrder.isPending || cancelQueued}
+              onClick={() => {
+                if (window.confirm(t("waiter.order.cancelConfirm"))) {
+                  cancelOrder.mutate();
+                }
+              }}
+            >
+              <XCircle size={17} />
+              {cancelOrder.isPending
+                ? t("waiter.order.cancellingOrder")
+                : t("waiter.order.cancelOrder")}
+            </button>
+          )}
         </section>
       )}
 
-      <div className="wt-products">
+      {recentProducts.length > 0 && !search && categoryId === null && (
+        <section className="wt-recent-products">
+          <div className="wt-section-title">
+            <strong>{t("waiter.order.recent")}</strong>
+            <span>{t("waiter.order.recentDetail")}</span>
+          </div>
+          <div>
+            {recentProducts.map((product) => (
+              <button
+                key={product.id}
+                type="button"
+                disabled={
+                  !product.isAvailable ||
+                  addItem.isPending ||
+                  !canAddItem ||
+                  (!draftOrderId && !canCreateOrder) ||
+                  detailLoading ||
+                  cancelQueued
+                }
+                onClick={() => onTapProduct(product)}
+              >
+                <Plus size={15} />
+                <span>{product.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <div className="wt-products wt-product-list">
         {visibleProducts.map((p) => (
           <button
             key={p.id}
             type="button"
-            className="wt-product"
-            disabled={addItem.isPending || tappedId === p.id}
+            className={`wt-product ${!p.isAvailable ? "is-sold-out" : ""}`}
+            disabled={
+              !p.isAvailable ||
+              addItem.isPending ||
+              tappedId === p.id ||
+              !canAddItem ||
+              (!draftOrderId && !canCreateOrder) ||
+              detailLoading ||
+              cancelQueued
+            }
             onClick={() => onTapProduct(p)}
           >
-            <span className="wt-product-name">{p.name}</span>
-            <span className="wt-product-foot">
-              <span>{money(p.priceCents)}</span>
-              <span className="wt-product-add">
-                <Plus size={16} />
+            {p.imageUrl && (
+              <span className="wt-product-media" aria-hidden="true">
+                <img src={p.imageUrl} alt="" loading="lazy" />
               </span>
+            )}
+            <span className="wt-product-copy">
+              <strong className="wt-product-name">{p.name}</strong>
+              {p.description && <small>{p.description}</small>}
+              <span>{money(p.priceCents)}</span>
+            </span>
+            <span className="wt-product-add">
+              {!p.isAvailable ? t("waiter.order.soldOut") : <Plus size={18} />}
             </span>
           </button>
         ))}
       </div>
 
-      {cartCount > 0 && (
+      {sendReceipt && (
+        <section
+          className={`wt-order-receipt ${
+            sendReceipt.queued ? "is-queued" : "is-sent"
+          }`}
+          role="status"
+          aria-live="polite"
+        >
+          {sendReceipt.queued ? (
+            <WifiOff size={24} />
+          ) : (
+            <CheckCircle2 size={24} />
+          )}
+          <div>
+            <strong>
+              {sendReceipt.queued
+                ? t("waiter.order.queuedTitle")
+                : t("waiter.order.sentTitle")}
+            </strong>
+            <span>
+              {sendReceipt.queued
+                ? t("waiter.order.queuedBody")
+                : sendReceipt.stations.length > 0
+                  ? t("waiter.order.sentStations", {
+                      stations: sendReceipt.stations.join(" · "),
+                    })
+                  : t("waiter.order.sentBody")}
+            </span>
+          </div>
+          <button type="button" onClick={() => navigate(`/tables/${tableId}`)}>
+            {t("waiter.order.backToTable")}
+          </button>
+        </section>
+      )}
+
+      {cartCount > 0 && !sendReceipt && (
         <div className="wt-cartbar">
           <div className="wt-cartbar-info">
-            <strong>{t("waiter.common.items", { count: cartCount })}</strong>
-            <span>{money(cartTotal)}</span>
+            <span>{t("waiter.order.draftTitle")}</span>
+            <strong>
+              {t("waiter.common.items", { count: cartCount })} ·{" "}
+              {money(cartTotal)}
+            </strong>
           </div>
           <button
             type="button"
             className="wt-btn wt-btn-primary"
-            disabled={sendOrder.isPending}
+            disabled={
+              sendOrder.isPending ||
+              pendingDraftMutationCount > 0 ||
+              demoMode ||
+              !canSendOrder
+            }
             onClick={() => sendOrder.mutate()}
           >
             {sendOrder.isPending
@@ -521,8 +919,12 @@ export function WaiterOrder() {
           groups={pending.groups}
           busy={addItem.isPending}
           onClose={() => setPending(null)}
-          onConfirm={(mods) =>
-            addItem.mutate({ productId: pending.product.id, modifiers: mods })
+          onConfirm={(mods, notes) =>
+            addItem.mutate({
+              productId: pending.product.id,
+              modifiers: mods,
+              notes,
+            })
           }
         />
       )}

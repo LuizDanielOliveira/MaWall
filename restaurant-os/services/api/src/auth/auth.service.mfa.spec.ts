@@ -38,8 +38,14 @@ describe('AuthService MFA token semantics', () => {
         findFirst: jest.fn().mockResolvedValue({
           id: 'refresh-1',
           userId: authUser.id,
+          // A rotacao passou a exigir estes campos: ela MARCA `revokedAt` em vez
+          // de apagar, para que reapresentar um token ja trocado seja detectavel
+          // como reuso (auditoria A13).
+          revokedAt: null,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1_000),
         }),
-        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
         create: jest.fn().mockResolvedValue({ id: 'refresh-2' }),
       },
     };

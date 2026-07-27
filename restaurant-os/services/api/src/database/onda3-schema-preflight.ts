@@ -154,6 +154,9 @@ const REQUIRED_TABLES = [
   'ImpactMetricRollup',
   'AiInterventionExposure',
   'KafkaInboxAttempt',
+  'BranchStorefrontSlug',
+  'StorefrontReservedSlug',
+  'PublicOrderTicket',
 ] as const;
 
 const REQUIRED_COLUMNS = [
@@ -184,6 +187,21 @@ const REQUIRED_COLUMNS = [
   ['KafkaInboxAttempt', 'quarantinedAt'],
   ['IdempotencyKey', 'leaseExpiresAt'],
   ['ExternalPaymentRecord', 'idempotencyKeyId'],
+  // Storefront publico: o DADO e o portao. Se `publicOrderingEnabled` sumir num
+  // rollback parcial, o resolvedor perde a checagem que impede loja exposta.
+  ['Branch', 'publicOrderingEnabled'],
+  ['BranchSettings', 'publicOrderAutoAccept'],
+  ['BranchSettings', 'publicOrderMaxTotalCents'],
+  ['BranchSettings', 'publicOrderMaxItems'],
+  ['BranchSettings', 'publicOrderHourlyCap'],
+  ['PublicOrderTicket', 'trackingTokenHash'],
+  ['PublicOrderTicket', 'clientRequestId'],
+  ['PublicOrderTicket', 'itemsSnapshot'],
+  ['PublicOrderTicket', 'expiresAt'],
+  // FK composta que impede vincular produto de um restaurante ao grupo de
+  // precos de outro. Sem estas colunas a garantia volta a ser so do codigo.
+  ['ProductModifierGroup', 'tenantId'],
+  ['ProductModifierGroup', 'branchId'],
 ] as const;
 
 export const ONDA3_REQUIRED_INDEXES = [
@@ -311,6 +329,46 @@ export const ONDA3_REQUIRED_INDEXES = [
   index('DeliveryOrder_returnedAt_idx', 'DeliveryOrder', ['returnedAt']),
   index('DeliveryOrder_settledAt_idx', 'DeliveryOrder', ['settledAt']),
   index('User_tenantId_branchId_idx', 'User', ['tenantId', 'branchId']),
+  // Storefront publico.
+  //
+  // Este indice PARCIAL e a razao de o registro aqui existir: o Prisma nao
+  // modela predicado, entao ele nao aparece no `migrate diff` e ninguem o
+  // verificaria. Sem ele, uma filial poderia acumular varios slugs ACTIVE e o
+  // resolvedor passaria a depender de ordenacao para escolher qual link vale.
+  index(
+    'BranchStorefrontSlug_active_branch_key',
+    'BranchStorefrontSlug',
+    ['tenantId', 'branchId'],
+    true,
+    // Tokens em minusculas: `predicateMatches` normaliza o predicado do
+    // catalogo antes de comparar. O texto real vira
+    // `status = active::storefrontslugstatus` depois da normalizacao.
+    ['status', 'active'],
+  ),
+  // Namespace global de slug, cobrindo ativos E aposentados: e o que impede um
+  // restaurante de reivindicar o endereco publico que outro abandonou.
+  index('BranchStorefrontSlug_slug_key', 'BranchStorefrontSlug', ['slug'], true),
+  index(
+    'PublicOrderTicket_tenantId_branchId_clientRequestId_key',
+    'PublicOrderTicket',
+    ['tenantId', 'branchId', 'clientRequestId'],
+    true,
+  ),
+  index(
+    'PublicOrderTicket_trackingTokenHash_key',
+    'PublicOrderTicket',
+    ['trackingTokenHash'],
+    true,
+  ),
+  index(
+    'PublicOrderTicket_tenantId_branchId_status_createdAt_idx',
+    'PublicOrderTicket',
+    ['tenantId', 'branchId', 'status', 'createdAt'],
+  ),
+  index('ProductModifierGroup_tenantId_branchId_idx', 'ProductModifierGroup', [
+    'tenantId',
+    'branchId',
+  ]),
 ] as const;
 
 export const ONDA3_REQUIRED_CONSTRAINTS = [

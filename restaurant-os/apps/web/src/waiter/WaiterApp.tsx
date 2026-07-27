@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import "./waiter.css";
+import "./waiter-v3.css";
 import { useAuth } from "../auth/auth-context";
 import { WaiterShell } from "./WaiterShell";
 import { canUseWaiterApp } from "./waiter-data";
+import { WaiterDemoProvider } from "./waiter-demo";
 import { WaiterTables } from "./routes/WaiterTables";
 import { WaiterTableDetail } from "./routes/WaiterTableDetail";
 import { WaiterOrder } from "./routes/WaiterOrder";
@@ -27,23 +28,25 @@ export function WaiterApp() {
   }
 
   return (
-    <div className="wt-runtime" data-ui-version="2">
-      <BrowserRouter basename="/waiter">
-        <Routes>
-          <Route element={<WaiterShell />}>
-            <Route index element={<Navigate to="tables" replace />} />
-            <Route path="tables" element={<WaiterTables />} />
-            <Route path="tables/:tableId" element={<WaiterTableDetail />} />
-            <Route path="tables/:tableId/order" element={<WaiterOrder />} />
-            <Route
-              path="tables/:tableId/checkout"
-              element={<WaiterCheckout />}
-            />
-            <Route path="orders" element={<WaiterOrders />} />
-            <Route path="*" element={<Navigate to="tables" replace />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </div>
+    <WaiterDemoProvider>
+      <div className="wt-runtime" data-ui-version="2">
+        <BrowserRouter basename="/waiter">
+          <Routes>
+            <Route element={<WaiterShell />}>
+              <Route index element={<Navigate to="tables" replace />} />
+              <Route path="tables" element={<WaiterTables />} />
+              <Route path="tables/:tableId" element={<WaiterTableDetail />} />
+              <Route path="tables/:tableId/order" element={<WaiterOrder />} />
+              <Route
+                path="tables/:tableId/checkout"
+                element={<WaiterCheckout />}
+              />
+              <Route path="orders" element={<WaiterOrders />} />
+              <Route path="*" element={<Navigate to="tables" replace />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </div>
+    </WaiterDemoProvider>
   );
 }

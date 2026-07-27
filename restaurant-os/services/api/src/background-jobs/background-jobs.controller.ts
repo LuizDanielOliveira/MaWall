@@ -1,7 +1,12 @@
 import { Controller, Get, Res } from '@nestjs/common';
 import type { Response } from 'express';
+import { PublicRoute } from '../auth/decorators/public-route.decorator';
 import { BackgroundJobsService } from './background-jobs.service';
 
+@PublicRoute(
+  'Sonda de saude da fila, lida pelo orquestrador para decidir reinicio. ' +
+    'Responde apenas modo/pronto/motivo, sem URL, credencial, payload ou tenant.',
+)
 @Controller('health/background-jobs')
 export class BackgroundJobsController {
   constructor(private readonly backgroundJobs: BackgroundJobsService) {}

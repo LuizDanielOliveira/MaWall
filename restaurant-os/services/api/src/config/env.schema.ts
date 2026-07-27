@@ -88,6 +88,15 @@ export const envSchema = z
     // Ausente: 'enforce' em dev/test, 'log' em produção (rollout seguro).
     TENANT_GUARD_MODE: z.enum(['off', 'log', 'enforce']).optional(),
     DATABASE_POOL_SIZE: z.coerce.number().int().positive().default(10),
+    // Teto por statement na conexão. 0 desliga (padrão do PostgreSQL), o que
+    // deixa uma query patológica segurar um slot do pool indefinidamente —
+    // inclusive o slot que /health/ready usa. Jobs longos elevam por transação.
+    DATABASE_STATEMENT_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(600_000)
+      .default(10_000),
     HEALTH_DATABASE_TIMEOUT_MS: z.coerce
       .number()
       .int()
@@ -546,6 +555,33 @@ export const envSchema = z
     FRONTEND_URL: z.string().optional(),
     RAILWAY_PUBLIC_DOMAIN: z.string().optional(),
     TRUST_PROXY: z.string().optional(),
+
+    // ── Storefront público (link de pedidos do cliente final) ──────────────
+    PUBLIC_STORE_ENABLED: z.enum(['true', 'false']).default('false'),
+    /** Origem da página pública; entra no CORS e no CsrfOriginGuard. */
+    PUBLIC_STORE_ORIGIN: z.string().optional(),
+    /**
+     * Chave PRÓPRIA para o hash do token de acompanhamento. Não reusa
+     * `SECRETS_MASTER_KEY`: aquela é `optionalHexKey` e num deploy padrão vem
+     * `undefined`, o que tornaria o segredo vazio e o token forjável por
+     * qualquer um. Aqui a obrigatoriedade é verificada no superRefine.
+     */
+    PUBLIC_STORE_TOKEN_SECRET: optionalHexKey,
+    /** Teto por IP+loja para criação de pedido anônimo. */
+    PUBLIC_STORE_ORDER_LIMIT: z.coerce.number().int().min(1).max(60).default(5),
+    PUBLIC_STORE_ORDER_WINDOW_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(60)
+      .max(3_600)
+      .default(600),
+    /** Teto por IP+loja para leitura do cardápio. */
+    PUBLIC_STORE_READ_LIMIT: z.coerce
+      .number()
+      .int()
+      .min(10)
+      .max(600)
+      .default(120),
     HTTP_ACCESS_LOG_ENABLED: z.enum(['true', 'false']).default('true'),
     METRICS_ENABLED: z.enum(['true', 'false']).default('true'),
     METRICS_TOKEN: z
@@ -566,6 +602,15 @@ export const envSchema = z
     // modo determinístico (degradação graciosa). Modelo configurável.
     ANTHROPIC_API_KEY: z.string().optional(),
     ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-6'),
+    // O default do SDK é 10 min / 2 retries. Numa rota HTTP síncrona com laço
+    // de tool-use, isso vira uma requisição de dezenas de minutos.
+    ANTHROPIC_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(120_000)
+      .default(30_000),
+    ANTHROPIC_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(1),
     AUTOPILOT_ENABLED: z.enum(['true', 'false']).default('false'),
     PATTERN_MONITOR_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
     PATTERN_MONITOR_INTERVAL_MS: z.coerce
@@ -625,7 +670,26 @@ export const envSchema = z
     //    Ausente → cai no OSRM (rua real, fluxo livre) e o app marca "ETA estimado".
     //    Token público grátis em mapbox.com; cole aqui e reinicie a API.
     //  - OSRM_URL / NOMINATIM_URL: sobrescrevem os serviços públicos (self-host).
+    /**
+     * Token de SERVIDOR (`sk.*` de preferência). Compra Directions, Isochrone e
+     * Geocoding server-side. Nunca chega ao navegador.
+     */
     MAPBOX_TOKEN: z.string().optional(),
+    /**
+     * Token do NAVEGADOR (`pk.*`, restrito por URL no painel da Mapbox).
+     *
+     * Existe separado porque uma variável só não consegue servir aos dois: um
+     * `pk.` restrito por URL faz as chamadas server-side de rota e área de
+     * entrega tomarem 403 — e `routing-provider.ts` engole o erro com
+     * `if (!res.ok) return null`, então a precisão cai sem nada aparecer.
+     */
+    MAPBOX_PUBLIC_TOKEN: z
+      .string()
+      .refine((value) => value === '' || value.startsWith('pk.'), {
+        message:
+          'MAPBOX_PUBLIC_TOKEN precisa ser um token publico (pk.*): ele vai para o navegador',
+      })
+      .optional(),
     OSRM_URL: z.string().url().optional(),
     NOMINATIM_URL: z.string().url().optional(),
 
@@ -678,6 +742,57 @@ export const envSchema = z
           path: ['PARTNER_CURSOR_SECRET'],
           message:
             'PARTNER_CURSOR_SECRET é obrigatória quando a API de parceiros está habilitada',
+        });
+      }
+    }
+
+    if (env.PUBLIC_STORE_ENABLED === 'true') {
+      // Sem `TRUST_PROXY`, `app.set('trust proxy')` nao roda e `req.ip` passa a
+      // ser o edge do Railway: TODOS os consumidores caem no mesmo balde e o
+      // teto por IP deixa de proteger a loja para virar negacao de servico da
+      // plataforma inteira — o primeiro cliente a pedir consome a cota de todo
+      // mundo. Falha de boot, nao aviso.
+      if (!env.TRUST_PROXY || env.TRUST_PROXY.trim().length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['TRUST_PROXY'],
+          message:
+            'TRUST_PROXY e obrigatoria quando PUBLIC_STORE_ENABLED=true: sem ela o rate limit por IP agrupa todos os clientes no endereco do proxy',
+        });
+      }
+
+      // NOTA: NAO exigimos `NOMINATIM_URL` aqui, e isso e deliberado.
+      //
+      // Uma versao anterior desta checagem exigia — e guardava a porta errada.
+      // O storefront publico NAO usa Nominatim: ele geocodifica com Mapbox v6 e
+      // resolve a estrutura do endereco pelo CEP. Quem usa Nominatim e o
+      // `delivery.service`, a cotacao do BALCAO, que e autenticada e cujo
+      // volume nao depende do link estar ligado.
+      //
+      // O risco do servidor publico do OpenStreetMap continua real, mas ele
+      // pertence ao modulo de delivery — nao a este interruptor.
+
+      if (!env.PUBLIC_STORE_TOKEN_SECRET) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['PUBLIC_STORE_TOKEN_SECRET'],
+          message:
+            'PUBLIC_STORE_TOKEN_SECRET (hex de 64 chars) e obrigatoria quando PUBLIC_STORE_ENABLED=true',
+        });
+      }
+
+      if (
+        env.PUBLIC_STORE_TOKEN_SECRET &&
+        env.PUBLIC_STORE_TOKEN_SECRET === env.SECRETS_MASTER_KEY
+      ) {
+        // Compartilhar a chave faria o vazamento de um token de pedido publico
+        // (que circula em WhatsApp) virar pista sobre a chave que cifra segredo
+        // TOTP e credencial de integracao.
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['PUBLIC_STORE_TOKEN_SECRET'],
+          message:
+            'PUBLIC_STORE_TOKEN_SECRET nao pode ser igual a SECRETS_MASTER_KEY: sao dominios de confianca diferentes',
         });
       }
     }

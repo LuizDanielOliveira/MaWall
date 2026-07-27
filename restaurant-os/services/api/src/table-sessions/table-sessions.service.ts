@@ -9,6 +9,7 @@ import {
   KitchenTicketStatus,
   OrderStatus,
   Prisma,
+  StationType,
   TableSessionStatus,
   TableStatus,
 } from '@prisma/client';
@@ -141,6 +142,47 @@ export class TableSessionsService {
     }
 
     return session;
+  }
+
+  /**
+   * Resolve o escopo de um ticket pronto ou já entregue na sessão informada.
+   * O endpoint do garçom usa esta validação antes de delegar a transição ao
+   * mesmo serviço de produção, preservando estoque, timeline e realtime.
+   */
+  async readyTicketScope(
+    user: JwtPayload,
+    sessionId: string,
+    ticketId: string,
+  ): Promise<'kitchen' | 'bar'> {
+    const branchId = this.getBranchId(user);
+    const ticket = await this.prisma.kitchenTicket.findFirst({
+      where: {
+        id: ticketId,
+        tenantId: user.tenantId,
+        branchId,
+        order: {
+          tableSessionId: sessionId,
+        },
+      },
+      select: {
+        status: true,
+        kitchenStation: {
+          select: { type: true },
+        },
+      },
+    });
+
+    if (!ticket) {
+      throw new NotFoundException('Ticket não encontrado nesta sessão de mesa');
+    }
+    if (
+      ticket.status !== KitchenTicketStatus.READY &&
+      ticket.status !== KitchenTicketStatus.DELIVERED
+    ) {
+      throw new ConflictException('Apenas tickets prontos podem ser entregues');
+    }
+
+    return ticket.kitchenStation.type === StationType.BAR ? 'bar' : 'kitchen';
   }
 
   async findBill(user: JwtPayload, id: string) {
@@ -563,32 +605,6 @@ export class TableSessionsService {
       );
     }
 
-    const pendingProduction = await this.prisma.kitchenTicket.findFirst({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        status: {
-          in: [
-            KitchenTicketStatus.OPEN,
-            KitchenTicketStatus.IN_PREPARATION,
-            KitchenTicketStatus.READY,
-          ],
-        },
-        order: {
-          tableSessionId: id,
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    if (pendingProduction) {
-      throw new BadRequestException(
-        'Existem itens em produção ou aguardando entrega. Finalize a produção antes de fechar a sessão.',
-      );
-    }
-
     // Config da filial: marcar a mesa como suja ao fechar (senão, liberar direto).
     const closeSettings = await this.prisma.branchSettings.findUnique({
       where: { branchId },
@@ -600,6 +616,105 @@ export class TableSessionsService {
         : TableStatus.AVAILABLE;
 
     const closed = await this.prisma.$transaction(async (tx) => {
+      if (session.bill) {
+        const lockedBill = await lockBillForUpdate(
+          tx,
+          user.tenantId,
+          branchId,
+          session.bill.id,
+        );
+        if (!lockedBill) {
+          throw new ConflictException(
+            'A conta mudou. Atualize o salao antes de fechar.',
+          );
+        }
+      }
+
+      const lockedTable = await lockRestaurantTableForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        session.tableId,
+      );
+      if (!lockedTable) {
+        throw new ConflictException(
+          'A sessao mudou. Atualize o salao antes de fechar.',
+        );
+      }
+
+      const currentSession = await tx.tableSession.findFirst({
+        where: {
+          id,
+          tenantId: user.tenantId,
+          branchId,
+        },
+        include: {
+          table: true,
+          bill: true,
+        },
+      });
+      if (
+        !currentSession ||
+        currentSession.status !== TableSessionStatus.OPEN ||
+        currentSession.tableId !== session.tableId ||
+        currentSession.table.currentSessionId !== id ||
+        currentSession.bill?.id !== session.bill?.id
+      ) {
+        throw new ConflictException(
+          'A sessao mudou. Atualize o salao antes de fechar.',
+        );
+      }
+
+      const currentHasPendingBill =
+        currentSession.bill &&
+        currentSession.bill.totalCents > 0 &&
+        currentSession.bill.status !== BillStatus.CLOSED;
+      if (currentHasPendingBill) {
+        throw new BadRequestException(
+          'A conta ainda não está fechada. Feche a conta antes de fechar a sessão.',
+        );
+      }
+
+      const draftOrder = await tx.order.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId: id,
+          status: OrderStatus.DRAFT,
+        },
+        select: { id: true },
+      });
+      if (draftOrder) {
+        throw new BadRequestException(
+          'Existe um pedido em rascunho. Envie ou cancele o pedido antes de fechar a sessao.',
+        );
+      }
+
+      const pendingProduction = await tx.kitchenTicket.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          status: {
+            in: [
+              KitchenTicketStatus.OPEN,
+              KitchenTicketStatus.IN_PREPARATION,
+              KitchenTicketStatus.READY,
+            ],
+          },
+          order: {
+            tableSessionId: id,
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+      if (pendingProduction) {
+        throw new BadRequestException(
+          'Existem itens em produção ou aguardando entrega. Finalize a produção antes de fechar a sessão.',
+        );
+      }
+
       const updatedSession = await tx.tableSession.update({
         where: { id },
         data: {
@@ -610,7 +725,7 @@ export class TableSessionsService {
       });
 
       await tx.restaurantTable.update({
-        where: { id: session.tableId },
+        where: { id: currentSession.tableId },
         data: {
           status: postCloseStatus,
           currentSessionId: null,
@@ -621,17 +736,17 @@ export class TableSessionsService {
         data: {
           tenantId: user.tenantId,
           branchId,
-          tableId: session.tableId,
-          fromStatus: session.table.status,
+          tableId: currentSession.tableId,
+          fromStatus: currentSession.table.status,
           toStatus: postCloseStatus,
           reason: dto.note ?? 'Sessão fechada',
           createdBy: user.sub,
         },
       });
 
-      if (session.bill && session.bill.totalCents === 0) {
+      if (currentSession.bill && currentSession.bill.totalCents === 0) {
         await tx.bill.update({
-          where: { id: session.bill.id },
+          where: { id: currentSession.bill.id },
           data: {
             status: BillStatus.CLOSED,
             closedBy: user.sub,
@@ -660,8 +775,8 @@ export class TableSessionsService {
         eventType: 'table_session.closed',
         payload: this.toJson({
           tableSessionId: id,
-          tableId: session.tableId,
-          tableCode: session.table.code,
+          tableId: currentSession.tableId,
+          tableCode: currentSession.table.code,
           postCloseTableStatus: postCloseStatus,
           force: dto.force ?? false,
         }),
@@ -763,6 +878,67 @@ export class TableSessionsService {
     }
 
     const cancelled = await this.prisma.$transaction(async (tx) => {
+      if (session.bill) {
+        const lockedBill = await lockBillForUpdate(
+          tx,
+          user.tenantId,
+          branchId,
+          session.bill.id,
+        );
+        if (!lockedBill) {
+          throw new ConflictException(
+            'A conta mudou. Atualize o salao antes de cancelar a sessao.',
+          );
+        }
+      }
+
+      const lockedTable = await lockRestaurantTableForUpdate(
+        tx,
+        user.tenantId,
+        branchId,
+        session.tableId,
+      );
+      if (!lockedTable) {
+        throw new ConflictException(
+          'A mesa mudou. Atualize o salao antes de cancelar a sessao.',
+        );
+      }
+
+      const currentSession = await tx.tableSession.findFirst({
+        where: {
+          id,
+          tenantId: user.tenantId,
+          branchId,
+        },
+        include: {
+          table: true,
+          bill: true,
+          orders: true,
+        },
+      });
+      if (
+        !currentSession ||
+        currentSession.status !== TableSessionStatus.OPEN ||
+        currentSession.tableId !== session.tableId ||
+        currentSession.table.currentSessionId !== id ||
+        currentSession.bill?.id !== session.bill?.id
+      ) {
+        throw new ConflictException(
+          'A sessao mudou. Atualize o salao antes de cancelar.',
+        );
+      }
+
+      const currentBlockingOrders = currentSession.orders.filter(
+        (order) =>
+          order.status !== OrderStatus.CANCELLED &&
+          order.status !== OrderStatus.DRAFT,
+      );
+      if (currentBlockingOrders.length > 0) {
+        throw new ConflictException(
+          'A sessao recebeu pedidos enquanto era cancelada. Atualize o atendimento.',
+        );
+      }
+
       const updatedSession = await tx.tableSession.update({
         where: { id },
         data: {
@@ -774,7 +950,12 @@ export class TableSessionsService {
 
       // Cancela rascunhos pendentes junto com a sessão.
       await tx.order.updateMany({
-        where: { tableSessionId: id, status: OrderStatus.DRAFT },
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          tableSessionId: id,
+          status: OrderStatus.DRAFT,
+        },
         data: {
           status: OrderStatus.CANCELLED,
           cancelledAt: new Date(),
@@ -783,7 +964,7 @@ export class TableSessionsService {
       });
 
       await tx.restaurantTable.update({
-        where: { id: session.tableId },
+        where: { id: currentSession.tableId },
         data: {
           status: TableStatus.AVAILABLE,
           currentSessionId: null,
@@ -794,17 +975,17 @@ export class TableSessionsService {
         data: {
           tenantId: user.tenantId,
           branchId,
-          tableId: session.tableId,
-          fromStatus: session.table.status,
+          tableId: currentSession.tableId,
+          fromStatus: currentSession.table.status,
           toStatus: TableStatus.AVAILABLE,
           reason: dto.reason ?? 'Sessão cancelada',
           createdBy: user.sub,
         },
       });
 
-      if (session.bill) {
+      if (currentSession.bill) {
         await tx.bill.update({
-          where: { id: session.bill.id },
+          where: { id: currentSession.bill.id },
           data: {
             status: BillStatus.CANCELLED,
             closedBy: user.sub,
@@ -833,10 +1014,10 @@ export class TableSessionsService {
         eventType: 'table_session.cancelled',
         payload: this.toJson({
           tableSessionId: id,
-          tableId: session.tableId,
-          tableCode: session.table.code,
+          tableId: currentSession.tableId,
+          tableCode: currentSession.table.code,
           reason: dto.reason ?? null,
-          draftOrdersCancelled: session.orders.filter(
+          draftOrdersCancelled: currentSession.orders.filter(
             (order) => order.status === OrderStatus.DRAFT,
           ).length,
         }),
@@ -1161,20 +1342,8 @@ export class TableSessionsService {
 
     const merged = await this.prisma.$transaction(
       async (tx) => {
-        // Ordem estavel evita deadlock quando dois operadores tentam consolidar
-        // as mesmas mesas em sentidos opostos.
-        for (const tableId of [
-          initialSource.tableId,
-          initialTarget.tableId,
-        ].sort()) {
-          const locked = await lockRestaurantTableForUpdate(
-            tx,
-            user.tenantId,
-            branchId,
-            tableId,
-          );
-          if (!locked) throw new NotFoundException('Mesa nao encontrada.');
-        }
+        // Ordem global: contas primeiro, depois mesas. Dentro de cada classe,
+        // IDs ordenados evitam deadlock em consolidacoes concorrentes.
         for (const billId of [
           initialSource.bill!.id,
           initialTarget.bill!.id,
@@ -1186,6 +1355,18 @@ export class TableSessionsService {
             billId,
           );
           if (!locked) throw new NotFoundException('Conta nao encontrada.');
+        }
+        for (const tableId of [
+          initialSource.tableId,
+          initialTarget.tableId,
+        ].sort()) {
+          const locked = await lockRestaurantTableForUpdate(
+            tx,
+            user.tenantId,
+            branchId,
+            tableId,
+          );
+          if (!locked) throw new NotFoundException('Mesa nao encontrada.');
         }
 
         const current = await tx.tableSession.findMany({

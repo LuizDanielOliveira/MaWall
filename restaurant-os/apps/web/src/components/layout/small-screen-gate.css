@@ -1,0 +1,317 @@
+/**
+ * Contenção do shell administrativo em largura de celular.
+ *
+ * Segue a linguagem da tela de boot (restaurant-boot-screen.css): marfim/carvão,
+ * grade recortada ao fundo, marca no topo, um palco central. A diferença é que
+ * aqui o estado é terminal, não transitório — então não há movimento de espera,
+ * só entrada.
+ */
+
+.ros-screen-gate {
+  --gate-canvas: #f4f1ea;
+  --gate-ink: #1a160f;
+  --gate-muted: #6b6153;
+  --gate-grid-ink: rgb(26 22 15 / 10%);
+  --gate-ghost: rgb(26 22 15 / 4%);
+  --gate-border: rgb(26 22 15 / 13%);
+  --gate-surface: rgb(255 255 255 / 62%);
+
+  /* O design system já resolve a tríade: `action` é fundo de botão,
+     `on-brand` é o texto sobre ele, `strong` é o accent legível como TEXTO
+     sobre o canvas. Usar os tokens em vez de um hex próprio mantém o contraste
+     correto nos dois temas e acompanha o accent escolhido pela filial. */
+  --gate-accent: var(--ros-brand-action, #c63817);
+  --gate-accent-text: var(--ros-brand-strong, #a93017);
+  --gate-on-accent: var(--ros-on-brand, #fff);
+
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 20px;
+  width: 100%;
+  height: 100dvh;
+  min-height: 100svh;
+  padding: clamp(20px, 5vw, 34px);
+  overflow-y: auto;
+  isolation: isolate;
+  background: var(--gate-canvas);
+  color: var(--gate-ink);
+}
+
+[data-theme="dark"] .ros-screen-gate {
+  --gate-canvas: #171719;
+  --gate-ink: #f5f1eb;
+  --gate-muted: rgb(245 241 235 / 66%);
+  --gate-grid-ink: rgb(245 241 235 / 8%);
+  --gate-ghost: rgb(255 107 74 / 5%);
+  --gate-border: rgb(255 255 255 / 12%);
+  --gate-surface: rgb(255 255 255 / 5%);
+}
+
+.ros-screen-gate-grid {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.46;
+  background-image: linear-gradient(
+      to right,
+      var(--gate-grid-ink) 1px,
+      transparent 1px
+    ),
+    linear-gradient(to bottom, var(--gate-grid-ink) 1px, transparent 1px);
+  background-size: 64px 64px;
+  clip-path: polygon(0 0, 78% 0, 58% 100%, 0 100%);
+}
+
+.ros-screen-gate::before {
+  position: absolute;
+  top: -12vw;
+  right: -4vw;
+  z-index: -1;
+  color: var(--gate-ghost);
+  content: "OS";
+  font: 800 clamp(150px, 44vw, 340px) / 1 var(--ros-font-display, sans-serif);
+  letter-spacing: -0.12em;
+  pointer-events: none;
+}
+
+/* ---- Marca ---------------------------------------------------------------- */
+
+.ros-screen-gate-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  width: max-content;
+}
+
+.ros-screen-gate-mark {
+  width: 30px;
+  height: 30px;
+  color: var(--gate-accent);
+}
+
+.ros-screen-gate-brand span {
+  display: grid;
+  gap: 1px;
+}
+
+.ros-screen-gate-brand strong {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ros-screen-gate-brand small {
+  color: var(--gate-muted);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+/* ---- Palco -------------------------------------------------------------- */
+
+.ros-screen-gate-stage {
+  display: grid;
+  align-content: center;
+  gap: 16px;
+  max-width: 34rem;
+}
+
+.ros-screen-gate-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--gate-accent-text);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ros-screen-gate-title {
+  margin: 0;
+  font-size: clamp(26px, 8vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.ros-screen-gate-detail {
+  margin: 0;
+  max-width: 30rem;
+  color: var(--gate-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* ---- CTA do garçom ------------------------------------------------------ */
+
+.ros-screen-gate-cta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  margin-top: 4px;
+  padding: 12px 16px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--gate-accent);
+  color: var(--gate-on-accent);
+  text-decoration: none;
+  transition:
+    transform 160ms ease-out,
+    filter 160ms ease-out;
+}
+
+.ros-screen-gate-cta span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ros-screen-gate-cta strong {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.ros-screen-gate-cta small {
+  /* Hierarquia sem perder contraste: opacidade sobre a cor já validada, em vez
+     de um branco translúcido que reprova no tema escuro. */
+  color: var(--gate-on-accent);
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0.82;
+}
+
+.ros-screen-gate-cta:hover {
+  filter: brightness(1.06);
+}
+
+.ros-screen-gate-cta:active {
+  transform: translateY(1px);
+}
+
+.ros-screen-gate-cta:focus-visible {
+  outline: 2px solid var(--gate-ink);
+  outline-offset: 3px;
+}
+
+/* ---- Seções de consulta ------------------------------------------------- */
+
+.ros-screen-gate-consultation {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ros-screen-gate-consultation-label {
+  margin: 0;
+  color: var(--gate-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.ros-screen-gate-consultation ul {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ros-screen-gate-consultation a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 11px 14px;
+  border: 1px solid var(--gate-border);
+  border-radius: 12px;
+  background: var(--gate-surface);
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    border-color 160ms ease-out,
+    transform 160ms ease-out;
+}
+
+.ros-screen-gate-consultation a:hover {
+  border-color: var(--gate-accent);
+}
+
+.ros-screen-gate-consultation a:active {
+  transform: translateY(1px);
+}
+
+.ros-screen-gate-consultation a:focus-visible {
+  outline: 2px solid var(--gate-accent);
+  outline-offset: 2px;
+}
+
+.ros-screen-gate-consultation a svg {
+  flex: none;
+  color: var(--gate-muted);
+}
+
+/* ---- Rodapé ------------------------------------------------------------- */
+
+.ros-screen-gate-foot {
+  color: var(--gate-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* ---- Movimento ---------------------------------------------------------- */
+
+.ros-screen-gate-stage > * {
+  animation: ros-screen-gate-enter 220ms ease-out both;
+}
+
+.ros-screen-gate-stage > *:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.ros-screen-gate-stage > *:nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.ros-screen-gate-stage > *:nth-child(4) {
+  animation-delay: 120ms;
+}
+
+.ros-screen-gate-stage > *:nth-child(5) {
+  animation-delay: 160ms;
+}
+
+@keyframes ros-screen-gate-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-screen-gate-stage > * {
+    animation: none;
+  }
+
+  .ros-screen-gate-cta,
+  .ros-screen-gate-consultation a {
+    transition: none;
+  }
+}

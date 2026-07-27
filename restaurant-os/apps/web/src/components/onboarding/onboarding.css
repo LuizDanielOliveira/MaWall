@@ -113,14 +113,18 @@
   font-weight: 850;
   text-transform: uppercase;
 }
+/* Sobre o fundo `-soft`, a variante 600 do token reprova WCAG AA como TEXTO
+   (danger 3,98:1 · success 4,37:1). A variante `-strong` (700) passa
+   (5,67:1 · 6,05:1). A regra base acima ja usava `--ros-brand-strong`; estas
+   duas variantes eram a excecao esquecida no mesmo bloco. */
 .onboarding-status.is-blocked {
   background: var(--ros-danger-soft);
-  color: var(--ros-danger);
+  color: var(--ros-danger-strong);
 }
 .onboarding-status.is-ready,
 .onboarding-status.is-completed {
   background: var(--ros-success-soft);
-  color: var(--ros-success);
+  color: var(--ros-success-strong);
 }
 .onboarding-progress h2 {
   margin: 6px 0 2px;

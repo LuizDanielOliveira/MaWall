@@ -59,6 +59,7 @@ export type BrainDashboardData = {
   metrics: BrainMetrics;
   vitals: BrainVitals;
   kitchenFlow: KitchenFlow;
+  shiftState: "open" | "closed" | "unknown";
   isLoading: boolean;
 };
 
@@ -118,6 +119,7 @@ export function useBrainDashboard(
   const { user } = useAuth();
   const permissions = user?.permissions ?? [];
   const has = (perm: string) => permissions.includes(perm);
+  const canViewCash = has("cash_register.view");
 
   // Tempo real de verdade: com socket conectado, quem atualiza e a invalidacao
   // por evento (realtime-query-router); o polling vira so fallback offline.
@@ -142,13 +144,13 @@ export function useBrainDashboard(
   const shiftCurrentQuery = useQuery({
     queryKey: ["shift-current", "brain"],
     queryFn: () => api.shiftCurrent(token as string),
-    enabled: Boolean(token && has("cash_register.view")),
+    enabled: Boolean(token && canViewCash),
     refetchInterval: realtimeActive ? false : 15_000,
   });
   const shiftsQuery = useQuery({
     queryKey: ["shifts"],
     queryFn: () => api.shifts(token as string),
-    enabled: Boolean(token && has("cash_register.view")),
+    enabled: Boolean(token && canViewCash),
     refetchInterval: realtimeActive ? false : 60_000,
   });
 
@@ -254,7 +256,28 @@ export function useBrainDashboard(
         pronto: pronto.map((ticket) => ticketToFlow(t, ticket)),
         servido: servido.map((ticket) => ticketToFlow(t, ticket)),
       },
+      shiftState: !canViewCash
+        ? "unknown"
+        : shiftCurrentQuery.isLoading || shiftCurrentQuery.isError
+          ? "unknown"
+          : shiftCurrent
+            ? "open"
+            : "closed",
       isLoading,
     };
-  }, [tablesQuery.data, tablesQuery.isLoading, kitchenQuery.data, kitchenQuery.isLoading, barQuery.data, barQuery.isLoading, shiftCurrentQuery.data, shiftsQuery.data, brain, t]);
+  }, [
+    tablesQuery.data,
+    tablesQuery.isLoading,
+    kitchenQuery.data,
+    kitchenQuery.isLoading,
+    barQuery.data,
+    barQuery.isLoading,
+    shiftCurrentQuery.data,
+    shiftCurrentQuery.isError,
+    shiftCurrentQuery.isLoading,
+    shiftsQuery.data,
+    brain,
+    canViewCash,
+    t,
+  ]);
 }

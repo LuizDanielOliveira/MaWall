@@ -160,6 +160,19 @@ function fixture() {
 }
 
 describe('ActionService execution journal', () => {
+  it('runs the autonomous governance guard inside claim before journal writes', async () => {
+    const { service, tx, tables } = fixture();
+    const guard = jest.fn().mockRejectedValue(new Error('emergency-stopped'));
+
+    await expect(
+      service.autoApply('tenant-1', 'branch-1', 'recommendation-1', guard),
+    ).rejects.toThrow('emergency-stopped');
+
+    expect(guard).toHaveBeenCalledWith(tx);
+    expect(tx.aiActionExecution.upsert).not.toHaveBeenCalled();
+    expect(tables.updateStatus).not.toHaveBeenCalled();
+  });
+
   it('só marca APPLIED depois do efeito e finaliza journal/auditoria/evento juntos', async () => {
     const { service, tx, tables, domainEvents, usage } = fixture();
 

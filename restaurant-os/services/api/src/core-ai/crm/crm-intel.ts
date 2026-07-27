@@ -7,6 +7,8 @@
  * cliente importante sentar. Zero LLM.
  */
 
+import { aiPseudonym } from '../common/ai-privacy';
+
 export type CustomerTier = 'vip' | 'recorrente' | 'novo';
 
 export interface GuestArrival {
@@ -78,7 +80,7 @@ export function crmEvidence(
       const label = tier === 'vip' ? 'VIP' : 'Cliente recorrente';
       return {
         ref: `customer:${g.customerId}`,
-        summary: `${label} ${g.name} ${when} (${g.partySize} pessoa${
+        summary: `${label} ${aiPseudonym('Cliente', g.customerId)} ${when} (${g.partySize} pessoa${
           g.partySize === 1 ? '' : 's'
         }): ${g.visits} visita${g.visits === 1 ? '' : 's'}${ticket}${fav}. Prepare a recepção.`,
         severity: 'info',

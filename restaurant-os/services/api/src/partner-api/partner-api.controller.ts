@@ -37,6 +37,7 @@ import { PartnerApiKeyGuard } from './partner-api-key.guard';
 import { PartnerProblemDetailsFilter } from './partner-problem-details.filter';
 import { PartnerQueryService } from './partner-query.service';
 import { PartnerScopeGuard } from './partner-scope.guard';
+import { PublicRoute } from '../auth/decorators/public-route.decorator';
 import { PartnerUsageInterceptor } from './partner-usage.interceptor';
 import type { PartnerPrincipal } from './partner-api.types';
 import { RequirePartnerScopes } from './require-partner-scopes.decorator';
@@ -49,6 +50,14 @@ import { RequirePartnerScopes } from './require-partner-scopes.decorator';
 @ApiForbiddenResponse({ type: PartnerProblemDetailsDto })
 @ApiTooManyRequestsResponse({ type: PartnerProblemDetailsDto })
 @UseFilters(PartnerProblemDetailsFilter)
+// Nao e uma rota aberta: e uma rota autenticada por OUTRO mecanismo. O JWT
+// global precisa sair da frente, senao devolveria 401 antes de o
+// PartnerApiKeyGuard sequer olhar a chave do parceiro.
+@PublicRoute(
+  'API de parceiro, consumida por sistema externo sem sessao de usuario. ' +
+    'Autenticada por PartnerApiKeyGuard (chave do parceiro) e autorizada por ' +
+    'PartnerScopeGuard (escopo por recurso), ambos no nivel da classe.',
+)
 @UseGuards(PartnerApiKeyGuard, PartnerScopeGuard)
 @UseInterceptors(PartnerUsageInterceptor)
 @Controller('v1')

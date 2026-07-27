@@ -279,9 +279,21 @@ function validateWebManifest(manifest) {
       `WEB_WATCH_PATTERN_MISSING:${requiredPath}`,
     );
   }
+  // O serviço web DEIXOU de usar o modo SPA padrão do Railpack: aquele caminho
+  // não permitia controlar cabeçalhos de resposta, e a origem do frontend ficava
+  // sem `Strict-Transport-Security`, sem `nosniff` e — o que importa mais — sem
+  // proteção contra enquadramento. `frame-ancestors` é ignorado quando entregue
+  // por <meta>, então a CSP do build não cobria clickjacking de jeito nenhum;
+  // com cookies SameSite=None em produção, isso era explorável por UI redress.
+  // Agora um servidor estático próprio (apps/web/serve.mjs) emite os cabeçalhos,
+  // e o startCommand passa a ser OBRIGATÓRIO em vez de proibido.
   invariant(
-    !("startCommand" in deploy) &&
-      deploy.healthcheckPath === "/" &&
+    typeof deploy.startCommand === "string" &&
+      /--filter @restaurant-os\/web start|serve\.mjs/.test(deploy.startCommand),
+    "WEB_START_COMMAND_MUST_SERVE_HARDENED_SPA",
+  );
+  invariant(
+    deploy.healthcheckPath === "/" &&
       deploy.healthcheckTimeout === 180 &&
       deploy.restartPolicyType === "ON_FAILURE" &&
       deploy.restartPolicyMaxRetries === 3 &&

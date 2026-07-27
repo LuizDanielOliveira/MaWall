@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   formatDateTime as fmtDateTime,
   formatTime as fmtTime,
@@ -9,8 +9,11 @@ import {
   Ban,
   BellOff,
   ChefHat,
+  CheckCircle2,
+  ChevronRight,
   CreditCard,
   Lock,
+  MoreHorizontal,
   Minus,
   Plus,
   ReceiptText,
@@ -19,7 +22,14 @@ import {
   Trash2,
   Utensils,
 } from "lucide-react";
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useDeferredValue,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
@@ -28,6 +38,7 @@ import {
   api,
   ApiError,
   type Bill,
+  type Customer,
   type RestaurantTable,
   type TableSession,
   type TableStatus,
@@ -41,12 +52,15 @@ import {
   elapsedLabel,
   money,
   openSessionOf,
+  resolveWaiterTable,
   tableStatusInfo,
   tableHasPendingProduction,
   useBillBySession,
   useSessionDetail,
+  useWaiterClock,
   useWaiterTables,
 } from "../waiter-data";
+import { useWaiterDemo } from "../waiter-demo";
 
 const PAYMENT_STATUSES = new Set([
   "PAYMENT_REQUESTED",
@@ -90,9 +104,11 @@ export function WaiterTableDetail() {
   const { tableId } = useParams();
   const navigate = useNavigate();
   const { token, user } = useAuth();
+  useWaiterClock();
+  const { demoMode } = useWaiterDemo();
   const offlineScope = useMemo(() => offlineQueueScopeFor(user), [user]);
   const queryClient = useQueryClient();
-  const { data: tables } = useWaiterTables();
+  const { data: tables, isLoading: tablesLoading } = useWaiterTables();
   const table = (tables ?? []).find((candidate) => candidate.id === tableId);
   const tableSession = table ? openSessionOf(table) : null;
   const { data: detail } = useSessionDetail(tableSession?.id);
@@ -105,12 +121,38 @@ export function WaiterTableDetail() {
   const orders = detail?.orders ?? tableSession?.orders ?? [];
   const activeOrders = orders.filter((order) => order.status !== "CANCELLED");
   const draftOrder =
-    detail?.orders?.find((order) => order.status === "DRAFT") ?? null;
+    activeOrders.find((order) => order.status === "DRAFT") ?? null;
   const [partySize, setPartySize] = useState(2);
+  const [customerSearch, setCustomerSearch] = useState("");
+  const deferredCustomerSearch = useDeferredValue(customerSearch.trim());
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferTargetId, setTransferTargetId] = useState("");
+  const canViewCustomers = Boolean(user?.permissions.includes("customer.view"));
+  const {
+    data: customerResults = [],
+    isFetching: customerSearching,
+    isError: customerSearchFailed,
+  } = useQuery({
+    queryKey: ["waiter-customers", deferredCustomerSearch],
+    queryFn: () =>
+      api.customers(token ?? "", {
+        search: deferredCustomerSearch,
+        limit: 6,
+      }),
+    enabled: Boolean(
+      token &&
+      canViewCustomers &&
+      table?.status === "AVAILABLE" &&
+      !tableSession &&
+      deferredCustomerSearch.length >= 2,
+    ),
+    staleTime: 30_000,
+  });
 
   const total = bill?.totalCents ?? 0;
   const paid = bill?.paidCents ?? 0;
@@ -143,6 +185,7 @@ export function WaiterTableDetail() {
   );
   const canFinish =
     Boolean(session) &&
+    !draftOrder &&
     (!bill ||
       total === 0 ||
       bill.status === "CLOSED" ||
@@ -167,12 +210,21 @@ export function WaiterTableDetail() {
   };
 
   const openSession = useMutation({
-    mutationFn: () =>
-      api.openTableSession(token ?? "", {
+    mutationFn: () => {
+      if (demoMode) {
+        throw new Error(t("waiter.demo.readOnly"));
+      }
+      return api.openTableSession(token ?? "", {
         tableId: tableId as string,
         partySize,
-      }),
-    onSuccess: refresh,
+        customerId: selectedCustomer?.id ?? null,
+      });
+    },
+    onSuccess: () => {
+      haptic("success");
+      refresh();
+      navigate(`/tables/${tableId}/order`);
+    },
     onError: mutationError(t("waiter.detail.errors.open")),
   });
 
@@ -265,6 +317,7 @@ export function WaiterTableDetail() {
   const finishTable = useMutation({
     mutationFn: async () => {
       if (!session) throw new Error(t("waiter.detail.errors.noSession"));
+      if (draftOrder) throw new Error(t("waiter.detail.hintDraft"));
       let currentBill = bill;
 
       if (currentBill && currentBill.totalCents > currentBill.paidCents) {
@@ -294,12 +347,6 @@ export function WaiterTableDetail() {
       await api.closeTableSession(token ?? "", session.id, {
         note: t("waiter.reasons.sessionClosed"),
       });
-      await api.updateTableStatus(
-        token ?? "",
-        tableId as string,
-        "DIRTY",
-        t("waiter.reasons.tableDirty"),
-      );
     },
     onSuccess: () => {
       haptic("success");
@@ -308,6 +355,46 @@ export function WaiterTableDetail() {
     },
     onError: mutationError(t("waiter.detail.errors.finish")),
   });
+
+  const deliverReady = useMutation({
+    mutationFn: async () => {
+      if (!session) throw new Error(t("waiter.detail.errors.noSession"));
+      if (demoMode) return;
+      const tickets = orders
+        .flatMap((order) => order.kitchenTickets ?? [])
+        .filter((ticket) => ticket.status === "READY");
+      if (tickets.length === 0) {
+        throw new Error(t("waiter.detail.errors.noReadyTicket"));
+      }
+      for (const ticket of tickets) {
+        await api.deliverWaiterTicket(token ?? "", session.id, ticket.id);
+      }
+    },
+    onSuccess: () => {
+      haptic("success");
+      setError(null);
+      setNotice(
+        demoMode
+          ? t("waiter.demo.readOnly")
+          : t("waiter.detail.deliveryConfirmed"),
+      );
+      refresh();
+    },
+    onError: mutationError(t("waiter.detail.errors.deliver")),
+    // Entregas multiplas podem ter sucesso parcial se a rede cair. Atualizar
+    // sempre evita que uma nova tentativa comece por um ticket ja entregue.
+    onSettled: refresh,
+  });
+
+  if (tablesLoading && !table) {
+    return (
+      <div className="wt-page">
+        <div className="wt-empty" role="status">
+          {t("waiter.tables.loading")}
+        </div>
+      </div>
+    );
+  }
 
   if (!table) {
     return (
@@ -322,8 +409,91 @@ export function WaiterTableDetail() {
   }
 
   const info = tableStatusInfo(table.status);
+  const resolved = resolveWaiterTable(table, user?.permissions);
   const sessionWaiterName =
     session && "waiterName" in session ? session.waiterName : null;
+  const canManageTable = Boolean(user?.permissions.includes("table.manage"));
+  const canOpenTable = Boolean(
+    user?.permissions.includes("table.session.open"),
+  );
+  const canCreateOrder = Boolean(user?.permissions.includes("order.create"));
+  const canCloseSession = Boolean(
+    user?.permissions.includes("table.session.close"),
+  );
+  const canRegisterPayment = Boolean(
+    user?.permissions.includes("bill.payment.register"),
+  );
+
+  const readOnlyAction = () => {
+    haptic("warning");
+    setNotice(t("waiter.demo.readOnly"));
+  };
+
+  const runStatus = (status: TableStatus, reason: string) => {
+    if (demoMode) {
+      readOnlyAction();
+      return;
+    }
+    updateStatus.mutate({ status, reason });
+  };
+
+  const primaryLabel = resolved.primaryAction.label;
+
+  const primaryIcon =
+    table.status === "WAITING_SERVICE" ? (
+      <BellOff size={20} />
+    ) : readyItems > 0 ? (
+      <ChefHat size={20} />
+    ) : canReceive ? (
+      <CreditCard size={20} />
+    ) : remaining <= 0 && total > 0 && canFinish ? (
+      <CheckCircle2 size={20} />
+    ) : (
+      <Utensils size={20} />
+    );
+
+  const runPrimaryAction = () => {
+    switch (resolved.primaryAction.kind) {
+      case "resolve":
+        runStatus("OCCUPIED", t("waiter.reasons.callAnswered"));
+        return;
+      case "deliver":
+        deliverReady.mutate();
+        return;
+      case "continue-order":
+      case "new-order":
+        navigate(`/tables/${table.id}/order`);
+        return;
+      case "receive":
+        navigate(`/tables/${table.id}/checkout`);
+        return;
+      case "finish":
+        if (demoMode) readOnlyAction();
+        else finishTable.mutate();
+        return;
+      case "follow":
+        document
+          .querySelector(".wt-order-items-panel")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      case "inspect":
+        haptic("warning");
+        setNotice(resolved.evidence.join(" · "));
+        return;
+      default:
+        if (resolved.primaryAction.href) {
+          navigate(resolved.primaryAction.href);
+        }
+    }
+  };
+  const dedicatedOpen = !session && resolved.primaryAction.kind === "open";
+  const dedicatedClean = !session && resolved.primaryAction.kind === "clean";
+  const dedicatedUnblock = resolved.primaryAction.kind === "unblock";
+  const showResolverAction =
+    !dedicatedOpen &&
+    !dedicatedClean &&
+    !dedicatedUnblock &&
+    (Boolean(session) || resolved.severity > 0);
 
   return (
     <div className="wt-page wt-table-detail-page">
@@ -335,15 +505,19 @@ export function WaiterTableDetail() {
         onBack={() => navigate("/tables")}
       />
 
-      {error && <div className="wt-toast-error">{error}</div>}
+      {error && (
+        <div className="wt-toast-error" role="alert" aria-live="assertive">
+          {error}
+        </div>
+      )}
       {notice && (
         <div className="wt-toast-info" role="status">
           {notice}
         </div>
       )}
 
-      <section className="wt-table-command">
-        <div className="wt-command-copy">
+      <section className="wt-table-context">
+        <div>
           <span>{t("waiter.detail.commandKicker", { code: table.code })}</span>
           <strong>
             {session
@@ -353,88 +527,21 @@ export function WaiterTableDetail() {
                 })
               : t("waiter.detail.commandSeats", { seats: table.capacity })}
           </strong>
-          <small>
-            {session?.customer?.name
-              ? t("waiter.detail.commandCustomer", {
-                  name: session.customer.name,
-                })
-              : sessionWaiterName
-                ? t("waiter.detail.commandWaiter", { name: sessionWaiterName })
-                : session
-                  ? t("waiter.detail.commandNoCustomer")
-                  : t("waiter.detail.commandReady")}
-          </small>
         </div>
-        <div className="wt-command-signal">
-          <Sparkles size={16} />
-          <div>
-            <span>{t("waiter.detail.suggestKicker")}</span>
-            <strong>
-              {table.status === "WAITING_SERVICE"
-                ? t("waiter.detail.suggestCall")
-                : readyItems > 0
-                  ? t("waiter.detail.suggestReady", { count: readyItems })
-                  : draftOrder
-                    ? t("waiter.detail.suggestDraft")
-                    : canReceive
-                      ? t("waiter.detail.suggestReceive")
-                      : pendingProduction
-                        ? t("waiter.detail.suggestProduction")
-                        : session
-                          ? t("waiter.detail.suggestKeep")
-                          : t("waiter.detail.suggestOpen")}
-            </strong>
-          </div>
-        </div>
+        <small>
+          {session?.customer?.name
+            ? t("waiter.detail.commandCustomer", {
+                name: session.customer.name,
+              })
+            : sessionWaiterName
+              ? t("waiter.detail.commandWaiter", { name: sessionWaiterName })
+              : session
+                ? t("waiter.detail.commandNoCustomer")
+                : t("waiter.detail.commandReady")}
+        </small>
       </section>
 
-      {table.status === "WAITING_SERVICE" && session && (
-        <button
-          className="wt-service-call"
-          disabled={updateStatus.isPending}
-          onClick={() =>
-            updateStatus.mutate({
-              status: "OCCUPIED",
-              reason: t("waiter.reasons.callAnswered"),
-            })
-          }
-        >
-          <BellOff size={18} />
-          <span>
-            <strong>{t("waiter.detail.callTitle")}</strong>
-            <small>{t("waiter.detail.callBody")}</small>
-          </span>
-          <b>
-            {updateStatus.isPending
-              ? t("waiter.detail.callConfirming")
-              : t("waiter.detail.callAction")}
-          </b>
-        </button>
-      )}
-
-      {readyItems > 0 && (
-        <div className="wt-ready-banner">
-          <ChefHat size={18} />
-          <span>
-            <strong>
-              {t("waiter.detail.readyBanner", { count: readyItems })}
-            </strong>
-            <small>{t("waiter.detail.readyBannerBody")}</small>
-          </span>
-        </div>
-      )}
-
-      {pendingProduction && bill?.status === "OPEN" && (
-        <div className="wt-business-rule">
-          <ChefHat size={16} />
-          <p>
-            <strong>{t("waiter.detail.ruleTitle")}</strong>
-            <span>{t("waiter.detail.ruleBody")}</span>
-          </p>
-        </div>
-      )}
-
-      {table.status === "AVAILABLE" && (
+      {dedicatedOpen && (
         <section className="wt-panel wt-open-panel">
           <span className="wt-kicker">{t("waiter.detail.openKicker")}</span>
           <strong>{t("waiter.detail.openQuestion")}</strong>
@@ -445,6 +552,7 @@ export function WaiterTableDetail() {
             <div className="wt-stepper">
               <button
                 type="button"
+                aria-label={t("waiter.detail.decreaseParty")}
                 onClick={() => setPartySize((n) => Math.max(1, n - 1))}
               >
                 <Minus size={18} />
@@ -452,6 +560,7 @@ export function WaiterTableDetail() {
               <strong>{partySize}</strong>
               <button
                 type="button"
+                aria-label={t("waiter.detail.increaseParty")}
                 onClick={() =>
                   setPartySize((n) => Math.min(table.capacity || 20, n + 1))
                 }
@@ -460,47 +569,113 @@ export function WaiterTableDetail() {
               </button>
             </div>
           </div>
-          <div className="wt-action-grid">
-            <ActionButton
-              icon={<Utensils size={20} />}
-              label={
-                openSession.isPending
-                  ? t("waiter.detail.opening")
-                  : t("waiter.detail.openTable")
-              }
-              primary
-              disabled={openSession.isPending}
-              onClick={() => openSession.mutate()}
-            />
-            <ActionButton
-              icon={<Lock size={20} />}
-              label={t("waiter.detail.block")}
+          {canViewCustomers && (
+            <div className="wt-customer-picker">
+              <span className="wt-customer-picker-label">
+                {t("waiter.detail.customerOptional")}
+              </span>
+              {selectedCustomer ? (
+                <div className="wt-customer-selected">
+                  <span>
+                    <strong>{selectedCustomer.name}</strong>
+                    <small>
+                      {selectedCustomer.phone ?? selectedCustomer.email}
+                    </small>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCustomer(null);
+                      setCustomerSearch("");
+                    }}
+                  >
+                    {t("waiter.detail.customerClear")}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <input
+                    type="search"
+                    value={customerSearch}
+                    onChange={(event) => setCustomerSearch(event.target.value)}
+                    placeholder={t("waiter.detail.customerSearchPlaceholder")}
+                    aria-label={t("waiter.detail.customerOptional")}
+                  />
+                  {customerSearching && (
+                    <small role="status">
+                      {t("waiter.detail.customerSearching")}
+                    </small>
+                  )}
+                  {customerSearchFailed && (
+                    <small role="alert">
+                      {t("waiter.detail.customerSearchFailed")}
+                    </small>
+                  )}
+                  {!customerSearching &&
+                    !customerSearchFailed &&
+                    deferredCustomerSearch.length >= 2 &&
+                    customerResults.length === 0 && (
+                      <small>{t("waiter.detail.customerEmpty")}</small>
+                    )}
+                  {customerResults.length > 0 && (
+                    <div className="wt-customer-results">
+                      {customerResults.map((customer) => (
+                        <button
+                          key={customer.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCustomer(customer);
+                            setCustomerSearch("");
+                          }}
+                        >
+                          <strong>{customer.name}</strong>
+                          <span>{customer.phone ?? customer.email}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          <button
+            type="button"
+            className="wt-btn wt-btn-primary wt-primary-cta"
+            disabled={openSession.isPending || !canOpenTable}
+            onClick={() => (demoMode ? readOnlyAction() : openSession.mutate())}
+          >
+            <Utensils size={20} />
+            {openSession.isPending
+              ? t("waiter.detail.opening")
+              : t("waiter.detail.openTable")}
+          </button>
+          {canManageTable && (
+            <button
+              type="button"
+              className="wt-secondary-link"
               disabled={updateStatus.isPending}
               onClick={() =>
-                updateStatus.mutate({
-                  status: "BLOCKED",
-                  reason: t("waiter.reasons.tableBlocked"),
-                })
+                runStatus("BLOCKED", t("waiter.reasons.tableBlocked"))
               }
-            />
-          </div>
+            >
+              <Lock size={17} />
+              {t("waiter.detail.block")}
+            </button>
+          )}
         </section>
       )}
 
-      {table.status === "DIRTY" && (
-        <section className="wt-panel wt-centered-panel">
+      {dedicatedClean && (
+        <section className="wt-panel wt-state-action" data-state="dirty">
           <Sparkles size={26} />
           <strong>{t("waiter.detail.dirtyTitle")}</strong>
           <span>{t("waiter.detail.dirtyBody")}</span>
           <button
             type="button"
             className="wt-btn wt-btn-primary"
-            disabled={updateStatus.isPending}
+            disabled={updateStatus.isPending || !canManageTable}
             onClick={() =>
-              updateStatus.mutate({
-                status: "AVAILABLE",
-                reason: t("waiter.reasons.tableCleaned"),
-              })
+              runStatus("AVAILABLE", t("waiter.reasons.tableCleaned"))
             }
           >
             {t("waiter.detail.cleanAction")}
@@ -508,20 +683,17 @@ export function WaiterTableDetail() {
         </section>
       )}
 
-      {table.status === "BLOCKED" && (
-        <section className="wt-panel wt-centered-panel">
+      {dedicatedUnblock && (
+        <section className="wt-panel wt-state-action" data-state="blocked">
           <Lock size={26} />
           <strong>{t("waiter.detail.blockedTitle")}</strong>
           <span>{t("waiter.detail.blockedBody")}</span>
           <button
             type="button"
             className="wt-btn wt-btn-primary"
-            disabled={updateStatus.isPending}
+            disabled={updateStatus.isPending || !canManageTable}
             onClick={() =>
-              updateStatus.mutate({
-                status: "AVAILABLE",
-                reason: t("waiter.reasons.tableUnblocked"),
-              })
+              runStatus("AVAILABLE", t("waiter.reasons.tableUnblocked"))
             }
           >
             {t("waiter.detail.unblockAction")}
@@ -529,30 +701,41 @@ export function WaiterTableDetail() {
         </section>
       )}
 
+      {showResolverAction && (
+        <section className="wt-now-action" data-state={resolved.tone}>
+          <div className="wt-now-action-copy">
+            <span>
+              <Sparkles size={14} />
+              {t("waiter.detail.suggestRuleKicker")}
+            </span>
+            <strong>{primaryLabel}</strong>
+            <small>{resolved.evidence[0] ?? resolved.label}</small>
+          </div>
+          <span className="wt-confidence">
+            {t("waiter.common.confidence", {
+              value: Math.round(resolved.confidence * 100),
+            })}
+          </span>
+          <button
+            type="button"
+            className="wt-btn wt-btn-primary wt-primary-cta"
+            disabled={
+              updateStatus.isPending ||
+              deliverReady.isPending ||
+              finishTable.isPending ||
+              !resolved.primaryAction.allowed
+            }
+            onClick={runPrimaryAction}
+          >
+            {primaryIcon}
+            {primaryLabel}
+            <ChevronRight size={18} />
+          </button>
+        </section>
+      )}
+
       {session && table.status !== "DIRTY" && table.status !== "BLOCKED" && (
         <>
-          <section
-            className={isPaymentFlow ? "wt-hero wt-hero-payment" : "wt-hero"}
-          >
-            <span>
-              {remaining <= 0 && total > 0
-                ? t("waiter.detail.heroPaid")
-                : isPaymentFlow
-                  ? t("waiter.detail.heroRemaining")
-                  : t("waiter.detail.heroCurrent")}
-            </span>
-            <strong>{money(isPaymentFlow ? remaining : total)}</strong>
-            <small>
-              {remaining <= 0 && total > 0
-                ? t("waiter.detail.heroFinish")
-                : bill?.status === "PARTIALLY_PAID"
-                  ? t("waiter.detail.heroPartial", { amount: money(paid) })
-                  : isPaymentFlow
-                    ? t("waiter.detail.heroReceive")
-                    : t("waiter.detail.heroInProgress")}
-            </small>
-          </section>
-
           <SummaryRows
             session={session}
             total={total}
@@ -561,132 +744,150 @@ export function WaiterTableDetail() {
             ordersCount={activeOrders.length}
           />
 
-          <BillBreakdown bill={bill} />
+          <OrderItemsPanel orders={activeOrders} />
 
-          {draftOrder && (
-            <section className="wt-panel wt-draft-panel">
-              <div>
-                <span className="wt-kicker">
-                  {t("waiter.detail.draftKicker")}
+          <SessionTimeline
+            session={session}
+            bill={bill}
+            orders={activeOrders}
+          />
+
+          {bill && total > 0 && (
+            <details className="wt-disclosure">
+              <summary>
+                <span>
+                  <ReceiptText size={17} />
+                  {t("waiter.detail.billSummary")}
                 </span>
-                <strong>{t("waiter.detail.draftTitle")}</strong>
-                <p>{t("waiter.detail.draftBody")}</p>
-              </div>
-              <div className="wt-action-grid">
+                <strong>
+                  {remaining <= 0
+                    ? t("waiter.detail.heroPaid")
+                    : money(remaining)}
+                </strong>
+              </summary>
+              <BillBreakdown bill={bill} />
+              <PaymentsPanel bill={bill} />
+            </details>
+          )}
+
+          <details className="wt-secondary-actions">
+            <summary>
+              <MoreHorizontal size={18} />
+              {t("waiter.detail.moreActions")}
+            </summary>
+            <div className="wt-secondary-action-list">
+              {!isPaymentFlow &&
+                !bill?.closedAt &&
+                canCreateOrder &&
+                activeOrders.length > 0 && (
+                  <ActionButton
+                    icon={<Utensils size={19} />}
+                    label={t("waiter.detail.newOrder")}
+                    onClick={() => navigate(`/tables/${table.id}/order`)}
+                  />
+                )}
+              {canRequestPayment &&
+                user?.permissions.includes("bill.request_payment") && (
+                  <ActionButton
+                    icon={<ReceiptText size={19} />}
+                    label={
+                      requestBill.isPending
+                        ? t("waiter.detail.closing")
+                        : t("waiter.detail.closeBill")
+                    }
+                    disabled={requestBill.isPending || demoMode}
+                    onClick={() => requestBill.mutate()}
+                  />
+                )}
+              {canReceive && canRegisterPayment && (
                 <ActionButton
-                  icon={<Utensils size={20} />}
-                  label={t("waiter.detail.continue")}
-                  primary
-                  onClick={() => navigate(`/tables/${table.id}/order`)}
+                  icon={<CreditCard size={19} />}
+                  label={t("waiter.detail.receive")}
+                  onClick={() => navigate(`/tables/${table.id}/checkout`)}
                 />
+              )}
+              {canResumeBill &&
+                user?.permissions.includes("bill.request_payment") && (
+                  <ActionButton
+                    icon={<RotateCcw size={19} />}
+                    label={
+                      resumeBill.isPending
+                        ? t("waiter.detail.resuming")
+                        : t("waiter.detail.resumeBill")
+                    }
+                    disabled={resumeBill.isPending || demoMode}
+                    onClick={() => {
+                      if (
+                        paid > 0 &&
+                        !window.confirm(t("waiter.detail.resumeConfirm"))
+                      ) {
+                        return;
+                      }
+                      resumeBill.mutate();
+                    }}
+                  />
+                )}
+              {bill && total === 0 && canFinish && canCloseSession && (
                 <ActionButton
-                  icon={<Trash2 size={20} />}
+                  icon={<CheckCircle2 size={19} />}
+                  label={
+                    finishTable.isPending
+                      ? t("waiter.detail.finishing")
+                      : t("waiter.detail.finishTable")
+                  }
+                  disabled={finishTable.isPending || demoMode}
+                  onClick={() => finishTable.mutate()}
+                />
+              )}
+              {user?.permissions.includes("table.session.transfer") && (
+                <ActionButton
+                  icon={<ArrowRightLeft size={19} />}
+                  label={t("waiter.detail.transferTable")}
+                  disabled={demoMode}
+                  onClick={() => setTransferOpen(true)}
+                />
+              )}
+              {draftOrder && (
+                <ActionButton
+                  icon={<Trash2 size={19} />}
                   label={
                     cancelDraft.isPending
                       ? t("waiter.detail.cancelling")
                       : t("waiter.detail.cancel")
                   }
                   danger
-                  disabled={cancelDraft.isPending}
+                  disabled={cancelDraft.isPending || demoMode}
                   onClick={() => cancelDraft.mutate()}
                 />
-              </div>
-            </section>
-          )}
+              )}
+              {!hasConsumption && canCloseSession && (
+                <ActionButton
+                  icon={<Ban size={19} />}
+                  label={
+                    cancelSession.isPending
+                      ? t("waiter.detail.cancelling")
+                      : t("waiter.detail.cancelService")
+                  }
+                  danger
+                  disabled={cancelSession.isPending || demoMode}
+                  onClick={() => {
+                    if (window.confirm(t("waiter.detail.cancelConfirm"))) {
+                      cancelSession.mutate();
+                    }
+                  }}
+                />
+              )}
+            </div>
+          </details>
 
-          <section className="wt-action-grid wt-main-actions">
-            <ActionButton
-              icon={<Utensils size={20} />}
-              label={
-                draftOrder
-                  ? t("waiter.detail.continueOrder")
-                  : t("waiter.detail.newOrder")
-              }
-              primary={!isPaymentFlow && !bill?.closedAt}
-              disabled={isPaymentFlow || bill?.status === "CLOSED"}
-              onClick={() => navigate(`/tables/${table.id}/order`)}
-            />
-            <ActionButton
-              icon={<ReceiptText size={20} />}
-              label={
-                requestBill.isPending
-                  ? t("waiter.detail.closing")
-                  : t("waiter.detail.closeBill")
-              }
-              primary={canRequestPayment}
-              disabled={!canRequestPayment || requestBill.isPending}
-              onClick={() => requestBill.mutate()}
-            />
-            <ActionButton
-              icon={<CreditCard size={20} />}
-              label={
-                remaining <= 0 && total > 0
-                  ? t("waiter.detail.heroPaid")
-                  : t("waiter.detail.receive")
-              }
-              primary={canReceive}
-              disabled={!canReceive}
-              onClick={() => navigate(`/tables/${table.id}/checkout`)}
-            />
-            <ActionButton
-              icon={<RotateCcw size={20} />}
-              label={
-                resumeBill.isPending
-                  ? t("waiter.detail.resuming")
-                  : t("waiter.detail.resumeBill")
-              }
-              disabled={!canResumeBill || resumeBill.isPending}
-              onClick={() => {
-                if (
-                  paid > 0 &&
-                  !window.confirm(t("waiter.detail.resumeConfirm"))
-                ) {
-                  return;
-                }
-                resumeBill.mutate();
-              }}
-            />
-            <ActionButton
-              icon={<ArrowRightLeft size={20} />}
-              label={t("waiter.detail.transferTable")}
-              disabled={
-                !user?.permissions.includes("table.session.transfer") ||
-                !session
-              }
-              onClick={() => setTransferOpen(true)}
-            />
-            <ActionButton
-              icon={<Sparkles size={20} />}
-              label={
-                finishTable.isPending
-                  ? t("waiter.detail.finishing")
-                  : t("waiter.detail.finishTable")
-              }
-              primary={canFinish}
-              disabled={!canFinish || finishTable.isPending}
-              onClick={() => finishTable.mutate()}
-            />
-            <ActionButton
-              icon={<Ban size={20} />}
-              label={
-                cancelSession.isPending
-                  ? t("waiter.detail.cancelling")
-                  : t("waiter.detail.cancelService")
-              }
-              danger
-              disabled={hasConsumption || cancelSession.isPending}
-              onClick={() => cancelSession.mutate()}
-            />
-          </section>
-
-          <OrderItemsPanel orders={activeOrders} />
-
-          <PaymentsPanel bill={bill} />
-
-          <SessionTimeline session={session} bill={bill} />
-
-          {draftOrder && (
-            <p className="wt-hint">{t("waiter.detail.hintDraft")}</p>
+          {pendingProduction && bill?.status === "OPEN" && (
+            <div className="wt-business-rule">
+              <ChefHat size={16} />
+              <p>
+                <strong>{t("waiter.detail.ruleTitle")}</strong>
+                <span>{t("waiter.detail.ruleBody")}</span>
+              </p>
+            </div>
           )}
         </>
       )}
@@ -896,7 +1097,7 @@ function OrderItemsPanel({ orders }: { orders: VisibleOrder[] }) {
   );
 
   return (
-    <section className="wt-panel wt-items-panel">
+    <section className="wt-panel wt-items-panel wt-order-items-panel">
       <div className="wt-section-title">
         <strong>{t("waiter.detail.itemsTitle")}</strong>
         <span>{t("waiter.common.items", { count: itemCount })}</span>
@@ -1028,9 +1229,11 @@ function orderItemStatusKeyOf(status?: string): string | null {
 function SessionTimeline({
   session,
   bill,
+  orders,
 }: {
   session: TimelineSession;
   bill: Bill | null;
+  orders: VisibleOrder[];
 }) {
   const { t } = useTranslation();
   const billRequestedAt =
@@ -1042,38 +1245,81 @@ function SessionTimeline({
     (bill?.payments ?? []).map((payment) => payment.createdAt),
   );
   const closedAt = session.closedAt;
+  const orderAt = orders.length > 0 ? orders[0]?.createdAt : null;
+  const productionStarted = orders.some((order) =>
+    [
+      "SENT",
+      "IN_PREPARATION",
+      "PARTIALLY_READY",
+      "READY",
+      "DELIVERED",
+    ].includes(order.status),
+  );
+  const productionComplete = orders.some((order) =>
+    ["READY", "DELIVERED"].includes(order.status),
+  );
 
-  const rows = [
+  const currentIndex = closedAt
+    ? -1
+    : paidAt
+      ? 5
+      : billRequestedAt
+        ? 4
+        : productionStarted || productionComplete || orderAt
+          ? 2
+          : 1;
+  const milestones = [
     {
       label: t("waiter.detail.timelineArrival"),
       value: formatTimelineTime(session.openedAt),
-      state: "done",
+      done: true,
+    },
+    {
+      label: t("waiter.detail.timelineOrder"),
+      value: orderAt
+        ? formatTimelineTime(orderAt)
+        : t("waiter.detail.timelinePending"),
+      done: Boolean(orderAt),
+    },
+    {
+      label: t("waiter.detail.timelineProduction"),
+      value: productionComplete
+        ? t("waiter.detail.timelineReady")
+        : productionStarted
+          ? t("waiter.detail.timelinePreparing")
+          : t("waiter.detail.timelinePending"),
+      done: productionComplete,
     },
     {
       label: t("waiter.detail.timelineBill"),
       value: billRequestedAt
         ? formatTimelineTime(billRequestedAt)
         : t("waiter.detail.timelineConsuming"),
-      state: billRequestedAt ? "done" : "current",
+      done: Boolean(billRequestedAt),
     },
     {
       label: t("waiter.detail.timelinePayment"),
       value: paidAt
         ? formatTimelineTime(paidAt)
         : t("waiter.detail.timelinePending"),
-      state: paidAt ? "done" : billRequestedAt ? "current" : "pending",
+      done: Boolean(paidAt),
     },
     {
       label: t("waiter.detail.timelineExit"),
       value: closedAt
         ? formatTimelineTime(closedAt)
         : t("waiter.detail.timelineServing"),
-      state: closedAt ? "done" : "pending",
+      done: Boolean(closedAt),
     },
   ];
+  const rows = milestones.map((row, index) => ({
+    label: row.label,
+    value: row.value,
+    state: row.done ? "done" : index === currentIndex ? "current" : "pending",
+  }));
 
   return (
-    <section className="wt-panel wt-timeline-panel">
+    <section className="wt-panel wt-timeline-panel wt-progress-panel">
       <div className="wt-section-title">
         <strong>{t("waiter.detail.timelineTitle")}</strong>
         <span>{elapsedLabel(session.openedAt)}</span>

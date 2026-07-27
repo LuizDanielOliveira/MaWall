@@ -1,27 +1,23 @@
 import {
-  Activity,
   AlertTriangle,
-  BellRing,
-  ClipboardList,
+  CheckCircle2,
+  ChevronDown,
   CloudOff,
   LayoutGrid,
   LogOut,
-  Radio,
+  RefreshCw,
   UserRound,
   Vibrate,
   VibrateOff,
+  Wifi,
+  X,
 } from "lucide-react";
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/auth-context";
 import { haptic, hapticsEnabled, setHapticsEnabled } from "../lib/haptics";
+import { useRealtime } from "../realtime/RealtimeProvider";
 import {
   clearDroppedCount,
   flushOfflineQueue,
@@ -29,27 +25,50 @@ import {
   registerOfflineFlushToken,
   useOfflineQueue,
 } from "./offline-queue";
+import { useWaiterDemo } from "./waiter-demo";
 import {
   isWaiterOnly,
   prioritiesFromTables,
   useWaiterTables,
 } from "./waiter-data";
 
+type ConnectionState =
+  | "synced"
+  | "syncing"
+  | "pending"
+  | "offline"
+  | "degraded"
+  | "conflict"
+  | "failed";
+
 export function WaiterShell() {
   const { t } = useTranslation();
   const { user, logout, token } = useAuth();
+  const { demoMode, enterDemo, exitDemo } = useWaiterDemo();
+  const realtime = useRealtime();
   const { data: tables } = useWaiterTables();
   const offlineScope = useMemo(() => offlineQueueScopeFor(user), [user]);
   const offline = useOfflineQueue(offlineScope);
-  const online = useBrowserOnlineStatus();
-  const connectivityState = !online
+  const browserOnline = useBrowserOnlineStatus();
+  const location = useLocation();
+  const previousAppliedRef = useRef(offline.appliedCount);
+  const [syncConfirmation, setSyncConfirmation] = useState<number | null>(null);
+
+  const connectivityState: ConnectionState = !browserOnline
     ? "offline"
-    : offline.flushing
-      ? "syncing"
-      : offline.pending.length > 0
-        ? "pending"
-        : "synced";
-  const connectivityLabel =
+    : offline.conflictCount > 0
+      ? "conflict"
+      : offline.droppedCount > 0
+        ? "failed"
+        : offline.flushing || realtime.connecting
+          ? "syncing"
+          : offline.pending.length > 0
+            ? "pending"
+            : !realtime.connected
+              ? "degraded"
+              : "synced";
+
+  const connectionLabel =
     connectivityState === "offline"
       ? offline.pending.length > 0
         ? t("waiter.offline.offlinePending", {
@@ -62,135 +81,68 @@ export function WaiterShell() {
           ? t("waiter.offline.pending", {
               count: offline.pending.length,
             })
-          : t("waiter.shell.synced");
-  const connectivityAria =
-    connectivityState === "offline"
-      ? t("waiter.offline.offlineAria", { count: offline.pending.length })
-      : connectivityState === "pending"
-        ? t("waiter.offline.pendingAria", { count: offline.pending.length })
-        : connectivityLabel;
+          : connectivityState === "conflict"
+            ? t("waiter.shell.syncConflict")
+            : connectivityState === "failed"
+              ? t("waiter.shell.syncFailed")
+              : connectivityState === "degraded"
+                ? t("waiter.shell.reconnecting")
+                : t("waiter.shell.online");
 
-  // M4: token corrente registrado para o auto-flush do evento `online`;
-  // ao montar com fila pendente, tenta sincronizar de imediato.
+  const ownOnly = isWaiterOnly(user);
+  const priorities = useMemo(
+    () =>
+      prioritiesFromTables(tables ?? [], user?.id, ownOnly, user?.permissions),
+    [tables, user?.id, user?.permissions, ownOnly],
+  );
+  const priorityCount = priorities.length;
+
   useEffect(() => {
     registerOfflineFlushToken(token ?? null, offlineScope);
-    if (token && offlineScope && online && offline.pending.length > 0) {
+    if (token && offlineScope && browserOnline && offline.pending.length > 0) {
       void flushOfflineQueue(token, offlineScope);
     }
     return () => registerOfflineFlushToken(null, null);
-  }, [token, offlineScope, online, offline.pending.length]);
-  const location = useLocation();
-  const firstName =
-    (user?.name ?? "").split(" ")[0] || t("waiter.shell.waiterFallback");
-  const ownOnly = isWaiterOnly(user);
-  const priorities = useMemo(
-    () => prioritiesFromTables(tables ?? [], user?.id, ownOnly),
-    [tables, user?.id, ownOnly],
-  );
-  const urgent = priorities.filter(
-    (priority) => priority.severity === 3,
-  ).length;
+  }, [token, offlineScope, browserOnline, offline.pending.length]);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
+    const applied = offline.appliedCount - previousAppliedRef.current;
+    previousAppliedRef.current = offline.appliedCount;
+    if (applied > 0 && browserOnline) {
+      setSyncConfirmation((current) => (current ?? 0) + applied);
+      const timer = window.setTimeout(() => setSyncConfirmation(null), 2_400);
+      return () => window.clearTimeout(timer);
+    }
+  }, [browserOnline, offline.appliedCount]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
     const main = document.querySelector<HTMLElement>(".wt-main");
     if (main) main.scrollTop = 0;
   }, [location.pathname]);
 
+  const retryConnection = () => {
+    if (!browserOnline) return;
+    if (offline.pending.length > 0 && token && offlineScope) {
+      void flushOfflineQueue(token, offlineScope);
+    }
+    if (!realtime.connected) realtime.reconnect();
+  };
+
+  const connectionIcon =
+    connectivityState === "synced" ? (
+      <Wifi size={15} />
+    ) : connectivityState === "offline" ? (
+      <CloudOff size={15} />
+    ) : connectivityState === "failed" || connectivityState === "conflict" ? (
+      <AlertTriangle size={15} />
+    ) : (
+      <RefreshCw size={15} />
+    );
+
   return (
     <div className="wt-app" data-ui-version="2">
-      <aside className="wt-sidebar" aria-label={t("waiter.shell.navAria")}>
-        <div
-          className="wt-brand wt-brand-desktop"
-          aria-label={t("waiter.shell.brandAria")}
-        >
-          <NexMesaLogo />
-          <div>
-            <strong>Restaurant OS</strong>
-            <span>{t("waiter.shell.mode")}</span>
-          </div>
-        </div>
-        <div className="wt-connectivity-stack">
-          <div
-            className={`wt-live-chip is-${connectivityState}`}
-            role="status"
-            aria-live="polite"
-          >
-            {connectivityState === "offline" ? (
-              <CloudOff size={13} />
-            ) : (
-              <Radio size={13} />
-            )}
-            <span>{connectivityLabel}</span>
-          </div>
-          {offline.droppedCount > 0 && (
-            <button
-              type="button"
-              className="wt-dropped-ack"
-              onClick={() => offlineScope && clearDroppedCount(offlineScope)}
-              aria-label={t("waiter.offline.droppedAria", {
-                count: offline.droppedCount,
-              })}
-            >
-              <AlertTriangle size={13} />
-              {t("waiter.offline.dropped", {
-                count: offline.droppedCount,
-              })}
-            </button>
-          )}
-        </div>
-        <nav className="wt-side-nav">
-          <WaiterNavLink
-            to="/tables"
-            icon={<LayoutGrid size={18} />}
-            label={t("waiter.shell.tables")}
-            detail={t("waiter.shell.tablesDetail")}
-          />
-          <WaiterNavLink
-            to="/orders"
-            icon={<BellRing size={18} />}
-            label={t("waiter.shell.priorities")}
-            detail={t("waiter.shell.actionsNow", { count: urgent })}
-            badge={urgent}
-          />
-        </nav>
-        <HapticsToggle variant="side" />
-        <div className="wt-side-pulse">
-          <span>{t("waiter.shell.yourShift")}</span>
-          <strong>
-            {t("waiter.shell.shiftTables", {
-              count:
-                tables?.filter((table) =>
-                  table.sessions?.some(
-                    (session) =>
-                      session.status === "OPEN" &&
-                      (!ownOnly || session.waiterId === user?.id),
-                  ),
-                ).length ?? 0,
-            })}
-          </strong>
-          <small>
-            {t("waiter.shell.watchPoints", { count: priorities.length })}
-          </small>
-        </div>
-        <div className="wt-side-user">
-          <span>
-            <UserRound size={16} />
-          </span>
-          <div>
-            <strong>{user?.name ?? t("waiter.shell.waiterFallback")}</strong>
-            <small>{user?.email}</small>
-          </div>
-          <button
-            type="button"
-            onClick={logout}
-            aria-label={t("waiter.shell.logout")}
-          >
-            <LogOut size={17} />
-          </button>
-        </div>
-      </aside>
-
-      <header className="wt-header">
+      <header className="wt-header wt-mobile-header">
         <div className="wt-brand" aria-label={t("waiter.shell.brandAria")}>
           <NexMesaLogo />
           <div>
@@ -198,85 +150,184 @@ export function WaiterShell() {
             <span>{t("waiter.shell.mode")}</span>
           </div>
         </div>
-        <div className="wt-header-context">
-          <Activity size={14} />
-          <span>
-            {urgent
-              ? t("waiter.shell.prioritiesCount", { count: urgent })
-              : t("waiter.shell.onTrack")}
-          </span>
-        </div>
-        <div className="wt-header-right">
+
+        <div className="wt-header-actions">
           <button
             type="button"
-            className={`wt-offline-badge is-${connectivityState}`}
-            onClick={() =>
-              token &&
-              offlineScope &&
-              online &&
-              void flushOfflineQueue(token, offlineScope)
-            }
+            className={`wt-connection-control wt-offline-badge is-${connectivityState}`}
+            onClick={retryConnection}
             disabled={
-              !token ||
-              !online ||
-              offline.flushing ||
-              offline.pending.length === 0
+              connectivityState === "synced" ||
+              connectivityState === "offline" ||
+              connectivityState === "failed" ||
+              connectivityState === "conflict"
             }
-            aria-live="polite"
-            aria-label={connectivityAria}
+            aria-label={connectionLabel}
+            title={connectionLabel}
           >
-            {connectivityState === "offline" ? (
-              <CloudOff size={14} />
-            ) : (
-              <Radio size={14} />
-            )}
-            {connectivityLabel}
+            <span className="wt-connection-dot" aria-hidden="true" />
+            {connectivityState !== "synced" && connectionIcon}
+            <span className="wt-connection-label">{connectionLabel}</span>
           </button>
-          {offline.droppedCount > 0 && (
-            <button
-              type="button"
-              className="wt-dropped-ack"
-              onClick={() => offlineScope && clearDroppedCount(offlineScope)}
-              aria-label={t("waiter.offline.droppedAria", {
-                count: offline.droppedCount,
-              })}
-            >
-              <AlertTriangle size={14} />
-              {t("waiter.offline.dropped", {
-                count: offline.droppedCount,
-              })}
-            </button>
-          )}
-          <span className="wt-user">
-            {t("waiter.shell.hello", { name: firstName })}
-          </span>
-          <HapticsToggle variant="header" />
-          <button
-            type="button"
-            className="wt-iconbtn"
-            onClick={logout}
-            aria-label={t("waiter.shell.logout")}
-          >
-            <LogOut size={18} />
-          </button>
+
+          <details className="wt-profile-menu">
+            <summary aria-label={t("waiter.shell.profileMenu")}>
+              <UserRound size={18} />
+              <ChevronDown size={13} aria-hidden="true" />
+            </summary>
+            <div className="wt-profile-popover">
+              <div className="wt-profile-identity">
+                <strong>
+                  {user?.name ?? t("waiter.shell.waiterFallback")}
+                </strong>
+                <span>{user?.email}</span>
+              </div>
+              <HapticsToggle />
+              {import.meta.env.DEV && !demoMode && (
+                <button type="button" onClick={enterDemo}>
+                  <CheckCircle2 size={17} />
+                  {t("waiter.demo.enter")}
+                </button>
+              )}
+              {demoMode && (
+                <button type="button" onClick={exitDemo}>
+                  <X size={17} />
+                  {t("waiter.demo.exit")}
+                </button>
+              )}
+              <button type="button" onClick={logout}>
+                <LogOut size={17} />
+                {t("waiter.shell.logout")}
+              </button>
+            </div>
+          </details>
         </div>
       </header>
 
-      <main className="wt-main">
+      {demoMode && (
+        <div className="wt-demo-banner" role="status">
+          <span>
+            <strong>{t("waiter.demo.bannerTitle")}</strong>
+            {t("waiter.demo.bannerBody")}
+          </span>
+          <button type="button" onClick={exitDemo}>
+            {t("waiter.demo.exit")}
+          </button>
+        </div>
+      )}
+
+      {connectivityState !== "synced" && (
+        <ConnectionNotice
+          state={connectivityState}
+          pending={offline.pending.length}
+          dropped={offline.droppedCount}
+          conflicts={offline.conflictCount}
+          onRetry={retryConnection}
+          onAcknowledge={() => offlineScope && clearDroppedCount(offlineScope)}
+        />
+      )}
+
+      {syncConfirmation !== null && (
+        <div className="wt-sync-confirmation" role="status" aria-live="polite">
+          <CheckCircle2 size={16} />
+          {t("waiter.shell.actionsSynced", {
+            count: syncConfirmation,
+          })}
+        </div>
+      )}
+
+      <main className="wt-main" id="waiter-main">
         <Outlet />
       </main>
 
       <nav className="wt-bottomnav" aria-label={t("waiter.shell.mainNavAria")}>
-        <NavLink to="/tables" className="wt-tab">
+        <NavLink
+          to="/tables"
+          className={({ isActive }) => `wt-tab${isActive ? " active" : ""}`}
+        >
           <LayoutGrid size={22} />
           <span>{t("waiter.shell.tables")}</span>
         </NavLink>
-        <NavLink to="/orders" className="wt-tab">
-          <ClipboardList size={22} />
+        <NavLink
+          to="/orders"
+          className={({ isActive }) => `wt-tab${isActive ? " active" : ""}`}
+        >
+          <AlertTriangle size={22} />
           <span>{t("waiter.shell.priorities")}</span>
-          {urgent > 0 && <b>{urgent}</b>}
+          {priorityCount > 0 && (
+            <b aria-label={String(priorityCount)}>
+              {Math.min(priorityCount, 99)}
+            </b>
+          )}
         </NavLink>
       </nav>
+    </div>
+  );
+}
+
+function ConnectionNotice({
+  state,
+  pending,
+  dropped,
+  conflicts,
+  onRetry,
+  onAcknowledge,
+}: {
+  state: ConnectionState;
+  pending: number;
+  dropped: number;
+  conflicts: number;
+  onRetry: () => void;
+  onAcknowledge: () => void;
+}) {
+  const { t } = useTranslation();
+  const canRetry = state === "pending" || state === "degraded";
+  const body =
+    state === "offline"
+      ? t("waiter.shell.offlineBody")
+      : state === "conflict"
+        ? t("waiter.shell.conflictBody", {
+            count: conflicts,
+          })
+        : state === "failed"
+          ? t("waiter.shell.failedBody", {
+              count: dropped,
+            })
+          : state === "pending"
+            ? t("waiter.shell.pendingBody", {
+                count: pending,
+              })
+            : state === "degraded"
+              ? t("waiter.shell.realtimeBody")
+              : t("waiter.shell.syncingBody");
+
+  return (
+    <div
+      className={`wt-connection-notice is-${state}`}
+      role={state === "failed" || state === "conflict" ? "alert" : "status"}
+    >
+      {state === "offline" ? (
+        <CloudOff size={17} />
+      ) : state === "failed" || state === "conflict" ? (
+        <AlertTriangle size={17} />
+      ) : (
+        <RefreshCw size={17} />
+      )}
+      <span>{body}</span>
+      {canRetry && (
+        <button type="button" onClick={onRetry}>
+          {t("waiter.shell.retry")}
+        </button>
+      )}
+      {(state === "failed" || state === "conflict") && (
+        <button
+          type="button"
+          onClick={onAcknowledge}
+          aria-label={t("waiter.offline.droppedAria", { count: dropped })}
+        >
+          {t("waiter.shell.dismiss")}
+        </button>
+      )}
     </div>
   );
 }
@@ -300,11 +351,7 @@ function useBrowserOnlineStatus(): boolean {
   return online;
 }
 
-/**
- * Liga/desliga o feedback tatil (navigator.vibrate) do modo garcom.
- * Preferencia persistida em localStorage (`ros-haptics`), ligada por padrao.
- */
-function HapticsToggle({ variant }: { variant: "header" | "side" }) {
+function HapticsToggle() {
   const { t } = useTranslation();
   const [enabled, setEnabled] = useState(hapticsEnabled);
 
@@ -315,65 +362,16 @@ function HapticsToggle({ variant }: { variant: "header" | "side" }) {
     if (next) haptic("confirm");
   };
 
-  if (variant === "header") {
-    return (
-      <button
-        type="button"
-        className="wt-iconbtn wt-haptics-btn"
-        aria-pressed={enabled}
-        aria-label={
-          enabled ? t("waiter.haptics.disable") : t("waiter.haptics.enable")
-        }
-        title={enabled ? t("waiter.haptics.on") : t("waiter.haptics.off")}
-        onClick={toggle}
-      >
-        {enabled ? <Vibrate size={18} /> : <VibrateOff size={18} />}
-      </button>
-    );
-  }
-
   return (
-    <button
-      type="button"
-      className="wt-haptics-side"
-      aria-pressed={enabled}
-      onClick={toggle}
-    >
-      {enabled ? <Vibrate size={16} /> : <VibrateOff size={16} />}
-      <div>
-        <strong>{t("waiter.haptics.label")}</strong>
-        <span>
-          {enabled
-            ? t("waiter.haptics.feedbackOn")
-            : t("waiter.haptics.feedbackOff")}
-        </span>
-      </div>
+    <button type="button" aria-pressed={enabled} onClick={toggle}>
+      {enabled ? <Vibrate size={17} /> : <VibrateOff size={17} />}
+      <span>
+        {t("waiter.haptics.label")} ·{" "}
+        {enabled
+          ? t("waiter.haptics.feedbackOn")
+          : t("waiter.haptics.feedbackOff")}
+      </span>
     </button>
-  );
-}
-
-function WaiterNavLink({
-  to,
-  icon,
-  label,
-  detail,
-  badge = 0,
-}: {
-  to: string;
-  icon: ReactNode;
-  label: string;
-  detail: string;
-  badge?: number;
-}) {
-  return (
-    <NavLink to={to} className="wt-side-link">
-      {icon}
-      <div>
-        <strong>{label}</strong>
-        <span>{detail}</span>
-      </div>
-      {badge > 0 && <b>{badge}</b>}
-    </NavLink>
   );
 }
 

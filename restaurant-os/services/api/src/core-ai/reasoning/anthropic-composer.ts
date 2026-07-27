@@ -10,11 +10,59 @@ import {
   AiUsageQuotaService,
   type AiCallQuotaLease,
 } from '../common/ai-usage-quota.service';
+import { redactAiText } from '../common/ai-privacy';
 
 /** Escopo obrigatorio para quota, isolamento e observabilidade (AiPromptLog). */
 export interface ComposeContext {
   tenantId: string;
   branchId: string;
+}
+
+export interface ProviderEvidenceBundle {
+  evidence: Evidence[];
+  originalRefByAlias: Map<string, string>;
+}
+
+/**
+ * Remove PII textual e troca ids internos por aliases efêmeros antes de enviar
+ * evidência ao provedor. O guard continua recebendo os refs originais depois
+ * que a resposta retorna.
+ */
+export function evidenceForProvider(
+  evidence: Evidence[],
+): ProviderEvidenceBundle {
+  const originalRefByAlias = new Map<string, string>();
+  return {
+    evidence: evidence.map((item, index) => {
+      const alias = `evidence:${index + 1}`;
+      originalRefByAlias.set(alias, item.ref);
+      return {
+        ref: alias,
+        kind: redactAiText(item.kind),
+        summary: redactAiText(item.summary),
+      };
+    }),
+    originalRefByAlias,
+  };
+}
+
+export function restoreProviderEvidenceRefs(
+  statements: Statement[],
+  originalRefByAlias: ReadonlyMap<string, string>,
+): Statement[] {
+  return statements.map((statement) => {
+    let text = statement.text;
+    for (const [alias, original] of originalRefByAlias) {
+      text = text.split(alias).join(original);
+    }
+    return {
+      ...statement,
+      text,
+      evidenceRefs: statement.evidenceRefs.map(
+        (ref) => originalRefByAlias.get(ref) ?? ref,
+      ),
+    };
+  });
 }
 
 /** Chave de cache: evidência (ref+resumo) + risco + presença de aprendizado. */
@@ -66,7 +114,17 @@ export class AnthropicComposer {
       'ANTHROPIC_MODEL',
       'claude-sonnet-5',
     );
-    this.client = apiKey ? new Anthropic({ apiKey }) : null;
+    // Sem timeout explícito o SDK usa 10 MINUTOS e 2 retries. Dentro do laço de
+    // tool-use (MAX_TOOL_ROUNDS = 5 em chat/assistant-chat.service.ts) e numa
+    // rota HTTP síncrona, isso permite uma requisição segurar socket, contexto
+    // e slots de pool por dezenas de minutos enquanto o navegador já desistiu.
+    this.client = apiKey
+      ? new Anthropic({
+          apiKey,
+          timeout: configService.get<number>('ANTHROPIC_TIMEOUT_MS', 30_000),
+          maxRetries: configService.get<number>('ANTHROPIC_MAX_RETRIES', 1),
+        })
+      : null;
     this.cacheTtlMs = configService.get<number>(
       'EVIDENCE_CACHE_TTL_MS',
       180_000,
@@ -116,8 +174,9 @@ export class AnthropicComposer {
       return null;
     }
 
+    const providerEvidence = evidenceForProvider(evidence);
     const evidenceBlock = JSON.stringify(
-      evidence.map((e) => ({
+      providerEvidence.evidence.map((e) => ({
         ref: e.ref,
         kind: e.kind,
         summary: e.summary,
@@ -141,7 +200,7 @@ export class AnthropicComposer {
 
     const user =
       `Risco atual: ${riskLevel}\nEvidência disponível:\n${evidenceBlock}\n\n` +
-      (learningContext ? `${learningContext}\n\n` : '') +
+      (learningContext ? `${redactAiText(learningContext)}\n\n` : '') +
       'Gere as recomendações operacionais fundamentadas.';
 
     const request = {
@@ -178,7 +237,13 @@ export class AnthropicComposer {
       const text = response.content
         .map((block) => (block.type === 'text' ? block.text : ''))
         .join('');
-      const statements = this.parseStatements(text);
+      const parsedStatements = this.parseStatements(text);
+      const statements = parsedStatements
+        ? restoreProviderEvidenceRefs(
+            parsedStatements,
+            providerEvidence.originalRefByAlias,
+          )
+        : null;
       if (statements && statements.length > 0) {
         this.cache.set(cacheKey, {
           statements,
@@ -193,7 +258,7 @@ export class AnthropicComposer {
         riskLevel,
         learningUsed: Boolean(learningContext),
         statements: statements?.length ?? 0,
-        rawOutput: text.slice(0, 4_000),
+        rawOutput: redactAiText(text).slice(0, 4_000),
         error: null,
         cacheHit: false,
       });

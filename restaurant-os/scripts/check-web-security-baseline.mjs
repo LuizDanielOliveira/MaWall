@@ -28,7 +28,44 @@ if (indexScripts.some((tag) => !/\bsrc=/.test(tag))) {
   fail("Production index contains an inline script.");
 }
 
-console.log("PASS web security baseline: strict script CSP, navigation directives, no inline JS and no source maps.");
+// A CSP em <meta> NAO consegue emitir `frame-ancestors` (a diretiva e ignorada
+// por especificacao quando entregue assim). Com cookies SameSite=None, isso
+// deixava a origem do frontend aberta a UI redress. A protecao vem do servidor
+// estatico, entao o gate precisa verificar o servidor — nao so o HTML.
+const serve = readFileSync(join(process.cwd(), "apps", "web", "serve.mjs"), "utf8");
+const requiredHeaders = [
+  ["X-Frame-Options", /DENY/],
+  ["Content-Security-Policy", /frame-ancestors 'none'/],
+  ["X-Content-Type-Options", /nosniff/],
+  ["Strict-Transport-Security", /max-age=31536000/],
+  ["Referrer-Policy", /no-referrer/],
+  ["Permissions-Policy", /camera=\(\)/],
+];
+for (const [header, value] of requiredHeaders) {
+  // A aspa de abertura e capturada para casar a de fechamento: valores de CSP
+  // contem aspas simples internas ("frame-ancestors 'none'"), e um padrao
+  // ingenuo pararia no meio do valor.
+  const declared = new RegExp(
+    `['"]${header}['"]\\s*:\\s*(['"])((?:(?!\\1).)*)\\1`,
+  ).exec(serve);
+  if (!declared) fail(`SPA server does not declare ${header}.`);
+  if (!value.test(declared[2])) {
+    fail(`SPA server declares ${header} as "${declared[2]}", which does not satisfy ${value}.`);
+  }
+}
+
+const webManifest = JSON.parse(
+  readFileSync(join(process.cwd(), "deploy", "railway", "web", "railway.json"), "utf8"),
+);
+if (!/serve\.mjs|web@?\s*start|--filter @restaurant-os\/web start/.test(webManifest.deploy?.startCommand ?? "")) {
+  fail(
+    "Railway web service does not start the hardened SPA server; security headers would not be emitted in production.",
+  );
+}
+
+console.log(
+  "PASS web security baseline: strict script CSP, navigation directives, no inline JS, no source maps, and origin security headers served in production.",
+);
 
 function walk(directory) {
   const files = [];

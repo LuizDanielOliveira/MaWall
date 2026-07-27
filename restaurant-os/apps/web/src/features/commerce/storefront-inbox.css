@@ -1,0 +1,193 @@
+/**
+ * Caixa de entrada do link publico.
+ *
+ * Segue os tokens do design system — nada de cor literal. O par
+ * `--ros-brand-action` / `--ros-on-brand` anda SEMPRE junto no botao primario:
+ * fixar so um dos dois foi como o CTA do garcom acabou com 3,21:1.
+ */
+
+.sfi {
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+}
+
+.sfi__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.875rem;
+}
+
+.sfi__title {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.sfi__badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.4375rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.sfi__empty {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.9375rem;
+}
+
+.sfi__failure {
+  margin: 0 0 0.875rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  /* `-strong` e nao `-danger`: a variante 600 reprova como texto sobre o
+     fundo suave (medido em 3,98:1). */
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  font-size: 0.875rem;
+}
+
+.sfi__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.sfi__card {
+  padding: 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+}
+
+.sfi__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.sfi__customer {
+  margin: 0;
+  font-weight: 650;
+}
+
+.sfi__meta {
+  margin: 0.125rem 0 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+}
+
+.sfi__total {
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sfi__items {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.1875rem;
+  font-size: 0.9375rem;
+}
+
+.sfi__qty {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.sfi__note {
+  color: var(--ros-ink-muted);
+}
+
+.sfi__customer-note {
+  margin: 0.625rem 0 0;
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  font-size: 0.875rem;
+}
+
+.sfi__actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.875rem;
+}
+
+.sfi__btn {
+  flex: 1;
+  min-height: 2.5rem;
+  padding: 0 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid transparent;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.sfi__btn--primary {
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  /* Aceitar e a acao que faz a cozinha trabalhar: ganha mais peso visual. */
+  flex: 2;
+}
+
+.sfi__btn--ghost {
+  background: transparent;
+  border-color: var(--ros-border-strong);
+  color: var(--ros-ink);
+}
+
+.sfi__btn--danger {
+  background: var(--ros-danger-strong);
+  color: var(--ros-text-inverse, #ffffff);
+}
+
+.sfi__btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sfi__reject {
+  margin-top: 0.875rem;
+}
+
+.sfi__field {
+  display: block;
+}
+
+.sfi__field span {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  margin-bottom: 0.3125rem;
+}
+
+.sfi__field input {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font: inherit;
+}

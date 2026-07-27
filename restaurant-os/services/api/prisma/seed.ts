@@ -1007,6 +1007,10 @@ async function main() {
           sortOrder: groupIndex + 1,
         },
         create: {
+          // Escopo vindo do produto: a FK composta exige que o grupo pertenca
+          // ao mesmo tenant e filial.
+          tenantId: record.tenantId,
+          branchId: record.branchId,
           productId: record.id,
           modifierGroupId: group.id,
           sortOrder: groupIndex + 1,

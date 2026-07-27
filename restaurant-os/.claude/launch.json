@@ -4,13 +4,21 @@
     {
       "name": "api",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "api", "start:dev"],
+      "runtimeArgs": [
+        "--filter",
+        "api",
+        "start:dev"
+      ],
       "port": 3333
     },
     {
       "name": "web",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@restaurant-os/web", "dev"],
+      "runtimeArgs": [
+        "--filter",
+        "@restaurant-os/web",
+        "dev"
+      ],
       "port": 5173
     },
     {
@@ -27,6 +35,16 @@
         "--strictPort"
       ],
       "port": 5175
+    },
+    {
+      "name": "menu",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@restaurant-os/menu",
+        "dev"
+      ],
+      "port": 5174
     }
   ]
 }
