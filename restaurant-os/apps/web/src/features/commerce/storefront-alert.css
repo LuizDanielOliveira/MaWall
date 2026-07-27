@@ -1,131 +1,305 @@
 /**
- * Faixa de pedido novo. Fica ACIMA de tudo, mas nao trava a tela: o gerente
- * pode estar no meio de um pagamento, e roubar o foco ali e como se perde
- * dinheiro de verdade.
+ * Chamada de pedido novo.
+ *
+ * O elemento e um `<dialog>` aberto com `showModal()`, entao ele vive na *top
+ * layer* do navegador. Nao ha `z-index` neste arquivo de proposito: dentro da
+ * top layer ele nao teria efeito, e escrever um daria a impressao falsa de que
+ * o empilhamento aqui e uma corrida que se pode perder para a proxima tela em
+ * tela cheia.
  */
 
-.sfa {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  /* Acima do shell e dos overlays de secao, ABAIXO de dialogo modal — um
-     dialogo aberto ja tem o foco do operador e nao pode ser coberto. */
-  z-index: 900;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
-  background: var(--ros-brand-action);
-  color: var(--ros-on-brand);
-  box-shadow: var(--ros-shadow-md);
-  animation: sfa-drop 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+.sfr {
+  /* O user agent pinta borda, fundo e padding proprios no dialog. Todos saem:
+     o cartao la dentro e quem desenha. */
+  border: none;
+  padding: 0;
+  background: transparent;
+  max-width: 100vw;
+  max-height: 100dvh;
+  /* Tablet deitado no balcao tem menos altura util do que parece. Rolar e feio,
+     mas cortar o botao "Aceitar" fora da tela e pior. Os aneis do halo crescem
+     dentro do respiro do cartao, entao isto nao inventa barra de rolagem. */
+  overflow: auto;
+  color: var(--ros-text);
 }
 
-/* Som bloqueado: a faixa PRECISA compensar visualmente, senao o alarme falha
-   em silencio — que e o pior desfecho possivel. Pulsa devagar e troca o icone. */
-.sfa--muted {
-  animation:
-    sfa-drop 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    sfa-pulse 1.6s ease-in-out 260ms infinite;
+/* O escurecimento e forte por requisito: a chamada precisa apagar a tela de
+   tras, senao ela vira mais um cartao no meio do sistema. */
+.sfr::backdrop {
+  background: rgba(10, 8, 7, 0.72);
+  backdrop-filter: blur(6px);
+  animation: sfr-fade 200ms ease-out;
 }
 
-.sfa__icon {
+.sfr__card {
+  box-sizing: border-box;
+  width: min(26rem, calc(100vw - 2rem));
+  padding: 2rem 1.5rem 1.25rem;
+  border-radius: var(--ros-radius-xl);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-lg);
+  text-align: center;
+  animation: sfr-enter 280ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+/* ── Halo: a parte que "toca" ─────────────────────────────────────────────
+   Dois aneis saindo do avatar em tempos defasados. E o eco visual do som, e a
+   unica coisa nesta tela que existe para ser vista de longe — do outro lado do
+   salao ninguem le "pedido novo", mas todo mundo percebe a pulsacao. */
+.sfr__halo {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
-  flex: none;
+  width: 5.5rem;
+  height: 5.5rem;
+  margin: 0 auto 1.25rem;
+}
+
+.sfr__avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4.25rem;
+  height: 4.25rem;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--ros-on-brand) 18%, transparent);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
 }
 
-.sfa__text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
+.sfr__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--ros-brand-action);
+  animation: sfr-ping 1.9s cubic-bezier(0.2, 0.7, 0.4, 1) infinite;
 }
 
-.sfa__title {
+.sfr__ring--late {
+  animation-delay: 0.95s;
+}
+
+/* Som bloqueado: o halo troca para o tom de aviso e o avatar vira o icone de
+   mudo. A tela PRECISA compensar, senao o alarme falha em silencio — que e o
+   pior desfecho possivel. */
+.sfr--muted .sfr__avatar {
+  background: var(--ros-warning);
+  color: var(--ros-text-inverse);
+}
+
+.sfr--muted .sfr__ring {
+  border-color: var(--ros-warning);
+}
+
+/* ── Conteudo ─────────────────────────────────────────────────────────────── */
+
+.sfr__kicker {
+  margin: 0;
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+/* O maior elemento da tela e QUEM esta chamando — e o que o operador vai
+   gritar para a cozinha, do mesmo jeito que um identificador de chamadas. */
+.sfr__who {
+  margin: 0.25rem 0 0;
   font-family: var(--ros-font-display);
-  font-size: 0.9375rem;
+  font-size: var(--ros-text-2xl);
   font-weight: 650;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
-.sfa__meta {
-  font-size: 0.8125rem;
-  /* `color-mix` sobre a PROPRIA cor de texto: mantem o contraste relativo ao
-     fundo da marca nos dois temas, sem fixar cor. */
-  color: color-mix(in srgb, var(--ros-on-brand) 78%, transparent);
-}
-
-.sfa__actions {
-  display: flex;
-  gap: 0.5rem;
-  flex: none;
-}
-
-.sfa__btn {
-  min-height: 2.25rem;
-  padding: 0 0.875rem;
-  border-radius: var(--ros-radius-sm);
-  border: 1px solid transparent;
-  font-size: 0.875rem;
+.sfr__amount {
+  margin: 0.5rem 0 1rem;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-xl);
   font-weight: 650;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-/* Sobre o fundo da marca, o botao primario INVERTE: fundo do texto, texto do
-   fundo. Continua sendo o mesmo par de tokens — nenhuma cor fixa. */
-.sfa__btn--primary {
-  background: var(--ros-on-brand);
   color: var(--ros-brand-action);
 }
 
-.sfa__btn--ghost {
-  background: transparent;
-  border-color: color-mix(in srgb, var(--ros-on-brand) 45%, transparent);
+.sfr__amount-sub {
+  font-family: var(--ros-font-ui);
+  font-size: var(--ros-text-sm);
+  font-weight: 500;
+  color: var(--ros-text-muted);
+}
+
+.sfr__lines {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  list-style: none;
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-canvas-soft);
+  text-align: left;
+  font-size: var(--ros-text-sm);
+  display: grid;
+  gap: 0.25rem;
+}
+
+.sfr__qty {
+  display: inline-block;
+  min-width: 1.75rem;
+  font-family: var(--ros-font-mono);
+  color: var(--ros-text-muted);
+}
+
+.sfr__more {
+  color: var(--ros-text-muted);
+  font-style: italic;
+}
+
+.sfr__note {
+  margin: 0.75rem 0 0;
+  font-size: var(--ros-text-sm);
+  font-style: italic;
+  color: var(--ros-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.sfr__timer {
+  margin: 1rem 0 0;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text-muted);
+}
+
+/* Fonte monoespacada no relogio: sem ela o numero pula de largura a cada
+   segundo e o olho le movimento onde nao ha novidade. */
+.sfr__timer strong {
+  font-family: var(--ros-font-mono);
+  color: var(--ros-text);
+}
+
+.sfr__queued {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.sfr__blocked {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+
+.sfr__error {
+  margin: 0.75rem 0 0;
+  color: var(--ros-danger-strong);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+
+/* ── Acoes ────────────────────────────────────────────────────────────────── */
+
+.sfr__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.625rem;
+  margin-top: 1.25rem;
+}
+
+/* 3rem de altura porque o alvo e um polegar em tablet de balcao, muitas vezes
+   com a mao ocupada — e porque errar o botao aqui recusa ou aceita dinheiro. */
+.sfr__btn {
+  min-height: 3rem;
+  padding: 0 1rem;
+  border-radius: var(--ros-radius-md);
+  border: 1px solid transparent;
+  font-family: var(--ros-font-ui);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.sfr__btn--accept {
+  background: var(--ros-brand-action);
   color: var(--ros-on-brand);
 }
 
-.sfa__btn:disabled {
+.sfr__btn--ghost {
+  background: transparent;
+  border-color: var(--ros-border-strong);
+  color: var(--ros-text);
+}
+
+.sfr__btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-@keyframes sfa-drop {
+.sfr__btn:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+.sfr__hint {
+  margin: 0.75rem 0 0;
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+}
+
+@keyframes sfr-fade {
   from {
-    transform: translateY(-100%);
+    opacity: 0;
   }
 }
 
-@keyframes sfa-pulse {
-  50% {
-    background: var(--ros-brand-strong);
+@keyframes sfr-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
   }
 }
 
-/* Movimento aqui e aviso, nao enfeite: quem pediu menos movimento continua
-   vendo a faixa, so nao pulsando. */
+@keyframes sfr-ping {
+  from {
+    transform: scale(0.78);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+/* Movimento aqui e aviso, nao enfeite. Quem pediu menos movimento continua
+   vendo a chamada e ouvindo o toque; o que para e a pulsacao. */
 @media (prefers-reduced-motion: reduce) {
-  .sfa,
-  .sfa--muted {
+  .sfr::backdrop,
+  .sfr__card,
+  .sfr__ring {
     animation: none;
   }
+  .sfr__ring {
+    opacity: 0.35;
+  }
 }
 
-@media (max-width: 640px) {
-  .sfa {
-    flex-wrap: wrap;
+/* Telefone na mao: os botoes empilham e o de aceitar fica embaixo, no alcance
+   do polegar. */
+@media (max-width: 26rem) {
+  .sfr__card {
+    padding: 1.5rem 1.25rem 1rem;
   }
-  .sfa__actions {
-    width: 100%;
+  .sfr__actions {
+    grid-template-columns: 1fr;
   }
-  .sfa__btn {
-    flex: 1;
+  .sfr__btn--accept {
+    order: 2;
+  }
+  .sfr__btn--ghost {
+    order: 3;
   }
 }

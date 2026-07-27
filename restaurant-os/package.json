@@ -67,6 +67,7 @@
     "check:public-store-isolation": "node scripts/check-public-store-isolation.mjs"
   },
   "devDependencies": {
+    "@railway/cli": "^5.28.1",
     "prettier": "latest",
     "turbo": "2.10.0",
     "typescript": "5.9.3"

@@ -48,7 +48,11 @@ function emit() {
 export function onAlarmState(listener: Listener) {
   listeners.add(listener);
   listener({ audible: timer !== null && !blocked, blocked });
-  return () => listeners.delete(listener);
+  // Bloco, nao expressao: `Set.delete` devolve boolean, e um cleanup de
+  // `useEffect` que devolve valor e erro de tipo no React.
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 function ensureContext() {
@@ -83,12 +87,69 @@ export async function unlockAudio() {
   emit();
 }
 
+/** Duração de um toque e do intervalo entre eles, dentro de um ciclo. */
+const BURST_SECONDS = 0.9;
+const BURST_GAP_SECONDS = 0.26;
+
 /**
- * Duas notas curtas, subindo. Escala de volume e de frequência conforme o
- * pedido espera: começa notável, fica impossível de ignorar — sem virar sirene
- * no primeiro segundo, que é o que faz o operador desligar o som pra sempre.
+ * UM toque — o "brrriiing", não um bipe.
+ *
+ * O que separa os dois é o TRÊMULO. Um par de senoides paradas soa como
+ * eletrodoméstico avisando que terminou; a campainha de telefone tem a
+ * batida rápida do martelo no sino, e é ela que o ouvido reconhece como
+ * "alguém está chamando AGORA". Aqui isso é um LFO de ~20 Hz modulando o
+ * ganho — o mesmo truque, sem arquivo de áudio para versionar.
+ *
+ * As duas frequências são propositalmente dissonantes (razão 1,28: algo entre
+ * terça e quarta). Consonância soa agradável, e agradável é o oposto do que
+ * este som precisa ser.
  */
-function beep(round: number) {
+function ringBurst(startAt: number, gainPeak: number, base: number) {
+  const ctx = context;
+  if (!ctx) return;
+
+  const tremolo = ctx.createGain();
+  // Envelope da rajada. Ataque curto mas NÃO instantâneo: corte seco estala no
+  // alto-falante barato de tablet e soa como defeito, não como aviso.
+  tremolo.gain.setValueAtTime(0.0001, startAt);
+  tremolo.gain.exponentialRampToValueAtTime(gainPeak, startAt + 0.03);
+  tremolo.gain.setValueAtTime(gainPeak, startAt + BURST_SECONDS - 0.06);
+  tremolo.gain.exponentialRampToValueAtTime(0.0001, startAt + BURST_SECONDS);
+  tremolo.connect(ctx.destination);
+
+  // O LFO ataca o MESMO parâmetro de ganho que o envelope acima: os dois se
+  // somam, então o trêmulo balança em torno do envelope em vez de brigar com
+  // ele.
+  const lfo = ctx.createOscillator();
+  const lfoDepth = ctx.createGain();
+  lfo.type = 'sine';
+  lfo.frequency.value = 20;
+  lfoDepth.gain.value = gainPeak * 0.55;
+  lfo.connect(lfoDepth).connect(tremolo.gain);
+  lfo.start(startAt);
+  lfo.stop(startAt + BURST_SECONDS);
+
+  for (const frequency of [base, base * 1.28]) {
+    const oscillator = ctx.createOscillator();
+    oscillator.type = 'triangle';
+    oscillator.frequency.value = frequency;
+    oscillator.connect(tremolo);
+    oscillator.start(startAt);
+    oscillator.stop(startAt + BURST_SECONDS);
+  }
+}
+
+/**
+ * Um ciclo de chamada: duas rajadas, pausa, e o ciclo se repete até alguém
+ * decidir. É insistente por requisito — um pedido parado é um cliente
+ * esperando na outra ponta.
+ *
+ * A escalada existe para resolver a tensão entre "não pode ser ignorado" e
+ * "não pode fazer o operador desligar o som pra sempre no primeiro dia". Começa
+ * audível e sobe até o teto em ~6 ciclos; a partir do quarto entra uma terceira
+ * rajada, que é como o ouvido percebe pressa sem que o volume precise doer.
+ */
+function ring(round: number) {
   const ctx = context;
   if (!ctx || ctx.state !== 'running') {
     blocked = true;
@@ -97,26 +158,39 @@ function beep(round: number) {
   }
 
   const escalation = Math.min(round, 6);
-  const gainPeak = 0.12 + escalation * 0.04;
-  const base = 660 + escalation * 40;
+  const gainPeak = 0.14 + escalation * 0.035;
+  const base = 470 + escalation * 18;
+  const bursts = round >= 4 ? 3 : 2;
   const now = ctx.currentTime;
 
-  for (const [index, frequency] of [base, base * 1.5].entries()) {
-    const oscillator = ctx.createOscillator();
-    const gain = ctx.createGain();
-    oscillator.type = 'triangle';
-    oscillator.frequency.value = frequency;
+  for (let index = 0; index < bursts; index += 1) {
+    ringBurst(
+      now + index * (BURST_SECONDS + BURST_GAP_SECONDS),
+      gainPeak,
+      base,
+    );
+  }
 
-    const start = now + index * 0.18;
-    // Envelope com ataque e queda: onda quadrada crua estala no alto-falante
-    // barato de tablet e soa como defeito, não como aviso.
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(gainPeak, start + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
+  buzz(bursts);
+}
 
-    oscillator.connect(gain).connect(ctx.destination);
-    oscillator.start(start);
-    oscillator.stop(start + 0.18);
+/**
+ * Vibração no aparelho de mão, no mesmo compasso das rajadas.
+ *
+ * É o único canal que sobrevive ao celular no bolso com o som no mudo — e o
+ * gerente que sai do balcão para a cozinha leva o celular, não o tablet.
+ * Desktop simplesmente não tem a API, e a ausência não é erro.
+ */
+function buzz(bursts: number) {
+  if (typeof navigator.vibrate !== 'function') return;
+  const pattern: number[] = [];
+  for (let index = 0; index < bursts; index += 1) {
+    pattern.push(BURST_SECONDS * 1000, BURST_GAP_SECONDS * 1000);
+  }
+  try {
+    navigator.vibrate(pattern);
+  } catch {
+    /* alguns navegadores recusam sem gesto recente; o som ja cobre */
   }
 }
 
@@ -156,6 +230,15 @@ function stopLocal() {
   if (timer) clearInterval(timer);
   timer = null;
   rounds = 0;
+  // A vibração é agendada em pattern e continuaria sozinha depois do último
+  // ciclo: sem este corte, o aparelho segue tremendo na mão de quem já aceitou.
+  if (typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(0);
+    } catch {
+      /* ignora: nada a cancelar */
+    }
+  }
   emit();
 }
 
@@ -167,12 +250,13 @@ export function startAlarm() {
   rounds = 0;
   const tick = () => {
     rounds += 1;
-    if (leader) beep(rounds);
+    if (leader) ring(rounds);
   };
   tick();
-  // 8s: perto o bastante para não deixar o cliente esperando, longe o bastante
-  // para alguém conseguir falar ao telefone entre um e outro.
-  timer = setInterval(tick, 8_000);
+  // Cadência de telefone, não de notificação: o ciclo de rajadas ocupa ~2,3s e
+  // o próximo entra 1,4s depois. Os 8s da versão anterior davam tempo de sobra
+  // para alguém achar que já tinha resolvido e voltar para o que fazia.
+  timer = setInterval(tick, 3_700);
   emit();
 }
 
