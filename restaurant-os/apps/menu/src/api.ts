@@ -92,7 +92,25 @@ export class ShopError extends Error {
   }
 }
 
-const BASE = '/api/public/v1';
+/**
+ * Raiz da API.
+ *
+ * Em produção o storefront vive em domínio PRÓPRIO — separado do admin e da
+ * API pelas razões descritas em `vite.config.ts`. Um caminho relativo cairia
+ * no servidor estático desta origem, que só conhece `dist`: o cliente veria
+ * "falha de rede" em cima de um 404 do próprio storefront.
+ *
+ * `VITE_API_URL` é a mesma variável que o admin consome e já inclui o `/api`.
+ * Sem ela o padrão continua relativo, que é o que o proxy do `vite dev`
+ * espera. A origem resolvida aqui também entra no `connect-src` da CSP, no
+ * `vite.config.ts` — as duas leem a mesma variável justamente para não
+ * divergirem.
+ */
+const API_ROOT = (
+  (import.meta.env.VITE_API_URL as string | undefined) ?? '/api'
+).replace(/\/+$/, '');
+
+const BASE = `${API_ROOT}/public/v1`;
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;

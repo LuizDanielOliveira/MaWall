@@ -49,6 +49,16 @@ export async function bootstrapApi() {
         ? railwayPublicDomain
         : `https://${railwayPublicDomain}`
       : '',
+    // A loja publica vive em dominio PROPRIO e chama /api/public/v1 do
+    // navegador do cliente: sem esta entrada o preflight reprova e o cardapio
+    // nunca carrega.
+    //
+    // Ela entra AQUI e NAO em `CsrfOriginGuard.allowedOrigins()`, e a assimetria
+    // e o ponto. Aquele guarda decide quem pode disparar rota de sessao com
+    // cookie; a pagina publica nao tem sessao, e promove-la a origem confiavel
+    // faria um XSS nela alcancar /auth/refresh com a mesma bencao que o admin
+    // tem — exatamente o raio de explosao que separar os dois apps evita.
+    configService.get<string>('PUBLIC_STORE_ORIGIN', ''),
   ];
   const allowedOrigins = configuredOrigins
     .flatMap((origin) => origin.split(','))
