@@ -1,34 +1,41 @@
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpenText, ChefHat, PackageSearch, Settings2, X } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  api,
-  type Product,
-  type ProductInput,
-  type ProductsQuery,
-} from "../../lib/api";
+  BookOpenText,
+  ChefHat,
+  ListFilter,
+  PackageSearch,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings2,
+  X,
+} from "lucide-react";
+import { api, type Product, type ProductInput } from "../../lib/api";
+import {
+  indexModifierGroups,
+  resolveProductState,
+  summarizeCatalog,
+  type ProductState,
+} from "../../lib/menu-product-state";
 import { ModifierGroupsCenter } from "../modifiers/ModifierGroupsCenter";
 import { StationsCenter } from "./StationsCenter";
-import { CategoriesSidebar } from "./CategoriesSidebar";
 import { CategoryForm } from "./CategoryForm";
-import { MenuMetrics } from "./MenuMetrics";
-import { MenuOperationsPanel } from "./MenuOperationsPanel";
-import { MenuToolbar } from "./MenuToolbar";
-import type { MenuFilters, MenuPanelState } from "./menu.types";
-import { getMenuErrorMessage } from "./menu.utils";
-import { ProductDetailPanel } from "./ProductDetailPanel";
+import { CategoryRail } from "./CategoryRail";
+import { AvailabilityNow } from "./AvailabilityNow";
+import { BulkBar, type BulkAction, type BulkOutcome } from "./BulkBar";
+import { MenuFiltersPopover } from "./MenuFiltersPopover";
 import { ProductForm } from "./ProductForm";
-import { ProductsList } from "./ProductsList";
+import { ProductInspector } from "./ProductInspector";
+import { ProductRow } from "./ProductTable";
+import type { MenuPanelState, WorkspaceFilters } from "./menu.types";
+import { emptyFilters, filterProducts, sortProducts } from "./menu.filters";
+import { getMenuErrorMessage } from "./menu.utils";
+import "./menu-workspace.css";
 
-const initialFilters: MenuFilters = {
-  search: "",
-  categoryId: "ALL",
-  stationId: "ALL",
-  status: "ALL",
-  availability: "ALL",
-  type: "ALL",
-};
+type Tab = "products" | "modifiers" | "production";
+type Mode = "catalog" | "now";
 
 export function MenuCenter({
   token,
@@ -47,57 +54,41 @@ export function MenuCenter({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [view, setView] = useState<"products" | "modifiers" | "stations">(
-    "products",
-  );
-  const [filters, setFilters] = useState(initialFilters);
+
+  const [tab, setTab] = useState<Tab>("products");
+  const [mode, setMode] = useState<Mode>("catalog");
+  const [filters, setFilters] = useState<WorkspaceFilters>(emptyFilters);
+  const [railCollapsed, setRailCollapsed] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [selection, setSelection] = useState<Set<string>>(new Set());
   const [panel, setPanel] = useState<MenuPanelState>({
     mode: "detail",
     productId: null,
   });
-  const [lastProductId, setLastProductId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [availabilityBusyId, setAvailabilityBusyId] = useState<string | null>(
-    null,
-  );
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [bulkRunning, setBulkRunning] = useState(false);
+  const [bulkFailures, setBulkFailures] = useState<BulkOutcome[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const deferredSearch = useDeferredValue(filters.search.trim());
+  const filtersButton = useRef<HTMLButtonElement>(null);
 
-  const productQueryParams = useMemo<ProductsQuery>(
-    () => ({
-      search: deferredSearch || undefined,
-      categoryId: filters.categoryId === "ALL" ? undefined : filters.categoryId,
-      kitchenStationId:
-        filters.stationId === "ALL" ? undefined : filters.stationId,
-      isActive:
-        filters.status === "ALL" ? undefined : filters.status === "ACTIVE",
-      isAvailable:
-        filters.availability === "ALL"
-          ? undefined
-          : filters.availability === "AVAILABLE",
-      type: filters.type === "ALL" ? undefined : filters.type,
-    }),
-    [deferredSearch, filters],
-  );
+  const search = useDeferredValue(filters.search.trim());
 
-  const categoriesQuery = useQuery({
-    queryKey: ["categories"],
-    queryFn: () => api.categories(token as string),
-    enabled: Boolean(token && canView),
-  });
-
-  const allProductsQuery = useQuery({
+  // UMA consulta de produtos, sem filtro no servidor. O estado de venda é
+  // calculado no cliente e não existe como coluna, então filtrar por ele no
+  // servidor é impossível — e manter duas listas (uma "todos" e uma filtrada)
+  // era o que fazia a contagem da coluna de categorias discordar da lista.
+  const productsQuery = useQuery({
     queryKey: ["products", "menu", "all"],
     queryFn: () => api.products(token as string),
     enabled: Boolean(token && canView),
     refetchInterval: realtimeActive ? false : 30_000,
   });
 
-  const productsQuery = useQuery({
-    queryKey: ["products", "menu", productQueryParams],
-    queryFn: () => api.products(token as string, productQueryParams),
+  const categoriesQuery = useQuery({
+    queryKey: ["categories"],
+    queryFn: () => api.categories(token as string),
     enabled: Boolean(token && canView),
-    refetchInterval: realtimeActive ? false : 30_000,
   });
 
   const stationsQuery = useQuery({
@@ -106,24 +97,51 @@ export function MenuCenter({
     enabled: Boolean(token && canView),
   });
 
-  const categories = categoriesQuery.data ?? [];
-  const allProducts = allProductsQuery.data ?? [];
-  const products = productsQuery.data ?? [];
-  const stations = stationsQuery.data ?? [];
-  const selectedProductId =
-    panel.mode === "detail"
-      ? panel.productId
-      : panel.mode === "product-form"
-        ? (panel.product?.id ?? null)
-        : null;
-  const selectedProduct =
-    allProducts.find((product) => product.id === selectedProductId) ?? null;
+  // As opções dos grupos NÃO vêm no endpoint da lista de produtos — só id, nome
+  // e min/max. Sem esta consulta, "grupo obrigatório sem opção ativa" seria um
+  // palpite, e é justamente o bloqueio mais difícil de descobrir sozinho.
+  const groupsQuery = useQuery({
+    queryKey: ["modifier-groups"],
+    queryFn: () => api.modifierGroups(token as string),
+    enabled: Boolean(token && canView),
+  });
 
-  useEffect(() => {
-    if (panel.mode !== "detail" || panel.productId || !products[0]) return;
-    setLastProductId(products[0].id);
-    setPanel({ mode: "detail", productId: products[0].id });
-  }, [panel, products]);
+  const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
+  const categories = categoriesQuery.data ?? [];
+  const stations = useMemo(() => stationsQuery.data ?? [], [stationsQuery.data]);
+
+  const stationById = useMemo(
+    () => new Map(stations.map((station) => [station.id, station])),
+    [stations],
+  );
+
+  const states = useMemo(() => {
+    const index = indexModifierGroups(groupsQuery.data ?? []);
+    const map = new Map<string, ProductState>();
+    for (const product of products) {
+      map.set(
+        product.id,
+        resolveProductState(
+          product,
+          index,
+          product.kitchenStationId
+            ? (stationById.get(product.kitchenStationId) ?? null)
+            : null,
+        ),
+      );
+    }
+    return map;
+  }, [products, groupsQuery.data, stationById]);
+
+  const health = useMemo(() => summarizeCatalog(states), [states]);
+
+  const visible = useMemo(() => {
+    const filtered = filterProducts(products, states, { ...filters, search });
+    return sortProducts(filtered, states, filters.sort);
+  }, [products, states, filters, search]);
+
+  const selectedId = panel.mode === "detail" ? panel.productId : null;
+  const selected = products.find((item) => item.id === selectedId) ?? null;
 
   useEffect(() => {
     if (!message) return;
@@ -131,17 +149,25 @@ export function MenuCenter({
     return () => window.clearTimeout(timer);
   }, [message]);
 
+  // Seleção que sobrevive a um filtro passa a agir sobre itens que ninguém está
+  // vendo — e uma ação em massa cega é como se apaga o cardápio errado.
+  useEffect(() => {
+    setSelection((current) => {
+      if (current.size === 0) return current;
+      const alive = new Set(visible.map((item) => item.id));
+      const next = new Set([...current].filter((id) => alive.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [visible]);
+
   async function refresh() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["products"] }),
       queryClient.invalidateQueries({ queryKey: ["categories"] }),
       queryClient.invalidateQueries({ queryKey: ["kitchen-stations"] }),
+      queryClient.invalidateQueries({ queryKey: ["modifier-groups"] }),
       queryClient.invalidateQueries({ queryKey: ["product-recipe"] }),
-      queryClient.invalidateQueries({ queryKey: ["report"] }),
       queryClient.invalidateQueries({ queryKey: ["operational-alerts"] }),
-      queryClient.invalidateQueries({
-        queryKey: ["operational-alerts-summary"],
-      }),
     ]);
   }
 
@@ -149,14 +175,12 @@ export function MenuCenter({
     if (!token) return false;
     setSaving(true);
     setMessage(null);
-
     try {
       const current = panel.mode === "product-form" ? panel.product : null;
       const product = current
         ? await api.updateProduct(token, current.id, input)
         : await api.createProduct(token, input);
       await refresh();
-      setLastProductId(product.id);
       setPanel({ mode: "detail", productId: product.id });
       setMessage(
         current
@@ -180,14 +204,13 @@ export function MenuCenter({
     if (!token) return false;
     setSaving(true);
     setMessage(null);
-
     try {
       const current = panel.mode === "category-form" ? panel.category : null;
       await (current
         ? api.updateCategory(token, current.id, input)
         : api.createCategory(token, input));
       await refresh();
-      setPanel({ mode: "detail", productId: lastProductId });
+      setPanel({ mode: "detail", productId: selectedId });
       setMessage(
         current
           ? t("menu.center.toasts.categoryUpdated")
@@ -202,31 +225,27 @@ export function MenuCenter({
     }
   }
 
-  async function updateAvailability(product: Product, available: boolean) {
+  async function setAvailability(product: Product, available: boolean) {
     if (!token) return;
-    setAvailabilityBusyId(product.id);
-    setMessage(null);
-
+    setBusyId(product.id);
     try {
       await api.updateProductAvailability(token, product.id, available);
       await refresh();
       setMessage(
         available
-          ? t("menu.center.toasts.availabilityOn", { name: product.name })
-          : t("menu.center.toasts.availabilityOff", { name: product.name }),
+          ? t("menu.workspace.now.resumed", { name: product.name })
+          : t("menu.workspace.now.paused", { name: product.name }),
       );
     } catch (error) {
       setMessage(getMenuErrorMessage(error));
     } finally {
-      setAvailabilityBusyId(null);
+      setBusyId(null);
     }
   }
 
   async function toggleActive(product: Product) {
     if (!token) return;
-    setAvailabilityBusyId(product.id);
-    setMessage(null);
-
+    setBusyId(product.id);
     try {
       await api.updateProduct(token, product.id, {
         isActive: !product.isActive,
@@ -241,8 +260,75 @@ export function MenuCenter({
     } catch (error) {
       setMessage(getMenuErrorMessage(error));
     } finally {
-      setAvailabilityBusyId(null);
+      setBusyId(null);
     }
+  }
+
+  /**
+   * Ação em massa.
+   *
+   * `allSettled` e NÃO `all`: com `all`, a primeira recusa do servidor aborta o
+   * resto e deixa o lote pela metade sem ninguém saber onde parou. Aqui todos
+   * são tentados e o que falhou volta NOMEADO — um "Operação concluída" sobre
+   * 40 itens esconderia os 3 que não passaram.
+   */
+  async function runBulk(action: BulkAction) {
+    if (!token) return;
+    const targets = products.filter((item) => selection.has(item.id));
+    setBulkRunning(true);
+    setBulkFailures(null);
+
+    const results = await Promise.allSettled(
+      targets.map((product) => {
+        if (action === "deactivate") {
+          return api.updateProduct(token, product.id, {
+            isActive: false,
+            isAvailable: false,
+          });
+        }
+        return api.updateProductAvailability(
+          token,
+          product.id,
+          action === "resume",
+        );
+      }),
+    );
+
+    const failed: BulkOutcome[] = [];
+    results.forEach((result, index) => {
+      if (result.status === "rejected") {
+        const product = targets[index] as Product;
+        failed.push({
+          productId: product.id,
+          name: product.name,
+          reason: getMenuErrorMessage(result.reason),
+        });
+      }
+    });
+
+    await refresh();
+    setBulkRunning(false);
+
+    if (failed.length > 0) {
+      setBulkFailures(failed);
+    } else {
+      setSelection(new Set());
+      setMessage(
+        t("menu.workspace.bulk.partial", {
+          done: targets.length,
+          total: targets.length,
+        }),
+      );
+    }
+  }
+
+  function duplicate(product: Product) {
+    // Abre o editor pré-preenchido em vez de gravar uma cópia silenciosa: um
+    // "Bife ancho (cópia)" criado sem ninguém ver é lixo no catálogo alheio.
+    setPanel({
+      mode: "product-form",
+      product: { ...product, id: "", name: `${product.name} (cópia)`, sku: null },
+    });
   }
 
   if (!canView) {
@@ -255,61 +341,80 @@ export function MenuCenter({
     );
   }
 
-  const hasFilters =
-    filters.search.trim().length > 0 ||
-    filters.categoryId !== "ALL" ||
-    filters.stationId !== "ALL" ||
-    filters.status !== "ALL" ||
-    filters.availability !== "ALL" ||
-    filters.type !== "ALL";
+  const activeChips = describeFilters(filters, categories, stations, t);
+  const pendingTotal = health.blocked + health.attention;
+
+  const primaryAction =
+    tab === "products"
+      ? { label: t("menu.workspace.create.product"), run: () => setPanel({ mode: "product-form", product: null }) }
+      : tab === "modifiers"
+        ? { label: t("menu.workspace.create.group"), run: () => undefined }
+        : { label: t("menu.workspace.create.station"), run: () => undefined };
 
   return (
-    <section className="menu-center">
-      <header className="menu-center-header">
-        <div>
-          <span>{t("menu.center.kicker")}</span>
+    <section className="mw">
+      {/* Cabeçalho compacto: título, o que a tela faz, e o resumo em UMA linha.
+          O banner de 160px que só repetia o nome do módulo saiu — ele empurrava
+          o catálogo para baixo da dobra, que é o oposto do que esta tela é. */}
+      <header className="mw-head">
+        <div className="mw-head__id">
           <h2>{t("menu.center.title")}</h2>
+          <p>{t("menu.workspace.subtitle")}</p>
         </div>
-        <span className={realtimeActive ? "menu-live is-active" : "menu-live"}>
-          <i />
-          {realtimeActive
-            ? t("menu.center.liveOn")
-            : t("menu.center.liveOff")}
-        </span>
+        <p className="mw-head__summary">
+          {t("menu.workspace.summary", {
+            total: health.total,
+            paused: health.paused,
+            pending: pendingTotal,
+          })}
+        </p>
+        <div className="mw-head__actions">
+          <button
+            type="button"
+            className="mw-icon-btn"
+            onClick={() => void refresh()}
+            aria-label={t("menu.workspace.moreActions")}
+          >
+            <RefreshCw
+              size={15}
+              className={productsQuery.isFetching ? "is-spinning" : ""}
+            />
+          </button>
+          {canManage && (
+            <button type="button" className="mw-btn is-primary" onClick={primaryAction.run}>
+              <Plus size={15} />
+              {primaryAction.label}
+            </button>
+          )}
+        </div>
       </header>
 
-      <div className="menu-view-switch" aria-label={t("menu.center.viewSwitchAria")}>
-        <button
-          type="button"
-          className={view === "products" ? "is-active" : ""}
-          onClick={() => setView("products")}
-        >
-          <PackageSearch size={16} />
-          {t("menu.center.tabs.products")}
-          <span className="menu-tab-badge">{allProducts.length}</span>
-        </button>
-        <button
-          type="button"
-          className={view === "modifiers" ? "is-active" : ""}
-          onClick={() => setView("modifiers")}
-        >
-          <Settings2 size={16} />
-          {t("menu.center.tabs.modifiers")}
-        </button>
-        <button
-          type="button"
-          className={view === "stations" ? "is-active" : ""}
-          onClick={() => setView("stations")}
-        >
-          <ChefHat size={16} />
-          <span className="menu-tab-badge">{stations.length}</span>
-          {t("menu.center.tabs.stations")}
-        </button>
+      <div className="mw-tabs" role="tablist">
+        {(
+          [
+            ["products", PackageSearch, health.total],
+            ["modifiers", Settings2, null],
+            ["production", ChefHat, stations.length],
+          ] as const
+        ).map(([key, Icon, count]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            className={tab === key ? "is-active" : ""}
+            onClick={() => setTab(key)}
+          >
+            <Icon size={15} />
+            {t(`menu.workspace.tabs.${key}`)}
+            {count !== null && <em>{count}</em>}
+          </button>
+        ))}
       </div>
 
-      {view === "stations" ? (
+      {tab === "production" ? (
         token && <StationsCenter token={token} canManage={canManage} />
-      ) : view === "modifiers" ? (
+      ) : tab === "modifiers" ? (
         token && (
           <ModifierGroupsCenter
             token={token}
@@ -319,183 +424,470 @@ export function MenuCenter({
         )
       ) : (
         <>
-          <MenuToolbar
-            filters={filters}
-            categories={categories}
-            stations={stations}
-            refreshing={
-              productsQuery.isFetching ||
-              categoriesQuery.isFetching ||
-              stationsQuery.isFetching
-            }
-            canManage={canManage}
-            onChange={(next) =>
-              setFilters((current) => ({ ...current, ...next }))
-            }
-            onRefresh={() => void refresh()}
-            onNewProduct={() =>
-              setPanel({ mode: "product-form", product: null })
-            }
-            onNewCategory={() =>
-              setPanel({ mode: "category-form", category: null })
-            }
-          />
+          {/* Faixa de saúde: uma linha, três pesos distintos, números que
+              filtram. Substitui os cinco KPIs e as seis caixas verdes. */}
+          <div className="mw-health" aria-label={t("menu.workspace.health.aria")}>
+            <span className={health.blocked === 0 ? "mw-health__ok" : "mw-health__ok is-quiet"}>
+              {t("menu.workspace.health.ready")}
+            </span>
+            <button
+              type="button"
+              className="mw-health__stat is-block"
+              onClick={() => setFilters((f) => ({ ...f, pending: "BLOCK" }))}
+            >
+              {t("menu.workspace.health.blocked", { count: health.blocked })}
+            </button>
+            <button
+              type="button"
+              className="mw-health__stat is-attention"
+              onClick={() => setFilters((f) => ({ ...f, pending: "ATTENTION" }))}
+            >
+              {t("menu.workspace.health.attention", { count: health.attention })}
+            </button>
+            <button
+              type="button"
+              className="mw-health__stat is-polish"
+              onClick={() => setFilters((f) => ({ ...f, pending: "POLISH" }))}
+            >
+              {t("menu.workspace.health.polish", { count: health.polish })}
+            </button>
+            <button
+              type="button"
+              className="mw-health__stat is-paused"
+              onClick={() =>
+                setFilters((f) => ({ ...f, availability: "UNAVAILABLE" }))
+              }
+            >
+              {t("menu.workspace.health.paused", { count: health.paused })}
+            </button>
 
-          <MenuMetrics
-            products={allProducts}
-            categories={categories}
-            stations={stations}
-          />
+            <div className="mw-health__modes" role="tablist" aria-label={t("menu.workspace.modes.aria")}>
+              {(["catalog", "now"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === value}
+                  className={mode === value ? "is-active" : ""}
+                  onClick={() => setMode(value)}
+                >
+                  {t(`menu.workspace.modes.${value}`)}
+                </button>
+              ))}
+            </div>
+          </div>
 
-          <MenuOperationsPanel
-            products={allProducts}
-            categories={categories}
-            stations={stations}
-            canManage={canManage}
-            onFilter={(next) =>
-              setFilters((current) => ({ ...current, ...next }))
-            }
-            onSelectProduct={(product) => {
-              setLastProductId(product.id);
-              setPanel({ mode: "detail", productId: product.id });
-            }}
-            onNewProduct={() =>
-              setPanel({ mode: "product-form", product: null })
-            }
-            onNewCategory={() =>
-              setPanel({ mode: "category-form", category: null })
-            }
-            onOpenStations={() => setView("stations")}
-          />
-
-          <div className="menu-workspace">
-            <CategoriesSidebar
+          {mode === "now" ? (
+            <AvailabilityNow
+              products={products}
+              states={states}
+              stations={stations}
               categories={categories}
-              products={allProducts}
-              selectedId={filters.categoryId}
               canManage={canManage}
-              onSelect={(categoryId) =>
-                setFilters((current) => ({ ...current, categoryId }))
-              }
-              onEdit={(category) =>
-                setPanel({ mode: "category-form", category })
-              }
-              onCreate={() =>
-                setPanel({ mode: "category-form", category: null })
+              busyId={busyId}
+              onToggle={(product, available) =>
+                void setAvailability(product, available)
               }
             />
+          ) : (
+            <div className="mw-workspace">
+              <CategoryRail
+                categories={categories}
+                products={products}
+                selectedId={filters.categoryId}
+                collapsed={railCollapsed}
+                canManage={canManage}
+                onSelect={(categoryId) =>
+                  setFilters((current) => ({ ...current, categoryId }))
+                }
+                onEdit={(category) => setPanel({ mode: "category-form", category })}
+                onCreate={() => setPanel({ mode: "category-form", category: null })}
+                onToggleCollapsed={() => setRailCollapsed((value) => !value)}
+              />
 
-            <section
-              className="menu-products-panel"
-              aria-label={t("menu.center.productsPanelAria")}
-            >
-              <header>
-                <div>
-                  <strong>
-                    {t("menu.center.productCount", { count: products.length })}
-                  </strong>
-                  <span>
-                    {hasFilters
-                      ? t("menu.center.filteredHint")
-                      : t("menu.center.sortedHint")}
+              <section className="mw-list" aria-label={t("menu.workspace.list.aria")}>
+                {selection.size > 0 ? (
+                  <BulkBar
+                    selected={products.filter((item) => selection.has(item.id))}
+                    states={states}
+                    running={bulkRunning}
+                    failures={bulkFailures}
+                    onRun={(action) => void runBulk(action)}
+                    onClear={() => setSelection(new Set())}
+                    onDismissFailures={() => setBulkFailures(null)}
+                  />
+                ) : null}
+
+                <div className="mw-toolbar" hidden={selection.size > 0}>
+                  <label className="mw-search">
+                    <Search size={15} aria-hidden="true" />
+                    <input
+                      type="search"
+                      value={filters.search}
+                      placeholder={t("menu.workspace.list.searchPlaceholder")}
+                      aria-label={t("menu.workspace.list.searchAria")}
+                      onChange={(event) =>
+                        setFilters((current) => ({
+                          ...current,
+                          search: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+
+                  <select
+                    className="mw-select"
+                    value={filters.sort}
+                    aria-label={t("menu.workspace.list.sortAria")}
+                    onChange={(event) =>
+                      setFilters((current) => ({
+                        ...current,
+                        sort: event.target.value as WorkspaceFilters["sort"],
+                      }))
+                    }
+                  >
+                    {(["state", "name", "priceDesc", "priceAsc", "marginDesc"] as const).map(
+                      (value) => (
+                        <option key={value} value={value}>
+                          {t(`menu.workspace.list.sort.${value}`)}
+                        </option>
+                      ),
+                    )}
+                  </select>
+
+                  <button
+                    ref={filtersButton}
+                    type="button"
+                    className={`mw-btn ${activeChips.length > 0 ? "is-on" : ""}`}
+                    aria-expanded={filtersOpen}
+                    onClick={() => setFiltersOpen((open) => !open)}
+                  >
+                    <ListFilter size={15} />
+                    {activeChips.length > 0
+                      ? t("menu.workspace.list.filtersActive", {
+                          count: activeChips.length,
+                        })
+                      : t("menu.workspace.list.filters")}
+                  </button>
+
+                  <span className="mw-toolbar__count">
+                    {t("menu.workspace.list.count", { count: visible.length })}
                   </span>
                 </div>
-                {hasFilters && (
-                  <button
-                    type="button"
-                    onClick={() => setFilters(initialFilters)}
-                  >
-                    {t("menu.center.clearFilters")}
-                  </button>
+
+                {activeChips.length > 0 && (
+                  <div className="mw-chips is-removable">
+                    {activeChips.map((chip) => (
+                      <button
+                        key={chip.key}
+                        type="button"
+                        onClick={() =>
+                          setFilters((current) => ({ ...current, ...chip.reset }))
+                        }
+                        aria-label={t("menu.workspace.list.removeFilter", {
+                          label: chip.label,
+                        })}
+                      >
+                        {chip.label}
+                        <X size={12} />
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="mw-chips__clear"
+                      onClick={() => setFilters(emptyFilters)}
+                    >
+                      {t("menu.workspace.list.clearAll")}
+                    </button>
+                  </div>
                 )}
-              </header>
 
-              <ProductsList
-                products={products}
-                selectedId={selectedProductId}
-                loading={productsQuery.isLoading}
-                filtered={hasFilters}
-                canManage={canManage}
-                availabilityBusyId={availabilityBusyId}
-                onSelect={(product) => {
-                  setLastProductId(product.id);
-                  setPanel({ mode: "detail", productId: product.id });
-                }}
-                onEdit={(product) => {
-                  setLastProductId(product.id);
-                  setPanel({ mode: "product-form", product });
-                }}
-                onAvailabilityChange={(product, available) =>
-                  void updateAvailability(product, available)
-                }
-              />
-            </section>
+                <ProductRows
+                  products={visible}
+                  states={states}
+                  stationById={stationById}
+                  loading={productsQuery.isLoading}
+                  hasProducts={products.length > 0}
+                  filtered={activeChips.length > 0 || search.length > 0}
+                  canManage={canManage}
+                  selectedId={selectedId}
+                  selection={selection}
+                  onSelect={(product) =>
+                    setPanel({ mode: "detail", productId: product.id })
+                  }
+                  onToggleCheck={(product) =>
+                    setSelection((current) => {
+                      const next = new Set(current);
+                      if (next.has(product.id)) next.delete(product.id);
+                      else next.add(product.id);
+                      return next;
+                    })
+                  }
+                  onOpenActions={(product) =>
+                    setPanel({ mode: "product-form", product })
+                  }
+                />
+              </section>
 
-            {panel.mode === "product-form" ? (
-              <ProductForm
-                product={panel.product}
-                categories={categories}
-                stations={stations}
-                saving={saving}
-                onSave={saveProduct}
-                onCancel={() =>
-                  setPanel({
-                    mode: "detail",
-                    productId: panel.product?.id ?? lastProductId,
-                  })
-                }
-              />
-            ) : panel.mode === "category-form" ? (
-              <CategoryForm
-                category={panel.category}
-                saving={saving}
-                onSave={saveCategory}
-                onCancel={() =>
-                  setPanel({ mode: "detail", productId: lastProductId })
-                }
-              />
-            ) : (
-              <ProductDetailPanel
-                token={token as string}
-                product={selectedProduct}
-                canManage={canManage}
-                canViewInventory={canViewInventory}
-                canManageInventory={canManageInventory}
-                busy={availabilityBusyId === selectedProduct?.id}
-                onEdit={() =>
-                  selectedProduct &&
-                  setPanel({ mode: "product-form", product: selectedProduct })
-                }
-                onToggleAvailability={() =>
-                  selectedProduct &&
-                  void updateAvailability(
-                    selectedProduct,
-                    !selectedProduct.isAvailable,
-                  )
-                }
-                onToggleActive={() =>
-                  selectedProduct && void toggleActive(selectedProduct)
-                }
-                onOpenStations={() => setView("stations")}
-                onClose={() => setPanel({ mode: "detail", productId: null })}
-              />
-            )}
-          </div>
+              {panel.mode === "product-form" ? (
+                <ProductForm
+                  product={panel.product?.id ? panel.product : null}
+                  categories={categories}
+                  stations={stations}
+                  saving={saving}
+                  onSave={saveProduct}
+                  onCancel={() =>
+                    setPanel({ mode: "detail", productId: selectedId })
+                  }
+                />
+              ) : panel.mode === "category-form" ? (
+                <CategoryForm
+                  category={panel.category}
+                  saving={saving}
+                  onSave={saveCategory}
+                  onCancel={() =>
+                    setPanel({ mode: "detail", productId: selectedId })
+                  }
+                />
+              ) : (
+                <ProductInspector
+                  token={token}
+                  canViewInventory={canViewInventory}
+                  canManageInventory={canManageInventory}
+                  product={selected}
+                  state={selected ? (states.get(selected.id) ?? null) : null}
+                  station={
+                    selected?.kitchenStationId
+                      ? (stationById.get(selected.kitchenStationId) ?? null)
+                      : null
+                  }
+                  canManage={canManage}
+                  busy={busyId === selected?.id}
+                  onEdit={() =>
+                    selected && setPanel({ mode: "product-form", product: selected })
+                  }
+                  onToggleAvailability={() =>
+                    selected && void setAvailability(selected, !selected.isAvailable)
+                  }
+                  onToggleActive={() => selected && void toggleActive(selected)}
+                  onDuplicate={() => selected && duplicate(selected)}
+                  onClose={() => setPanel({ mode: "detail", productId: null })}
+                />
+              )}
+            </div>
+          )}
+
+          {filtersOpen && (
+            <MenuFiltersPopover
+              filters={filters}
+              categories={categories}
+              stations={stations}
+              onChange={(next) =>
+                setFilters((current) => ({ ...current, ...next }))
+              }
+              onClose={() => {
+                setFiltersOpen(false);
+                filtersButton.current?.focus();
+              }}
+            />
+          )}
         </>
       )}
 
       {message && (
-        <div className="menu-message" role="status">
+        <div className="mw-message" role="status">
           <span>{message}</span>
-          <button
-            type="button"
-            onClick={() => setMessage(null)}
-            aria-label={t("menu.center.closeMessage")}
-          >
+          <button type="button" onClick={() => setMessage(null)} aria-label={t("menu.center.closeMessage")}>
             <X size={14} />
           </button>
         </div>
       )}
+
     </section>
   );
+}
+
+/**
+ * Corpo da lista.
+ *
+ * Separado para que `content-visibility` tenha um contêiner estável: com mil
+ * produtos, deixar o navegador pular a renderização do que está fora da tela é
+ * o que mantém a rolagem fluida sem uma biblioteca de virtualização — e sem
+ * quebrar Ctrl+F, que é como o operador realmente procura.
+ */
+function ProductRows({
+  products,
+  states,
+  stationById,
+  loading,
+  hasProducts,
+  filtered,
+  canManage,
+  selectedId,
+  selection,
+  onSelect,
+  onToggleCheck,
+  onOpenActions,
+}: {
+  products: Product[];
+  states: Map<string, ProductState>;
+  stationById: Map<string, { id: string; name: string }>;
+  loading: boolean;
+  hasProducts: boolean;
+  filtered: boolean;
+  canManage: boolean;
+  selectedId: string | null;
+  selection: Set<string>;
+  onSelect: (product: Product) => void;
+  onToggleCheck: (product: Product) => void;
+  onOpenActions: (product: Product) => void;
+}) {
+  const { t } = useTranslation();
+
+  if (loading) {
+    return (
+      <div className="mw-rows is-loading" role="status">
+        <span className="ros-sr-only">{t("menu.workspace.list.loading")}</span>
+        {[0, 1, 2, 3, 4, 5].map((index) => (
+          <div key={index} className="mw-row is-skeleton" />
+        ))}
+      </div>
+    );
+  }
+
+  if (products.length === 0) {
+    const scope = !hasProducts
+      ? "emptyCatalog"
+      : filtered
+        ? "emptyFiltered"
+        : "emptyCategory";
+    return (
+      <div className="mw-empty">
+        <strong>{t(`menu.workspace.list.${scope}.title`)}</strong>
+        <span>{t(`menu.workspace.list.${scope}.body`)}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mw-rows" role="rowgroup">
+      {products.map((product) => {
+        const state = states.get(product.id);
+        if (!state) return null;
+        return (
+          <ProductRow
+            key={product.id}
+            product={product}
+            state={state}
+            stationName={
+              product.kitchenStationId
+                ? (stationById.get(product.kitchenStationId)?.name ?? null)
+                : null
+            }
+            selected={product.id === selectedId}
+            checked={selection.has(product.id)}
+            canManage={canManage}
+            onSelect={() => onSelect(product)}
+            onToggleCheck={() => onToggleCheck(product)}
+            onOpenActions={() => onOpenActions(product)}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+type Chip = { key: string; label: string; reset: Partial<WorkspaceFilters> };
+
+function describeFilters(
+  filters: WorkspaceFilters,
+  categories: { id: string; name: string }[],
+  stations: { id: string; name: string }[],
+  t: (key: string, params?: Record<string, unknown>) => string,
+): Chip[] {
+  const chips: Chip[] = [];
+
+  if (filters.categoryId !== "ALL") {
+    const name =
+      filters.categoryId === "none"
+        ? t("menu.workspace.categories.none")
+        : (categories.find((item) => item.id === filters.categoryId)?.name ??
+          filters.categoryId);
+    chips.push({ key: "category", label: name, reset: { categoryId: "ALL" } });
+  }
+
+  if (filters.stationId !== "ALL") {
+    const name =
+      filters.stationId === "none"
+        ? t("menu.workspace.list.noStation")
+        : (stations.find((item) => item.id === filters.stationId)?.name ??
+          filters.stationId);
+    chips.push({ key: "station", label: name, reset: { stationId: "ALL" } });
+  }
+
+  if (filters.availability !== "ALL") {
+    chips.push({
+      key: "availability",
+      label: t(
+        filters.availability === "AVAILABLE"
+          ? "menu.state.badge.selling"
+          : "menu.state.badge.paused",
+      ),
+      reset: { availability: "ALL" },
+    });
+  }
+
+  if (filters.status !== "ALL") {
+    chips.push({
+      key: "status",
+      label: t(
+        filters.status === "ACTIVE"
+          ? "menu.workspace.filters.status"
+          : "menu.state.issue.inactive.label",
+      ),
+      reset: { status: "ALL" },
+    });
+  }
+
+  if (filters.type !== "ALL") {
+    chips.push({
+      key: "type",
+      label: t(`menu.productType.${filters.type.toLowerCase()}`),
+      reset: { type: "ALL" },
+    });
+  }
+
+  if (filters.pending !== "ALL") {
+    chips.push({
+      key: "pending",
+      label: t(`menu.state.kind.${filters.pending.toLowerCase()}`),
+      reset: { pending: "ALL" },
+    });
+  }
+
+  if (filters.image !== "ALL") {
+    chips.push({
+      key: "image",
+      label: t(
+        filters.image === "WITH"
+          ? "menu.workspace.filters.withImage"
+          : "menu.workspace.filters.withoutImage",
+      ),
+      reset: { image: "ALL" },
+    });
+  }
+
+  if (filters.route !== "ALL") {
+    chips.push({
+      key: "route",
+      label: t(
+        filters.route === "WITH"
+          ? "menu.workspace.filters.withRoute"
+          : "menu.workspace.filters.withoutRoute",
+      ),
+      reset: { route: "ALL" },
+    });
+  }
+
+  return chips;
 }

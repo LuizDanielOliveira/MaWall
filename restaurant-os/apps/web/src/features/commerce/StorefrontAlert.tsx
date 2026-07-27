@@ -26,6 +26,18 @@ function money(cents: number) {
   }).format(cents / 100);
 }
 
+/**
+ * Só o primeiro nome.
+ *
+ * A chamada ocupa a tela inteira do tablet do balcão — ela é MAIS visível para
+ * o salão do que a faixa que existia antes, não menos. O primeiro nome basta
+ * para chamar o cliente e casar com o pedido na retirada; o nome completo, o
+ * telefone e o endereço continuam na caixa de entrada, atrás de permissão.
+ */
+function callerName(fullName: string) {
+  return fullName.trim().split(/\s+/)[0] ?? fullName;
+}
+
 /** mm:ss — o cliente do outro lado conta em segundos, não em "há pouco". */
 function elapsedLabel(fromIso: string, nowMs: number) {
   const seconds = Math.max(0, Math.floor((nowMs - Date.parse(fromIso)) / 1000));
@@ -91,6 +103,13 @@ export function StorefrontAlert({ token, canReview, onOpenInbox }: Props) {
   }, [pendingIds]);
 
   useEffect(() => onAlarmState(setSound), []);
+
+  // Desmontar com a campainha tocando (logout, troca de rota) deixaria o
+  // `setInterval` do alarme vivo sem nenhuma tela capaz de pará-lo: som sem
+  // origem visível até fechar a aba. Efeito próprio, sem dependências, porque
+  // isto precisa rodar SÓ no desmonte — no efeito abaixo ele cortaria o toque
+  // a cada troca de bilhete.
+  useEffect(() => () => stopAlarm(), []);
 
   // Qualquer gesto do usuário serve para destravar o áudio, e tentamos a cada
   // um: a permissão não é vitalícia e o navegador não avisa quando cai.
@@ -185,6 +204,12 @@ export function StorefrontAlert({ token, canReview, onOpenInbox }: Props) {
     <dialog
       ref={mountDialog}
       className={`sfr ${sound.blocked ? "sfr--muted" : ""}`}
+      // TODOS os tokens `--ros-*` vivem sob `[data-ui-version="2"]`, nunca em
+      // `:root`. Portal vai para o `body`, fora da árvore que carrega esse
+      // atributo — sem repeti-lo aqui, cada `var(--ros-*)` deste arquivo
+      // resolveria para nada e a chamada apareceria sem estilo nenhum. É a
+      // mesma dupla de atributos que os outros modais em portal declaram.
+      data-ui-version="2"
       data-ui-scope="portal"
       aria-labelledby="sfr-title"
       // Um pedido esperando não se dispensa com a tecla que fecha qualquer
@@ -203,7 +228,7 @@ export function StorefrontAlert({ token, canReview, onOpenInbox }: Props) {
         <p className="sfr__kicker" id="sfr-title">
           Pedido novo pelo link
         </p>
-        <h2 className="sfr__who">{current.customerName}</h2>
+        <h2 className="sfr__who">{callerName(current.customerName)}</h2>
 
         <p className="sfr__amount">
           {money(current.totalCents)}
@@ -213,8 +238,10 @@ export function StorefrontAlert({ token, canReview, onOpenInbox }: Props) {
         </p>
 
         <ul className="sfr__lines">
-          {shown.map((line) => (
-            <li key={line.productId + line.name}>
+          {/* Índice como chave: o mesmo produto aparece em DUAS linhas quando o
+              cliente pede observações diferentes, e `productId` repetiria. */}
+          {shown.map((line, index) => (
+            <li key={`${line.productId}:${index}`}>
               <span className="sfr__qty">{line.quantity}×</span>
               {line.name}
             </li>
@@ -243,7 +270,10 @@ export function StorefrontAlert({ token, canReview, onOpenInbox }: Props) {
           </p>
         ) : null}
 
-        {accept.isError ? (
+        {/* Comparar com `variables` amarra o erro ao bilhete que falhou. Sem
+            isso a falha de um pedido ficaria pendurada na tela do PRÓXIMO, que
+            ainda nem foi tentado — e o operador recusaria um pedido bom. */}
+        {accept.isError && accept.variables === current.id ? (
           <p className="sfr__error" role="status">
             Não consegui aceitar. Abra os pedidos e tente por lá.
           </p>

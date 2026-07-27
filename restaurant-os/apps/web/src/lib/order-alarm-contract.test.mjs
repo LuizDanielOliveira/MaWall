@@ -42,10 +42,10 @@ test("a interface compensa visualmente quando o som cai", () => {
     /bloqueou o som/i,
     "precisa DIZER que o som foi bloqueado",
   );
-  assert.match(styles, /\.sfa--muted/, "precisa de estado visual proprio");
+  assert.match(styles, /\.sfr--muted/, "precisa de estado visual proprio");
   assert.match(
     styles,
-    /sfa-pulse/,
+    /sfr-ping/,
     "sem som, o aviso precisa se mover para ser notado",
   );
 });
@@ -81,26 +81,54 @@ test("o som ESCALA, mas nao comeca como sirene", () => {
   assert.match(alarm, /gainPeak/, "volume cresce com a espera");
 });
 
-test("nao rouba o foco de quem esta no meio de uma operacao", () => {
-  // Um modal travando a tela durante um pagamento e como se perde dinheiro.
-  assert.doesNotMatch(
+// DECISAO REVERTIDA em 2026-07-27, a pedido do dono: o aviso era uma faixa
+// justamente para nao roubar foco durante um pagamento. O pedido novo passou a
+// ser uma CHAMADA — modal, com toque de telefone — porque um aviso que se pode
+// ignorar estava sendo ignorado. O teste antigo afirmava o contrario; ele foi
+// reescrito, e nao apagado, para que a inversao fique registrada.
+test("a chamada alcanca QUALQUER tela e nao se dispensa sem querer", () => {
+  assert.match(
     banner,
-    /aria-modal/,
-    "o aviso NAO pode ser um dialogo modal",
+    /showModal\(\)/,
+    "top layer do navegador vence qualquer z-index",
   );
-  assert.match(styles, /position:\s*fixed/, "e uma faixa, nao um bloqueio");
+  assert.match(
+    banner,
+    /onCancel=\{\(event\) => event\.preventDefault\(\)\}/,
+    "Esc nao pode dispensar um pedido esperando",
+  );
+  // Sem `z-index` no CSS de proposito: dentro da top layer ele nao tem efeito, e
+  // escrever um sugeriria que o empilhamento aqui e uma corrida que se perde.
+  assert.doesNotMatch(
+    styles,
+    /^\s*z-index/m,
+    "top layer nao se disputa com z-index",
+  );
 });
 
-test("a faixa nao expoe telefone nem endereco do cliente", () => {
-  // Ela fica visivel para a sala inteira; o dado pessoal vive na caixa de
-  // entrada, atras de permissao.
-  for (const campo of ["customerPhone", "addressLabel", "customerName"]) {
+test("a chamada nao expoe dado de contato do cliente", () => {
+  // Ela ocupa a tela inteira do balcao — e MAIS visivel para a sala do que a
+  // faixa era. Telefone e endereco continuam so na caixa de entrada, atras de
+  // permissao.
+  for (const campo of ["customerPhone", "addressLabel"]) {
     assert.doesNotMatch(
       banner,
       new RegExp(campo),
-      `a faixa nao pode mostrar ${campo}`,
+      `a chamada nao pode mostrar ${campo}`,
     );
   }
+  // O nome aparece, mas SO o primeiro: o suficiente para chamar o cliente na
+  // retirada, insuficiente para identificar alguem de longe.
+  assert.match(
+    banner,
+    /function callerName/,
+    "o nome precisa passar pelo corte de primeiro nome",
+  );
+  assert.doesNotMatch(
+    banner,
+    /\{current\.customerName\}/,
+    "o nome completo nao pode ir direto para a tela",
+  );
 });
 
 test("mantem a tela do balcao acesa enquanto houver pedido", () => {

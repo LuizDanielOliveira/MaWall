@@ -1,0 +1,1204 @@
+/**
+ * Workspace do Cardapio.
+ *
+ * A regra que orienta o arquivo inteiro: ALTURA E ORCAMENTO. A tela antiga
+ * empilhava banner, cinco KPIs e um painel de operacoes antes do catalogo, e o
+ * catalogo — o produto desta tela — comecava abaixo da dobra. Aqui o cabecalho,
+ * as abas e a faixa de saude somam ~150px, e todo o resto e lista.
+ *
+ * Cada painel rola por si. A pagina NAO rola: um inspetor comprido nao pode
+ * arrastar a lista junto, senao perder a linha selecionada vira o padrao.
+ *
+ * Cores saem de tokens `--ros-*`, entao claro e escuro andam juntos sem um
+ * bloco `[data-theme]` sequer neste arquivo.
+ */
+
+.mw {
+  display: flex;
+  flex-direction: column;
+  /* `min-height: 0` em cadeia e o que permite os filhos rolarem em vez de
+     esticarem o documento. Sem isso o `overflow` interno nunca aparece. */
+  min-height: 0;
+  block-size: 100%;
+  gap: 0.75rem;
+}
+
+/* ── Cabecalho ───────────────────────────────────────────────────────────── */
+
+.mw-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex: none;
+}
+
+.mw-head__id h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-xl);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.mw-head__id p {
+  margin: 0.125rem 0 0;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text-muted);
+}
+
+/* O resumo e texto, nao cinco caixas. Ele responde "quanto tem, quanto parou,
+   quanto pede atencao" numa linha que se le sem parar para interpretar. */
+.mw-head__summary {
+  margin: 0 0 0 auto;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mw-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+}
+
+/* ── Abas dos workspaces ─────────────────────────────────────────────────── */
+
+.mw-tabs {
+  display: flex;
+  gap: 0.25rem;
+  flex: none;
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.mw-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: none;
+  background: none;
+  color: var(--ros-text-muted);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 140ms var(--ros-ease-standard, ease);
+}
+
+.mw-tabs button.is-active {
+  color: var(--ros-text);
+  border-bottom-color: var(--ros-brand-action);
+}
+
+.mw-tabs em {
+  font-style: normal;
+  font-size: var(--ros-text-xs);
+  padding: 0.05rem 0.35rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Faixa de saude ──────────────────────────────────────────────────────── */
+
+/* 42px, uma linha, sem card. Os numeros sao BOTOES: dizer "2 melhorias" sem
+   levar a elas transformaria a faixa em enfeite. */
+.mw-health {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+  min-height: 2.625rem;
+  padding: 0 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+  font-size: var(--ros-text-sm);
+}
+
+.mw-health__ok {
+  font-weight: 650;
+  color: var(--ros-success);
+}
+
+/* Quando existe bloqueio, "Catalogo pronto" recua em vez de sumir: a frase
+   continua verdadeira para o resto do catalogo, mas nao pode competir com o
+   numero que pede acao. */
+.mw-health__ok.is-quiet {
+  color: var(--ros-text-muted);
+  font-weight: 500;
+}
+
+.mw-health__stat {
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+  transition: background 140ms var(--ros-ease-standard, ease);
+}
+
+.mw-health__stat:hover {
+  background: var(--ros-surface);
+}
+
+/* Tres pesos, tres cores, e a diferenca entre elas e o ponto:
+   vermelho nao vende, ambar vende mas incomoda, azul e so organizacao. */
+.mw-health__stat.is-block { color: var(--ros-danger); }
+.mw-health__stat.is-attention { color: var(--ros-warning); }
+.mw-health__stat.is-polish { color: var(--ros-info); }
+.mw-health__stat.is-paused { color: var(--ros-text-soft); }
+
+.mw-health__modes {
+  margin-left: auto;
+  display: flex;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+}
+
+.mw-health__modes button {
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+.mw-health__modes button.is-active {
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+/* ── Grade de tres paineis ───────────────────────────────────────────────── */
+
+.mw-workspace {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr) 380px;
+  gap: 0.75rem;
+  flex: 1;
+  min-height: 0;
+}
+
+.mw-workspace > * {
+  min-height: 0;
+  min-width: 0;
+}
+
+/* ── Coluna de categorias ────────────────────────────────────────────────── */
+
+.mw-rail {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  overflow: hidden;
+}
+
+.mw-rail.is-collapsed {
+  align-items: center;
+}
+
+.mw-rail__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.625rem 0.5rem 0.625rem 0.75rem;
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+.mw-rail__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0.375rem;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.mw-rail__list li {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mw-rail__list li > button:first-child {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  border: none;
+  background: none;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.mw-rail__list li > button:first-child:hover {
+  background: var(--ros-canvas-soft);
+}
+
+.mw-rail__list button.is-active {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-weight: 650;
+}
+
+.mw-rail__list em {
+  font-style: normal;
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Sem categoria" em ambar, nunca em verde nem em vermelho: o item CONTINUA
+   vendendo, e so a organizacao do cardapio esta faltando. */
+.mw-rail__loose {
+  color: var(--ros-warning-strong) !important;
+}
+
+.mw-rail__loose::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ros-warning);
+  margin-right: 0.375rem;
+  flex: none;
+}
+
+.mw-rail__off {
+  font-style: normal;
+  font-size: var(--ros-text-2xs, 0.6875rem);
+  color: var(--ros-text-muted);
+  margin-left: 0.375rem;
+}
+
+.mw-rail__edit {
+  opacity: 0;
+  flex: none;
+}
+
+.mw-rail__list li:hover .mw-rail__edit,
+.mw-rail__edit:focus-visible {
+  opacity: 1;
+}
+
+.mw-rail__new {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0 0.625rem;
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: none;
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+/* ── Lista ───────────────────────────────────────────────────────────────── */
+
+.mw-list {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  overflow: hidden;
+}
+
+.mw-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  border-bottom: 1px solid var(--ros-border);
+  flex: none;
+}
+
+.mw-search {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1;
+  min-width: 0;
+  min-height: 2.25rem;
+  padding: 0 0.625rem;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+}
+
+.mw-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text);
+  outline: none;
+}
+
+.mw-select {
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+}
+
+.mw-toolbar__count {
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mw-rows {
+  flex: 1;
+  overflow-y: auto;
+}
+
+/* ── Linha de produto ────────────────────────────────────────────────────── */
+
+/*
+ * 76px por linha e sete colunas. A escolha do que entra aqui e a arquitetura
+ * de informacao inteira: preco COM margem (decidir cardapio), estacao COM
+ * tempo (decidir fila) e o estado COM a frase que o explica (decidir agora).
+ *
+ * `content-visibility` e a virtualizacao deste arquivo: com mil produtos o
+ * navegador pula a renderizacao do que esta fora da tela sozinho, e a busca do
+ * proprio navegador continua funcionando — que e o que uma lista virtualizada
+ * por biblioteca quebra.
+ */
+.mw-row {
+  display: grid;
+  grid-template-columns: 26px 44px minmax(0, 1fr) 96px 100px 176px 32px;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 4.75rem;
+  padding: 0 0.625rem;
+  border-bottom: 1px solid var(--ros-border);
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 4.75rem;
+  transition: background 140ms var(--ros-ease-standard, ease);
+}
+
+.mw-row:hover {
+  background: var(--ros-canvas-soft);
+}
+
+.mw-row.is-selected {
+  background: var(--ros-brand-soft);
+}
+
+/* A faixa de cor a esquerda carrega o estado sem depender de ler o texto — e
+   com espessura diferente por estado, para nao depender SO da cor. */
+.mw-row {
+  box-shadow: inset 3px 0 0 transparent;
+}
+.mw-row.is-blocked { box-shadow: inset 3px 0 0 var(--ros-danger); }
+.mw-row.is-paused { box-shadow: inset 3px 0 0 var(--ros-warning); }
+
+.mw-row:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: -2px;
+}
+
+.mw-row__check input {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--ros-brand-action);
+  cursor: pointer;
+}
+
+.mw-row__thumb {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  overflow: hidden;
+}
+
+.mw-row__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mw-row__identity,
+.mw-row__money,
+.mw-row__route,
+.mw-row__state {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.mw-row__identity strong {
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mw-row small {
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mw-row__money strong,
+.mw-row__route strong {
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Margem nao calculada" nao pode parecer um numero. Ela fica em italico e
+   apagada justamente para o olho NAO a ler como dado. */
+.mw-row small.is-unknown,
+.mw-inspector dd.is-unknown {
+  font-style: italic;
+  opacity: 0.75;
+}
+
+.mw-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.mw-state i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ros-success);
+  flex: none;
+}
+
+.is-paused .mw-state i,
+.mw-inspector__state.is-paused .mw-state i { background: var(--ros-warning); }
+.is-blocked .mw-state i,
+.mw-inspector__state.is-blocked .mw-state i { background: var(--ros-danger); }
+
+.mw-row__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mw-row.is-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--ros-canvas-soft) 25%,
+    var(--ros-surface) 50%,
+    var(--ros-canvas-soft) 75%
+  );
+  background-size: 200% 100%;
+  animation: mw-shimmer 1.4s linear infinite;
+  cursor: default;
+}
+
+/* ── Vazios ──────────────────────────────────────────────────────────────── */
+
+/* Compacto por requisito: um vazio que ocupa a viewport inteira transforma
+   "nenhum resultado" em acontecimento. */
+.mw-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--ros-text-muted);
+}
+
+.mw-empty strong {
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+}
+
+.mw-empty span {
+  font-size: var(--ros-text-xs);
+}
+
+/* ── Inspetor ────────────────────────────────────────────────────────────── */
+
+.mw-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 0.875rem;
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  overflow-y: auto;
+}
+
+.mw-inspector.is-empty {
+  align-items: center;
+  justify-content: center;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  text-align: center;
+}
+
+.mw-inspector__head {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.mw-inspector__head div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mw-inspector__head strong {
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.mw-inspector__head small {
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+}
+
+.mw-inspector__thumb {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  flex: none;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  overflow: hidden;
+}
+
+.mw-inspector__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mw-inspector__state {
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+}
+
+.mw-inspector__state p {
+  margin: 0.25rem 0 0;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text);
+}
+
+.mw-inspector__facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.625rem 0.75rem;
+  margin: 0;
+}
+
+.mw-inspector__facts dt {
+  font-size: var(--ros-text-2xs, 0.6875rem);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ros-text-muted);
+}
+
+.mw-inspector__facts dd {
+  margin: 0.125rem 0 0;
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mw-inspector__block h4 {
+  margin: 0 0 0.375rem;
+  font-size: var(--ros-text-2xs, 0.6875rem);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ros-text-muted);
+}
+
+/* Tudo certo e UMA linha. Seis caixas verdes repetindo sucesso ensinam a
+   ignorar a area inteira — inclusive no dia em que ela ficar vermelha. */
+.mw-inspector__ready {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-success);
+  font-weight: 600;
+}
+
+.mw-issues {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.mw-issues li {
+  display: flex;
+  gap: 0.5rem;
+  font-size: var(--ros-text-sm);
+}
+
+.mw-issues i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-top: 0.45rem;
+  flex: none;
+}
+
+.mw-issues .is-block i { background: var(--ros-danger); }
+.mw-issues .is-attention i { background: var(--ros-warning); }
+.mw-issues .is-polish i { background: var(--ros-info); }
+
+.mw-issues span {
+  display: flex;
+  flex-direction: column;
+}
+
+.mw-issues em {
+  font-style: normal;
+  font-size: var(--ros-text-2xs, 0.6875rem);
+  color: var(--ros-text-muted);
+}
+
+.mw-collapse button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+  cursor: pointer;
+  padding: 0;
+}
+
+.mw-collapse svg {
+  transition: transform 160ms var(--ros-ease-standard, ease);
+}
+
+.mw-collapse svg.is-open {
+  transform: rotate(180deg);
+}
+
+.mw-inspector__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.375rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+/* ── Disponibilidade agora ───────────────────────────────────────────────── */
+
+.mw-now {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  flex: 1;
+  min-height: 0;
+}
+
+.mw-now__switch {
+  display: flex;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  align-self: flex-start;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-canvas-soft);
+}
+
+.mw-now__switch button {
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+.mw-now__switch button.is-active {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+
+.mw-now__scroll {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.mw-now__group {
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  overflow: hidden;
+}
+
+.mw-now__group h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  font-size: var(--ros-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ros-text-muted);
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.mw-now__group h3 em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.mw-now__group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mw-now__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px 132px;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--ros-border);
+  box-shadow: inset 3px 0 0 transparent;
+}
+
+.mw-now__row.is-blocked { box-shadow: inset 3px 0 0 var(--ros-danger); }
+.mw-now__row.is-paused { box-shadow: inset 3px 0 0 var(--ros-warning); }
+
+.mw-now__name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mw-now__name strong {
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+
+.mw-now__name small {
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Popover de filtros ──────────────────────────────────────────────────── */
+
+.mw-popover-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ros-z-overlay, 1200);
+  background: rgba(10, 8, 7, 0.35);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.mw-popover {
+  width: min(30rem, 100%);
+  max-height: 80dvh;
+  overflow-y: auto;
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-lg);
+  padding: 1rem;
+}
+
+.mw-popover header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.mw-popover__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.mw-popover__grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+}
+
+.mw-popover__grid select {
+  min-height: 2.5rem;
+  padding: 0 0.5rem;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+}
+
+/* ── Pecas compartilhadas ────────────────────────────────────────────────── */
+
+.mw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 140ms var(--ros-ease-standard, ease),
+    border-color 140ms var(--ros-ease-standard, ease);
+}
+
+.mw-btn.is-primary {
+  background: var(--ros-brand-action);
+  border-color: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+.mw-btn.is-on {
+  border-color: var(--ros-brand-action);
+  color: var(--ros-brand-strong);
+}
+
+.mw-btn.is-danger {
+  color: var(--ros-danger);
+}
+
+.mw-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* 44x44 de area de toque continua valendo: o alvo visual e menor, o alvo real
+   nao. Sem isto a linha densa fica impossivel de operar em tablet. */
+.mw-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: none;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: none;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+  position: relative;
+}
+
+.mw-icon-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.mw-icon-btn:hover {
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text);
+}
+
+.mw-btn:focus-visible,
+.mw-icon-btn:focus-visible,
+.mw-health__stat:focus-visible,
+.mw-tabs button:focus-visible,
+.mw-rail__list button:focus-visible {
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 2px;
+}
+
+.mw-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mw-chips li,
+.mw-chips.is-removable button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  cursor: default;
+}
+
+.mw-chips.is-removable {
+  padding: 0.5rem 0.625rem 0;
+}
+
+.mw-chips.is-removable button {
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--ros-text-xs);
+}
+
+.mw-chips__clear {
+  border-color: transparent !important;
+  background: none !important;
+  text-decoration: underline;
+}
+
+.mw-muted {
+  margin: 0;
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+}
+
+.mw-message {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--ros-z-overlay, 1200);
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-lg);
+  font-size: var(--ros-text-sm);
+}
+
+.is-spinning {
+  animation: mw-spin 900ms linear infinite;
+}
+
+@keyframes mw-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes mw-shimmer {
+  to { background-position: -200% 0; }
+}
+
+/* ── Responsivo ──────────────────────────────────────────────────────────── */
+
+/* 1280: a coluna de rota sai da linha. Ela e a primeira a cair porque estacao e
+   tempo continuam visiveis no inspetor, enquanto preco e estado nao tem
+   substituto de relance. */
+@media (max-width: 1439px) {
+  .mw-workspace {
+    grid-template-columns: 208px minmax(0, 1fr) 340px;
+  }
+  .mw-row {
+    grid-template-columns: 26px 44px minmax(0, 1fr) 92px 168px 32px;
+  }
+  .mw-row__route {
+    display: none;
+  }
+}
+
+/* Abaixo de 1024 o inspetor deixa de disputar largura e vira camada sobre a
+   lista: em 900px de largura, tres colunas fariam a lista caber sete
+   caracteres. */
+@media (max-width: 1023px) {
+  .mw-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mw-rail {
+    display: none;
+  }
+  .mw-inspector {
+    position: fixed;
+    inset: auto 0 0 0;
+    max-height: 82dvh;
+    z-index: var(--ros-z-overlay, 1200);
+    border-radius: var(--ros-radius-lg) var(--ros-radius-lg) 0 0;
+    box-shadow: var(--ros-shadow-lg);
+  }
+  .mw-inspector.is-empty {
+    display: none;
+  }
+  .mw-head {
+    flex-wrap: wrap;
+  }
+  .mw-head__summary {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+  }
+  .mw-health {
+    flex-wrap: wrap;
+    padding: 0.5rem 0.625rem;
+  }
+  .mw-health__modes {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .mw-row {
+    grid-template-columns: 26px 44px minmax(0, 1fr) 32px;
+  }
+  .mw-row__money,
+  .mw-row__state {
+    display: none;
+  }
+  .mw-popover__grid,
+  .mw-inspector__facts,
+  .mw-inspector__actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Movimento aqui e feedback de mudanca, nunca decoracao. Quem pediu menos
+   movimento continua vendo tudo — so nao ve nada se mexer sozinho. */
+@media (prefers-reduced-motion: reduce) {
+  .mw-row,
+  .mw-btn,
+  .mw-collapse svg,
+  .mw-health__stat,
+  .mw-tabs button {
+    transition: none;
+  }
+  .is-spinning,
+  .mw-row.is-skeleton {
+    animation: none;
+  }
+}
+
+/* ── Barra de selecao ────────────────────────────────────────────────────── */
+
+/* Ela OCUPA o lugar da toolbar. Somar as duas deixaria a busca e o filtro
+   ativos durante a acao, e mudar o conjunto no meio faz a acao sair por cima
+   de outros produtos. */
+.mw-bulk {
+  border-bottom: 1px solid var(--ros-border);
+  background: var(--ros-brand-soft);
+  flex: none;
+}
+
+.mw-bulk__line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+}
+
+.mw-bulk__line strong {
+  font-size: var(--ros-text-sm);
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.mw-bulk__impact {
+  margin: 0;
+  padding: 0 0.625rem 0.5rem;
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+}
+
+.mw-bulk__impact span {
+  font-weight: 650;
+  color: var(--ros-text);
+}
+
+/* O aviso de "ja estava bloqueado" e o unico em ambar aqui: ele muda o que a
+   pessoa deveria esperar do resultado, e nao e um erro. */
+.mw-bulk__impact em {
+  font-style: normal;
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+
+.mw-bulk__failures {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  border-top: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+}
+
+.mw-bulk__failures ul {
+  margin: 0;
+  padding-left: 1rem;
+  flex: 1;
+  font-size: var(--ros-text-xs);
+  color: var(--ros-danger);
+}
