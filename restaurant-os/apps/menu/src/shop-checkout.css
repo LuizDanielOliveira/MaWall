@@ -1,0 +1,630 @@
+/**
+ * CHECKOUT E CONFIRMACAO — v2.
+ *
+ * Carregado depois de `shop-v2.css`. Os nomes (`shop-co__*`, `shop-done2`,
+ * `shop-track`) nao colidem com o CSS antigo, que continua servindo a tela de
+ * endereco e o `.shop-bar` do envio.
+ */
+
+/* --- Checkout ----------------------------------------------------------- */
+.shop-co {
+  padding-bottom: calc(
+    var(--shop-bar-height) + env(safe-area-inset-bottom, 0px) + 1rem
+  );
+}
+
+.shop-co__head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1rem var(--shop-gutter) 0.5rem;
+}
+
+.shop-co__back {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  border: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+  color: var(--ros-ink);
+  cursor: pointer;
+}
+
+.shop-co__back svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.shop-co__head h1 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ros-ink);
+}
+
+.shop-co__head p {
+  margin: 0.1rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-co__grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0.5rem var(--shop-gutter) 0;
+}
+
+@media (min-width: 62rem) {
+  .shop-co__grid {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    align-items: start;
+  }
+}
+
+.shop-co__main {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.shop-co__block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: var(--ros-radius-lg);
+  border: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+}
+
+.shop-co__blocktitle {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ros-ink);
+}
+
+/* Resumo recolhivel do mobile. Some no desktop, onde o painel lateral manda. */
+.shop-co__mobilesummary {
+  border-radius: var(--ros-radius-lg);
+  border: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+  overflow: hidden;
+}
+
+@media (min-width: 62rem) {
+  .shop-co__mobilesummary {
+    display: none;
+  }
+}
+
+.shop-co__toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 1rem;
+  border: 0;
+  background: none;
+  color: var(--ros-ink);
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.shop-co__toggle > span {
+  flex: 1;
+  text-align: left;
+  font-weight: 600;
+}
+.shop-co__toggle strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-co__toggle svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 160ms var(--shop-ease);
+}
+
+.shop-co__toggle svg.is-open {
+  transform: rotate(180deg);
+}
+
+.shop-co__mobilesummary .shop-co__summary {
+  padding: 0 1rem 1rem;
+}
+
+/* Painel lateral do desktop. */
+.shop-co__aside {
+  display: none;
+}
+
+@media (min-width: 62rem) {
+  .shop-co__aside {
+    display: block;
+    position: sticky;
+    top: 1.5rem;
+  }
+}
+
+.shop-co__asidepanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: var(--ros-radius-lg);
+  border: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+}
+
+.shop-co__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.shop-co__items > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.625rem 0;
+}
+
+.shop-co__items > li + li {
+  border-top: 1px solid var(--ros-border);
+}
+
+.shop-co__qty {
+  flex: 0 0 auto;
+  min-width: 1.5rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ros-brand);
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-co__item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.shop-co__item strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ros-ink);
+}
+.shop-co__item em {
+  font-style: normal;
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-co__value {
+  flex: 0 0 auto;
+  font-size: 0.875rem;
+  color: var(--ros-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-co__totals {
+  border-top: 1px solid var(--ros-border);
+  padding-top: 0.625rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.shop-co__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 0.8125rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-co__row strong {
+  color: var(--ros-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-co__row.is-total {
+  margin-top: 0.2rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--ros-border);
+  font-size: 0.9375rem;
+  color: var(--ros-ink);
+}
+
+.shop-co__row.is-total strong {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.shop-co__where {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-co__slow {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-brand-soft);
+  color: var(--ros-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* --- Confirmacao -------------------------------------------------------- */
+.shop-done2 {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 2.5rem var(--shop-gutter) 3rem;
+  text-align: center;
+}
+
+.shop-done2__mark {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin: 0 auto 1rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ros-success-strong) 16%, transparent);
+  color: var(--ros-success-strong);
+}
+
+.shop-done2__mark.is-bad {
+  background: color-mix(in srgb, var(--ros-danger-strong) 14%, transparent);
+  color: var(--ros-danger-strong);
+}
+
+.shop-done2__mark svg {
+  width: 1.75rem;
+  height: 1.75rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.shop-done2__title {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ros-ink);
+}
+
+.shop-done2__body {
+  margin: 0.4rem 0 0;
+  font-size: 0.9375rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-done2__facts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  margin: 1.5rem 0 0;
+  padding: 0.25rem 1rem;
+  border-radius: var(--ros-radius-lg);
+  border: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+  text-align: left;
+}
+
+.shop-done2__facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.625rem 0;
+}
+
+.shop-done2__facts > div + div {
+  border-top: 1px solid var(--ros-border);
+}
+
+.shop-done2__facts dt {
+  font-size: 0.8125rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-done2__facts dd {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ros-ink);
+  text-align: right;
+}
+
+.shop-done2__facts dd strong {
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Trilha: o estado ATUAL domina, os proximos ficam apagados mas legiveis. */
+.shop-track {
+  list-style: none;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  text-align: left;
+}
+
+.shop-track > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0 0.5rem 0.25rem;
+}
+
+/* A linha que liga os pontos. Nao desenha depois do ultimo. */
+.shop-track > li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 0.6rem;
+  top: 1.75rem;
+  bottom: -0.25rem;
+  width: 2px;
+  background: var(--ros-border);
+}
+
+.shop-track__dot {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-left: 0.25rem;
+  border-radius: 50%;
+  background: var(--ros-border-strong);
+}
+
+.shop-track__label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+  color: var(--ros-ink-faint);
+}
+
+.shop-track > li.is-done .shop-track__dot {
+  background: var(--ros-success-strong);
+}
+.shop-track > li.is-done .shop-track__label {
+  color: var(--ros-ink-muted);
+}
+
+.shop-track > li.is-now .shop-track__dot {
+  background: var(--ros-brand-action);
+  box-shadow: 0 0 0 4px var(--ros-brand-soft);
+}
+
+.shop-track > li.is-now .shop-track__label {
+  font-weight: 700;
+  color: var(--ros-ink);
+}
+
+.shop-track__label em {
+  font-style: normal;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ros-brand);
+}
+
+.shop-done2__meta {
+  margin: 1.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-done2__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 20rem;
+  margin: 1.5rem auto 0;
+}
+
+@media (min-width: 30rem) {
+  .shop-done2__actions {
+    flex-direction: row;
+    max-width: none;
+  }
+  .shop-done2__actions .shop-btn {
+    flex: 1;
+  }
+}
+
+.shop-done2__save {
+  margin: 1.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--ros-ink-faint);
+}
+
+/* --- Grupos de complemento ---------------------------------------------- */
+.shop-conf__progress {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--shop-elev-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ros-ink-muted);
+}
+
+.shop-mod {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.shop-mod:focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 4px;
+  border-radius: var(--ros-radius-sm);
+}
+
+.shop-mod__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0;
+  width: 100%;
+}
+
+.shop-mod__name {
+  font-family: var(--ros-font-display);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  color: var(--ros-ink);
+}
+
+.shop-mod__rule {
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--shop-elev-2);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--ros-ink-muted);
+}
+
+.shop-mod__rule.is-required {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand);
+}
+
+.shop-mod__desc {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-mod__options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.shop-mod__option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.875rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+  cursor: pointer;
+}
+
+.shop-mod__option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.shop-mod__option:has(input:focus-visible) {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 2px;
+}
+
+.shop-mod__option.is-on {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-soft);
+}
+
+.shop-mod__option.is-out {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.shop-mod__option:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.shop-mod__mark {
+  flex: 0 0 auto;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  border: 2px solid var(--ros-border-strong);
+}
+
+.shop-mod__option:has(input[type='checkbox']) .shop-mod__mark {
+  border-radius: 0.3rem;
+}
+
+.shop-mod__option.is-on .shop-mod__mark {
+  border-color: var(--ros-brand-action);
+  background: radial-gradient(
+    circle at 50% 50%,
+    var(--ros-brand-action) 0 45%,
+    transparent 46%
+  );
+}
+
+.shop-mod__label {
+  flex: 1;
+  font-size: 0.875rem;
+  color: var(--ros-ink);
+}
+
+.shop-mod__price {
+  flex: 0 0 auto;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-ink-muted);
+}
+
+.shop-mod.is-invalid .shop-mod__options {
+  border-radius: var(--ros-radius-sm);
+  outline: 1px solid var(--ros-danger-strong);
+  outline-offset: 4px;
+}
+
+.shop-order__mods {
+  font-size: 0.75rem;
+  color: var(--ros-brand);
+}

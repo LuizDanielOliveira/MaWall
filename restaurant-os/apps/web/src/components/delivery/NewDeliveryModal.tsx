@@ -2,19 +2,37 @@ import { useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { X, Plus, Minus, Bike, Loader2, Search, MapPin } from "lucide-react";
-import { api, type DeliveryQuote } from "../../lib/api";
+import {
+  X,
+  Plus,
+  Minus,
+  Bike,
+  Loader2,
+  Search,
+  AlertTriangle,
+} from "lucide-react";
+import { api, ApiError } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { AddressPicker, type ChosenAddress } from "./AddressPicker";
 
 /**
  * "Nova entrega" (a partir de Pedidos): o cliente quer pedir para entrega. O
  * operador escolhe PRODUTOS REAIS do cardapio (total calculado do preco real),
- * informa nome/telefone e o ENDERECO (geocodificado de verdade no backend). A
- * entrega nasce PENDING e aparece na hora no board de Rotas & Entregas.
+ * informa nome/telefone e ESCOLHE o endereco numa busca com mapa ao lado
+ * (`AddressPicker`) — em vez de digitar um texto e torcer para o geocoder
+ * acertar, que e o que fazia o pedido morrer em "fora do raio de entrega".
+ * A entrega nasce PENDING e aparece na hora no board de Rotas & Entregas.
  */
-const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const brl = (c: number) =>
+  (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (created?: boolean) => void }) {
+export function NewDeliveryModal({
+  token,
+  onClose,
+}: {
+  token: string;
+  onClose: (created?: boolean) => void;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -22,17 +40,11 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
   const descriptionId = useId();
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState<ChosenAddress | null>(null);
   const [search, setSearch] = useState("");
   const [qty, setQty] = useState<Record<string, number>>({});
-  const [quote, setQuote] = useState<DeliveryQuote | null>(null);
+  const [overrideReason, setOverrideReason] = useState("");
   useDialogLifecycle(dialogRef, () => onClose());
-
-  const quoteMut = useMutation({
-    mutationFn: () => api.deliveryQuote(token, address),
-    onSuccess: (q) => setQuote(q),
-    onError: () => setQuote(null),
-  });
 
   const productsQuery = useQuery({
     queryKey: ["products", "delivery-picker"],
@@ -48,8 +60,14 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
     return q ? products.filter((p) => p.name.toLowerCase().includes(q)) : products;
   }, [products, search]);
 
-  const priceById = useMemo(() => new Map(products.map((p) => [p.id, p.priceCents])), [products]);
-  const total = Object.entries(qty).reduce((s, [id, q]) => s + (priceById.get(id) ?? 0) * q, 0);
+  const priceById = useMemo(
+    () => new Map(products.map((p) => [p.id, p.priceCents])),
+    [products],
+  );
+  const total = Object.entries(qty).reduce(
+    (s, [id, q]) => s + (priceById.get(id) ?? 0) * q,
+    0,
+  );
   const itemCount = Object.values(qty).reduce((s, q) => s + q, 0);
 
   const bump = (id: string, delta: number) =>
@@ -66,8 +84,19 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
       api.deliveryCreate(token, {
         customerName,
         phone: phone || undefined,
-        address,
-        items: Object.entries(qty).map(([productId, q]) => ({ productId, qty: q })),
+        address: address?.label ?? "",
+        // O ponto CONFIRMADO na tela viaja com o pedido. Sem isto o servidor
+        // re-geocodificaria o texto e poderia discordar do que o operador viu.
+        lat: address?.lat,
+        lng: address?.lng,
+        outOfRangeReason:
+          address?.outOfRange && overrideReason.trim().length >= 3
+            ? overrideReason.trim()
+            : undefined,
+        items: Object.entries(qty).map(([productId, q]) => ({
+          productId,
+          qty: q,
+        })),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["delivery"] });
@@ -78,7 +107,17 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
     },
   });
 
-  const canSubmit = customerName.trim().length >= 2 && address.trim().length >= 4 && itemCount > 0;
+  const needsOverride = Boolean(address?.outOfRange);
+  const overrideReady = overrideReason.trim().length >= 3;
+  const canSubmit =
+    customerName.trim().length >= 2 &&
+    address !== null &&
+    itemCount > 0 &&
+    (!needsOverride || overrideReady);
+
+  // A taxa entra no total mesmo fora do raio: liberada a excecao, e ela que o
+  // servidor cobra. O rodape precisa dizer o mesmo numero que a comanda.
+  const feeCents = address?.feeCents ?? 0;
 
   return createPortal(
     <div
@@ -91,7 +130,7 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
     >
       <div
         ref={dialogRef}
-        className="ndl-modal"
+        className="ndl-modal is-wide"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -100,85 +139,165 @@ export function NewDeliveryModal({ token, onClose }: { token: string; onClose: (
       >
         <header className="ndl-head">
           <div>
-            <h3 id={titleId}><Bike size={17} /> {t("delivery.new.title")}</h3>
-            <p id={descriptionId} className="sr-only">{t("delivery.new.description")}</p>
+            <h3 id={titleId}>
+              <Bike size={17} /> {t("delivery.new.title")}
+            </h3>
+            <p id={descriptionId} className="sr-only">
+              {t("delivery.new.description")}
+            </p>
           </div>
-          <button type="button" className="ndl-x" onClick={() => onClose()} aria-label={t("delivery.new.closeAria")}><X size={18} /></button>
+          <button
+            type="button"
+            className="ndl-x"
+            onClick={() => onClose()}
+            aria-label={t("delivery.new.closeAria")}
+          >
+            <X size={18} />
+          </button>
         </header>
 
         <div className="ndl-body">
           <div className="ndl-fields">
-            <label>{t("delivery.new.customer")}
-              <input data-autofocus value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder={t("delivery.new.customerPlaceholder")} />
+            <label>
+              {t("delivery.new.customer")}
+              <input
+                data-autofocus
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder={t("delivery.new.customerPlaceholder")}
+              />
             </label>
-            <label>{t("delivery.new.phone")}
-              <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t("delivery.new.phonePlaceholder")} />
-            </label>
-            <label className="ndl-full">{t("delivery.new.address")}
-              <div className="ndl-addr">
-                <input
-                  value={address}
-                  onChange={(e) => { setAddress(e.target.value); setQuote(null); }}
-                  onBlur={() => { if (address.trim().length >= 6) quoteMut.mutate(); }}
-                  placeholder={t("delivery.new.addressPlaceholder")}
-                />
-                <button type="button" className="ndl-quote-btn" disabled={quoteMut.isPending || address.trim().length < 6} onClick={() => quoteMut.mutate()}>
-                  {quoteMut.isPending ? <Loader2 size={13} className="ndl-spin" /> : <MapPin size={13} />} {t("delivery.new.quote")}
-                </button>
-              </div>
+            <label>
+              {t("delivery.new.phone")}
+              <input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder={t("delivery.new.phonePlaceholder")}
+              />
             </label>
           </div>
 
-          {quote && (
-            <div className={`ndl-quote${quote.outOfRange ? " is-out" : ""}`}>
-              <MapPin size={14} />
-              {quote.outOfRange ? (
-                <span><b>{quote.distanceKm} km</b> — {t("delivery.new.outOfRange")}</span>
-              ) : (
-                <span>{quote.label.slice(0, 42)} · <b>{quote.distanceKm} km</b> · {t("delivery.new.fee")} <b>{quote.feeCents != null ? brl(quote.feeCents) : "—"}</b></span>
-              )}
+          <section className="ndl-section">
+            <h4>{t("delivery.new.address")}</h4>
+            <AddressPicker
+              token={token}
+              value={address}
+              onChange={(next) => {
+                setAddress(next);
+                if (!next?.outOfRange) setOverrideReason("");
+              }}
+            />
+          </section>
+
+          {needsOverride && (
+            <div className="ndl-override" role="group">
+              <p>
+                <AlertTriangle size={14} />
+                {t("delivery.new.overrideTitle", {
+                  km: address?.distanceKm ?? "—",
+                })}
+              </p>
+              <input
+                value={overrideReason}
+                onChange={(e) => setOverrideReason(e.target.value)}
+                placeholder={t("delivery.new.overridePlaceholder")}
+                aria-label={t("delivery.new.overridePlaceholder")}
+              />
+              <small>{t("delivery.new.overrideHelp")}</small>
             </div>
           )}
 
-          <div className="ndl-menu">
-            <div className="ndl-menu-search">
-              <Search size={14} />
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("delivery.new.searchPlaceholder")} />
-            </div>
-            <div className="ndl-menu-list">
-              {productsQuery.isLoading && <p className="ndl-muted">{t("delivery.new.loadingMenu")}</p>}
-              {filtered.map((p) => (
-                <div key={p.id} className={`ndl-prod${qty[p.id] ? " is-picked" : ""}`}>
-                  <div className="ndl-prod-info">
-                    <strong>{p.name}</strong>
-                    <span>{brl(p.priceCents)}</span>
+          <section className="ndl-section">
+            <h4>{t("delivery.new.itemsTitle")}</h4>
+            <div className="ndl-menu">
+              <div className="ndl-menu-search">
+                <Search size={14} />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t("delivery.new.searchPlaceholder")}
+                />
+              </div>
+              <div className="ndl-menu-list">
+                {productsQuery.isLoading && (
+                  <p className="ndl-muted">{t("delivery.new.loadingMenu")}</p>
+                )}
+                {filtered.map((p) => (
+                  <div
+                    key={p.id}
+                    className={`ndl-prod${qty[p.id] ? " is-picked" : ""}`}
+                  >
+                    <div className="ndl-prod-info">
+                      <strong>{p.name}</strong>
+                      <span>{brl(p.priceCents)}</span>
+                    </div>
+                    <div className="ndl-stepper">
+                      <button
+                        type="button"
+                        onClick={() => bump(p.id, -1)}
+                        disabled={!qty[p.id]}
+                        aria-label={t("delivery.new.removeItemAria", {
+                          name: p.name,
+                        })}
+                      >
+                        <Minus size={13} />
+                      </button>
+                      <b aria-live="polite">{qty[p.id] ?? 0}</b>
+                      <button
+                        type="button"
+                        onClick={() => bump(p.id, +1)}
+                        aria-label={t("delivery.new.addItemAria", {
+                          name: p.name,
+                        })}
+                      >
+                        <Plus size={13} />
+                      </button>
+                    </div>
                   </div>
-                  <div className="ndl-stepper">
-                    <button type="button" onClick={() => bump(p.id, -1)} disabled={!qty[p.id]} aria-label={t("delivery.new.removeItemAria", { name: p.name })}><Minus size={13} /></button>
-                    <b aria-live="polite">{qty[p.id] ?? 0}</b>
-                    <button type="button" onClick={() => bump(p.id, +1)} aria-label={t("delivery.new.addItemAria", { name: p.name })}><Plus size={13} /></button>
-                  </div>
-                </div>
-              ))}
-              {!productsQuery.isLoading && filtered.length === 0 && <p className="ndl-muted">{t("delivery.new.noProducts")}</p>}
+                ))}
+                {!productsQuery.isLoading && filtered.length === 0 && (
+                  <p className="ndl-muted">{t("delivery.new.noProducts")}</p>
+                )}
+              </div>
             </div>
-          </div>
+          </section>
         </div>
 
         <footer className="ndl-foot">
           <div className="ndl-total">
             <span>
               {t("delivery.new.items", { count: itemCount })}
-              {quote && !quote.outOfRange && quote.feeCents != null ? ` ${t("delivery.new.feePart", { fee: brl(quote.feeCents) })}` : ""}
+              {feeCents > 0
+                ? ` ${t("delivery.new.feePart", { fee: brl(feeCents) })}`
+                : ""}
             </span>
-            <strong>{brl(total + (quote && !quote.outOfRange ? quote.feeCents ?? 0 : 0))}</strong>
+            <strong>{brl(total + feeCents)}</strong>
           </div>
-          <button type="button" className="ndl-submit" disabled={!canSubmit || create.isPending || quote?.outOfRange} onClick={() => create.mutate()}>
-            {create.isPending ? <Loader2 size={15} className="ndl-spin" /> : <Bike size={15} />}
-            {create.isPending ? t("delivery.new.creating") : t("delivery.new.create")}
+          <button
+            type="button"
+            className="ndl-submit"
+            disabled={!canSubmit || create.isPending}
+            onClick={() => create.mutate()}
+          >
+            {create.isPending ? (
+              <Loader2 size={15} className="ndl-spin" />
+            ) : (
+              <Bike size={15} />
+            )}
+            {create.isPending
+              ? t("delivery.new.creating")
+              : t("delivery.new.create")}
           </button>
         </footer>
-        {create.isError && <p className="ndl-err" role="alert">{t("delivery.new.createError")}</p>}
+        {create.isError && (
+          <p className="ndl-err" role="alert">
+            {/* O motivo REAL do servidor, nao uma frase generica: "fora do raio
+                de entrega (10 km)" diz o que fazer; "verifique o endereco" nao. */}
+            {create.error instanceof ApiError
+              ? create.error.message
+              : t("delivery.new.createError")}
+          </p>
+        )}
       </div>
     </div>,
     document.body,

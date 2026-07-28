@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   api,
   newClientRequestId,
@@ -11,16 +11,36 @@ import {
   type Quote,
   type Store,
 } from './api';
+import { OrderPanel } from './components/OrderPanel';
+import {
+  ProductConfigurator,
+  type ConfiguratorDraft,
+} from './components/ProductConfigurator';
+import { Sheet } from './components/Sheet';
+import { StoreIdentity } from './components/StoreIdentity';
+import { money } from './format';
 import { AddressStep, type AddressForm } from './screens/AddressStep';
 import { CheckoutScreen } from './screens/CheckoutScreen';
 import { DoneScreen } from './screens/DoneScreen';
-import { ItemSheet } from './screens/ItemSheet';
 import { MenuScreen } from './screens/MenuScreen';
-import { StoreHeader } from './screens/StoreHeader';
-import { useCart } from './state/cart';
+import { useCart, type CartChange, type CartLine } from './state/cart';
+import { minimumOrderState } from './state/menu-view';
+import { extraCents, fromChoices, summarize } from './state/modifiers';
 import { t } from './strings';
 
 type Step = 'menu' | 'checkout' | 'address' | 'done';
+
+/**
+ * Nome da forma de pagamento na confirmação. Mesmas três do backend, com o
+ * texto seguindo a MODALIDADE — pelo mesmo motivo do seletor de pagamento.
+ */
+function paymentLabelOf(intent: PaymentIntent, pickup: boolean): string {
+  if (intent === 'CASH_ON_DELIVERY') return t.payment.cash;
+  if (intent === 'CARD_ON_DELIVERY') {
+    return pickup ? t.payment.cardPickup : t.payment.card;
+  }
+  return pickup ? t.payment.pixPickup : t.payment.pix;
+}
 
 /**
  * O slug vem do caminho: `/pedir/:slug`. Sem router — uma expressão regular
@@ -41,10 +61,36 @@ export function App() {
   const [open, setOpen] = useState(true);
   const [loadError, setLoadError] = useState<ShopError | null>(null);
   const [step, setStep] = useState<Step>('menu');
-  const [sheetItem, setSheetItem] = useState<MenuItem | null>(null);
+  /**
+   * O item aberto no configurador. `editingIndex` distingue ADICIONAR de
+   * EDITAR: sem ele, editar viraria um segundo item na sacola — que é o bug que
+   * o cliente só percebe no total.
+   */
+  const [sheet, setSheet] = useState<{
+    item: MenuItem;
+    editingIndex: number | null;
+    draft?: ConfiguratorDraft;
+  } | null>(null);
+  const [orderOpen, setOrderOpen] = useState(false);
+  /** Remoção com desfazer: guarda o que saiu e de onde. */
+  const [undo, setUndo] = useState<{ line: CartLine; index: number } | null>(
+    null,
+  );
+  /** O que a reconciliação com o cardápio mudou, para explicar ao cliente. */
+  const [changes, setChanges] = useState<CartChange[]>([]);
+  /** Anúncio discreto para leitor de tela ao somar item. */
+  const [announcement, setAnnouncement] = useState('');
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  /**
+   * O pedido enviado. Guarda o TOTAL e a forma de pagamento devolvidos/usados
+   * no envio: a tela de confirmação precisa mostrá-los depois de a sacola ter
+   * sido limpa, e reconstruí-los da sacola vazia daria zero.
+   */
   const [placed, setPlaced] = useState<{
     token: string;
     status: OrderStatus;
+    totalCents: number;
+    paymentIntent: PaymentIntent;
   } | null>(null);
 
   // Retirada e o padrao porque e o que toda loja consegue fazer; entrega
@@ -129,11 +175,22 @@ export function App() {
         .filter((item) => item.available)
         .map((item) => [item.id, item.priceCents] as const),
     );
-    cart.reconcile(available);
+    const applied = cart.reconcile(available);
+    // Mudou alguma coisa? O cliente precisa LER o que mudou antes de pagar.
+    // Sumir com um item em silêncio é como o total muda sem explicação.
+    if (applied.length > 0) setChanges(applied);
     // `cart.reconcile` é estável (useCallback sem dependências); incluí-lo
     // criaria um laço a cada render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categories]);
+
+  // O aviso de "desfazer" some sozinho. Um botão permanente vira ruído, e um
+  // que exige fechar manualmente cobra do cliente um gesto que ele não pediu.
+  useEffect(() => {
+    if (!undo) return;
+    const timer = window.setTimeout(() => setUndo(null), 6_000);
+    return () => window.clearTimeout(timer);
+  }, [undo]);
 
   const submit = useCallback(
     async (form: {
@@ -170,9 +227,20 @@ export function App() {
           productId: line.productId,
           quantity: line.quantity,
           note: line.note ?? undefined,
+          // Só ids e quantidades. O preço dos complementos é recalculado no
+          // servidor a partir do cardápio, pelo mesmo motivo do troco.
+          modifiers: line.modifiers?.length ? line.modifiers : undefined,
         })),
       });
-      setPlaced({ token: result.trackingToken, status: result.status });
+      setPlaced({
+        token: result.trackingToken,
+        status: result.status,
+        // O total vem do SERVIDOR, não da soma local: ele é a autoridade sobre
+        // preço e taxa, e mostrar a conta do cliente ao lado de outra do
+        // servidor é como uma divergência de centavos vira uma ligação.
+        totalCents: result.totalCents,
+        paymentIntent: form.payment.intent,
+      });
       cart.clear();
       // Sacola nova, identidade nova: o próximo pedido não pode colidir com
       // este e receber a resposta dele.
@@ -208,6 +276,12 @@ export function App() {
         store={store}
         token={placed.token}
         initialStatus={placed.status}
+        totalCents={placed.totalCents}
+        fulfillment={fulfillment}
+        paymentLabel={paymentLabelOf(
+          placed.paymentIntent,
+          fulfillment === 'PICKUP',
+        )}
         onNewOrder={() => {
           setPlaced(null);
           setStep('menu');
@@ -216,9 +290,76 @@ export function App() {
     );
   }
 
+  const minimum = minimumOrderState(
+    cart.subtotalCents,
+    store?.minOrderCents ?? 0,
+  );
+
+  /** Abre o configurador para EDITAR uma linha que já está na sacola. */
+  const editLine = (index: number) => {
+    const line = cart.lines[index];
+    if (!line || !categories) return;
+    const item = categories
+      .flatMap((category) => category.items)
+      .find((candidate) => candidate.id === line.productId);
+    if (!item) return;
+    setOrderOpen(false);
+    setSheet({
+      item,
+      editingIndex: index,
+      draft: {
+        quantity: line.quantity,
+        note: line.note ?? '',
+        // Reabre com as escolhas marcadas: pedir para o cliente reconfigurar
+        // tudo ao editar a quantidade seria punir quem só queria mais um.
+        modifiers: line.modifiers ?? [],
+      },
+    });
+  };
+
+  const removeLine = (index: number) => {
+    const removed = cart.removeAt(index);
+    if (removed) setUndo(removed);
+  };
+
   return (
     <div className="shop">
-      <StoreHeader store={store} open={open} />
+      <StoreIdentity
+        store={store}
+        open={open}
+        fulfillment={fulfillment}
+        itemCount={cart.count}
+        onSearch={() => {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          window.setTimeout(() => searchRef.current?.focus(), 220);
+        }}
+        onOpenOrder={() => setOrderOpen(true)}
+      />
+
+      {/* O pedido mudou por causa do cardápio: explica ANTES do checkout. */}
+      {changes.length > 0 && step === 'menu' ? (
+        <div className="shop-layout" style={{ paddingBottom: 0 }}>
+          <div className="shop-changed" role="alert">
+            <strong>{t.cart.changedTitle}</strong>
+            <ul>
+              {changes.map((change, index) => (
+                <li key={index}>
+                  {change.kind === 'removed'
+                    ? t.cart.changedRemoved(change.name)
+                    : t.cart.changedRepriced(
+                        change.name,
+                        money(change.fromCents, store?.currency ?? 'BRL'),
+                        money(change.toCents, store?.currency ?? 'BRL'),
+                      )}
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={() => setChanges([])}>
+              {t.cart.changedAck}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {step === 'menu' ? (
         <MenuScreen
@@ -226,7 +367,28 @@ export function App() {
           categories={categories}
           cart={cart}
           open={open}
-          onPick={setSheetItem}
+          searchRef={searchRef}
+          onPick={(item) => setSheet({ item, editingIndex: null })}
+          onQuickAdd={(item) => {
+            cart.add({
+              productId: item.id,
+              name: item.name,
+              priceCents: item.priceCents,
+              note: null,
+            });
+            setAnnouncement(
+              t.item.added(
+                item.name,
+                money(
+                  cart.subtotalCents + item.priceCents,
+                  store?.currency ?? 'BRL',
+                ),
+              ),
+            );
+          }}
+          onOpenOrder={() => setOrderOpen(true)}
+          onEditLine={editLine}
+          onRemoveLine={removeLine}
           onCheckout={() => setStep('checkout')}
         />
       ) : step === 'address' ? (
@@ -269,25 +431,87 @@ export function App() {
         />
       )}
 
-      {sheetItem && store ? (
-        <ItemSheet
-          item={sheetItem}
+      {sheet && store ? (
+        <ProductConfigurator
+          item={sheet.item}
           currency={store.currency}
-          onClose={() => setSheetItem(null)}
-          onAdd={(quantity, note) => {
-            cart.add(
-              {
-                productId: sheetItem.id,
-                name: sheetItem.name,
-                priceCents: sheetItem.priceCents,
-                note,
-              },
-              quantity,
-            );
-            setSheetItem(null);
+          initial={sheet.draft}
+          editing={sheet.editingIndex !== null}
+          onClose={() => setSheet(null)}
+          onConfirm={({ quantity, note, modifiers }) => {
+            const selection = fromChoices(modifiers);
+            const line = {
+              productId: sheet.item.id,
+              name: sheet.item.name,
+              // O preço da LINHA já inclui os complementos. Guardar só o preço
+              // base faria a sacola somar menos do que o servidor vai cobrar.
+              priceCents:
+                sheet.item.priceCents + extraCents(sheet.item, selection),
+              note: note || null,
+              modifiers,
+              modifierSummary: summarize(sheet.item, selection) || null,
+            };
+            if (sheet.editingIndex !== null) {
+              cart.replace(sheet.editingIndex, line, quantity);
+            } else {
+              cart.add(line, quantity);
+              setAnnouncement(
+                t.item.added(
+                  sheet.item.name,
+                  money(
+                    cart.subtotalCents + sheet.item.priceCents * quantity,
+                    store.currency,
+                  ),
+                ),
+              );
+            }
+            setSheet(null);
           }}
         />
       ) : null}
+
+      {/* A sacola do mobile: a MESMA lista do painel do desktop, dentro da
+          camada. Dois componentes seriam duas verdades sobre o mesmo pedido. */}
+      {orderOpen && store ? (
+        <Sheet title={t.cart.title} onClose={() => setOrderOpen(false)}>
+          <OrderPanel
+            lines={cart.lines}
+            currency={store.currency}
+            subtotalCents={cart.subtotalCents}
+            minimum={minimum}
+            disabled={!open}
+            onEdit={editLine}
+            onRemove={removeLine}
+            onStepQuantity={cart.stepQuantity}
+            onCheckout={() => {
+              setOrderOpen(false);
+              setStep('checkout');
+            }}
+            onBrowse={() => setOrderOpen(false)}
+          />
+        </Sheet>
+      ) : null}
+
+      {undo ? (
+        <div className="shop-undo" role="status">
+          <span>{t.cart.removed(undo.line.name)}</span>
+          <button
+            type="button"
+            onClick={() => {
+              cart.restore(undo.index, undo.line);
+              setUndo(null);
+            }}
+          >
+            {t.cart.undo}
+          </button>
+        </div>
+      ) : null}
+
+      {/* Live region: quem usa leitor de tela ouve o item somado e o total sem
+          precisar navegar até a sacola. */}
+      <span className="shop-sr" role="status" aria-live="polite">
+        {announcement}
+      </span>
     </div>
   );
 }

@@ -1,0 +1,142 @@
+import { useState } from 'react';
+import type { MenuItem } from '../api';
+import { money } from '../format';
+import { hueOf, initialsOf, supportsQuickAdd } from '../state/menu-view';
+import { t } from '../strings';
+
+/**
+ * O CARD DE PRODUTO.
+ *
+ * Horizontal e baixo (≈112px) de propósito: numa tela de celular cabem quatro
+ * ou cinco por vez, e ver cinco opções é o que faz o cliente escolher em vez de
+ * rolar. O card anterior era um bloco alto de texto — dois produtos por tela e
+ * nenhum desejo.
+ *
+ * O card INTEIRO é o alvo de clique. O botão de adicionar vive dentro, e é o
+ * único ponto que não abre o configurador: quem quer decidir toca o card, quem
+ * já decidiu toca o "+".
+ *
+ * Não mostra SKU, custo, margem, estação, estoque nem motivo interno de bloqueio
+ * — o cliente vê apenas o que decide a compra.
+ */
+export function ProductCard({
+  item,
+  currency,
+  quantityInOrder,
+  disabled,
+  onOpen,
+  onQuickAdd,
+}: {
+  item: MenuItem;
+  currency: string;
+  /** Quanto já existe na sacola — vira o seletor no lugar do "+". */
+  quantityInOrder: number;
+  /** Loja fechada: dá para olhar, não dá para pedir. */
+  disabled: boolean;
+  onOpen: (item: MenuItem) => void;
+  onQuickAdd: (item: MenuItem) => void;
+}) {
+  const soldOut = !item.available;
+  const blocked = soldOut || disabled;
+  const quickAdd = supportsQuickAdd(item) && !disabled;
+
+  return (
+    <article
+      className={`shop-card${soldOut ? ' is-soldout' : ''}`}
+      aria-labelledby={`p-${item.id}`}
+    >
+      <button
+        type="button"
+        className="shop-card__hit"
+        onClick={() => onOpen(item)}
+        disabled={blocked}
+        aria-describedby={soldOut ? `p-${item.id}-state` : undefined}
+      >
+        <span className="shop-card__body">
+          <span className="shop-card__name" id={`p-${item.id}`}>
+            {item.name}
+          </span>
+          {item.description ? (
+            <span className="shop-card__desc">{item.description}</span>
+          ) : null}
+          <span className="shop-card__price">
+            {money(item.priceCents, currency)}
+            {soldOut ? (
+              <em className="shop-card__state" id={`p-${item.id}-state`}>
+                {t.menu.soldOut}
+              </em>
+            ) : null}
+          </span>
+        </span>
+
+        <ProductImage item={item} />
+      </button>
+
+      {!blocked && quickAdd ? (
+        <div className="shop-card__action">
+          {quantityInOrder > 0 ? (
+            <span className="shop-card__inorder" aria-live="polite">
+              {t.item.inOrder(quantityInOrder)}
+            </span>
+          ) : null}
+          <button
+            type="button"
+            className="shop-card__add"
+            onClick={() => onQuickAdd(item)}
+            aria-label={t.item.addNamed(item.name)}
+          >
+            <PlusGlyph />
+          </button>
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+/**
+ * A imagem — ou o que a substitui com dignidade.
+ *
+ * Produto sem foto é a regra em restaurante pequeno, não a exceção. Um quadrado
+ * cinza vazio faz o cardápio inteiro parecer quebrado; uma foto de banco de
+ * imagens seria mentira sobre o prato. A saída é identidade: as iniciais do
+ * produto num campo de cor derivado do próprio nome — estável (o mesmo item tem
+ * sempre a mesma cor) e distinto do vizinho.
+ */
+function ProductImage({ item }: { item: MenuItem }) {
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  if (!item.imageUrl || failed) {
+    return (
+      <span
+        className="shop-card__thumb is-fallback"
+        style={{ ['--h' as string]: String(hueOf(item.name)) }}
+        aria-hidden="true"
+      >
+        {initialsOf(item.name)}
+      </span>
+    );
+  }
+
+  return (
+    <span className="shop-card__thumb" aria-hidden="true">
+      <img
+        src={item.imageUrl}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className={loaded ? 'is-loaded' : ''}
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+      />
+    </span>
+  );
+}
+
+function PlusGlyph() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path d="M10 5v10M5 10h10" />
+    </svg>
+  );
+}

@@ -1,3 +1,22 @@
+export type ModifierOption = {
+  id: string;
+  name: string;
+  priceCents: number;
+  available: boolean;
+};
+
+export type ModifierGroup = {
+  id: string;
+  name: string;
+  description: string | null;
+  minSelected: number;
+  maxSelected: number;
+  required: boolean;
+  /** A regra em portugues, escrita pelo MESMO codigo que a valida. */
+  rule: string;
+  options: ModifierOption[];
+};
+
 export type MenuItem = {
   id: string;
   name: string;
@@ -5,7 +24,12 @@ export type MenuItem = {
   priceCents: number;
   imageUrl: string | null;
   available: boolean;
+  /** Vazio para produto simples — e o que decide adicao rapida vs configurador. */
+  modifierGroups: ModifierGroup[];
 };
+
+/** Uma escolha do cliente. So id e quantidade: o preco e do servidor. */
+export type ModifierChoice = { modifierId: string; quantity: number };
 
 export type MenuCategory = { id: string; name: string; items: MenuItem[] };
 
@@ -173,7 +197,12 @@ export const api = {
       customerName: string;
       customerPhone: string;
       note?: string;
-      items: Array<{ productId: string; quantity: number; note?: string }>;
+      items: Array<{
+        productId: string;
+        quantity: number;
+        note?: string;
+        modifiers?: ModifierChoice[];
+      }>;
       fulfillment: Fulfillment;
       // Obrigatorio quando `fulfillment` e DELIVERY. A TAXA nao vai daqui pelo
       // mesmo motivo do troco: quem calcula e o servidor, e o token e o recibo

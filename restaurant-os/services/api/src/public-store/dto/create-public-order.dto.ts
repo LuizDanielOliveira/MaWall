@@ -15,10 +15,33 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+export class PublicOrderModifierDto {
+  @IsString()
+  @MaxLength(64)
+  modifierId!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  quantity!: number;
+}
+
 export class PublicOrderItemDto {
   @IsString()
   @MaxLength(64)
   productId!: string;
+
+  /**
+   * Complementos escolhidos. Só ids e quantidades — o PREÇO nunca vem daqui,
+   * pelo mesmo motivo do troco e da taxa de entrega: quem calcula é o servidor.
+   * O teto de 20 impede uma linha com centenas de escolhas inflar o ticket.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => PublicOrderModifierDto)
+  modifiers?: PublicOrderModifierDto[];
 
   @IsInt()
   @Min(1)

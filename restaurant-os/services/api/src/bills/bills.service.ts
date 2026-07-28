@@ -34,6 +34,11 @@ import {
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
+import { CashWalletService } from '../cash-registers/cash-wallet.service';
+import {
+  CASH_REGISTER_REQUIRED,
+  resolvePaymentDestination,
+} from './payment-destination';
 import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
@@ -80,6 +85,7 @@ export class BillsService {
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
     private readonly stockService: StockService,
+    private readonly cashWalletService: CashWalletService,
     private readonly domainEventsService: DomainEventsService = NOOP_DOMAIN_EVENTS,
     @Optional()
     private readonly idempotencyService?: IdempotencyService,
@@ -1209,6 +1215,10 @@ export class BillsService {
     let linkedCashRegisterId: string | null = null;
     let creditedAmountCents = 0;
     let changeAmountCents = 0;
+    // Motivo de guardar na carteira. Decidido dentro da transação, porque
+    // depende de haver ou não caixa aberto NAQUELE instante — e o caixa pode
+    // ser aberto por outra pessoa entre a tela carregar e o botão ser clicado.
+    let walletReason: string | null = null;
     const updated = await this.prisma.$transaction(async (tx) => {
       const lockedCommand = await tx.$queryRaw<Array<{ id: string }>>(
         Prisma.sql`SELECT "id"
@@ -1276,12 +1286,26 @@ export class BillsService {
       );
       linkedCashRegisterId = openCashRegister?.id ?? null;
 
-      // Config da filial: bloquear pagamento sem caixa aberto, se exigido.
-      if (!openCashRegister && settings.requireOpenCashRegisterForPayments) {
-        throw new BadRequestException(
-          'É necessário um caixa aberto para registrar pagamentos. Abra o caixa ou desative a exigência nas Configurações.',
-        );
+      // Para onde vai este dinheiro. A regra está em `payment-destination.ts`,
+      // isolada e testável; aqui fica só a consequência de cada destino.
+      const destination = resolvePaymentDestination({
+        hasOpenRegister: openCashRegister !== null,
+        requireOpenRegister: settings.requireOpenCashRegisterForPayments,
+        walletReason: dto.walletReason,
+      });
+      if (destination.kind === 'BLOCKED') {
+        // Não é um erro final: é a pergunta que a tela transforma em escolha
+        // (abrir o caixa ou guardar na carteira). O `code` é o que permite isso
+        // — reconhecer a FRASE quebraria na primeira tradução.
+        throw new BadRequestException({
+          statusCode: 400,
+          code: CASH_REGISTER_REQUIRED,
+          message:
+            'Não há caixa aberto. Abra o caixa ou registre o pagamento na carteira, informando o motivo.',
+        });
       }
+      walletReason =
+        destination.kind === 'WALLET' ? destination.reason : null;
 
       const remainingCents =
         recalculatedBefore.totalCents - recalculatedBefore.paidCents;
@@ -1366,7 +1390,7 @@ export class BillsService {
       creditedAmountCents = creditedCents;
       changeAmountCents = changeCents;
 
-      await tx.externalPaymentRecord.create({
+      const paymentRecord = await tx.externalPaymentRecord.create({
         data: {
           tenantId: user.tenantId,
           branchId,
@@ -1381,7 +1405,23 @@ export class BillsService {
           note: dto.note ?? null,
           createdBy: user.sub,
         },
+        select: { id: true },
       });
+
+      // Dinheiro e destino nascem na MESMA transação. Criar a entrada da
+      // carteira depois deixaria uma janela em que o pagamento existe sem lugar
+      // nenhum — que é exatamente o estado que esta funcionalidade elimina.
+      if (walletReason) {
+        await this.cashWalletService.holdWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          paymentId: paymentRecord.id,
+          method: dto.method,
+          amountCents: creditedCents,
+          reason: walletReason,
+          createdBy: user.sub,
+        });
+      }
 
       const recalculatedAfter = await this.recalculateBill(
         tx,

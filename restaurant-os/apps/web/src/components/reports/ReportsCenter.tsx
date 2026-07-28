@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "../../reports.css";
 import "../../customers.css";
 import {
@@ -27,12 +27,21 @@ import {
   AlertTriangle,
   CheckCircle2,
   FileText,
+  Layers,
+  Pause,
+  Play,
+  Radio,
   ShieldCheck,
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type ImpactCockpit as ImpactCockpitData, type ReportRange } from "../../lib/api";
+import {
+  api,
+  type FullReport,
+  type ImpactCockpit as ImpactCockpitData,
+  type ReportRange,
+} from "../../lib/api";
 import { dashboardReportPath, parseDashboardRoute } from "../../lib/dashboard-route";
 import { csvRow, impactMetricRows } from "../../lib/impact-cockpit";
 import { ImpactCockpit } from "../impact/ImpactCockpit";
@@ -46,6 +55,7 @@ type Translator = (key: string, options?: Record<string, unknown>) => string;
 
 type Tab =
   | "overview"
+  | "full"
   | "impact"
   | "reconciliation"
   | "consistency"
@@ -60,6 +70,7 @@ type Tab =
 
 const tabs: { id: Tab; labelKey: string; icon: React.ReactNode }[] = [
   { id: "overview", labelKey: "reports.tabs.overview", icon: <BarChart3 size={15} /> },
+  { id: "full", labelKey: "reports.tabs.full", icon: <Layers size={15} /> },
   { id: "impact", labelKey: "reports.tabs.impact", icon: <Sparkles size={15} /> },
   { id: "reconciliation", labelKey: "reports.tabs.reconciliation", icon: <ShieldCheck size={15} /> },
   { id: "consistency", labelKey: "reports.tabs.consistency", icon: <Activity size={15} /> },
@@ -75,6 +86,18 @@ const tabs: { id: Tab; labelKey: string; icon: React.ReactNode }[] = [
 
 type Preset = "today" | "yesterday" | "7d" | "30d" | "month" | "lastMonth" | "custom";
 
+/**
+ * De quanto em quanto tempo um relatorio de periodo ABERTO se re-le.
+ *
+ * 45 s e o intervalo em que um numero muda o suficiente para valer a leitura
+ * sem transformar a tela num painel piscando. Relatorio de periodo fechado
+ * (ontem, mes passado) nao se atualiza: o passado nao muda, e repetir a consulta
+ * seria carga de banco em troca de nada.
+ */
+const LIVE_REFRESH_MS = 45_000;
+/** O relogio que faz "hoje" virar de dia sozinho, sem recarregar a pagina. */
+const DAY_TICK_MS = 60_000;
+
 export function ReportsCenter({ token, canView, canExport }: Props) {
   // Alias para nao colidir com a variavel `t` do map de abas abaixo.
   const { t: translate } = useTranslation();
@@ -84,13 +107,53 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
     from: localDate(new Date()),
     to: localDate(new Date()),
   }));
+  const [live, setLive] = useState(true);
+  const [printing, setPrinting] = useState(false);
+  const queryClient = useQueryClient();
+  // Muda de valor quando o DIA vira. Sem isto, uma tela aberta desde ontem
+  // continuaria mostrando "hoje" com a data de ontem — silenciosamente, que e
+  // como um relatorio erra sem ninguem perceber.
+  const [dayKey, setDayKey] = useState(() => localDate(new Date()));
 
-  const range = useMemo(() => resolvePreset(preset, custom), [preset, custom]);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const today = localDate(new Date());
+      setDayKey((current) => (current === today ? current : today));
+    }, DAY_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const range = useMemo(
+    () => resolvePreset(preset, custom),
+    // `dayKey` nao e lido aqui de proposito: ele existe so para recalcular o
+    // periodo quando o dia virar. Ver o comentario do estado acima.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [preset, custom, dayKey],
+  );
+
+  // Um periodo que TERMINA hoje ainda esta sendo escrito pela operacao; um que
+  // terminou ontem ja e historia. So o primeiro merece atualizacao automatica.
+  const openPeriod = range.to >= dayKey;
+  const autoRefresh = live && openPeriod;
 
   const query = useQuery({
     queryKey: ["report", tab, range.from, range.to],
     queryFn: () => fetchReport(token as string, tab, range),
     enabled: Boolean(token && canView),
+    refetchInterval: autoRefresh ? LIVE_REFRESH_MS : false,
+    // Volta a aba, volta o numero: quem sai para atender e retorna nao deve
+    // tomar decisao com o dado de dez minutos atras.
+    refetchOnWindowFocus: autoRefresh,
+    /**
+     * Segura o dado anterior enquanto o novo carrega — MAS so quando a ABA e a
+     * mesma. Cada aba tem um formato proprio, e servir o relatorio de produtos
+     * como espelho provisorio do completo faz o painel do completo ler campos
+     * que nao existem e derrubar a tela inteira. O que se quer preservar aqui e
+     * a troca de PERIODO (a tabela nao pisca ao mudar de "hoje" para "7 dias"),
+     * nao a troca de assunto.
+     */
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey?.[1] === tab ? previous : undefined,
   });
 
   useEffect(() => {
@@ -124,11 +187,39 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
     });
   }
 
-  function printCurrentReport() {
-    const cleanup = () => document.body.classList.remove("printing-report");
-    window.addEventListener("afterprint", cleanup, { once: true });
-    document.body.classList.add("printing-report");
-    window.requestAnimationFrame(() => window.print());
+  /**
+   * Imprimir o relatorio INTEIRO, nao a aba aberta.
+   *
+   * A versao anterior chamava `window.print()` direto: saia do papel o que
+   * estivesse na tela. Quem pedia "imprimir o relatorio" recebia um pedaco dele
+   * e so descobria depois de assinar. Agora a impressao troca para a aba
+   * "Completo" e espera os dados chegarem antes de abrir o dialogo — imprimir
+   * um esqueleto de carregamento seria pior que nao imprimir.
+   */
+  async function printFullReport() {
+    setPrinting(true);
+    try {
+      if (tab !== "full") selectTab("full");
+      await queryClient.fetchQuery({
+        queryKey: ["report", "full", range.from, range.to],
+        queryFn: () => fetchReport(token as string, "full", range),
+      });
+      // Duas saidas para a mesma limpeza. `afterprint` e a correta quando o
+      // navegador a dispara; o `finally` cobre os que nao disparam e o caso de
+      // a impressao ser bloqueada. Sem a segunda, a classe ficaria presa e a
+      // proxima impressao sairia com o layout da anterior.
+      const cleanup = () => document.body.classList.remove("printing-report");
+      window.addEventListener("afterprint", cleanup, { once: true });
+      document.body.classList.add("printing-report");
+      // Dois frames: o primeiro compromete a troca de aba no DOM, o segundo
+      // garante que o layout ja foi calculado quando o dialogo abre.
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      window.print();
+      cleanup();
+    } finally {
+      setPrinting(false);
+    }
   }
 
   if (!canView) {
@@ -152,6 +243,13 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
           <h2>{translate("nav.reports.label")}</h2>
         </div>
         <div className="rep-actions">
+          <LiveBadge
+            enabled={autoRefresh}
+            openPeriod={openPeriod}
+            fetching={query.isFetching}
+            updatedAt={query.dataUpdatedAt}
+            onToggle={() => setLive((current) => !current)}
+          />
           <button className="cust-ghost" onClick={() => query.refetch()}>
             <RefreshCcw size={14} /> {translate("nav.refresh")}
           </button>
@@ -164,8 +262,15 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
               <Download size={14} /> CSV
             </button>
           )}
-          <button className="cust-ghost" onClick={printCurrentReport}>
-            <Printer size={14} /> {translate("reports.printScreen")}
+          <button
+            className="cust-ghost"
+            onClick={() => void printFullReport()}
+            disabled={printing}
+          >
+            <Printer size={14} />{" "}
+            {printing
+              ? translate("reports.printPreparing")
+              : translate("reports.printFull")}
           </button>
           <PrintButton
             load={(token) => api.documents.dailyReport(token, range)}
@@ -297,6 +402,74 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
   );
 }
 
+/* -------------------------------------------------------- live indicator */
+
+/**
+ * "Atualizado ha 12 s" — e o botao para parar.
+ *
+ * Um relatorio que se atualiza sozinho sem dizer isso e pior que um estatico:
+ * a pessoa anota um numero, o numero muda, e ela nao sabe se leu errado. E
+ * quando alguem esta CONFERINDO uma linha com o caixa na mao, o numero nao pode
+ * mudar embaixo do dedo — dai o botao de pausa, que congela a leitura sem
+ * congelar a tela inteira.
+ */
+function LiveBadge({
+  enabled,
+  openPeriod,
+  fetching,
+  updatedAt,
+  onToggle,
+}: {
+  enabled: boolean;
+  openPeriod: boolean;
+  fetching: boolean;
+  updatedAt: number;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  const [, forceTick] = useState(0);
+
+  // Um tique por segundo so enquanto esta ao vivo: o rotulo "ha N s" precisa
+  // envelhecer sozinho, e um periodo fechado nao tem idade para mostrar.
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = window.setInterval(() => forceTick((n) => n + 1), 1_000);
+    return () => window.clearInterval(timer);
+  }, [enabled]);
+
+  if (!openPeriod) {
+    return (
+      <span className="rep-live is-closed" title={t("reports.live.closedHint")}>
+        {t("reports.live.closedPeriod")}
+      </span>
+    );
+  }
+
+  const seconds = updatedAt ? Math.max(0, Math.round((Date.now() - updatedAt) / 1000)) : null;
+
+  return (
+    <button
+      type="button"
+      className={enabled ? "rep-live is-on" : "rep-live is-off"}
+      onClick={onToggle}
+      aria-pressed={enabled}
+      title={enabled ? t("reports.live.pauseHint") : t("reports.live.resumeHint")}
+    >
+      {enabled ? <Radio size={13} /> : <Play size={13} />}
+      <span>
+        {fetching
+          ? t("reports.live.updating")
+          : enabled
+            ? seconds === null
+              ? t("reports.live.on")
+              : t("reports.live.updatedAgo", { seconds })
+            : t("reports.live.paused")}
+      </span>
+      {enabled && <Pause size={11} className="rep-live-toggle" />}
+    </button>
+  );
+}
+
 /* ----------------------------------------------------------- content */
 
 function ReportContent({ tab, data }: { tab: Tab; data: unknown }) {
@@ -304,6 +477,8 @@ function ReportContent({ tab, data }: { tab: Tab; data: unknown }) {
   switch (tab) {
     case "overview":
       return <OverviewPanelV2 d={data as ReportData["overview"]} />;
+    case "full":
+      return <FullReportPanel d={data as FullReport} />;
     case "impact":
       return <ImpactCockpit data={data as ReportData["impact"]} />;
     case "reconciliation":
@@ -329,6 +504,137 @@ function ReportContent({ tab, data }: { tab: Tab; data: unknown }) {
     default:
       return <Empty />;
   }
+}
+
+/* ------------------------------------------------------ relatorio completo */
+
+/**
+ * O relatorio inteiro, na ordem em que uma pessoa le: primeiro o que esta
+ * acontecendo agora, depois o dinheiro, depois o que foi vendido, depois a
+ * operacao. Cada bloco reaproveita o painel da sua aba — a aba "Completo" e a
+ * aba individual mostram o MESMO componente, entao nunca divergem.
+ */
+function FullReportPanel({ d }: { d: FullReport }) {
+  const { t } = useTranslation();
+  return (
+    <div className="rep-full">
+      <header className="rep-full-head">
+        <div>
+          <strong>{d.branch.name ?? t("reports.full.branchFallback")}</strong>
+          <span>
+            {t("reports.full.subtitle", {
+              from: formatDate(d.period.from),
+              to: formatDate(d.period.to),
+              generatedAt: formatDateTime(d.generatedAt),
+            })}
+          </span>
+        </div>
+      </header>
+
+      <Section
+        title={t("reports.full.nowTitle")}
+        description={t("reports.full.nowDesc")}
+      >
+        <MetricsGrid
+          items={[
+            {
+              label: t("reports.full.now.openSessions"),
+              value: String(d.now.openSessions),
+            },
+            {
+              label: t("reports.full.now.openBills"),
+              value: String(d.now.openBills),
+            },
+            {
+              label: t("reports.full.now.production"),
+              value: String(d.now.ticketsInProduction),
+            },
+            {
+              label: t("reports.full.now.deliveries"),
+              value: String(d.now.deliveriesInFlight),
+            },
+            {
+              label: t("reports.full.now.cashRegister"),
+              value: d.now.cashRegisterOpen
+                ? t("reports.full.now.cashOpen")
+                : t("reports.full.now.cashClosed"),
+              tone: d.now.cashRegisterOpen ? "ok" : "attention",
+            },
+            {
+              label: t("reports.full.now.unresolved"),
+              value: `${d.now.unresolvedPaymentsCount} · ${money(d.now.unresolvedPaymentsCents)}`,
+              tone: d.now.unresolvedPaymentsCount > 0 ? "danger" : "ok",
+              hint: t("reports.full.now.unresolvedHint"),
+            },
+          ]}
+        />
+      </Section>
+
+      <FullBlock title={t("reports.tabs.overview")}>
+        <OverviewPanelV2 d={d.overview} />
+      </FullBlock>
+      <FullBlock title={t("reports.tabs.reconciliation")}>
+        <ReconciliationPanel d={d.reconciliation} />
+      </FullBlock>
+      <FullBlock title={t("reports.tabs.payments")}>
+        <PaymentsPanel d={d.payments} />
+      </FullBlock>
+      <FullBlock title={t("reports.tabs.cash")}>
+        <CashPanel d={d.cash} />
+      </FullBlock>
+      <FullBlock title={t("reports.tabs.products")}>
+        <ProductsPanel d={d.products} />
+      </FullBlock>
+      <FullBlock title={t("reports.full.categories")}>
+        <ReportTable
+          columns={[
+            t("reports.columns.category"),
+            t("reports.columns.qty"),
+            t("reports.columns.revenue"),
+            "%",
+          ]}
+          rows={d.categories.categories.map((c) => [
+            c.category,
+            String(c.quantitySold),
+            money(c.revenueCents),
+            `${c.percent}%`,
+          ])}
+          empty={t("reports.products.empty")}
+        />
+      </FullBlock>
+      <FullBlock title={t("reports.tabs.tables")}>
+        <TablesPanel d={d.tables} />
+      </FullBlock>
+      <FullBlock title={t("reports.tabs.production")}>
+        <ProductionPanel d={d.production} />
+      </FullBlock>
+      <FullBlock title={t("reports.tabs.inventory")}>
+        <InventoryPanel d={d.inventory} />
+      </FullBlock>
+      <FullBlock title={t("reports.tabs.customers")}>
+        <CustomersPanel d={d.customers} />
+      </FullBlock>
+      <FullBlock title={t("reports.tabs.reservations")}>
+        <ReservationsPanel d={d.reservations} />
+      </FullBlock>
+    </div>
+  );
+}
+
+/** Um bloco do completo: titulo que sobrevive a impressao, sem quebrar no meio. */
+function FullBlock({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rep-full-block">
+      <h3>{title}</h3>
+      {children}
+    </section>
+  );
 }
 
 type ReportData = {
@@ -1176,6 +1482,8 @@ function fetchReport(token: string, tab: Tab, range: ReportRange): Promise<unkno
   switch (tab) {
     case "overview":
       return api.reportOverview(token, range);
+    case "full":
+      return api.reportFull(token, range);
     case "impact":
       return api.impactCockpit(token, range);
     case "reconciliation":
@@ -1209,7 +1517,18 @@ function exportCsv(t: Translator, tab: Tab, data: unknown) {
   let rows: (string | number)[][];
   const d = data as Record<string, unknown>;
 
-  if (tab === "impact") {
+  if (tab === "full") {
+    // O completo vira uma planilha de LINHAS, nao de secoes: quem exporta o
+    // relatorio inteiro vai abrir isto numa planilha e filtrar. Uma coluna
+    // "secao" faz esse filtro existir; doze arquivos separados, nao.
+    const full = data as FullReport;
+    columns = [
+      t("reports.csv.full.section"),
+      t("reports.columns.metric"),
+      t("reports.columns.value"),
+    ];
+    rows = fullReportCsvRows(t, full);
+  } else if (tab === "impact") {
     columns = [
       t("reports.csv.impact.indicator"),
       t("reports.csv.impact.value"),
@@ -1303,6 +1622,87 @@ function exportCsv(t: Translator, tab: Tab, data: unknown) {
   a.download = `relatorio-${tab}.csv`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/**
+ * O completo em linhas planas: secao, indicador, valor.
+ *
+ * As listas longas (produtos, mesas, clientes) entram como linha por item, nao
+ * como um resumo: quem exporta o relatorio inteiro quer os dados brutos para
+ * cruzar numa planilha — se quisesse o resumo, leria a tela.
+ */
+function fullReportCsvRows(t: Translator, d: FullReport): (string | number)[][] {
+  const rows: (string | number)[][] = [];
+  const push = (section: string, metric: string, value: string | number) =>
+    rows.push([section, metric, value]);
+
+  const nowSection = t("reports.full.nowTitle");
+  push(nowSection, t("reports.full.now.openSessions"), d.now.openSessions);
+  push(nowSection, t("reports.full.now.openBills"), d.now.openBills);
+  push(nowSection, t("reports.full.now.production"), d.now.ticketsInProduction);
+  push(nowSection, t("reports.full.now.deliveries"), d.now.deliveriesInFlight);
+  push(
+    nowSection,
+    t("reports.full.now.cashRegister"),
+    d.now.cashRegisterOpen
+      ? t("reports.full.now.cashOpen")
+      : t("reports.full.now.cashClosed"),
+  );
+  push(
+    nowSection,
+    t("reports.full.now.unresolved"),
+    d.now.unresolvedPaymentsCents / 100,
+  );
+
+  const overviewSection = t("reports.tabs.overview");
+  for (const [key, value] of Object.entries(
+    flatten(d.overview as unknown as Record<string, unknown>),
+  )) {
+    push(overviewSection, key, value);
+  }
+
+  const paymentsSection = t("reports.tabs.payments");
+  for (const method of d.payments.methods) {
+    push(
+      paymentsSection,
+      methodLabel(t, method.method),
+      method.amountCents / 100,
+    );
+  }
+
+  const productsSection = t("reports.tabs.products");
+  for (const product of d.products.products) {
+    push(productsSection, product.name, product.revenueCents / 100);
+  }
+
+  const tablesSection = t("reports.tabs.tables");
+  for (const table of d.tables.tables) {
+    push(tablesSection, table.label, table.revenueCents / 100);
+  }
+
+  const customersSection = t("reports.tabs.customers");
+  for (const customer of d.customers.customers) {
+    push(customersSection, customer.name, customer.totalSpentCents / 100);
+  }
+
+  const cashSection = t("reports.tabs.cash");
+  push(
+    cashSection,
+    t("reports.cash.closedCount"),
+    d.cash.summary.closedCount,
+  );
+  push(
+    cashSection,
+    t("reports.cash.positiveDiff"),
+    d.cash.summary.positiveDifferenceCents / 100,
+  );
+  push(
+    cashSection,
+    t("reports.cash.negativeDiff"),
+    d.cash.summary.negativeDifferenceCents / 100,
+  );
+
+  return rows;
 }
 
 function initialTabFromLocation(): Tab {

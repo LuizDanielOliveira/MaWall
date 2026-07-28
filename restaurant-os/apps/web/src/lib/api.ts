@@ -1308,6 +1308,38 @@ export type ReservationsReport = {
   conversionRate: number;
 };
 
+/** O que esta em aberto NESTE instante — independe do periodo escolhido. */
+export type LiveOperationSnapshot = {
+  at: string;
+  openSessions: number;
+  openBills: number;
+  ticketsInProduction: number;
+  deliveriesInFlight: number;
+  cashRegisterOpen: boolean;
+  cashRegisterOpenedAt: string | null;
+  unresolvedPaymentsCount: number;
+  unresolvedPaymentsCents: number;
+};
+
+/** Todas as secoes lidas juntas — ver `ReportsService.full`. */
+export type FullReport = {
+  generatedAt: string;
+  period: ReportPeriod;
+  branch: { name: string | null; addressLabel: string | null };
+  now: LiveOperationSnapshot;
+  overview: ReportOverview;
+  payments: PaymentsReport;
+  products: ProductsReport;
+  categories: CategoriesReport;
+  cash: CashReport;
+  tables: TablesReport;
+  production: ProductionReport;
+  inventory: InventoryReport;
+  customers: CustomersReport;
+  reservations: ReservationsReport;
+  reconciliation: ReconciliationReport;
+};
+
 export type OperationalFlags = {
   allowCourtesy: boolean;
   requireCourtesyReason: boolean;
@@ -2536,6 +2568,31 @@ export type DeliveryQuote = {
   distanceKm: number | null;
   feeCents: number | null;
   outOfRange: boolean;
+  originConfigured?: boolean;
+};
+
+/** Um endereco possivel, ja com distancia e taxa — ver `AddressSearchService`. */
+export type AddressCandidate = {
+  id: string;
+  label: string;
+  fullLabel: string;
+  lat: number;
+  lng: number;
+  precisionMeters: number;
+  kind: "address" | "street" | "place";
+  postalCode: string | null;
+  city: string | null;
+  state: string | null;
+  district: string | null;
+  distanceKm: number | null;
+  feeCents: number | null;
+  outOfRange: boolean;
+};
+
+export type AddressSearchResult = {
+  originConfigured: boolean;
+  maxKm: number;
+  candidates: AddressCandidate[];
 };
 export type DeliveryCourier = {
   id: string;
@@ -2682,6 +2739,8 @@ export type DeliveryLocation = {
   lat: number | null;
   lng: number | null;
   addressLabel: string | null;
+  deliveryConfig: DeliveryConfig;
+  mapboxToken: string | null;
 };
 export type DeliveryOverview = {
   serverNow: string;
@@ -3191,6 +3250,59 @@ export type UnlinkedPaymentSummary = {
   count: number;
   amountCents: number;
   records: UnlinkedPaymentRecord[];
+};
+
+/** Uma conta que trava o fechamento do caixa — ver `findPendingBills`. */
+export type PendingBill = {
+  id: string;
+  status: BillStatus;
+  totalCents: number;
+  paidCents: number;
+  remainingCents: number;
+  createdAt: string;
+  tableSessionId: string | null;
+  tableId: string | null;
+  tableCode: string | null;
+  orderCode: string | null;
+  channel: string | null;
+};
+
+export type PendingBillsSummary = {
+  count: number;
+  remainingCents: number;
+  bills: PendingBill[];
+};
+
+/** Carteira da filial — ver `CashWalletService` no backend. */
+export type CashWalletEntryStatus = "HELD" | "SETTLED" | "WITHDRAWN";
+
+export type CashWalletEntry = {
+  id: string;
+  paymentId: string;
+  method: PaymentMethod;
+  amountCents: number;
+  reason: string;
+  status: CashWalletEntryStatus;
+  tableCode: string | null;
+  createdAt: string;
+  createdByName: string | null;
+  settledAt: string | null;
+  settledByName: string | null;
+  settledCashRegisterId: string | null;
+  withdrawnAt: string | null;
+  withdrawnByName: string | null;
+  withdrawNote: string | null;
+};
+
+export type CashWalletOverview = {
+  balanceCents: number;
+  heldCount: number;
+  byMethod: Array<{
+    method: PaymentMethod;
+    amountCents: number;
+    count: number;
+  }>;
+  entries: CashWalletEntry[];
 };
 
 export type CashRegisterSummary = {
@@ -4664,6 +4776,9 @@ export const api = {
       customerName: string;
       phone?: string;
       address: string;
+      lat?: number;
+      lng?: number;
+      outOfRangeReason?: string;
       items: Array<{ productId: string; qty: number }>;
     },
   ) {
@@ -4694,6 +4809,27 @@ export const api = {
       token,
       method: "POST",
       body: { address },
+    });
+  },
+
+  /** Cota um ponto JA escolhido — nao re-geocodifica o texto. */
+  deliveryQuotePoint(
+    token: string,
+    address: string,
+    point: { lat: number; lng: number },
+  ) {
+    return apiFetch<DeliveryQuote>("/delivery/quote", {
+      token,
+      method: "POST",
+      body: { address, lat: point.lat, lng: point.lng },
+    });
+  },
+
+  deliveryAddressSearch(token: string, query: string) {
+    return apiFetch<AddressSearchResult>("/delivery/address/search", {
+      token,
+      method: "POST",
+      body: { query },
     });
   },
 
@@ -4952,6 +5088,11 @@ export const api = {
       amountCents: number;
       note?: string;
       billSplitId?: string;
+      /**
+       * "Nao ha caixa aberto e eu quero receber assim mesmo — guarde na
+       * carteira por este motivo." So surte efeito sem caixa aberto.
+       */
+      walletReason?: string;
     },
   ) {
     const intent = { billId, ...body };
@@ -5456,6 +5597,10 @@ export const api = {
   },
   reportConsistency(token: string) {
     return apiFetch<ConsistencyReport>("/reports/consistency", { token });
+  },
+  /** Todas as secoes com o MESMO carimbo de tempo — ver `ReportsService.full`. */
+  reportFull(token: string, range: ReportRange) {
+    return apiFetch<FullReport>("/reports/full", { token, query: range });
   },
   reportPayments(token: string, range: ReportRange) {
     return apiFetch<PaymentsReport>("/reports/payments", {
@@ -6051,6 +6196,42 @@ export const api = {
     return apiFetch<UnlinkedPaymentSummary>(
       "/cash-registers/unlinked-payments",
       { token },
+    );
+  },
+
+  cashRegisterPendingBills(token: string) {
+    return apiFetch<PendingBillsSummary>("/cash-registers/pending-bills", {
+      token,
+    });
+  },
+
+  cashWallet(token: string) {
+    return apiFetch<CashWalletOverview>("/cash-registers/wallet", { token });
+  },
+
+  cashWalletHold(token: string, paymentIds: string[], reason: string) {
+    return apiFetch<{ held: number; amountCents: number }>(
+      "/cash-registers/wallet/hold",
+      { token, method: "POST", body: { paymentIds, reason } },
+    );
+  },
+
+  /** `entryIds` vazio = leve TUDO que esta na carteira para este caixa. */
+  cashWalletSettle(
+    token: string,
+    cashRegisterId: string,
+    entryIds: string[] = [],
+  ) {
+    return apiFetch<{ count: number; amountCents: number }>(
+      "/cash-registers/wallet/settle",
+      { token, method: "POST", body: { cashRegisterId, entryIds } },
+    );
+  },
+
+  cashWalletWithdraw(token: string, entryIds: string[], note: string) {
+    return apiFetch<{ withdrawn: number; amountCents: number }>(
+      "/cash-registers/wallet/withdraw",
+      { token, method: "POST", body: { entryIds, note } },
     );
   },
 

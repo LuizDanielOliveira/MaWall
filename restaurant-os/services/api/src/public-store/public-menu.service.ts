@@ -1,7 +1,27 @@
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import { describeRule } from '../orders/modifier-selection';
 import type { ResolvedStore } from './public-store-resolver.service';
+
+export type PublicModifierOption = {
+  id: string;
+  name: string;
+  priceCents: number;
+  available: boolean;
+};
+
+export type PublicModifierGroup = {
+  id: string;
+  name: string;
+  description: string | null;
+  minSelected: number;
+  maxSelected: number;
+  required: boolean;
+  /** A regra em português, vinda do MESMO lugar que a valida. */
+  rule: string;
+  options: PublicModifierOption[];
+};
 
 export type PublicMenuItem = {
   id: string;
@@ -10,6 +30,11 @@ export type PublicMenuItem = {
   priceCents: number;
   imageUrl: string | null;
   available: boolean;
+  /**
+   * Grupos de complemento. Vazio para produto simples — é o que a tela usa
+   * para decidir entre adicionar direto do card e abrir o configurador.
+   */
+  modifierGroups: PublicModifierGroup[];
 };
 
 export type PublicMenuCategory = {
@@ -82,36 +107,114 @@ export class PublicMenuService {
       orderBy: [{ name: 'asc' }],
     });
 
-    // Produtos com complemento OBRIGATÓRIO ficam fora do link.
-    // `DirectOrderService.create` recusa esse produto por design ("exige
-    // complementos, use o compositor completo do pedido"), então exibi-lo aqui
-    // seria oferecer algo que o aceite não consegue materializar — o cliente
-    // pediria e o gerente descobriria o problema depois.
-    const requiredGroups = await this.prisma.productModifierGroup.findMany({
+    /**
+     * COMPLEMENTOS.
+     *
+     * Antes, produto com grupo obrigatório ficava FORA do link inteiro: o
+     * `DirectOrderService` recusava esses produtos em bloco, então exibi-los
+     * seria oferecer algo que o aceite não conseguia materializar. O custo
+     * disso era invisível — um restaurante que vende hambúrguer com ponto da
+     * carne não tinha hambúrguer no cardápio online e nada no admin explicava.
+     *
+     * Agora o pedido valida e precifica complementos de verdade
+     * (`resolveModifiers`), então eles podem aparecer. Três consultas separadas
+     * e cruzadas em memória, nunca `include`: o guard de isolamento do Prisma
+     * só inspeciona linhas de TOPO, e uma opção trazida como neta de `Product`
+     * passaria sem verificação de tenant.
+     */
+    const links = await this.prisma.productModifierGroup.findMany({
       where: { tenantId: store.tenantId, branchId: store.branchId },
-      select: { productId: true, modifierGroupId: true },
+      select: { productId: true, modifierGroupId: true, sortOrder: true },
+      orderBy: { sortOrder: 'asc' },
     });
-    const requiredGroupIds = await this.prisma.modifierGroup.findMany({
+    const groups = await this.prisma.modifierGroup.findMany({
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
         isActive: true,
-        isRequired: true,
       },
-      select: { id: true },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        minSelected: true,
+        maxSelected: true,
+        isRequired: true,
+        sortOrder: true,
+      },
+      orderBy: { sortOrder: 'asc' },
     });
-    const blocked = new Set(
-      (() => {
-        const required = new Set(requiredGroupIds.map((group) => group.id));
-        return requiredGroups
-          .filter((link) => required.has(link.modifierGroupId))
-          .map((link) => link.productId);
-      })(),
-    );
+    const groupById = new Map(groups.map((group) => [group.id, group]));
+
+    const options = groups.length
+      ? await this.prisma.modifier.findMany({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            modifierGroupId: { in: groups.map((group) => group.id) },
+          },
+          select: {
+            id: true,
+            modifierGroupId: true,
+            name: true,
+            priceCents: true,
+            isActive: true,
+            sortOrder: true,
+          },
+          orderBy: { sortOrder: 'asc' },
+        })
+      : [];
+
+    const optionsByGroup = new Map<string, typeof options>();
+    for (const option of options) {
+      const bucket = optionsByGroup.get(option.modifierGroupId) ?? [];
+      bucket.push(option);
+      optionsByGroup.set(option.modifierGroupId, bucket);
+    }
+
+    const groupsByProduct = new Map<string, PublicModifierGroup[]>();
+    for (const link of links) {
+      const group = groupById.get(link.modifierGroupId);
+      if (!group) continue;
+      const bucket = groupsByProduct.get(link.productId) ?? [];
+      bucket.push({
+        id: group.id,
+        name: group.name,
+        description: group.description,
+        minSelected: group.minSelected,
+        maxSelected: group.maxSelected,
+        required: group.isRequired || group.minSelected > 0,
+        rule: describeRule({
+          minSelected: group.minSelected,
+          maxSelected: group.maxSelected,
+          isRequired: group.isRequired,
+        }),
+        options: (optionsByGroup.get(group.id) ?? []).map((option) => ({
+          id: option.id,
+          name: option.name,
+          priceCents: option.priceCents,
+          // Opção esgotada aparece DESABILITADA, não some: o cliente precisa
+          // entender o cardápio, e um item que desaparece parece erro do site.
+          available: option.isActive,
+        })),
+      });
+      groupsByProduct.set(link.productId, bucket);
+    }
 
     const byCategory = new Map<string, PublicMenuItem[]>();
     for (const product of products) {
-      if (blocked.has(product.id)) continue;
+      const productGroups = groupsByProduct.get(product.id) ?? [];
+      /**
+       * Grupo OBRIGATÓRIO sem nenhuma opção disponível trava a venda: não há
+       * escolha válida possível, e deixar adicionar produziria um pedido que o
+       * servidor recusa no envio. O produto continua visível e desabilitado —
+       * o motivo interno (qual opção esgotou) fica só no backoffice.
+       */
+      const unsellable = productGroups.some(
+        (group) =>
+          group.required &&
+          !group.options.some((option) => option.available),
+      );
       // Produto SEM categoria vai para uma seção final, nunca some. O sistema
       // trata categoria como organização, não como requisito de venda — a tela
       // de Cardápio diz literalmente que esses produtos "podem vender, mas
@@ -128,7 +231,8 @@ export class PublicMenuService {
         imageUrl: product.imageUrl,
         // Esgotado aparece DESABILITADO, não some. Um item que desaparece
         // parece erro do site; um item riscado comunica a verdade da operação.
-        available: product.isAvailable,
+        available: product.isAvailable && !unsellable,
+        modifierGroups: productGroups,
       });
       byCategory.set(bucketId, bucket);
     }

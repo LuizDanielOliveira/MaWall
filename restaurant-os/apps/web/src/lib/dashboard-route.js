@@ -22,6 +22,7 @@ export const DASHBOARD_SECTION_IDS = Object.freeze([
 
 export const DASHBOARD_REPORT_IDS = Object.freeze([
   "overview",
+  "full",
   "impact",
   "reconciliation",
   "consistency",

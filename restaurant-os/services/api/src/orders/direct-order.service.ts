@@ -17,6 +17,8 @@ import { StockService } from '../inventory/stock.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 
+import { resolveModifiers } from './modifier-selection';
+
 export type DirectOrderInput = {
   channel: Exclude<OrderChannel, 'DINE_IN'>;
   code?: string;
@@ -24,7 +26,15 @@ export type DirectOrderInput = {
   customerPhone?: string;
   fulfillmentNote?: string;
   extraFeeCents?: number;
-  items: Array<{ productId: string; quantity: number }>;
+  items: Array<{
+    productId: string;
+    quantity: number;
+    /**
+     * Complementos escolhidos. Só ids e quantidades — o PREÇO sai do banco em
+     * `resolveModifiers`, nunca daqui.
+     */
+    modifiers?: Array<{ modifierId: string; quantity: number }>;
+  }>;
 };
 
 export type DirectOrderLine = {
@@ -32,8 +42,11 @@ export type DirectOrderLine = {
   productId: string;
   name: string;
   quantity: number;
+  /** Já inclui os complementos: é o preço da linha como o cliente a montou. */
   unitPriceCents: number;
   kitchenStationId: string | null;
+  /** Para quem imprime a comanda mostrar o que foi escolhido. */
+  modifiers: Array<{ name: string; quantity: number }>;
 };
 
 export type DirectOrderCreated = {
@@ -98,12 +111,61 @@ export class DirectOrderService {
     const productById = new Map(
       products.map((product) => [product.id, product]),
     );
+
+    /**
+     * As OPÇÕES de cada produto, numa consulta só.
+     *
+     * Buscadas por `modifierGroupId` e cruzadas em memória em vez de virem por
+     * `include` aninhado: o guard de isolamento do Prisma inspeciona linhas de
+     * TOPO do resultado, e uma opção trazida como neta de `Product` passaria
+     * sem verificação de tenant.
+     */
+    const groupIds = [
+      ...new Set(
+        products.flatMap((product) =>
+          product.modifierGroups.map((link) => link.modifierGroupId),
+        ),
+      ),
+    ];
+    const allOptions = groupIds.length
+      ? await this.prisma.modifier.findMany({
+          where: {
+            modifierGroupId: { in: groupIds },
+            tenantId: user.tenantId,
+            branchId,
+          },
+          select: {
+            id: true,
+            modifierGroupId: true,
+            name: true,
+            priceCents: true,
+            isActive: true,
+          },
+        })
+      : [];
+    const modifiersByProduct = new Map<string, typeof allOptions>();
+    for (const product of products) {
+      const ids = new Set(
+        product.modifierGroups.map((link) => link.modifierGroupId),
+      );
+      modifiersByProduct.set(
+        product.id,
+        allOptions.filter((option) => ids.has(option.modifierGroupId)),
+      );
+    }
+    // Resolução por ÍNDICE de linha, não por produto: o mesmo hambúrguer pode
+    // aparecer duas vezes com pontos diferentes, e cada linha carrega o seu
+    // preço. Indexar por produto faria a segunda linha herdar a primeira.
+    const resolvedByLine = new Map<
+      number,
+      Extract<ReturnType<typeof resolveModifiers>, { ok: true }>
+    >();
     const branchSettings = await this.settings.ensureBranchSettings(
       user.tenantId,
       branchId,
     );
 
-    for (const requested of input.items) {
+    for (const [lineIndex, requested] of input.items.entries()) {
       const product = productById.get(requested.productId)!;
       if (!product.isAvailable) {
         throw new BadRequestException(`Produto indisponível: ${product.name}.`);
@@ -119,16 +181,24 @@ export class DirectOrderService {
       if (product.kitchenStation && !product.kitchenStation.isActive) {
         throw new BadRequestException(`Praça inativa para ${product.name}.`);
       }
-      const requiresChoice = product.modifierGroups.some(
-        ({ modifierGroup }) =>
-          modifierGroup.isActive &&
-          (modifierGroup.isRequired || modifierGroup.minSelected > 0),
-      );
-      if (requiresChoice) {
-        throw new BadRequestException(
-          `${product.name} exige complementos. Use o compositor completo do pedido.`,
-        );
-      }
+      /**
+       * COMPLEMENTOS. Antes daqui havia uma recusa em bloco — "use o compositor
+       * completo do pedido" — para todo produto com grupo obrigatório. Como o
+       * cardápio público só cria pedido por este caminho, esses produtos eram
+       * ESCONDIDOS do link: um restaurante que vende hambúrguer com ponto da
+       * carne não tinha hambúrguer online, e ninguém no admin via por quê.
+       *
+       * Recusar era mais barato que validar. Agora valida — e o preço sai das
+       * linhas do banco, nunca do corpo da requisição.
+       */
+      const resolution = resolveModifiers({
+        productName: product.name,
+        groups: product.modifierGroups.map(({ modifierGroup }) => modifierGroup),
+        options: modifiersByProduct.get(product.id) ?? [],
+        selections: requested.modifiers ?? [],
+      });
+      if (!resolution.ok) throw new BadRequestException(resolution.error);
+      resolvedByLine.set(lineIndex, resolution);
       if (branchSettings.blockSaleWithoutStock && product.recipe) {
         for (const recipeItem of product.recipe.items) {
           const required = recipeItem.quantity.mul(requested.quantity);
@@ -142,9 +212,13 @@ export class DirectOrderService {
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
-      const subtotalCents = input.items.reduce((sum, requested) => {
+      const subtotalCents = input.items.reduce((sum, requested, lineIndex) => {
         const product = productById.get(requested.productId)!;
-        return sum + product.priceCents * requested.quantity;
+        // O complemento entra no preço UNITÁRIO: 2 hambúrgueres com bacon
+        // custam dois bacons. Somar a parte à parte cobraria um só.
+        const unit =
+          product.priceCents + (resolvedByLine.get(lineIndex)?.extraCents ?? 0);
+        return sum + unit * requested.quantity;
       }, 0);
       const totalCents = subtotalCents + Math.max(0, input.extraFeeCents ?? 0);
       const hasProduction = input.items.some((requested) =>
@@ -181,9 +255,11 @@ export class DirectOrderService {
       const lines: DirectOrderLine[] = [];
       const byStation = new Map<string, string[]>();
 
-      for (const requested of input.items) {
+      for (const [lineIndex, requested] of input.items.entries()) {
         const product = productById.get(requested.productId)!;
         const hasStation = Boolean(product.kitchenStationId);
+        const chosen = resolvedByLine.get(lineIndex);
+        const unitPriceCents = product.priceCents + (chosen?.extraCents ?? 0);
         const item = await tx.orderItem.create({
           data: {
             tenantId: user.tenantId,
@@ -192,7 +268,7 @@ export class DirectOrderService {
             productId: product.id,
             kitchenStationId: product.kitchenStationId,
             quantity: requested.quantity,
-            unitPriceCents: product.priceCents,
+            unitPriceCents,
             status: hasStation
               ? OrderItemStatus.IN_PREPARATION
               : OrderItemStatus.DELIVERED,
@@ -202,13 +278,40 @@ export class DirectOrderService {
           },
         });
 
+        /**
+         * SNAPSHOT do complemento, não referência.
+         *
+         * `groupNameSnapshot` e `nameSnapshot` congelam o que a cozinha viu.
+         * Se o restaurante renomear "Bem passado" amanhã, a comanda impressa
+         * ontem continua dizendo o que foi pedido — e a conferência do mês bate.
+         */
+        if (chosen && chosen.modifiers.length > 0) {
+          await tx.orderItemModifier.createMany({
+            data: chosen.modifiers.map((modifier) => ({
+              tenantId: user.tenantId,
+              branchId,
+              orderItemId: item.id,
+              modifierId: modifier.modifierId,
+              groupNameSnapshot: modifier.groupName,
+              nameSnapshot: modifier.name,
+              priceCents: modifier.priceCents,
+              quantity: modifier.quantity,
+            })),
+          });
+        }
+
         lines.push({
           orderItemId: item.id,
           productId: product.id,
           name: product.name,
           quantity: requested.quantity,
-          unitPriceCents: product.priceCents,
+          unitPriceCents,
           kitchenStationId: product.kitchenStationId,
+          modifiers:
+            chosen?.modifiers.map((modifier) => ({
+              name: modifier.name,
+              quantity: modifier.quantity,
+            })) ?? [],
         });
 
         if (product.kitchenStationId) {

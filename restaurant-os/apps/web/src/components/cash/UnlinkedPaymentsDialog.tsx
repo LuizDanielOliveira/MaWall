@@ -1,4 +1,4 @@
-import { Ban, CheckCheck, Link2, Link2Off } from "lucide-react";
+import { Ban, CheckCheck, Link2, Link2Off, Wallet } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { UnlinkedPaymentRecord } from "../../lib/api";
@@ -7,12 +7,22 @@ import { formatCashDate, formatCashMoney, paymentMethodLabel } from "./cash.util
 
 type RegisterOption = { id: string; name: string; status: string };
 
+/**
+ * Pagamentos sem destino — e as QUATRO saidas possiveis.
+ *
+ * Vincular a um caixa e conferir por fora ja existiam. A carteira entrou porque
+ * as duas anteriores exigem uma decisao que nem sempre existe no momento: "a
+ * qual caixa isto pertence?" pode nao ter resposta as onze da noite, e
+ * "conferido fora" fecha a pendencia sem dizer onde o dinheiro esta. A carteira
+ * mantem o dinheiro visivel, com saldo, ate a resposta aparecer.
+ */
 export function UnlinkedPaymentsDialog({
   records,
   registers,
   busy,
   onLink,
   onReviewOutside,
+  onHoldInWallet,
   onIgnore,
   onClose,
 }: {
@@ -21,12 +31,14 @@ export function UnlinkedPaymentsDialog({
   busy: boolean;
   onLink: (cashRegisterId: string, paymentIds: string[]) => void;
   onReviewOutside: (paymentIds: string[]) => void;
+  onHoldInWallet: (paymentIds: string[], reason: string) => void;
   onIgnore: (paymentIds: string[], note: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [note, setNote] = useState("");
+  const [walletReason, setWalletReason] = useState("");
   const [target, setTarget] = useState<string>(
     () => registers.find((r) => r.status === "OPEN")?.id ?? registers[0]?.id ?? "",
   );
@@ -63,6 +75,7 @@ export function UnlinkedPaymentsDialog({
   const hasSelection = selected.size > 0 && !busy;
   const canLink = target !== "" && hasSelection;
   const canIgnore = hasSelection && note.trim().length >= 3;
+  const canHold = hasSelection && walletReason.trim().length >= 3;
 
   return (
     <CashDialog
@@ -156,6 +169,24 @@ export function UnlinkedPaymentsDialog({
           </button>
         </div>
       </footer>
+
+      <div className="cash-unlinked-ignore">
+        <input
+          value={walletReason}
+          placeholder={t("cash.unlinked.walletPlaceholder")}
+          onChange={(event) => setWalletReason(event.target.value)}
+        />
+        <button
+          type="button"
+          className="cash-unlinked-wallet-btn"
+          disabled={!canHold}
+          onClick={() => onHoldInWallet([...selected], walletReason.trim())}
+          title={t("cash.unlinked.walletTitle")}
+        >
+          <Wallet size={15} />
+          {t("cash.unlinked.wallet")}
+        </button>
+      </div>
 
       <div className="cash-unlinked-ignore">
         <input

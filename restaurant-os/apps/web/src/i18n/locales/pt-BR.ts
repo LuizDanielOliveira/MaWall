@@ -2380,6 +2380,8 @@ const ptBR = {
       sessionCancelled: "Atendimento cancelado.",
       billRequested: "Fechamento aberto. Registre o pagamento para concluir.",
       paymentRegistered: "Pagamento registrado",
+      paymentToWallet:
+        "Registrado na carteira. Leve para o caixa quando abrir.",
       billResumed: "Conta retomada para novo consumo.",
       billClosed: "Conta fechada. Encerre o atendimento.",
       tableReleased: "Mesa liberada · marcada para limpeza",
@@ -3671,6 +3673,69 @@ const ptBR = {
       ignorePlaceholder: "Justificativa para ignorar (ex.: pagamento de teste)",
       ignoreTitle: "Marca como ignorado, com justificativa (sai da pendência)",
       ignore: "Ignorar",
+      walletPlaceholder:
+        "Motivo para guardar na carteira (ex.: fora do horário)",
+      walletTitle:
+        "Guarda na carteira da filial, com saldo, até um caixa abrir",
+      wallet: "Guardar na carteira",
+    },
+    pending: {
+      title_one: "{{count}} conta trava o fechamento",
+      title_other: "{{count}} contas travam o fechamento",
+      subtitle: "Falta receber {{amount}} para liberar o caixa.",
+      amounts: "Total {{total}} · já pago {{paid}}",
+      remainingLabel: "falta",
+      receive: "Receber restante",
+      openBill: "Abrir conta",
+      chooseMethod: "Como o cliente pagou os {{amount}}?",
+      methodHint: "Registra o pagamento e fecha a conta.",
+      paymentNote: "Recebimento pelo fechamento de caixa",
+      settledSuccess: "Conta quitada ({{amount}}) e fechada.",
+      table: "Mesa {{code}}",
+      order: "Pedido {{code}}",
+      billFallback: "Conta avulsa",
+    },
+    wallet: {
+      title: "Carteira da filial",
+      subtitle:
+        "Recebido sem caixa aberto. Fica aqui, com saldo e responsável, até ter destino.",
+      balance: "Saldo",
+      heldCount_one: "{{count}} lançamento",
+      heldCount_other: "{{count}} lançamentos",
+      selectEntry: "Selecionar lançamento de {{amount}}",
+      settle: "Levar para o caixa",
+      settleHint: "Entra na conferência de gaveta do caixa aberto.",
+      settleNeedsOpen: "Abra um caixa para poder levar a carteira para ele.",
+      withdraw: "Retirar",
+      withdrawSelected_one: "{{count}} lançamento selecionado · {{amount}}",
+      withdrawSelected_other: "{{count}} lançamentos selecionados · {{amount}}",
+      withdrawPlaceholder: "Motivo da retirada (ex.: depósito no banco)",
+      withdrawConfirm: "Confirmar retirada",
+      historyTitle: "Movimentações recentes",
+      historySettled: "Levado ao caixa em {{at}} por {{by}}",
+      historyWithdrawn: "Retirado em {{at}} por {{by}} — {{note}}",
+      heldSuccess_one: "{{count}} pagamento ({{amount}}) guardado na carteira.",
+      heldSuccess_other:
+        "{{count}} pagamentos ({{amount}}) guardados na carteira.",
+      settledSuccess_one:
+        "{{count}} lançamento ({{amount}}) levado para o caixa.",
+      settledSuccess_other:
+        "{{count}} lançamentos ({{amount}}) levados para o caixa.",
+      withdrawnSuccess_one: "{{count}} lançamento ({{amount}}) retirado.",
+      withdrawnSuccess_other: "{{count}} lançamentos ({{amount}}) retirados.",
+    },
+    noRegister: {
+      title: "Não há caixa aberto",
+      subtitle: "Pagamento de {{amount}} aguardando destino.",
+      lead: "O dinheiro é real e precisa de um lugar:",
+      openRegister: "Abrir o caixa agora",
+      openRegisterHint:
+        "Quando o expediente começou e o caixa só não foi aberto.",
+      walletTitle: "Guardar na carteira",
+      walletHint:
+        "Para evento fora de hora, entrega tardia ou pagamento avulso. Fica na carteira até um caixa abrir.",
+      reasonPlaceholder: "Motivo (ex.: entrega após o fechamento do caixa)",
+      sendToWallet: "Receber na carteira",
     },
   },
   floorIntel: {
@@ -4006,7 +4071,8 @@ const ptBR = {
     waiterCtaHint: "Mesas, pedidos e conta na palma da mão",
     consultationAria: "Seções disponíveis nesta tela",
     consultationLabel: "Disponível aqui",
-    diagnostic: "Largura atual {{width}}px · a operação precisa de {{minimum}}px",
+    diagnostic:
+      "Largura atual {{width}}px · a operação precisa de {{minimum}}px",
   },
   shell: {
     profileFallback: "Operação",
@@ -4907,7 +4973,8 @@ const ptBR = {
     },
     workspace: {
       subtitle: "Produtos, disponibilidade e rotas de preparo",
-      summary: "{{total}} produtos · {{paused}} pausados · {{pending}} pendências",
+      summary:
+        "{{total}} produtos · {{paused}} pausados · {{pending}} pendências",
       moreActions: "Mais ações",
       tabs: {
         products: "Produtos",
@@ -5021,7 +5088,8 @@ const ptBR = {
         noModifiers: "Nenhum grupo vinculado",
         updated: "Última alteração",
         readyLine_one: "Pronto para vender. {{count}} verificação concluída.",
-        readyLine_other: "Pronto para vender. {{count}} verificações concluídas.",
+        readyLine_other:
+          "Pronto para vender. {{count}} verificações concluídas.",
         checksDone_one: "{{count}} verificação concluída",
         checksDone_other: "{{count}} verificações concluídas",
         issuesTitle: "Pendências",
@@ -6136,6 +6204,10 @@ const ptBR = {
       quote: "Cotar",
       outOfRange: "fora do raio de entrega. Ajuste as zonas em Configurações.",
       fee: "taxa",
+      itemsTitle: "Itens do pedido",
+      overrideTitle: "Endereço a {{km}} km — fora do raio de entrega.",
+      overridePlaceholder: "Motivo para entregar mesmo assim",
+      overrideHelp: "O motivo fica no pedido; cobra-se a faixa mais distante.",
       searchPlaceholder: "Buscar no cardápio…",
       loadingMenu: "Carregando cardápio…",
       removeItemAria: "Remover {{name}}",
@@ -6148,6 +6220,30 @@ const ptBR = {
       create: "Criar entrega",
       createError:
         "Não foi possível criar. Verifique o endereço (rua, número, cidade).",
+    },
+    address: {
+      searchPlaceholder: "Rua e número, ou CEP…",
+      searchAria: "Buscar endereço de entrega",
+      keepTyping: "Continue digitando…",
+      startHint: "Digite a rua e o número — ou o CEP — para ver as opções.",
+      noResults:
+        "Nada encontrado. Revise rua e número, ou marque o ponto no mapa.",
+      noOrigin:
+        "Filial sem endereço: a busca não sabe o que é perto. Configure em Rotas & Entregas.",
+      km: "{{value}} km",
+      outBadge: "fora do raio",
+      chosenDistance: "{{km}} km da loja · taxa {{fee}}",
+      chosenNoDistance: "Ponto confirmado. Distância indisponível.",
+      pinned: "ponto marcado no mapa",
+      pinLabel: "Ponto marcado no mapa",
+      selectedSr: "Endereço selecionado",
+      imprecise:
+        "O mapa achou a rua, não a porta. Confira o número ou arraste o pino.",
+      map: {
+        dragHint: "Arraste o pino ou clique no mapa para ajustar a porta.",
+        sketchNote:
+          "Mapa indisponível: croqui em escala. Clique para marcar o ponto.",
+      },
     },
   },
   customers: {
@@ -7748,7 +7844,38 @@ const ptBR = {
   reports: {
     noPermission: "Você não tem permissão para ver os relatórios.",
     printScreen: "Imprimir tela",
+    printFull: "Imprimir completo",
+    printPreparing: "Montando…",
     dailyReport: "Relatório diário",
+    live: {
+      on: "Ao vivo",
+      updating: "Atualizando…",
+      updatedAgo: "Ao vivo · há {{seconds}} s",
+      paused: "Pausado",
+      pauseHint: "Pausar para conferir sem o número mudar.",
+      resumeHint: "Voltar a atualizar automaticamente.",
+      closedPeriod: "Período fechado",
+      closedHint: "Período encerrado: os números não mudam mais.",
+    },
+    full: {
+      branchFallback: "Filial",
+      subtitle: "Período {{from}} a {{to}} · Emitido em {{generatedAt}}",
+      categories: "Categorias",
+      nowTitle: "Agora na operação",
+      nowDesc: "Em aberto neste instante — independe do período.",
+      now: {
+        openSessions: "Mesas servindo",
+        openBills: "Comandas em aberto",
+        production: "Fichas na produção",
+        deliveries: "Entregas na rua",
+        cashRegister: "Caixa",
+        cashOpen: "Aberto",
+        cashClosed: "Fechado",
+        unresolved: "Pagamentos sem destino",
+        unresolvedHint:
+          "Dinheiro que entrou sem caixa aberto e ainda não foi resolvido.",
+      },
+    },
     tabsAria: "Tipos de relatório",
     loading: "Carregando relatório…",
     loadError: "Não foi possível carregar o relatório agora.",
@@ -7774,6 +7901,7 @@ const ptBR = {
     },
     tabs: {
       overview: "Visão geral",
+      full: "Completo",
       impact: "Impacto",
       reconciliation: "Reconciliação",
       consistency: "Saúde do sistema",
@@ -7857,6 +7985,9 @@ const ptBR = {
         score: "Score",
         formula: "Fórmula",
         attribution: "Atribuição",
+      },
+      full: {
+        section: "Seção",
       },
     },
     overview: {

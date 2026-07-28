@@ -70,6 +70,73 @@ export class CashRegistersService {
     return this.calculateSummary(user, cashRegister);
   }
 
+  /**
+   * QUAIS contas estão travando o fechamento — e quanto falta em cada uma.
+   *
+   * O contador sozinho (`pendingBillsCount`) dizia "2 contas em pagamento" e o
+   * fechamento respondia "Resolva as contas em pagamento antes de fechar o
+   * caixa". Nenhum dos dois dizia QUAIS. Quem opera à meia-noite ficava
+   * abrindo mesa por mesa no mapa do salão procurando as duas que faltavam —
+   * e as contas que travam podem nem ter mesa (balcão, retirada, entrega),
+   * então o mapa do salão às vezes nem tinha o que mostrar.
+   *
+   * Aqui elas viram uma lista com nome, valor e restante, e a tela leva o
+   * operador até cada uma.
+   */
+  async findPendingBills(user: JwtPayload) {
+    const branchId = this.getBranchId(user);
+    const bills = await this.prisma.bill.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        status: {
+          in: [BillStatus.PAYMENT_REQUESTED, BillStatus.PARTIALLY_PAID],
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+      select: {
+        id: true,
+        status: true,
+        totalCents: true,
+        paidCents: true,
+        createdAt: true,
+        tableSessionId: true,
+        session: {
+          select: {
+            id: true,
+            table: { select: { id: true, code: true } },
+          },
+        },
+        order: { select: { code: true, channel: true } },
+      },
+    });
+
+    return {
+      count: bills.length,
+      remainingCents: bills.reduce(
+        (total, bill) => total + Math.max(0, bill.totalCents - bill.paidCents),
+        0,
+      ),
+      bills: bills.map((bill) => ({
+        id: bill.id,
+        status: bill.status,
+        totalCents: bill.totalCents,
+        paidCents: bill.paidCents,
+        remainingCents: Math.max(0, bill.totalCents - bill.paidCents),
+        createdAt: bill.createdAt,
+        tableSessionId: bill.tableSessionId,
+        tableId: bill.session?.table?.id ?? null,
+        tableCode: bill.session?.table?.code ?? null,
+        // Conta sem mesa existe: balcão, retirada e entrega fecham por aqui do
+        // mesmo jeito. Sem o código do pedido, essas ficariam sem nome nenhum
+        // na lista — que é exatamente o caso mais difícil de achar.
+        orderCode: bill.order?.code ?? null,
+        channel: bill.order?.channel ?? null,
+      })),
+    };
+  }
+
   async findUnlinkedPayments(user: JwtPayload) {
     const branchId = this.getBranchId(user);
     const where: Prisma.ExternalPaymentRecordWhereInput = {
@@ -612,9 +679,15 @@ export class CashRegistersService {
         },
       });
       if (pendingBills > 0) {
-        throw new BadRequestException(
-          'Resolva as contas em pagamento antes de fechar o caixa.',
-        );
+        // `code` para a tela abrir a lista das contas em vez de mostrar uma
+        // frase que não diz QUAIS são. Reconhecer o texto quebraria na
+        // primeira tradução; o código não.
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'PENDING_BILLS_BLOCK_CLOSE',
+          pendingBills,
+          message: `Há ${pendingBills} conta(s) em pagamento. Resolva antes de fechar o caixa.`,
+        });
       }
     }
 

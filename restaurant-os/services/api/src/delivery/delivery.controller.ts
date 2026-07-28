@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { DeliveryService } from './delivery.service';
 import {
+  AddressSearchDto,
   AssignDeliveryDto,
   CompleteDeliveryDto,
   ConfirmCourierReturnDto,
@@ -134,11 +135,42 @@ export class DeliveryController {
     return this.delivery.setConfig(user.tenantId, this.branch(user), body);
   }
 
+  /**
+   * Busca de endereço conforme o operador digita.
+   *
+   * É `POST` e não `GET` porque o endereço de um cliente não pode virar query
+   * string: ela vaza para log de acesso, histórico do navegador e referer — os
+   * três lugares onde dado pessoal não deveria ficar. A permissão é a MESMA de
+   * criar entrega: quem não pode criar não tem por que consultar onde mora um
+   * cliente, e a busca gasta cota paga de geocoder.
+   */
+  @RequirePermissions('delivery.create')
+  @Post('address/search')
+  searchAddress(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: AddressSearchDto,
+  ) {
+    return this.delivery.searchAddress(
+      user.tenantId,
+      this.branch(user),
+      body.query,
+    );
+  }
+
   // Cotação ao vivo de um endereço (distância + taxa) — para o modal de pedido.
   @RequirePermissions('delivery.create')
   @Post('quote')
   quote(@CurrentUser() user: JwtPayload, @Body() body: DeliveryAddressDto) {
-    return this.delivery.quote(user.tenantId, this.branch(user), body.address);
+    const point =
+      body.lat != null && body.lng != null
+        ? { lat: body.lat, lng: body.lng }
+        : null;
+    return this.delivery.quote(
+      user.tenantId,
+      this.branch(user),
+      body.address,
+      point,
+    );
   }
 
   // Criar pedido de entrega (a partir de "Pedidos").
@@ -149,6 +181,9 @@ export class DeliveryController {
       customerName: body.customerName,
       phone: body.phone,
       address: body.address,
+      lat: body.lat,
+      lng: body.lng,
+      outOfRangeReason: body.outOfRangeReason,
       items: body.items,
     });
   }

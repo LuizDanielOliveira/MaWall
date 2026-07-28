@@ -1,9 +1,13 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   BillStatus,
+  CashRegisterStatus,
+  DeliveryStatus,
+  KitchenTicketStatus,
   PaymentMethod,
   ReservationStatus,
   StockMovementType,
+  TableSessionStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
@@ -1119,6 +1123,159 @@ export class ReportsService {
       totalCents: grouped
         .filter((g) => g.method !== PaymentMethod.PENDING)
         .reduce((t, g) => t + (g._sum.amountCents ?? 0), 0),
+    };
+  }
+
+  // ---- Relatório completo ------------------------------------------------
+
+  /**
+   * TODO O SISTEMA, NUMA CHAMADA SÓ.
+   *
+   * POR QUE ISTO EXISTE. A tela de relatórios tinha doze abas e cada aba era
+   * uma requisição. Quem queria o quadro inteiro — o dono no fim do dia, o
+   * contador no fim do mês — clicava doze vezes, e cada clique buscava um
+   * recorte num INSTANTE diferente. Imprimir era pior: a impressão pegava a aba
+   * aberta, então "imprimir o relatório" imprimia um pedaço dele.
+   *
+   * Aqui as seções são lidas EM PARALELO e trazem o mesmo carimbo de tempo.
+   * Duas linhas do relatório impresso nunca discordam por terem sido buscadas
+   * com dez minutos de diferença — que é o tipo de divergência que faz alguém
+   * perder uma tarde conferindo um caixa que estava certo.
+   *
+   * O bloco `now` é o que o dia ainda tem em aberto: mesa servindo, comanda sem
+   * pagar, ficha na produção, entrega na rua, caixa aberto. Ele responde a
+   * pergunta que nenhum recorte de período responde — "o que ainda está
+   * acontecendo agora?" — e é o que separa um relatório de um retrato antigo.
+   */
+  async full(user: JwtPayload, query: ReportQueryDto) {
+    const branchId = this.getBranchId(user);
+    const range = this.resolveRange(query);
+
+    const [
+      overview,
+      payments,
+      products,
+      categories,
+      cash,
+      tables,
+      production,
+      inventory,
+      customers,
+      reservations,
+      reconciliation,
+      now,
+      branch,
+    ] = await Promise.all([
+      this.overview(user, query),
+      this.payments(user, query),
+      this.products(user, query),
+      this.categories(user, query),
+      this.cash(user, query),
+      this.tables(user, query),
+      this.production(user, query),
+      this.inventory(user, query),
+      this.customers(user, query),
+      this.reservations(user, query),
+      this.reconciliation(user, query),
+      this.liveSnapshot(user.tenantId, branchId),
+      this.prisma.branch.findFirst({
+        where: { id: branchId, tenantId: user.tenantId },
+        select: { name: true, addressLabel: true },
+      }),
+    ]);
+
+    return {
+      generatedAt: new Date().toISOString(),
+      period: { from: range.from, to: range.to },
+      branch: {
+        name: branch?.name ?? null,
+        addressLabel: branch?.addressLabel ?? null,
+      },
+      now,
+      overview,
+      payments,
+      products,
+      categories,
+      cash,
+      tables,
+      production,
+      inventory,
+      customers,
+      reservations,
+      reconciliation,
+    };
+  }
+
+  /** O que está em aberto NESTE instante — independe do período escolhido. */
+  private async liveSnapshot(tenantId: string, branchId: string) {
+    const where = { tenantId, branchId };
+    const [
+      openSessions,
+      openBills,
+      ticketsInProduction,
+      deliveriesInFlight,
+      openRegister,
+      unlinkedPayments,
+    ] = await Promise.all([
+      this.prisma.tableSession.count({
+        where: { ...where, status: TableSessionStatus.OPEN },
+      }),
+      this.prisma.bill.count({ where: { ...where, status: BillStatus.OPEN } }),
+      this.prisma.kitchenTicket.count({
+        where: {
+          ...where,
+          status: {
+            in: [
+              KitchenTicketStatus.OPEN,
+              KitchenTicketStatus.IN_PREPARATION,
+              // READY conta: a ficha está pronta e ainda não saiu — é trabalho
+              // que a operação já fez e ainda deve ao cliente.
+              KitchenTicketStatus.READY,
+            ],
+          },
+        },
+      }),
+      this.prisma.deliveryOrder.count({
+        where: {
+          ...where,
+          status: {
+            in: [
+              DeliveryStatus.PENDING,
+              DeliveryStatus.ASSIGNED,
+              DeliveryStatus.DISPATCHED,
+            ],
+          },
+        },
+      }),
+      this.prisma.cashRegister.findFirst({
+        where: { ...where, status: CashRegisterStatus.OPEN },
+        select: { id: true, openedAt: true, openingAmountCents: true },
+        orderBy: { openedAt: 'desc' },
+      }),
+      // Dinheiro que entrou sem caixa aberto e ainda não foi resolvido. É a
+      // linha que mais some de relatório e mais aparece na conferência.
+      this.prisma.externalPaymentRecord.aggregate({
+        where: {
+          ...where,
+          cashRegisterId: null,
+          reviewedOutsideCashAt: null,
+          ignoredAt: null,
+        },
+        _sum: { amountCents: true },
+        _count: true,
+      }),
+    ]);
+
+    return {
+      at: new Date().toISOString(),
+      openSessions,
+      openBills,
+      ticketsInProduction,
+      deliveriesInFlight,
+      cashRegisterOpen: openRegister !== null,
+      cashRegisterOpenedAt: openRegister?.openedAt?.toISOString() ?? null,
+      unresolvedPaymentsCount: unlinkedPayments._count,
+      unresolvedPaymentsCents: unlinkedPayments._sum.amountCents ?? 0,
     };
   }
 

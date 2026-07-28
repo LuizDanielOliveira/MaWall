@@ -1,0 +1,188 @@
+import { AddressSearchService } from './address-search.service';
+import { resetPostalCodeCache } from '../public-store/brazilian-address';
+
+/**
+ * O BUG QUE ESTE ARQUIVO GUARDA.
+ *
+ * A busca de endereço do balcão não levava a loja como referência. "Rua das
+ * Flores 100" — como um brasileiro fala o endereço da própria rua — voltava
+ * como a rua homônima em Tocantins, a 1.263 km, e o pedido morria em "fora do
+ * raio de entrega". O sintoma era invisível no código: a chamada tinha sucesso,
+ * o provedor respondeu 200, e o número errado seguiu adiante sozinho.
+ *
+ * Os testes abaixo fixam o que impede a volta disso: a pergunta que sai daqui
+ * carrega `proximity`, pede mais de um candidato, e nunca inventa uma resposta
+ * quando o provedor não achou nada.
+ */
+
+const ORIGIN = { lat: -23.5613, lng: -46.6565 };
+
+function feature(overrides: Record<string, unknown> = {}) {
+  return {
+    geometry: { coordinates: [-46.6565, -23.5613] },
+    properties: {
+      mapbox_id: 'addr-1',
+      feature_type: 'address',
+      name: 'Rua Augusta 900',
+      full_address: 'Rua Augusta 900, São Paulo - São Paulo, 01305, Brasil',
+      coordinates: { accuracy: 'rooftop' },
+      match_code: { street: 'matched', address_number: 'matched' },
+      context: {
+        place: { name: 'São Paulo' },
+        region: { region_code: 'SP' },
+      },
+      ...overrides,
+    },
+  };
+}
+
+function ok(body: unknown) {
+  return { ok: true, status: 200, json: async () => body } as unknown as Response;
+}
+
+describe('AddressSearchService', () => {
+  const originalToken = process.env.MAPBOX_TOKEN;
+  let service: AddressSearchService;
+  let fetchMock: jest.Mock;
+
+  beforeEach(() => {
+    process.env.MAPBOX_TOKEN = 'sk.servidor';
+    service = new AddressSearchService();
+    fetchMock = jest.fn().mockResolvedValue(ok({ features: [feature()] }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    resetPostalCodeCache();
+  });
+
+  afterEach(() => {
+    process.env.MAPBOX_TOKEN = originalToken;
+    jest.restoreAllMocks();
+  });
+
+  it('leva a loja como referencia de proximidade', async () => {
+    await service.search('Rua das Flores 100', ORIGIN);
+
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    // A ordem é lng,lat — invertê-la põe a referência no meio do oceano e a
+    // Mapbox volta a ordenar como se não houvesse loja nenhuma.
+    expect(url.searchParams.get('proximity')).toBe('-46.6565,-23.5613');
+    expect(url.searchParams.get('country')).toBe('br');
+  });
+
+  it('pede varios candidatos em vez de um palpite', async () => {
+    await service.search('Rua Augusta', ORIGIN);
+
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(Number(url.searchParams.get('limit'))).toBeGreaterThan(1);
+  });
+
+  it('devolve lista vazia quando o provedor nao acha nada', async () => {
+    fetchMock.mockResolvedValue(ok({ features: [] }));
+
+    // Antes, um texto sem sentido virava uma cidade a 75 km porque o caminho
+    // antigo aceitava qualquer primeiro resultado. Vazio é a resposta honesta.
+    await expect(service.search('zzzqqq nao existe 999', ORIGIN)).resolves.toEqual(
+      [],
+    );
+  });
+
+  it('nao chama o provedor com consulta curta demais para significar algo', async () => {
+    await expect(service.search('ru', ORIGIN)).resolves.toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('trata CEP como CEP: ViaCEP para a estrutura, Mapbox so para o ponto', async () => {
+    fetchMock.mockImplementation((input: unknown) => {
+      const url = String(input);
+      if (url.includes('viacep')) {
+        return Promise.resolve(
+          ok({
+            cep: '01310-100',
+            logradouro: 'Avenida Paulista',
+            bairro: 'Bela Vista',
+            localidade: 'São Paulo',
+            uf: 'SP',
+          }),
+        );
+      }
+      return Promise.resolve(ok({ features: [feature()] }));
+    });
+
+    const [candidate] = await service.search('01310-100', ORIGIN);
+
+    expect(candidate.city).toBe('São Paulo');
+    expect(candidate.state).toBe('SP');
+    // A entrada estruturada existe para a Mapbox não re-adivinhar cidade e UF
+    // que o ViaCEP já afirmou — no Brasil, rua homônima em outro município é a
+    // regra, não a exceção.
+    const geocodeCall = fetchMock.mock.calls
+      .map((call) => String(call[0]))
+      .find((url) => url.includes('api.mapbox.com'));
+    expect(new URL(geocodeCall as string).searchParams.get('place')).toBe(
+      'São Paulo',
+    );
+  });
+
+  it('funciona sem coordenada da filial, apenas sem o vies', async () => {
+    const candidates = await service.search('Rua Augusta 900', null);
+
+    expect(candidates).toHaveLength(1);
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.searchParams.has('proximity')).toBe(false);
+  });
+
+  describe('precisao declarada', () => {
+    it('confia num telhado com rua e numero batendo', async () => {
+      const [candidate] = await service.search('Rua Augusta 900', ORIGIN);
+      expect(candidate.precisionMeters).toBe(15);
+    });
+
+    it('rebaixa quando a rua encontrada nao e a pedida', async () => {
+      fetchMock.mockResolvedValue(
+        ok({
+          features: [
+            feature({ match_code: { street: 'unmatched', address_number: 'matched' } }),
+          ],
+        }),
+      );
+
+      const [candidate] = await service.search('Rua Augusta 900', ORIGIN);
+      expect(candidate.precisionMeters).toBe(800);
+    });
+
+    it('rebaixa para a quadra quando so o numero nao bate', async () => {
+      fetchMock.mockResolvedValue(
+        ok({
+          features: [
+            feature({ match_code: { street: 'matched', address_number: 'unmatched' } }),
+          ],
+        }),
+      );
+
+      const [candidate] = await service.search('Rua Augusta 900', ORIGIN);
+      expect(candidate.precisionMeters).toBe(150);
+    });
+
+    it('ignora a confianca global, que numa busca curta mede a pergunta e nao a resposta', async () => {
+      // `confidence: low` aqui só diz que ninguém digitou CEP, cidade e UF.
+      // Tratar isso como imprecisão (o que a loja pública faz, e está certo lá,
+      // porque a entrada dela é estruturada) marcaria todo endereço de balcão
+      // como "centro de CEP" e a tela gritaria sobre um telhado exato.
+      fetchMock.mockResolvedValue(
+        ok({
+          features: [
+            feature({
+              match_code: {
+                street: 'matched',
+                address_number: 'matched',
+                confidence: 'low',
+              },
+            }),
+          ],
+        }),
+      );
+
+      const [candidate] = await service.search('Rua Augusta 900', ORIGIN);
+      expect(candidate.precisionMeters).toBe(15);
+    });
+  });
+});
