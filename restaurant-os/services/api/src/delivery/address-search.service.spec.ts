@@ -1,4 +1,8 @@
-import { AddressSearchService } from './address-search.service';
+import {
+  AddressSearchService,
+  extractNumber,
+  extractPostalCode,
+} from './address-search.service';
 import { resetPostalCodeCache } from '../public-store/brazilian-address';
 
 /**
@@ -184,5 +188,101 @@ describe('AddressSearchService', () => {
       const [candidate] = await service.search('Rua Augusta 900', ORIGIN);
       expect(candidate.precisionMeters).toBe(15);
     });
+  });
+});
+
+/**
+ * O QUE QUEBROU EM PRODUCAO.
+ *
+ * Os dois tokens da Mapbox sao OPCIONAIS no `env.schema` — a instalacao de
+ * producao subiu sem eles. O geocoder ANTIGO degradava para o Nominatim; a
+ * busca nova nasceu so-Mapbox e passou a devolver lista vazia para tudo, o que
+ * na tela virou "Nada encontrado. Revise rua e numero" para endereco valido.
+ *
+ * Pior: o endereco do relato tinha o CEP na propria frase, e o ViaCEP (gratuito,
+ * sem token) resolve ele perfeitamente — inclusive corrigindo o nome da rua, que
+ * estava digitado errado. O dado mais confiavel da linha estava sendo ignorado
+ * porque a busca so tratava a frase INTEIRA como CEP.
+ */
+describe('degradacao sem token pago', () => {
+  const originalToken = process.env.MAPBOX_TOKEN;
+
+  beforeEach(() => {
+    delete process.env.MAPBOX_TOKEN;
+    resetPostalCodeCache();
+  });
+
+  afterEach(() => {
+    if (originalToken) process.env.MAPBOX_TOKEN = originalToken;
+    jest.restoreAllMocks();
+  });
+
+  it('resolve pelo CEP embutido na frase, sem nenhuma chamada a Mapbox', async () => {
+    const calls: string[] = [];
+    global.fetch = jest.fn(async (input: unknown) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes('viacep')) {
+        return ok({
+          cep: '11330-703',
+          logradouro: 'Rua Caiamoré',
+          bairro: 'Vila Margarida',
+          localidade: 'São Vicente',
+          uf: 'SP',
+        });
+      }
+      // Nominatim estruturado nao acha a via; a area acha.
+      if (url.includes('street=')) return ok([]);
+      return ok([{ lat: '-23.9673', lon: '-46.4018', display_name: 'Vila Margarida' }]);
+    }) as unknown as typeof fetch;
+
+    const service = new AddressSearchService();
+    const [candidate] = await service.search(
+      'R. Caimaioré, 160 - Vila Margarida, São Vicente - SP, 11330-703',
+      { lat: -23.96, lng: -46.39 },
+    );
+
+    expect(candidate).toBeDefined();
+    // O nome vem do ViaCEP, nao do que foi digitado: a rua e "Caiamoré".
+    expect(candidate.label).toBe('Rua Caiamoré');
+    expect(candidate.city).toBe('São Vicente');
+    // Coordenada de AREA: nao e a porta, e a precisao declarada diz isso para a
+    // tela pedir o pino em vez de fingir exatidao.
+    expect(candidate.precisionMeters).toBeGreaterThanOrEqual(800);
+    expect(calls.some((url) => url.includes('api.mapbox.com'))).toBe(false);
+  });
+
+  it('cai no Nominatim em texto livre em vez de devolver lista vazia', async () => {
+    global.fetch = jest.fn(async () =>
+      ok([{ lat: '-23.55', lon: '-46.63', display_name: 'Avenida Paulista, São Paulo' }]),
+    ) as unknown as typeof fetch;
+
+    const service = new AddressSearchService();
+    const candidates = await service.search('Avenida Paulista', {
+      lat: -23.56,
+      lng: -46.65,
+    });
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].fullLabel).toContain('Paulista');
+  });
+});
+
+describe('recorte de CEP e numero na frase', () => {
+  it('acha o CEP no fim da linha colada pelo operador', () => {
+    expect(
+      extractPostalCode('R. Caimaioré, 160 - Vila Margarida, São Vicente - SP, 11330-703'),
+    ).toBe('11330703');
+    expect(extractNumber('R. Caimaioré, 160 - Vila Margarida, SP, 11330-703')).toBe('160');
+  });
+
+  it('nao confunde telefone com CEP', () => {
+    // 11 digitos seguidos nao sao um CEP; sem a fronteira, o recorte pegaria
+    // oito digitos do meio de um telefone e buscaria um endereco inexistente.
+    expect(extractPostalCode('ligar 11987654321')).toBeNull();
+  });
+
+  it('sem CEP devolve null e o fluxo segue para texto livre', () => {
+    expect(extractPostalCode('Avenida Paulista 1000')).toBeNull();
   });
 });

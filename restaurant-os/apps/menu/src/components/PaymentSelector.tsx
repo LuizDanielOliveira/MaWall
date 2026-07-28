@@ -60,7 +60,11 @@ export function PaymentSelector({
 }) {
   return (
     <fieldset className="shop-pay">
-      <legend className="shop-field__label">{t.payment.title}</legend>
+      {/* O `fieldset` PRECISA de `legend` para o leitor de tela agrupar os
+          radios, mas a seção do checkout já mostra o mesmo título logo acima —
+          e os dois juntos apareciam como "Como você vai pagar" duas vezes.
+          Fica só para quem ouve. */}
+      <legend className="shop-sr">{t.payment.title}</legend>
       <div className="shop-pay__grid">
         {optionsFor(pickup).map((option) => {
           const selected = value === option.intent;

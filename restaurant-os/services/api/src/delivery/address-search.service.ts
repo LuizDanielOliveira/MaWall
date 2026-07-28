@@ -147,6 +147,10 @@ export class AddressSearchService {
     return process.env.MAPBOX_TOKEN ?? '';
   }
 
+  /** Mesmo padrão do `GeocodingProvider`: self-host quando configurado. */
+  private readonly nominatimBase =
+    process.env.NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org';
+
   /**
    * Busca conforme o operador digita.
    *
@@ -165,11 +169,26 @@ export class AddressSearchService {
     const cached = this.readCache(key);
     if (cached) return cached;
 
-    const postalCode = normalizePostalCode(q);
-    const candidates = postalCode
-      ? await this.searchByPostalCode(postalCode)
-      : await this.searchFreeText(q, origin);
+    /**
+     * CEP DENTRO da frase, não só a frase inteira.
+     *
+     * O operador cola o endereço completo do cliente — "R. Caimaioré, 160 -
+     * Vila Margarida, São Vicente - SP, 11330-703". Exigir que a busca INTEIRA
+     * fosse um CEP jogava fora o dado mais confiável da linha. E ele é o mais
+     * confiável por dois motivos: o ViaCEP é gratuito e não depende de token, e
+     * ele corrige o nome — a rua ali chama "Caiamoré", não "Caimaioré", e
+     * nenhuma busca por texto acha um nome digitado errado.
+     */
+    const postalCode = normalizePostalCode(q) ?? extractPostalCode(q);
+    if (postalCode) {
+      const byCep = await this.searchByPostalCode(postalCode, extractNumber(q));
+      if (byCep.length > 0) {
+        this.writeCache(key, byCep);
+        return byCep;
+      }
+    }
 
+    const candidates = await this.searchFreeText(q, origin);
     this.writeCache(key, candidates);
     return candidates;
   }
@@ -180,23 +199,42 @@ export class AddressSearchService {
    */
   private async searchByPostalCode(
     postalCode: string,
+    houseNumber: string,
   ): Promise<AddressCandidate[]> {
     const address = await lookupPostalCode(postalCode);
     if (!address) return [];
 
-    const coordinate = await this.forwardStructured(address, '');
+    /**
+     * A coordenada, em cascata. O ViaCEP dá a ESTRUTURA e nunca a coordenada,
+     * então ela vem de fora — e cada degrau é pior e mais barato que o
+     * anterior:
+     *   1. Mapbox estruturada (com o número da casa) — a porta;
+     *   2. Nominatim estruturada, gratuita — costuma achar a via;
+     *   3. Nominatim pelo bairro/cidade — não é a casa, e a precisão declarada
+     *      diz isso para a tela pedir o pino.
+     *
+     * O degrau 3 existe porque sem ele, uma instalação sem token pago devolvia
+     * lista VAZIA para um endereço que o ViaCEP conhece perfeitamente — que é
+     * exatamente o "Nada encontrado" visto em produção.
+     */
+    const coordinate =
+      (await this.forwardStructured(address, houseNumber)) ??
+      (await this.nominatimStructured(address, houseNumber)) ??
+      (await this.nominatimArea(address));
     if (!coordinate) return [];
 
     return [
       {
         id: `cep:${postalCode}`,
         label: address.street || address.city,
-        fullLabel: composeLabel(address, null),
+        fullLabel: composeLabel(address, houseNumber || null),
         lat: coordinate.lat,
         lng: coordinate.lng,
         // Sem número, o CEP localiza a via — não a porta. Dizer isso é o que
         // permite a tela pedir o número em vez de mandar o entregador adivinhar.
-        precisionMeters: Math.max(coordinate.meters, 150),
+        precisionMeters: houseNumber
+          ? coordinate.meters
+          : Math.max(coordinate.meters, 150),
         kind: address.street ? 'street' : 'place',
         postalCode: address.postalCode,
         city: address.city,
@@ -212,7 +250,10 @@ export class AddressSearchService {
     origin: { lat: number; lng: number } | null,
   ): Promise<AddressCandidate[]> {
     const token = this.token;
-    if (!token) return [];
+    // Sem token pago, cai no Nominatim em vez de devolver lista vazia. O
+    // geocoder ANTIGO já degradava assim; a busca nova nasceu só-Mapbox e por
+    // isso uma instalação sem token virou "Nada encontrado" para tudo.
+    if (!token) return this.nominatimFreeText(query, origin);
 
     const url = new URL('https://api.mapbox.com/search/geocode/v6/forward');
     url.searchParams.set('q', query);
@@ -298,6 +339,143 @@ export class AddressSearchService {
       },
       number,
     );
+  }
+
+  /* ------------------------------------------------- Nominatim (gratuito) */
+
+  /**
+   * O plano B de todo o serviço.
+   *
+   * `NOMINATIM_URL` aceita self-host; sem ela aponta para o serviço público do
+   * OSM, cuja política proíbe volume. Como plano B de um Mapbox que responde, o
+   * tráfego é residual — mas uma instalação SEM token pago passa a depender
+   * dele de verdade, e aí configurar uma URL própria deixa de ser opcional.
+   */
+  private async nominatimSearch(
+    params: Record<string, string>,
+  ): Promise<Array<{ lat: string; lon: string; display_name?: string }>> {
+    const url = new URL(`${this.nominatimBase}/search`);
+    url.searchParams.set('format', 'json');
+    url.searchParams.set('countrycodes', 'br');
+    url.searchParams.set('addressdetails', '0');
+    for (const [key, value] of Object.entries(params)) {
+      if (value) url.searchParams.set(key, value);
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          // Exigido pela política de uso do OSM: pedido sem identificação é
+          // bloqueado, e o bloqueio não avisa.
+          'User-Agent': 'RestaurantOS/1.0 (delivery geocoding)',
+          'Accept-Language': 'pt-BR',
+        },
+      });
+      if (!response.ok) return [];
+      const body: unknown = await response.json();
+      return Array.isArray(body) ? body : [];
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async nominatimFreeText(
+    query: string,
+    origin: { lat: number; lng: number } | null,
+  ): Promise<AddressCandidate[]> {
+    // `viewbox` é o `proximity` dos pobres: o Nominatim não tem viés por ponto,
+    // mas aceita uma caixa. ~0,6° ≈ 60 km de lado, folgado para uma área de
+    // entrega e apertado o bastante para não trazer outro estado.
+    const viewbox = origin
+      ? [
+          origin.lng - 0.6,
+          origin.lat + 0.6,
+          origin.lng + 0.6,
+          origin.lat - 0.6,
+        ].join(',')
+      : '';
+
+    const rows = await this.nominatimSearch({
+      q: query,
+      limit: '5',
+      ...(viewbox ? { viewbox, bounded: '0' } : {}),
+    });
+
+    return rows
+      .map((row, index): AddressCandidate | null => {
+        const lat = Number(row.lat);
+        const lng = Number(row.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        const label = row.display_name ?? query;
+        return {
+          id: `osm:${index}:${lat.toFixed(5)},${lng.toFixed(5)}`,
+          label: label.split(',').slice(0, 2).join(',').trim(),
+          fullLabel: label,
+          lat,
+          lng,
+          // O Nominatim não declara precisão de forma comparável à Mapbox.
+          // 150 m é a leitura honesta: acerta a via, não a porta.
+          precisionMeters: 150,
+          kind: 'street' as const,
+          postalCode: null,
+          city: null,
+          state: null,
+          district: null,
+        };
+      })
+      .filter((candidate): candidate is AddressCandidate => candidate !== null);
+  }
+
+  /** Entrada estruturada com o nome de rua que o ViaCEP corrigiu. */
+  private async nominatimStructured(
+    address: BrazilianAddress,
+    houseNumber: string,
+  ): Promise<{ lat: number; lng: number; meters: number } | null> {
+    if (!address.street) return null;
+    const [row] = await this.nominatimSearch({
+      street: [houseNumber, address.street].filter(Boolean).join(' '),
+      city: address.city,
+      state: address.state,
+      postalcode: address.postalCode,
+      limit: '1',
+    });
+    if (!row) return null;
+    const lat = Number(row.lat);
+    const lng = Number(row.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    return { lat, lng, meters: houseNumber ? 90 : 150 };
+  }
+
+  /**
+   * O último degrau: bairro, senão cidade.
+   *
+   * NÃO é a casa, e a precisão declarada (800 m) diz isso — a tela mostra "o
+   * mapa achou a rua, não a porta" e o operador arrasta o pino. Devolver isto é
+   * melhor que devolver nada: o pedido continua possível e a taxa sai de uma
+   * distância aproximada que o operador pode corrigir, em vez de o atendimento
+   * parar com "Nada encontrado".
+   */
+  private async nominatimArea(
+    address: BrazilianAddress,
+  ): Promise<{ lat: number; lng: number; meters: number } | null> {
+    for (const q of [
+      [address.district, address.city, address.state].filter(Boolean).join(', '),
+      [address.city, address.state].filter(Boolean).join(', '),
+    ]) {
+      if (!q) continue;
+      const [row] = await this.nominatimSearch({ q, limit: '1' });
+      if (!row) continue;
+      const lat = Number(row.lat);
+      const lng = Number(row.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      return { lat, lng, meters: 800 };
+    }
+    return null;
   }
 
   private toCandidate(
@@ -388,6 +566,31 @@ export class AddressSearchService {
     }
     this.cache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
   }
+}
+
+/**
+ * Acha um CEP DENTRO de uma frase.
+ *
+ * "…, São Vicente - SP, 11330-703" tem o dado mais confiável da linha no fim.
+ * Aceita com e sem hífen; exige a fronteira de palavra para não recortar oito
+ * dígitos do meio de um telefone ou de um número de casa comprido.
+ */
+export function extractPostalCode(query: string): string | null {
+  const match = /(?:^|[^\d])(\d{5})-?(\d{3})(?:[^\d]|$)/.exec(query);
+  return match ? `${match[1]}${match[2]}` : null;
+}
+
+/**
+ * O número da casa numa frase de endereço.
+ *
+ * Pega o primeiro número curto que venha depois de uma vírgula ou de "nº" — o
+ * lugar onde o brasileiro escreve o número. Ignora o CEP (que já saiu) e
+ * qualquer sequência longa demais para ser porta.
+ */
+export function extractNumber(query: string): string {
+  const withoutCep = query.replace(/\d{5}-?\d{3}/g, ' ');
+  const match = /(?:,|n[º°.]?\s*)\s*(\d{1,6})\b/i.exec(withoutCep);
+  return match?.[1] ?? '';
 }
 
 function composeLabel(address: BrazilianAddress, number: string | null) {
