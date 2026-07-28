@@ -1,0 +1,1522 @@
+/**
+ * VITRINE v2 — identidade, catalogo, pedido, camadas.
+ *
+ * Carregado DEPOIS de `shop.css`, que continua dono dos tokens (paleta clara e
+ * escura, com os contrastes ja medidos la) e das telas de endereco e checkout
+ * que ainda usam as classes antigas. Este arquivo so acrescenta: os nomes nao
+ * colidem, entao trocar a vitrine nao mexe em fluxos que funcionam.
+ *
+ * PROFUNDIDADE POR NIVEL, nao por borda em tudo. No tema escuro, uma borda em
+ * cada elemento vira uma grade cinza e a tela inteira achata; luminosidade
+ * separa melhor e cansa menos.
+ */
+
+:root {
+  --shop-elev-1: var(--ros-surface);
+  --shop-elev-2: var(--ros-surface-soft);
+  --shop-rail: 13rem;
+  --shop-aside: 22rem;
+  --shop-gutter: clamp(1rem, 3vw, 2rem);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shop-elev-1: #232326;
+    --shop-elev-2: #2a2a2e;
+  }
+}
+
+.shop-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- Identidade da loja ------------------------------------------------- */
+.shop-identity {
+  padding: 1.25rem var(--shop-gutter) 0.75rem;
+  max-width: 84rem;
+  margin: 0 auto;
+}
+
+.shop-identity__inner {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.shop-mark {
+  flex: 0 0 auto;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: var(--ros-radius-md);
+  object-fit: cover;
+  background: var(--ros-brand-soft);
+}
+
+.shop-mark.is-fallback {
+  display: grid;
+  place-items: center;
+  color: var(--ros-brand);
+  font-family: var(--ros-font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.shop-mark.is-small {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.625rem;
+  font-size: 0.75rem;
+}
+
+.shop-identity__text {
+  min-width: 0;
+}
+
+.shop-identity h1 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: clamp(1.35rem, 3.4vw, 1.75rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ros-ink);
+  line-height: 1.15;
+}
+
+.shop-identity__ops {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.3rem 0 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ros-ink);
+}
+
+.shop-identity__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.15rem 0 0;
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-identity__ops > span[aria-hidden],
+.shop-identity__meta > span[aria-hidden] {
+  color: var(--ros-ink-faint);
+}
+
+/* Estado: ponto + palavra. Cor sozinha nao comunica para quem nao distingue. */
+.shop-state-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.shop-state-dot i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.shop-state-dot.is-open {
+  color: var(--ros-success-strong);
+}
+.shop-state-dot.is-closed {
+  color: var(--ros-ink-muted);
+}
+
+.shop-identity__notice {
+  max-width: 84rem;
+  margin: 0.75rem 0 0;
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-brand-soft);
+  color: var(--ros-ink);
+  font-size: 0.8125rem;
+}
+
+/* --- Barra reduzida ----------------------------------------------------- */
+.shop-sticky {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--ros-canvas) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--ros-border);
+  transform: translateY(-100%);
+  opacity: 0;
+  transition:
+    transform 200ms var(--shop-ease),
+    opacity 160ms linear;
+  pointer-events: none;
+}
+
+.shop-sticky.is-visible {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.shop-sticky__inner {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  max-width: 84rem;
+  margin: 0 auto;
+  padding: 0.5rem var(--shop-gutter);
+}
+
+.shop-sticky__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.shop-sticky__text strong {
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: var(--ros-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shop-sticky__text .shop-state-dot {
+  font-size: 0.6875rem;
+}
+
+.shop-sticky__action {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.6rem;
+  border-radius: var(--ros-radius-pill);
+  border: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+  color: var(--ros-ink);
+  cursor: pointer;
+}
+
+.shop-sticky__action svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.shop-sticky__action.is-order {
+  border-color: transparent;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* --- Layout de tres zonas ----------------------------------------------- */
+.shop-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+  max-width: 84rem;
+  margin: 0 auto;
+  padding: 0.5rem var(--shop-gutter)
+    calc(var(--shop-bar-height) + env(safe-area-inset-bottom, 0px) + 1rem);
+}
+
+.shop-layout__rail {
+  min-width: 0;
+}
+.shop-layout__main {
+  min-width: 0;
+}
+.shop-layout__aside {
+  display: none;
+}
+
+@media (min-width: 62rem) {
+  .shop-layout {
+    grid-template-columns: minmax(0, 1fr) var(--shop-aside);
+    align-items: start;
+    gap: 1.5rem;
+    padding-bottom: 3rem;
+  }
+  .shop-layout__rail {
+    grid-column: 1 / -1;
+  }
+  .shop-layout__aside {
+    display: block;
+    position: sticky;
+    top: 4.25rem;
+  }
+}
+
+@media (min-width: 75rem) {
+  .shop-layout {
+    grid-template-columns: var(--shop-rail) minmax(0, 1fr) var(--shop-aside);
+  }
+  .shop-layout__rail {
+    grid-column: auto;
+    position: sticky;
+    top: 4.25rem;
+  }
+}
+
+/* --- Categorias --------------------------------------------------------- */
+.shop-cats {
+  position: relative;
+}
+
+.shop-cats__list {
+  display: flex;
+  gap: 0.375rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  padding: 0.125rem 0;
+}
+
+.shop-cats__list::-webkit-scrollbar {
+  display: none;
+}
+
+.shop-cats__item {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.5rem;
+  padding: 0 0.875rem;
+  border-radius: var(--ros-radius-pill);
+  border: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  scroll-snap-align: center;
+  transition:
+    color 140ms var(--shop-ease),
+    background-color 140ms var(--shop-ease),
+    border-color 140ms var(--shop-ease);
+}
+
+.shop-cats__item em {
+  font-style: normal;
+  font-size: 0.6875rem;
+  color: var(--ros-ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-cats__item.is-active {
+  border-color: transparent;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+.shop-cats__item.is-active em {
+  color: inherit;
+  opacity: 0.75;
+}
+
+@media (min-width: 75rem) {
+  .shop-cats__list {
+    flex-direction: column;
+    overflow: visible;
+    gap: 0.125rem;
+  }
+  .shop-cats__item {
+    width: 100%;
+    justify-content: space-between;
+    border-color: transparent;
+    background: transparent;
+    border-radius: var(--ros-radius-sm);
+  }
+  .shop-cats__item:hover {
+    background: var(--shop-elev-2);
+  }
+  .shop-cats__item.is-active {
+    background: var(--ros-brand-soft);
+    color: var(--ros-brand);
+  }
+  .shop-cats__item.is-active em {
+    color: var(--ros-brand);
+  }
+}
+
+/* --- Busca -------------------------------------------------------------- */
+.shop-search {
+  margin-bottom: 0.875rem;
+}
+
+.shop-search__field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0 0.875rem;
+  border-radius: var(--ros-radius-md);
+  border: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+  color: var(--ros-ink-muted);
+}
+
+.shop-search__field:focus-within {
+  border-color: var(--ros-brand-action);
+  box-shadow: 0 0 0 3px var(--ros-brand-soft);
+}
+
+.shop-search__field svg {
+  flex: 0 0 auto;
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.shop-search__field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--ros-ink);
+  /* 16px: abaixo disso o iOS aplica zoom automatico ao focar. */
+  font-size: 1rem;
+  outline: none;
+}
+
+.shop-search__field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.shop-search__clear {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  border: 0;
+  background: var(--shop-elev-2);
+  color: var(--ros-ink-muted);
+  cursor: pointer;
+}
+
+.shop-search__count {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+
+/* --- Secoes e grade ----------------------------------------------------- */
+.shop-section {
+  scroll-margin-top: 6rem;
+  margin-bottom: 1.75rem;
+}
+
+.shop-section__title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  font-family: var(--ros-font-display);
+  font-size: 1.0625rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--ros-ink);
+}
+
+.shop-section__title em {
+  font-style: normal;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ros-ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+}
+
+@media (min-width: 48rem) {
+  .shop-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 62rem) and (max-width: 74.99rem) {
+  .shop-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 90rem) {
+  .shop-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* --- Card de produto ---------------------------------------------------- */
+.shop-card {
+  position: relative;
+  border-radius: var(--ros-radius-md);
+  background: var(--shop-elev-1);
+  border: 1px solid var(--ros-border);
+  transition:
+    border-color 140ms var(--shop-ease),
+    box-shadow 200ms var(--shop-ease);
+}
+
+.shop-card:hover {
+  border-color: var(--ros-border-strong);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+.shop-card:has(.shop-card__hit:focus-visible) {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 2px;
+}
+
+.shop-card.is-soldout {
+  opacity: 0.62;
+}
+
+.shop-card__hit {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 6.5rem;
+  padding: 0.75rem;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  border-radius: inherit;
+}
+
+.shop-card__hit:disabled {
+  cursor: default;
+}
+.shop-card__hit:focus-visible {
+  outline: none;
+}
+
+.shop-card__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.shop-card__name {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  color: var(--ros-ink);
+  line-height: 1.25;
+}
+
+.shop-card__desc {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--ros-ink-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.shop-card__price {
+  margin-top: auto;
+  padding-top: 0.35rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  color: var(--ros-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-card__state {
+  font-style: normal;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ros-danger-strong);
+}
+
+.shop-card__thumb {
+  flex: 0 0 auto;
+  width: 5.25rem;
+  height: 5.25rem;
+  border-radius: var(--ros-radius-sm);
+  overflow: hidden;
+  background: var(--shop-elev-2);
+}
+
+.shop-card__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 200ms linear;
+}
+
+.shop-card__thumb img.is-loaded {
+  opacity: 1;
+}
+
+/* Sem foto: iniciais num campo de cor derivado do nome. Identidade estavel,
+   sem inventar fotografia de outro prato. */
+.shop-card__thumb.is-fallback {
+  display: grid;
+  place-items: center;
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: hsl(var(--h, 20) 42% 34%);
+  background: radial-gradient(
+    120% 120% at 30% 20%,
+    hsl(var(--h, 20) 55% 92%),
+    hsl(var(--h, 20) 45% 84%)
+  );
+}
+
+@media (prefers-color-scheme: dark) {
+  .shop-card__thumb.is-fallback {
+    color: hsl(var(--h, 20) 60% 80%);
+    background: radial-gradient(
+      120% 120% at 30% 20%,
+      hsl(var(--h, 20) 28% 26%),
+      hsl(var(--h, 20) 24% 19%)
+    );
+  }
+}
+
+.shop-card__action {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.shop-card__inorder {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+  padding: 0.2rem 0.45rem;
+  border-radius: var(--ros-radius-pill);
+}
+
+.shop-card__add {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--shop-elev-1);
+  color: var(--ros-ink);
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--shop-ease),
+    color 140ms var(--shop-ease),
+    border-color 140ms var(--shop-ease),
+    transform 120ms var(--shop-ease);
+}
+
+.shop-card__add svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.shop-card__add:hover {
+  background: var(--ros-brand-action);
+  border-color: transparent;
+  color: var(--ros-on-brand);
+}
+
+.shop-card__add:active {
+  transform: scale(0.94);
+}
+
+/* --- Painel do pedido --------------------------------------------------- */
+.shop-aside__panel {
+  border-radius: var(--ros-radius-lg);
+  border: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+  padding: 1rem;
+  max-height: calc(100dvh - 6rem);
+  overflow-y: auto;
+}
+
+.shop-aside__title {
+  margin: 0 0 0.75rem;
+  font-family: var(--ros-font-display);
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--ros-ink);
+}
+
+.shop-order {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.shop-order--empty {
+  align-items: flex-start;
+  gap: 0.35rem;
+  padding: 0.5rem 0 0.25rem;
+}
+
+.shop-order__emptytitle {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: var(--ros-ink);
+}
+.shop-order__emptybody {
+  margin: 0 0 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-order__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.shop-order__list > li + li {
+  border-top: 1px solid var(--ros-border);
+}
+
+.shop-order__line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+}
+
+.shop-order__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.shop-order__info strong {
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: var(--ros-ink);
+}
+.shop-order__info em {
+  font-style: normal;
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-order__ops {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--ros-ink-faint);
+}
+
+.shop-order__link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ros-brand);
+  cursor: pointer;
+}
+
+.shop-order__link.is-danger {
+  color: var(--ros-danger-strong);
+}
+
+.shop-order__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+.shop-order__value {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-ink);
+}
+
+.shop-order__totals {
+  border-top: 1px solid var(--ros-border);
+  padding-top: 0.75rem;
+}
+.shop-order__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  color: var(--ros-ink-muted);
+}
+.shop-order__row strong {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--ros-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-order__cta {
+  width: 100%;
+}
+
+/* --- Pedido minimo ------------------------------------------------------ */
+.shop-min {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.shop-min__track {
+  height: 0.375rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--shop-elev-2);
+  overflow: hidden;
+}
+
+.shop-min__track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ros-brand-action);
+  transition: width 180ms var(--shop-ease);
+}
+
+.shop-min p {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+.shop-min.is-reached .shop-min__track i {
+  background: var(--ros-success-strong);
+}
+
+/* --- Stepper ------------------------------------------------------------ */
+.shop-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  border-radius: var(--ros-radius-pill);
+  border: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+}
+
+.shop-stepper button {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  background: none;
+  color: var(--ros-ink);
+  cursor: pointer;
+  border-radius: 50%;
+}
+
+.shop-stepper button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.shop-stepper button svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.shop-stepper b {
+  min-width: 1.25rem;
+  text-align: center;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-ink);
+}
+
+/* --- Barra fixa do mobile ----------------------------------------------- */
+.shop-orderbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 45;
+  padding: 0.625rem var(--shop-gutter)
+    calc(0.625rem + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--ros-canvas) 90%, transparent);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--ros-border);
+}
+
+@media (min-width: 62rem) {
+  .shop-orderbar {
+    display: none;
+  }
+}
+
+.shop-orderbar__btn {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 84rem;
+  margin: 0 auto;
+  min-height: 3.25rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  cursor: pointer;
+  box-shadow: var(--ros-shadow-md);
+}
+
+.shop-orderbar__count {
+  display: grid;
+  place-items: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 0.375rem;
+  border-radius: var(--ros-radius-pill);
+  background: color-mix(in srgb, var(--ros-on-brand) 22%, transparent);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-orderbar__label {
+  flex: 1;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+.shop-orderbar__label em {
+  font-style: normal;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  opacity: 0.85;
+}
+.shop-orderbar__btn strong {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Camada (sheet / dialog) -------------------------------------------- */
+.shop-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(16, 12, 8, 0.52);
+  backdrop-filter: blur(3px);
+  animation: shop-fade 160ms linear;
+}
+
+@media (min-width: 48rem) {
+  .shop-sheet {
+    align-items: center;
+    padding: 1.5rem;
+  }
+}
+
+.shop-sheet__panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 92dvh;
+  background: var(--shop-elev-1);
+  border-radius: var(--ros-radius-lg) var(--ros-radius-lg) 0 0;
+  box-shadow: var(--ros-shadow-lg);
+  animation: shop-rise 220ms var(--shop-ease);
+}
+
+@media (min-width: 48rem) {
+  .shop-sheet__panel {
+    max-width: 34rem;
+    border-radius: var(--ros-radius-lg);
+    animation: shop-pop 200ms var(--shop-ease);
+  }
+  .shop-sheet__panel.is-wide {
+    max-width: 44rem;
+  }
+}
+
+.shop-sheet__grab {
+  width: 2.25rem;
+  height: 0.25rem;
+  margin: 0.5rem auto 0;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-border-strong);
+}
+
+@media (min-width: 48rem) {
+  .shop-sheet__grab {
+    display: none;
+  }
+}
+
+.shop-sheet__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1.125rem 0.625rem;
+}
+
+.shop-sheet__head h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--ros-ink);
+}
+
+.shop-sheet__head h2:focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 3px;
+  border-radius: 0.25rem;
+}
+
+.shop-sheet__sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-ink-muted);
+}
+
+.shop-sheet__close {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  border: 0;
+  background: var(--shop-elev-2);
+  color: var(--ros-ink-muted);
+  cursor: pointer;
+}
+
+.shop-sheet__close svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.shop-sheet__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 1.125rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.shop-sheet__foot {
+  flex: 0 0 auto;
+  padding: 0.875rem 1.125rem calc(0.875rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+  border-radius: 0 0 var(--ros-radius-lg) var(--ros-radius-lg);
+}
+
+/* --- Configurador ------------------------------------------------------- */
+.shop-conf__hero {
+  height: 11rem;
+  border-radius: var(--ros-radius-md);
+  overflow: hidden;
+  background: var(--shop-elev-2);
+}
+
+.shop-conf__hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shop-conf__hero.is-fallback {
+  display: grid;
+  place-items: center;
+  font-family: var(--ros-font-display);
+  font-size: 2.5rem;
+  font-weight: 700;
+  color: hsl(var(--h, 20) 42% 34%);
+  background: radial-gradient(
+    120% 120% at 30% 20%,
+    hsl(var(--h, 20) 55% 92%),
+    hsl(var(--h, 20) 45% 84%)
+  );
+}
+
+@media (prefers-color-scheme: dark) {
+  .shop-conf__hero.is-fallback {
+    color: hsl(var(--h, 20) 60% 80%);
+    background: radial-gradient(
+      120% 120% at 30% 20%,
+      hsl(var(--h, 20) 28% 26%),
+      hsl(var(--h, 20) 24% 19%)
+    );
+  }
+}
+
+.shop-conf__price {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--ros-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-conf__price em {
+  font-style: normal;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ros-ink-faint);
+}
+
+.shop-conf__blocked {
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  background: color-mix(in srgb, var(--ros-danger-strong) 12%, transparent);
+  color: var(--ros-danger-strong);
+  font-size: 0.8125rem;
+}
+
+.shop-conf__foot {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.shop-conf__cta {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* --- Campos ------------------------------------------------------------- */
+.shop-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.shop-field__label {
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--ros-ink);
+}
+.shop-field__hint {
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+.shop-field__error {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ros-danger-strong);
+}
+
+.shop-field input,
+.shop-field textarea {
+  width: 100%;
+  padding: 0.7rem 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--shop-elev-1);
+  color: var(--ros-ink);
+  font: inherit;
+  font-size: 1rem;
+  resize: vertical;
+}
+
+.shop-field input:focus-visible,
+.shop-field textarea:focus-visible {
+  outline: none;
+  border-color: var(--ros-brand-action);
+  box-shadow: 0 0 0 3px var(--ros-brand-soft);
+}
+
+.shop-field input[aria-invalid='true'] {
+  border-color: var(--ros-danger-strong);
+}
+
+/* --- Pagamento ---------------------------------------------------------- */
+.shop-pay {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.shop-pay__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.shop-pay__card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.75rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--ros-radius-md);
+  border: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--shop-ease),
+    background-color 140ms var(--shop-ease);
+}
+
+.shop-pay__card input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.shop-pay__card:has(input:focus-visible) {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 2px;
+}
+.shop-pay__card.is-on {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-soft);
+}
+
+.shop-pay__glyph {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--ros-ink-muted);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.shop-pay__card.is-on .shop-pay__glyph {
+  stroke: var(--ros-brand);
+}
+
+.shop-pay__text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.shop-pay__text strong {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  color: var(--ros-ink);
+}
+.shop-pay__text em {
+  font-style: normal;
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-pay__tick {
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  border: 2px solid var(--ros-border-strong);
+}
+
+.shop-pay__card.is-on .shop-pay__tick {
+  border-color: var(--ros-brand-action);
+  background: radial-gradient(
+    circle at 50% 50%,
+    var(--ros-brand-action) 0 42%,
+    transparent 43%
+  );
+}
+
+.shop-change {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.shop-change__choice {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.shop-change__choice button {
+  flex: 1;
+  min-height: 2.75rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--shop-elev-1);
+  color: var(--ros-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shop-change__choice button.is-on {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand);
+}
+
+/* --- Estados ------------------------------------------------------------ */
+.shop-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  padding: 2rem 1rem;
+  border-radius: var(--ros-radius-md);
+  border: 1px dashed var(--ros-border-strong);
+}
+
+.shop-empty__title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  color: var(--ros-ink);
+}
+.shop-empty__body {
+  margin: 0 0 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.75rem 0.875rem;
+  margin-bottom: 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  font-size: 0.8125rem;
+}
+
+.shop-notice strong {
+  color: var(--ros-ink);
+}
+.shop-notice span {
+  color: var(--ros-ink-muted);
+}
+.shop-notice.is-closed {
+  background: color-mix(in srgb, var(--ros-ink) 6%, transparent);
+  border: 1px solid var(--ros-border);
+}
+
+/* Aviso de mudanca no pedido: precisa ser lido, nao decorado. */
+.shop-changed {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.875rem;
+  margin-bottom: 0.875rem;
+  border-radius: var(--ros-radius-md);
+  border: 1px solid color-mix(in srgb, #b7791f 40%, var(--ros-border));
+  background: color-mix(in srgb, #b7791f 10%, transparent);
+}
+
+.shop-changed strong {
+  font-size: 0.875rem;
+  color: var(--ros-ink);
+}
+.shop-changed ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.8125rem;
+  color: var(--ros-ink-muted);
+}
+.shop-changed button {
+  align-self: flex-start;
+  margin-top: 0.25rem;
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border-strong);
+  background: var(--shop-elev-1);
+  color: var(--ros-ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+/* Desfazer remocao: discreto, some sozinho, nao bloqueia nada. */
+.shop-undo {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--shop-bar-height) + env(safe-area-inset-bottom, 0px) + 1rem);
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.625rem 0.75rem 0.625rem 1rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-ink);
+  color: var(--ros-canvas);
+  box-shadow: var(--ros-shadow-md);
+  font-size: 0.8125rem;
+  animation: shop-fade 160ms linear;
+}
+
+.shop-undo button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+}
+
+@media (min-width: 62rem) {
+  .shop-undo {
+    bottom: 1.5rem;
+  }
+}
+
+/* --- Esqueletos --------------------------------------------------------- */
+.shop-skeleton {
+  border-radius: var(--ros-radius-sm);
+  background: linear-gradient(
+    90deg,
+    var(--shop-elev-2) 25%,
+    var(--shop-elev-1) 50%,
+    var(--shop-elev-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: shop-shimmer 1.4s linear infinite;
+}
+
+.shop-skeleton--logo {
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: var(--ros-radius-md);
+}
+.shop-skeleton--title {
+  width: 11rem;
+  height: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+.shop-skeleton--line {
+  width: 15rem;
+  height: 0.875rem;
+}
+.shop-skeleton--search {
+  height: 3rem;
+  margin-bottom: 0.875rem;
+}
+.shop-skeleton--card {
+  height: 6.5rem;
+}
+
+@keyframes shop-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes shop-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes shop-rise {
+  from {
+    transform: translateY(6%);
+  }
+}
+@keyframes shop-pop {
+  from {
+    transform: scale(0.98);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-skeleton {
+    animation: none;
+  }
+  .shop-sheet,
+  .shop-sheet__panel,
+  .shop-sticky,
+  .shop-undo {
+    animation: none;
+    transition: none;
+  }
+  .shop-min__track i {
+    transition: none;
+  }
+  * {
+    scroll-behavior: auto !important;
+  }
+}

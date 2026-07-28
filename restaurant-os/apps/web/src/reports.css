@@ -912,6 +912,141 @@
   .rep-metric.is-big {
     background: #f3f3f3;
   }
+
+  /* Relatório completo no papel ------------------------------------------ */
+  /* Cada seção começa numa página: um bloco cortado ao meio obriga quem lê a
+     folhear para trás para saber de que seção é a tabela da página seguinte. */
+  .rep-full-block {
+    break-inside: avoid;
+    break-before: page;
+    padding-top: 0;
+  }
+  .rep-full-block:first-of-type {
+    break-before: auto;
+  }
+  .rep-full-block > h3 {
+    margin: 0 0 10px;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid #222;
+    font-size: 14px;
+  }
+  .rep-full-head {
+    border: 0;
+    border-bottom: 2px solid #222;
+    border-radius: 0;
+    background: none;
+    padding: 0 0 8px;
+  }
+  /* Tabelas longas repetem o cabeçalho a cada página — sem isto, a partir da
+     segunda folha as colunas viram números sem nome. */
+  .rep-table thead {
+    display: table-header-group;
+  }
+  .rep-table tr {
+    break-inside: avoid;
+  }
+  .rep-live,
+  .rep-full-live {
+    display: none !important;
+  }
+}
+
+/* --- Selo "ao vivo" --- */
+.rep-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  min-height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.rep-live.is-on {
+  border-color: color-mix(in srgb, var(--ros-success) 40%, var(--ros-border));
+  background: var(--ros-success-soft);
+  color: var(--ros-success);
+}
+
+.rep-live.is-on > svg:first-child {
+  animation: rep-live-pulse 2s ease-in-out infinite;
+}
+
+.rep-live.is-closed {
+  cursor: default;
+  border-style: dashed;
+}
+
+.rep-live-toggle {
+  opacity: 0.55;
+}
+
+@keyframes rep-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rep-live.is-on > svg:first-child {
+    animation: none;
+  }
+}
+
+/* --- Relatório completo --- */
+.rep-full {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.rep-full-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--ros-radius-md, 16px);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-canvas-soft, var(--ros-surface));
+}
+
+.rep-full-head strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ros-text);
+}
+
+.rep-full-head span {
+  font-size: 12px;
+  color: var(--ros-text-muted);
+}
+
+.rep-full-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ros-border);
+}
+
+.rep-full-block > h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
 }
 
 @media (max-width: 900px) {

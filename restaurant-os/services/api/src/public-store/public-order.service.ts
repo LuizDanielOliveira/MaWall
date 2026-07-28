@@ -17,6 +17,7 @@ import {
   type QuoteTokenPayload,
 } from './delivery-quote.service';
 import type { CreatePublicOrderDto } from './dto/create-public-order.dto';
+import { resolveModifiers } from '../orders/modifier-selection';
 import { PublicMenuService } from './public-menu.service';
 import { resolvePaymentIntent } from './payment-intent';
 import type { ResolvedStore } from './public-store-resolver.service';
@@ -43,8 +44,21 @@ type SnapshotLine = {
   productId: string;
   name: string;
   quantity: number;
+  /** Já com os complementos somados: é o preço da linha como o cliente a viu. */
   unitPriceCents: number;
   note: string | null;
+  /**
+   * O que foi escolhido, com nome e preço CONGELADOS. O aceite materializa
+   * daqui; se o restaurante renomear a opção amanhã, o ticket continua dizendo
+   * o que o cliente pediu.
+   */
+  modifiers: Array<{
+    modifierId: string;
+    groupName: string;
+    name: string;
+    priceCents: number;
+    quantity: number;
+  }>;
 };
 
 /**
@@ -157,13 +171,56 @@ export class PublicOrderService {
       if (!product || !product.available) {
         throw new BadRequestException('Um item do pedido nao esta disponivel');
       }
+      /**
+       * COMPLEMENTOS revalidados contra o MESMO cardápio que precifica o
+       * produto. O cliente manda ids; o mínimo, o máximo e o preço saem daqui.
+       *
+       * Reusa `resolveModifiers`, a função que o aceite do operador também
+       * usa: duas validações separadas divergiriam, e a divergência apareceria
+       * como um pedido aceito na loja que o pedido interno recusa.
+       */
+      const resolution = resolveModifiers({
+        productName: product.name,
+        groups: product.modifierGroups.map((group) => ({
+          id: group.id,
+          name: group.name,
+          minSelected: group.minSelected,
+          maxSelected: group.maxSelected,
+          isRequired: group.required,
+          isActive: true,
+        })),
+        options: product.modifierGroups.flatMap((group) =>
+          group.options.map((option) => ({
+            id: option.id,
+            modifierGroupId: group.id,
+            name: option.name,
+            priceCents: option.priceCents,
+            isActive: option.available,
+          })),
+        ),
+        selections: item.modifiers ?? [],
+      });
+      if (!resolution.ok) throw new BadRequestException(resolution.error);
+
       totalQuantity += item.quantity;
       lines.push({
         productId: product.id,
         name: product.name,
         quantity: item.quantity,
-        unitPriceCents: product.priceCents,
+        // O complemento entra no preço UNITÁRIO: dois hambúrgueres com bacon
+        // custam dois bacons.
+        unitPriceCents: product.priceCents + resolution.extraCents,
         note: sanitizeText(item.note, ITEM_NOTE_MAX) || null,
+        // Vai para o `itemsSnapshot`: é o que o operador confere no aceite e o
+        // que a cozinha lê. Sem isto o ticket teria o preço certo e ninguém
+        // saberia por quê.
+        modifiers: resolution.modifiers.map((modifier) => ({
+          modifierId: modifier.modifierId,
+          groupName: modifier.groupName,
+          name: modifier.name,
+          priceCents: modifier.priceCents,
+          quantity: modifier.quantity,
+        })),
       });
     }
 

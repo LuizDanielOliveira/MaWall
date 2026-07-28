@@ -64,6 +64,7 @@
       "CashRegister",
       "CashMethodReconciliation",
       "CashMovement",
+      "CashWalletEntry",
       "Shift",
       "Ingredient",
       "Recipe",

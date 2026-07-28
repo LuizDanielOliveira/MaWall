@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import {
   api,
+  ApiError,
   type Bill,
   type Customer,
   type Order,
@@ -31,6 +32,8 @@ import {
   type RestaurantTable,
   type TableStatus,
 } from "../../lib/api";
+import { NoCashRegisterDialog } from "../cash/NoCashRegisterDialog";
+import { dashboardSectionPath } from "../../lib/dashboard-route";
 import { SessionCustomerPicker } from "./SessionCustomerPicker";
 import { usePermissions } from "../../auth/permissions";
 import { useOperationalFlags } from "../../lib/use-operational-flags";
@@ -136,6 +139,11 @@ export function TableActionDrawer({
   const [paymentAmount, setPaymentAmount] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Pagamento recusado por nao haver caixa aberto: guarda o valor para a
+  // escolha (abrir o caixa / mandar para a carteira) mostrar de quanto se trata.
+  const [noCashRegister, setNoCashRegister] = useState<{
+    amountCents: number;
+  } | null>(null);
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
   const [reserveOpen, setReserveOpen] = useState(false);
   const [reserveDraft, setReserveDraft] = useState(() => ({
@@ -489,7 +497,16 @@ export function TableActionDrawer({
     );
   }
 
-  async function registerPayment() {
+  /**
+   * Registrar pagamento.
+   *
+   * `walletReason` existe para o caso do caixa fechado. Sem ele, o servidor
+   * recusa com `CASH_REGISTER_REQUIRED` e a tela abre a escolha em vez de
+   * mostrar um erro cru — ver `NoCashRegisterDialog`. Antes disto, o operador
+   * com o cliente na frente recebia "abra o caixa ou desative a exigencia nas
+   * Configuracoes" e nao tinha o que fazer com o dinheiro na mao.
+   */
+  async function registerPayment(walletReason?: string) {
     if (!bill?.id) return;
     const amountCents = paymentAmount.trim()
       ? parseMoneyToCents(paymentAmount)
@@ -511,18 +528,44 @@ export function TableActionDrawer({
       method: paymentMethod,
       amountCents,
       note: t("tableOp.reasons.paymentRegistered"),
+      ...(walletReason ? { walletReason } : {}),
     };
-    const updated = await runAction(() =>
-      api.registerBillPayment(token as string, bill.id, payment),
-    );
-    if (!updated) return;
+
+    if (!token) {
+      setMessage(t("tableOp.toasts.sessionExpired"));
+      return;
+    }
+    setSubmitting(true);
+    setMessage(null);
+    let updated: Awaited<ReturnType<typeof api.registerBillPayment>>;
+    try {
+      updated = await api.registerBillPayment(token, bill.id, payment);
+      await refreshDrawer();
+    } catch (error) {
+      // Este erro NAO e um beco: e uma pergunta. A tela abre a escolha (abrir
+      // o caixa ou guardar na carteira) em vez de encerrar a tentativa.
+      if (isCashRegisterRequired(error)) {
+        setNoCashRegister({ amountCents });
+      } else {
+        setMessage(formatOperationalError(error, t));
+      }
+      return;
+    } finally {
+      setSubmitting(false);
+    }
+
     await api.confirmBillPaymentIntent(
       bill.id,
       payment,
       updated.idempotencyKey,
     );
     setPaymentAmount("");
-    setMessage(t("tableOp.toasts.paymentRegistered"));
+    setNoCashRegister(null);
+    setMessage(
+      walletReason
+        ? t("tableOp.toasts.paymentToWallet")
+        : t("tableOp.toasts.paymentRegistered"),
+    );
   }
 
   function updatePaymentAmount(value: string) {
@@ -1092,6 +1135,23 @@ export function TableActionDrawer({
           </button>
         </div>
       )}
+
+      {noCashRegister && (
+        <NoCashRegisterDialog
+          amountCents={noCashRegister.amountCents}
+          busy={submitting}
+          canOpenRegister={can("cash_register.manage")}
+          onOpenRegister={() => {
+            // Abrir caixa e uma tela propria (valor de abertura, responsavel,
+            // turno). Levar o operador ate ela e melhor que replicar aqui um
+            // formulario que ele ja conhece de outro lugar.
+            setNoCashRegister(null);
+            window.location.assign(dashboardSectionPath("cash"));
+          }}
+          onSendToWallet={(reason) => void registerPayment(reason)}
+          onClose={() => setNoCashRegister(null)}
+        />
+      )}
     </section>
   );
 }
@@ -1495,6 +1555,25 @@ function formatInputMoney(cents: number) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+}
+
+/**
+ * O servidor recusou por falta de caixa aberto?
+ *
+ * A checagem e pelo `code`, nunca pela frase: mensagem e texto para gente e
+ * muda com traducao, revisao ou virgula. Um `if` que depende de texto quebra em
+ * silencio na primeira reescrita — e aqui quebrar em silencio significa mostrar
+ * de novo o beco sem saida que este codigo existe para eliminar.
+ */
+function isCashRegisterRequired(error: unknown) {
+  if (!(error instanceof ApiError)) return false;
+  const payload = error.payload;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return false;
+  }
+  return (
+    (payload as Record<string, unknown>).code === "CASH_REGISTER_REQUIRED"
+  );
 }
 
 function formatOperationalError(error: unknown, t: TFunction) {

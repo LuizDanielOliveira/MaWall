@@ -91,6 +91,7 @@ describe('BillsService workflow guards', () => {
         }),
       } as never,
       {} as never,
+      { holdWithin: jest.fn() } as never,
       domainEvents as never,
       idempotency as never,
     );

@@ -1,187 +1,270 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { MenuCategory, MenuItem, Store } from '../api';
-import type { useCart } from '../state/cart';
-import { money, t } from '../strings';
+import { CategoryNav } from '../components/CategoryNav';
+import { MenuSearch } from '../components/MenuSearch';
+import { MobileOrderBar, OrderPanel } from '../components/OrderPanel';
+import { ProductCard } from '../components/ProductCard';
+import type { CartLine } from '../state/cart';
+import {
+  activeSectionId,
+  countItems,
+  filterMenu,
+  minimumOrderState,
+} from '../state/menu-view';
+import { t } from '../strings';
 
-type Cart = ReturnType<typeof useCart>;
-
+/**
+ * A VITRINE.
+ *
+ * Tres zonas no desktop largo — categorias, catalogo, pedido — e uma coluna no
+ * celular. A versao anterior usava a MESMA coluna estreita nos dois, o que
+ * deixava 900px vazios numa tela de 1440 e fazia o cardapio parecer um
+ * formulario administrativo esticado.
+ *
+ * A rolagem e da PAGINA, nao de um conteiner interno: rolagem aninhada quebra o
+ * gesto de voltar do celular e some com a barra de endereco do navegador em
+ * momentos aleatorios. As colunas laterais ficam presas com `position: sticky`.
+ */
 export function MenuScreen({
   store,
   categories,
   cart,
   open,
   onPick,
+  onQuickAdd,
   onCheckout,
+  onOpenOrder,
+  onEditLine,
+  onRemoveLine,
+  searchRef,
 }: {
   store: Store | null;
   categories: MenuCategory[] | null;
-  cart: Cart;
+  cart: {
+    lines: CartLine[];
+    count: number;
+    subtotalCents: number;
+    stepQuantity: (index: number, delta: number) => void;
+  };
   open: boolean;
   onPick: (item: MenuItem) => void;
+  onQuickAdd: (item: MenuItem) => void;
   onCheckout: () => void;
+  onOpenOrder: () => void;
+  onEditLine: (index: number) => void;
+  onRemoveLine: (index: number) => void;
+  searchRef: RefObject<HTMLInputElement | null>;
 }) {
-  const [query, setQuery] = useState('');
+  const [term, setTerm] = useState('');
   const [active, setActive] = useState<string | null>(null);
+  const sectionRefs = useRef(new Map<string, HTMLElement>());
 
-  const filtered = useMemo(() => {
-    if (!categories) return null;
-    const term = query.trim().toLowerCase();
-    if (!term) return categories;
-    return categories
-      .map((category) => ({
-        ...category,
-        items: category.items.filter((item) =>
-          item.name.toLowerCase().includes(term),
-        ),
-      }))
-      .filter((category) => category.items.length > 0);
-  }, [categories, query]);
+  const sections = useMemo(
+    () => filterMenu(categories ?? [], term),
+    [categories, term],
+  );
+  const resultCount = term ? countItems(sections) : null;
 
-  const currency = store?.currency ?? 'BRL';
-  const minOrder = store?.minOrderCents ?? 0;
-  const missing = minOrder - cart.subtotalCents;
-  const canCheckout = cart.count > 0 && missing <= 0 && open;
+  const minimum = minimumOrderState(
+    cart.subtotalCents,
+    store?.minOrderCents ?? 0,
+  );
+
+  // Quantas unidades de cada produto ja estao no pedido — o card mostra isso
+  // no lugar do "+", que e como o cliente sabe que o toque funcionou sem
+  // precisar abrir a sacola.
+  const inOrder = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const line of cart.lines) {
+      map.set(line.productId, (map.get(line.productId) ?? 0) + line.quantity);
+    }
+    return map;
+  }, [cart.lines]);
+
+  // Categoria ativa acompanhando a rolagem. Mede no scroll (rAF) em vez de
+  // IntersectionObserver porque a regra aqui e "a ultima secao cujo topo passou
+  // da linha de leitura" — um observer responde outra pergunta (quanto esta
+  // visivel) e destaca a errada em secoes curtas.
+  useEffect(() => {
+    if (sections.length === 0) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const positions = sections
+        .map((section) => {
+          const node = sectionRefs.current.get(section.id);
+          if (!node) return null;
+          return { id: section.id, top: node.offsetTop };
+        })
+        .filter((value): value is { id: string; top: number } => value !== null);
+      setActive(activeSectionId(positions, window.scrollY));
+    };
+    const onScroll = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [sections]);
+
+  if (!store || !categories) return <MenuSkeleton />;
+
+  const emptyMenu = categories.length === 0;
 
   return (
-    <>
-      <main className="shop-wrap">
-        <div className="shop-search">
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t.menu.searchPlaceholder}
-            aria-label={t.menu.searchPlaceholder}
-            enterKeyHint="search"
-          />
-        </div>
+    <div className="shop-layout">
+      <aside className="shop-layout__rail">
+        <CategoryNav
+          sections={sections}
+          activeId={active}
+          onPick={(id) => {
+            const node = sectionRefs.current.get(id);
+            if (!node) return;
+            window.scrollTo({ top: node.offsetTop - 96, behavior: 'smooth' });
+          }}
+        />
+      </aside>
 
-        {filtered && filtered.length > 1 ? (
-          <nav className="shop-catnav" aria-label="Categorias">
-            {filtered.map((category) => (
-              <button
-                key={category.id}
-                type="button"
-                className="shop-catnav__chip"
-                aria-current={active === category.id}
-                onClick={() => {
-                  setActive(category.id);
-                  document
-                    .getElementById(`cat-${category.id}`)
-                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }}
-              >
-                {category.name}
-              </button>
-            ))}
-          </nav>
-        ) : null}
+      <main className="shop-layout__main" id="cardapio">
+        <MenuSearch
+          ref={searchRef}
+          value={term}
+          resultCount={resultCount}
+          onChange={setTerm}
+        />
 
-        {!filtered ? <MenuSkeleton /> : null}
-
-        {filtered && filtered.length === 0 ? (
-          <div className="shop-state">
-            <p className="shop-state__title">
-              {query ? t.menu.searchEmpty : t.menu.empty}
-            </p>
-            <p className="shop-state__body">
-              {query ? t.menu.searchEmptyHint : t.menu.emptyHint}
-            </p>
+        {!open ? (
+          <div className="shop-notice is-closed" role="status">
+            <strong>{t.menu.closedBanner}</strong>
+            <span>{t.menu.closedBannerHint}</span>
           </div>
         ) : null}
 
-        {filtered?.map((category) => (
-          <section
-            key={category.id}
-            id={`cat-${category.id}`}
-            className="shop-section"
-          >
-            <h2 className="shop-section__title">{category.name}</h2>
-            {category.items.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="shop-card"
-                disabled={!item.available}
-                onClick={() => onPick(item)}
-              >
-                <div className="shop-card__body">
-                  <p className="shop-card__name">{item.name}</p>
-                  {item.description ? (
-                    <p className="shop-card__desc">{item.description}</p>
-                  ) : null}
-                  <p className="shop-card__price">
-                    {money(item.priceCents, currency)}
-                  </p>
-                  {!item.available ? (
-                    <span className="shop-tag">{t.menu.soldOut}</span>
-                  ) : null}
-                </div>
-                {item.imageUrl ? (
-                  <img
-                    className="shop-card__thumb"
-                    src={item.imageUrl}
-                    alt=""
-                    width={80}
-                    height={80}
-                    loading="lazy"
-                    decoding="async"
+        {emptyMenu ? (
+          <EmptyState title={t.menu.empty} body={t.menu.emptyHint} />
+        ) : sections.length === 0 ? (
+          <EmptyState
+            title={t.menu.searchNone(term)}
+            body={t.menu.searchEmptyHint}
+            action={{ label: t.menu.searchClear, onClick: () => setTerm('') }}
+          />
+        ) : (
+          sections.map((section) => (
+            <section
+              key={section.id}
+              className="shop-section"
+              ref={(node) => {
+                if (node) sectionRefs.current.set(section.id, node);
+                else sectionRefs.current.delete(section.id);
+              }}
+              aria-labelledby={`sec-${section.id}`}
+            >
+              <h2 className="shop-section__title" id={`sec-${section.id}`}>
+                {section.name}
+                <em>{section.total}</em>
+              </h2>
+              <div className="shop-grid">
+                {section.items.map((item) => (
+                  <ProductCard
+                    key={item.id}
+                    item={item}
+                    currency={store.currency}
+                    quantityInOrder={inOrder.get(item.id) ?? 0}
+                    disabled={!open}
+                    onOpen={onPick}
+                    onQuickAdd={onQuickAdd}
                   />
-                ) : null}
-              </button>
-            ))}
-          </section>
-        ))}
+                ))}
+              </div>
+            </section>
+          ))
+        )}
       </main>
 
-      {cart.count > 0 ? (
-        <div className="shop-bar">
-          <div className="shop-bar__inner">
-            {canCheckout ? (
-              <button
-                type="button"
-                className="shop-btn shop-btn--primary"
-                onClick={onCheckout}
-              >
-                <span
-                  className="shop-btn__count"
-                  aria-label={t.a11y.cartCount(cart.count)}
-                >
-                  {cart.count}
-                </span>
-                {t.cart.checkout}
-                <span className="shop-btn__spacer" />
-                {money(cart.subtotalCents, currency)}
-              </button>
-            ) : (
-              // O slot do CTA vira a EXPLICAÇÃO do bloqueio. Um botão cinza sem
-              // motivo faz o cliente achar que o site quebrou.
-              <p className="shop-btn shop-btn--blocked" role="status">
-                {!open
-                  ? t.errors.storeClosed
-                  : t.cart.minOrderGap(
-                      money(missing, currency),
-                      money(minOrder, currency),
-                    )}
-              </p>
-            )}
-          </div>
+      <aside className="shop-layout__aside">
+        <div className="shop-aside__panel">
+          <h2 className="shop-aside__title">{t.cart.title}</h2>
+          <OrderPanel
+            lines={cart.lines}
+            currency={store.currency}
+            subtotalCents={cart.subtotalCents}
+            minimum={minimum}
+            disabled={!open}
+            onEdit={onEditLine}
+            onRemove={onRemoveLine}
+            onStepQuantity={cart.stepQuantity}
+            onCheckout={onCheckout}
+          />
         </div>
-      ) : null}
-    </>
+      </aside>
+
+      <MobileOrderBar
+        count={cart.count}
+        subtotalCents={cart.subtotalCents}
+        currency={store.currency}
+        minimum={minimum}
+        onOpen={onOpenOrder}
+      />
+    </div>
   );
 }
 
+function EmptyState({
+  title,
+  body,
+  action,
+}: {
+  title: string;
+  body: string;
+  action?: { label: string; onClick: () => void };
+}) {
+  return (
+    <div className="shop-empty" role="status">
+      <p className="shop-empty__title">{title}</p>
+      <p className="shop-empty__body">{body}</p>
+      {action ? (
+        <button type="button" className="shop-btn" onClick={action.onClick}>
+          {action.label}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Esqueleto com a FORMA real do cardapio.
+ *
+ * Um spinner centralizado nao diz nada sobre o que vem; blocos no formato dos
+ * cards fazem a pagina parecer que ja chegou. E como as alturas batem com as
+ * reais, nao ha salto de layout quando o conteudo troca.
+ */
 function MenuSkeleton() {
   return (
-    <div style={{ paddingTop: '1.25rem' }} aria-label={t.a11y.loading}>
-      {[0, 1, 2, 3].map((index) => (
-        <div
-          key={index}
-          className="shop-skeleton"
-          style={{ height: '6.5rem', marginBottom: '0.625rem' }}
-        />
-      ))}
+    <div className="shop-layout" aria-busy="true">
+      <aside className="shop-layout__rail" />
+      <main className="shop-layout__main">
+        <div className="shop-skeleton shop-skeleton--search" />
+        {[0, 1].map((section) => (
+          <section key={section} className="shop-section">
+            <div className="shop-skeleton shop-skeleton--title" />
+            <div className="shop-grid">
+              {[0, 1, 2, 3].map((card) => (
+                <div key={card} className="shop-skeleton shop-skeleton--card" />
+              ))}
+            </div>
+          </section>
+        ))}
+      </main>
+      <aside className="shop-layout__aside" />
+      <span className="shop-sr" role="status">
+        {t.a11y.loading}
+      </span>
     </div>
   );
 }

@@ -42,6 +42,12 @@ import {
   type CashActionType,
 } from "./CashDialogs";
 import { UnlinkedPaymentsDialog } from "./UnlinkedPaymentsDialog";
+import { CashWalletPanel } from "./CashWalletPanel";
+import { PendingBillsPanel } from "./PendingBillsPanel";
+import {
+  dashboardSectionPath,
+  dashboardTablePath,
+} from "../../lib/dashboard-route";
 import {
   cashMovementLabel,
   formatCashDate,
@@ -110,6 +116,18 @@ export function CashCenter({
   const unlinkedPaymentsQuery = useQuery({
     queryKey: ["cash-register-unlinked-payments"],
     queryFn: () => api.cashRegisterUnlinkedPayments(token as string),
+    enabled: Boolean(token && canView),
+    refetchInterval: realtimeActive ? false : 5_000,
+  });
+  const pendingBillsQuery = useQuery({
+    queryKey: ["cash-register-pending-bills"],
+    queryFn: () => api.cashRegisterPendingBills(token as string),
+    enabled: Boolean(token && canView),
+    refetchInterval: realtimeActive ? false : 5_000,
+  });
+  const walletQuery = useQuery({
+    queryKey: ["cash-wallet"],
+    queryFn: () => api.cashWallet(token as string),
     enabled: Boolean(token && canView),
     refetchInterval: realtimeActive ? false : 5_000,
   });
@@ -185,6 +203,10 @@ export function CashCenter({
       queryClient.invalidateQueries({
         queryKey: ["cash-register-unlinked-payments"],
       }),
+      queryClient.invalidateQueries({ queryKey: ["cash-wallet"] }),
+      queryClient.invalidateQueries({
+        queryKey: ["cash-register-pending-bills"],
+      }),
       queryClient.invalidateQueries({ queryKey: ["shift-current"] }),
       queryClient.invalidateQueries({ queryKey: ["shifts"] }),
       queryClient.invalidateQueries({ queryKey: ["bills"] }),
@@ -233,6 +255,112 @@ export function CashCenter({
       await refresh();
       setReviewOpen(false);
       setMessage(t("cash.center.ignoredSuccess", { count: result.ignored }));
+    } catch (error) {
+      setMessage(getCashErrorMessage(t, error));
+    } finally {
+      setLinkingBusy(false);
+    }
+  }
+
+  /* ------------------------------------------- contas que travam o caixa */
+
+  /**
+   * Recebe o RESTANTE da conta e fecha — o caso comum de uma conta presa em
+   * "pagamento solicitado": o cliente pagou e ninguem registrou.
+   *
+   * As duas chamadas sao sequenciais de proposito. Fechar sem registrar o
+   * pagamento deixaria a conta paga no papel e o dinheiro fora da gaveta;
+   * registrar sem fechar mantem o bloqueio de pe. O `closeBill` so roda se o
+   * pagamento passou.
+   */
+  async function settlePendingBill(billId: string, method: PaymentMethod) {
+    if (!token) return;
+    const bill = pendingBillsQuery.data?.bills.find(
+      (candidate) => candidate.id === billId,
+    );
+    if (!bill || bill.remainingCents <= 0) return;
+
+    setLinkingBusy(true);
+    try {
+      const payment = {
+        method,
+        amountCents: bill.remainingCents,
+        note: t("cash.pending.paymentNote"),
+      };
+      const result = await api.registerBillPayment(token, billId, payment);
+      await api.confirmBillPaymentIntent(billId, payment, result.idempotencyKey);
+      await api.closeBill(token, billId);
+      await refresh();
+      setMessage(
+        t("cash.pending.settledSuccess", {
+          amount: formatCashMoney(bill.remainingCents),
+        }),
+      );
+    } catch (error) {
+      setMessage(getCashErrorMessage(t, error));
+    } finally {
+      setLinkingBusy(false);
+    }
+  }
+
+  /* ----------------------------------------------------------- carteira */
+
+  async function holdInWallet(paymentIds: string[], reason: string) {
+    if (!token) return;
+    setLinkingBusy(true);
+    try {
+      const result = await api.cashWalletHold(token, paymentIds, reason);
+      await refresh();
+      setReviewOpen(false);
+      setMessage(
+        t("cash.wallet.heldSuccess", {
+          count: result.held,
+          amount: formatCashMoney(result.amountCents),
+        }),
+      );
+    } catch (error) {
+      setMessage(getCashErrorMessage(t, error));
+    } finally {
+      setLinkingBusy(false);
+    }
+  }
+
+  /** Varre a carteira para o caixa ABERTO — o gesto de abrir o dia seguinte. */
+  async function settleWallet() {
+    if (!token || !current) return;
+    setLinkingBusy(true);
+    try {
+      const result = await api.cashWalletSettle(
+        token,
+        current.cashRegister.id,
+        [],
+      );
+      await refresh();
+      setMessage(
+        t("cash.wallet.settledSuccess", {
+          count: result.count,
+          amount: formatCashMoney(result.amountCents),
+        }),
+      );
+    } catch (error) {
+      setMessage(getCashErrorMessage(t, error));
+    } finally {
+      setLinkingBusy(false);
+    }
+  }
+
+  async function withdrawWallet(entryIds: string[], note: string) {
+    if (!token) return;
+    setLinkingBusy(true);
+    try {
+      const result = await api.cashWalletWithdraw(token, entryIds, note);
+      await refresh();
+      setMessage(
+        t("cash.wallet.withdrawnSuccess", {
+          count: result.withdrawn,
+          amount: formatCashMoney(result.amountCents),
+        }),
+      );
     } catch (error) {
       setMessage(getCashErrorMessage(t, error));
     } finally {
@@ -452,8 +580,43 @@ export function CashCenter({
             void linkPayments(cashRegisterId, paymentIds)
           }
           onReviewOutside={(paymentIds) => void reviewOutside(paymentIds)}
+          onHoldInWallet={(paymentIds, reason) =>
+            void holdInWallet(paymentIds, reason)
+          }
           onIgnore={(paymentIds, note) => void ignorePayments(paymentIds, note)}
           onClose={() => setReviewOpen(false)}
+        />
+      )}
+
+      {/* As contas que travam o fechamento, com o caminho para resolver cada
+          uma. Substitui o aviso que dizia "resolva" sem dizer o que. */}
+      {pendingBillsQuery.data && pendingBillsQuery.data.count > 0 && (
+        <PendingBillsPanel
+          bills={pendingBillsQuery.data.bills}
+          remainingCents={pendingBillsQuery.data.remainingCents}
+          busy={linkingBusy}
+          canManage={canManage}
+          onSettle={(billId, method) => void settlePendingBill(billId, method)}
+          onOpenBill={(bill) => {
+            // Mesa aberta vai para o mapa do salao, onde a conta tem contexto
+            // (itens, divisao, desconto). Sem mesa, o pedido vive em Pedidos.
+            window.location.assign(
+              bill.tableId
+                ? dashboardTablePath("floor", bill.tableId)
+                : dashboardSectionPath("orders"),
+            );
+          }}
+        />
+      )}
+
+      {walletQuery.data && (
+        <CashWalletPanel
+          wallet={walletQuery.data}
+          busy={linkingBusy}
+          canManage={canManage}
+          hasOpenRegister={current !== null}
+          onSettle={() => void settleWallet()}
+          onWithdraw={(entryIds, note) => void withdrawWallet(entryIds, note)}
         />
       )}
 

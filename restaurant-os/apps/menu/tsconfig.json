@@ -15,5 +15,10 @@
     "verbatimModuleSyntax": true,
     "types": ["vite/client"]
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Os testes rodam no `node --test`, que hoje remove os tipos sozinho. Eles
+  // importam `node:test` e usam extensao `.ts` no import — duas coisas que o
+  // tsconfig do BUNDLE nao aceita e nao deveria: nada disso vai para o
+  // navegador. `pnpm test` os verifica; o build ignora.
+  "exclude": ["src/**/*.test.ts"]
 }

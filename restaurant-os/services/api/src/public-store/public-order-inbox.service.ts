@@ -17,6 +17,18 @@ type SnapshotLine = {
   quantity: number;
   unitPriceCents: number;
   note: string | null;
+  /**
+   * Opcional porque tickets gravados ANTES dos complementos existirem não têm
+   * o campo. Um `?? []` na leitura mantém esses tickets aceitáveis em vez de
+   * quebrar a caixa de entrada com um erro de tipo em runtime.
+   */
+  modifiers?: Array<{
+    modifierId: string;
+    groupName: string;
+    name: string;
+    priceCents: number;
+    quantity: number;
+  }>;
 };
 
 /**
@@ -151,6 +163,14 @@ export class PublicOrderInboxService {
         items: lines.map((line) => ({
           productId: line.productId,
           quantity: line.quantity,
+          // Os complementos escolhidos pelo cliente atravessam para o pedido
+          // interno. Sem isto o aceite criaria um hambúrguer sem ponto da carne
+          // e a cozinha receberia uma ficha que o cliente não reconhece —
+          // e o `DirectOrderService` recusaria por falta do grupo obrigatório.
+          modifiers: (line.modifiers ?? []).map((modifier) => ({
+            modifierId: modifier.modifierId,
+            quantity: modifier.quantity,
+          })),
         })),
       },
       // MESMA transação do `Order`: se a corrida falhar, o pedido inteiro
@@ -296,7 +316,10 @@ export class PublicOrderInboxService {
     const changed = lines.filter((line) => {
       const product = current.get(line.productId);
       if (!product?.isActive || !product.isAvailable) return true;
-      return product.priceCents !== line.unitPriceCents;
+      // Compara o preço BASE, não o da linha: `unitPriceCents` passou a incluir
+      // os complementos, e comparar o total contra o preço do produto marcaria
+      // como "cardápio mudou" todo pedido que tem qualquer adicional.
+      return product.priceCents !== basePriceOf(line);
     });
 
     if (changed.length > 0) {
@@ -304,7 +327,7 @@ export class PublicOrderInboxService {
         message: 'O cardapio mudou desde que o cliente montou este pedido',
         items: changed.map((line) => ({
           name: line.name,
-          pedidoCents: line.unitPriceCents,
+          pedidoCents: basePriceOf(line),
           atualCents: current.get(line.productId)?.priceCents ?? null,
         })),
       });
@@ -317,4 +340,20 @@ export class PublicOrderInboxService {
     }
     return user.branchId;
   }
+}
+
+/**
+ * O preço do PRODUTO dentro de uma linha que já soma complementos.
+ *
+ * A conferência de preço no aceite pergunta "o produto mudou de valor desde que
+ * o cliente montou o pedido?". Com os complementos embutidos em
+ * `unitPriceCents`, comparar direto acusaria mudança em todo pedido com
+ * adicional — e o operador veria um alarme falso a cada aceite.
+ */
+function basePriceOf(line: SnapshotLine): number {
+  const extras = (line.modifiers ?? []).reduce(
+    (total, modifier) => total + modifier.priceCents * modifier.quantity,
+    0,
+  );
+  return line.unitPriceCents - extras;
 }

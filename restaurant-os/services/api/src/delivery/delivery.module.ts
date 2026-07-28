@@ -4,6 +4,7 @@ import { DeliveryController } from './delivery.controller';
 import { DeliveryService } from './delivery.service';
 import { RoutingProvider } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
+import { AddressSearchService } from './address-search.service';
 import { OrdersModule } from '../orders/orders.module';
 
 /**
@@ -14,7 +15,12 @@ import { OrdersModule } from '../orders/orders.module';
 @Module({
   imports: [AuthModule, OrdersModule],
   controllers: [DeliveryController],
-  providers: [DeliveryService, RoutingProvider, GeocodingProvider],
+  providers: [
+    DeliveryService,
+    RoutingProvider,
+    GeocodingProvider,
+    AddressSearchService,
+  ],
   exports: [DeliveryService],
 })
 export class DeliveryModule {}

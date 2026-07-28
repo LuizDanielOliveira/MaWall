@@ -524,8 +524,9 @@ model Branch {
   stockMovements StockMovement[]
   wasteRecords   WasteRecord[]
 
-  cashRegisters CashRegister[]
-  shifts        Shift[]
+  cashRegisters    CashRegister[]
+  cashWalletEntries CashWalletEntry[]
+  shifts           Shift[]
 
   kitchenTickets KitchenTicket[]
   orders         Order[]
@@ -2026,6 +2027,7 @@ model ExternalPaymentRecord {
   cashRegister   CashRegister?     @relation(fields: [tenantId, branchId, cashRegisterId], references: [tenantId, branchId, id], onDelete: NoAction)
   idempotencyKey IdempotencyKey?   @relation(fields: [tenantId, branchId, idempotencyKeyId], references: [tenantId, branchId, id], onDelete: Restrict)
   reversals      PaymentReversal[]
+  walletEntry    CashWalletEntry?
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, idempotencyKeyId], map: "ExternalPaymentRecord_tenant_branch_idempotency_key")
@@ -2096,6 +2098,63 @@ model CashRegister {
   @@index([tenantId, branchId, closedAt])
   @@index([shiftId])
   @@index([status])
+}
+
+// CARTEIRA DA FILIAL — onde o dinheiro fica quando não há caixa aberto.
+//
+// O PROBLEMA QUE ELA RESOLVE. Com `requireOpenCashRegisterForPayments` ligado,
+// um pagamento fora do horário do caixa era RECUSADO: o cliente estava com o
+// cartão na mão e o sistema dizia "abra o caixa ou desligue a exigência nas
+// Configurações". Desligar a exigência para atender uma pessoa desliga a
+// proteção para o dia inteiro. Com ela desligada, o pagamento entrava sem caixa
+// e virava um registro órfão que só alguém lembrava de conferir depois.
+//
+// Nos dois casos o dinheiro existia e o sistema não tinha ONDE colocá-lo. A
+// carteira é esse lugar: um destino explícito, com saldo, dono e motivo, de
+// onde o dinheiro sai por uma porta declarada — varrido para um caixa quando um
+// abrir, ou retirado (cofre, banco, sangria) com justificativa.
+//
+// Toda entrada aponta para o pagamento que a originou: a carteira não cria
+// dinheiro, ela apenas guarda um que já foi registrado.
+enum CashWalletEntryStatus {
+  HELD // na carteira, aguardando destino
+  SETTLED // levado para um caixa
+  WITHDRAWN // retirado da carteira com justificativa
+}
+
+model CashWalletEntry {
+  id          String                @id @default(uuid())
+  tenantId    String
+  branchId    String
+  paymentId   String
+  method      PaymentMethod
+  amountCents Int
+  reason      String
+  status      CashWalletEntryStatus @default(HELD)
+
+  settledCashRegisterId String?
+  settledAt             DateTime?
+  settledBy             String?
+
+  withdrawnAt  DateTime?
+  withdrawnBy  String?
+  withdrawNote String?
+
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch  Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  payment ExternalPaymentRecord @relation(fields: [tenantId, branchId, paymentId], references: [tenantId, branchId, id], onDelete: Cascade)
+
+  // Um pagamento entra na carteira UMA vez. Sem isto, dois cliques no mesmo
+  // botão dobrariam o saldo sem dobrar o dinheiro. A chave composta com
+  // tenant/filial é o que a relação 1-1 escopada por tenant exige.
+  @@unique([tenantId, branchId, paymentId])
+  @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId])
+  @@index([tenantId, branchId, status])
+  @@index([settledCashRegisterId])
 }
 
 model CashMethodReconciliation {

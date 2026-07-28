@@ -19,6 +19,8 @@ export const t = {
     // Faixa, não promessa: cozinha não é determinística e prometer "30 min"
     // cria uma dívida que a operação paga no telefone.
     prepRange: (min: number, max: number) => `${min} a ${max} min de preparo`,
+    // Fala do RESULTADO, não do processo: o cliente quer saber quando come.
+    prepReady: (min: number, max: number) => `Pronto em ${min}–${max} min`,
     pickupOnly: 'Retirada no balcão',
     minOrder: (value: string) => `Pedido mínimo ${value}`,
   },
@@ -27,27 +29,70 @@ export const t = {
     searchPlaceholder: 'Buscar no cardápio',
     searchEmpty: 'Nenhum item com esse nome.',
     searchEmptyHint: 'Tente outra palavra ou veja as categorias.',
-    soldOut: 'Esgotado hoje',
+    searchClear: 'Limpar busca',
+    searchCount: (n: number) =>
+      n === 1 ? '1 item encontrado' : `${n} itens encontrados`,
+    searchNone: (term: string) => `Nenhum item encontrado para “${term}”.`,
+    soldOut: 'Esgotado',
+    soldOutLong: 'Este item acabou por hoje e não pode ser adicionado.',
     empty: 'O cardápio ainda não foi publicado.',
     emptyHint: 'Fale com o restaurante para saber o que tem hoje.',
+    closedBanner: 'A loja está fechada agora.',
+    closedBannerHint:
+      'Você pode ver o cardápio, mas não dá para enviar pedido agora.',
   },
 
   item: {
     add: 'Adicionar',
+    addNamed: (name: string) => `Adicionar ${name} ao pedido`,
+    addToOrder: 'Adicionar ao pedido',
+    update: 'Atualizar item',
+    unitPrice: 'por unidade',
+    inOrder: (n: number) => `${n} no pedido`,
     decrease: 'Diminuir quantidade',
     increase: 'Aumentar quantidade',
-    noteLabel: 'Observação',
+    decreaseNamed: (name: string) => `Diminuir quantidade de ${name}`,
+    increaseNamed: (name: string) => `Aumentar quantidade de ${name}`,
+    noteLabel: 'Alguma observação?',
     notePlaceholder: 'Ex.: sem cebola, molho à parte',
     // Diz o que a observação NÃO resolve. Sem isso o cliente pede troca de item
     // ali e descobre na entrega que não valeu.
     noteHint: 'A cozinha lê antes de preparar. Trocas de item não entram aqui.',
     close: 'Fechar',
+    added: (name: string, total: string) =>
+      `${name} adicionado ao pedido. Total ${total}.`,
+
+    // Complementos. A regra do grupo ("Escolha 1") vem do servidor, escrita
+    // pelo mesmo código que a valida — aqui ficam só as frases da tela.
+    requiredProgress: (done: number, total: number) =>
+      done === total
+        ? 'Escolhas obrigatórias concluídas.'
+        : `${done} de ${total} escolhas obrigatórias concluídas.`,
+    groupMissing: (faltam: number) =>
+      faltam === 1 ? 'Falta escolher 1 opção.' : `Faltam escolher ${faltam} opções.`,
+    optionOut: 'Indisponível',
   },
 
   cart: {
-    title: 'Sua sacola',
-    empty: 'Sua sacola está vazia.',
+    title: 'Seu pedido',
+    empty: 'Seu pedido está vazio.',
+    emptyHint: 'Escolha um item do cardápio para começar.',
     emptyAction: 'Ver o cardápio',
+    edit: 'Editar',
+    view: 'Ver pedido',
+    openWithCount: (n: number) =>
+      `Ver pedido, ${n} ${n === 1 ? 'item' : 'itens'}`,
+    removed: (name: string) => `${name} removido do pedido.`,
+    undo: 'Desfazer',
+    missing: (falta: string) => `Faltam ${falta}`,
+    minMissing: (falta: string) => `Faltam ${falta} para o pedido mínimo`,
+    minReached: 'Pedido mínimo atingido.',
+    // O cardápio muda durante o serviço; o cliente precisa saber ANTES de pagar.
+    changedTitle: 'Seu pedido precisa de uma atualização',
+    changedRemoved: (name: string) => `${name} ficou indisponível e saiu do pedido.`,
+    changedRepriced: (name: string, from: string, to: string) =>
+      `${name} passou de ${from} para ${to}.`,
+    changedAck: 'Entendi',
     remove: 'Remover',
     subtotal: 'Subtotal',
     pickupNoFee: 'Sem taxa na retirada',
@@ -64,6 +109,15 @@ export const t = {
   },
 
   checkout: {
+    pageTitle: 'Finalizar pedido',
+    whoTitle: 'Quem vai receber',
+    payTitle: 'Como você vai pagar',
+    reviewOrder: (n: number) =>
+      `Ver o pedido · ${n} ${n === 1 ? 'item' : 'itens'}`,
+    // Diz o que a observação geral NÃO faz. Sem isso o cliente pede "tirar a
+    // cebola do segundo lanche" aqui e a cozinha não tem como saber qual é.
+    noteHint: 'Recado para a loja. Trocas de item são feitas em cada produto.',
+    slow: 'Estamos confirmando seu pedido. Não feche esta página.',
     title: 'Só falta você se identificar',
     phoneLabel: 'Telefone com DDD',
     phoneHint: 'É por ele que a loja fala com você se precisar.',
@@ -158,6 +212,10 @@ export const t = {
     cash: 'Dinheiro',
     card: 'Cartão na entrega',
     pix: 'Pix na entrega',
+    // Na retirada o pagamento acontece no balcão: "na entrega" faria o cliente
+    // esperar em casa por um entregador que não vai sair.
+    cardPickup: 'Cartão na retirada',
+    pixPickup: 'Pix na retirada',
     // Pergunta pelo VALOR, não pelo troco: o cliente sabe com quanto vai pagar,
     // a conta é nossa.
     changeTitle: 'Precisa de troco?',
@@ -171,6 +229,22 @@ export const t = {
     changeOverLimit: (teto: string) => `Esta loja leva troco de até ${teto}.`,
     noteLabel: 'Observação do pagamento',
     notePlaceholder: 'Ex.: vou pagar com nota de 100',
+
+    // Cada forma diz ONDE e QUANDO se paga. Sem isso, "Pix na entrega" parece
+    // um checkout online que a loja não tem.
+    cashHint: 'Você paga em dinheiro na entrega.',
+    cardHint: 'A maquininha vai junto com o pedido.',
+    pixHint: 'O Pix é feito na entrega, com o entregador.',
+    atPickup: 'Você paga no balcão, ao retirar.',
+    needsChange: 'Precisa de troco?',
+    exactAmount: 'Levo o valor exato',
+    needChange: 'Vou precisar de troco',
+    changeBack: (troco: string) => `Troco de ${troco}.`,
+    changeCap: (teto: string) => `Esta loja leva troco de até ${teto}.`,
+    changeInvalid: 'Informe com quanto você vai pagar. Ex.: 50,00',
+    changeTooLow: (total: string) =>
+      `Precisa ser pelo menos ${total}, que é o total do pedido.`,
+    changeTooHigh: (teto: string) => `Esta loja leva troco de até ${teto}.`,
   },
 
   track: {
@@ -187,6 +261,27 @@ export const t = {
     expiredBody: 'Nada foi cobrado. Se ainda quiser, faça um novo pedido.',
     saveLink: 'Guarde este link para acompanhar.',
     newOrder: 'Fazer outro pedido',
+    copyLink: 'Copiar link do pedido',
+    linkCopied: 'Link copiado',
+
+    // Fatos que o cliente confere depois, sem precisar chamar a loja.
+    factStore: 'Restaurante',
+    factHow: 'Como receber',
+    factWhen: 'Previsão',
+    factPayment: 'Pagamento',
+    factTotal: 'Total',
+
+    // Trilha de TRES passos — os que o ticket público realmente acompanha.
+    timelineLabel: 'Situação do pedido',
+    stepSent: 'Pedido enviado',
+    stepAccepted: 'Confirmado pela loja',
+    stepReady: 'Pronto para retirar',
+    stepNow: 'agora',
+    updatedAt: (hora: string) => `Atualizado às ${hora}`,
+    // Offline diz qual foi o ÚLTIMO estado conhecido, em vez de girar para
+    // sempre fingindo que ainda está buscando.
+    offline: (estado: string) =>
+      `Você está sem conexão. O último estado conhecido foi “${estado}”.`,
   },
 
   errors: {
@@ -205,6 +300,12 @@ export const t = {
     name: 'Escreva um nome para a loja te chamar.',
     network: 'Não conseguimos falar com a loja.',
     networkHint: 'Confira sua conexão e tente de novo.',
+    // Falha de REDE no envio: não afirmamos que o pedido não foi feito. O
+    // servidor pode ter recebido, e a chave idempotente cobre o reenvio —
+    // dizer "não enviado" faria o cliente ligar por um pedido já na cozinha.
+    sendUnknown: 'Não conseguimos confirmar o envio.',
+    sendUnknownHint:
+      'O pedido pode ter chegado. Toque em enviar de novo: se já tiver chegado, ele não será duplicado.',
     notFound: 'Este link não existe mais.',
     notFoundHint: 'Peça o endereço atualizado ao restaurante.',
     retry: 'Tentar de novo',

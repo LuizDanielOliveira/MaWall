@@ -1,0 +1,138 @@
+import type { MenuItem, ModifierChoice, ModifierGroup } from '../api';
+
+/**
+ * AS ESCOLHAS DO CLIENTE, do lado da tela.
+ *
+ * Espelha a regra do servidor (`resolveModifiers`) para o cliente saber o que
+ * falta ANTES de tentar adicionar. O servidor continua sendo a autoridade: aqui
+ * o objetivo e nao deixar a pessoa chegar ao fim para descobrir que faltou
+ * escolher o ponto da carne.
+ *
+ * Puro de proposito — sem React. A regra de "quantos faltam" e a que mais
+ * quebra em silencio quando mora dentro de JSX.
+ */
+
+/** Mapa opcao -> quantidade escolhida. */
+export type Selection = Record<string, number>;
+
+export type GroupState = {
+  group: ModifierGroup;
+  chosen: number;
+  /** Minimo efetivo: `required` sem minimo declarado ainda vale 1. */
+  min: number;
+  max: number;
+  satisfied: boolean;
+  /** Ja bateu o teto — os checkboxes restantes ficam desabilitados. */
+  full: boolean;
+};
+
+export function groupStates(
+  item: MenuItem,
+  selection: Selection,
+): GroupState[] {
+  return item.modifierGroups.map((group) => {
+    const chosen = group.options.reduce(
+      (total, option) => total + (selection[option.id] ?? 0),
+      0,
+    );
+    const min = group.required ? Math.max(1, group.minSelected) : group.minSelected;
+    const max = group.maxSelected;
+    return {
+      group,
+      chosen,
+      min,
+      max,
+      satisfied: chosen >= min && (max <= 0 || chosen <= max),
+      full: max > 0 && chosen >= max,
+    };
+  });
+}
+
+/** O primeiro grupo que impede adicionar — para levar o foco ate ele. */
+export function firstInvalidGroup(states: GroupState[]): GroupState | null {
+  return states.find((state) => !state.satisfied) ?? null;
+}
+
+export function allSatisfied(states: GroupState[]): boolean {
+  return states.every((state) => state.satisfied);
+}
+
+/** Progresso dos OBRIGATORIOS, para a frase "1 de 2 escolhas concluidas". */
+export function requiredProgress(states: GroupState[]): {
+  total: number;
+  done: number;
+} {
+  const required = states.filter((state) => state.min > 0);
+  return {
+    total: required.length,
+    done: required.filter((state) => state.satisfied).length,
+  };
+}
+
+/** Quanto os complementos somam ao preco unitario. */
+export function extraCents(item: MenuItem, selection: Selection): number {
+  let total = 0;
+  for (const group of item.modifierGroups) {
+    for (const option of group.options) {
+      total += option.priceCents * (selection[option.id] ?? 0);
+    }
+  }
+  return total;
+}
+
+/**
+ * Aplica um toque numa opcao.
+ *
+ * Grupo de escolha UNICA (max 1) troca em vez de somar: marcar "bem passado"
+ * depois de "mal passado" tem que substituir, senao o cliente fica com dois
+ * pontos de carne e so descobre no erro de validacao.
+ */
+export function toggleOption(
+  selection: Selection,
+  group: ModifierGroup,
+  optionId: string,
+  mode: 'single' | 'multi',
+): Selection {
+  const next = { ...selection };
+  if (mode === 'single') {
+    for (const option of group.options) delete next[option.id];
+    if (selection[optionId]) return next; // tocar de novo desmarca
+    next[optionId] = 1;
+    return next;
+  }
+  if (next[optionId]) delete next[optionId];
+  else next[optionId] = 1;
+  return next;
+}
+
+/** Converte para o formato que o pedido envia. Ignora quantidade zero. */
+export function toChoices(selection: Selection): ModifierChoice[] {
+  return Object.entries(selection)
+    .filter(([, quantity]) => quantity > 0)
+    .map(([modifierId, quantity]) => ({ modifierId, quantity }));
+}
+
+/** Reconstroi a selecao a partir do que ja esta na sacola (edicao). */
+export function fromChoices(choices: ModifierChoice[]): Selection {
+  const selection: Selection = {};
+  for (const choice of choices) selection[choice.modifierId] = choice.quantity;
+  return selection;
+}
+
+/**
+ * Resumo curto para a linha da sacola: "Mal passado · 2× Bacon".
+ *
+ * Sem isto o cliente ve dois hamburgueres identicos na sacola e nao lembra qual
+ * tinha bacon — e a unica forma de descobrir seria abrir os dois.
+ */
+export function summarize(item: MenuItem, selection: Selection): string {
+  const parts: string[] = [];
+  for (const group of item.modifierGroups) {
+    for (const option of group.options) {
+      const quantity = selection[option.id] ?? 0;
+      if (quantity <= 0) continue;
+      parts.push(quantity > 1 ? `${quantity}× ${option.name}` : option.name);
+    }
+  }
+  return parts.join(' · ');
+}

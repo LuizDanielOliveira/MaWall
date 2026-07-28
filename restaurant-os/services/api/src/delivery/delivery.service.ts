@@ -23,6 +23,7 @@ import {
 } from '../core-ai/routing/delivery-intel';
 import { RoutingProvider } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
+import { AddressSearchService } from './address-search.service';
 import {
   DEFAULT_DELIVERY_CONFIG,
   feeForDistance,
@@ -137,6 +138,7 @@ export class DeliveryService {
     private readonly prisma: PrismaService,
     private readonly routing: RoutingProvider,
     private readonly geocoding: GeocodingProvider,
+    private readonly addressSearch: AddressSearchService,
     private readonly directOrders: DirectOrderService,
     private readonly audit: AuditLogService,
   ) {}
@@ -1430,6 +1432,7 @@ export class DeliveryService {
         latitude: true,
         longitude: true,
         addressLabel: true,
+        deliveryConfig: true,
       },
     });
     return {
@@ -1437,6 +1440,11 @@ export class DeliveryService {
       lat: branch?.latitude ?? null,
       lng: branch?.longitude ?? null,
       addressLabel: branch?.addressLabel ?? null,
+      // Onde a loja fica, até onde ela entrega e com que token desenhar o mapa
+      // são a MESMA pergunta para quem vai montar um minimapa de endereço.
+      // Separá-las custaria três chamadas para abrir um modal.
+      deliveryConfig: normalizeConfig(branch?.deliveryConfig),
+      mapboxToken: this.routing.publicMapboxToken,
     };
   }
 
@@ -1463,6 +1471,9 @@ export class DeliveryService {
       customerName: string;
       phone?: string;
       address: string;
+      lat?: number;
+      lng?: number;
+      outOfRangeReason?: string;
       items: Array<{ productId: string; qty: number }>;
     },
   ) {
@@ -1489,18 +1500,31 @@ export class DeliveryService {
       }
     }
 
-    const geo = await this.geocoding.geocode(input.address);
-    if (!geo) {
-      throw new BadRequestException(
-        'Endereço de entrega não encontrado. Revise rua/número/cidade.',
-      );
-    }
-
     // Taxa de entrega pela ZONA (distância real da loja até o endereço).
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, tenantId },
       select: { latitude: true, longitude: true, deliveryConfig: true },
     });
+
+    // Ponto confirmado na tela vence o geocoding: o que o operador viu no mapa
+    // é o que a entrega guarda. Só quando ele não existe é que voltamos a
+    // adivinhar a partir do texto.
+    const confirmed =
+      Number.isFinite(input.lat) && Number.isFinite(input.lng)
+        ? {
+            lat: input.lat as number,
+            lng: input.lng as number,
+            label: input.address,
+          }
+        : null;
+    const geo =
+      confirmed ?? (await this.resolveAddressPoint(input.address, branch));
+    if (!geo) {
+      throw new BadRequestException(
+        'Endereço de entrega não encontrado. Revise rua/número/cidade, ou marque o ponto no mapa.',
+      );
+    }
+
     const cfg = normalizeConfig(branch?.deliveryConfig);
     let deliveryFeeCents: number | null = null;
     let distanceMeters: number | null = null;
@@ -1512,11 +1536,15 @@ export class DeliveryService {
         ),
       );
       const q = feeForDistance(distanceMeters / 1000, cfg);
-      if (q.outOfRange) {
+      if (q.outOfRange && !input.outOfRangeReason) {
         throw new BadRequestException(
-          `Endereço a ${q.distanceKm} km — fora do raio de entrega (${cfg.maxKm} km).`,
+          `Endereço a ${q.distanceKm} km — fora do raio de entrega (${cfg.maxKm} km). ` +
+            'Confirme o endereço na busca ou libere a entrega informando o motivo.',
         );
       }
+      // Fora do raio liberado: cobra a faixa mais distante. Cobrar zero seria a
+      // loja pagar a exceção que ela mesma abriu, e ninguém notaria até o
+      // fechamento do mês.
       deliveryFeeCents = q.feeCents;
     }
 
@@ -1526,7 +1554,12 @@ export class DeliveryService {
         channel: OrderChannel.DELIVERY,
         customerName: input.customerName,
         customerPhone: input.phone,
-        fulfillmentNote: geo.label,
+        // O motivo da exceção viaja COM o pedido, não só no log de auditoria:
+        // quem monta, quem despacha e quem confere o fechamento leem a mesma
+        // frase, sem precisar cruzar duas telas para entender a taxa.
+        fulfillmentNote: input.outOfRangeReason
+          ? `${geo.label} · Fora do raio liberado: ${input.outOfRangeReason}`
+          : geo.label,
         extraFeeCents: deliveryFeeCents ?? 0,
         items: input.items.map((item) => ({
           productId: item.productId,
@@ -1610,43 +1643,135 @@ export class DeliveryService {
     return { available: geojson !== null, geojson };
   }
 
-  /** Cotação ao vivo: geocodifica e devolve distância + taxa (para o modal). */
-  async quote(tenantId: string, branchId: string, address: string) {
-    const [geo, branch] = await Promise.all([
-      this.geocoding.geocode(address),
-      this.prisma.branch.findFirst({
-        where: { id: branchId, tenantId },
-        select: { latitude: true, longitude: true, deliveryConfig: true },
+  /**
+   * BUSCA DE ENDEREÇO conforme o operador digita.
+   *
+   * Devolve CANDIDATOS já precificados: cada linha da lista mostra distância,
+   * taxa e se está dentro do raio, porque essas três coisas são o que decide
+   * qual candidato é o certo. Uma lista de endereços sem a distância obrigaria
+   * o operador a escolher, cotar, descobrir que errou e voltar — com o cliente
+   * esperando no telefone.
+   */
+  async searchAddress(tenantId: string, branchId: string, query: string) {
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: branchId, tenantId },
+      select: { latitude: true, longitude: true, deliveryConfig: true },
+    });
+    const origin =
+      branch?.latitude != null && branch?.longitude != null
+        ? { lat: branch.latitude, lng: branch.longitude }
+        : null;
+
+    const candidates = await this.addressSearch.search(query, origin);
+    const config = normalizeConfig(branch?.deliveryConfig);
+
+    return {
+      // Sem origem, a busca não tem viés de proximidade e a distância não
+      // existe. A tela precisa saber para pedir o cadastro em vez de mostrar
+      // uma lista silenciosamente pior.
+      originConfigured: origin !== null,
+      maxKm: config.maxKm,
+      candidates: candidates.map((candidate) => {
+        const priced = origin
+          ? feeForDistance(
+              haversineMeters(origin, {
+                lat: candidate.lat,
+                lng: candidate.lng,
+              }) / 1000,
+              config,
+            )
+          : null;
+        return {
+          ...candidate,
+          distanceKm: priced?.distanceKm ?? null,
+          // A taxa vem MESMO fora do raio: se o gerente liberar a entrega, é
+          // esta que vai ser cobrada. Esconder aqui e cobrar depois seria o
+          // cliente ouvir um preço no telefone e ver outro na comanda.
+          feeCents: priced?.feeCents ?? null,
+          outOfRange: priced?.outOfRange ?? false,
+        };
       }),
-    ]);
-    if (!geo) throw new BadRequestException('Endereço não encontrado.');
+    };
+  }
+
+  /**
+   * Cotação ao vivo: distância + taxa para o modal.
+   *
+   * Com `lat/lng` o ponto já foi decidido por um humano (candidato escolhido ou
+   * pino arrastado) e só precisa ser precificado. Sem eles, cai no geocoding de
+   * texto livre — que é o caminho antigo e o menos confiável dos dois.
+   */
+  async quote(
+    tenantId: string,
+    branchId: string,
+    address: string,
+    point?: { lat: number; lng: number } | null,
+  ) {
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: branchId, tenantId },
+      select: { latitude: true, longitude: true, deliveryConfig: true },
+    });
+
+    const resolved = point ?? (await this.resolveAddressPoint(address, branch));
+    if (!resolved) throw new BadRequestException('Endereço não encontrado.');
+
+    const label = 'label' in resolved ? resolved.label : address;
     if (branch?.latitude == null || branch?.longitude == null) {
       return {
-        lat: geo.lat,
-        lng: geo.lng,
-        label: geo.label,
+        lat: resolved.lat,
+        lng: resolved.lng,
+        label,
         distanceKm: null,
         feeCents: null,
         outOfRange: false,
+        originConfigured: false,
       };
     }
     const distanceKm =
       haversineMeters(
         { lat: branch.latitude, lng: branch.longitude },
-        { lat: geo.lat, lng: geo.lng },
+        { lat: resolved.lat, lng: resolved.lng },
       ) / 1000;
     const q = feeForDistance(
       distanceKm,
       normalizeConfig(branch.deliveryConfig),
     );
     return {
-      lat: geo.lat,
-      lng: geo.lng,
-      label: geo.label,
+      lat: resolved.lat,
+      lng: resolved.lng,
+      label,
       distanceKm: q.distanceKm,
       feeCents: q.feeCents,
       outOfRange: q.outOfRange,
+      originConfigured: true,
     };
+  }
+
+  /**
+   * Texto livre → ponto, tentando a busca com viés de proximidade ANTES do
+   * geocoder antigo. A ordem importa: o geocoder antigo responde sempre, então
+   * se ele viesse primeiro nunca daria vez ao caminho que usa a loja como
+   * referência — que é exatamente o que fazia "Rua das Flores 100" cair a 1.263
+   * km daqui.
+   */
+  private async resolveAddressPoint(
+    address: string,
+    branch: { latitude: number | null; longitude: number | null } | null,
+  ): Promise<{ lat: number; lng: number; label: string } | null> {
+    const origin =
+      branch?.latitude != null && branch?.longitude != null
+        ? { lat: branch.latitude, lng: branch.longitude }
+        : null;
+
+    if (origin) {
+      const [best] = await this.addressSearch.search(address, origin);
+      if (best) {
+        return { lat: best.lat, lng: best.lng, label: best.fullLabel };
+      }
+    }
+
+    const geo = await this.geocoding.geocode(address);
+    return geo ? { lat: geo.lat, lng: geo.lng, label: geo.label } : null;
   }
 
   private async find(tenantId: string, branchId: string, id: string) {

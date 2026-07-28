@@ -24,6 +24,16 @@ export class ReportsController {
     return this.reportsService.overview(user, query);
   }
 
+  /**
+   * O relatório inteiro num carimbo de tempo só — a origem da impressão e da
+   * aba "Completo". Ver `ReportsService.full`.
+   */
+  @RequirePermissions('report.view')
+  @Get('full')
+  full(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+    return this.reportsService.full(user, query);
+  }
+
   @RequirePermissions('report.view')
   @Get('consistency')
   consistency(@CurrentUser() user: JwtPayload) {

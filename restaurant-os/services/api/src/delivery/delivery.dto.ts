@@ -24,6 +24,38 @@ export class DeliveryAddressDto {
   @MinLength(4)
   @MaxLength(300)
   address!: string;
+
+  /**
+   * Coordenada JÁ RESOLVIDA pelo operador (candidato escolhido na lista ou pino
+   * arrastado no mapa). Quando vem, o servidor NÃO re-geocodifica: cotar de novo
+   * um texto que já virou ponto reabre a porta para a máquina discordar do que o
+   * humano viu na tela — e a taxa sairia diferente do que foi combinado com o
+   * cliente no telefone. Ausente, o comportamento é o de antes.
+   */
+  // Sem limite de casas decimais: o pino do mapa devolve o float inteiro do
+  // motor (13+ casas), e recusar isso derrubava a cotação do ponto marcado à
+  // mão — justamente a saída que existe para quando o geocoder erra a porta.
+  // Precisão de armazenamento é responsabilidade de quem grava, não do DTO.
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lng?: number;
+}
+
+export class AddressSearchDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  query!: string;
 }
 
 export class DeliveryItemDto {
@@ -54,6 +86,38 @@ export class CreateDeliveryDto {
   @MinLength(4)
   @MaxLength(300)
   address!: string;
+
+  /** Ver `DeliveryAddressDto.lat`: o ponto que o operador confirmou na tela. */
+  // Sem limite de casas decimais: o pino do mapa devolve o float inteiro do
+  // motor (13+ casas), e recusar isso derrubava a cotação do ponto marcado à
+  // mão — justamente a saída que existe para quando o geocoder erra a porta.
+  // Precisão de armazenamento é responsabilidade de quem grava, não do DTO.
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lng?: number;
+
+  /**
+   * "Entregar mesmo fora do raio", com o motivo registrado. O raio é uma regra
+   * comercial, não uma lei da física: cliente fiel a 300 m além da faixa, dia
+   * fraco, entregador já indo para aquele lado. Sem esta porta, a única saída
+   * era mexer na configuração da filial inteira para atender UM pedido — o que
+   * desliga a proteção para todos os outros.
+   */
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  outOfRangeReason?: string;
 
   @IsArray()
   @ArrayMinSize(1)

@@ -24,6 +24,7 @@ export type DashboardSection = (typeof DASHBOARD_SECTION_IDS)[number];
 
 export const DASHBOARD_REPORT_IDS: readonly [
   "overview",
+  "full",
   "impact",
   "reconciliation",
   "consistency",

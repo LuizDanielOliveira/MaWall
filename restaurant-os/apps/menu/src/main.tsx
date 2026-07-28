@@ -8,6 +8,10 @@ import { App } from './App';
 import '@fontsource-variable/space-grotesk/wght.css';
 import '@fontsource-variable/hanken-grotesk/wght.css';
 import './shop.css';
+// Depois de shop.css de proposito: aquele continua dono dos tokens e das telas
+// de endereco/checkout; este acrescenta a vitrine nova sem colidir de nome.
+import './shop-v2.css';
+import './shop-checkout.css';
 
 const root = document.getElementById('root');
 if (root) {

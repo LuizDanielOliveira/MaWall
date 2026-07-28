@@ -1,0 +1,435 @@
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { MapPin, MapPinOff } from "lucide-react";
+import {
+  loadMapboxGl,
+  type FeatureCollection,
+  type MapboxMap,
+  type MapboxMarker,
+  type PolygonFeature,
+} from "../../lib/mapbox-gl-loader";
+
+/**
+ * MINIMAPA DO ENDERECO — o mapa ao lado de quem esta digitando.
+ *
+ * POR QUE UM MAPA E NAO SO UM TEXTO. "Rua das Flores 100, Sao Paulo" e uma
+ * frase verdadeira para cinco ruas diferentes nesta cidade. Nenhuma lista de
+ * texto distingue as cinco; um pino a 800 m da loja e um pino a 16 km
+ * distinguem na hora, sem ler nada. O mapa nao e enfeite: e o unico jeito de o
+ * operador CONFERIR o que a maquina entendeu enquanto o cliente ainda esta na
+ * linha.
+ *
+ * O PINO ARRASTAVEL e a saida para o caso que nenhum geocoder resolve — o
+ * condominio cujo portao fica na travessa, o sitio sem numero, a rua nova que a
+ * base ainda nao tem. Arrastar o pino e uma afirmacao humana e vale mais que
+ * qualquer palpite do provedor, entao ela vence: `onPinMove` devolve a
+ * coordenada e o pedido nasce com ela.
+ *
+ * SEM TOKEN o componente nao some — desenha os aneis de zona e o pino num
+ * plano cartesiano local. Um croqui e pior que um mapa e infinitamente melhor
+ * que uma caixa cinza escrito "mapa indisponivel" na hora do pedido.
+ */
+
+type Point = { lat: number; lng: number };
+
+const MAP_STYLE = "mapbox://styles/mapbox/standard";
+
+export function AddressMiniMap({
+  token,
+  origin,
+  point,
+  zones,
+  maxKm,
+  outOfRange,
+  onPinMove,
+}: {
+  /** Token PUBLICO do Mapbox (`GET /delivery/location`). Ausente → croqui. */
+  token: string | null;
+  origin: Point | null;
+  point: Point | null;
+  zones: Array<{ maxKm: number; feeCents: number }>;
+  maxKm: number;
+  outOfRange: boolean;
+  onPinMove: (next: Point) => void;
+}) {
+  const { t } = useTranslation();
+  const [glFailed, setGlFailed] = useState(false);
+
+  if (token && !glFailed) {
+    return (
+      <GlMiniMap
+        token={token}
+        origin={origin}
+        point={point}
+        zones={zones}
+        maxKm={maxKm}
+        outOfRange={outOfRange}
+        onPinMove={onPinMove}
+        onFail={() => setGlFailed(true)}
+      />
+    );
+  }
+
+  return (
+    <SketchMiniMap
+      origin={origin}
+      point={point}
+      zones={zones}
+      maxKm={maxKm}
+      outOfRange={outOfRange}
+      onPinMove={onPinMove}
+      note={t("delivery.address.map.sketchNote")}
+    />
+  );
+}
+
+/* -------------------------------------------------------------- Mapbox GL */
+
+function GlMiniMap({
+  token,
+  origin,
+  point,
+  zones,
+  maxKm,
+  outOfRange,
+  onPinMove,
+  onFail,
+}: {
+  token: string;
+  origin: Point | null;
+  point: Point | null;
+  zones: Array<{ maxKm: number; feeCents: number }>;
+  maxKm: number;
+  outOfRange: boolean;
+  onPinMove: (next: Point) => void;
+  onFail: () => void;
+}) {
+  const { t } = useTranslation();
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<MapboxMap | null>(null);
+  const markerRef = useRef<MapboxMarker | null>(null);
+  const originMarkerRef = useRef<MapboxMarker | null>(null);
+  const readyRef = useRef(false);
+  // O callback muda a cada render do pai; o listener do mapa e registrado uma
+  // vez. A ref e o que impede o listener de chamar uma versao velha da funcao.
+  const moveRef = useRef(onPinMove);
+  moveRef.current = onPinMove;
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let disposed = false;
+
+    void loadMapboxGl(token)
+      .then((gl) => {
+        if (disposed || !hostRef.current) return;
+        const center: [number, number] = point
+          ? [point.lng, point.lat]
+          : origin
+            ? [origin.lng, origin.lat]
+            : [-46.6333, -23.5505];
+
+        const map = new gl.Map({
+          container: hostRef.current,
+          style: MAP_STYLE,
+          center,
+          zoom: 13,
+          attributionControl: { compact: true },
+          // O minimapa vive dentro de um modal que rola. Sem isto, a rolagem do
+          // formulario vira zoom do mapa e o operador perde o lugar na pagina.
+          cooperativeGestures: true,
+          logoPosition: "bottom-left",
+        });
+        mapRef.current = map;
+
+        map.on("style.load", () => {
+          if (disposed) return;
+          readyRef.current = true;
+          map.addSource("zones", { type: "geojson", data: emptyCollection() });
+          map.addLayer({
+            id: "zones-fill",
+            type: "fill",
+            source: "zones",
+            paint: {
+              "fill-color": ["get", "color"],
+              "fill-opacity": 0.1,
+            },
+          });
+          map.addLayer({
+            id: "zones-line",
+            type: "line",
+            source: "zones",
+            paint: {
+              "line-color": ["get", "color"],
+              "line-width": 1.2,
+              "line-opacity": 0.55,
+            },
+          });
+          syncZones(map, origin, zones, maxKm);
+        });
+
+        // Clicar no mapa move o pino. E o gesto que um operador tenta primeiro,
+        // antes de descobrir que o marcador arrasta.
+        map.on("click", (event) => {
+          const lngLat = (event as { lngLat?: { lng: number; lat: number } })
+            ?.lngLat;
+          if (lngLat) moveRef.current({ lat: lngLat.lat, lng: lngLat.lng });
+        });
+      })
+      .catch(() => {
+        if (!disposed) onFail();
+      });
+
+    return () => {
+      disposed = true;
+      readyRef.current = false;
+      markerRef.current?.remove();
+      originMarkerRef.current?.remove();
+      markerRef.current = null;
+      originMarkerRef.current = null;
+      mapRef.current?.remove();
+      mapRef.current = null;
+    };
+    // Montagem unica: o token nao muda em vida do modal e as demais props sao
+    // reconciliadas pelos efeitos abaixo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  // Origem (a loja).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !origin) return;
+    void loadMapboxGl(token).then((gl) => {
+      if (!mapRef.current) return;
+      if (!originMarkerRef.current) {
+        const element = document.createElement("div");
+        element.className = "amm-origin";
+        element.setAttribute("aria-hidden", "true");
+        originMarkerRef.current = new gl.Marker({ element }).addTo(map);
+      }
+      originMarkerRef.current.setLngLat([origin.lng, origin.lat]);
+    });
+  }, [origin, token]);
+
+  // Pino do cliente: criado sob demanda, arrastavel, e some quando nao ha ponto.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!point) {
+      markerRef.current?.remove();
+      markerRef.current = null;
+      return;
+    }
+
+    void loadMapboxGl(token).then((gl) => {
+      if (!mapRef.current) return;
+      if (!markerRef.current) {
+        const element = document.createElement("div");
+        element.className = "amm-pin";
+        element.setAttribute("aria-hidden", "true");
+        const marker = new gl.Marker({
+          element,
+          anchor: "bottom",
+          draggable: true,
+        } as never) as MapboxMarker & {
+          on?: (type: string, listener: () => void) => void;
+          getLngLat?: () => { lng: number; lat: number };
+        };
+        marker.on?.("dragend", () => {
+          const next = marker.getLngLat?.();
+          if (next) moveRef.current({ lat: next.lat, lng: next.lng });
+        });
+        marker.addTo(mapRef.current);
+        markerRef.current = marker;
+      }
+      markerRef.current.setLngLat([point.lng, point.lat]);
+      markerRef.current
+        .getElement()
+        .classList.toggle("is-out", Boolean(outOfRange));
+      mapRef.current.panTo([point.lng, point.lat], { duration: 420 });
+    });
+  }, [point, outOfRange, token]);
+
+  // Aneis de zona: mudam quando a loja muda a configuracao de entrega.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !readyRef.current) return;
+    syncZones(map, origin, zones, maxKm);
+  }, [origin, zones, maxKm]);
+
+  return (
+    <div className="amm-shell">
+      <div ref={hostRef} className="amm-canvas" />
+      <p className="amm-hint">
+        <MapPin size={12} /> {t("delivery.address.map.dragHint")}
+      </p>
+    </div>
+  );
+}
+
+function emptyCollection(): FeatureCollection {
+  return { type: "FeatureCollection", features: [] };
+}
+
+/** Aneis de faixa como poligonos — o GL nao desenha circulo em metros reais. */
+function syncZones(
+  map: MapboxMap,
+  origin: Point | null,
+  zones: Array<{ maxKm: number }>,
+  maxKm: number,
+) {
+  const source = map.getSource("zones");
+  if (!source) return;
+  if (!origin) {
+    source.setData(emptyCollection());
+    return;
+  }
+  const rings = [...zones.map((zone) => zone.maxKm), maxKm]
+    .filter((km) => Number.isFinite(km) && km > 0)
+    .sort((a, b) => a - b);
+  const unique = rings.filter((km, index) => rings.indexOf(km) === index);
+
+  source.setData({
+    type: "FeatureCollection",
+    features: unique.map((km, index) => circlePolygon(origin, km, index, maxKm)),
+  });
+}
+
+function circlePolygon(
+  center: Point,
+  radiusKm: number,
+  index: number,
+  maxKm: number,
+): PolygonFeature {
+  const steps = 64;
+  const coordinates: Array<[number, number]> = [];
+  // 1 grau de latitude ~ 111,32 km; longitude encolhe com o cosseno da latitude.
+  const dLat = radiusKm / 111.32;
+  const dLng = radiusKm / (111.32 * Math.cos((center.lat * Math.PI) / 180) || 1);
+  for (let step = 0; step <= steps; step += 1) {
+    const angle = (step / steps) * Math.PI * 2;
+    coordinates.push([
+      center.lng + Math.cos(angle) * dLng,
+      center.lat + Math.sin(angle) * dLat,
+    ]);
+  }
+  return {
+    type: "Feature",
+    geometry: { type: "Polygon", coordinates: [coordinates] },
+    properties: {
+      // O anel do raio maximo e o limite comercial: cor de aviso, nao de faixa.
+      color: radiusKm >= maxKm ? "#f97316" : "#2563eb",
+      index,
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ croqui */
+
+/**
+ * Plano local sem provedor: a loja no centro, os aneis em escala, o pino onde a
+ * coordenada cai. Escala em metros de verdade (nao e um desenho decorativo), e
+ * clicar reposiciona o pino — a mesma afirmacao humana do mapa completo.
+ */
+function SketchMiniMap({
+  origin,
+  point,
+  zones,
+  maxKm,
+  outOfRange,
+  onPinMove,
+  note,
+}: {
+  origin: Point | null;
+  point: Point | null;
+  zones: Array<{ maxKm: number; feeCents: number }>;
+  maxKm: number;
+  outOfRange: boolean;
+  onPinMove: (next: Point) => void;
+  note: string;
+}) {
+  const size = 240;
+  const half = size / 2;
+  // A escala acomoda o pino mesmo fora do raio: um ponto invisivel nao ajuda
+  // ninguem a perceber que a entrega esta longe demais.
+  const pointKm =
+    origin && point ? haversineKm(origin, point) : 0;
+  const spanKm = Math.max(maxKm, pointKm * 1.15, 1);
+  const pxPerKm = (half - 16) / spanKm;
+
+  const projected = origin && point ? project(origin, point, pxPerKm) : null;
+
+  function handleClick(event: React.MouseEvent<SVGSVGElement>) {
+    if (!origin) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width) * size - half;
+    const y = ((event.clientY - rect.top) / rect.height) * size - half;
+    const eastKm = x / pxPerKm;
+    const northKm = -y / pxPerKm;
+    onPinMove({
+      lat: origin.lat + northKm / 111.32,
+      lng:
+        origin.lng +
+        eastKm / (111.32 * Math.cos((origin.lat * Math.PI) / 180) || 1),
+    });
+  }
+
+  return (
+    <div className="amm-shell">
+      <svg
+        className="amm-sketch"
+        viewBox={`0 0 ${size} ${size}`}
+        role="img"
+        aria-label={note}
+        onClick={handleClick}
+      >
+        <rect width={size} height={size} className="amm-sketch-bg" />
+        {[...zones.map((zone) => zone.maxKm), maxKm]
+          .filter((km, index, all) => km > 0 && all.indexOf(km) === index)
+          .sort((a, b) => b - a)
+          .map((km) => (
+            <circle
+              key={km}
+              cx={half}
+              cy={half}
+              r={km * pxPerKm}
+              className={km >= maxKm ? "amm-ring is-limit" : "amm-ring"}
+            />
+          ))}
+        {origin && <circle cx={half} cy={half} r={5} className="amm-sketch-origin" />}
+        {projected && (
+          <g
+            className={outOfRange ? "amm-sketch-pin is-out" : "amm-sketch-pin"}
+            transform={`translate(${half + projected.x} ${half + projected.y})`}
+          >
+            <circle r={7} />
+            <circle r={2.5} className="amm-sketch-pin-core" />
+          </g>
+        )}
+      </svg>
+      <p className="amm-hint">
+        <MapPinOff size={12} /> {note}
+      </p>
+    </div>
+  );
+}
+
+function project(origin: Point, point: Point, pxPerKm: number) {
+  const northKm = (point.lat - origin.lat) * 111.32;
+  const eastKm =
+    (point.lng - origin.lng) *
+    111.32 *
+    Math.cos((origin.lat * Math.PI) / 180);
+  return { x: eastKm * pxPerKm, y: -northKm * pxPerKm };
+}
+
+function haversineKm(a: Point, b: Point) {
+  const toRad = (degrees: number) => (degrees * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
