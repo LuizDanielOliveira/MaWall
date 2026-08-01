@@ -1,5 +1,7 @@
 import { OrderChannel, OrderItemStatus, OrderStatus } from '@prisma/client';
 import {
+  buildChannelItemNotes,
+  channelItemOptionsUnitCents,
   computeChannelFinance,
   courierFromTimeline,
   extractChannelDisputeEvents,
@@ -15,9 +17,11 @@ import {
   planChannelOrderMaterialization,
   productNameKey,
   readChannelFinanceRates,
+  readChannelItemOptions,
   readCommissionBps,
   type ChannelFinanceRates,
   type ChannelLogisticsEvent,
+  type ChannelOrderItemPayload,
   type ChannelOrderPayload,
 } from './channel-order-materializer';
 
@@ -362,6 +366,440 @@ describe('planChannelOrderMaterialization', () => {
     if (result.kind !== 'PLANNED') return;
     expect(result.plan.order.totalCents).toBe(4_800);
     expect(result.plan.totalDivergenceCents).toBe(0);
+  });
+});
+
+/**
+ * ===== Complementos do pedido =====
+ *
+ * O buraco que estes testes fecham tinha dois lados no MESMO campo ignorado:
+ * a cozinha recebia o item sem a personalizacao que o cliente pediu, e o
+ * dinheiro do adicional reaparecia no fim do pedido como "divergencia de
+ * total" — indistinguivel de taxa de entrega ou de erro real de preco.
+ */
+describe('complementos do item (options)', () => {
+  const mappings = new Map([['SKU-BURGER', 'product-burger']]);
+
+  function pedido(
+    item: Partial<ChannelOrderItemPayload>,
+    totalCents: number,
+  ): ChannelOrderPayload {
+    return {
+      status: 'CONFIRMED',
+      displayId: '9001',
+      totalCents,
+      items: [
+        {
+          externalRef: 'SKU-BURGER',
+          name: 'Burger da Casa',
+          quantity: 1,
+          unitPriceCents: 2_500,
+          ...item,
+        },
+      ],
+    };
+  }
+
+  function planejado(payload: ChannelOrderPayload) {
+    const result = planChannelOrderMaterialization(payload, mappings);
+    expect(result.kind).toBe('PLANNED');
+    if (result.kind !== 'PLANNED') throw new Error('nao planejou');
+    return result.plan;
+  }
+
+  /**
+   * O teste que da nome ao buraco: R$ 25 de burger + R$ 5 de bacon fecham os
+   * R$ 30 que o cliente pagou, e o campo de divergencia fica ZERO. Antes,
+   * o item entrava por R$ 25 e sobravam R$ 5 acusados como divergencia.
+   */
+  it('pedido com adicional fecha com divergencia ZERO', () => {
+    const plan = planejado(
+      pedido(
+        {
+          optionsPriceCents: 500,
+          totalPriceCents: 3_000,
+          options: [
+            {
+              externalRef: 'MOD-BACON',
+              name: 'Bacon extra',
+              quantity: 1,
+              unitPriceCents: 500,
+              groupName: 'Adicionais',
+            },
+          ],
+        },
+        3_000,
+      ),
+    );
+
+    expect(plan.items[0].unitPriceCents).toBe(3_000);
+    expect(plan.order.subtotalCents).toBe(3_000);
+    expect(plan.totalDivergenceCents).toBe(0);
+  });
+
+  it('o complemento chega na comanda em texto legivel', () => {
+    const plan = planejado(
+      pedido(
+        {
+          optionsPriceCents: 700,
+          options: [
+            {
+              name: 'Bacon extra',
+              quantity: 2,
+              unitPriceCents: 250,
+              groupName: 'Adicionais',
+            },
+            { name: 'Sem cebola', quantity: 1, unitPriceCents: 0 },
+            {
+              name: 'Mal passado',
+              quantity: 1,
+              unitPriceCents: 200,
+              groupName: 'Ponto da carne',
+            },
+          ],
+          observations: 'entregar bem quente',
+        },
+        3_200,
+      ),
+    );
+
+    expect(plan.items[0].notes).toBe(
+      [
+        'Burger da Casa',
+        '+ Adicionais: Bacon extra (2x)',
+        '- Sem cebola',
+        '+ Ponto da carne: Mal passado',
+        'Obs.: entregar bem quente',
+      ].join('\n'),
+    );
+  });
+
+  it('item sem o campo options mantem o comportamento de sempre', () => {
+    const plan = planejado(pedido({}, 2_500));
+
+    expect(plan.items[0].unitPriceCents).toBe(2_500);
+    expect(plan.items[0].notes).toBe('Burger da Casa');
+    expect(plan.totalDivergenceCents).toBe(0);
+  });
+
+  it('options: [] e o mesmo que nao ter complemento — nao inventa dinheiro', () => {
+    const plan = planejado(pedido({ options: [] }, 2_500));
+
+    expect(plan.items[0].unitPriceCents).toBe(2_500);
+    expect(plan.items[0].notes).toBe('Burger da Casa');
+    expect(plan.totalDivergenceCents).toBe(0);
+  });
+
+  /**
+   * Zero e um preco VALIDO (cortesia, escolha de ponto da carne). Null e "o
+   * parceiro nao informou". Somar null como zero afirmaria cortesia sobre um
+   * dado que ninguem mandou — o valor tem de sobrar como divergencia, que e
+   * visivel, em vez de sumir dentro do subtotal.
+   */
+  it('opcao SEM preco nao vira zero: a diferenca sobra como divergencia', () => {
+    const plan = planejado(
+      pedido(
+        {
+          options: [
+            { name: 'Bacon extra', quantity: 1, unitPriceCents: null },
+            { name: 'Cheddar', quantity: 1, unitPriceCents: 300 },
+          ],
+        },
+        3_300,
+      ),
+    );
+
+    // So o cheddar entrou no preco: 2500 + 300.
+    expect(plan.items[0].unitPriceCents).toBe(2_800);
+    // Os R$ 5 do bacon que o parceiro nao precificou continuam visiveis.
+    expect(plan.totalDivergenceCents).toBe(500);
+    // E o texto do bacon chega na cozinha do mesmo jeito: falta o preco,
+    // nao o complemento.
+    expect(plan.items[0].notes).toContain('+ Bacon extra');
+  });
+
+  it('opcao com preco ZERO e cortesia de verdade: soma zero, sem divergencia', () => {
+    const plan = planejado(
+      pedido(
+        { options: [{ name: 'Sem cebola', quantity: 1, unitPriceCents: 0 }] },
+        2_500,
+      ),
+    );
+
+    expect(plan.items[0].unitPriceCents).toBe(2_500);
+    expect(plan.totalDivergenceCents).toBe(0);
+  });
+
+  it('quantidade da OPCAO multiplica o preco dela', () => {
+    const plan = planejado(
+      pedido(
+        { options: [{ name: 'Bacon extra', quantity: 3, unitPriceCents: 250 }] },
+        3_250,
+      ),
+    );
+
+    expect(plan.items[0].unitPriceCents).toBe(3_250);
+    expect(plan.totalDivergenceCents).toBe(0);
+  });
+
+  it('quantidade do ITEM multiplica o complemento junto', () => {
+    const plan = planejado(
+      pedido(
+        {
+          quantity: 2,
+          optionsPriceCents: 500,
+          totalPriceCents: 6_000,
+          options: [{ name: 'Bacon extra', quantity: 1, unitPriceCents: 500 }],
+        },
+        6_000,
+      ),
+    );
+
+    expect(plan.items[0].quantity).toBe(2);
+    expect(plan.items[0].unitPriceCents).toBe(3_000);
+    expect(plan.order.subtotalCents).toBe(6_000);
+    expect(plan.totalDivergenceCents).toBe(0);
+  });
+
+  /**
+   * A doc nao diz se `optionsPrice` e por unidade ou pela linha. O total da
+   * linha declarado pelo parceiro desempata: aqui 2500x2 + 500 = 5500 so fecha
+   * lendo o numero como valor da LINHA. Sem este desempate, um pedido de 2
+   * unidades cobraria o adicional duas vezes.
+   */
+  it('usa o total da linha para desempatar optionsPrice por linha', () => {
+    const plan = planejado(
+      pedido(
+        {
+          quantity: 2,
+          optionsPriceCents: 500,
+          totalPriceCents: 5_500,
+          options: [{ name: 'Bacon extra', quantity: 1, unitPriceCents: 500 }],
+        },
+        5_500,
+      ),
+    );
+
+    expect(plan.items[0].unitPriceCents).toBe(2_750);
+    expect(plan.order.subtotalCents).toBe(5_500);
+    expect(plan.totalDivergenceCents).toBe(0);
+  });
+
+  it('nao desempata quando o valor por linha nao divide exato — divergencia visivel', () => {
+    const plan = planejado(
+      pedido(
+        {
+          quantity: 2,
+          optionsPriceCents: 501,
+          totalPriceCents: 5_501,
+          options: [],
+        },
+        5_501,
+      ),
+    );
+
+    // Preferiu manter a leitura por unidade a inventar meio centavo.
+    expect(plan.items[0].unitPriceCents).toBe(3_001);
+    expect(plan.totalDivergenceCents).toBe(5_501 - 6_002);
+  });
+
+  /**
+   * Se o total da linha ja fecha so com o preco base, o complemento ja esta
+   * dentro do unitario — somar a lista de novo cobraria o adicional duas
+   * vezes, e cobranca a mais chega ao extrato do cliente.
+   */
+  it('nao soma de novo quando o complemento ja esta no preco base', () => {
+    const plan = planejado(
+      pedido(
+        {
+          totalPriceCents: 2_500,
+          options: [{ name: 'Bacon extra', quantity: 1, unitPriceCents: 500 }],
+        },
+        2_500,
+      ),
+    );
+
+    expect(plan.items[0].unitPriceCents).toBe(2_500);
+    expect(plan.totalDivergenceCents).toBe(0);
+    // O texto do complemento chega igual: a duvida era de dinheiro, nao de
+    // producao.
+    expect(plan.items[0].notes).toContain('+ Bacon extra');
+  });
+
+  /**
+   * A soma declarada pelo parceiro vence a soma das opcoes: e a aritmetica
+   * DELE que o total do pedido usa. Quando as duas discordam, seguir a nossa
+   * criaria uma divergencia que nao existe no repasse.
+   */
+  it('optionsPrice declarado vence a soma das opcoes', () => {
+    const plan = planejado(
+      pedido(
+        {
+          optionsPriceCents: 800,
+          options: [{ name: 'Combo', quantity: 1, unitPriceCents: 500 }],
+        },
+        3_300,
+      ),
+    );
+
+    expect(plan.items[0].unitPriceCents).toBe(3_300);
+    expect(plan.totalDivergenceCents).toBe(0);
+  });
+
+  /**
+   * O teto existe contra payload absurdo, nao para encurtar comanda: nenhuma
+   * linha util pode ser cortada, porque a que sobra embaixo pode ser
+   * "sem amendoim".
+   */
+  it('item com MUITAS opcoes leva todas para a comanda, sem corte', () => {
+    const options = Array.from({ length: 14 }, (_, index) => ({
+      name: `Adicional ${index + 1}`,
+      quantity: 1,
+      unitPriceCents: 100,
+    }));
+    options.push({ name: 'Sem amendoim', quantity: 1, unitPriceCents: 0 });
+
+    const plan = planejado(pedido({ options }, 3_900));
+
+    const notes = plan.items[0].notes ?? '';
+    expect(notes.split('\n')).toHaveLength(16); // nome + 15 opcoes
+    expect(notes).toContain('+ Adicional 14');
+    expect(notes.endsWith('- Sem amendoim')).toBe(true);
+    expect(plan.items[0].unitPriceCents).toBe(2_500 + 14 * 100);
+    expect(plan.totalDivergenceCents).toBe(0);
+  });
+
+  it('opcao sem nome ainda conta o dinheiro, sem sujar a comanda', () => {
+    const plan = planejado(
+      pedido(
+        { options: [{ name: null, quantity: 1, unitPriceCents: 300 }] },
+        2_800,
+      ),
+    );
+
+    expect(plan.items[0].unitPriceCents).toBe(2_800);
+    expect(plan.items[0].notes).toBe('Burger da Casa');
+    expect(plan.totalDivergenceCents).toBe(0);
+  });
+
+  it('entrada sem nome E sem preco nao descreve complemento nenhum', () => {
+    const plan = planejado(
+      pedido(
+        {
+          options: [
+            { name: '  ', quantity: 1, unitPriceCents: null },
+            null as never,
+            'texto solto' as never,
+          ],
+        },
+        2_500,
+      ),
+    );
+
+    expect(plan.items[0].unitPriceCents).toBe(2_500);
+    expect(plan.items[0].notes).toBe('Burger da Casa');
+  });
+
+  it('so a observacao do item ja chega na comanda', () => {
+    const plan = planejado(pedido({ observations: 'sem sal' }, 2_500));
+
+    expect(plan.items[0].notes).toBe('Burger da Casa\nObs.: sem sal');
+  });
+});
+
+describe('readChannelItemOptions / channelItemOptionsUnitCents', () => {
+  const item = (
+    overrides: Partial<ChannelOrderItemPayload> = {},
+  ): ChannelOrderItemPayload => ({
+    externalRef: 'SKU',
+    name: 'Item',
+    quantity: 1,
+    unitPriceCents: 1_000,
+    ...overrides,
+  });
+
+  it('normaliza quantidade invalida para 1 em vez de descartar a opcao', () => {
+    const options = readChannelItemOptions(
+      item({
+        options: [
+          { name: 'A', quantity: 0, unitPriceCents: 100 },
+          { name: 'B', quantity: -3, unitPriceCents: 100 },
+          { name: 'C', quantity: 2.5, unitPriceCents: 100 },
+          { name: 'D', unitPriceCents: 100 },
+        ],
+      }),
+    );
+
+    expect(options.map((option) => option.quantity)).toEqual([1, 1, 1, 1]);
+  });
+
+  it('preco fora de formato vira null, nunca zero', () => {
+    const options = readChannelItemOptions(
+      item({
+        options: [
+          { name: 'A', unitPriceCents: -100 },
+          { name: 'B', unitPriceCents: 12.5 },
+          // String vazia e AUSENCIA. `Number('') === 0` a promoveria a
+          // cortesia, e cortesia e indistinguivel de valor real depois.
+          { name: 'C', unitPriceCents: '   ' as never },
+          { name: 'D', unitPriceCents: 0 },
+        ],
+      }),
+    );
+
+    expect(options.map((option) => option.unitPriceCents)).toEqual([
+      null,
+      null,
+      null,
+      0,
+    ]);
+  });
+
+  it('sem complemento nenhum o acrescimo e zero', () => {
+    expect(channelItemOptionsUnitCents(item(), [])).toBe(0);
+    expect(channelItemOptionsUnitCents(item({ options: [] }), [])).toBe(0);
+  });
+
+  it('optionsPriceCents invalido cai para a soma das opcoes', () => {
+    const payload = item({
+      optionsPriceCents: -50,
+      options: [{ name: 'A', quantity: 2, unitPriceCents: 150 }],
+    });
+    expect(
+      channelItemOptionsUnitCents(payload, readChannelItemOptions(payload)),
+    ).toBe(300);
+  });
+
+  /**
+   * Item sem nome, sem opcao legivel e sem observacao nao tem o que dizer a
+   * cozinha: `null` deixa o cartao do KDS limpo, string vazia imprimiria uma
+   * linha em branco no ticket.
+   */
+  it('sem nada legivel a nota e null, nao string vazia', () => {
+    expect(buildChannelItemNotes(item({ name: '' }), [])).toBeNull();
+  });
+
+  it('a marca de remocao olha o NOME da opcao, nunca o grupo', () => {
+    const notes = buildChannelItemNotes(item({ name: 'Burger' }), [
+      {
+        externalRef: null,
+        name: 'Cebola',
+        quantity: 1,
+        unitPriceCents: 0,
+        groupName: 'Sem ingredientes',
+      },
+      {
+        externalRef: null,
+        name: 'S/ maionese',
+        quantity: 1,
+        unitPriceCents: null,
+        groupName: null,
+      },
+    ]);
+
+    expect(notes).toBe(
+      ['Burger', '+ Sem ingredientes: Cebola', '- S/ maionese'].join('\n'),
+    );
   });
 });
 

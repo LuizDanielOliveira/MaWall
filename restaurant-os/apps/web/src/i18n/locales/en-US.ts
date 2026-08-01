@@ -6833,6 +6833,87 @@ const enUS: TranslationResource = {
         copied: "Copied",
         hint: "The URL is not a secret: every event is authenticated by a signature made with this connection's clientSecret.",
       },
+      authority: {
+        title: "Who owns what",
+        subtitle: "What an order from this channel is allowed to do in here.",
+        loading: "Reading the configuration…",
+        loadError: "Could not read who owns what on this connection.",
+        retry: "Try again",
+        default: {
+          badge: "Default: mirror mode",
+          body: "Nobody has decided anything here yet. Until then the channel order only SHOWS UP: it opens no kitchen ticket, deducts no stock, hits no register and issues no invoice. Nothing happens until you turn it on below.",
+        },
+        decidedBy: "Decided by {{who}} on {{when}}",
+        decidedByUnknown: "someone no longer in the system",
+        mode: {
+          label: "Who owns the sale on this channel",
+          mirror: {
+            title: "Mirror only",
+            body: "The order shows up so you can follow it, and nothing else happens. This is the default, and it is the right call when another system already bills that order.",
+          },
+          assisted: {
+            title: "Operate the channel from here",
+            body: "You accept, dispatch and cancel from Restaurant OS, but stock, billing and invoicing stay with the other system.",
+          },
+          owner: {
+            title: "The sale is ours",
+            body: "The channel order becomes a real sale here. Only in this mode do the items below take effect.",
+          },
+        },
+        capabilities: {
+          title: "What happens when the order arrives",
+          order: {
+            title: "Open the order here",
+            body: "The channel order becomes a restaurant order. Without it, none of the items below have anything to attach to.",
+          },
+          kitchen: {
+            title: "Open a kitchen ticket when the order arrives",
+            body: "Kitchen and bar get the order on the production screens.",
+          },
+          stock: {
+            title: "Deduct stock",
+            body: "Every sale takes the ingredients out. Only turn this on if the other system is NOT deducting too — a double deduction does not undo itself.",
+          },
+          billing: {
+            title: "Post the bill to the register",
+            body: "The sale joins the register close and the revenue reports here.",
+          },
+          fiscal: {
+            title: "Issue the tax invoice",
+            body: "The tax document is issued from here. A duplicate invoice means work with your accountant and the tax authority.",
+          },
+        },
+        incoherent:
+          "{{fields}} only makes sense once an order exists. Turn “{{gate}}” on, or turn those items off, to be able to save.",
+        inertInMode:
+          "These items are stored but take no effect in this mode — only under “{{mode}}”.",
+        effects: {
+          title: "What happens today",
+          order: "Open the order here",
+          kitchen: "Open a kitchen ticket",
+          stock: "Deduct stock",
+          billing: "Post the bill to the register",
+          fiscal: "Issue the tax invoice",
+          command: "Accept, dispatch and cancel on the channel",
+          on: "Yes",
+          off: "No",
+          pending:
+            "This summary reflects what is saved. It changes after you save.",
+        },
+        reason: {
+          label: "Why this decision",
+          placeholder:
+            "E.g.: the old POS is gone; iFood orders are billed from here now.",
+          tooShort:
+            "Write the reason (at least 8 characters) — it stays in the audit trail.",
+        },
+        stale:
+          "Someone changed this configuration while you were editing. Reload so you do not undo their decision.",
+        reload: "Reload",
+        save: "Save who owns what",
+        saving: "Saving…",
+        saved: "Authority matrix saved.",
+      },
       merchant: {
         title: "Store on iFood",
         subtitle: "Store state, pause and hours — without opening the partner portal.",

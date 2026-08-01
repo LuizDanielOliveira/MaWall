@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ProductType } from '@prisma/client';
 import type { Prisma } from '@prisma/client';
@@ -14,6 +15,7 @@ import {
   type AiActionLease,
 } from '../database/ai-action-lease';
 import { PrismaService } from '../database/prisma.service';
+import { ChannelAvailabilityService } from '../integrations/channel-availability.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
@@ -27,6 +29,11 @@ export class ProductsService {
     private readonly prisma: PrismaService,
     private readonly realtimeService: RealtimeService,
     private readonly auditLogService: AuditLogService,
+    // OPCIONAL e no FIM: os specs constroem o servico com tres argumentos
+    // posicionais e continuam validos. Sem ele injetado a marcacao local segue
+    // igual — o que se perde e a propagacao para o canal.
+    @Optional()
+    private readonly channelAvailability?: ChannelAvailabilityService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -347,6 +354,29 @@ export class ProductsService {
       data,
     });
 
+    // A tela de edicao tambem marca 86 (o campo `isAvailable` do formulario, e
+    // o `isActive: false` que arrasta a disponibilidade junto). So propaga
+    // quando o valor MUDOU: reenviar o mesmo estado a cada salvamento de preco
+    // gastaria cota do parceiro por nada.
+    if (
+      typeof data.isAvailable === 'boolean' &&
+      data.isAvailable !== current.isAvailable
+    ) {
+      await this.channelAvailability?.propagate(
+        this.prisma,
+        { tenantId: user.tenantId, branchId },
+        [id],
+        data.isAvailable,
+        {
+          reason: data.isAvailable
+            ? 'Produto disponibilizado no cadastro'
+            : 'Produto marcado como indisponivel no cadastro',
+          actorId: user.sub,
+          requestedBy: 'cardapio',
+        },
+      );
+    }
+
     const product = await this.findOne(user, id);
     this.emitProductEvent(user, branchId, 'product.updated', product);
 
@@ -415,6 +445,24 @@ export class ProductsService {
           'O produto mudou enquanto a disponibilidade era aplicada.',
         );
       }
+
+      // O 86 MANUAL atravessa a porta: o botao de disponibilidade e a rota que
+      // o salao usa quando acaba o prato, e ate aqui ele parava no cardapio
+      // local — o marketplace continuava vendendo. Dentro da transacao de
+      // proposito: se a troca de disponibilidade nao valer, a pausa some junto.
+      await this.channelAvailability?.propagate(
+        tx,
+        { tenantId: user.tenantId, branchId },
+        [id],
+        dto.isAvailable,
+        {
+          reason: dto.isAvailable
+            ? 'Produto disponibilizado no cardapio'
+            : 'Produto marcado como indisponivel no cardapio',
+          actorId: user.sub,
+          requestedBy: actionLease ? 'ia-disponibilidade' : 'cardapio',
+        },
+      );
 
       if (
         actionLease &&

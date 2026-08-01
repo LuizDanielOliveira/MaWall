@@ -6853,6 +6853,87 @@ const ptBR = {
         copied: "Copiada",
         hint: "A URL não é segredo: a autenticidade de cada evento é conferida por assinatura com o clientSecret desta conexão.",
       },
+      authority: {
+        title: "Quem manda em que",
+        subtitle: "O que o pedido deste canal pode fazer aqui dentro.",
+        loading: "Lendo a configuração…",
+        loadError: "Não foi possível ler quem manda nesta conexão.",
+        retry: "Tentar de novo",
+        default: {
+          badge: "Padrão: modo espelho",
+          body: "Ninguém decidiu nada aqui ainda. Enquanto for assim, o pedido do canal só APARECE: não abre comanda, não baixa estoque, não entra no caixa e não vira nota. Nada acontece até você ligar abaixo.",
+        },
+        decidedBy: "Decidido por {{who}} em {{when}}",
+        decidedByUnknown: "alguém que não está mais no sistema",
+        mode: {
+          label: "Quem é o dono da venda deste canal",
+          mirror: {
+            title: "Só espelhar",
+            body: "O pedido aparece para você acompanhar e nada mais acontece. É o padrão, e é o certo quando outro sistema já fatura esse pedido.",
+          },
+          assisted: {
+            title: "Operar o canal daqui",
+            body: "Você aceita, despacha e cancela pelo Restaurant OS, mas estoque, conta e nota continuam com o outro sistema.",
+          },
+          owner: {
+            title: "A venda é nossa",
+            body: "O pedido do canal vira venda de verdade aqui. Só neste modo os itens abaixo produzem efeito.",
+          },
+        },
+        capabilities: {
+          title: "O que acontece quando o pedido chega",
+          order: {
+            title: "Abrir o pedido aqui",
+            body: "O pedido do canal vira um pedido do restaurante. Sem isso, nenhum dos itens abaixo tem a que se aplicar.",
+          },
+          kitchen: {
+            title: "Abrir comanda quando o pedido chega",
+            body: "A cozinha e o bar recebem o pedido nas telas de produção.",
+          },
+          stock: {
+            title: "Baixar estoque",
+            body: "Cada venda desconta os ingredientes. Ligue só se o outro sistema NÃO estiver descontando também — baixa dupla não volta atrás.",
+          },
+          billing: {
+            title: "Lançar a conta no caixa",
+            body: "A venda entra no fechamento do caixa e no faturamento daqui.",
+          },
+          fiscal: {
+            title: "Emitir a nota fiscal",
+            body: "O documento fiscal sai por aqui. Nota duplicada dá trabalho com o contador e com o fisco.",
+          },
+        },
+        incoherent:
+          "{{fields}} só faz sentido depois que existe um pedido. Ligue “{{gate}}” ou desligue esses itens para poder salvar.",
+        inertInMode:
+          "Esses itens ficam guardados, mas não produzem efeito neste modo — só em “{{mode}}”.",
+        effects: {
+          title: "O que acontece hoje",
+          order: "Abrir o pedido aqui",
+          kitchen: "Abrir comanda na cozinha",
+          stock: "Baixar estoque",
+          billing: "Lançar a conta no caixa",
+          fiscal: "Emitir a nota fiscal",
+          command: "Aceitar, despachar e cancelar no canal",
+          on: "Sim",
+          off: "Não",
+          pending:
+            "Este resumo é do que está gravado. Ele muda depois que você salvar.",
+        },
+        reason: {
+          label: "Por que essa decisão",
+          placeholder:
+            "Ex.: o PDV antigo saiu; o pedido do iFood passa a ser faturado aqui.",
+          tooShort:
+            "Escreva o motivo (pelo menos 8 caracteres) — ele fica na trilha de auditoria.",
+        },
+        stale:
+          "Alguém mudou esta configuração enquanto você editava. Recarregue para não desfazer a decisão da outra pessoa.",
+        reload: "Recarregar",
+        save: "Salvar quem manda",
+        saving: "Salvando…",
+        saved: "Matriz de autoridade salva.",
+      },
       merchant: {
         title: "Loja no iFood",
         subtitle:

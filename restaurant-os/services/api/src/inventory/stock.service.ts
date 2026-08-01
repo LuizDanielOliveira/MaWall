@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   AlertSeverity,
@@ -14,6 +15,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { ChannelAvailabilityService } from '../integrations/channel-availability.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import {
@@ -44,6 +46,12 @@ export class StockService {
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
+    // OPCIONAL e no FIM: os specs constroem o servico com quatro argumentos
+    // posicionais e continuam validos. Sem ele injetado a blindagem local segue
+    // igual — o que se perde e a propagacao do 86 para o marketplace, nunca a
+    // baixa de estoque.
+    @Optional()
+    private readonly channelAvailability?: ChannelAvailabilityService,
   ) {}
 
   /** Bloqueia baixa que deixaria o saldo negativo, se a filial não permitir. */
@@ -351,6 +359,10 @@ export class StockService {
       branchId,
     );
     let autoMarkedProducts = false;
+    // Quem ficou sem lastro AGORA. Os ids (e nao so o `count`) porque e por
+    // produto que o 86 atravessa para o canal: sem eles, a blindagem local
+    // acontecia e o marketplace seguia vendendo o mesmo prato.
+    const autoMarkedProductIds = new Set<string>();
 
     for (const orderItemId of orderItemIds) {
       const item = await tx.orderItem.findFirst({
@@ -426,7 +438,9 @@ export class StockService {
           settings.autoMarkProductUnavailableWithoutStock &&
           currentStock.lessThanOrEqualTo(0)
         ) {
-          const marked = await tx.product.updateMany({
+          // Os ids ANTES do updateMany: `updateMany` devolve contagem, e
+          // contagem nao diz QUAL produto sair do ar no canal.
+          const affected = await tx.product.findMany({
             where: {
               tenantId: user.tenantId,
               branchId,
@@ -435,9 +449,23 @@ export class StockService {
                 items: { some: { ingredientId: recipeItem.ingredientId } },
               },
             },
-            data: { isAvailable: false },
+            select: { id: true },
           });
-          if (marked.count > 0) autoMarkedProducts = true;
+          if (affected.length > 0) {
+            const marked = await tx.product.updateMany({
+              where: {
+                tenantId: user.tenantId,
+                branchId,
+                id: { in: affected.map((product) => product.id) },
+                isAvailable: true,
+              },
+              data: { isAvailable: false },
+            });
+            if (marked.count > 0) autoMarkedProducts = true;
+            for (const product of affected) {
+              autoMarkedProductIds.add(product.id);
+            }
+          }
         }
 
         changes.push({
@@ -456,6 +484,26 @@ export class StockService {
         where: { id: item.id },
         data: { stockConsumedAt: new Date() },
       });
+    }
+
+    // O 86 ATRAVESSA A PORTA: o que saiu do ar aqui sai do ar no marketplace.
+    //
+    // Dentro da MESMA transação de propósito — o comando nasce atômico com a
+    // causa. Se a baixa der rollback, a pausa desaparece junto e nunca pausamos
+    // no iFood um produto que continuou disponível aqui. Produto que nenhuma
+    // conexão publicou não faz nada.
+    if (autoMarkedProductIds.size > 0) {
+      await this.channelAvailability?.propagate(
+        tx,
+        { tenantId: user.tenantId, branchId },
+        [...autoMarkedProductIds],
+        false,
+        {
+          reason: 'Estoque zerado (blindagem da filial)',
+          actorId: user.sub,
+          requestedBy: 'estoque-sem-lastro',
+        },
+      );
     }
 
     // Avisa o frontend para recarregar o cardápio (disponibilidade mudou).

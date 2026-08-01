@@ -919,6 +919,86 @@ export type MerchantOpeningHours = {
   shifts: OpeningHoursShift[];
 };
 
+/**
+ * Matriz de autoridade da conexao: quem manda em que.
+ *
+ * E a decisao que governa se o pedido do canal MATERIALIZA aqui — se vira
+ * pedido de verdade, se baixa estoque, se abre comanda, se emite nota. O
+ * default e fechado (modo espelho) porque o erro na direcao permissiva nao se
+ * desfaz: baixa de estoque e documento fiscal duplicados nao voltam com
+ * rollback de deploy.
+ */
+export type IntegrationAuthorityMode =
+  | "CONTROL_PLANE_READ"
+  | "ASSISTED_WRITE"
+  | "RESTAURANT_OS_SOR";
+
+/**
+ * O que a politica PRODUZ hoje, calculado no servidor pela MESMA funcao que o
+ * processamento do pedido usa (resolveAuthority). A tela nunca deriva isso
+ * sozinha: um resumo calculado no cliente discordaria do servidor no primeiro
+ * caso torto — interruptores ligados com o modo ainda em espelho, por exemplo
+ * — e o dono confiaria no resumo errado.
+ */
+export type IntegrationAuthorityEffects = {
+  /** Espelhar e sempre permitido: e leitura, nao efeito. */
+  mayMirror: true;
+  mayMaterializeOrder: boolean;
+  mayApplyStockEffects: boolean;
+  mayCreateKitchenTickets: boolean;
+  mayCreateBilling: boolean;
+  mayIssueFiscal: boolean;
+  mayCommandProvider: boolean;
+  /** Codigo do porque (authority_policy_absent, authority_restaurant_os_sor…). */
+  decisionReason: string;
+};
+
+export type IntegrationAuthorityPolicy = {
+  /** Sempre ORDER: e a unica entidade com ponto de decisao no sistema. */
+  entityType: string;
+  /**
+   * `true` = NAO existe linha gravada, e os campos abaixo sao o padrao do
+   * sistema. A tela precisa dizer isso com todas as letras: sem a marca, o
+   * painel faz o dono acreditar que alguem escolheu espelhar quando o que
+   * houve foi omissao — e omissao e o estado de toda instalacao nova.
+   */
+  isDefault: boolean;
+  authorityMode: IntegrationAuthorityMode;
+  ownsOrderLifecycle: boolean;
+  ownsStockEffects: boolean;
+  ownsKitchenTickets: boolean;
+  ownsBilling: boolean;
+  ownsFiscal: boolean;
+  /** `null` enquanto for o default: ninguem justificou coisa nenhuma ainda. */
+  reason: string | null;
+  decidedBy: string | null;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  /** Token de versao para o `expectedUpdatedAt` do PUT. */
+  updatedAt: string | null;
+  effects: IntegrationAuthorityEffects;
+};
+
+/**
+ * Corpo do PUT. Os interruptores sao TODOS opcionais e o servidor MESCLA o que
+ * veio sobre o que ja estava: campo ausente nao pode desligar, em silencio, a
+ * materializacao de pedido de uma loja que esta vendendo. `omitted: "reset"` e
+ * a unica forma de apagar por omissao — e ela e pedida em voz alta.
+ */
+export type SaveIntegrationAuthorityBody = {
+  authorityMode?: IntegrationAuthorityMode;
+  ownsOrderLifecycle?: boolean;
+  ownsStockEffects?: boolean;
+  ownsKitchenTickets?: boolean;
+  ownsBilling?: boolean;
+  ownsFiscal?: boolean;
+  /** Justificativa OBRIGATORIA (8..500): a matriz e decisao revisavel. */
+  reason: string;
+  omitted?: "keep" | "reset";
+  /** `updatedAt` que a tela leu; `null` afirma "li o default". */
+  expectedUpdatedAt?: string | null;
+};
+
 export type CatalogItemPlanAction = "CREATE" | "UPDATE" | "UNCHANGED";
 
 export type CatalogPublicationItemPlan = {
@@ -7082,6 +7162,44 @@ export const api = {
   ) {
     return apiFetch<void>(
       `/integrations/connections/${encodeURIComponent(publicId)}/merchant/opening-hours`,
+      { method: "PUT", token, body },
+    );
+  },
+
+  /**
+   * Matriz de autoridade DESTA conexao: quem manda em que.
+   *
+   * `settings.view` no servidor — descobrir por que o pedido do iFood nao
+   * abriu comanda nao pode exigir a permissao de reconfigurar integracoes.
+   * Quando ninguem decidiu, o servidor devolve o PADRAO com
+   * `isDefault: true`: e a diferenca entre "escolheram espelhar" e "ninguem
+   * configurou", e ela e a informacao mais importante da tela.
+   */
+  fetchIntegrationAuthority(token: string, publicId: string) {
+    return apiFetch<IntegrationAuthorityPolicy>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/authority`,
+      { token },
+    );
+  },
+  /**
+   * Grava a matriz (`settings.manage`).
+   *
+   * O servidor recusa a combinacao incoerente — efeito de pedido (estoque,
+   * comanda, conta, nota) sem "abrir o pedido aqui" — com 400
+   * `INTEGRATION_AUTHORITY_INCOHERENT` e a lista de campos culpados em
+   * `fields`. A tela bloqueia antes de mandar; esta e a segunda barreira, e a
+   * que vale para qualquer outro cliente.
+   *
+   * 409 `INTEGRATION_AUTHORITY_STALE` = alguem decidiu entre a leitura desta
+   * tela e o clique. Sobrescrever calado desfaria a decisao do outro.
+   */
+  saveIntegrationAuthority(
+    token: string,
+    publicId: string,
+    body: SaveIntegrationAuthorityBody,
+  ) {
+    return apiFetch<IntegrationAuthorityPolicy>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/authority`,
       { method: "PUT", token, body },
     );
   },

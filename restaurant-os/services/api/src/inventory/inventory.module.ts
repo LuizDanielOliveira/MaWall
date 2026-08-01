@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { ChannelAvailabilityService } from '../integrations/channel-availability.service';
 import { SettingsModule } from '../settings/settings.module';
 import { IngredientsController } from './ingredients.controller';
 import { IngredientsService } from './ingredients.service';
@@ -27,6 +28,11 @@ import { StockService } from './stock.service';
     StockService,
     RecipesService,
     ProcurementService,
+    // Registrada como CLASSE, e nao importada de IntegrationsModule: aquele
+    // modulo importa ESTE, e o import de volta seria ciclo. Mesmo padrao do
+    // BackgroundJobLeaseService — o servico so escreve no diario de comandos,
+    // entao uma segunda instancia e inofensiva.
+    ChannelAvailabilityService,
   ],
   exports: [
     StockService,

@@ -50,6 +50,59 @@ const MIRROR_ONLY = {
   mayIssueFiscal: false,
 } as const;
 
+/**
+ * Os efeitos que sao consequencia DE UM PEDIDO — nunca autonomos.
+ *
+ * A lista existe para ser percorrida, nao repetida: enquanto a checagem de
+ * coerencia era uma disjuncao escrita a mao, acrescentar um efeito novo ao
+ * modelo significava lembrar de acrescenta-lo tambem naquela linha. Esquecer
+ * produziria exatamente a falha que o modulo inteiro existe para impedir —
+ * um efeito concedido sem pedido a que atribui-lo, aplicado em silencio.
+ */
+export const AUTHORITY_EFFECT_FLAGS = [
+  'ownsStockEffects',
+  'ownsKitchenTickets',
+  'ownsBilling',
+  'ownsFiscal',
+] as const;
+
+export type AuthorityEffectFlag = (typeof AUTHORITY_EFFECT_FLAGS)[number];
+
+/**
+ * Efeitos concedidos SEM posse do ciclo de vida do pedido.
+ *
+ * Lista vazia = combinacao coerente. E a UNICA definicao de "incoerente" do
+ * sistema: `resolveAuthority` decide por ela em runtime e a gravacao da matriz
+ * recusa por ela na porta. Duas copias da mesma regra divergiriam no primeiro
+ * efeito novo, e a divergencia se manifestaria como uma linha aceita pela tela
+ * e negada em silencio pelo processamento — a configuracao que o dono jura ter
+ * ligado e que nunca fez nada.
+ */
+export function authorityEffectsWithoutOrderOwnership(
+  policy: AuthorityPolicyInput,
+): AuthorityEffectFlag[] {
+  if (policy.ownsOrderLifecycle) return [];
+  return AUTHORITY_EFFECT_FLAGS.filter((flag) => policy[flag] === true);
+}
+
+/**
+ * O default do sistema como DADO, para a tela poder mostrar "isto e o padrao"
+ * em vez de fingir que alguem escolheu.
+ *
+ * A linha ausente e a fonte da verdade do comportamento (`resolveAuthority`
+ * recebe `null`); esta constante e a projecao dela em campos editaveis. O spec
+ * prova que as duas produzem a MESMA decisao — sem isso, a tela poderia
+ * anunciar um padrao que o processamento nao pratica.
+ */
+export const DEFAULT_AUTHORITY_POLICY: AuthorityPolicyInput = {
+  authorityMode: IntegrationAuthorityMode.CONTROL_PLANE_READ,
+  ownsOrderLifecycle: false,
+  ownsStockEffects: false,
+  ownsKitchenTickets: false,
+  ownsBilling: false,
+  ownsFiscal: false,
+};
+
 export const AUTHORITY_REASONS = {
   UNCONFIGURED: 'authority_policy_absent',
   CONTROL_PLANE: 'authority_control_plane_read',
@@ -108,13 +161,7 @@ export function resolveAuthority(
   // ficaria orfao: movimento de estoque sem venda, comanda sem origem.
   // Recusar tudo e a unica saida honesta — aplicar parcialmente esconderia a
   // configuracao incoerente atras de um comportamento plausivel.
-  if (
-    !policy.ownsOrderLifecycle &&
-    (policy.ownsStockEffects ||
-      policy.ownsKitchenTickets ||
-      policy.ownsBilling ||
-      policy.ownsFiscal)
-  ) {
+  if (authorityEffectsWithoutOrderOwnership(policy).length > 0) {
     return {
       mode: policy.authorityMode,
       mayMirror: true,

@@ -1517,6 +1517,95 @@ describe('readyToPickup (avisar que esta pronto)', () => {
   });
 });
 
+/**
+ * "Saiu para entrega" (dispatch do modulo Order) — a porta MANUAL do passo que
+ * a homologacao testa e que nao tinha chamador nenhum no `src`.
+ *
+ * Nao confundir com o `REPORT_DISPATCHED` da logistica reversa: aquele
+ * (modulo Logistics, `goingToDestination`) alimenta o rastreio do cliente com o
+ * movimento do nosso entregador e continua saindo pela varredura de logistica.
+ */
+describe('dispatch (saiu para entrega, frota propria)', () => {
+  it('pedido de entrega aceito enfileira DISPATCH_ORDER com {deliveredBy: MERCHANT}', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
+    );
+
+    await expect(h.service.notifyDispatched(USER, 'order-1')).resolves.toEqual({
+      enqueued: true,
+    });
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0].create.type).toBe(ProviderCommandType.DISPATCH_ORDER);
+    expect(h.commands[0].create.payload).toEqual({ deliveredBy: 'MERCHANT' });
+    expect(h.audits[0].action).toBe('channel_order.dispatched');
+  });
+
+  it('entrega do PARCEIRO: 409 — quem despacha e ele', async () => {
+    const h = buildHarness(
+      channelOrder({
+        status: OrderStatus.SENT,
+        channel: 'DELIVERY',
+        channelLink: { ...LINK, deliveredBy: 'IFOOD' },
+      }),
+    );
+    await expect(
+      h.service.notifyDispatched(USER, 'order-1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(h.commands).toHaveLength(0);
+  });
+
+  it('deliveredBy ausente conta como frota propria (o payload nem sempre traz)', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
+    );
+    await expect(h.service.notifyDispatched(USER, 'order-1')).resolves.toEqual({
+      enqueued: true,
+    });
+  });
+
+  it('TAKEOUT nao despacha: usa o aviso de pronto', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.SENT, channel: 'TAKEAWAY' }),
+    );
+    await expect(
+      h.service.notifyDispatched(USER, 'order-1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(h.commands).toHaveLength(0);
+  });
+
+  it('pedido ainda DRAFT nao despacha: aceite vem primeiro', async () => {
+    const h = buildHarness(channelOrder({ channel: 'DELIVERY' }));
+    await expect(
+      h.service.notifyDispatched(USER, 'order-1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(h.commands).toHaveLength(0);
+  });
+
+  it('pedido sem vinculo de canal: 404', async () => {
+    const h = buildHarness(channelOrder({ channelLink: null }));
+    await expect(
+      h.service.notifyDispatched(USER, 'order-1'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('agendado com preparo FUTURO: 409 e nada enfileirado', async () => {
+    const h = buildHarness(
+      channelOrder({
+        status: OrderStatus.SENT,
+        channel: 'DELIVERY',
+        channelLink: {
+          ...LINK,
+          preparationStartAt: new Date(Date.now() + 60 * 60_000),
+        },
+      }),
+    );
+    await expect(
+      h.service.notifyDispatched(USER, 'order-1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(h.commands).toHaveLength(0);
+  });
+});
+
 describe('fila de aceite (listAwaiting) com agendamento', () => {
   it('devolve orderTiming/scheduledTo do vinculo no NIVEL RAIZ — o chip AGENDADO le daqui', async () => {
     const h = buildHarness(null);

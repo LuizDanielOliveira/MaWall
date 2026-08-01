@@ -34,7 +34,14 @@ function buildCsp(env: Record<string, string>): string {
     // exceção é o mapbox-gl carregado do CDN oficial (motor da Central de
     // Rotas); tiles/estilo/telemetria já passam por connect-src https: e o
     // worker do GL nasce de blob: (worker-src).
-    "script-src 'self' https://api.mapbox.com",
+    //
+    // `'wasm-unsafe-eval'` NÃO é o `'unsafe-eval'`: ele libera apenas compilar
+    // WebAssembly, e continua proibindo eval()/new Function() sobre string —
+    // ou seja, o vetor de XSS segue fechado. É obrigatório porque o GL JS v3
+    // (Standard style) decodifica os modelos 3D via WASM em
+    // `WebAssembly.instantiateStreaming`; sem isto o navegador bloqueia a
+    // compilação e a Central de Rotas cospe erro a cada tile com modelo.
+    "script-src 'self' 'wasm-unsafe-eval' https://api.mapbox.com",
     // React/bibliotecas aplicam estilos inline; o CSS do mapbox-gl vem por
     // <link> do mesmo CDN.
     "style-src 'self' 'unsafe-inline' https://api.mapbox.com",

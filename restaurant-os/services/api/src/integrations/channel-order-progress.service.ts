@@ -1,0 +1,307 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma, ProviderCommandType } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { deriveCommandIdempotencyKey } from './provider-command-journal';
+
+/**
+ * Os dois passos do ciclo do pedido de canal que NINGUEM disparava.
+ *
+ * `START_PREPARATION` e `DISPATCH_ORDER` existiam no adapter e em
+ * `supportedCommands` desde o inicio, e nao havia UM chamador em todo o `src`.
+ * O `/dispatch` do modulo Order e um dos passos que a homologacao testa
+ * (confirmar, cancelar, despachar, concluir) — sem ele a loja reprovaria.
+ *
+ * POR QUE VARREDURA, E NAO GANCHO NO KDS. Ao ler o codigo, o "passe do KDS"
+ * (OPEN -> IN_PREPARATION em `KitchenService.startTicket`) NAO EXISTE para
+ * pedido de canal: os TRES caminhos que abrem comanda de canal criam o ticket
+ * ja `IN_PREPARATION` com `startedAt` — o aceite
+ * (`ChannelOrderReviewService.openKitchenTickets`), a materializacao
+ * (`writeChannelOrder`) e o tick dos agendados
+ * (`ChannelScheduledOrdersService`), cada um com o mesmo comentario: o prazo do
+ * marketplace ja esta correndo, nascer OPEN faria a cozinha tratar como "novo a
+ * decidir". Logo o marco real da producao NAO e uma transicao de status: e a
+ * EXISTENCIA da comanda. Um gancho em `startTicket` cobriria zero pedidos
+ * reais; a varredura cobre os tres caminhos de uma vez, inclusive o agendado
+ * que abre horas depois do aceite.
+ *
+ * E o pedido SEM etapa de preparo (nenhum item com estacao: venda pura, taxa)
+ * nunca teria comanda nenhuma — para ele o marco e o ACEITE, e a varredura o
+ * trata explicitamente em vez de deixa-lo sem `startPreparation` para sempre.
+ *
+ * POR QUE VARREDURA, E NAO ENFILEIRAR JUNTO COM O ACEITE. `START_PREPARATION`
+ * so faz sentido depois de o parceiro ter CONFIRMADO o pedido. Enfileirado na
+ * mesma transacao do `ACCEPT_ORDER`, os dois nascem com o MESMO `createdAt`
+ * (o `@default(now())` do Postgres e o relogio da TRANSACAO, nao da linha) e a
+ * ordenacao do drain por `createdAt` fica indefinida entre eles: metade das
+ * vezes o `startPreparation` sairia antes do `confirm` e voltaria 4xx —
+ * PERMANENT, ou seja, REJECTED sem retentativa. A varredura so elege o vinculo
+ * quando o `ACCEPT_ORDER` ja consta SUCCEEDED (ou nem existe, no caso do pedido
+ * confirmado PELO parceiro), o que torna a ordem um fato e nao uma torcida.
+ */
+
+/**
+ * Retrovisor das duas varreduras.
+ *
+ * Deliberadamente LARGO (24h) e nao os 15 minutos do reporte de logistica
+ * reversa: a eleicao aqui e por AUSENCIA da linha no diario, entao repetir a
+ * janela e barato e uma janela curta perderia para sempre o pedido que
+ * despachou enquanto o scheduler estava parado — e "saiu para entrega" perdido
+ * e o cliente vendo "preparando" ate a conclusao.
+ */
+export const CHANNEL_PROGRESS_LOOKBACK_MS = 24 * 60 * 60_000;
+
+/**
+ * Teto por varredura: o resto espera o proximo ciclo (30s).
+ *
+ * Literal no SQL (e nao `${bind}`) pelo mesmo motivo dos outros jobs de
+ * plataforma: `LIMIT` parametrizado depende de o driver inferir o tipo do bind,
+ * e um teto nao e dado de usuario para justificar o risco.
+ */
+export const SWEEP_LIMIT = 50;
+
+type DueLink = {
+  tenantId: string;
+  branchId: string;
+  connectionId: string;
+  merchantRef: string;
+  externalId: string;
+  orderId: string;
+};
+
+@Injectable()
+export class ChannelOrderProgressService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Enfileira `START_PREPARATION` dos pedidos cuja producao ja comecou aqui.
+   *
+   * A leitura e cross-tenant de proposito (job de plataforma, mesmo caso do
+   * `enqueueDueConnections` e do reporte de logistica) e por isso vai em SQL
+   * cru com os joins ja feitos; a escrita no diario volta a ter tenantId
+   * literal.
+   */
+  async startPreparationForProducingOrders(now = new Date()) {
+    const since = new Date(now.getTime() - CHANNEL_PROGRESS_LOOKBACK_MS);
+    const due = await this.prisma.$queryRaw<DueLink[]>(Prisma.sql`
+      SELECT
+        link."tenantId",
+        link."branchId",
+        link."connectionId",
+        link."merchantRef",
+        link."externalId",
+        link."orderId"
+      FROM "ChannelOrderLink" AS link
+      JOIN "Order" AS pedido
+        ON pedido."id" = link."orderId"
+       AND pedido."tenantId" = link."tenantId"
+       AND pedido."branchId" = link."branchId"
+      WHERE link."orderId" IS NOT NULL
+        AND link."createdAt" >= ${since}
+        -- DRAFT ainda espera decisao; cancelado nao produz. Qualquer outro
+        -- estado significa que o pedido foi aceito e vive.
+        AND pedido."status" NOT IN ('DRAFT'::"OrderStatus", 'CANCELLED'::"OrderStatus")
+        AND (
+          -- A producao comecou de fato: existe comanda (nasce IN_PREPARATION
+          -- nos tres caminhos de canal).
+          EXISTS (
+            SELECT 1 FROM "KitchenTicket" AS ticket
+            WHERE ticket."orderId" = link."orderId"
+              AND ticket."tenantId" = link."tenantId"
+          )
+          -- ...ou o pedido nao TEM etapa de preparo, e ai o marco e o aceite.
+          OR NOT EXISTS (
+            SELECT 1 FROM "OrderItem" AS item
+            WHERE item."orderId" = link."orderId"
+              AND item."tenantId" = link."tenantId"
+              AND item."kitchenStationId" IS NOT NULL
+          )
+        )
+        -- Ja enfileirado (em qualquer estado): o diario e a memoria.
+        AND NOT EXISTS (
+          SELECT 1 FROM "ProviderCommandJournal" AS cmd
+          WHERE cmd."connectionId" = link."connectionId"
+            AND cmd."merchantRef" = link."merchantRef"
+            AND cmd."externalId" = link."externalId"
+            AND cmd."type" = 'START_PREPARATION'::"ProviderCommandType"
+        )
+        -- O parceiro precisa ter CONFIRMADO antes. Ausencia de linha de
+        -- ACCEPT_ORDER e o caso do pedido confirmado PELO parceiro (CFM), que
+        -- de proposito nao enfileira aceite nenhum; qualquer linha em estado
+        -- diferente de SUCCEEDED (pendente, em voo, recusada) impede — mandar
+        -- startPreparation sobre pedido nao confirmado volta 4xx definitivo.
+        AND NOT EXISTS (
+          SELECT 1 FROM "ProviderCommandJournal" AS aceite
+          WHERE aceite."connectionId" = link."connectionId"
+            AND aceite."merchantRef" = link."merchantRef"
+            AND aceite."externalId" = link."externalId"
+            AND aceite."type" = 'ACCEPT_ORDER'::"ProviderCommandType"
+            AND aceite."status" <> 'SUCCEEDED'::"ProviderCommandStatus"
+        )
+      ORDER BY link."createdAt" ASC
+      LIMIT 50
+    `);
+
+    let enqueued = 0;
+    for (const link of due) {
+      if (
+        await this.enqueue(
+          link,
+          ProviderCommandType.START_PREPARATION,
+          undefined,
+          'producao-iniciada',
+        )
+      ) {
+        enqueued += 1;
+      }
+    }
+    return { scanned: due.length, enqueued };
+  }
+
+  /**
+   * Enfileira `DISPATCH_ORDER` dos pedidos que SAIRAM para entrega com frota
+   * propria.
+   *
+   * DIFERENCA PARA O `REPORT_DISPATCHED` DA LOGISTICA REVERSA — os dois
+   * coexistem e nenhum substitui o outro:
+   *
+   * - `DISPATCH_ORDER` e o modulo ORDER (`POST /order/v1.0/orders/{id}/
+   *   dispatch`). Move a MAQUINA DE ESTADOS do pedido no parceiro e e um dos
+   *   passos que a homologacao testa. Gatilho: o pedido saiu para entrega —
+   *   pela Central de Rotas (esta varredura) ou pela mao do operador (a rota
+   *   `POST /channel-orders/:id/dispatch`, para quem nao usa a Central).
+   *   Acontece UMA vez por pedido.
+   * - `REPORT_DISPATCHED` e o modulo LOGISTICS (`POST /logistics/v1.0/orders/
+   *   {id}/goingToDestination`). NAO muda o estado do pedido: alimenta o
+   *   rastreio do cliente com o movimento do NOSSO entregador, e so faz sentido
+   *   no meio da cadeia `assignDriver -> goingToDestination ->
+   *   arrivedAtDestination`. Gatilho: a transicao de `DeliveryOrder` numa
+   *   janela de 15 minutos, varrida por `ChannelLogisticsReporterService`.
+   *
+   * Chaves de idempotencia distintas porque o TIPO entra na chave — um nunca
+   * dedupica o outro, e e por isso que os dois podem sair do mesmo momento real
+   * sem se atrapalhar.
+   *
+   * `deliveredBy = 'IFOOD'` fica de FORA: quem despacha e o parceiro, e
+   * anunciar despacho de uma entrega que nao e nossa mentiria para o cliente.
+   * `NULL` conta como entrega propria — a mesma regra ja usada no aceite e no
+   * reporte reverso, porque o payload nem sempre traz o campo.
+   */
+  async dispatchDepartedOrders(now = new Date()) {
+    const since = new Date(now.getTime() - CHANNEL_PROGRESS_LOOKBACK_MS);
+    const due = await this.prisma.$queryRaw<DueLink[]>(Prisma.sql`
+      SELECT
+        link."tenantId",
+        link."branchId",
+        link."connectionId",
+        link."merchantRef",
+        link."externalId",
+        link."orderId"
+      FROM "DeliveryOrder" AS entrega
+      JOIN "ChannelOrderLink" AS link
+        ON link."orderId" = entrega."orderId"
+       AND link."tenantId" = entrega."tenantId"
+      JOIN "Order" AS pedido
+        ON pedido."id" = entrega."orderId"
+       AND pedido."tenantId" = entrega."tenantId"
+       AND pedido."branchId" = entrega."branchId"
+      WHERE entrega."orderId" IS NOT NULL
+        AND entrega."dispatchedAt" IS NOT NULL
+        AND entrega."dispatchedAt" >= ${since}
+        AND (link."deliveredBy" = 'MERCHANT' OR link."deliveredBy" IS NULL)
+        -- TAKEOUT usa readyToPickup, nunca dispatch: o cliente busca no balcao
+        -- e nao ha nada saindo para entrega.
+        AND pedido."channel" <> 'TAKEAWAY'::"OrderChannel"
+        AND pedido."status" <> 'CANCELLED'::"OrderStatus"
+        AND NOT EXISTS (
+          SELECT 1 FROM "ProviderCommandJournal" AS cmd
+          WHERE cmd."connectionId" = link."connectionId"
+            AND cmd."merchantRef" = link."merchantRef"
+            AND cmd."externalId" = link."externalId"
+            AND cmd."type" = 'DISPATCH_ORDER'::"ProviderCommandType"
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM "ProviderCommandJournal" AS aceite
+          WHERE aceite."connectionId" = link."connectionId"
+            AND aceite."merchantRef" = link."merchantRef"
+            AND aceite."externalId" = link."externalId"
+            AND aceite."type" = 'ACCEPT_ORDER'::"ProviderCommandType"
+            AND aceite."status" <> 'SUCCEEDED'::"ProviderCommandStatus"
+        )
+      ORDER BY entrega."dispatchedAt" ASC
+      LIMIT 50
+    `);
+
+    let enqueued = 0;
+    for (const link of due) {
+      if (
+        await this.enqueue(
+          link,
+          ProviderCommandType.DISPATCH_ORDER,
+          // O contrato do parceiro para despacho de frota propria. Redundante
+          // com o filtro acima de proposito: quem ler o diario precisa ver de
+          // QUEM era a entrega sem ter de reconstruir o vinculo.
+          { deliveredBy: 'MERCHANT' },
+          'saiu-para-entrega',
+        )
+      ) {
+        enqueued += 1;
+      }
+    }
+    return { scanned: due.length, enqueued };
+  }
+
+  /**
+   * Escreve a intencao no diario, uma vez por (vinculo, transicao).
+   *
+   * A chave deriva de (conexao, merchant, pedido externo, tipo) — ou seja,
+   * (vinculo, transicao). Duas varreduras concorrentes calculam a MESMA chave e
+   * a segunda cai no `update: {}` do upsert: corrida vira conflito silencioso,
+   * nunca comando duplicado.
+   */
+  private async enqueue(
+    link: DueLink,
+    type: ProviderCommandType,
+    payload: Record<string, unknown> | undefined,
+    requestedBy: string,
+  ): Promise<boolean> {
+    const idempotencyKey = deriveCommandIdempotencyKey({
+      connectionId: link.connectionId,
+      merchantRef: link.merchantRef,
+      externalId: link.externalId,
+      type,
+    });
+    const existing = await this.prisma.providerCommandJournal.findUnique({
+      where: {
+        connectionId_idempotencyKey: {
+          connectionId: link.connectionId,
+          idempotencyKey,
+        },
+        tenantId: link.tenantId,
+      },
+      select: { id: true },
+    });
+    if (existing) return false;
+
+    await this.prisma.providerCommandJournal.upsert({
+      where: {
+        connectionId_idempotencyKey: {
+          connectionId: link.connectionId,
+          idempotencyKey,
+        },
+      },
+      create: {
+        tenantId: link.tenantId,
+        branchId: link.branchId,
+        connectionId: link.connectionId,
+        merchantRef: link.merchantRef,
+        externalId: link.externalId,
+        type,
+        idempotencyKey,
+        payload: payload as Prisma.InputJsonValue,
+        requestedBy,
+      },
+      update: {},
+    });
+    return true;
+  }
+}

@@ -563,6 +563,286 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       const payload = await pullOrder(ORDER_BODY);
       expect(payload.benefits).toEqual([]);
     });
+
+    /**
+     * ===== Complementos do item =====
+     *
+     * O parser lia so externalRef/name/quantity/unitPrice: o array `options`
+     * de cada item — adicionais, remocoes, ponto da carne — era descartado
+     * inteiro. A cozinha recebia o item pelado e o valor do adicional virava
+     * "divergencia de total" no fim do pedido.
+     *
+     * O shape aqui segue a documentacao do Order v1.0: nenhum espelho deste
+     * ambiente tinha pedido com complemento quando o parser foi escrito, e o
+     * banco local estava fora do ar. Por isso o parser e tolerante e guarda o
+     * objeto CRU — e por isso estes testes exercitam variantes de nome de
+     * campo, nao um unico shape "certo".
+     */
+    describe('complementos do item', () => {
+      const ITEM_WITH_OPTIONS = {
+        ...ORDER_BODY,
+        items: [
+          {
+            id: 'item-uuid-1',
+            externalCode: 'SKU-BURGER',
+            name: 'Burger da Casa',
+            quantity: 1,
+            unitPrice: 25,
+            optionsPrice: 7,
+            totalPrice: 32,
+            observations: 'bem passado',
+            options: [
+              {
+                id: 'opt-uuid-1',
+                externalCode: 'MOD-BACON',
+                name: 'Bacon extra',
+                groupName: 'Adicionais',
+                quantity: 2,
+                unitPrice: 2.5,
+                price: 5,
+              },
+              {
+                id: 'opt-uuid-2',
+                name: 'Mal passado',
+                groupName: 'Ponto da carne',
+                quantity: 1,
+                unitPrice: 2,
+                price: 2,
+              },
+            ],
+          },
+        ],
+      };
+
+      it('le complemento com referencia, nome, grupo, quantidade e preco', async () => {
+        const payload = await pullOrder(ITEM_WITH_OPTIONS);
+        const items = payload.items as Array<Record<string, unknown>>;
+
+        expect(items[0]).toMatchObject({
+          externalRef: 'SKU-BURGER',
+          name: 'Burger da Casa',
+          quantity: 1,
+          unitPriceCents: 2_500,
+          optionsPriceCents: 700,
+          totalPriceCents: 3_200,
+          observations: 'bem passado',
+        });
+        const options = items[0].options as Array<Record<string, unknown>>;
+        expect(options).toHaveLength(2);
+        expect(options[0]).toMatchObject({
+          externalRef: 'MOD-BACON',
+          name: 'Bacon extra',
+          groupName: 'Adicionais',
+          quantity: 2,
+          unitPriceCents: 250,
+        });
+        expect(options[1]).toMatchObject({
+          // Sem externalCode, o id interno do parceiro e a reserva.
+          externalRef: 'opt-uuid-2',
+          name: 'Mal passado',
+          groupName: 'Ponto da carne',
+          quantity: 1,
+          unitPriceCents: 200,
+        });
+      });
+
+      /**
+       * O payload canonico e o UNICO lugar onde o corpo do parceiro sobrevive.
+       * Sem o objeto cru, um campo que este parser nao entendeu hoje estaria
+       * perdido para sempre — e o shape ainda nao foi confirmado por sonda.
+       */
+      it('guarda o objeto cru de cada opcao para ajuste futuro', async () => {
+        const payload = await pullOrder(ITEM_WITH_OPTIONS);
+        const items = payload.items as Array<Record<string, unknown>>;
+        const options = items[0].options as Array<Record<string, unknown>>;
+
+        expect(options[0].raw).toMatchObject({
+          id: 'opt-uuid-1',
+          externalCode: 'MOD-BACON',
+          price: 5,
+        });
+      });
+
+      it('item sem complemento fica com lista vazia e sem preco inventado', async () => {
+        const payload = await pullOrder({
+          ...ORDER_BODY,
+          items: [{ name: 'Combo', quantity: 1, unitPrice: 29.95 }],
+        });
+        const items = payload.items as Array<Record<string, unknown>>;
+
+        expect(items[0].options).toEqual([]);
+        expect(items[0].optionsPriceCents).toBeNull();
+        expect(items[0].totalPriceCents).toBeNull();
+        expect(items[0].observations).toBeNull();
+      });
+
+      /**
+       * `price` no iFood e o TOTAL da opcao (unitPrice x quantity). Quando so
+       * ele vem, vira preco unitario apenas se dividir exato — arredondar um
+       * centavo aqui produziria conta que nao fecha, e null sobra visivel como
+       * divergencia.
+       */
+      it('deriva o unitario do total da opcao so quando divide exato', async () => {
+        const payload = await pullOrder({
+          ...ORDER_BODY,
+          items: [
+            {
+              name: 'Pizza',
+              quantity: 1,
+              unitPrice: 40,
+              options: [
+                { name: 'Divide', quantity: 2, price: 5 },
+                { name: 'Nao divide', quantity: 3, price: 1 },
+              ],
+            },
+          ],
+        });
+        const items = payload.items as Array<Record<string, unknown>>;
+        const options = items[0].options as Array<Record<string, unknown>>;
+
+        expect(options[0].unitPriceCents).toBe(250);
+        expect(options[1].unitPriceCents).toBeNull();
+      });
+
+      it('preco ausente e null, nunca zero', async () => {
+        const payload = await pullOrder({
+          ...ORDER_BODY,
+          items: [
+            {
+              name: 'Pizza',
+              quantity: 1,
+              unitPrice: 40,
+              options: [
+                { name: 'Sem cebola', quantity: 1 },
+                { name: 'Cortesia', quantity: 1, unitPrice: 0 },
+              ],
+            },
+          ],
+        });
+        const items = payload.items as Array<Record<string, unknown>>;
+        const options = items[0].options as Array<Record<string, unknown>>;
+
+        expect(options[0].unitPriceCents).toBeNull();
+        expect(options[1].unitPriceCents).toBe(0);
+      });
+
+      /**
+       * Complemento de complemento (meio a meio com adicional proprio). A
+       * comanda e uma lista de linhas: a arvore vira lista, e o grupo do pai
+       * desce para o filho que nao tem grupo proprio — sem isso "Mal passado"
+       * chegaria na cozinha sem dizer do que.
+       */
+      it('achata customizations aninhadas herdando o grupo do pai', async () => {
+        const payload = await pullOrder({
+          ...ORDER_BODY,
+          items: [
+            {
+              name: 'Pizza meio a meio',
+              quantity: 1,
+              unitPrice: 50,
+              options: [
+                {
+                  name: 'Metade Calabresa',
+                  groupName: 'Sabores',
+                  quantity: 1,
+                  unitPrice: 0,
+                  customizations: [
+                    { name: 'Borda recheada', quantity: 1, unitPrice: 8 },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+        const items = payload.items as Array<Record<string, unknown>>;
+        const options = items[0].options as Array<Record<string, unknown>>;
+
+        expect(options).toHaveLength(2);
+        expect(options[1]).toMatchObject({
+          name: 'Borda recheada',
+          groupName: 'Sabores',
+          unitPriceCents: 800,
+        });
+      });
+
+      it('aceita customizations e subItems como porta de entrada', async () => {
+        const viaCustomizations = await pullOrder({
+          ...ORDER_BODY,
+          items: [
+            {
+              name: 'A',
+              quantity: 1,
+              unitPrice: 10,
+              customizations: [{ name: 'X', quantity: 1, unitPrice: 1 }],
+            },
+          ],
+        });
+        const viaSubItems = await pullOrder({
+          ...ORDER_BODY,
+          items: [
+            {
+              name: 'A',
+              quantity: 1,
+              unitPrice: 10,
+              subItems: [{ name: 'Y', quantity: 1, unitPrice: 1 }],
+            },
+          ],
+        });
+
+        expect(
+          (
+            (viaCustomizations.items as Array<Record<string, unknown>>)[0]
+              .options as Array<Record<string, unknown>>
+          )[0].name,
+        ).toBe('X');
+        expect(
+          (
+            (viaSubItems.items as Array<Record<string, unknown>>)[0]
+              .options as Array<Record<string, unknown>>
+          )[0].name,
+        ).toBe('Y');
+      });
+
+      it('descarta entrada que nao e objeto sem derrubar a lista', async () => {
+        const payload = await pullOrder({
+          ...ORDER_BODY,
+          items: [
+            {
+              name: 'A',
+              quantity: 1,
+              unitPrice: 10,
+              options: [null, 'texto', { name: 'Valida', quantity: 1 }],
+            },
+          ],
+        });
+        const items = payload.items as Array<Record<string, unknown>>;
+        const options = items[0].options as Array<Record<string, unknown>>;
+
+        expect(options).toHaveLength(1);
+        expect(options[0].name).toBe('Valida');
+      });
+
+      it('limita a lista de complementos em 50 por item', async () => {
+        const payload = await pullOrder({
+          ...ORDER_BODY,
+          items: [
+            {
+              name: 'A',
+              quantity: 1,
+              unitPrice: 10,
+              options: Array.from({ length: 70 }, (_, index) => ({
+                name: `Opcao ${index}`,
+                quantity: 1,
+                unitPrice: 1,
+              })),
+            },
+          ],
+        });
+        const items = payload.items as Array<Record<string, unknown>>;
+
+        expect(items[0].options).toHaveLength(50);
+      });
+    });
   });
 
   /**

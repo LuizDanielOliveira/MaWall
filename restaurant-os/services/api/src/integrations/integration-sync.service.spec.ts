@@ -1564,6 +1564,49 @@ describe('onda 3: espelho de avaliacoes e Sob Demanda no ciclo do scheduler', ()
     await expect(service.processPending(1)).resolves.toEqual([]);
   });
 
+  /**
+   * START_PREPARATION e DISPATCH_ORDER existiam no adapter e em
+   * `supportedCommands` sem UM chamador em todo o `src` — o `/dispatch` do
+   * modulo Order e um dos passos que a homologacao testa. Se as duas varreduras
+   * sairem do ciclo do scheduler, os dois voltam a nunca acontecer.
+   */
+  it('as varreduras de progresso rodam no ciclo, preparo ANTES de despacho', async () => {
+    const ordem: string[] = [];
+    const service = ticker({
+      orderProgress: {
+        startPreparationForProducingOrders: jest.fn(async () => {
+          ordem.push('preparo');
+        }),
+        dispatchDepartedOrders: jest.fn(async () => {
+          ordem.push('despacho');
+        }),
+      },
+    });
+
+    await service.processPending(1);
+
+    // A ordem define o `createdAt` das duas linhas no diario, e o drain manda
+    // ao parceiro por `createdAt`: invertida, o despacho sairia antes do
+    // inicio de preparo.
+    expect(ordem).toEqual(['preparo', 'despacho']);
+  });
+
+  it('varredura de progresso quebrada nao derruba o ciclo', async () => {
+    const service = ticker({
+      orderProgress: {
+        startPreparationForProducingOrders: jest.fn(async () => {
+          throw new Error('banco fora');
+        }),
+        dispatchDepartedOrders: jest.fn(),
+      },
+    });
+
+    await expect(service.processPending(1)).resolves.toEqual([]);
+    expect(service.orderProgress.dispatchDepartedOrders).toHaveBeenCalledTimes(
+      1,
+    );
+  });
+
   it('REQUEST_DRIVER_SUCCESS da pagina vira ASSIGNED e emite delivery.updated', async () => {
     const driverUpdates: AnyRecord[] = [];
     const tx: AnyRecord = {

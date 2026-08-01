@@ -13,20 +13,22 @@ describe('StockService', () => {
     branchId: 'branch-1',
   };
 
-  function createService() {
+  function createService(
+    settings: Record<string, unknown> = { allowNegativeStock: true },
+  ) {
     const auditLogService = { create: jest.fn() };
     const realtimeService = { emitToBranch: jest.fn() };
     const prisma = { $transaction: jest.fn() };
     const settingsService = {
-      ensureBranchSettings: jest
-        .fn()
-        .mockResolvedValue({ allowNegativeStock: true }),
+      ensureBranchSettings: jest.fn().mockResolvedValue(settings),
     };
+    const channelAvailability = { propagate: jest.fn() };
     const service = new StockService(
       prisma as never,
       auditLogService as never,
       realtimeService as never,
       settingsService as never,
+      channelAvailability as never,
     );
 
     return {
@@ -35,6 +37,7 @@ describe('StockService', () => {
       auditLogService,
       realtimeService,
       settingsService,
+      channelAvailability,
     };
   }
 
@@ -177,6 +180,119 @@ describe('StockService', () => {
     expect(tx.orderItem.update).toHaveBeenCalledWith({
       where: { id: 'item-1' },
       data: { stockConsumedAt: expect.any(Date) as unknown },
+    });
+  });
+
+  /**
+   * O 86 ATRAVESSA A PORTA.
+   *
+   * A blindagem de estoque ja marcava o produto como indisponivel no cardapio
+   * local, e o marketplace seguia vendendo o mesmo prato ate alguem republicar
+   * o cardapio a mao: o pedido entrava, a cozinha nao tinha o que produzir e a
+   * loja pagava cancelamento.
+   */
+  describe('propagacao do 86 para os canais', () => {
+    function txWithoutStock(affected: Array<{ id: string }>) {
+      return {
+        orderItem: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: 'item-1',
+            status: OrderItemStatus.DELIVERED,
+            quantity: 1,
+            stockConsumedAt: null,
+            product: {
+              name: 'Hambúrguer',
+              recipe: {
+                items: [
+                  {
+                    ingredientId: 'ingredient-1',
+                    quantity: new Prisma.Decimal(1),
+                    ingredient: {
+                      id: 'ingredient-1',
+                      name: 'Carne',
+                      unit: UnitOfMeasure.KG,
+                      currentStock: new Prisma.Decimal(1),
+                      minimumStock: new Prisma.Decimal(1),
+                      averageCostCents: 3_000,
+                    },
+                  },
+                ],
+              },
+            },
+          }),
+          update: jest.fn(),
+        },
+        ingredient: {
+          update: jest.fn().mockResolvedValue({
+            id: 'ingredient-1',
+            name: 'Carne',
+            unit: UnitOfMeasure.KG,
+            currentStock: new Prisma.Decimal(0),
+            minimumStock: new Prisma.Decimal(1),
+            averageCostCents: 3_000,
+          }),
+        },
+        stockMovement: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue({ id: 'movement-1' }),
+        },
+        operationalAlert: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          create: jest.fn(),
+          update: jest.fn(),
+        },
+        product: {
+          findMany: jest.fn().mockResolvedValue(affected),
+          updateMany: jest.fn().mockResolvedValue({ count: affected.length }),
+        },
+      };
+    }
+
+    it('produto que fica sem lastro sai do ar tambem no canal', async () => {
+      const { service, channelAvailability } = createService({
+        allowNegativeStock: true,
+        autoMarkProductUnavailableWithoutStock: true,
+      });
+      const tx = txWithoutStock([{ id: 'produto-1' }, { id: 'produto-2' }]);
+
+      await service.consumeOrderItems(tx as never, user as never, ['item-1']);
+
+      expect(channelAvailability.propagate).toHaveBeenCalledTimes(1);
+      const [db, scope, productIds, available, context] =
+        channelAvailability.propagate.mock.calls[0] as unknown[];
+      // Na MESMA transacao da baixa: se a baixa der rollback, a pausa some
+      // junto e nunca pausamos no iFood um produto que continuou disponivel.
+      expect(db).toBe(tx);
+      expect(scope).toEqual({ tenantId: 'tenant-1', branchId: 'branch-1' });
+      expect(productIds).toEqual(['produto-1', 'produto-2']);
+      expect(available).toBe(false);
+      expect(context).toMatchObject({ requestedBy: 'estoque-sem-lastro' });
+    });
+
+    it('com a blindagem DESLIGADA nada e propagado', async () => {
+      const { service, channelAvailability } = createService({
+        allowNegativeStock: true,
+        autoMarkProductUnavailableWithoutStock: false,
+      });
+      const tx = txWithoutStock([{ id: 'produto-1' }]);
+
+      await service.consumeOrderItems(tx as never, user as never, ['item-1']);
+
+      expect(tx.product.updateMany).not.toHaveBeenCalled();
+      expect(channelAvailability.propagate).not.toHaveBeenCalled();
+    });
+
+    it('nenhum produto afetado nao chama a propagacao', async () => {
+      const { service, channelAvailability } = createService({
+        allowNegativeStock: true,
+        autoMarkProductUnavailableWithoutStock: true,
+      });
+      const tx = txWithoutStock([]);
+
+      await service.consumeOrderItems(tx as never, user as never, ['item-1']);
+
+      expect(tx.product.updateMany).not.toHaveBeenCalled();
+      expect(channelAvailability.propagate).not.toHaveBeenCalled();
     });
   });
 

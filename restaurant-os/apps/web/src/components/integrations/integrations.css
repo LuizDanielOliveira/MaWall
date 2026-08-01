@@ -2169,3 +2169,253 @@
   color: var(--ros-success-strong);
   font-weight: 700;
 }
+/* ============================================================ autoridade
+   "Quem manda em que": a matriz de autoridade da conexao.
+
+   Tudo aqui usa token semantico (--ros-*), sem cor literal: o painel abre em
+   claro e em escuro, e uma cor crua faria o bloco mais importante da tela
+   sumir no tema que o dono usa a noite. */
+.integration-authority > header > div {
+  display: grid;
+  gap: 2px;
+}
+.integration-authority > header > div > span {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+.integration-authority > header > svg {
+  color: var(--ros-text-soft);
+  flex: none;
+}
+
+/* O aviso de que NINGUEM decidiu — o estado de toda instalacao nova, e o
+   unico jeito de o dono nao confundir omissao com escolha. */
+.integration-authority-default {
+  display: grid;
+  gap: 3px;
+  margin-bottom: 10px;
+  padding: 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--ros-warning) 35%, var(--ros-border));
+  border-radius: 10px;
+  background: var(--ros-warning-soft);
+}
+.integration-authority-default strong {
+  color: var(--ros-text);
+  font-size: 11px;
+}
+.integration-authority-default p {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+
+.integration-authority-meta {
+  margin: 0 0 10px;
+  color: var(--ros-text-soft);
+  font-size: 10px;
+}
+
+.integration-authority-modes {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.integration-authority-modes > legend {
+  padding: 0;
+  margin-bottom: 6px;
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.integration-authority-mode {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+  cursor: pointer;
+}
+.integration-authority-mode.is-selected {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-surface-raised);
+}
+.integration-authority-mode > input {
+  margin-top: 2px;
+  accent-color: var(--ros-brand-action);
+}
+.integration-authority-mode > span {
+  display: grid;
+  gap: 2px;
+}
+.integration-authority-mode strong {
+  color: var(--ros-text);
+  font-size: 11px;
+}
+.integration-authority-mode small {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+
+.integration-authority-caps {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.integration-authority-caps > strong {
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.integration-authority-cap {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+  cursor: pointer;
+}
+/* O primeiro interruptor e a CONDICAO dos outros quatro, nao mais um item da
+   lista: sem ele nao existe pedido a que atribuir estoque, comanda ou nota. */
+.integration-authority-cap.is-gate {
+  border-color: color-mix(in srgb, var(--ros-brand-action) 40%, var(--ros-border));
+}
+.integration-authority-cap > input {
+  margin-top: 2px;
+  accent-color: var(--ros-brand-action);
+}
+.integration-authority-cap > span {
+  display: grid;
+  gap: 2px;
+}
+.integration-authority-cap strong {
+  color: var(--ros-text);
+  font-size: 11px;
+}
+.integration-authority-cap small {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+
+.integration-authority-blocked {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 40%, var(--ros-border));
+  border-radius: 10px;
+  background: var(--ros-danger-soft);
+  color: var(--ros-text);
+  font-size: 10px;
+}
+.integration-authority-blocked > svg {
+  flex: none;
+  color: var(--ros-danger);
+}
+.integration-authority-blocked > span {
+  flex: 1;
+}
+
+.integration-authority-inert {
+  margin: 0 0 10px;
+  color: var(--ros-warning);
+  font-size: 10px;
+}
+
+.integration-authority-effects {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+.integration-authority-effects > strong {
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.integration-authority-effects ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.integration-authority-effects li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+}
+.integration-authority-effects li.is-on {
+  color: var(--ros-text);
+}
+.integration-authority-effects li.is-on > svg {
+  color: var(--ros-success);
+}
+.integration-authority-effects li.is-off {
+  color: var(--ros-text-muted);
+}
+.integration-authority-effects li > em {
+  font-style: normal;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.integration-authority-effects > small {
+  color: var(--ros-text-soft);
+  font-size: 9px;
+}
+
+.integration-authority-reason {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+.integration-authority-reason textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 11px;
+  resize: vertical;
+}
+
+.integration-authority-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+}
+.integration-authority-actions > small {
+  color: var(--ros-text-soft);
+  font-size: 9px;
+}
+
+@media (max-width: 720px) {
+  .integration-authority-effects li {
+    grid-template-columns: auto 1fr;
+  }
+  .integration-authority-effects li > em {
+    grid-column: 2 / -1;
+  }
+}

@@ -175,6 +175,27 @@ export class ChannelOrdersController {
     return this.review.notifyReady(user, id);
   }
 
+  /**
+   * "Saiu para entrega" (dispatch do modulo Order) com frota PROPRIA. 202: o
+   * comando e assincrono (diario -> parceiro).
+   *
+   * `delivery.dispatch`, a MESMA permissao que despacha na Central de Rotas —
+   * porque e literalmente o mesmo ato, so que para a loja que entrega sem
+   * passar pela Central. Nao e `order.notify_ready` (aviso de producao) nem
+   * `order.send_to_kitchen` (que ACEITA pedido de canal): quem despacha e quem
+   * opera a frota.
+   *
+   * Quem usa a Central de Rotas nao precisa desta rota — a varredura de
+   * progresso enfileira o mesmo comando com a mesma chave quando a entrega vai
+   * a DISPATCHED, e chamar os dois nao duplica nada.
+   */
+  @Post(':id/dispatch')
+  @HttpCode(202)
+  @RequirePermissions('delivery.dispatch')
+  dispatch(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.review.notifyDispatched(user, id);
+  }
+
   // ===== Logistica do pedido de canal ======================================
   //
   // Tudo sob `order.view`: quem opera o balcao precisa ver codigo de coleta e

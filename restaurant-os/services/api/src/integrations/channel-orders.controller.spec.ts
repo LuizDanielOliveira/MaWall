@@ -37,6 +37,10 @@ describe('ChannelOrdersController permissions', () => {
     // papel 'Cozinha' semeado nao conseguia disparar o sinal por caminho
     // nenhum, e o readyToPickup e obrigatorio em TAKEOUT.
     ['ready', 'order.notify_ready'],
+    // "Saiu para entrega" e o mesmo ato do despacho na Central de Rotas — e um
+    // dos passos que a homologacao testa. Nunca `order.notify_ready` (aviso de
+    // producao) nem `order.send_to_kitchen` (que ACEITA pedido de canal).
+    ['dispatch', 'delivery.dispatch'],
   ] as Array<[keyof ChannelOrdersController, string]>)(
     '%s requer %s',
     (method, permission) => {

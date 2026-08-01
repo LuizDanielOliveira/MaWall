@@ -436,6 +436,17 @@ const TOKEN_PATH = '/authentication/v1.0/oauth/token';
 const EVENTS_PATH = '/events/v1.0/events:polling';
 const ACKNOWLEDGMENT_PATH = '/events/v1.0/events/acknowledgment';
 const ORDER_PATH = (id: string) => `/order/v1.0/orders/${id}`;
+/**
+ * Teto de sanidade da lista de complementos de UM item.
+ *
+ * Nao e economia de bytes: e a mesma protecao do `items.slice(0, 100)` contra
+ * payload absurdo. O numero fica ALTO de proposito — um item real de cardapio
+ * nao passa de uma duzia de opcoes, e cortar complemento e cortar exatamente
+ * a linha que pode ser "sem amendoim".
+ */
+const MAX_ITEM_OPTIONS = 50;
+/** Profundidade maxima do aninhamento de `customizations`. */
+const MAX_OPTION_DEPTH = 3;
 const MERCHANTS_PATH = '/merchant/v1.0/merchants';
 /**
  * Modulo Merchant (Onda 2) — status operacional, pausas programadas
@@ -3452,10 +3463,125 @@ export class IfoodAdapter implements IntegrationAdapter {
             name: typeof item.name === 'string' ? item.name : 'Item',
             quantity: Number(item.quantity) || 1,
             unitPriceCents: this.cents(item.unitPrice ?? item.price),
+            // ===== Complementos do pedido =====
+            //
+            // `unitPrice` do iFood e o preco do item BASE, sem complemento. Ler
+            // so ele fazia duas coisas erradas ao mesmo tempo: a cozinha
+            // recebia o item sem a personalizacao ("bacon extra", "sem
+            // cebola") e o dinheiro do adicional sobrava como divergencia de
+            // total no fim do pedido. Os dois vinham do MESMO campo ignorado.
+            //
+            // `optionsPrice` (soma que o parceiro declara) e `totalPrice`
+            // (total da linha) viajam junto de proposito: sao a aritmetica do
+            // PROPRIO parceiro, e e ela que o materializer usa para nao ter de
+            // adivinhar se um numero e por unidade ou por linha.
+            optionsPriceCents: this.cents(item.optionsPrice),
+            totalPriceCents: this.cents(item.totalPrice),
+            // Texto livre que o cliente digitou no item ("sem cebola",
+            // "bem passado"). E personalizacao tanto quanto uma opcao marcada,
+            // e tambem estava sendo descartado.
+            observations: nullableText(item.observations),
+            options: this.itemOptions(item),
           };
         }),
       },
     };
+  }
+
+  /**
+   * Complementos de um item do pedido, achatados numa lista.
+   *
+   * ===== O shape NAO foi confirmado por sonda =====
+   * Os espelhos deste ambiente nao tinham pedido com complemento e o banco
+   * local estava fora do ar quando este parser foi escrito, entao ele segue a
+   * documentacao do Order v1.0 (`options[]` com
+   * `name/quantity/unitPrice/price/externalCode/groupName/customizations`) e e
+   * TOLERANTE por decisao: aceita `options`, `customizations` e `subItems` como
+   * porta de entrada, aceita preco em `unitPrice` ou `price`, e guarda o objeto
+   * CRU de cada opcao em `raw`. O raw e o que permite consertar o parser depois
+   * sem esperar um pedido novo — o payload canonico e o unico lugar onde o
+   * corpo do parceiro sobrevive, e um campo que a gente nao leu hoje ficaria
+   * perdido para sempre.
+   *
+   * ACHATA o aninhamento em vez de preserva-lo: a comanda e uma lista de
+   * linhas, e uma arvore de complementos impressa como arvore nao ajuda a
+   * cozinha. O `groupName` do pai desce para o filho quando o filho nao traz o
+   * proprio, que e o que mantem "Ponto da carne: Mal passado" legivel.
+   *
+   * O achatamento pode duplicar dinheiro se o `price` do pai ja embutir o do
+   * filho — nao ha sonda que diga. Por isso o materializer soma as opcoes
+   * apenas como ULTIMO recurso: quando o parceiro declara `optionsPrice` no
+   * item, e o numero dele que vale, e qualquer erro nosso sobra como
+   * divergencia visivel em vez de virar cobranca a mais.
+   */
+  private itemOptions(item: Record<string, unknown>) {
+    const flat: Array<{
+      externalRef: string | null;
+      name: string | null;
+      quantity: number;
+      unitPriceCents: number | null;
+      groupName: string | null;
+      raw: Record<string, unknown>;
+    }> = [];
+
+    const walk = (
+      list: unknown,
+      inheritedGroup: string | null,
+      depth: number,
+    ) => {
+      if (!Array.isArray(list) || depth > MAX_OPTION_DEPTH) return;
+      for (const entry of list) {
+        if (flat.length >= MAX_ITEM_OPTIONS) return;
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+          continue;
+        }
+        const option = entry as Record<string, unknown>;
+        const group = (option.group ?? {}) as Record<string, unknown>;
+        const groupName =
+          nullableText(option.groupName) ??
+          nullableText(group.name) ??
+          inheritedGroup;
+        const quantity = Number(option.quantity) || 1;
+        // `unitPrice` e o preco de UMA unidade da opcao; `price` no iFood e o
+        // total dela (unitPrice x quantity). Derivar o unitario a partir do
+        // total so quando divide EXATO: um centavo arredondado aqui viraria
+        // uma conta que nao fecha, e null ("nao informado") aparece como
+        // divergencia — que e visivel — em vez de virar centavo inventado.
+        const declaredUnit = this.cents(option.unitPrice);
+        const declaredTotal = this.cents(option.price ?? option.addition);
+        const unitPriceCents =
+          declaredUnit ??
+          (declaredTotal !== null &&
+          quantity > 0 &&
+          declaredTotal % quantity === 0
+            ? declaredTotal / quantity
+            : null);
+        flat.push({
+          // Mesma ordem do item: `externalCode` e o codigo que o restaurante
+          // controla (a publicacao de complementos sobe o id local nele), `id`
+          // e a reserva interna do parceiro.
+          externalRef:
+            nullableText(option.externalCode) ?? nullableText(option.id),
+          name: nullableText(option.name),
+          quantity,
+          unitPriceCents,
+          groupName,
+          raw: option,
+        });
+        walk(
+          option.customizations ?? option.options ?? option.subItems,
+          groupName,
+          depth + 1,
+        );
+      }
+    };
+
+    walk(
+      item.options ?? item.customizations ?? item.subItems,
+      null,
+      1,
+    );
+    return flat;
   }
 
   /**

@@ -14,12 +14,40 @@ import { OrderChannel, OrderItemStatus, OrderStatus } from '@prisma/client';
  * so aparece no fechamento do caixa.
  */
 
+/**
+ * Complemento de um item como o adapter entrega.
+ *
+ * Todo campo e opcional porque este payload vem do ESPELHO (Json gravado por
+ * uma versao anterior do adapter, ou por outro canal): tipar como obrigatorio
+ * faria o TypeScript prometer uma garantia que o dado nao tem.
+ */
+export type ChannelOrderItemOptionPayload = {
+  externalRef?: string | null;
+  /** Null e legitimo: opcao sem nome ainda pode ter PRECO, e o preco conta. */
+  name?: string | null;
+  quantity?: number | null;
+  /** Null = o parceiro nao informou. NUNCA colapsa para zero. */
+  unitPriceCents?: number | null;
+  groupName?: string | null;
+  /** Objeto cru do parceiro — evidencia para ajustar o parser depois. */
+  raw?: Record<string, unknown> | null;
+};
+
 /** Item como o adapter entrega, ja normalizado no contrato canonico. */
 export type ChannelOrderItemPayload = {
   externalRef: string | null;
   name: string;
   quantity: number;
+  /** Preco do item BASE, sem complemento — e assim que o iFood publica. */
   unitPriceCents: number | null;
+  /** Complementos escolhidos. Ausente = lista vazia, nunca null-pointer. */
+  options?: ChannelOrderItemOptionPayload[] | null;
+  /** Soma dos complementos que o PARCEIRO declara para o item. */
+  optionsPriceCents?: number | null;
+  /** Total da linha que o PARCEIRO declara — usado como arbitro, ver abaixo. */
+  totalPriceCents?: number | null;
+  /** Texto livre do cliente no item ("sem cebola", "bem passado"). */
+  observations?: string | null;
 };
 
 export type ChannelOrderPayload = {
@@ -104,14 +132,20 @@ export type MaterializationPlan = {
   items: Array<{
     productId: string;
     quantity: number;
+    /** Item BASE + complementos da unidade: e o que a conta multiplica. */
     unitPriceCents: number;
     status: OrderItemStatus;
+    /** Nome do parceiro + complementos + observacao, como a cozinha le. */
     notes: string | null;
   }>;
   /**
    * Diferenca entre o total informado pelo parceiro e a soma dos itens.
    * Zero na maioria dos casos; diferente de zero quando ha taxa de entrega,
    * desconto ou promocao que o payload nao detalha item a item.
+   *
+   * Complemento NAO entra mais aqui: ele virou preco do item. Enquanto entrava,
+   * esta linha acusava "divergencia de R$ 5,00" em todo pedido com adicional e
+   * ninguem conseguia separar adicional de erro de preco de verdade.
    */
   totalDivergenceCents: number;
   /**
@@ -192,6 +226,213 @@ const AWAITING_ACCEPTANCE = new Set(['PLC', 'PLACED']);
 /** Status em que o pedido ja nasceu morto: espelha, nao materializa. */
 const TERMINAL_WITHOUT_EFFECT = new Set(['CANCELLED', 'CAN']);
 
+/**
+ * =====================================================================
+ * Complementos do item — texto para a cozinha e dinheiro para a conta.
+ * =====================================================================
+ *
+ * ===== POR QUE O COMPLEMENTO VIRA `notes`, E NAO LINHA FILHA =====
+ *
+ * O schema TEM uma linha filha: `OrderItemModifier`. Ela nao serve aqui, e o
+ * motivo e a chave estrangeira: `modifierId` aponta para `Modifier` com
+ * `onDelete: Restrict`, ou seja, so existe complemento de pedido para
+ * complemento que ja existe no cardapio LOCAL. Uma opcao que chega do iFood
+ * nao tem esse vinculo — o mapeamento de integracao cobre PRODUTO, nao
+ * modificador. Sobrariam dois caminhos, os dois piores que o atual:
+ * criar `Modifier` local a cada nome novo que o parceiro mandar (cardapio
+ * poluido por dado de fora), ou tratar a opcao como mapeamento faltante — e
+ * pela regra do topo do arquivo (tudo ou nada) o pedido INTEIRO pararia de
+ * materializar por causa de um "sem cebola".
+ *
+ * `notes` e tambem onde a cozinha realmente le: o cartao do KDS imprime
+ * `orderItem.notes` no ticket. O dinheiro nao depende dessa escolha — ele
+ * entra em `unitPriceCents` (abaixo), entao a conta fecha igual em qualquer
+ * uma das duas formas.
+ */
+
+/** Complemento ja normalizado: o que a comanda e a conta consomem. */
+export type ChannelOrderOption = {
+  externalRef: string | null;
+  name: string | null;
+  quantity: number;
+  unitPriceCents: number | null;
+  groupName: string | null;
+};
+
+/** Mesmo teto do adapter: protecao contra payload absurdo, nao corte de dado. */
+const MAX_ITEM_OPTIONS = 50;
+
+/**
+ * Le os complementos de um item do payload canonico.
+ *
+ * Tolerante por contrato (o espelho pode ter sido gravado por uma versao
+ * anterior do adapter): entrada que nao e objeto e descartada, quantidade
+ * invalida vira 1 e preco fora de formato vira null — jamais zero, que e um
+ * preco VALIDO e faria complemento pago virar cortesia silenciosa.
+ *
+ * Entrada sem nome E sem preco e descartada: nao ha o que imprimir nem o que
+ * cobrar. Com um dos dois ela fica, porque cada um sozinho ja e informacao.
+ */
+export function readChannelItemOptions(
+  item: ChannelOrderItemPayload,
+): ChannelOrderOption[] {
+  const raw = Array.isArray(item.options) ? item.options : [];
+  const options: ChannelOrderOption[] = [];
+  for (const entry of raw.slice(0, MAX_ITEM_OPTIONS)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const name = text(entry.name);
+    const unitPriceCents = intCents(entry.unitPriceCents);
+    if (name === null && unitPriceCents === null) continue;
+    const quantity = Number(entry.quantity);
+    options.push({
+      externalRef: text(entry.externalRef),
+      name,
+      quantity:
+        Number.isSafeInteger(quantity) && quantity >= 1 ? quantity : 1,
+      unitPriceCents,
+      groupName: text(entry.groupName),
+    });
+  }
+  return options;
+}
+
+/**
+ * Quanto de complemento cabe em UMA unidade do item.
+ *
+ * Esta e a funcao que fecha a divergencia: sem ela, um "bacon extra" de R$ 5
+ * ficava fora do subtotal e reaparecia no fim do pedido como
+ * `totalDivergenceCents = 500`, indistinguivel de taxa de entrega ou de erro
+ * real de preco. Quem lia a nota via "divergencia de R$ 5,00" e nao tinha como
+ * saber que era o adicional que o cliente pediu.
+ *
+ * Ordem das fontes, da mais autoritativa para a menos:
+ * 1. `optionsPriceCents` — a soma que o PROPRIO parceiro declara para o item;
+ * 2. a soma das opcoes com preco conhecido (`unitPrice x quantity`).
+ *
+ * Opcao com preco null NAO entra na soma. Trata-la como zero seria afirmar
+ * "cortesia" sobre um dado que o parceiro simplesmente nao mandou; ficando de
+ * fora, o valor sobra como divergencia — que e visivel e investigavel.
+ *
+ * `totalPriceCents` entra como ARBITRO, nao como fonte: a documentacao nao
+ * diz se `optionsPrice` e por unidade ou pela linha, e o palpite errado
+ * dobraria (ou dividiria) o adicional de todo pedido com quantidade > 1.
+ * Quando o total da linha declarado pelo parceiro so fecha com a leitura POR
+ * LINHA, e ele que manda — e so quando divide exato, porque um centavo
+ * arredondado aqui vira conta que nao bate.
+ */
+export function channelItemOptionsUnitCents(
+  item: ChannelOrderItemPayload,
+  options: readonly ChannelOrderOption[],
+): number {
+  const declared = intCents(item.optionsPriceCents);
+  const summed = options.reduce(
+    (total, option) =>
+      option.unitPriceCents === null
+        ? total
+        : total + option.unitPriceCents * option.quantity,
+    0,
+  );
+  let unitCents = declared ?? summed;
+
+  const quantity = Number(item.quantity);
+  const baseCents = intCents(item.unitPriceCents);
+  const lineCents = intCents(item.totalPriceCents);
+
+  // Complemento JA embutido no preco base.
+  //
+  // Quando o parceiro nao declara `optionsPrice` mas declara o total da linha,
+  // e esse total ja fecha so com o preco base, as opcoes ja estao dentro do
+  // unitario — somar a lista de novo cobraria o adicional duas vezes. Entre
+  // arriscar cobrar a mais e arriscar uma divergencia visivel, a divergencia
+  // e sempre a escolha: ela aparece na nota do pedido e alguem investiga;
+  // cobranca a mais chega no extrato do cliente.
+  if (
+    declared === null &&
+    unitCents > 0 &&
+    baseCents !== null &&
+    lineCents !== null &&
+    Number.isSafeInteger(quantity) &&
+    quantity >= 1 &&
+    baseCents * quantity === lineCents
+  ) {
+    return 0;
+  }
+
+  if (
+    unitCents > 0 &&
+    Number.isSafeInteger(quantity) &&
+    quantity > 1 &&
+    baseCents !== null &&
+    lineCents !== null
+  ) {
+    const closesPerUnit = (baseCents + unitCents) * quantity === lineCents;
+    const closesPerLine = baseCents * quantity + unitCents === lineCents;
+    if (!closesPerUnit && closesPerLine && unitCents % quantity === 0) {
+      unitCents = unitCents / quantity;
+    }
+  }
+  return unitCents;
+}
+
+/**
+ * Palavras que abrem uma REMOCAO ("sem cebola", "no onion").
+ *
+ * O sinal e cosmetico e assumidamente heuristico: ele muda o `+` para `-`, e
+ * nada mais. As PALAVRAS do parceiro nunca sao alteradas nem omitidas, entao o
+ * pior caso de um acerto errado e um "+ Sem cebola" na comanda — que qualquer
+ * cozinheiro le certo.
+ */
+const REMOVAL_PREFIX = /^(sem|no|s\/)\s+/i;
+
+/**
+ * A personalizacao do item como a COZINHA le, em texto.
+ *
+ * Formato:
+ *   Pizza Margherita
+ *   + Adicionais: Bacon extra (2x)
+ *   - Sem cebola
+ *   Obs.: bem passada
+ *
+ * O nome do grupo entra quando existe porque ele costuma ser o que da sentido
+ * a escolha — "Mal passado" sozinho e ambiguo, "Ponto da carne: Mal passado"
+ * nao e. A quantidade so aparece quando e maior que 1: "(1x)" em toda linha
+ * seria ruido numa lista que precisa ser lida de relance.
+ *
+ * PRECO fica de fora de proposito: a comanda e da producao, nao do caixa — o
+ * dinheiro ja esta em `unitPriceCents` e sai na conta.
+ *
+ * Sem teto de linhas: `OrderItem.notes` e texto sem limite no banco, e o unico
+ * corte possivel aqui seria justamente o de baixo da lista, onde mora o "sem
+ * amendoim". Preferimos comanda longa a comanda que esconde alergia.
+ */
+export function buildChannelItemNotes(
+  item: ChannelOrderItemPayload,
+  options: readonly ChannelOrderOption[],
+): string | null {
+  const lines: string[] = [];
+  const name = text(item.name);
+  if (name) lines.push(name);
+
+  for (const option of options) {
+    // Opcao sem nome so tinha preco: ela ja entrou no dinheiro, e nao ha
+    // texto nenhum para imprimir — o grupo, quando existe, e o que sobra.
+    const label = option.name
+      ? option.groupName
+        ? `${option.groupName}: ${option.name}`
+        : option.name
+      : option.groupName;
+    if (!label) continue;
+    const marker = REMOVAL_PREFIX.test(option.name ?? '') ? '-' : '+';
+    const quantity = option.quantity > 1 ? ` (${option.quantity}x)` : '';
+    lines.push(`${marker} ${label}${quantity}`);
+  }
+
+  const observations = text(item.observations);
+  if (observations) lines.push(`Obs.: ${observations}`);
+
+  return lines.length > 0 ? lines.join('\n') : null;
+}
+
 export function planChannelOrderMaterialization(
   payload: ChannelOrderPayload,
   productMappings: ProductMappingLookup,
@@ -269,15 +510,25 @@ export function planChannelOrderMaterialization(
       continue;
     }
 
-    subtotalCents += unitPriceCents * quantity;
+    // O complemento entra no PRECO DO ITEM, nao numa linha avulsa.
+    //
+    // `OrderItem` so tem quantidade e preco unitario: a conta, o fechamento de
+    // caixa e o relatorio multiplicam os dois. Guardar o item pelo preco base e
+    // o adicional em outro lugar faria a venda fechar com valor menor que o que
+    // o cliente pagou — e a diferenca so apareceria no caixa.
+    const options = readChannelItemOptions(item);
+    const optionsUnitCents = channelItemOptionsUnitCents(item, options);
+    const effectiveUnitPriceCents = unitPriceCents + optionsUnitCents;
+
+    subtotalCents += effectiveUnitPriceCents * quantity;
     planned.push({
       productId,
       quantity,
-      unitPriceCents,
+      unitPriceCents: effectiveUnitPriceCents,
       // Ja produzido do lado do parceiro no momento em que chega aqui: entra
       // como enviado, nao como rascunho a ser disparado de novo.
       status: OrderItemStatus.SENT,
-      notes: item.name,
+      notes: buildChannelItemNotes(item, options),
     });
   }
 
@@ -703,9 +954,16 @@ export type ChannelPaymentContext = {
   benefits: ChannelBenefit[] | null;
 };
 
-/** Centavos inteiros >= 0 ou null. `Number(null) === 0` nunca vira troco. */
+/**
+ * Centavos inteiros >= 0 ou null. `Number(null) === 0` nunca vira troco.
+ *
+ * String VAZIA tambem nao: `Number('') === 0` transformaria um campo que o
+ * parceiro mandou em branco num valor monetario legitimo — troco de R$ 0,00,
+ * complemento de cortesia — e zero e indistinguivel de valor real depois disso.
+ */
 function intCents(value: unknown): number | null {
   if (value === null || value === undefined) return null;
+  if (typeof value === 'string' && value.trim() === '') return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
 }

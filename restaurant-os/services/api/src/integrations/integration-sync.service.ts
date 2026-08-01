@@ -69,6 +69,7 @@ import {
 } from './channel-order-materializer';
 import { ChannelFinanceReconciliationService } from './channel-finance-reconciliation.service';
 import { ChannelLogisticsReporterService } from './channel-logistics-reporter.service';
+import { ChannelOrderProgressService } from './channel-order-progress.service';
 import { ChannelReviewsService } from './channel-reviews.service';
 import { applyChannelDriverRequestEvents } from './channel-shipping.service';
 import {
@@ -153,6 +154,11 @@ export class IntegrationSyncService {
     // avaliacoes simplesmente nao recebe linhas novas.
     @Optional()
     private readonly channelReviews?: ChannelReviewsService,
+    // Os dois passos do ciclo do pedido que nao tinham chamador
+    // (START_PREPARATION e DISPATCH_ORDER). Mesmo padrao dos outros satelites —
+    // tick no fim de processPending, @Optional() aqui, try/catch isolado la.
+    @Optional()
+    private readonly orderProgress?: ChannelOrderProgressService,
   ) {}
 
   async start(input: StartSyncInput) {
@@ -453,6 +459,26 @@ export class IntegrationSyncService {
       await this.channelReviews?.syncDueConnections();
     } catch {
       /* a proxima varredura tenta de novo; nada do pedido depende disto */
+    }
+    // ORDEM IMPORTA entre estes dois: preparo antes de despacho. Cada upsert e
+    // sua propria transacao, entao o `createdAt` do START_PREPARATION fica
+    // estritamente antes do DISPATCH_ORDER quando as duas transicoes vencem no
+    // mesmo tick — e o drain, que ordena por `createdAt`, os manda ao parceiro
+    // na ordem em que a vida aconteceu.
+    try {
+      // Preparo: enfileira START_PREPARATION dos pedidos cuja comanda ja abriu
+      // (ou que nao tem etapa de preparo) e cujo aceite ja consta confirmado.
+      await this.orderProgress?.startPreparationForProducingOrders();
+    } catch {
+      /* o proximo ciclo reelege: a eleicao e por ausencia da linha no diario */
+    }
+    try {
+      // Despacho: enfileira DISPATCH_ORDER das entregas com frota PROPRIA que
+      // sairam. NAO substitui o REPORT_DISPATCHED da logistica reversa — modulo
+      // diferente, gatilho diferente, chave diferente.
+      await this.orderProgress?.dispatchDepartedOrders();
+    } catch {
+      /* idem: a janela de 24h cobre um ciclo perdido sem perder o despacho */
     }
 
     return processed;

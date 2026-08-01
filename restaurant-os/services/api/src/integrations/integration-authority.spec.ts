@@ -1,6 +1,9 @@
 import { IntegrationAuthorityMode } from '@prisma/client';
 import {
+  AUTHORITY_EFFECT_FLAGS,
   AUTHORITY_REASONS,
+  authorityEffectsWithoutOrderOwnership,
+  DEFAULT_AUTHORITY_POLICY,
   producesLocalEffects,
   resolveAuthority,
   type AuthorityPolicyInput,
@@ -138,5 +141,122 @@ describe('resolveAuthority', () => {
       );
     }
     expect(resolveAuthority(null).mayMirror).toBe(true);
+  });
+});
+
+/**
+ * A regra de coerencia virou funcao propria porque agora ela tem DOIS
+ * consumidores: o processamento (aqui, em runtime) e a gravacao da matriz, que
+ * recusa a combinacao na porta em vez de aceitar uma linha que sera negada
+ * depois em silencio. Se as duas divergirem, o dono liga a baixa de estoque na
+ * tela, ve "salvo", e nenhum pedido nunca baixa estoque.
+ */
+describe('authorityEffectsWithoutOrderOwnership', () => {
+  const nothing: AuthorityPolicyInput = {
+    authorityMode: IntegrationAuthorityMode.RESTAURANT_OS_SOR,
+    ownsOrderLifecycle: false,
+    ownsStockEffects: false,
+    ownsKitchenTickets: false,
+    ownsBilling: false,
+    ownsFiscal: false,
+  };
+
+  it('nao acusa nada quando ninguem concedeu efeito nenhum', () => {
+    expect(authorityEffectsWithoutOrderOwnership(nothing)).toEqual([]);
+  });
+
+  it('nao acusa nada quando o ciclo do pedido e nosso', () => {
+    expect(
+      authorityEffectsWithoutOrderOwnership({
+        ...nothing,
+        ownsOrderLifecycle: true,
+        ownsStockEffects: true,
+        ownsFiscal: true,
+      }),
+    ).toEqual([]);
+  });
+
+  it.each(AUTHORITY_EFFECT_FLAGS)('acusa %s orfao pelo nome', (flag) => {
+    expect(
+      authorityEffectsWithoutOrderOwnership({ ...nothing, [flag]: true }),
+    ).toEqual([flag]);
+  });
+
+  it('acusa TODOS os orfaos, nao so o primeiro', () => {
+    // A mensagem de recusa cita os campos: parar no primeiro faria o dono
+    // desligar um, tentar de novo e levar a mesma recusa por outro motivo.
+    expect(
+      authorityEffectsWithoutOrderOwnership({
+        ...nothing,
+        ownsStockEffects: true,
+        ownsKitchenTickets: true,
+        ownsBilling: true,
+        ownsFiscal: true,
+      }),
+    ).toEqual([...AUTHORITY_EFFECT_FLAGS]);
+  });
+
+  /**
+   * O modo nao entra na conta: uma linha incoerente gravada sob
+   * CONTROL_PLANE_READ e uma bomba-relogio, porque `resolveAuthority` so a
+   * examina quando o modo VIRA SOR — e ai o efeito e negado sem que ninguem
+   * tenha mudado os flags.
+   */
+  it.each([
+    IntegrationAuthorityMode.CONTROL_PLANE_READ,
+    IntegrationAuthorityMode.ASSISTED_WRITE,
+    IntegrationAuthorityMode.RESTAURANT_OS_SOR,
+  ])('acusa a incoerencia em qualquer modo (%s)', (authorityMode) => {
+    expect(
+      authorityEffectsWithoutOrderOwnership({
+        ...nothing,
+        authorityMode,
+        ownsStockEffects: true,
+      }),
+    ).toEqual(['ownsStockEffects']);
+  });
+
+  it('e a MESMA regra que a decisao de runtime usa', () => {
+    const orphan: AuthorityPolicyInput = { ...nothing, ownsBilling: true };
+    expect(authorityEffectsWithoutOrderOwnership(orphan).length).toBeGreaterThan(
+      0,
+    );
+    expect(resolveAuthority(orphan).reason).toBe(AUTHORITY_REASONS.INCOHERENT);
+  });
+});
+
+/**
+ * A tela mostra o default como DEFAULT. Para isso ela precisa de campos
+ * editaveis — e a ausencia de linha nao tem campos. `DEFAULT_AUTHORITY_POLICY`
+ * e essa projecao, e so vale enquanto praticar exatamente o que a ausencia
+ * pratica.
+ */
+describe('DEFAULT_AUTHORITY_POLICY', () => {
+  it('decide igualzinho a ausencia de linha, exceto pelo motivo', () => {
+    const absent = resolveAuthority(null);
+    const explicit = resolveAuthority(DEFAULT_AUTHORITY_POLICY);
+
+    expect(explicit.mode).toBe(absent.mode);
+    expect(explicit.mayMirror).toBe(absent.mayMirror);
+    expect(explicit.mayMaterializeOrder).toBe(absent.mayMaterializeOrder);
+    expect(explicit.mayApplyStockEffects).toBe(absent.mayApplyStockEffects);
+    expect(explicit.mayCreateKitchenTickets).toBe(absent.mayCreateKitchenTickets);
+    expect(explicit.mayCreateBilling).toBe(absent.mayCreateBilling);
+    expect(explicit.mayIssueFiscal).toBe(absent.mayIssueFiscal);
+    expect(explicit.mayCommandProvider).toBe(absent.mayCommandProvider);
+    // O motivo DIFERE de proposito: "ninguem decidiu" e "decidiram espelhar"
+    // sao a mesma pratica com auditorias diferentes.
+    expect(absent.reason).toBe(AUTHORITY_REASONS.UNCONFIGURED);
+    expect(explicit.reason).toBe(AUTHORITY_REASONS.CONTROL_PLANE);
+  });
+
+  it('e o modo espelho puro: nenhum efeito local, nenhum comando', () => {
+    expect(producesLocalEffects(resolveAuthority(DEFAULT_AUTHORITY_POLICY))).toBe(
+      false,
+    );
+    expect(DEFAULT_AUTHORITY_POLICY.ownsOrderLifecycle).toBe(false);
+    for (const flag of AUTHORITY_EFFECT_FLAGS) {
+      expect(DEFAULT_AUTHORITY_POLICY[flag]).toBe(false);
+    }
   });
 });

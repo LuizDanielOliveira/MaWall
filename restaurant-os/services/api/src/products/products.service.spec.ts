@@ -15,12 +15,14 @@ describe('ProductsService menu rules', () => {
     const audit = {
       create: jest.fn(),
     };
+    const channelAvailability = { propagate: jest.fn() };
     const service = new ProductsService(
       prisma as never,
       realtime as never,
       audit as never,
+      channelAvailability as never,
     );
-    return { service, realtime };
+    return { service, realtime, channelAvailability };
   }
 
   it('applies menu filters and relational search', async () => {
@@ -123,5 +125,69 @@ describe('ProductsService menu rules', () => {
     ).rejects.toThrow('Ative o produto');
 
     expect(update).not.toHaveBeenCalled();
+  });
+
+  /**
+   * O 86 MANUAL atravessa a porta.
+   *
+   * `PATCH /products/:id/availability` e a rota que o salao usa quando acaba o
+   * prato — e ate agora ela parava no cardapio local enquanto o marketplace
+   * continuava vendendo.
+   */
+  describe('propagacao do 86 manual para os canais', () => {
+    function availabilityHarness(isAvailable: boolean) {
+      const tx = {
+        product: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        },
+      };
+      const prisma = {
+        product: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: 'product-1',
+            isActive: true,
+            isAvailable,
+            tenantId: user.tenantId,
+            branchId: user.branchId,
+          }),
+        },
+        $transaction: jest.fn(
+          async (callback: (client: typeof tx) => Promise<unknown>) =>
+            callback(tx),
+        ),
+      };
+      const harness = createService(prisma);
+      // `findOne` recarrega o produto depois da escrita.
+      jest
+        .spyOn(harness.service, 'findOne')
+        .mockResolvedValue({ id: 'product-1' } as never);
+      return { ...harness, prisma, tx };
+    }
+
+    it('marcar indisponivel enfileira a pausa DENTRO da transacao', async () => {
+      const h = availabilityHarness(true);
+
+      await h.service.updateAvailability(user as never, 'product-1', {
+        isAvailable: false,
+      });
+
+      expect(h.channelAvailability.propagate).toHaveBeenCalledTimes(1);
+      const [db, scope, productIds, available] = h.channelAvailability.propagate
+        .mock.calls[0] as unknown[];
+      expect(db).toBe(h.tx);
+      expect(scope).toEqual({ tenantId: 'tenant-1', branchId: 'branch-1' });
+      expect(productIds).toEqual(['product-1']);
+      expect(available).toBe(false);
+    });
+
+    it('voltar a disponibilizar pede a retomada no canal', async () => {
+      const h = availabilityHarness(false);
+
+      await h.service.updateAvailability(user as never, 'product-1', {
+        isAvailable: true,
+      });
+
+      expect(h.channelAvailability.propagate.mock.calls[0][3]).toBe(true);
+    });
   });
 });

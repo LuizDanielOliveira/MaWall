@@ -1542,6 +1542,112 @@ export class ChannelOrderReviewService {
     return { enqueued: true };
   }
 
+  /**
+   * "Saiu para entrega" (dispatch do modulo Order) com FROTA PROPRIA.
+   *
+   * E um dos passos que a homologacao testa e, ate agora, nao havia por onde
+   * disparar: `DISPATCH_ORDER` existia no adapter e em `supportedCommands` sem
+   * um unico chamador. Esta rota e a porta MANUAL — para a loja que entrega com
+   * gente propria sem passar pela Central de Rotas. Quem usa a Central nao
+   * precisa dela: a varredura de `ChannelOrderProgressService` enfileira o
+   * mesmo comando quando a entrega vai a DISPATCHED, com a MESMA chave de
+   * idempotencia, entao clicar aqui depois de despachar la (ou o contrario) nao
+   * produz um segundo comando.
+   *
+   * NAO CONFUNDIR com `REPORT_DISPATCHED` (modulo Logistics,
+   * `goingToDestination`): aquele alimenta o rastreio do cliente com o
+   * movimento do nosso entregador e continua saindo pela logistica reversa.
+   * Este move a maquina de estados do PEDIDO no parceiro. Gatilhos e chaves
+   * diferentes; os dois convivem.
+   */
+  async notifyDispatched(user: JwtPayload, orderId: string) {
+    const branchId = this.requireBranch(user);
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId: user.tenantId, branchId },
+      select: {
+        id: true,
+        status: true,
+        channel: true,
+        channelLink: {
+          select: {
+            connectionId: true,
+            merchantRef: true,
+            externalId: true,
+            deliveredBy: true,
+            preparationStartAt: true,
+          },
+        },
+      },
+    });
+    if (!order || !order.channelLink) {
+      throw new NotFoundException('Este pedido nao veio de um canal externo.');
+    }
+    // TAKEOUT nao despacha: o cliente busca no balcao, e o sinal daquele fluxo
+    // e o readyToPickup. Despachar ali afirmaria ao parceiro que alguem saiu
+    // com a sacola.
+    if (order.channel !== OrderChannel.DELIVERY) {
+      throw new ConflictException({
+        code: 'CHANNEL_DISPATCH_NOT_DELIVERY',
+        message:
+          'Só pedido de ENTREGA sai para entrega. Retirada usa o aviso de ' +
+          'pronto.',
+      });
+    }
+    // Entrega do PARCEIRO: quem despacha e ele. `null` conta como entrega
+    // propria — a mesma regra do aceite e do reporte reverso, porque o payload
+    // nem sempre traz o campo.
+    if (order.channelLink.deliveredBy === 'IFOOD') {
+      throw new ConflictException({
+        code: 'CHANNEL_DISPATCH_PARTNER_LOGISTICS',
+        message:
+          'A entrega e do parceiro: quem despacha e ele, nao a loja.',
+      });
+    }
+    if (order.status === OrderStatus.DRAFT) {
+      throw new ConflictException(
+        'Aceite o pedido antes de avisar que saiu para entrega.',
+      );
+    }
+    if (order.status === OrderStatus.CANCELLED) {
+      throw new ConflictException('Este pedido foi cancelado.');
+    }
+    // Mesma regra do agendado que vale para o "pronto": despachar antes da
+    // janela combinada e a mesma violacao literal de homologacao.
+    if (preparationStartsInFuture(order.channelLink.preparationStartAt)) {
+      throw new ConflictException({
+        code: 'CHANNEL_DISPATCH_BEFORE_PREPARATION',
+        message:
+          'Pedido agendado: so despache depois do inicio de preparo ' +
+          'combinado.',
+      });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await this.enqueueProviderCommand(
+        tx,
+        order,
+        ProviderCommandType.DISPATCH_ORDER,
+        // O contrato do comando para frota propria. Vai integro para o diario:
+        // quem auditar precisa ver de quem era a entrega sem reconstruir o
+        // vinculo.
+        { deliveredBy: 'MERCHANT' },
+      );
+    });
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'channel_order.dispatched',
+      entity: 'Order',
+      entityId: order.id,
+      after: {
+        externalId: order.channelLink.externalId,
+        deliveredBy: order.channelLink.deliveredBy ?? 'MERCHANT',
+      },
+    });
+    return { enqueued: true };
+  }
+
   // ===== Logistica do pedido de canal =========================================
 
   /**

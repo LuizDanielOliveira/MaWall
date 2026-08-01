@@ -16,7 +16,15 @@ const required = [
 for (const directive of required) {
   if (!csp.includes(directive)) fail(`CSP is missing: ${directive}`);
 }
-if (/script-src[^;]*(?:'unsafe-inline'|'unsafe-eval'|\*)/.test(csp)) {
+// `'wasm-unsafe-eval'` e removido ANTES da checagem, de proposito. Ele nao e um
+// parente fraco do `'unsafe-eval'`: libera apenas compilar WebAssembly e mantem
+// eval()/new Function() sobre string proibidos — o vetor de XSS continua
+// fechado. O mapbox-gl v3 (Standard style) precisa dele para decodificar os
+// modelos 3D. Fazer o strip explicito evita que a permissao dependa de um
+// detalhe do regex ("'unsafe-eval'" exige a aspa de abertura) e deixa claro que
+// a excecao foi decidida, nao herdada por acidente.
+const scriptSrcUnderTest = csp.replaceAll("'wasm-unsafe-eval'", "");
+if (/script-src[^;]*(?:'unsafe-inline'|'unsafe-eval'|\*)/.test(scriptSrcUnderTest)) {
   fail("script-src permits inline/eval/wildcard execution.");
 }
 
