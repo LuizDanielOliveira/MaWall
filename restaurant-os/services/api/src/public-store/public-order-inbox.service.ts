@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { OrderChannel, PublicOrderTicketStatus } from '@prisma/client';
+import { OrderChannel, OrderOrigin, PublicOrderTicketStatus } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
@@ -153,6 +153,10 @@ export class PublicOrderInboxService {
         // O canal vem do TICKET. Fixar TAKEAWAY aqui faria o pedido de entrega
         // nascer como retirada e sumir da Central de Rotas.
         channel: ticket.channel as Exclude<OrderChannel, 'DINE_IN'>,
+        // O pedido nasceu no cardapio publico, nao no balcao. Sem marcar a
+        // origem, o relatorio conta a venda do link como venda da casa e a
+        // comparacao entre canais perde o sentido.
+        origin: OrderOrigin.PUBLIC_LINK,
         customerName: ticket.customerName,
         customerPhone: ticket.customerPhone,
         fulfillmentNote: ticket.addressLabel ?? ticket.customerNote ?? undefined,

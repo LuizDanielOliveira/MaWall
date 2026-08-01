@@ -1,0 +1,818 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  assertWeekConsistent,
+  ChannelMerchantService,
+} from './channel-merchant.service';
+
+type AnyRecord = Record<string, any>;
+
+const USER = {
+  sub: 'user-1',
+  tenantId: 'tenant-1',
+  branchId: 'branch-1',
+} as any;
+
+const CONNECTION = {
+  id: 'conn-1',
+  publicId: 'public-1',
+  provider: 'ifood',
+  adapterVersion: 1,
+  tenantId: 'tenant-1',
+  branchId: 'branch-1',
+  secretRef: null,
+  config: { merchantId: 'merchant-1' },
+};
+
+/** Shape que a sonda de 31/07 viu no GET /status da loja de teste. */
+const RAW_STATUS = [
+  {
+    operation: 'delivery',
+    salesChannel: 'ifood-app',
+    state: 'OK',
+    reopenable: { reopenable: false, identifier: '', type: '' },
+    validations: [
+      { id: 'is-connected', state: 'OK', message: 'Loja conectada' },
+      { id: 'opening-hours', state: 'OK' },
+    ],
+  },
+];
+
+function buildHarness(adapter: AnyRecord | null = {}) {
+  const audits: AnyRecord[] = [];
+  const connections: AnyRecord = {
+    findScoped: jest.fn(async () => CONNECTION),
+    context: jest.fn(() => ({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      connectionId: 'conn-1',
+      secretRef: null,
+      config: { merchantId: 'merchant-1' },
+    })),
+  };
+  const registry: AnyRecord = {
+    get: jest.fn(() => {
+      // Registry sem o adapter (versao divergente etc.) lanca — o servico
+      // degrada para "indisponivel".
+      if (adapter === null) throw new Error('adapter indisponivel');
+      return adapter;
+    }),
+  };
+  const audit: AnyRecord = {
+    create: jest.fn(async (input: AnyRecord) => {
+      audits.push(input);
+      return input;
+    }),
+  };
+  const service = new ChannelMerchantService(
+    connections as any,
+    registry as any,
+    audit as any,
+  );
+  return { service, connections, registry, audits };
+}
+
+describe('ChannelMerchantService', () => {
+  // Os testes de cache congelam o relogio; um `mockRestore` perdido numa
+  // falha contaminaria os testes seguintes com um Date.now() de mentira.
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  describe('status', () => {
+    it('delega ao adapter e normaliza operacoes/validations', async () => {
+      const fetchMerchantStatus = jest.fn(async () => RAW_STATUS);
+      const h = buildHarness({ fetchMerchantStatus });
+
+      const result = await h.service.status(USER, 'public-1');
+
+      // SUCESSO e a LISTA crua: a tela discrimina indisponibilidade por
+      // `Array.isArray`, e um envelope `{operations}` a faria chamar `.map`
+      // num objeto — a aba inteira da conexao cairia.
+      expect(result).toEqual([
+        {
+          operation: 'delivery',
+          salesChannel: 'ifood-app',
+          state: 'OK',
+          reopenable: { reopenable: false, identifier: '', type: '' },
+          validations: [
+            { id: 'is-connected', state: 'OK', message: 'Loja conectada' },
+            { id: 'opening-hours', state: 'OK', message: null },
+          ],
+        },
+      ]);
+    });
+
+    it('cacheia por 30s: a segunda chamada nao volta ao parceiro', async () => {
+      const fetchMerchantStatus = jest.fn(async () => RAW_STATUS);
+      const h = buildHarness({ fetchMerchantStatus });
+
+      await h.service.status(USER, 'public-1');
+      await h.service.status(USER, 'public-1');
+
+      // O parceiro poe is-connected numa janela de 30s; refetch mais rapido
+      // so gastaria rate limit para ouvir a mesma resposta.
+      expect(fetchMerchantStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('adapter sem o metodo degrada para indisponivel tipado, nunca 500', async () => {
+      const h = buildHarness({});
+      await expect(h.service.status(USER, 'public-1')).resolves.toEqual({
+        unavailable: true,
+        reason: 'ADAPTER_UNSUPPORTED',
+      });
+    });
+
+    it('erro do parceiro vira {unavailable, reason} com o codigo dele', async () => {
+      const h = buildHarness({
+        fetchMerchantStatus: jest.fn(async () => {
+          throw Object.assign(new Error('boom'), { code: 'IFOOD_HTTP_503' });
+        }),
+      });
+      await expect(h.service.status(USER, 'public-1')).resolves.toEqual({
+        unavailable: true,
+        reason: 'IFOOD_HTTP_503',
+      });
+    });
+
+    it('registry sem adapter (versao divergente) tambem degrada', async () => {
+      const h = buildHarness(null);
+      await expect(h.service.status(USER, 'public-1')).resolves.toEqual({
+        unavailable: true,
+        reason: 'ADAPTER_UNSUPPORTED',
+      });
+    });
+
+    it('o cache e por TENANT e por conexao: uma loja nunca le o status da outra', async () => {
+      const fetchMerchantStatus = jest.fn(async () => RAW_STATUS);
+      const h = buildHarness({ fetchMerchantStatus });
+
+      await h.service.status(USER, 'public-1');
+      // Mesmo publicId, outro tenant: o cache em memoria e do processo
+      // inteiro, e uma chave sem tenantId vazaria o estado da loja alheia.
+      await h.service.status({ ...USER, tenantId: 'tenant-2' } as any, 'public-1');
+      // Mesmo tenant, outra conexao (outra loja no iFood).
+      h.connections.findScoped.mockResolvedValueOnce({
+        ...CONNECTION,
+        id: 'conn-2',
+        publicId: 'public-2',
+      });
+      await h.service.status(USER, 'public-2');
+
+      expect(fetchMerchantStatus).toHaveBeenCalledTimes(3);
+    });
+
+    it('falha do parceiro sai do cache em 5s: o "Tentar novamente" chega la', async () => {
+      const fetchMerchantStatus = jest
+        .fn()
+        .mockRejectedValueOnce(
+          Object.assign(new Error('blip'), {
+            code: 'IFOOD_MERCHANT_STATUS_FAILED',
+          }),
+        )
+        .mockResolvedValue(RAW_STATUS);
+      const h = buildHarness({ fetchMerchantStatus });
+      const clock = jest.spyOn(Date, 'now');
+
+      clock.mockReturnValue(1_000_000);
+      await expect(h.service.status(USER, 'public-1')).resolves.toEqual({
+        unavailable: true,
+        reason: 'IFOOD_MERCHANT_STATUS_FAILED',
+      });
+
+      // Dentro dos 5s o negativo ainda responde: um blip nao pode virar
+      // rajada de requisicoes contra um parceiro que ja esta sofrendo.
+      clock.mockReturnValue(1_003_000);
+      await expect(h.service.status(USER, 'public-1')).resolves.toMatchObject({
+        unavailable: true,
+      });
+      expect(fetchMerchantStatus).toHaveBeenCalledTimes(1);
+
+      // Passados 5s a releitura chega ao parceiro e ve que o blip acabou —
+      // com o TTL de 30s do positivo, o dono clicava tres vezes e recebia o
+      // mesmo erro instantaneo por meio minuto, concluindo que caiu.
+      clock.mockReturnValue(1_006_000);
+      await expect(h.service.status(USER, 'public-1')).resolves.toEqual([
+        expect.objectContaining({ operation: 'delivery', state: 'OK' }),
+      ]);
+      expect(fetchMerchantStatus).toHaveBeenCalledTimes(2);
+      clock.mockRestore();
+    });
+
+    it('refresh atravessa o cache POSITIVO, com piso de 5s entre forcadas', async () => {
+      const fetchMerchantStatus = jest.fn(async () => RAW_STATUS);
+      const h = buildHarness({ fetchMerchantStatus });
+      const clock = jest.spyOn(Date, 'now');
+
+      clock.mockReturnValue(2_000_000);
+      await h.service.status(USER, 'public-1');
+      // Cache em memoria e DO PROCESSO: sem esta porta, o GET logo depois de
+      // pausar a loja podia cair em outra replica e responder "loja aberta"
+      // de 20s atras. O piso conta desde a ultima FORCADA — 1s depois do GET
+      // periodico a forcada tem que passar.
+      clock.mockReturnValue(2_001_000);
+      await h.service.status(USER, 'public-1', { refresh: true });
+      expect(fetchMerchantStatus).toHaveBeenCalledTimes(2);
+
+      // Clique nervoso nao vira martelo no rate limit do parceiro.
+      clock.mockReturnValue(2_002_000);
+      await h.service.status(USER, 'public-1', { refresh: true });
+      expect(fetchMerchantStatus).toHaveBeenCalledTimes(2);
+
+      // Passado o piso, a proxima forcada volta ao parceiro.
+      clock.mockReturnValue(2_006_500);
+      await h.service.status(USER, 'public-1', { refresh: true });
+      expect(fetchMerchantStatus).toHaveBeenCalledTimes(3);
+    });
+
+    it('le a conexao escopada por tenant e filial', async () => {
+      const h = buildHarness({ fetchMerchantStatus: jest.fn(async () => []) });
+      await h.service.status(USER, 'public-1');
+      expect(h.connections.findScoped).toHaveBeenCalledWith(
+        'tenant-1',
+        'branch-1',
+        'public-1',
+      );
+    });
+
+    it('usuario sem filial ativa nem chega ao parceiro', async () => {
+      const fetchMerchantStatus = jest.fn(async () => RAW_STATUS);
+      const h = buildHarness({ fetchMerchantStatus });
+      await expect(
+        h.service.status({ ...USER, branchId: null } as any, 'public-1'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(fetchMerchantStatus).not.toHaveBeenCalled();
+      expect(h.connections.findScoped).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('interruptions (pausas)', () => {
+    it('lista normalizada do adapter (array cru, como a tela le)', async () => {
+      const h = buildHarness({
+        listInterruptions: jest.fn(async () => [
+          { id: 'i-1', description: 'Sem gas', start: 'a', end: 'b' },
+          { semId: true },
+        ]),
+      });
+      await expect(
+        h.service.listInterruptions(USER, 'public-1'),
+      ).resolves.toEqual([
+        { id: 'i-1', description: 'Sem gas', start: 'a', end: 'b' },
+      ]);
+    });
+
+    it('`reopenable` do parceiro chega a tela nos dois dialetos', async () => {
+      const h = buildHarness({
+        listInterruptions: jest.fn(async () => [
+          // Plano (pausa aplicada pelo parceiro: penalidade automatica).
+          { id: 'i-1', description: 'Penalidade', start: 'a', end: 'b', reopenable: false },
+          // Aninhado, como o objeto que a sonda viu no /status.
+          {
+            id: 'i-2',
+            description: 'Nossa pausa',
+            start: 'a',
+            end: 'b',
+            reopenable: { reopenable: true, identifier: '', type: '' },
+          },
+          // Ausente: NUNCA vira false — chutar esconderia o botao "Reabrir
+          // agora", o unico jeito de a loja voltar a vender.
+          { id: 'i-3', description: 'Sem info', start: 'a', end: 'b' },
+        ]),
+      });
+      const list = (await h.service.listInterruptions(USER, 'public-1')) as any[];
+      expect(list.map((pause) => pause.reopenable)).toEqual([
+        false,
+        true,
+        undefined,
+      ]);
+      expect('reopenable' in list[2]).toBe(false);
+    });
+
+    it('pausa JA ENCERRADA some da lista (a do parceiro nao e "pausas ativas")', async () => {
+      const agora = Date.now();
+      const h = buildHarness({
+        listInterruptions: jest.fn(async () => [
+          {
+            id: 'expirada',
+            description: 'Cozinha lotada',
+            start: new Date(agora - 3 * 3_600_000).toISOString(),
+            end: new Date(agora - 2 * 3_600_000).toISOString(),
+          },
+          {
+            id: 'viva',
+            description: 'Sem gas',
+            start: new Date(agora - 60_000).toISOString(),
+            end: new Date(agora + 29 * 60_000).toISOString(),
+          },
+        ]),
+      });
+
+      // A sonda mediu pausas encerradas as 20:42 e 20:52 UTC ainda na lista
+      // as 22:27 UTC. Sem o filtro, o painel afirmava "loja pausada" (com
+      // botao "Reabrir agora") enquanto a loja vendia normalmente.
+      const list = (await h.service.listInterruptions(USER, 'public-1')) as any[];
+      expect(list.map((pause) => pause.id)).toEqual(['viva']);
+    });
+
+    it('fim ilegivel NAO some: nao da para provar que expirou', async () => {
+      const h = buildHarness({
+        listInterruptions: jest.fn(async () => [
+          { id: 'sem-fim', description: 'Penalidade', start: null, end: null },
+        ]),
+      });
+      // E `null` continua null: virar string vazia fazia a tela chamar
+      // Intl.DateTimeFormat em `new Date('')` — RangeError no meio do render,
+      // e o painel inteiro (com o botao de pausar) sumia.
+      await expect(
+        h.service.listInterruptions(USER, 'public-1'),
+      ).resolves.toEqual([
+        { id: 'sem-fim', description: 'Penalidade', start: null, end: null },
+      ]);
+    });
+
+    it('parceiro fora do ar na LISTA degrada para indisponivel tipado', async () => {
+      const h = buildHarness({
+        listInterruptions: jest.fn(async () => {
+          throw Object.assign(new Error('boom'), { code: 'IFOOD_HTTP_502' });
+        }),
+      });
+      // A tela mostra "indisponivel agora" com o motivo; um 500 cru faria o
+      // painel inteiro da conexao parecer quebrado.
+      await expect(
+        h.service.listInterruptions(USER, 'public-1'),
+      ).resolves.toEqual({ unavailable: true, reason: 'IFOOD_HTTP_502' });
+    });
+
+    it('cria a pausa com start=agora e end=agora+minutos, audita e devolve o id', async () => {
+      const createInterruption = jest.fn(async () => ({ id: 'i-9' }));
+      const h = buildHarness({ createInterruption });
+
+      const result = await h.service.createInterruption(USER, 'public-1', {
+        description: 'Cozinha lotada',
+        minutes: 60,
+      });
+
+      expect(result).toEqual({ id: 'i-9' });
+      const [, body] = createInterruption.mock.calls[0] as AnyRecord[];
+      // O SERVIDOR monta as datas: a UI manda so duracao + motivo — relogio
+      // de navegador errado nao pode criar pausa no passado.
+      const start = new Date(body.start).getTime();
+      const end = new Date(body.end).getTime();
+      expect(end - start).toBe(60 * 60_000);
+      expect(Math.abs(start - Date.now())).toBeLessThan(5_000);
+      expect(h.audits[0]).toMatchObject({
+        action: 'channel_merchant.interruption_created',
+        userId: 'user-1',
+        entity: 'IntegrationConnection',
+        entityId: 'conn-1',
+        after: expect.objectContaining({
+          interruptionId: 'i-9',
+          minutes: 60,
+        }),
+      });
+    });
+
+    it('pausar invalida o cache do status: o proximo GET ve a loja fechada', async () => {
+      const fetchMerchantStatus = jest.fn(async () => RAW_STATUS);
+      const h = buildHarness({
+        fetchMerchantStatus,
+        createInterruption: jest.fn(async () => ({ id: 'i-1' })),
+      });
+
+      await h.service.status(USER, 'public-1');
+      await h.service.createInterruption(USER, 'public-1', {
+        description: 'Pausa de teste',
+        minutes: 30,
+      });
+      await h.service.status(USER, 'public-1');
+
+      expect(fetchMerchantStatus).toHaveBeenCalledTimes(2);
+    });
+
+    it('motivo curto e recusado ANTES de tocar o parceiro', async () => {
+      const createInterruption = jest.fn();
+      const h = buildHarness({ createInterruption });
+      await expect(
+        h.service.createInterruption(USER, 'public-1', {
+          description: 'ab',
+          minutes: 30,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(createInterruption).not.toHaveBeenCalled();
+    });
+
+    it('duracao fora de 1..10080 e recusada (limites do parceiro)', async () => {
+      const h = buildHarness({ createInterruption: jest.fn() });
+      for (const minutes of [0, -5, 10_081, 2.5, Number.NaN]) {
+        await expect(
+          h.service.createInterruption(USER, 'public-1', {
+            description: 'Pausa valida',
+            minutes,
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      }
+    });
+
+    it('sobreposicao (409 do parceiro) vira ConflictException tipada', async () => {
+      const h = buildHarness({
+        createInterruption: jest.fn(async () => {
+          throw Object.assign(new Error('overlap'), {
+            code: 'IFOOD_INTERRUPTION_OVERLAP',
+          });
+        }),
+      });
+      const caught = await h.service
+        .createInterruption(USER, 'public-1', {
+          description: 'Pausa sobreposta',
+          minutes: 30,
+        })
+        .then(
+          () => null,
+          (error) => error,
+        );
+      expect(caught).toBeInstanceOf(ConflictException);
+      expect(caught.getResponse()).toMatchObject({
+        code: 'IFOOD_INTERRUPTION_OVERLAP',
+      });
+      expect(h.audits).toHaveLength(0);
+    });
+
+    it('reabrir agora: DELETE no adapter + auditoria + cache invalidado', async () => {
+      const deleteInterruption = jest.fn(async () => ({ removed: true }));
+      const h = buildHarness({ deleteInterruption });
+
+      await expect(
+        h.service.deleteInterruption(USER, 'public-1', 'i-1'),
+      ).resolves.toEqual({ removed: true });
+      expect(deleteInterruption).toHaveBeenCalledWith(expect.anything(), 'i-1');
+      expect(h.audits[0]).toMatchObject({
+        action: 'channel_merchant.interruption_removed',
+        after: { interruptionId: 'i-1', removed: true },
+      });
+    });
+
+    it('pausa inexistente (404 do parceiro) NAO vira "reabriu" na auditoria', async () => {
+      const h = buildHarness({
+        // O adapter trata 404 InterruptionNotFound como sucesso, mas devolve
+        // `removed:false`: a loja nao estava pausada e ninguem a reabriu.
+        deleteInterruption: jest.fn(async () => ({ removed: false })),
+      });
+
+      await expect(
+        h.service.deleteInterruption(USER, 'public-1', 'i-1'),
+      ).resolves.toEqual({ removed: false });
+      // A auditoria existe para reconstruir quem fechou/abriu a loja; dizer
+      // "gerente reabriu as 12:07" para um clique sem efeito e afirmar um
+      // fato falso justamente na hora em que alguem investiga o incidente.
+      expect(h.audits[0]).toMatchObject({
+        action: 'channel_merchant.interruption_absent',
+        after: { interruptionId: 'i-1', removed: false },
+      });
+    });
+
+    it('adapter antigo (retorno void) continua valendo como remocao', async () => {
+      const h = buildHarness({
+        deleteInterruption: jest.fn(async () => undefined),
+      });
+      await expect(
+        h.service.deleteInterruption(USER, 'public-1', 'i-1'),
+      ).resolves.toEqual({ removed: true });
+    });
+
+    it('escrita com adapter indisponivel e erro tipado, nunca 500', async () => {
+      const h = buildHarness({});
+      const caught = await h.service
+        .createInterruption(USER, 'public-1', {
+          description: 'Pausa valida',
+          minutes: 30,
+        })
+        .then(
+          () => null,
+          (error) => error,
+        );
+      expect(caught).toBeInstanceOf(BadRequestException);
+      expect(caught.getResponse()).toMatchObject({
+        code: 'CHANNEL_MERCHANT_UNAVAILABLE',
+      });
+    });
+  });
+
+  describe('opening-hours', () => {
+    const WEEK = [
+      { dayOfWeek: 'MONDAY', start: '08:00:00', duration: 600 },
+      { dayOfWeek: 'TUESDAY', start: '08:00:00', duration: 600 },
+    ];
+
+    it('GET passa o shape do adapter sem cache', async () => {
+      const fetchOpeningHours = jest.fn(async () => ({
+        storeId: 'merchant-1',
+        shifts: [
+          { id: 'shift-1', dayOfWeek: 'MONDAY', start: '00:00:00', duration: 1439 },
+        ],
+      }));
+      const h = buildHarness({ fetchOpeningHours });
+
+      await h.service.openingHours(USER, 'public-1');
+      const second = await h.service.openingHours(USER, 'public-1');
+
+      // Horarios sao o OBJETO da edicao: cada GET volta ao parceiro.
+      expect(fetchOpeningHours).toHaveBeenCalledTimes(2);
+      expect(second).toEqual({
+        storeId: 'merchant-1',
+        shifts: [{ dayOfWeek: 'MONDAY', start: '00:00:00', duration: 1439 }],
+      });
+    });
+
+    it('PUT manda a semana validada com o storeId lido do proprio parceiro', async () => {
+      const putOpeningHours = jest.fn(async () => undefined);
+      const h = buildHarness({
+        fetchOpeningHours: jest.fn(async () => ({
+          storeId: 'merchant-1',
+          shifts: [{ dayOfWeek: 'SUNDAY', start: '10:00:00', duration: 120 }],
+        })),
+        putOpeningHours,
+      });
+
+      await expect(
+        h.service.saveOpeningHours(USER, 'public-1', { shifts: WEEK }),
+      ).resolves.toEqual({ saved: true });
+      expect(putOpeningHours).toHaveBeenCalledWith(expect.anything(), {
+        storeId: 'merchant-1',
+        shifts: WEEK,
+      });
+      // Auditoria com antes/depois E os dias que ficaram FECHADOS — a
+      // consequencia mais cara do PUT (dia omitido = fechado) fica nomeada.
+      expect(h.audits[0]).toMatchObject({
+        action: 'channel_merchant.opening_hours_replaced',
+        before: {
+          shifts: [{ dayOfWeek: 'SUNDAY', start: '10:00:00', duration: 120 }],
+        },
+        after: { shifts: WEEK },
+        metadata: expect.objectContaining({
+          closedDays: ['WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'],
+        }),
+      });
+    });
+
+    it('turnos sobrepostos no MESMO dia sao recusados antes do parceiro', async () => {
+      const putOpeningHours = jest.fn();
+      const h = buildHarness({ putOpeningHours });
+      const caught = await h.service
+        .saveOpeningHours(USER, 'public-1', {
+          shifts: [
+            { dayOfWeek: 'MONDAY', start: '08:00:00', duration: 300 },
+            { dayOfWeek: 'MONDAY', start: '10:00:00', duration: 60 },
+          ],
+        })
+        .then(
+          () => null,
+          (error) => error,
+        );
+      expect(caught).toBeInstanceOf(BadRequestException);
+      expect(caught.getResponse()).toMatchObject({
+        code: 'CHANNEL_MERCHANT_SHIFT_OVERLAP',
+      });
+      expect(putOpeningHours).not.toHaveBeenCalled();
+    });
+
+    it('semana SEM nenhum turno e recusada com instrucao, sem tocar o parceiro', async () => {
+      const putOpeningHours = jest.fn();
+      const h = buildHarness({ putOpeningHours });
+      const caught = await h.service
+        .saveOpeningHours(USER, 'public-1', { shifts: [] })
+        .then(
+          () => null,
+          (error) => error,
+        );
+      // O parceiro tambem recusaria, mas de la a mensagem seria "tente
+      // novamente" — conselho que nunca funciona. Fechar AGORA e pausa.
+      expect(caught).toBeInstanceOf(BadRequestException);
+      expect(caught.getResponse()).toMatchObject({
+        code: 'CHANNEL_MERCHANT_HOURS_EMPTY',
+      });
+      expect(putOpeningHours).not.toHaveBeenCalled();
+      expect(h.audits).toHaveLength(0);
+    });
+
+    it('baseline diferente do que esta no parceiro RECUSA a gravacao (409)', async () => {
+      const putOpeningHours = jest.fn(async () => undefined);
+      const h = buildHarness({
+        // O parceiro tem DOMINGO (criado no Portal do Parceiro depois que a
+        // tela leu); o rascunho da aba aberta desde de manha nao tem.
+        fetchOpeningHours: jest.fn(async () => ({
+          storeId: 'merchant-1',
+          shifts: [
+            { dayOfWeek: 'MONDAY', start: '08:00:00', duration: 600 },
+            { dayOfWeek: 'SUNDAY', start: '18:00:00', duration: 300 },
+          ],
+        })),
+        putOpeningHours,
+      });
+
+      const caught = await h.service
+        .saveOpeningHours(USER, 'public-1', {
+          shifts: WEEK,
+          baseline: [{ dayOfWeek: 'MONDAY', start: '08:00:00', duration: 600 }],
+        })
+        .then(
+          () => null,
+          (error) => error,
+        );
+
+      // Sem esta trava o PUT sairia sem domingo — e dia omitido = loja
+      // FECHADA no iFood, sem erro nenhum na tela.
+      expect(caught).toBeInstanceOf(ConflictException);
+      expect(caught.getResponse()).toMatchObject({
+        code: 'CHANNEL_MERCHANT_HOURS_STALE',
+      });
+      expect(putOpeningHours).not.toHaveBeenCalled();
+      expect(h.audits).toHaveLength(0);
+    });
+
+    it('baseline igual (so a ordem muda) grava normalmente', async () => {
+      const putOpeningHours = jest.fn(async () => undefined);
+      const h = buildHarness({
+        fetchOpeningHours: jest.fn(async () => ({
+          storeId: 'merchant-1',
+          shifts: [
+            { dayOfWeek: 'SUNDAY', start: '18:00:00', duration: 300 },
+            { dayOfWeek: 'MONDAY', start: '08:00:00', duration: 600 },
+          ],
+        })),
+        putOpeningHours,
+      });
+
+      await expect(
+        h.service.saveOpeningHours(USER, 'public-1', {
+          shifts: WEEK,
+          baseline: [
+            { dayOfWeek: 'MONDAY', start: '08:00:00', duration: 600 },
+            { dayOfWeek: 'SUNDAY', start: '18:00:00', duration: 300 },
+          ],
+        }),
+      ).resolves.toEqual({ saved: true });
+      expect(putOpeningHours).toHaveBeenCalledTimes(1);
+    });
+
+    it('erro do parceiro no PUT vira 400 tipado com o codigo em detail', async () => {
+      const h = buildHarness({
+        fetchOpeningHours: jest.fn(async () => ({ storeId: 'm', shifts: [] })),
+        putOpeningHours: jest.fn(async () => {
+          throw Object.assign(new Error('nope'), { code: 'IFOOD_HTTP_400' });
+        }),
+      });
+      const caught = await h.service
+        .saveOpeningHours(USER, 'public-1', { shifts: WEEK })
+        .then(
+          () => null,
+          (error) => error,
+        );
+      expect(caught).toBeInstanceOf(BadRequestException);
+      expect(caught.getResponse()).toMatchObject({
+        code: 'CHANNEL_MERCHANT_WRITE_FAILED',
+        detail: 'IFOOD_HTTP_400',
+      });
+      expect(h.audits).toHaveLength(0);
+    });
+  });
+});
+
+describe('assertWeekConsistent (validacao da semana inteira)', () => {
+  it('aceita multiplos turnos no mesmo dia que nao se tocam', () => {
+    const shifts = assertWeekConsistent([
+      { dayOfWeek: 'MONDAY', start: '08:00:00', duration: 240 },
+      { dayOfWeek: 'MONDAY', start: '14:00:00', duration: 480 },
+    ]);
+    expect(shifts).toHaveLength(2);
+  });
+
+  it('turnos encostados (fim == inicio do proximo) NAO sobrepoem', () => {
+    expect(() =>
+      assertWeekConsistent([
+        { dayOfWeek: 'FRIDAY', start: '08:00:00', duration: 240 },
+        { dayOfWeek: 'FRIDAY', start: '12:00:00', duration: 240 },
+      ]),
+    ).not.toThrow();
+  });
+
+  it('sobreposicao de 1 minuto e recusada', () => {
+    expect(() =>
+      assertWeekConsistent([
+        { dayOfWeek: 'FRIDAY', start: '08:00:00', duration: 241 },
+        { dayOfWeek: 'FRIDAY', start: '12:00:00', duration: 240 },
+      ]),
+    ).toThrow(BadRequestException);
+  });
+
+  it('dias diferentes nunca conflitam entre si', () => {
+    expect(() =>
+      assertWeekConsistent([
+        { dayOfWeek: 'MONDAY', start: '08:00:00', duration: 600 },
+        { dayOfWeek: 'TUESDAY', start: '08:00:00', duration: 600 },
+      ]),
+    ).not.toThrow();
+  });
+
+  it('turno que ATRAVESSA a meia-noite conflita com o do dia seguinte', () => {
+    // Bar 24h: SEXTA 22:00 por 600min termina SABADO as 08:00 e engole o
+    // turno de sabado as 07:00. Comparando so turnos do MESMO dia, isto
+    // passava daqui e voltava do parceiro como HTTP 400 — que a traducao de
+    // erro entrega como "tente novamente em instantes", conselho que nunca
+    // funciona porque repetir da o mesmo 400 para sempre.
+    const caught = (() => {
+      try {
+        assertWeekConsistent([
+          { dayOfWeek: 'FRIDAY', start: '22:00:00', duration: 600 },
+          { dayOfWeek: 'SATURDAY', start: '07:00:00', duration: 300 },
+        ]);
+        return null;
+      } catch (error) {
+        return error as BadRequestException;
+      }
+    })();
+    expect(caught).toBeInstanceOf(BadRequestException);
+    expect(caught!.getResponse()).toMatchObject({
+      code: 'CHANNEL_MERCHANT_SHIFT_OVERLAP',
+    });
+    // A mensagem nomeia os DOIS dias: sem isso o operador apaga turnos ate
+    // "passar" — e cada turno apagado fecha a loja naquele dia.
+    expect(String((caught!.getResponse() as any).message)).toContain('FRIDAY');
+    expect(String((caught!.getResponse() as any).message)).toContain('SATURDAY');
+  });
+
+  it('turno que atravessa a meia-noite e ACEITO quando o dia seguinte comeca depois', () => {
+    expect(() =>
+      assertWeekConsistent([
+        { dayOfWeek: 'FRIDAY', start: '22:00:00', duration: 600 },
+        { dayOfWeek: 'SATURDAY', start: '09:00:00', duration: 300 },
+      ]),
+    ).not.toThrow();
+  });
+
+  it('DOMINGO tambem transborda: a semana e um ciclo, nao uma fila', () => {
+    expect(() =>
+      assertWeekConsistent([
+        { dayOfWeek: 'SUNDAY', start: '22:00:00', duration: 600 },
+        { dayOfWeek: 'MONDAY', start: '07:00:00', duration: 300 },
+      ]),
+    ).toThrow(BadRequestException);
+  });
+
+  it('turno de 24h (1440) e valido — loja 24 horas existe', () => {
+    // O teto do parceiro (e do DTO) e 1440; a tela recusava 1439 para cima e
+    // deixava a loja 24h sem conseguir editar horario nenhum.
+    expect(
+      assertWeekConsistent([
+        { dayOfWeek: 'MONDAY', start: '00:00:00', duration: 1440 },
+        { dayOfWeek: 'TUESDAY', start: '00:00:00', duration: 1440 },
+      ]),
+    ).toHaveLength(2);
+  });
+
+  it('recusa dia invalido, formato de hora errado e duracao fora de 1..1440', () => {
+    expect(() =>
+      assertWeekConsistent([
+        { dayOfWeek: 'SEGUNDA', start: '08:00:00', duration: 60 },
+      ]),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      assertWeekConsistent([
+        { dayOfWeek: 'MONDAY', start: '8:00', duration: 60 },
+      ]),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      assertWeekConsistent([
+        { dayOfWeek: 'MONDAY', start: '25:00:00', duration: 60 },
+      ]),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      assertWeekConsistent([
+        { dayOfWeek: 'MONDAY', start: '08:00:00', duration: 0 },
+      ]),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      assertWeekConsistent([
+        { dayOfWeek: 'MONDAY', start: '08:00:00', duration: 1441 },
+      ]),
+    ).toThrow(BadRequestException);
+  });
+
+  it('semana vazia passa na CONSISTENCIA (quem a recusa e o servico)', () => {
+    // Aqui so se prova coerencia entre turnos; "semana sem turno nenhum" e
+    // decisao de negocio e morre em saveOpeningHours, com instrucao.
+    expect(assertWeekConsistent([])).toEqual([]);
+  });
+
+  it('saneia os turnos para o shape exato do parceiro (sem chave extra)', () => {
+    const shifts = assertWeekConsistent([
+      {
+        dayOfWeek: 'MONDAY',
+        start: '08:00:00',
+        duration: 60,
+        id: 'nao-vai',
+      } as any,
+    ]);
+    expect(shifts).toEqual([
+      { dayOfWeek: 'MONDAY', start: '08:00:00', duration: 60 },
+    ]);
+  });
+});

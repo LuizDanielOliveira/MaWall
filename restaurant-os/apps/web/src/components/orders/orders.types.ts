@@ -1,10 +1,12 @@
-import type { OrderStatus } from "../../lib/api";
+import type { OrderOrigin, OrderStatus } from "../../lib/api";
 
 export type OrdersPeriod = "today" | "24h" | "7d";
 export type OrdersSortMode = "recent" | "oldest" | "late" | "table" | "status";
 
 export type OrdersFilters = {
   status: "ALL" | OrderStatus;
+  /** Canal comercial. `channel` responde mesa/entrega; este responde por onde a venda entrou. */
+  origin: "ALL" | OrderOrigin;
   tableId: string;
   period: OrdersPeriod;
   lateOnly: boolean;

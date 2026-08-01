@@ -29,6 +29,7 @@ export const DASHBOARD_REPORT_IDS: readonly [
   "reconciliation",
   "consistency",
   "payments",
+  "channels",
   "products",
   "cash",
   "tables",

@@ -33,7 +33,13 @@ describe('IdentityActionService', () => {
       refreshToken: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     };
     const prisma = {
-      user: { findUnique: jest.fn() },
+      // A recuperacao de senha resolve o TENANT primeiro: o e-mail e unico
+      // globalmente, mas `User` continua tenant-scoped, entao procurar o
+      // usuario sem a raiz devolveria o registro de outro inquilino. Sem
+      // tenant, nao ha usuario — e e assim que o teste representa "e-mail
+      // inexistente".
+      tenant: { findFirst: jest.fn().mockResolvedValue({ id: 'tenant-1' }) },
+      user: { findUnique: jest.fn(), findFirst: jest.fn() },
       $transaction: jest.fn((work: (client: typeof tx) => unknown) => work(tx)),
     };
     const configService = {
@@ -104,7 +110,8 @@ describe('IdentityActionService', () => {
       NODE_ENV: 'development',
       AUTH_ACTION_LINK_DEV_EXPOSE: 'true',
     });
-    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.tenant.findFirst.mockResolvedValue(null);
+    prisma.user.findFirst.mockResolvedValue(null);
 
     const response = await service.requestPasswordReset(
       'missing@example.com',
@@ -121,7 +128,10 @@ describe('IdentityActionService', () => {
       AUTH_ACTION_LINK_DEV_EXPOSE: 'true',
       FRONTEND_URL: 'https://app.example.com',
     });
-    prisma.user.findUnique.mockResolvedValue({
+    // O usuario EXISTE. O ponto do teste e que, sem transporte de e-mail em
+    // producao, o servico nem chega a procura-lo: um token que ninguem recebe
+    // e um link vivo criado a esmo.
+    prisma.user.findFirst.mockResolvedValue({
       id: 'user-1',
       tenantId: 'tenant-1',
       branchId: 'branch-1',
@@ -135,7 +145,9 @@ describe('IdentityActionService', () => {
 
     expect(result).not.toHaveProperty('previewUrl');
     expect(result).not.toHaveProperty('expiresAt');
-    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    // Nenhuma das duas consultas roda — nem a raiz do tenant, nem o usuario.
+    expect(prisma.tenant.findFirst).not.toHaveBeenCalled();
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
     expect(tx.accountActionToken.create).not.toHaveBeenCalled();
   });
 
@@ -173,14 +185,25 @@ describe('IdentityActionService', () => {
         data: { consumedAt: expect.any(Date) },
       }),
     );
-    expect(tx.user.update).toHaveBeenCalledWith({
-      where: { id: 'user-1' },
-      data: expect.objectContaining({
-        passwordHash: expect.any(String),
-        passwordConfiguredAt: expect.any(Date),
-        authVersion: { increment: 1 },
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        // Chave COMPOSTA: `User` e tenant-scoped, e atualizar so por `id`
+        // dependeria de o uuid nunca colidir entre inquilinos.
+        where: expect.objectContaining({
+          tenantId_id: { tenantId: 'tenant-1', id: 'user-1' },
+        }),
+        data: expect.objectContaining({
+          passwordHash: expect.any(String),
+          passwordConfiguredAt: expect.any(Date),
+          authVersion: { increment: 1 },
+          // Redefinir a senha libera o bloqueio por tentativas. Sem isto o
+          // usuario acertaria a senha nova e continuaria trancado — e o
+          // caminho de recuperacao que existe justamente para destravar.
+          failedLoginAttempts: 0,
+          loginLockedUntil: null,
+        }),
       }),
-    });
+    );
     expect(tx.refreshToken.deleteMany).toHaveBeenCalledWith({
       where: { userId: 'user-1' },
     });

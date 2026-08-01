@@ -51,7 +51,7 @@ export class CashWalletService {
 
     const [entries, held] = await Promise.all([
       this.prisma.cashWalletEntry.findMany({
-        where,
+        where: { tenantId: where.tenantId, branchId: where.branchId },
         orderBy: { createdAt: 'desc' },
         take: 200,
         include: {
@@ -69,7 +69,11 @@ export class CashWalletService {
       }),
       this.prisma.cashWalletEntry.groupBy({
         by: ['method'],
-        where: { ...where, status: CashWalletEntryStatus.HELD },
+        where: {
+          tenantId: where.tenantId,
+          branchId: where.branchId,
+          status: CashWalletEntryStatus.HELD,
+        },
         _sum: { amountCents: true },
         _count: true,
       }),
@@ -87,7 +91,7 @@ export class CashWalletService {
       ),
     ];
     const actors = await this.prisma.user.findMany({
-      where: { id: { in: actorIds } },
+      where: { id: { in: actorIds }, tenantId: user.tenantId },
       select: { id: true, name: true },
     });
     const actorName = new Map(actors.map((actor) => [actor.id, actor.name]));
@@ -266,7 +270,10 @@ export class CashWalletService {
 
       const now = new Date();
       await tx.cashWalletEntry.updateMany({
-        where: { id: { in: entries.map((entry) => entry.id) } },
+        where: {
+          id: { in: entries.map((entry) => entry.id) },
+          tenantId: user.tenantId,
+        },
         data: {
           status: CashWalletEntryStatus.SETTLED,
           settledCashRegisterId: cashRegisterId,
@@ -346,6 +353,7 @@ export class CashWalletService {
     const result = await this.prisma.cashWalletEntry.updateMany({
       where: {
         id: { in: entries.map((entry) => entry.id) },
+        tenantId: user.tenantId,
         status: CashWalletEntryStatus.HELD,
       },
       data: {

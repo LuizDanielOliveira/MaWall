@@ -57,7 +57,10 @@ export const SECURITY_HEADERS = Object.freeze({
   'X-Frame-Options': 'DENY',
   'Content-Security-Policy': "frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
+  // Ver o comentario em `index.html`: o Mapbox precisa do `Referer` para
+  // validar token restrito por URL. Esta variante entrega apenas a ORIGEM em
+  // requisicao cross-origin e nada em rebaixamento para HTTP.
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
   // A API já declara HSTS; a origem do frontend não declarava nenhuma.
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Permissions-Policy': 'camera=(), microphone=(), payment=(), usb=(), geolocation=(self)',

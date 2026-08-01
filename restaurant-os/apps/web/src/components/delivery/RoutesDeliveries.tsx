@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  type ChannelDriverRequestStatus,
   type DeliveryCourier,
   type DeliveryDto,
   type DeliveryRouteOption,
@@ -35,6 +36,7 @@ import {
 } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { CourierOperationsModal } from "./CourierOperationsModal";
+import { IfoodDriverModal } from "./IfoodDriverModal";
 import {
   MapboxDeliveryMap,
   type MapboxDeliveryMapHandle,
@@ -176,6 +178,17 @@ export function RoutesDeliveries({
   );
   const [routePlanningId, setRoutePlanningId] = useState<string | null>(null);
   const [settlementId, setSettlementId] = useState<string | null>(null);
+  const [ifoodDriverId, setIfoodDriverId] = useState<string | null>(null);
+  /**
+   * Estado do entregador do iFood por entrega, aprendido enquanto o painel
+   * esteve aberto NESTA sessao. Nao ha endpoint de lote — consultar linha por
+   * linha faria N chamadas ao parceiro so por abrir a tela. Depois de um F5 a
+   * pilula some ate reabrir o painel; a verdade viva mora dentro dele, que le
+   * o estado real toda vez que abre.
+   */
+  const [ifoodDriverStatus, setIfoodDriverStatus] = useState<
+    Record<string, ChannelDriverRequestStatus | null>
+  >({});
   const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
   const [showDelivered, setShowDelivered] = useState(false);
   const [showZones, setShowZones] = useState(true);
@@ -197,6 +210,10 @@ export function RoutesDeliveries({
   const canDeliver = permissions.includes("delivery.deliver");
   const canConfirmReturn = permissions.includes("delivery.return");
   const canManageCouriers = permissions.includes("delivery.courier.manage");
+  // Sob Demanda escreve no parceiro (cotar, chamar e cancelar entregador) — o
+  // backend cobra 'delivery.manage' nas quatro rotas de /channel-shipping.
+  // Oferecer o botao sem ela seria vender um clique que volta 403.
+  const canCallIfoodDriver = permissions.includes("delivery.manage");
   // Velocidade da SIMULACAO do timer (o ETA e real; aqui so aceleramos a
   // visualizacao do trajeto para dar pra assistir a moto percorrer a rua).
   const [simSpeed, setSimSpeed] = useState(1);
@@ -934,6 +951,8 @@ export function RoutesDeliveries({
     null;
   const settlementDelivery =
     data?.deliveries.find((delivery) => delivery.id === settlementId) ?? null;
+  const ifoodDriverDelivery =
+    data?.deliveries.find((delivery) => delivery.id === ifoodDriverId) ?? null;
 
   const recenterMap = () => {
     if (mapboxToken) {
@@ -1258,8 +1277,14 @@ export function RoutesDeliveries({
               couriers={availableCouriers}
               busy={busy}
               canAssign={canAssign}
+              canCallIfoodDriver={canCallIfoodDriver}
+              ifoodStatus={ifoodDriverStatus[d.id] ?? null}
               onSelect={() => setSelectedId(d.id)}
               onAssign={(cid) => assignMut.mutate({ id: d.id, courierId: cid })}
+              onCallIfoodDriver={() => {
+                setSelectedId(d.id);
+                setIfoodDriverId(d.id);
+              }}
             />
           ))}
           {pending.length === 0 && (
@@ -1307,6 +1332,20 @@ export function RoutesDeliveries({
           canManage={canManageCouriers}
           canViewCashRegisters={permissions.includes("cash_register.view")}
           onClose={() => setCourierModal(null)}
+        />
+      )}
+      {ifoodDriverDelivery && (
+        <IfoodDriverModal
+          token={token as string}
+          delivery={ifoodDriverDelivery}
+          onClose={() => setIfoodDriverId(null)}
+          onState={(status) =>
+            setIfoodDriverStatus((current) =>
+              current[ifoodDriverDelivery.id] === status
+                ? current
+                : { ...current, [ifoodDriverDelivery.id]: status },
+            )
+          }
         />
       )}
       {settlementDelivery && (
@@ -1463,16 +1502,23 @@ function DeliveryRow({
   couriers,
   busy,
   canAssign,
+  canCallIfoodDriver,
+  ifoodStatus,
   onSelect,
   onAssign,
+  onCallIfoodDriver,
 }: {
   d: DeliveryDto;
   selected: boolean;
   couriers: DeliveryCourier[];
   busy: boolean;
   canAssign: boolean;
+  canCallIfoodDriver: boolean;
+  /** Estado conhecido do entregador do iFood; null = nunca foi chamado. */
+  ifoodStatus: ChannelDriverRequestStatus | null;
   onSelect: () => void;
   onAssign: (courierId: string) => void;
+  onCallIfoodDriver: () => void;
 }) {
   const { t } = useTranslation();
   const [courierId, setCourierId] = useState("");
@@ -1507,27 +1553,51 @@ function DeliveryRow({
           {d.neighborhood ?? d.addressLine} · {brl(d.totalCents)}
           {d.distanceMeters != null ? ` · ${km(d.distanceMeters)} km` : ""}
         </span>
+        {/* Pilula do Sob Demanda: REQUESTED e "procurando", nunca "resolvido".
+            So aparece quando ha estado conhecido — ausencia de dado nao vira
+            pilula fantasma. */}
+        {ifoodStatus !== null && (
+          <span className={`rd-ifood-pill is-${ifoodStatus.toLowerCase()}`}>
+            {t(`delivery.ifoodDriver.pill.${ifoodStatus}`)}
+          </span>
+        )}
       </div>
-      {canAssign && (
+      {(canAssign || canCallIfoodDriver) && (
         <div className="rd-row-actions" onClick={(e) => e.stopPropagation()}>
-          <select
-            value={courierId}
-            onChange={(e) => setCourierId(e.target.value)}
-          >
-            <option value="">{t("delivery.routes.courierPlaceholder")}</option>
-            {couriers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <button
-            className="rd-btn rd-btn-primary"
-            disabled={busy || !courierId}
-            onClick={() => onAssign(courierId)}
-          >
-            {t("delivery.routes.assign")}
-          </button>
+          {canAssign && (
+            <>
+              <select
+                value={courierId}
+                onChange={(e) => setCourierId(e.target.value)}
+              >
+                <option value="">
+                  {t("delivery.routes.courierPlaceholder")}
+                </option>
+                {couriers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="rd-btn rd-btn-primary"
+                disabled={busy || !courierId}
+                onClick={() => onAssign(courierId)}
+              >
+                {t("delivery.routes.assign")}
+              </button>
+            </>
+          )}
+          {canCallIfoodDriver && (
+            <button
+              className="rd-btn rd-btn-ifood"
+              type="button"
+              onClick={onCallIfoodDriver}
+            >
+              <Bike size={13} aria-hidden="true" />{" "}
+              {t("delivery.ifoodDriver.rowCta")}
+            </button>
+          )}
         </div>
       )}
     </div>

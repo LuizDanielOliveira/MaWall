@@ -1,0 +1,118 @@
+import { OrderChannel, OrderItemStatus, OrderStatus } from '@prisma/client';
+import { buildChannelFulfillmentNote } from './integration-sync.service';
+import type { MaterializationPlan } from './channel-order-materializer';
+
+/**
+ * Esta nota e o unico lugar onde endereco e condicao de pagamento aparecem
+ * para quem opera: `Order` nao tem campo para eles e `DeliveryOrder` exige
+ * coordenada, que o parceiro nem sempre manda. Errar aqui manda o entregador
+ * cobrar de novo um pedido ja pago — ou sair sem saber o endereco.
+ */
+describe('buildChannelFulfillmentNote', () => {
+  function plan(
+    delivery: Partial<MaterializationPlan['delivery']> = {},
+    overrides: Partial<MaterializationPlan> = {},
+  ): MaterializationPlan {
+    return {
+      order: {
+        channel: OrderChannel.DELIVERY,
+        code: '7352',
+        customerName: 'Cliente',
+        customerPhone: null,
+        status: OrderStatus.DRAFT,
+        subtotalCents: 1_000,
+        totalCents: 1_000,
+      },
+      items: [
+        {
+          productId: 'p1',
+          quantity: 1,
+          unitPriceCents: 1_000,
+          status: OrderItemStatus.SENT,
+          notes: null,
+        },
+      ],
+      totalDivergenceCents: 0,
+      awaitingAcceptance: true,
+      delivery: {
+        deliveredBy: null,
+        addressLine: null,
+        neighborhood: null,
+        complement: null,
+        latitude: null,
+        longitude: null,
+        feeCents: null,
+        pendingCents: null,
+        observations: null,
+        ...delivery,
+      },
+      ...overrides,
+    };
+  }
+
+  it('abre pelo endereco, com complemento e bairro juntos', () => {
+    const nota = buildChannelFulfillmentNote(
+      plan({
+        addressLine: 'Rua TESTE, 999',
+        complement: 'Ap 12',
+        neighborhood: 'Centro',
+      }),
+    );
+
+    expect(nota?.split('\n')[0]).toBe('Entrega: Rua TESTE, 999 (Ap 12 · Centro)');
+  });
+
+  /**
+   * A distincao que evita cobranca dupla. `pendingCents: 0` significa que o
+   * marketplace ja recebeu do cliente.
+   */
+  it('avisa explicitamente quando o pedido ja foi pago no aplicativo', () => {
+    const nota = buildChannelFulfillmentNote(plan({ pendingCents: 0 }));
+
+    expect(nota).toContain('NAO cobrar na entrega');
+  });
+
+  it('informa o valor a receber quando ainda ha saldo', () => {
+    const nota = buildChannelFulfillmentNote(plan({ pendingCents: 2_700 }));
+
+    expect(nota).toContain('A receber na entrega: R$ 27,00');
+    expect(nota).not.toContain('NAO cobrar');
+  });
+
+  /**
+   * `null` e "o parceiro nao informou", que e diferente de zero. Inventar
+   * "pago" nesse caso mandaria o entregador embora sem cobrar.
+   */
+  it('nao afirma nada sobre pagamento quando o parceiro nao informou', () => {
+    const nota = buildChannelFulfillmentNote(
+      plan({ addressLine: 'Rua TESTE, 999' }),
+    );
+
+    expect(nota).not.toContain('cobrar');
+    expect(nota).not.toContain('A receber');
+  });
+
+  it('marca quando a logistica e do parceiro, nao da casa', () => {
+    const nota = buildChannelFulfillmentNote(plan({ deliveredBy: 'IFOOD' }));
+
+    expect(nota).toContain('entregador do iFood');
+  });
+
+  it('nao marca logistica de parceiro quando a entrega e propria', () => {
+    const nota = buildChannelFulfillmentNote(plan({ deliveredBy: 'MERCHANT' }));
+
+    expect(nota ?? '').not.toContain('entregador do iFood');
+  });
+
+  it('preserva a divergencia de total ja em reais', () => {
+    const nota = buildChannelFulfillmentNote(plan({}, {
+      totalDivergenceCents: 1_700,
+    }));
+
+    expect(nota).toContain('Divergencia de R$ 17,00');
+  });
+
+  it('devolve nada quando nao ha o que dizer', () => {
+    expect(buildChannelFulfillmentNote(plan())).toBeNull();
+  });
+});

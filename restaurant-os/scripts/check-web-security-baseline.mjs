@@ -38,7 +38,12 @@ const requiredHeaders = [
   ["Content-Security-Policy", /frame-ancestors 'none'/],
   ["X-Content-Type-Options", /nosniff/],
   ["Strict-Transport-Security", /max-age=31536000/],
-  ["Referrer-Policy", /no-referrer/],
+  // Politicas que nunca deixam o CAMINHO sair da origem. `no-referrer` e a mais
+  // estrita; `strict-origin-when-cross-origin` entrega apenas a origem em
+  // cross-origin e omite tudo em rebaixamento para HTTP — necessario porque o
+  // Mapbox valida token restrito por URL lendo o `Referer`. `unsafe-url` e
+  // `origin-when-cross-origin` continuam reprovando.
+  ["Referrer-Policy", /^(no-referrer|strict-origin|strict-origin-when-cross-origin|same-origin)$/],
   ["Permissions-Policy", /camera=\(\)/],
 ];
 for (const [header, value] of requiredHeaders) {

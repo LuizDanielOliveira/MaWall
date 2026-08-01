@@ -15,7 +15,8 @@ import { PublicRoute } from '../auth/decorators/public-route.decorator';
 
 @PublicRoute(
   'Sondas de liveness/readiness do balanceador, que consulta antes de existir sessao. ' +
-    'Nao expoem dado de tenant; /health/operations/outbox exige METRICS_TOKEN internamente.',
+    'Nao expoem dado de tenant; /health/operations/outbox e /health/version exigem ' +
+    'METRICS_TOKEN internamente.',
 )
 @Controller('health')
 export class HealthController {
@@ -71,6 +72,49 @@ export class HealthController {
           durationMs: Number(durationMs.toFixed(2)),
         },
       },
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Identidade do artefato que esta rodando AGORA.
+   *
+   * "Online" e "e o release aprovado" sao afirmacoes independentes, e a
+   * distancia entre as duas e onde a evidencia morre: um frontend servindo
+   * cabecalhos que o repositorio nao descreve mais nao acusa nada por conta
+   * propria. Com esta rota, a sonda de deploy compara o commit publicado com o
+   * commit aprovado e reprova a promocao quando divergem.
+   *
+   * Fechada pelo mesmo METRICS_TOKEN do outbox, e pela mesma razao: saber a
+   * versao exata em producao diz a um terceiro quais vulnerabilidades
+   * conhecidas se aplicam. O publico e o mesmo — ferramenta de deploy e
+   * observabilidade —, entao nao ha motivo para um segundo segredo.
+   */
+  @Get('version')
+  version(@Headers('authorization') authorization: string | undefined) {
+    this.assertObservabilityAuthorized(authorization);
+    // `APP_GIT_SHA` vence porque e explicito: quem constroi fora da Railway
+    // (Docker, CI proprio) precisa conseguir declarar o commit, e a variavel
+    // da plataforma pode sobreviver a um ambiente reaproveitado.
+    const commit =
+      this.config.get<string>('APP_GIT_SHA', '').trim() ||
+      this.config.get<string>('RAILWAY_GIT_COMMIT_SHA', '').trim();
+    const builtAt = this.config.get<string>('APP_BUILD_AT', '').trim();
+
+    return {
+      service: 'restaurant-os-api',
+      // `null`, e nao `'unknown'`: a sonda precisa distinguir "build sem
+      // procedencia" de um commit chamado unknown, e string vazia some no JSON.
+      commit: commit ? commit.slice(0, 12) : null,
+      commitSource: commit
+        ? this.config.get<string>('APP_GIT_SHA', '').trim()
+          ? 'APP_GIT_SHA'
+          : 'RAILWAY_GIT_COMMIT_SHA'
+        : null,
+      // Instante do BUILD. Nunca derivado do uptime: um contêiner reiniciado
+      // as 3h nao virou artefato novo, e reportar isso como data de build
+      // fabrica exatamente a evidencia que a rota existe para dar.
+      builtAt: builtAt || null,
       timestamp: new Date().toISOString(),
     };
   }

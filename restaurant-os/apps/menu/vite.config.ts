@@ -51,6 +51,34 @@ function connectSources(env: Record<string, string>): string[] {
   return [...out];
 }
 
+/**
+ * Recusa publicar a loja com um token Mapbox que nao seja publico.
+ *
+ * O `AddressStep` monta a URL da Static Images API com o token embutido no
+ * `src` de um `<img>`. Isso significa que `VITE_MAPBOX_PUBLIC_TOKEN` nao fica
+ * apenas no bundle: ele aparece no DOM, na aba de rede e no `Referer` de todo
+ * visitante anonimo do cardapio. Um `sk.*` colado aqui por engano — a variavel
+ * de servidor e a do navegador tem nomes parecidos e vivem no mesmo painel da
+ * Railway — seria um segredo publicado, nao um segredo vazado.
+ *
+ * O erro precisa ser de BUILD e nao de runtime. Em runtime o mapa so cairia
+ * para o fallback de texto, silenciosamente, com o segredo ja distribuido; o
+ * unico momento em que a troca ainda e reversivel e antes do artefato existir.
+ *
+ * `''` passa de proposito: sem token a loja mostra o endereco em texto, que e
+ * degradacao prevista. O gate e contra o token ERRADO, nao contra a ausencia.
+ */
+function assertPublicMapboxToken(env: Record<string, string>): void {
+  const token = env.VITE_MAPBOX_PUBLIC_TOKEN ?? '';
+  if (token === '' || token.startsWith('pk.')) return;
+  throw new Error(
+    `VITE_MAPBOX_PUBLIC_TOKEN precisa comecar com "pk." — recebido "${token.slice(0, 3)}...". ` +
+      'Este token vai para o navegador de todo visitante anonimo (o mapa e um <img> da Static ' +
+      'Images API), entao ele tem de ser publico. O token de servidor da API e outro: MAPBOX_TOKEN, ' +
+      'que compra Directions/Isochrone/Geocoding e nunca deve sair do backend.',
+  );
+}
+
 function buildCsp(env: Record<string, string>): string {
   return [
     "default-src 'self'",
@@ -82,6 +110,9 @@ export default defineConfig(({ mode }) => {
   // Prefixo vazio: `loadEnv` precisa enxergar VITE_API_URL tanto do arquivo
   // `.env` quanto do ambiente do build (é assim que a Railway a entrega).
   const env = loadEnv(mode, process.cwd(), '');
+  // Antes do CSP porque um token errado invalida o artefato inteiro: nao ha
+  // build parcialmente correto para salvar.
+  assertPublicMapboxToken(env);
   const csp = buildCsp(env);
 
   return {

@@ -193,6 +193,17 @@ export type CanonicalPage = {
   records: CanonicalRecord[];
   nextCursor: string | null;
   watermark?: string | null;
+  /**
+   * Identificadores que o provedor espera de volta para parar de reentregar o
+   * mesmo evento.
+   *
+   * Sobem junto com a pagina, e nao sao confirmados dentro do `pull`, porque a
+   * ordem correta e PERSISTIR e so entao confirmar: confirmar antes faz um
+   * evento se perder para sempre se a gravacao falhar depois. A lista traz
+   * TODOS os eventos da pagina, inclusive os que este adapter ignora — evento
+   * nao confirmado volta em todo ciclo e o custo do polling nunca cai.
+   */
+  acknowledgeTokens?: string[];
 };
 
 export class CanonicalContractError extends Error {

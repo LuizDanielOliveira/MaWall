@@ -685,6 +685,29 @@ export type IntegrationConnection = {
   lastHealthAt: string | null;
   lastSuccessfulSyncAt: string | null;
   lastErrorCode: string | null;
+  /**
+   * Espelho do config editavel da conexao, em basis points inteiros
+   * (1250 = 12,5%) — estimativas configuradas, congeladas por pedido na
+   * materializacao; ausente = "nao configurada" (nunca 0). Opcional porque
+   * conexoes antigas e outros providers nao tem.
+   *
+   * `commissionBps` = comissao quando O RESTAURANTE entrega;
+   * `commissionBpsIfoodDelivery` = comissao quando o IFOOD entrega;
+   * `paymentFeeBps` = taxa de pagamento online, so em pedido prepaid.
+   */
+  config?: {
+    commissionBps?: number | null;
+    commissionBpsIfoodDelivery?: number | null;
+    paymentFeeBps?: number | null;
+    /** URL do Widget oficial do iFood; so existe se o Portal configurar. */
+    widgetUrl?: string | null;
+    /**
+     * Aceite automatico de pedido de canal: aceita e envia para producao
+     * sozinho assim que o pedido materializa, pelo MESMO pipeline do aceite
+     * humano. Ausente/null = desligado — o padrao e um humano decidir.
+     */
+    autoAcceptOrders?: boolean | null;
+  } | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -731,6 +754,21 @@ export type IntegrationReconciliationIssue = {
   lastSeenAt: string;
   resolvedAt: string | null;
   resolutionNote: string | null;
+  /**
+   * Evidencia da pendencia, gravada pela sincronizacao.
+   *
+   * Para produto de marketplace e o que torna a pendencia ACIONAVEL: sem o
+   * nome, a tela mostra so um codigo como "3397" e nao ha como o operador
+   * saber que produto local escolher.
+   */
+  expected?: {
+    productName?: string;
+    mappableByReference?: boolean;
+  } | null;
+  actual?: {
+    externalOrderId?: string;
+    quantity?: number;
+  } | null;
 };
 
 export type IntegrationMappingTarget = {
@@ -800,6 +838,300 @@ export type IntegrationDataHealth = {
         evaluatedAt: null;
         gatePassed: false;
       };
+};
+
+/**
+ * "Loja no iFood": estado, pausas e horarios da loja DO PARCEIRO, lidos ao
+ * vivo por conexao. Shapes TOLERANTES de proposito — o payload e do iFood e
+ * muda sem avisar; o backend normaliza o essencial e descarta o resto.
+ *
+ * Quando o parceiro nao responde, os endpoints devolvem
+ * `{ unavailable: true, reason }` em vez de 500: indisponibilidade e um
+ * ESTADO da tela, nunca uma tela quebrada.
+ */
+export type MerchantUnavailable = { unavailable: true; reason: string };
+
+export type MerchantStatusState =
+  "OK" | "WARNING" | "CLOSED" | "ERROR" | "UNAVAILABLE";
+
+export type MerchantStatusValidation = {
+  /** Ex.: is-connected, opening-hours, delivery-area — traduzidos na tela. */
+  id: string;
+  state: string;
+  message?: string | null;
+};
+
+export type MerchantStatus = {
+  /** Operacao da loja (delivery/takeout/indoor). */
+  operation: string;
+  salesChannel?: string | null;
+  state: MerchantStatusState;
+  validations: MerchantStatusValidation[];
+  /**
+   * `false` num estado fechado = fechamento por PENALIDADE do iFood: NAO
+   * reabre pela API, so pelo Portal do Parceiro.
+   *
+   * O sinal vive AQUI, na operacao — e o unico lugar onde o parceiro o emite.
+   * A lista de pausas nunca o traz (o adapter monta id/description/start/end),
+   * entao um aviso lido de `pause.reopenable` fica morto para sempre: o botao
+   * "Reabrir agora" continua na tela e cada clique volta com erro generico,
+   * sem nunca dizer que so o Portal do Parceiro resolve.
+   */
+  reopenable?: boolean | null;
+};
+
+export type MerchantInterruption = {
+  id: string;
+  description: string;
+  /**
+   * ISO do parceiro ou `null` (ele omite o campo as vezes). Nunca formatar
+   * sem checar: `Intl.DateTimeFormat().format(new Date(null))` LANCA
+   * RangeError e derruba o painel inteiro no meio do render.
+   */
+  start: string | null;
+  end: string | null;
+  /**
+   * `false` = pausa aplicada PELO iFood (penalidade automatica): nao reabre
+   * via API, so expira. Ausente = pausa nossa, reabre com o DELETE.
+   */
+  reopenable?: boolean | null;
+};
+
+export type OpeningHoursDayOfWeek =
+  | "MONDAY"
+  | "TUESDAY"
+  | "WEDNESDAY"
+  | "THURSDAY"
+  | "FRIDAY"
+  | "SATURDAY"
+  | "SUNDAY";
+
+export type OpeningHoursShift = {
+  dayOfWeek: OpeningHoursDayOfWeek;
+  /** "HH:MM:SS" no fuso da loja. */
+  start: string;
+  /** Duracao em MINUTOS. Dia sem turno no PUT = loja FECHADA nesse dia. */
+  duration: number;
+};
+
+export type MerchantOpeningHours = {
+  storeId?: string | null;
+  shifts: OpeningHoursShift[];
+};
+
+export type CatalogItemPlanAction = "CREATE" | "UPDATE" | "UNCHANGED";
+
+export type CatalogPublicationItemPlan = {
+  action: CatalogItemPlanAction;
+  localProductId: string;
+  /** O NOSSO id de produto, que e o que volta no pedido do canal. */
+  externalCode: string;
+  partnerItemId: string | null;
+  name: string;
+  description: string | null;
+  /** Preco que sera publicado, em CENTAVOS inteiros. */
+  priceCents: number;
+  /** `HOUSE` significa que nao ha preco especifico deste canal cadastrado. */
+  priceSource: "CHANNEL" | "HOUSE";
+  /** Indisponivel aqui sobe PAUSADO no parceiro, nao e omitido. */
+  status: "AVAILABLE" | "UNAVAILABLE";
+  localCategoryId: string;
+  categoryName: string;
+  /** Diferenca contra o que esta publicado hoje. `null` = item novo. */
+  priceDeltaCents: number | null;
+  /**
+   * Grupos de complementos que sobem COM o item, como o servidor os envia
+   * (`ItemPlan.optionGroups`): so grupos com ao menos uma opcao ativa, ja na
+   * ordem e com os precos (em CENTAVOS) que serao escritos no parceiro. O fio
+   * NAO manda contagens prontas — quem resume para o selo da revisao e
+   * `itemModifierSummary`, no modulo puro testado. Um espelho com campos
+   * inventados aqui ja deixou os selos mortos na tela sem nenhum sintoma.
+   */
+  optionGroups: Array<{
+    localGroupId: string;
+    name: string;
+    min: number;
+    max: number;
+    sequence: number;
+    options: Array<{
+      localModifierId: string;
+      name: string;
+      priceCents: number;
+      sequence: number;
+    }>;
+  }>;
+  /**
+   * Foto local que o pipeline de imagem sobe junto do PUT (`ItemPlan.imageUrl`
+   * no servidor). `null` = produto sem foto aqui.
+   */
+  imageUrl: string | null;
+};
+
+/**
+ * Motivo estruturado que impede publicar. Codigo de maquina, nunca frase
+ * pronta: o texto que o operador le nasce no catalogo de traducao daqui —
+ * frase montada no servidor chegaria crua e num idioma so.
+ */
+export type CatalogPublicationBlocker = {
+  /**
+   * `REQUIRED_GROUP_WITHOUT_OPTIONS` substitui o blocker antigo de
+   * complementos obrigatorios: produto com grupo obrigatorio agora PUBLICA os
+   * grupos. O que ainda trava e grupo obrigatorio sem NENHUMA opcao ativa —
+   * publicado assim, o cliente nao conseguiria completar o pedido no parceiro.
+   */
+  code: "INVALID_PRICE" | "MISSING_CATEGORY" | "REQUIRED_GROUP_WITHOUT_OPTIONS";
+  name: string;
+  priceCents?: number;
+  /**
+   * Grupo que causou o impedimento, quando o alvo e um grupo. Sem ele um
+   * produto com DOIS grupos obrigatorios vazios rende duas linhas identicas
+   * na faixa de bloqueio — e o operador nao sabe QUAL grupo reativar.
+   */
+  groupName?: string;
+};
+
+/** Aviso que nao trava a publicacao, mas muda a decisao de quem revisa. */
+export type CatalogPublicationWarning = {
+  code: "PARTNER_CATEGORY_PAUSED";
+  name: string;
+};
+
+export type CatalogPublicationPlan = {
+  categories: Array<{
+    action: "CREATE" | "REUSE";
+    name: string;
+    partnerCategoryId: string | null;
+    localCategoryId: string;
+  }>;
+  items: CatalogPublicationItemPlan[];
+  /** Existem no parceiro e nao no nosso cardapio. NAO sao removidos. */
+  orphans: Array<{
+    partnerItemId: string;
+    name: string;
+    externalCode: string | null;
+    priceCents: number;
+  }>;
+  preview: {
+    categoriesToCreate: number;
+    itemsToCreate: number;
+    itemsToUpdate: number;
+    itemsUnchanged: number;
+    itemsPublishedPaused: number;
+    priceIncreases: number;
+    priceDecreases: number;
+    largestPriceSwingCents: number;
+    orphans: number;
+  };
+  /** Motivos que impedem publicar. Vazio = plano executavel. */
+  blockers: CatalogPublicationBlocker[];
+  warnings: CatalogPublicationWarning[];
+};
+
+/**
+ * Envelope EXATO de `GET /catalog-publication/connections/:publicId/preview`.
+ * O plano vem ANINHADO em `plan`; achatar aqui ja quebrou esta tela uma vez —
+ * o contrato em `catalog-publication-contract.test.mjs` compara este tipo com
+ * o servico para o desalinhamento aparecer no teste, nao no operador.
+ */
+export type CatalogPublicationPreview = {
+  connection: {
+    publicId: string;
+    provider: string;
+    displayName: string;
+    status: IntegrationConnection["status"];
+    adapterVersion: number;
+  };
+  catalogId: string;
+  plan: CatalogPublicationPlan;
+  categoriesToCreate: Array<{
+    name: string;
+    localCategoryIds: string[];
+    sequence: number;
+  }>;
+  /**
+   * Assinatura da decisao. Volta obrigatoria no publish: prova que o operador
+   * confirmou ESTE conjunto de precos, e nao outro que apareceu no meio.
+   */
+  planFingerprint: string;
+  readAt: string;
+  /** Motivos de CONEXAO, distintos dos impedimentos de cardapio. */
+  connectionBlockers: string[];
+  itemsOverCap: number;
+  publishable: boolean;
+};
+
+/**
+ * O `PUT /items` do parceiro nao e transacional em lote: cada item e uma
+ * chamada, e o resultado da publicacao e por item — nunca um booleano.
+ * Vocabulario identico ao do servidor: `UNCHANGED` nao subiu porque ja estava
+ * igual, e `RETRYABLE`/`UNKNOWN` nao colapsam — transitorio significa que o
+ * parceiro NAO processou; desconhecido significa que pode ter processado.
+ */
+export type CatalogPublicationOutcome =
+  | "PUBLISHED"
+  | "UNCHANGED"
+  | "REJECTED"
+  | "RETRYABLE"
+  | "UNKNOWN"
+  | "SKIPPED";
+
+export type CatalogPublicationCategoryResult = {
+  name: string;
+  localCategoryIds: string[];
+  outcome: "CREATED" | "REUSED" | "FAILED";
+  partnerCategoryId: string | null;
+  error: string | null;
+};
+
+export type CatalogPublicationItemResult = {
+  localProductId: string;
+  externalCode: string;
+  name: string;
+  categoryName: string;
+  action: CatalogItemPlanAction;
+  outcome: CatalogPublicationOutcome;
+  skipReason: "CATEGORY_FAILED" | "DEADLINE" | "CAP" | "LEASE_LOST" | null;
+  priceCents: number;
+  priceSource: "CHANNEL" | "HOUSE";
+  priceDeltaCents: number | null;
+  status: "AVAILABLE" | "UNAVAILABLE";
+  providerRef: string | null;
+  error: string | null;
+  mappingWritten: boolean;
+  mappingError: string | null;
+  /**
+   * Foto que falhou num item que SUBIU. Aviso, nunca falha do item: preco e
+   * disponibilidade sao essenciais e estao na loja; a foto e acessorio, e
+   * derrubar o item por causa dela deixaria o cardapio desatualizado inteiro.
+   * O nome e o do SERVIDOR (`PublishedItemResult.photoWarning`): o apelido
+   * `imageWarning` que vivia aqui nunca chegava do fio e o aviso nao
+   * renderizava nunca.
+   */
+  photoWarning: string | null;
+};
+
+export type CatalogPublicationResult = {
+  connectionPublicId: string;
+  catalogId: string;
+  planFingerprint: string;
+  startedAt: string;
+  finishedAt: string;
+  categories: CatalogPublicationCategoryResult[];
+  items: CatalogPublicationItemResult[];
+  orphans: CatalogPublicationPlan["orphans"];
+  summary: {
+    published: number;
+    unchanged: number;
+    rejected: number;
+    retryable: number;
+    unknown: number;
+    skipped: number;
+    categoriesCreated: number;
+    categoriesFailed: number;
+    mappingsWritten: number;
+  };
+  /** Verdadeiro quando a tela deve mandar reler o preview antes de concluir. */
+  requiresReview: boolean;
 };
 
 export type PlatformIntegrationDataHealth = {
@@ -1182,6 +1514,75 @@ export type PaymentsReport = {
     count: number;
     amountCents: number;
     percent: number;
+  }>;
+};
+
+export type ChannelsReport = {
+  period: ReportPeriod;
+  totals: {
+    orders: number;
+    cancelledOrders: number;
+    revenueCents: number;
+  };
+  channels: Array<{
+    origin: OrderOrigin;
+    orders: number;
+    cancelledOrders: number;
+    cancellationRate: number;
+    revenueCents: number;
+    costCents: number;
+    marginCents: number;
+    marginPercent: number;
+    itemsSold: number;
+    averageTicketCents: number;
+    revenueSharePercent: number;
+    /** Nulo quando nenhum pedido do canal chegou ao marco — nao e zero. */
+    medianAcceptanceSeconds: number | null;
+    medianFulfillmentSeconds: number | null;
+    /**
+     * Financeiro do canal, somado dos valores CONGELADOS por pedido na
+     * materializacao (ChannelOrderLink) — mudar a comissao configurada nao
+     * reescreve o passado. A comissao e ESTIMATIVA configurada na conexao:
+     * o iFood nao expoe a comissao real pela API.
+     *
+     * ANINHADO como o backend emite (`ReportsService.channels`) — declarar os
+     * campos achatados aqui ja fez a tela imprimir R$ 0,00 para tudo, porque
+     * undefined passa por `?? 0` no formatador. Null no bloco inteiro quando a
+     * origem nao tem vinculo de canal: pedido interno e de link publico nao
+     * paga comissao, e "R$ 0 de taxa" diria outra coisa.
+     */
+    finance: {
+      /** Soma dos totais informados; null quando NENHUM pedido informou o total. */
+      grossCents: number | null;
+      /** Null = "nenhum pedido tinha comissao configurada", nunca "taxa zero". */
+      commissionCents: number | null;
+      /**
+       * Taxa de pagamento online (prepaid pelo app). Null = "nenhum pedido
+       * tinha a taxa configurada/apuravel"; zero e valor real (pedido pago na
+       * entrega nao paga esta taxa).
+       */
+      paymentFeeCents: number | null;
+      /** Soma das taxas informadas; null quando nenhum pedido informou. */
+      deliveryFeeCents: number | null;
+      netCents: number | null;
+      /** Pedidos que entraram sem comissao configurada — o relatorio avisa. */
+      ordersWithoutCommission: number;
+      /** Pedidos cujo payload nao informou o total — o Bruto exibido e parcial. */
+      ordersWithoutTotal: number;
+      /**
+       * Pedidos cujo financeiro foi CONCILIADO com os eventos reais do
+       * parceiro (financeSource='PARTNER'). Enquanto for menor que o total de
+       * pedidos do canal, os valores exibidos seguem sendo estimativa.
+       */
+      reconciledOrders: number;
+    } | null;
+    byChannel: Array<{ channel: OrderChannel; orders: number }>;
+    topProducts: Array<{
+      productId: string;
+      name: string;
+      quantity: number;
+      revenueCents: number;
+    }>;
   }>;
 };
 
@@ -1817,6 +2218,15 @@ export type Order = {
   branchId: string;
   tableSessionId: string | null;
   channel: OrderChannel;
+  /**
+   * Origem COMERCIAL, distinta de `channel`.
+   *
+   * `channel` diz mesa/balcao/retirada/entrega; nao diz por onde a venda
+   * entrou. Um pedido do iFood e um do link publico sao ambos `DELIVERY` e
+   * seriam indistinguiveis na lista sem este campo.
+   */
+  origin?: OrderOrigin;
+  originRef?: string | null;
   code?: string | null;
   customerName?: string | null;
   customerPhone?: string | null;
@@ -1835,6 +2245,27 @@ export type Order = {
   bill?: Bill | null;
   items?: OrderItem[];
   kitchenTickets?: KitchenTicket[];
+  /**
+   * Agendamento congelado no vinculo de canal (iFood).
+   *
+   * Vem na LISTA e no DETALHE porque a fila de aceite
+   * (`channelOrdersAwaiting`) so devolve pedidos DRAFT: assim que o pedido e
+   * aceito ele sai de la, e sem este campo o chip AGENDADO sumia no exato
+   * instante em que o relogio de atraso comecava a contar.
+   *
+   * Ausente/null = pedido imediato (ou sem canal). Null nunca vira IMMEDIATE.
+   */
+  channelLink?: OrderChannelSchedule | null;
+};
+
+/** Agendamento do pedido de canal, como a lista de pedidos o recebe. */
+export type OrderChannelSchedule = {
+  /** 'IMMEDIATE' | 'SCHEDULED' do parceiro. Null = nao informado. */
+  orderTiming: string | null;
+  /** Inicio da janela de entrega prometida ao cliente. */
+  scheduledTo: string | null;
+  /** Momento de COMECAR o preparo. O atraso conta a partir daqui. */
+  preparationStartAt: string | null;
 };
 
 export type DeliveryOrderSummary = {
@@ -1853,8 +2284,497 @@ export type OrdersPage = {
   limit: number;
 };
 
+export type OrderOrigin = "INTERNAL" | "PUBLIC_LINK" | "IFOOD";
+
+/** Lastro de estoque de um produto do cardápio. */
+export type StockCoverage = "OK" | "AT_RISK" | "OUT" | "UNTRACKED";
+
+export type MenuStockDiagnosis = {
+  summary: {
+    products: number;
+    /** Vende sem baixar estoque: não tem ficha técnica. */
+    untracked: number;
+    /** Publicado em canal externo sem lastro — o caso mais caro. */
+    publishedWithoutStock: number;
+    atRisk: number;
+    out: number;
+    ingredientsBelowMinimum: number;
+  };
+  products: Array<{
+    productId: string;
+    name: string;
+    isActive: boolean;
+    isAvailable: boolean;
+    coverage: StockCoverage;
+    /** Vazio = só vende aqui. */
+    channels: string[];
+    limitingIngredients: Array<{
+      ingredientId: string;
+      name: string;
+      unit: string;
+      currentStock: number;
+      minimumStock: number;
+    }>;
+  }>;
+  ingredients: Array<{
+    ingredientId: string;
+    name: string;
+    unit: string;
+    currentStock: number;
+    minimumStock: number;
+    /** Produtos que param de sair quando este insumo acabar. */
+    supports: Array<{
+      productId: string;
+      name: string;
+      publishedOn: string[];
+    }>;
+  }>;
+};
+
+/** Pedido de canal externo aguardando aceite — o que a chamada mostra. */
+export type AwaitingChannelOrder = {
+  id: string;
+  code: string | null;
+  origin: OrderOrigin;
+  originRef: string | null;
+  channel: OrderChannel;
+  customerName: string | null;
+  customerPhone: string | null;
+  fulfillmentNote: string | null;
+  subtotalCents: number;
+  totalCents: number;
+  createdAt: string;
+  /**
+   * Agendamento na fila de aceite (opcional: a chamada degrada sem chip se o
+   * backend ainda nao devolver). SCHEDULED muda o SLA — a confirmacao conta
+   * de `preparationStartAt`, nao da chegada.
+   */
+  orderTiming?: string | null;
+  scheduledTo?: string | null;
+  /** Momento de COMECAR o preparo — o backend ja o resolve para o agendado. */
+  preparationStartAt?: string | null;
+  items: Array<{
+    id: string;
+    quantity: number;
+    unitPriceCents: number;
+    notes: string | null;
+    product: { name: string };
+  }>;
+};
+
+/**
+ * Logistica do pedido de canal (GET /channel-orders/:orderId/logistics).
+ *
+ * `pickupCode` e o codigo que o ENTREGADOR informa na COLETA — a tela exibe
+ * para conferencia, sem assumir comprimento fixo. `customerPhoneLocalizer` e o
+ * localizador de 8 digitos que o cliente usa na entrega propria (expira 3h
+ * apos a entrega). `courier` so existe quando o iFood alocou entregador
+ * (evento ASSIGN_DRIVER) — a API do parceiro NAO expoe telefone nem placa.
+ */
+export type ChannelOrderLogistics = {
+  pickupCode: string | null;
+  customerPhoneLocalizer: string | null;
+  deliveredBy: string | null;
+  courier: {
+    name: string | null;
+    vehicleType: string | null;
+    photoUrl: string | null;
+  } | null;
+  /** Eventos DELIVERY em ordem de chegada — append-only no backend. */
+  timeline: Array<{ fullCode: string; at: string }>;
+  trackingAvailable: boolean;
+  /**
+   * Agendamento congelado no espelho na materializacao (homologacao iFood):
+   * `orderTiming` IMMEDIATE|SCHEDULED; `preparationStartAt` e a hora de ABRIR
+   * a cozinha — antes dela o preparo NAO pode comecar, e o SLA de confirmacao
+   * de agendado conta a partir dela, nao do createdAt.
+   */
+  schedule: {
+    orderTiming: string | null;
+    scheduledTo: string | null;
+    preparationStartAt: string | null;
+  } | null;
+  /**
+   * Exibicao obrigatoria de homologacao: bandeira do cartao, pre-pago no app
+   * ou cobranca na entrega, e troco em dinheiro (`changeForCents`). Campo
+   * ausente e null LEGITIMO — o payload do parceiro nem sempre traz bandeira.
+   */
+  payment: {
+    methods: Array<{
+      method: string | null;
+      brand: string | null;
+      prepaid: boolean | null;
+      changeForCents: number | null;
+    }>;
+  } | null;
+  /** Cupons/beneficios com patrocinador (IFOOD paga vs LOJA paga). */
+  benefits: Array<{
+    valueCents: number;
+    sponsor: string | null;
+    description: string | null;
+  }> | null;
+  /** CPF/CNPJ que o cliente pediu na nota — exibicao obrigatoria. */
+  customerDocument: string | null;
+  /** Disputa ABERTA da Plataforma de Negociacao, se houver. */
+  dispute: {
+    disputeId: string;
+    action: string | null;
+    scenario: string | null;
+    expiresAt: string | null;
+  } | null;
+};
+
+/**
+ * Motivo de cancelamento vindo DIRETO do iFood. A lista e dinamica por pedido
+ * — hardcode de codigos/textos REPROVA a homologacao, entao este tipo nunca
+ * vira enum e a tela nunca inventa um item que a API nao devolveu.
+ */
+export type ChannelCancellationReason = {
+  code: string;
+  description: string;
+};
+
+/** Disputa da Plataforma de Negociacao (HANDSHAKE_DISPUTE) vista da central. */
+export type ChannelDisputeSummary = {
+  disputeId: string;
+  /** Pedido espelhado local; null quando a disputa chegou antes do espelho. */
+  orderId: string | null;
+  externalId: string;
+  action: string | null;
+  scenario: string | null;
+  expiresAt: string | null;
+  status: string;
+  createdAt: string;
+};
+
+/**
+ * Resposta a uma disputa. Valores monetarios em CENTAVOS inteiros e tempo em
+ * minutos inteiros — o BACKEND traduz para o dialeto do parceiro: resolve o
+ * `alternativeId` no metadata do HANDSHAKE_DISPUTE guardado na disputa e
+ * converte centavos/minutos. REJECT exige `reason` (o parceiro devolve 400
+ * DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem ele — provado por sonda).
+ */
+export type ChannelDisputeResponse =
+  | { kind: "ACCEPT" }
+  | { kind: "REJECT"; body: { reason: string } }
+  | {
+      kind: "ALTERNATIVE";
+      body:
+        | { type: "REFUND"; amountCents: number }
+        | { type: "ADDITIONAL_TIME"; minutes: number };
+    };
+
+/**
+ * `source` diz QUEM validou: 'LOCAL' compara com o valor do pedido no nosso
+ * espelho; 'PARTNER' significa que o endpoint do iFood confirmou. Parceiro
+ * indisponivel nao derruba a conferencia local.
+ */
+export type PickupCodeValidation = {
+  valid: boolean;
+  source: "LOCAL" | "PARTNER";
+};
+
+/**
+ * Confirmacao de entrega na porta. `unavailable` marca erro do parceiro —
+ * o backend nunca devolve 500 cru aqui; a tela mostra o estado honesto.
+ */
+export type DeliveryCodeVerification = {
+  valid: boolean;
+  unavailable?: boolean;
+  message?: string;
+};
+
+/**
+ * Posicao do entregador (so logistica do iFood, so apos ASSIGN_DRIVER; o
+ * backend cacheia 30s por causa do rate limit do parceiro). Shape parcial
+ * confirmado na doc — campos opcionais de proposito, o parser e tolerante.
+ * Sandbox nao mobiliza entregador fisico: `unavailable` e o estado esperado
+ * em loja de teste, nunca um erro a esconder.
+ */
+export type TrackingInfo =
+  | {
+      unavailable: true;
+      reason: "NOT_ALLOCATED" | "NOT_IFOOD_LOGISTICS" | "PROVIDER_ERROR";
+    }
+  | {
+      unavailable?: false;
+      /**
+       * Nulos LEGITIMOS num 2xx: o adapter zera coordenada ausente ou 0,0
+       * (Golfo da Guine — comportamento provado do sandbox). Renderizar exige
+       * guarda de tipo; `latitude.toFixed` sem ela derruba o painel.
+       */
+      latitude?: number | null;
+      longitude?: number | null;
+      expectedDelivery?: string | null;
+      trackDate?: string | null;
+      pickupEtaStart?: string | null;
+      deliveryEtaEnd?: string | null;
+    };
+
+/* ------------------------------------------------------------------ *
+ * ONDA 3 — Avaliacoes, Sob Demanda (shipping) e Prontidao de producao *
+ * ------------------------------------------------------------------ */
+
+/**
+ * Avaliacao da loja no parceiro, espelhada em ChannelReview.
+ *
+ * `rating` e `comment` sao NULOS legitimos: o iFood permite nota sem texto e
+ * (em pesquisas) texto sem nota. Renderizar `rating ?? 0` mentiria uma nota
+ * zero que o cliente nunca deu — por isso o tipo carrega o null ate a tela.
+ * `answered` e a verdade LOCAL: vira true quando a nossa resposta foi gravada,
+ * e o sync do parceiro nunca a sobrescreve para false.
+ */
+export type ChannelReview = {
+  id: string;
+  /** Id da avaliacao no parceiro — util para suporte, nunca para chave de UI. */
+  externalId: string;
+  /** Pedido local vinculado; null quando a avaliacao chegou sem pedido nosso. */
+  orderId: string | null;
+  rating: number | null;
+  comment: string | null;
+  customerName: string | null;
+  publishedAt: string | null;
+  answered: boolean;
+  answerText: string | null;
+  answeredAt: string | null;
+  /**
+   * Estado do ENVIO da resposta ao parceiro, calculado no backend a partir do
+   * diario de comandos. Separado de `answered` (gravacao LOCAL) de proposito:
+   * "respondido aqui, ainda nao publicado la" e o estado normal enquanto a
+   * homologacao do modulo Review nao sai, e sem este campo a tela mostrava a
+   * resposta com data como se o cliente ja a tivesse lido.
+   *
+   * `null` = nunca houve comando (a resposta veio do proprio parceiro).
+   */
+  answerDelivery: ChannelReviewAnswerDelivery | null;
+  /** Motivo tecnico da recusa do parceiro; null quando nao houve. */
+  answerError: string | null;
+};
+
+/**
+ * REJECTED/FAILED/ABANDONED sao finais e SEM resposta publicada — o backend
+ * aceita uma tentativa nova nesses tres, e so nesses tres.
+ */
+export type ChannelReviewAnswerDelivery =
+  | "PENDING"
+  | "IN_FLIGHT"
+  | "SENT"
+  | "REJECTED"
+  | "FAILED"
+  | "ABANDONED";
+
+/**
+ * Resumo das avaliacoes. Todos os campos anulaveis: quando o parceiro nao
+ * expoe o sumario o backend devolve `null` no lugar do objeto inteiro, e
+ * `average: null` nunca pode virar 0,0 estrelas na tela.
+ */
+export type ChannelReviewSummary = {
+  average: number | null;
+  count: number | null;
+  /** Nota (como texto, ex. "5") -> quantidade. Ausente = sem distribuicao. */
+  distribution: Record<string, number> | null;
+};
+
+/**
+ * O espelho de avaliacoes esta REALMENTE alimentado?
+ *
+ * Lista vazia e ambigua: "nenhuma avaliacao esperando resposta" e "o modulo
+ * Review nunca devolveu uma linha (403 no Portal do parceiro)" produzem a
+ * MESMA resposta `items: []`. Sem este campo a tela escolhia a leitura
+ * otimista e afirmava "nada pendente com o cliente" para uma loja com
+ * avaliacoes de 1-2 estrelas acumuladas sem resposta no app do iFood.
+ */
+export type ChannelReviewMirrorState = {
+  ok: boolean;
+  /** Motivo tecnico do skip quando `ok` e false. Null so quando `ok`. */
+  reason: string | null;
+  /** Ultima varredura COMPLETA. Null = nenhuma ate agora. */
+  syncedAt: string | null;
+};
+
+export type ChannelReviewsPage = {
+  items: ChannelReview[];
+  page: number;
+  size: number;
+  total: number;
+  summary: ChannelReviewSummary | null;
+  mirror: ChannelReviewMirrorState;
+};
+
+export type ChannelReviewsQuery = {
+  answered?: boolean;
+  minRating?: number;
+  page?: number;
+  size?: number;
+};
+
+/**
+ * Resposta a uma avaliacao. O backend grava a resposta local e ENFILEIRA
+ * ANSWER_REVIEW no diario de comandos (retry + auditoria) — o 2xx aqui prova
+ * gravacao local e enfileiramento, NAO que o iFood ja publicou, e e por isso
+ * que `answerDelivery` volta `PENDING` e nao "enviado".
+ *
+ * Os campos sao os que o backend REALMENTE devolve (`{ok, answeredAt,
+ * answerDelivery}`); os opcionais que existiam aqui antes (`id`, `answered`,
+ * `enqueued`) nunca chegaram em nenhuma resposta.
+ */
+export type ChannelReviewAnswerResult = {
+  ok: boolean;
+  answeredAt: string;
+  answerDelivery: ChannelReviewAnswerDelivery;
+};
+
+/**
+ * Cotacao do Sob Demanda: entregador do iFood para um pedido do NOSSO canal.
+ *
+ * `unavailable` e resposta legitima (sem cobertura, fora de horario, modulo
+ * nao habilitado) — nunca excecao. No ramo disponivel, `feeCents` e
+ * `etaMinutes` sao anulaveis: preco desconhecido nao vira "R$ 0,00" nem
+ * "chega agora".
+ */
+export type ChannelShippingQuote =
+  | { unavailable: true; reason: string }
+  | {
+      unavailable?: false;
+      quoteId: string;
+      feeCents: number | null;
+      etaMinutes: number | null;
+      expiresAt: string | null;
+    };
+
+/**
+ * Estado do pedido de entregador. O 202 do parceiro NAO promete entregador:
+ * REQUESTED e "procurando", e so o evento REQUEST_DRIVER_SUCCESS promove para
+ * ASSIGNED. Tratar 202 como sucesso final seria prometer ao cliente um
+ * entregador que talvez nunca apareca.
+ */
+export type ChannelDriverRequestStatus =
+  | "QUOTED"
+  | "REQUESTED"
+  | "ASSIGNED"
+  | "FAILED"
+  | "CANCELLED";
+
+export type ChannelDriverRequest = {
+  id: string;
+  deliveryOrderId: string | null;
+  /** UUID do pedido no iFood — base do trackingUrl publico do cliente. */
+  externalOrderId: string | null;
+  /**
+   * Quando o pedido passou a EXISTIR no iFood. Registrar nao e ter entregador:
+   * o entregador continua sendo `status`, e so REQUEST_DRIVER_SUCCESS o promove.
+   */
+  externalOrderAt: string | null;
+  quoteId: string | null;
+  feeCents: number | null;
+  etaMinutes: number | null;
+  status: ChannelDriverRequestStatus;
+  trackingUrl: string | null;
+  failureReason: string | null;
+  /** Score do Safe Delivery quando o parceiro expoe; null = nao ha leitura. */
+  safeDeliveryScore: number | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** Resposta do POST de solicitacao — `id` alimenta o cancelamento. */
+export type ChannelDriverRequestResult = {
+  status: ChannelDriverRequestStatus;
+  id?: string;
+  trackingUrl?: string | null;
+  externalOrderId?: string | null;
+};
+
+/**
+ * O DADO que falta para registrar o pedido no iFood.
+ *
+ * Vocabulario FECHADO, espelho de `ExternalOrderGap` no backend: cada codigo
+ * vira um campo do formulario e um texto em portugues. "Pedido incompleto" sem
+ * dizer o que falta obriga o dono a adivinhar entre uma duzia de campos.
+ */
+export type ChannelExternalOrderGap =
+  | "CUSTOMER_NAME"
+  | "PHONE"
+  | "STREET"
+  | "NUMBER"
+  | "DISTRICT"
+  | "CITY"
+  | "STATE"
+  | "POSTAL_CODE"
+  | "COORDINATES"
+  | "ITEMS"
+  | "ITEM_PRICE"
+  | "MERCHANT_FEE";
+
+/** O endereco estruturado que o operador completa na tela. */
+export type ChannelExternalOrderDraft = {
+  street: string | null;
+  number: string | null;
+  complement: string | null;
+  district: string | null;
+  city: string | null;
+  state: string | null;
+  postalCode: string | null;
+  /** So digitos (55 + DDD + numero). `null` = telefone inutilizavel. */
+  phone: string | null;
+};
+
+/**
+ * O que a tela precisa saber ANTES do clique de confirmar.
+ *
+ * `required: false` = a entrega JA existe no iFood (nasceu la) e nao ha o que
+ * registrar — o formulario nem aparece. `merchantFeeCents` e `unitPriceCents`
+ * sao anulaveis porque desconhecido nao vira "R$ 0,00": zero e entrega gratis.
+ */
+export type ChannelExternalOrderRequirement = {
+  required: boolean;
+  missing: ChannelExternalOrderGap[];
+  draft: ChannelExternalOrderDraft;
+  addressLine: string;
+  deliveryPhone: string | null;
+  merchantFeeCents: number | null;
+  items: Array<{
+    name: string;
+    quantity: number;
+    unitPriceCents: number | null;
+    externalCode: string | null;
+  }>;
+  externalOrderId: string | null;
+  registeredAt: string | null;
+};
+
+/**
+ * Item do checklist de prontidao para producao.
+ *
+ * `status` e computado de DADO REAL no backend; `UNKNOWN` significa "nao da
+ * para saber daqui" e NUNCA pode ser pintado como pronto. `owner` diz quem
+ * resolve: SYSTEM (nos) ou MERCHANT (o dono, no Portal do iFood).
+ */
+export type IntegrationReadinessItem = {
+  key: string;
+  title: string;
+  status: "READY" | "BLOCKED" | "ACTION_REQUIRED" | "UNKNOWN";
+  detail: string;
+  owner: "SYSTEM" | "MERCHANT";
+  /**
+   * O DADO que sustenta o status, como o backend calculou: `{
+   * lastSuccessfulSyncAt, ageMs }`, `{ productsWithoutMapping: 12 }`,
+   * `{ open: 3 }`. E um OBJETO — tipar como string fazia a tela descartar a
+   * evidencia de todos os itens e o operador nao distinguia uma parada de 6
+   * minutos de uma de 6 dias.
+   */
+  evidence?: Record<string, unknown> | null;
+};
+
+export type IntegrationReadiness = {
+  items: IntegrationReadinessItem[];
+  readyCount: number;
+  totalCount: number;
+};
+
 export type OrdersQuery = {
   status?: OrderStatus;
+  origin?: OrderOrigin;
   tableId?: string;
   tableSessionId?: string;
   search?: string;
@@ -2558,6 +3478,13 @@ export type DeliveryDto = {
   dispatchedAt: string | null;
   deliveredAt: string | null;
   deadlineAt: string | null;
+  /**
+   * Sob Demanda: estado do pedido de entregador do PARCEIRO para esta entrega.
+   * `null` = nunca se pediu (estado normal). Vem na LISTA de proposito — sem
+   * ele, um segundo tablet nao via pilula nenhuma e oferecia "Chamar
+   * entregador iFood" numa entrega que ja tinha motoboy do parceiro a caminho.
+   */
+  channelDriverStatus: ChannelDriverRequestStatus | null;
 };
 export type DeliveryZone = { maxKm: number; feeCents: number };
 export type DeliveryConfig = { maxKm: number; zones: DeliveryZone[] };
@@ -4444,6 +5371,266 @@ export const api = {
     return apiFetch<Order>(`/orders/${id}`, { token });
   },
 
+  /** Cruza cardápio, ficha técnica, estoque e publicação em canal. */
+  menuStockDiagnosis(token: string) {
+    return apiFetch<MenuStockDiagnosis>(
+      "/channel-orders/menu-stock-diagnosis",
+      { token },
+    );
+  },
+
+  /** Pedidos de canal externo parados esperando decisao, mais antigo primeiro. */
+  channelOrdersAwaiting(token: string) {
+    return apiFetch<AwaitingChannelOrder[]>("/channel-orders/awaiting", {
+      token,
+    });
+  },
+
+  /**
+   * Aceita um pedido vindo de canal externo.
+   *
+   * Confirma no parceiro, promove o pedido e abre as comandas — os tres num
+   * passo so, porque separa-los deixaria o pedido aceito aqui e nao la.
+   */
+  acceptChannelOrder(token: string, id: string) {
+    return apiFetch<Order>(`/channel-orders/${id}/accept`, {
+      method: "POST",
+      token,
+    });
+  },
+
+  /**
+   * Recusa um pedido de canal. Para conexao que suporta cancelamento no
+   * parceiro (iFood), `cancellationCode` e OBRIGATORIO — o backend responde
+   * 400 sem ele, porque recusar la exige um codigo da lista dinamica.
+   */
+  rejectChannelOrder(
+    token: string,
+    id: string,
+    body: { reason: string; cancellationCode?: string },
+  ) {
+    return apiFetch<Order>(`/channel-orders/${id}/reject`, {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  /**
+   * Motivos de cancelamento aceitos AGORA para este pedido — direto do iFood,
+   * sem cache maior que 60s no backend. A lista muda por pedido e por hora do
+   * dia; exibir qualquer motivo que nao veio daqui reprova a homologacao.
+   */
+  fetchChannelCancellationReasons(token: string, orderId: string) {
+    return apiFetch<ChannelCancellationReason[]>(
+      `/channel-orders/${orderId}/cancellation-reasons`,
+      { token },
+    );
+  },
+
+  /** Disputas ABERTAS do branch (Plataforma de Negociacao), com prazo. */
+  channelDisputes(token: string) {
+    return apiFetch<ChannelDisputeSummary[]>("/channel-orders/disputes", {
+      token,
+    });
+  },
+
+  /**
+   * Responde uma disputa antes do `expiresAt`. Disputa expirada devolve 409 —
+   * a partir dai quem decide e o iFood, e a tela mostra isso como estado.
+   */
+  respondChannelDispute(
+    token: string,
+    disputeId: string,
+    body: ChannelDisputeResponse,
+  ) {
+    return apiFetch<{ disputeId: string; status: string }>(
+      `/channel-orders/disputes/${disputeId}/respond`,
+      { method: "POST", token, body },
+    );
+  },
+
+  /**
+   * Avisa o parceiro que o pedido esta pronto (readyToPickup). OBRIGATORIO em
+   * TAKEOUT (notifica o cliente); em DELIVERY com entregador do iFood serve
+   * de aviso de coleta. O resultado real chega como evento no polling.
+   */
+  notifyChannelOrderReady(token: string, orderId: string) {
+    // O backend responde { enqueued: true } — o tipo aqui espelha o fio real,
+    // senao um consumidor checando `res.enqueued` via tipo errado leria
+    // undefined e reenviaria o aviso (cliente notificado duas vezes).
+    return apiFetch<{ enqueued: boolean }>(`/channel-orders/${orderId}/ready`, {
+      method: "POST",
+      token,
+    });
+  },
+
+  /** Codigo de coleta, localizador, entregador e timeline DELIVERY do pedido. */
+  fetchChannelOrderLogistics(token: string, orderId: string) {
+    return apiFetch<ChannelOrderLogistics>(
+      `/channel-orders/${orderId}/logistics`,
+      { token },
+    );
+  },
+
+  /**
+   * Confere o codigo que o entregador informou na coleta. O backend compara
+   * LOCAL sempre e so consulta o parceiro quando o pedido pediu validacao por
+   * CODE — a resposta diz qual das duas fontes respondeu.
+   */
+  validatePickupCode(token: string, orderId: string, code: string) {
+    return apiFetch<PickupCodeValidation>(
+      `/channel-orders/${orderId}/validate-pickup-code`,
+      { method: "POST", token, body: { code } },
+    );
+  },
+
+  /**
+   * Confirma a ENTREGA com o codigo do cliente (entrega propria). Apos o
+   * sucesso o iFood conclui o pedido sozinho — por isso nao ha "desfazer".
+   */
+  verifyDeliveryCode(token: string, orderId: string, code: string) {
+    return apiFetch<DeliveryCodeVerification>(
+      `/channel-orders/${orderId}/verify-delivery-code`,
+      { method: "POST", token, body: { code } },
+    );
+  },
+
+  /** Posicao do entregador do iFood — indisponivel e resposta, nao erro. */
+  fetchChannelOrderTracking(token: string, orderId: string) {
+    return apiFetch<TrackingInfo>(`/channel-orders/${orderId}/tracking`, {
+      token,
+    });
+  },
+
+  /* ---------------------------------------------------------------- *
+   * ONDA 3 — Avaliacoes                                              *
+   * ---------------------------------------------------------------- */
+
+  /**
+   * Avaliacoes espelhadas da loja no parceiro, paginadas.
+   *
+   * `answered` filtra respondidas/nao respondidas — o filtro que o dono usa
+   * todo dia. `summary` pode vir null: o parceiro nem sempre expoe o sumario,
+   * e inventar media a partir da pagina atual daria um numero que muda quando
+   * o operador vira a pagina.
+   */
+  channelReviews(token: string, query?: ChannelReviewsQuery) {
+    return apiFetch<ChannelReviewsPage>("/channel-reviews", { token, query });
+  },
+
+  /**
+   * Responde uma avaliacao em nome da loja. Resposta ja enviada devolve 409 —
+   * o parceiro nao aceita reescrever, e a tela trata isso como estado.
+   */
+  answerChannelReview(token: string, id: string, text: string) {
+    return apiFetch<ChannelReviewAnswerResult>(
+      `/channel-reviews/${id}/answer`,
+      { method: "POST", token, body: { text } },
+    );
+  },
+
+  /* ---------------------------------------------------------------- *
+   * ONDA 3 — Sob Demanda (entregador do iFood no nosso pedido)        *
+   * ---------------------------------------------------------------- */
+
+  /**
+   * Cota o entregador do iFood para uma entrega NOSSA (link publico/balcao).
+   * O backend usa lat/lng da propria DeliveryOrder — a tela nunca manda
+   * coordenada, para nao existir caminho de cotar endereco diferente do que
+   * vai ser entregue.
+   */
+  requestChannelShippingQuote(token: string, deliveryOrderId: string) {
+    return apiFetch<ChannelShippingQuote>("/channel-shipping/quotes", {
+      method: "POST",
+      token,
+      body: { deliveryOrderId },
+    });
+  },
+
+  /**
+   * Solicita o entregador com a cotacao aceita. O parceiro responde 202
+   * ASSINCRONO: o retorno REQUESTED significa "procurando", e so o evento
+   * REQUEST_DRIVER_SUCCESS promove para ASSIGNED.
+   */
+  requestChannelDriver(token: string, body: {
+    deliveryOrderId: string;
+    quoteId: string;
+  }) {
+    return apiFetch<ChannelDriverRequestResult>("/channel-shipping/requests", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  /** Cancela SO o entregador — o pedido do cliente continua de pe. */
+  cancelChannelDriverRequest(token: string, id: string) {
+    return apiFetch<{ ok: boolean; status?: ChannelDriverRequestStatus }>(
+      `/channel-shipping/requests/${id}`,
+      { method: "DELETE", token },
+    );
+  },
+
+  /**
+   * Estado atual do pedido de entregador desta entrega. `null` = nunca foi
+   * pedido entregador do iFood para ela (estado normal, nao erro).
+   */
+  channelDriverRequest(token: string, deliveryOrderId: string) {
+    return apiFetch<ChannelDriverRequest | null>(
+      `/channel-shipping/requests/${deliveryOrderId}`,
+      { token },
+    );
+  },
+
+  /**
+   * O que falta para REGISTRAR o pedido no iFood.
+   *
+   * Uma entrega que nasceu aqui (link publico, balcao, telefone) nao existe do
+   * lado do iFood: antes de pedir entregador e preciso criar o pedido la, e o
+   * parceiro cobra endereco ESTRUTURADO que a entrega nao guarda. Esta leitura
+   * e separada do confirmar de proposito — descobrir que falta o CEP depois de
+   * cotar queima a cotacao, que vale minutos.
+   */
+  channelExternalOrder(token: string, deliveryOrderId: string) {
+    return apiFetch<ChannelExternalOrderRequirement>(
+      `/channel-shipping/external-order/${deliveryOrderId}`,
+      { token },
+    );
+  },
+
+  /**
+   * Grava o endereco estruturado que o dono completou na tela.
+   *
+   * Salvar PARCIAL e o caso normal: o servidor recalcula o que ainda falta e
+   * devolve a lista atualizada, entao a tela nunca precisa adivinhar se o que
+   * foi digitado ja basta.
+   */
+  saveChannelExternalOrder(
+    token: string,
+    deliveryOrderId: string,
+    body: Partial<ChannelExternalOrderDraft>,
+  ) {
+    return apiFetch<ChannelExternalOrderRequirement>(
+      `/channel-shipping/external-order/${deliveryOrderId}`,
+      { method: "PUT", token, body },
+    );
+  },
+
+  /* ---------------------------------------------------------------- *
+   * ONDA 3 — Prontidao para producao                                 *
+   * ---------------------------------------------------------------- */
+
+  /**
+   * Checklist do dia da virada: cada item com status computado de dado real,
+   * quem resolve (SYSTEM/MERCHANT) e o passo exato. `UNKNOWN` e um estado
+   * legitimo — significa que daqui nao da para provar, e nunca conta como
+   * pronto no placar.
+   */
+  integrationReadiness(token: string) {
+    return apiFetch<IntegrationReadiness>("/integrations/readiness", { token });
+  },
+
   createOrder(token: string, tableSessionId: string) {
     return apiFetch<Order>("/orders", {
       method: "POST",
@@ -5608,6 +6795,12 @@ export const api = {
       query: range,
     });
   },
+  reportChannels(token: string, range: ReportRange) {
+    return apiFetch<ChannelsReport>("/reports/channels", {
+      token,
+      query: range,
+    });
+  },
   reportProducts(token: string, range: ReportRange) {
     return apiFetch<ProductsReport>("/reports/products", {
       token,
@@ -5797,6 +6990,133 @@ export const api = {
       assessment: IntegrationReconciliationResult;
     }>(
       `/integrations/connections/${encodeURIComponent(publicId)}/reconciliation/issues/${encodeURIComponent(issueId)}/map`,
+      { method: "POST", token, body },
+    );
+  },
+
+  /**
+   * Estado da loja no iFood por operacao, com as validacoes explicaveis
+   * (is-connected, opening-hours, ...). O backend guarda cache curto (30s):
+   * pode ser re-consultado sem medo de esgotar a cota do parceiro.
+   *
+   * `refresh` e a releitura FORCADA — o clique em "Tentar novamente" e o
+   * instante seguinte a pausar/reabrir. Sem ela, a resposta podia vir do
+   * cache em memoria de uma replica que nem soube da pausa (ou do cache
+   * negativo de um blip de 2s que ja passou), e a tela afirmava o contrario
+   * do que o operador acabou de fazer. O servidor poe um piso de 5s.
+   */
+  fetchMerchantStatus(
+    token: string,
+    publicId: string,
+    options: { refresh?: boolean } = {},
+  ) {
+    const path = `/integrations/connections/${encodeURIComponent(publicId)}/merchant/status`;
+    return apiFetch<MerchantStatus[] | MerchantUnavailable>(
+      options.refresh ? `${path}?refresh=1` : path,
+      { token },
+    );
+  },
+  /**
+   * Pausas da loja no parceiro que ainda VALEM (o backend descarta as
+   * encerradas: a lista crua do iFood guarda pausa expirada por horas).
+   */
+  listMerchantInterruptions(token: string, publicId: string) {
+    return apiFetch<MerchantInterruption[] | MerchantUnavailable>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/merchant/interruptions`,
+      { token },
+    );
+  },
+  /**
+   * Pausa a loja AGORA por `minutes` minutos (1..10080) com motivo
+   * obrigatorio. O SERVIDOR monta start/end — relogio do navegador nao entra
+   * na janela da pausa. 409 = ja existe pausa sobreposta.
+   */
+  createMerchantInterruption(
+    token: string,
+    publicId: string,
+    body: { description: string; minutes: number },
+  ) {
+    return apiFetch<{ id: string }>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/merchant/interruptions`,
+      { method: "POST", token, body },
+    );
+  },
+  /**
+   * Remove a pausa: a loja reabre na hora no iFood.
+   *
+   * `removed:false` = o iFood respondeu 404, a pausa ja nao existia — ninguem
+   * reabriu nada. Dizer "Loja reaberta" nesse caso e confirmar uma acao que
+   * nao aconteceu.
+   */
+  deleteMerchantInterruption(
+    token: string,
+    publicId: string,
+    interruptionId: string,
+  ) {
+    return apiFetch<{ removed: boolean }>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/merchant/interruptions/${encodeURIComponent(interruptionId)}`,
+      { method: "DELETE", token },
+    );
+  },
+  /** Horarios de funcionamento publicados no iFood (sem cache no backend). */
+  fetchMerchantOpeningHours(token: string, publicId: string) {
+    return apiFetch<MerchantOpeningHours | MerchantUnavailable>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/merchant/opening-hours`,
+      { token },
+    );
+  },
+  /**
+   * PUT SUBSTITUI a semana inteira no iFood: dia ausente do body fica
+   * FECHADO la. Por isso a tela monta os 7 dias sempre — enviar so o dia
+   * editado fecharia a loja nos outros seis em silencio.
+   *
+   * `baseline` e a semana que ESTA TELA leu antes de editar. O servidor
+   * compara com o que esta no parceiro agora e recusa (409) quando alguem
+   * mudou o horario no meio: uma aba aberta desde de manha nao pode fechar,
+   * sem erro nenhum, o domingo criado no Portal do Parceiro a tarde.
+   */
+  saveMerchantOpeningHours(
+    token: string,
+    publicId: string,
+    body: { shifts: OpeningHoursShift[]; baseline?: OpeningHoursShift[] },
+  ) {
+    return apiFetch<void>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/merchant/opening-hours`,
+      { method: "PUT", token, body },
+    );
+  },
+
+  /**
+   * Le o catalogo do parceiro AO VIVO e devolve o plano de publicacao.
+   *
+   * Chamada caríssima (OAuth + paginacao na Merchant API) e sujeita a 429:
+   * dispare somente por acao explicita do operador, nunca por render ou por
+   * invalidacao em cascata.
+   */
+  integrationCatalogPreview(token: string, publicId: string) {
+    // O prefixo e `catalog-publication`, NAO `integrations`: o controlador
+    // vive fora do IntegrationsController porque a permissao de classe de la
+    // (`settings.manage`) substituiria a de cardapio via getAllAndOverride.
+    // Apontar para `/integrations/.../catalog/...` ja deixou esta tela 404
+    // inteira uma vez.
+    return apiFetch<CatalogPublicationPreview>(
+      `/catalog-publication/connections/${encodeURIComponent(publicId)}/preview`,
+      { token },
+    );
+  },
+  /**
+   * Publica o cardapio na loja do cliente. Operacao perigosa: o servidor exige
+   * `confirm` igual ao publicId, justificativa de 12 a 500 caracteres E o
+   * `planFingerprint` devolvido pelo preview — sem a assinatura o DTO recusa
+   * com 400, porque ela e o que prova O QUE o operador confirmou.
+   */
+  publishIntegrationCatalog(
+    token: string,
+    publicId: string,
+    body: { confirm: string; reason: string; planFingerprint: string },
+  ) {
+    return apiFetch<CatalogPublicationResult>(
+      `/catalog-publication/connections/${encodeURIComponent(publicId)}/publish`,
       { method: "POST", token, body },
     );
   },

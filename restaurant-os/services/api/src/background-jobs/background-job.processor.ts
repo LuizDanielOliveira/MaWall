@@ -134,10 +134,23 @@ export class BackgroundJobProcessor {
         throw new Error('Invalid integration sync batch size');
       }
       const limit = configuredLimit;
+      // ENFILEIRA antes de consumir. `processPending` so executa o que ja
+      // existe; ate aqui, quem criava execucao era o botao da tela — ou seja,
+      // pedido de marketplace so chegava por clique. No iFood o custo e duplo:
+      // sem polling periodico a loja sai do ar para o consumidor.
+      //
+      // Falha ao enfileirar nao impede o consumo: execucoes ja pendentes
+      // precisam rodar mesmo que a varredura de conexoes tropece.
+      let enqueued = 0;
+      try {
+        enqueued = (await this.integrationSync.enqueueDueConnections()).enqueued;
+      } catch {
+        /* o proximo ciclo tenta de novo; o que ja esta na fila segue */
+      }
       const result = await this.integrationSync.processPending(limit);
       return {
         executed: true,
-        detail: { processed: result.length },
+        detail: { enqueued, processed: result.length },
       };
     }
 

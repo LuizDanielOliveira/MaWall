@@ -98,19 +98,29 @@ function assertAdapterManifest(adapter: IntegrationAdapter) {
   const allEntityTypes = contracts.flatMap(({ entityTypes }) => [
     ...entityTypes,
   ]);
+  // Um provider pode legitimamente NAO ter baseline: uma fila de eventos que
+  // se esvazia conforme e confirmada nunca entrega o conjunto completo, e
+  // exigir baseline forcava esses adapters a se declararem SNAPSHOT. A
+  // consequencia era grave — um ciclo sem eventos novos virava "a fonte
+  // esvaziou" e disparava tombstone em tudo que ja havia sido espelhado.
+  //
+  // Quando HA baseline, as garantias antigas continuam valendo integralmente:
+  // ele precisa ser SNAPSHOT e cobrir todo tipo de entidade que o adapter
+  // produz, senao uma entidade ficaria sem fonte de verdade para reconciliar.
+  const hasBaseline = baselines.length > 0;
   if (
     streams.length === 0 ||
     new Set(streams).size !== streams.length ||
     streams.some((stream) => !/^[a-z][a-z0-9-]{0,63}$/.test(stream)) ||
-    baselines.length === 0 ||
     new Set(baselines).size !== baselines.length ||
     baselines.some((stream) => !streams.includes(stream)) ||
     contracts.length !== streams.length ||
     new Set(contractStreams).size !== contractStreams.length ||
     new Set(baselineEntityTypes).size !== baselineEntityTypes.length ||
-    allEntityTypes.some(
-      (entityType) => !baselineEntityTypes.includes(entityType),
-    ) ||
+    (hasBaseline &&
+      allEntityTypes.some(
+        (entityType) => !baselineEntityTypes.includes(entityType),
+      )) ||
     streams.some((stream) => !contractStreams.includes(stream)) ||
     contracts.some(
       (contract) =>

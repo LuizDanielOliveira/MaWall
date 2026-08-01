@@ -1783,3 +1783,603 @@
   outline: 2px solid var(--ros-focus-color);
   outline-offset: 2px;
 }
+
+/* ==========================================================================
+   Origem comercial e fila de aceite de canal
+   ========================================================================== */
+
+/* O selo de origem so existe para o que veio de FORA (o interno nao renderiza),
+   entao ele pode ser mais forte que o selo de canal sem competir com ele: sao
+   informacoes de peso diferente na mesma linha. */
+.commerce-v2 .order-origin-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--ros-radius-pill, 999px);
+  padding: 0.1rem 0.42rem;
+  margin-right: 0.35rem;
+  font-family: var(--ros-font-ui);
+  font-size: 0.68rem;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* iFood tem cor propria e reconhecivel; usar o accent do sistema aqui faria o
+   pedido do marketplace se confundir com a identidade da casa. */
+.commerce-v2 .order-origin-badge.is-ifood {
+  background: #ea1d2c;
+  color: #fff;
+}
+
+.commerce-v2 .order-origin-badge.is-public-link {
+  background: var(--ros-color-brand-soft, var(--ros-surface-2));
+  color: var(--ros-color-brand-strong, var(--ros-text));
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+
+/* Painel de decisao: destacado do resto do detalhe porque e a unica parte da
+   tela que exige uma acao com prazo — o parceiro cancela sozinho se demorar. */
+.commerce-v2 .order-review-panel {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0.85rem 0;
+  padding: 0.85rem;
+  border-radius: var(--ros-radius-md, 12px);
+  background: var(--ros-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+
+.commerce-v2 .order-review-headline {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.commerce-v2 .order-review-headline strong {
+  font-family: var(--ros-font-display);
+  font-size: 0.95rem;
+  color: var(--ros-text);
+}
+
+.commerce-v2 .order-review-headline span {
+  font-size: 0.8rem;
+  color: var(--ros-text-soft);
+}
+
+.commerce-v2 .order-review-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.commerce-v2 .order-review-reject {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.commerce-v2 .order-review-reject label {
+  font-size: 0.78rem;
+  color: var(--ros-text-soft);
+}
+
+.commerce-v2 .order-review-reject input {
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--ros-radius-sm, 8px);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.85rem;
+}
+
+/* Alvo de toque de 44px no celular: o gerente aceita pedido do telefone,
+   e errar o botao aqui recusa uma venda. */
+@media (max-width: 640px) {
+  .commerce-v2 .order-review-actions {
+    justify-content: stretch;
+  }
+
+  .commerce-v2 .order-review-actions .ros-button {
+    flex: 1;
+    min-height: 44px;
+  }
+}
+
+/* ==========================================================================
+   Logistica do canal no detalhe do pedido (codigo de coleta, localizador,
+   entregador, timeline DELIVERY, conferencias e tracking). Tudo por token —
+   nada de literal de cor aqui.
+   ======================================================================== */
+.commerce-v2 .channel-logistics {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.commerce-v2 .channel-logistics-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ros-text-soft);
+}
+
+.commerce-v2 .channel-logistics-code {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.commerce-v2 .channel-logistics-code > span {
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ros-text-soft);
+}
+
+.commerce-v2 .channel-logistics-code small {
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--ros-text-soft);
+}
+
+/* O codigo em destaque: monospace, espacado, e `user-select: all` para a
+   conferencia visual — um clique seleciona o codigo inteiro, sem arrastar. */
+.commerce-v2 .channel-pickup-code {
+  justify-self: start;
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--ros-radius-sm, 8px);
+  background: var(--ros-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.35em;
+  user-select: all;
+}
+
+.commerce-v2 .channel-courier {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.commerce-v2 .channel-courier-photo,
+.commerce-v2 .channel-courier-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: 0 0 auto;
+}
+
+/* Fallback de inicial quando o parceiro nao mandou foto. */
+.commerce-v2 .channel-courier-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ros-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+  color: var(--ros-text);
+  font-weight: 700;
+}
+
+.commerce-v2 .channel-courier > div {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.commerce-v2 .channel-courier > div span {
+  font-size: 0.76rem;
+  color: var(--ros-text-soft);
+}
+
+.commerce-v2 .channel-logistics-timeline {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commerce-v2 .channel-logistics-timeline li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-size: 0.8rem;
+}
+
+.commerce-v2 .channel-logistics-timeline li > span {
+  flex: 0 0 auto;
+  color: var(--ros-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.commerce-v2 .channel-code-check {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.commerce-v2 .channel-code-check label {
+  font-size: 0.78rem;
+  color: var(--ros-text-soft);
+}
+
+.commerce-v2 .channel-code-check-row {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.commerce-v2 .channel-code-check-row input {
+  width: 7.5rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--ros-radius-sm, 8px);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: 1rem;
+  letter-spacing: 0.25em;
+}
+
+/* Resultado da conferencia: verde/vermelho/ambar por TOKEN, com a fonte da
+   validacao (local ou parceiro) dita no texto, nunca so pela cor. */
+.commerce-v2 .channel-code-result {
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--ros-radius-sm, 8px);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.commerce-v2 .channel-code-result.is-valid {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.commerce-v2 .channel-code-result.is-invalid {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.commerce-v2 .channel-code-result.is-unavailable {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.commerce-v2 .channel-tracking {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+}
+
+.commerce-v2 .channel-tracking-position {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.82rem;
+}
+
+.commerce-v2 .channel-tracking-position span {
+  color: var(--ros-text-soft);
+}
+
+/* ==========================================================================
+   Homologacao iFood (Onda 1): agendado, disputa, pagamento do canal, aviso
+   de pronto e recusa com motivos dinamicos. Tudo por token — os unicos
+   literais de cor permitidos aqui sao o vermelho do iFood (#ea1d2c) e o
+   branco por cima dele, ja usados no selo de origem.
+   ======================================================================== */
+
+/* AGENDADO: warning por token — nao e erro, e uma hora combinada que muda o
+   ritmo da operacao (e o SLA do parceiro). */
+.commerce-v2 .channel-schedule-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ros-warning) 34%, transparent);
+  font-family: var(--ros-font-ui);
+  font-size: 0.68rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.commerce-v2 .channel-schedule-chip.is-inline {
+  margin-right: 0.35rem;
+}
+
+.commerce-v2 .channel-schedule {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.commerce-v2 .channel-schedule-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.commerce-v2 .channel-schedule-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: 0.84rem;
+}
+
+.commerce-v2 .channel-schedule-row > span {
+  color: var(--ros-text-soft);
+}
+
+.commerce-v2 .channel-schedule-warning {
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--ros-radius-sm, 8px);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+/* Disputa: a moldura e do iFood (a pendencia e do parceiro, com prazo do
+   parceiro) — o resto da tela continua na paleta da casa. */
+.commerce-v2 .channel-dispute {
+  display: grid;
+  gap: 0.55rem;
+  border-radius: var(--ros-radius-md, 12px);
+  padding: 0.75rem;
+  background: var(--ros-surface-2);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #ea1d2c 38%, transparent);
+}
+
+.commerce-v2 .channel-dispute-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.commerce-v2 .channel-dispute-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.55rem;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: #ea1d2c;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* O contador vive em mm:ss — tabular para nao "dancar" a cada segundo. */
+.commerce-v2 .channel-dispute-countdown {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+  color: var(--ros-danger-strong);
+}
+
+.commerce-v2 .channel-dispute-scenario {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--ros-text);
+}
+
+.commerce-v2 .channel-dispute-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.commerce-v2 .channel-dispute-form {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.commerce-v2 .channel-dispute-form label {
+  font-size: 0.78rem;
+  color: var(--ros-text-soft);
+}
+
+.commerce-v2 .channel-dispute-form input {
+  width: 7.5rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--ros-radius-sm, 8px);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: 0.95rem;
+}
+
+/* Pagamento do canal: exibicao obrigatoria de homologacao. */
+.commerce-v2 .channel-payment {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.commerce-v2 .channel-payment-method {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.commerce-v2 .channel-payment-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: 0.84rem;
+}
+
+.commerce-v2 .channel-payment-row > span {
+  color: var(--ros-text-soft);
+}
+
+.commerce-v2 .channel-payment-prepaid {
+  color: var(--ros-success-strong);
+  font-size: 0.78rem;
+}
+
+.commerce-v2 .channel-payment-collect {
+  color: var(--ros-warning-strong);
+  font-size: 0.78rem;
+}
+
+/* TROCO em destaque warning: e o aviso que evita o entregador sair sem
+   dinheiro trocado — errar aqui e voltar do cliente sem concluir. */
+.commerce-v2 .channel-payment-change {
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--ros-radius-sm, 8px);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.commerce-v2 .channel-payment-row.is-benefit strong {
+  color: var(--ros-success-strong);
+}
+
+/* CPF/CNPJ selecionavel em um clique — vai digitado no emissor da nota. */
+.commerce-v2 .channel-payment-document {
+  font-family: var(--ros-font-mono);
+  font-size: 0.86rem;
+  color: var(--ros-text);
+  user-select: all;
+}
+
+.commerce-v2 .channel-ready {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+}
+
+/* Recusa com motivos dinamicos: radios grandes, um por linha — a lista vem
+   da API do parceiro e muda por pedido, nunca daqui. */
+.commerce-v2 .order-reject-pick {
+  font-size: 0.78rem;
+  color: var(--ros-text-soft);
+}
+
+.commerce-v2 .order-reject-reasons {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 13rem;
+  overflow-y: auto;
+}
+
+.commerce-v2 .order-reject-reason {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.42rem 0.55rem;
+  border-radius: var(--ros-radius-sm, 8px);
+  background: var(--ros-surface);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+  font-size: 0.82rem;
+  color: var(--ros-text);
+  cursor: pointer;
+}
+
+.commerce-v2 .order-reject-reason:has(input:checked) {
+  box-shadow: inset 0 0 0 1px var(--ros-danger-strong);
+}
+
+.commerce-v2 .order-reject-reasons-error {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+}
+
+/* Badge de disputa na central: vermelho do iFood de proposito — pendencia DO
+   parceiro, com prazo do parceiro. */
+.commerce-v2 .orders-dispute-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem;
+  border: 0;
+  border-radius: var(--ros-radius-pill, 999px);
+  background: #ea1d2c;
+  color: #fff;
+  font-family: var(--ros-font-ui);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.commerce-v2 .orders-dispute-badge span {
+  font-weight: 500;
+  opacity: 0.92;
+}
+
+/* Impressao automatica da comanda do canal — interruptor DO APARELHO.
+   Fica ao lado do chip de tempo real porque responde a mesma pergunta do
+   operador ("o que esta acontecendo sozinho nesta tela?"). */
+.commerce-v2 .orders-autoprint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-ui);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.commerce-v2 .orders-autoprint:has(input:checked) {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-soft);
+  color: var(--ros-text);
+}
+
+.commerce-v2 .orders-autoprint input {
+  inline-size: 0.95rem;
+  block-size: 0.95rem;
+  accent-color: var(--ros-brand-action);
+  cursor: pointer;
+}
+
+.commerce-v2 .orders-autoprint:focus-within {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 2px;
+}
+
+/* Faixa da fila: a previa abre sozinha, entao a tela precisa dizer por que. */
+.commerce-v2 .orders-autoprint-job {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-block-end: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--ros-border);
+  border-inline-start: 3px solid var(--ros-brand-action);
+  border-radius: var(--ros-radius-md, 12px);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.commerce-v2 .orders-autoprint-job > span {
+  flex: 1;
+  min-inline-size: 0;
+}

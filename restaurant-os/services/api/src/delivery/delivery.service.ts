@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -63,6 +64,16 @@ export interface DeliveryDto {
   distanceMeters: number | null;
   etaMinutes: number | null;
   placedAt: string;
+  /**
+   * Hora PROMETIDA ao cliente (pedido de canal AGENDADO). Null = imediata.
+   *
+   * Vem no DTO porque a lista precisa distinguir uma entrega para daqui a
+   * pouco de uma marcada para amanha as 20h: sem o campo as duas apareciam
+   * identicas em PENDING, e nada impedia despachar a segunda 34 horas antes
+   * da janela prometida. Null nunca vira `placedAt` — prometer o que ninguem
+   * prometeu e pior que nao saber.
+   */
+  promisedAt: string | null;
   minutesOut: number | null;
   /** Rota de rua real (OSRM) origem→endereço — [[lng,lat], …]. Só p/ DISPATCHED. */
   routeGeometry: [number, number][] | null;
@@ -86,6 +97,15 @@ export interface DeliveryDto {
   deliveredAt: string | null;
   /** Prazo prometido = saiu + ETA. */
   deadlineAt: string | null;
+  /**
+   * Sob Demanda: estado do pedido de entregador do PARCEIRO para esta entrega.
+   *
+   * `null` = nunca se pediu entregador do parceiro (estado normal). Vem no DTO
+   * porque a tela precisa ver isto SEM ter aberto o modal: sem o campo, o
+   * segundo tablet nao via pilula nenhuma e oferecia "Chamar entregador iFood"
+   * numa entrega que ja tinha motoboy do parceiro a caminho.
+   */
+  channelDriverStatus: string | null;
 }
 
 interface DeliveryRow {
@@ -105,6 +125,7 @@ interface DeliveryRow {
   distanceMeters: number | null;
   etaMinutes: number | null;
   placedAt: Date;
+  promisedAt: Date | null;
   dispatchedAt: Date | null;
   deliveredAt: Date | null;
   routeGeometry: Prisma.JsonValue;
@@ -124,6 +145,8 @@ interface DeliveryRow {
   paymentMethod: PaymentMethod | null;
   amountReceivedCents: number | null;
   changeCents: number;
+  /** Relacao 1-1 do Sob Demanda; ausente quando nunca se pediu entregador. */
+  channelDriverRequest?: { status: string } | null;
 }
 
 /**
@@ -168,6 +191,10 @@ export class DeliveryService {
             { status: 'DELIVERED', deliveredAt: { gte: startOfDay(now) } },
           ],
         },
+        // Só o status: o resto do Sob Demanda (cotação, rastreio, score) tem
+        // rota própria. Aqui basta o suficiente para a lista NÃO oferecer um
+        // segundo entregador para uma entrega que já tem um do parceiro.
+        include: { channelDriverRequest: { select: { status: true } } },
         orderBy: { placedAt: 'asc' },
       }),
     ]);
@@ -238,6 +265,7 @@ export class DeliveryService {
           distanceMeters: d.distanceMeters ?? distanceFromStore,
           etaMinutes,
           placedAt: d.placedAt.toISOString(),
+          promisedAt: d.promisedAt?.toISOString() ?? null,
           minutesOut,
           routeGeometry,
           routeDurationSec:
@@ -270,6 +298,7 @@ export class DeliveryService {
                   d.dispatchedAt.getTime() + etaMinutes * 60_000,
                 ).toISOString()
               : null,
+          channelDriverStatus: d.channelDriverRequest?.status ?? null,
         };
       },
     );
@@ -978,10 +1007,23 @@ export class DeliveryService {
     courierId: string,
     actorId?: string,
   ) {
-    const [delivery, courier] = await Promise.all([
+    const [delivery, courier, partnerDriver] = await Promise.all([
       this.find(tenantId, branchId, deliveryId),
       this.prisma.courier.findFirst({
         where: { id: courierId, tenantId, branchId },
+      }),
+      // Sob Demanda em andamento nesta MESMA entrega. Sem esta leitura, um
+      // tablet chama o entregador do iFood e outro atribui o entregador da
+      // casa: duas motos no mesmo endereço, e a casa paga o frete do parceiro
+      // por uma entrega que a própria equipe levou.
+      this.prisma.channelDriverRequest.findFirst({
+        where: {
+          tenantId,
+          branchId,
+          deliveryOrderId: deliveryId,
+          status: { in: ['REQUESTED', 'ASSIGNED'] },
+        },
+        select: { status: true },
       }),
     ]);
     if (!courier) throw new NotFoundException('Entregador não encontrado');
@@ -989,6 +1031,13 @@ export class DeliveryService {
       throw new BadRequestException(
         'Entregador precisa estar ativo e disponível',
       );
+    }
+    if (partnerDriver) {
+      throw new ConflictException({
+        code: 'DELIVERY_PARTNER_DRIVER_LIVE',
+        message:
+          'Esta entrega já tem entregador do iFood em andamento. Cancele o entregador do parceiro antes de atribuir alguém da casa.',
+      });
     }
     if (delivery.status !== 'PENDING' && delivery.status !== 'ASSIGNED') {
       throw new BadRequestException(

@@ -160,6 +160,20 @@
   overflow-wrap: anywhere;
 }
 
+/* AGENDADO: a faixa existe para desfazer a leitura de urgencia do cronometro.
+   Um pedido marcado para amanha as 20h com mm:ss subindo e indistinguivel de
+   um imediato atrasando — e quem atende manda produzir. */
+.sfr__scheduled {
+  margin: 1rem 0 0;
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
 .sfr__timer {
   margin: 1rem 0 0;
   font-size: var(--ros-text-sm);
@@ -302,4 +316,45 @@
   .sfr__btn--ghost {
     order: 3;
   }
+}
+
+/* ── Chamada do iFood ─────────────────────────────────────────────────────── */
+
+/* O vermelho do iFood no halo e no avatar.
+   Nao e enfeite: pedido do marketplace ja foi pago no aplicativo, tem prazo do
+   parceiro correndo e cancela sozinho se ninguem aceitar. Quem atende precisa
+   saber qual e ANTES de ler qualquer texto — cor chega antes de palavra.
+
+   Vem DEPOIS de `.sfr--muted` no arquivo, mas perde para ela na especificidade
+   combinada abaixo: som bloqueado continua ganhando de tudo, porque um alarme
+   mudo que ninguem sabe que esta mudo e o pior estado possivel. */
+.sfr--ifood .sfr__avatar {
+  background: #ea1d2c;
+  color: #fff;
+}
+
+.sfr--ifood .sfr__ring {
+  border-color: #ea1d2c;
+}
+
+/* Reafirma o aviso de mudo por cima da marca do parceiro. Mesma quantidade de
+   classes que a regra acima, entao a ordem no arquivo decide — e esta vem por
+   ultimo de proposito. */
+.sfr--ifood.sfr--muted .sfr__avatar {
+  background: var(--ros-warning);
+  color: var(--ros-text-inverse);
+}
+
+.sfr--ifood.sfr--muted .sfr__ring {
+  border-color: var(--ros-warning);
+}
+
+/* Wordmark em texto: a pagina roda offline no tablet do balcao e um arquivo
+   externo seria mais uma coisa para faltar na hora errada. */
+.sfr__mark-ifood {
+  font-family: var(--ros-font-display, inherit);
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
 }

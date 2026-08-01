@@ -6,7 +6,7 @@ import type {
   OrderChannel,
 } from "../../lib/api";
 import type { OrderTimelineEntry, OrdersPeriod } from "./orders.types";
-import { formatCurrency, formatTime } from "../../ui/formatters";
+import { formatCurrency, formatDate, formatTime } from "../../ui/formatters";
 
 /** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
 export type Translator = (
@@ -47,12 +47,55 @@ export const activeOrderStatuses = new Set<OrderStatus>([
   "READY",
 ]);
 
+/**
+ * Hora marcada deste pedido, quando existe.
+ *
+ * `preparationStartAt` e a hora de COMECAR o preparo (o que o backend usa
+ * para adiar a comanda); `scheduledTo` e a janela prometida ao cliente e so
+ * entra como reserva, quando o parceiro omitiu a primeira. Pedido imediato
+ * devolve null — e ausencia de campo nunca vira agendamento.
+ */
+export function getOrderScheduledStart(order: Order): Date | null {
+  const link = order.channelLink;
+  if (!link) return null;
+  const declared = link.preparationStartAt
+    ? new Date(link.preparationStartAt)
+    : null;
+  if (declared && Number.isFinite(declared.getTime())) return declared;
+  if ((link.orderTiming ?? "").toUpperCase() !== "SCHEDULED") return null;
+  if (!link.scheduledTo) return null;
+  const promised = new Date(link.scheduledTo);
+  return Number.isFinite(promised.getTime()) ? promised : null;
+}
+
+/**
+ * O pedido esta AGENDADO para uma hora que ainda nao chegou?
+ *
+ * Enquanto for verdade, o pedido nao esta parado por descuido: ele esta
+ * esperando a hora certa, e nenhuma leitura de atraso pode se aplicar.
+ */
+export function isOrderScheduledAhead(order: Order, now = Date.now()) {
+  const start = getOrderScheduledStart(order);
+  return start !== null && start.getTime() > now;
+}
+
+/**
+ * Minutos que o pedido leva NA PRODUCAO.
+ *
+ * A referencia e o mais TARDE entre `sentAt` e a hora marcada do preparo. O
+ * aceite grava `sentAt = agora` mesmo quando a cozinha fica adiada — aceitar
+ * e assumir o compromisso, produzir e outra decisao — entao contar a partir
+ * do `sentAt` transformava um agendado para amanha as 20h, aceito as 10h, num
+ * "atraso" de 10 horas que nunca existiu.
+ */
 export function getOrderElapsedMinutes(order: Order, now = Date.now()) {
-  const reference = order.sentAt ?? order.createdAt;
-  return Math.max(
-    0,
-    Math.floor((now - new Date(reference).getTime()) / 60_000),
+  const sent = order.sentAt ?? order.createdAt;
+  const scheduled = getOrderScheduledStart(order);
+  const reference = Math.max(
+    new Date(sent).getTime(),
+    scheduled ? scheduled.getTime() : 0,
   );
+  return Math.max(0, Math.floor((now - reference) / 60_000));
 }
 
 export function isOrderLate(order: Order, now = Date.now()) {
@@ -60,6 +103,8 @@ export function isOrderLate(order: Order, now = Date.now()) {
     Boolean(order.sentAt) &&
     activeOrderStatuses.has(order.status) &&
     order.status !== "DRAFT" &&
+    // Hora marcada no futuro: o pedido esta esperando, nao atrasando.
+    !isOrderScheduledAhead(order, now) &&
     getOrderElapsedMinutes(order, now) >= 20
   );
 }
@@ -217,6 +262,33 @@ function addTicketTimeline(
 
 export function formatOrderMoney(cents: number) {
   return formatCurrency(cents);
+}
+
+/**
+ * Data humana curta para pedido AGENDADO ("hoje às 19:30"). O operador decide
+ * com o relógio da loja na cabeça: dia relativo + hora local comunica mais
+ * rápido que uma data completa — e para depois de amanhã a data explícita
+ * volta, porque "sexta" ambíguo custa um preparo no dia errado.
+ */
+export function formatScheduleWhen(
+  t: Translator,
+  iso: string,
+  now = new Date(),
+) {
+  const date = new Date(iso);
+  const time = formatOrderTime(iso);
+  if (date.toDateString() === now.toDateString()) {
+    return t("orders.channelSchedule.whenToday", { time });
+  }
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  if (date.toDateString() === tomorrow.toDateString()) {
+    return t("orders.channelSchedule.whenTomorrow", { time });
+  }
+  return t("orders.channelSchedule.whenDate", {
+    date: formatDate(iso),
+    time,
+  });
 }
 
 export function formatOrderTime(value?: string | null) {

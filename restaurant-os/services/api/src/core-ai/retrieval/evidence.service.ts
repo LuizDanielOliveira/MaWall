@@ -136,7 +136,19 @@ export class EvidenceService {
           take: 20,
         }),
         this.prisma.deliveryOrder.findMany({
-          where: { tenantId, branchId, status: 'PENDING' },
+          where: {
+            tenantId,
+            branchId,
+            status: 'PENDING',
+            // AGENDADA para o futuro NÃO é backlog. A entrega de um pedido
+            // marcado para amanhã às 20h nasce PENDING com `placedAt` = hora
+            // do aceite; medir a fila só pelo `placedAt` fazia três agendados
+            // aceitos de manhã virarem "N entregas pendentes sem entregador,
+            // a mais antiga há 600 min" — e a Sinapse agia sobre um atraso
+            // que não existe. `promisedAt` null = imediata (o caso comum) e
+            // continua contando normalmente.
+            OR: [{ promisedAt: null }, { promisedAt: { lte: now } }],
+          },
           select: { placedAt: true },
           orderBy: { placedAt: 'asc' },
           take: 30,

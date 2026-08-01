@@ -35,23 +35,10 @@ export class IntegrationProviderWebhookService {
     body: unknown;
   }) {
     this.assertEnabled();
-    const connection = await this.prisma.integrationConnection.findFirst({
-      where: {
-        publicId: input.publicId,
-        provider: input.provider,
-        status: { in: ['ACTIVE', 'DEGRADED'] },
-      },
-      select: {
-        tenantId: true,
-        branchId: true,
-        provider: true,
-        adapterVersion: true,
-        executionRevision: true,
-        webhookSecretRef: true,
-        webhookSignatureVersion: true,
-        webhookSecretRevision: true,
-      },
-    });
+    const connection = await this.resolveConnectionForSignature(
+      input.provider,
+      input.publicId,
+    );
     // A mesma resposta cobre conexão inexistente, versão obsoleta e assinatura inválida.
     if (
       !connection ||
@@ -106,6 +93,45 @@ export class IntegrationProviderWebhookService {
       if (isRevisionFence(error)) throw invalidSignature();
       throw error;
     }
+  }
+
+  /**
+   * Descobre de QUEM e o webhook a partir do `publicId` da URL.
+   *
+   * E a unica consulta de conexao do sistema que nasce sem `tenantId`, e nao
+   * por descuido: webhook de parceiro chega sem sessao, e esta linha e
+   * justamente o que resolve o tenant que todo o resto do fluxo passa a usar
+   * literalmente. Por isso ela e UMA so, compartilhada com o webhook do iFood
+   * (`ifood-partner-webhook.service.ts`) em vez de copiada: uma segunda copia
+   * seria uma segunda porta com o mesmo poder, custando a mesma auditoria e
+   * abrindo a baseline do gate de escopo de tenant.
+   *
+   * `status` limitado a ACTIVE/DEGRADED de proposito: conexao em DRAFT ou
+   * DISABLED responde igual a conexao inexistente, sem contar ao chamador
+   * qual dos dois e.
+   */
+  resolveConnectionForSignature(provider: string, publicId: string) {
+    return this.prisma.integrationConnection.findFirst({
+      where: {
+        publicId,
+        provider,
+        status: { in: ['ACTIVE', 'DEGRADED'] },
+      },
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        provider: true,
+        mode: true,
+        adapterVersion: true,
+        executionRevision: true,
+        secretRef: true,
+        config: true,
+        webhookSecretRef: true,
+        webhookSignatureVersion: true,
+        webhookSecretRevision: true,
+      },
+    });
   }
 
   async rotateSecret(user: JwtPayload, publicId: string) {

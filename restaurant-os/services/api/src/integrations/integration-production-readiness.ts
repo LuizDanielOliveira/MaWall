@@ -1,0 +1,508 @@
+/**
+ * Prontidao para producao do canal — NUCLEO PURO.
+ *
+ * Recebe um retrato ja consultado e devolve o checklist. Nao conhece Prisma,
+ * Nest nem relogio proprio: o `now` entra pelo retrato. Isso existe para que o
+ * defeito mais caro desta tela — dizer READY sem ter olhado — seja provavel em
+ * teste de mesa, sem banco.
+ *
+ * Regra que vale para todo item: status sai de DADO. Quando o retrato nao sabe,
+ * o item vira UNKNOWN com o motivo escrito; quando o dado existe e reprova, vira
+ * ACTION_REQUIRED ou BLOCKED. Nada vira READY por omissao.
+ *
+ * `owner` diz QUEM resolve: SYSTEM e o que se conserta no produto (ligar a
+ * conexao, publicar o catalogo, configurar a comissao); MERCHANT e o que so o
+ * dono do CNPJ pode fazer no Portal do parceiro (homologacoes, rotacao de
+ * segredo, Widget). Misturar os dois transformaria a tela numa lista de
+ * culpados sem acao possivel.
+ */
+
+export type ReadinessStatus =
+  | 'READY'
+  | 'BLOCKED'
+  | 'ACTION_REQUIRED'
+  | 'UNKNOWN';
+
+export type ReadinessOwner = 'SYSTEM' | 'MERCHANT';
+
+export type ReadinessItem = {
+  key: string;
+  title: string;
+  status: ReadinessStatus;
+  detail: string;
+  owner: ReadinessOwner;
+  evidence?: Record<string, unknown>;
+};
+
+export type ReadinessSnapshot = {
+  /** Instante da leitura. Entra pelo retrato para o teste fixar o relogio. */
+  now: Date;
+  connection: {
+    status: string;
+    lastSuccessfulSyncAt: Date | null;
+    lastErrorCode: string | null;
+    /**
+     * Comissao em basis points. `null` = nao configurada; `0` e valor REAL
+     * (comissao zero existe em contrato negociado) e nunca pode ser tratado
+     * como ausencia — confundir os dois esconderia a taxa do dono.
+     */
+    commissionBps: number | null;
+    commissionBpsIfoodDelivery: number | null;
+    widgetUrl: string | null;
+  } | null;
+  catalog: {
+    activeMappings: number;
+    lastPublishedAt: Date | null;
+  };
+  /** `null` = a contagem nao pode ser feita; NUNCA vira 0. */
+  productsWithoutMapping: number | null;
+  finance: {
+    partnerSourcedLinks: number;
+    totalLinks: number;
+  };
+  disputes: {
+    open: number;
+  };
+  webhook: {
+    /** A rota do webhook do parceiro esta habilitada neste ambiente. */
+    routeEnabled: boolean;
+    /** Ultima entrega REALMENTE recebida do parceiro. */
+    lastReceiptAt: Date | null;
+    receipts: number;
+  };
+  /** Capacidades lidas do adapter registrado. `null` = adapter indisponivel. */
+  adapter: {
+    cancellationReasons: boolean;
+    verifyWebhookSignature: boolean;
+  } | null;
+};
+
+/** Janela do item de polling: acima disto a fonte parou de responder. */
+export const POLLING_FRESH_WINDOW_MS = 5 * 60 * 1000;
+
+export function buildProductionReadiness(snapshot: ReadinessSnapshot): {
+  items: ReadinessItem[];
+  readyCount: number;
+  totalCount: number;
+} {
+  const items: ReadinessItem[] = [
+    connectionItem(snapshot),
+    pollingItem(snapshot),
+    catalogItem(snapshot),
+    unmappedProductsItem(snapshot),
+    commissionItem(snapshot),
+    financeItem(snapshot),
+    cancellationReasonsItem(snapshot),
+    disputesItem(snapshot),
+    ...homologationItems(),
+    secretRotationItem(),
+    webhookUrlItem(snapshot),
+    widgetItem(snapshot),
+  ];
+
+  return {
+    items,
+    readyCount: items.filter((item) => item.status === 'READY').length,
+    totalCount: items.length,
+  };
+}
+
+function connectionItem(snapshot: ReadinessSnapshot): ReadinessItem {
+  const base = {
+    key: 'connection_active',
+    title: 'Conexao com o parceiro ativa',
+    owner: 'SYSTEM' as const,
+  };
+  if (!snapshot.connection) {
+    return {
+      ...base,
+      status: 'BLOCKED',
+      detail:
+        'Nenhuma conexao com o iFood existe nesta filial. Crie a conexao em Integracoes antes de qualquer outro passo.',
+    };
+  }
+  const { status } = snapshot.connection;
+  if (status === 'ACTIVE') {
+    return {
+      ...base,
+      status: 'READY',
+      detail: 'A conexao esta ativa.',
+      evidence: { status },
+    };
+  }
+  if (status === 'DEGRADED') {
+    return {
+      ...base,
+      status: 'ACTION_REQUIRED',
+      detail:
+        'A conexao esta degradada: o parceiro respondeu com erro na ultima tentativa. Revise as credenciais em Integracoes.',
+      evidence: {
+        status,
+        lastErrorCode: snapshot.connection.lastErrorCode,
+      },
+    };
+  }
+  return {
+    ...base,
+    status: 'BLOCKED',
+    detail: `A conexao esta em ${status} e nao troca dados com o parceiro. Ative-a em Integracoes.`,
+    evidence: { status },
+  };
+}
+
+function pollingItem(snapshot: ReadinessSnapshot): ReadinessItem {
+  const base = {
+    key: 'polling_recent',
+    title: 'Recebimento de eventos recente',
+    owner: 'SYSTEM' as const,
+  };
+  const lastSync = snapshot.connection?.lastSuccessfulSyncAt ?? null;
+  if (!lastSync) {
+    return {
+      ...base,
+      status: 'BLOCKED',
+      detail:
+        'Nenhum ciclo de leitura de eventos concluiu com sucesso ate agora. Sem isso, pedidos do parceiro nao chegam.',
+    };
+  }
+  const ageMs = snapshot.now.getTime() - lastSync.getTime();
+  if (ageMs <= POLLING_FRESH_WINDOW_MS) {
+    return {
+      ...base,
+      status: 'READY',
+      detail: 'A leitura de eventos concluiu ha menos de 5 minutos.',
+      evidence: { lastSuccessfulSyncAt: lastSync.toISOString(), ageMs },
+    };
+  }
+  return {
+    ...base,
+    status: 'ACTION_REQUIRED',
+    detail:
+      'A ultima leitura de eventos passou de 5 minutos. Verifique o agendador de integracoes e as credenciais da conexao.',
+    evidence: { lastSuccessfulSyncAt: lastSync.toISOString(), ageMs },
+  };
+}
+
+function catalogItem(snapshot: ReadinessSnapshot): ReadinessItem {
+  const base = {
+    key: 'catalog_published',
+    title: 'Catalogo publicado no parceiro',
+    owner: 'SYSTEM' as const,
+  };
+  const { activeMappings, lastPublishedAt } = snapshot.catalog;
+  if (activeMappings <= 0) {
+    return {
+      ...base,
+      status: 'BLOCKED',
+      detail:
+        'Nenhum item esta vinculado ao cardapio do parceiro. Publique o catalogo em Integracoes.',
+      evidence: { activeMappings },
+    };
+  }
+  if (!lastPublishedAt) {
+    // Ha vinculo, mas nenhum deles carrega data de publicacao: pode ser
+    // mapeamento feito a mao. Dizer READY aqui afirmaria uma publicacao que
+    // ninguem observou.
+    return {
+      ...base,
+      status: 'UNKNOWN',
+      detail:
+        'Existem itens vinculados, mas nenhum registra data de publicacao — os vinculos podem ter sido feitos a mao. Republique o catalogo para ter a confirmacao.',
+      evidence: { activeMappings },
+    };
+  }
+  return {
+    ...base,
+    status: 'READY',
+    detail: 'O catalogo tem itens vinculados e publicacao registrada.',
+    evidence: {
+      activeMappings,
+      lastPublishedAt: lastPublishedAt.toISOString(),
+    },
+  };
+}
+
+function unmappedProductsItem(snapshot: ReadinessSnapshot): ReadinessItem {
+  const base = {
+    key: 'products_unmapped',
+    title: 'Produtos sem vinculo com o parceiro',
+    owner: 'SYSTEM' as const,
+  };
+  const count = snapshot.productsWithoutMapping;
+  if (count === null) {
+    return {
+      ...base,
+      status: 'UNKNOWN',
+      detail:
+        'Nao foi possivel contar os produtos sem vinculo nesta leitura. O numero volta na proxima consulta.',
+    };
+  }
+  if (count === 0) {
+    return {
+      ...base,
+      status: 'READY',
+      detail: 'Todo produto ativo tem vinculo com o cardapio do parceiro.',
+      evidence: { productsWithoutMapping: 0 },
+    };
+  }
+  return {
+    ...base,
+    status: 'ACTION_REQUIRED',
+    detail: `${count} produto(s) ativo(s) sem vinculo. Pedido que chegar com um deles nao encontra o item local e cai na revisao manual.`,
+    evidence: { productsWithoutMapping: count },
+  };
+}
+
+function commissionItem(snapshot: ReadinessSnapshot): ReadinessItem {
+  const base = {
+    key: 'commission_configured',
+    title: 'Comissao do canal configurada',
+    owner: 'SYSTEM' as const,
+  };
+  if (!snapshot.connection) {
+    return {
+      ...base,
+      status: 'BLOCKED',
+      detail: 'Sem conexao nao ha onde configurar a comissao.',
+    };
+  }
+  const { commissionBps, commissionBpsIfoodDelivery } = snapshot.connection;
+  // `0` e configuracao valida e passa; so `null` reprova. O relatorio
+  // financeiro depende dessa distincao.
+  if (commissionBps === null) {
+    return {
+      ...base,
+      status: 'ACTION_REQUIRED',
+      detail:
+        'A comissao do canal nao foi informada. Sem ela o pedido materializa sem custo estimado e o liquido do dono fica errado.',
+      evidence: { commissionBps: null },
+    };
+  }
+  return {
+    ...base,
+    status: 'READY',
+    detail: 'A comissao esta configurada e congela em cada pedido novo.',
+    evidence: { commissionBps, commissionBpsIfoodDelivery },
+  };
+}
+
+function financeItem(snapshot: ReadinessSnapshot): ReadinessItem {
+  const base = {
+    key: 'finance_reconciliation',
+    title: 'Conciliacao financeira com o parceiro',
+    owner: 'MERCHANT' as const,
+  };
+  const { partnerSourcedLinks, totalLinks } = snapshot.finance;
+  if (partnerSourcedLinks > 0) {
+    return {
+      ...base,
+      status: 'READY',
+      detail:
+        'Ha pedidos com valores vindos do modulo financeiro do parceiro — a conciliacao esta funcionando.',
+      evidence: { partnerSourcedLinks, totalLinks },
+    };
+  }
+  return {
+    ...base,
+    status: 'ACTION_REQUIRED',
+    detail:
+      'Nenhum pedido trouxe valores do modulo financeiro do parceiro. Ate a homologacao Financial (CNPJ + formulario no Portal do Desenvolvedor) os valores continuam sendo ESTIMATIVA calculada pela comissao configurada.',
+    evidence: { partnerSourcedLinks: 0, totalLinks },
+  };
+}
+
+function cancellationReasonsItem(snapshot: ReadinessSnapshot): ReadinessItem {
+  const base = {
+    key: 'cancellation_reasons',
+    title: 'Motivos de cancelamento acessiveis',
+    owner: 'SYSTEM' as const,
+  };
+  if (!snapshot.adapter) {
+    return {
+      ...base,
+      status: 'UNKNOWN',
+      detail:
+        'O adapter do parceiro nao esta disponivel nesta leitura, entao nao da para dizer se os motivos de cancelamento sao alcancaveis.',
+    };
+  }
+  if (!snapshot.adapter.cancellationReasons) {
+    return {
+      ...base,
+      status: 'BLOCKED',
+      detail:
+        'O adapter instalado nao sabe buscar os motivos de cancelamento. Cancelar pedido do canal exige motivo da lista oficial.',
+    };
+  }
+  // O que se prova aqui e a nossa metade: a lista real e buscada ao vivo na
+  // hora do cancelamento, e so ali um 403 revelaria modulo nao habilitado.
+  return {
+    ...base,
+    status: 'READY',
+    detail:
+      'O adapter busca os motivos oficiais no parceiro. A lista e consultada ao vivo na tela de cancelamento.',
+    evidence: { source: 'ADAPTER_CAPABILITY' },
+  };
+}
+
+function disputesItem(snapshot: ReadinessSnapshot): ReadinessItem {
+  const base = {
+    key: 'disputes_pending',
+    title: 'Disputas pendentes',
+    owner: 'SYSTEM' as const,
+  };
+  const open = snapshot.disputes.open;
+  if (open === 0) {
+    return {
+      ...base,
+      status: 'READY',
+      detail: 'Nenhuma disputa aberta esperando resposta.',
+      evidence: { open: 0 },
+    };
+  }
+  return {
+    ...base,
+    status: 'ACTION_REQUIRED',
+    detail: `${open} disputa(s) aberta(s). Disputa sem resposta dentro do prazo e decidida a favor do cliente.`,
+    evidence: { open },
+  };
+}
+
+/**
+ * Homologacoes: SEMPRE ACTION_REQUIRED, e de proposito.
+ *
+ * Nada no nosso banco prova que o parceiro homologou — o resultado vive no
+ * Portal do Desenvolvedor, sem endpoint que responda por ele. Marcar READY por
+ * ausencia de contra-prova seria inventar a aprovacao mais cara do processo.
+ * O texto entrega o passo exato para o dono conferir em minutos.
+ */
+function homologationItems(): ReadinessItem[] {
+  return [
+    {
+      key: 'homologation_order',
+      title: 'Homologacao do modulo Order',
+      status: 'ACTION_REQUIRED',
+      owner: 'MERCHANT',
+      detail:
+        'Homologacao self-service no Portal do Desenvolvedor: confirmar, cancelar, despachar e concluir um pedido de teste. Exige conta com CNPJ e permite 1 tentativa a cada 4 horas.',
+    },
+    {
+      key: 'homologation_logistics',
+      title: 'Homologacao do modulo Logistics',
+      status: 'ACTION_REQUIRED',
+      owner: 'MERCHANT',
+      detail:
+        'Sessao agendada de 45 a 60 minutos com acesso remoto. O codigo de entrega (verifyDeliveryCode) e obrigatorio na demonstracao. Reprovar custa 15 dias de espera para a proxima.',
+    },
+    {
+      key: 'homologation_financial',
+      title: 'Homologacao do modulo Financial',
+      status: 'ACTION_REQUIRED',
+      owner: 'MERCHANT',
+      detail:
+        'Exige conta com CNPJ e envio do formulario no Portal do Desenvolvedor. Sem ela os repasses reais nao chegam e a conciliacao segue por estimativa.',
+    },
+  ];
+}
+
+function secretRotationItem(): ReadinessItem {
+  return {
+    key: 'client_secret_rotation',
+    title: 'Rotacao do clientSecret',
+    status: 'ACTION_REQUIRED',
+    owner: 'MERCHANT',
+    detail:
+      'O clientSecret do aplicativo e rotacionado no Portal do Desenvolvedor e nao pode ser lido de volta por nenhuma API. Depois de rotacionar, atualize a credencial da conexao em Integracoes na mesma janela.',
+  };
+}
+
+function webhookUrlItem(snapshot: ReadinessSnapshot): ReadinessItem {
+  const base = {
+    key: 'webhook_public_url',
+    title: 'URL publica de webhook',
+    owner: 'MERCHANT' as const,
+  };
+  const { routeEnabled, lastReceiptAt, receipts } = snapshot.webhook;
+  // A FLAG VEM PRIMEIRO. Com a rota desligada, a porta do parceiro responde
+  // 503 a todo evento real — e recibo antigo continuaria pintando o item de
+  // verde, afirmando o oposto do estado do sistema justamente no item que o
+  // dono usa para decidir que pode ir a producao.
+  if (!routeEnabled) {
+    return {
+      ...base,
+      status: 'ACTION_REQUIRED',
+      owner: 'SYSTEM',
+      detail:
+        'A rota de webhook do parceiro esta desabilitada neste ambiente (IFOOD_WEBHOOK_ENABLED). O recebimento por polling continua funcionando; o webhook exige URL publica HTTPS e allowlist dos IPs do parceiro.',
+      evidence: { routeEnabled: false, receipts },
+    };
+  }
+  if (lastReceiptAt) {
+    // Recibo gravado e a unica prova possivel deste item: significa que o
+    // parceiro alcancou a URL e a assinatura conferiu. O retrato so conta
+    // recibo da porta DO PARCEIRO — a porta generica e assinada com o nosso
+    // segredo e nao prova nada sobre o cadastro no Portal.
+    return {
+      ...base,
+      status: 'READY',
+      detail:
+        'O parceiro ja entregou eventos nesta URL e a assinatura conferiu.',
+      evidence: { lastReceiptAt: lastReceiptAt.toISOString(), receipts },
+    };
+  }
+  return {
+    ...base,
+    status: 'UNKNOWN',
+    detail:
+      'A rota esta habilitada, mas nenhuma entrega do parceiro chegou ainda. Nao da para saber daqui se a URL foi cadastrada no Portal do Desenvolvedor — o item confirma sozinho no primeiro evento recebido.',
+    evidence: { routeEnabled: true, receipts: 0 },
+  };
+}
+
+function widgetItem(snapshot: ReadinessSnapshot): ReadinessItem {
+  const base = {
+    key: 'widget_configured',
+    title: 'Widget do parceiro configurado',
+    owner: 'MERCHANT' as const,
+  };
+  const widgetUrl = snapshot.connection?.widgetUrl ?? null;
+  if (widgetUrl && isEmbeddableWidgetUrl(widgetUrl)) {
+    return {
+      ...base,
+      status: 'READY',
+      detail: 'O Widget esta configurado e aparece na tela de Integracoes.',
+      evidence: { widgetUrl },
+    };
+  }
+  if (widgetUrl) {
+    // O CRITERIO E O DA TELA. Ela so embute `https:`; aprovar aqui uma URL que
+    // o painel ao lado recusa somaria +1 no placar de um item que a propria
+    // pagina nao consegue renderizar — e o checklist existe justamente para
+    // nao aprovar por omissao.
+    return {
+      ...base,
+      status: 'ACTION_REQUIRED',
+      detail:
+        'A URL do Widget configurada nao e uma URL https valida, e a tela nao embute nada que nao seja https. Copie do Portal do Desenvolvedor o endereco completo, comecando por https://.',
+      evidence: { widgetUrl, embeddable: false },
+    };
+  }
+  return {
+    ...base,
+    status: 'ACTION_REQUIRED',
+    detail:
+      'O Widget (chat com o cliente, notificacoes e rastreio) e configurado no Portal do Desenvolvedor. Sem a URL gerada la nao ha o que embutir aqui.',
+  };
+}
+
+/**
+ * MESMO criterio de `ChannelWidgetSlot.isEmbeddableWidgetUrl` na interface:
+ * so `https:` embute. `javascript:` viraria execucao de script na nossa
+ * pagina e `http:` seria conteudo misto bloqueado pelo navegador.
+ */
+export function isEmbeddableWidgetUrl(value: string): boolean {
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}

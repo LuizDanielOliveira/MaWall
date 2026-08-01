@@ -84,7 +84,16 @@ import "./kds.css";
  *    barra própria de 64px e somente controles operacionais.
  */
 
-export type KdsBoardPermissions = KdsTicketPermissions & { canView: boolean };
+export type KdsBoardPermissions = KdsTicketPermissions & {
+  canView: boolean;
+  /**
+   * `order.notify_ready` — dispara o readyToPickup do canal pelo passe.
+   *
+   * Fora de `KdsTicketPermissions` de propósito: não é uma transição da
+   * comanda, é um aviso ao parceiro sobre o PEDIDO inteiro.
+   */
+  canSignalReady: boolean;
+};
 
 type KdsBoardProps = {
   token: string | null;
@@ -179,6 +188,14 @@ export function KdsBoard({
   const [message, setMessage] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
+  // readyToPickup ja disparado nesta sessao: avisar duas vezes chama o cliente
+  // duas vezes, e o 202 nao volta como estado no ticket.
+  const [signalledOrderIds, setSignalledOrderIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [signallingOrderId, setSignallingOrderId] = useState<string | null>(
+    null,
+  );
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [recentIds, setRecentIds] = useState<Set<string>>(() => new Set());
   const [pending, setPending] = useState<Map<string, KdsPendingAction>>(
@@ -492,6 +509,35 @@ export function KdsBoard({
       }
     },
     [runAction],
+  );
+
+  /**
+   * readyToPickup do canal, disparado pelo PASSE.
+   *
+   * Trava por pedido depois do sucesso: avisar duas vezes chama o cliente (ou
+   * o entregador) duas vezes. O 202 prova enfileiramento, não publicação — o
+   * resultado real chega como evento do parceiro, e por isso a tela não
+   * inventa nenhum estado além de "avisado daqui".
+   */
+  const signalChannelReady = useCallback(
+    async (order: { orderId: string }) => {
+      if (demo || !token) return;
+      if (signalledOrderIds.has(order.orderId)) return;
+      setSignallingOrderId(order.orderId);
+      try {
+        await api.notifyChannelOrderReady(token, order.orderId);
+        setSignalledOrderIds((current) => {
+          const next = new Set(current);
+          next.add(order.orderId);
+          return next;
+        });
+      } catch (error) {
+        setMessage(getProductionErrorMessage(t, error));
+      } finally {
+        setSignallingOrderId(null);
+      }
+    },
+    [demo, token, signalledOrderIds, t],
   );
 
   const runItemReady = useCallback(
@@ -1046,6 +1092,10 @@ export function KdsBoard({
           demo={demo}
           pending={pending}
           canDeliver={permissions.canDeliver}
+          canSignalReady={permissions.canSignalReady}
+          signalledOrderIds={signalledOrderIds}
+          signallingOrderId={signallingOrderId}
+          onSignalReady={signalChannelReady}
           onRelease={releaseOrder}
           onUndo={undoAction}
           onFocusTicket={focusTicket}

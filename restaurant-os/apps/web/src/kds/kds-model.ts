@@ -122,6 +122,16 @@ export type KdsPassOrder = {
   totalCount: number;
   /** Todas as praças READY → pedido completo aguardando liberação. */
   complete: boolean;
+  /**
+   * Pedido de canal que espera o sinal de PRONTO (readyToPickup).
+   *
+   * Obrigatório em retirada — é ele que chama o cliente para buscar — e em
+   * entrega do iFood avisa que a sacola está pronta para coleta. Antes disso
+   * o único gatilho no sistema vivia no painel de detalhe do pedido, atrás de
+   * uma permissão que o papel 'Cozinha' não tem: quem dava o passe não tinha
+   * como disparar, e a sacola esperava no balcão.
+   */
+  channelReady: boolean;
 };
 
 /** Capacidade estimada por praça quando não há configuração explícita. */
@@ -174,6 +184,21 @@ export function ticketOrigin(ticket: KitchenTicket): KdsOrigin {
     default:
       return "hall";
   }
+}
+
+/**
+ * Este ticket pertence a um pedido de canal que espera o sinal de PRONTO?
+ *
+ * Só iFood, só retirada/entrega, e nunca em rascunho ou cancelado: em mesa o
+ * sinal não existe, e num pedido que ninguém aceitou avisar "pronto" seria
+ * mentira para o cliente.
+ */
+export function needsChannelReadySignal(ticket: KitchenTicket): boolean {
+  const order = ticket.order;
+  if (!order) return false;
+  if (order.origin !== "IFOOD") return false;
+  if (order.status === "DRAFT" || order.status === "CANCELLED") return false;
+  return order.channel === "TAKEAWAY" || order.channel === "DELIVERY";
 }
 
 export function ticketCode(ticket: KitchenTicket): string {
@@ -439,6 +464,7 @@ export function buildSnapshot(
       doneCount: 0,
       totalCount: 0,
       complete: false,
+      channelReady: needsChannelReadySignal(vm.ticket),
     };
     entry.priority = entry.priority || vm.priority;
     entry.allergy = entry.allergy ?? vm.allergy;

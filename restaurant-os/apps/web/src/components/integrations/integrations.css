@@ -729,3 +729,1443 @@
     flex: 1 1 120px;
   }
 }
+
+/* Aviso de item sem codigo do parceiro.
+   Tom de alerta porque o vinculo criado aqui e mais fragil que os outros: vale
+   pelo NOME, e o parceiro pode renomear o item sem avisar ninguem. */
+.issue-list .issue-warn {
+  /* O token e `--ros-warning-strong`; `--ros-color-warning-strong` nao existe e
+     caia sempre no fallback, deixando o aviso com a cor do texto comum — isto e,
+     sem aviso nenhum. */
+  color: var(--ros-warning-strong);
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   Publicacao de cardapio no parceiro.
+
+   Casca herdada de `.integration-subpanel` (padding/borda/raio/fundo); daqui
+   para baixo so o que e especifico. Nenhuma cor literal alem do vermelho do
+   iFood, que e marca do parceiro e aparece SO como trilho: `#fff` sobre
+   `#ea1d2c` da 4,45:1 e reprovaria AA para texto normal.
+   ======================================================================== */
+.catalog-publication {
+  /* `.integration-detail` e bloco, nao grid: sem margem propria o painel colaria
+     no cartao de saude acima e no grid de colunas abaixo. */
+  margin: 10px 0;
+  box-shadow: inset 3px 0 0 0 #ea1d2c;
+}
+.catalog-publication > header {
+  flex-wrap: wrap;
+}
+.catalog-publication > header > div {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+}
+.catalog-publication > header span {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+.catalog-publication__brand {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, #ea1d2c 45%, var(--ros-border));
+  border-radius: 999px;
+  color: var(--ros-text);
+  font-size: 10px;
+  font-weight: 800;
+}
+.catalog-publication > p {
+  margin: 0 0 11px;
+  line-height: 1.5;
+}
+.catalog-publication__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Resumo do impacto: espelha o grid de 4 do `.data-health-card` porque e a
+   mesma leitura de relance, com a mesma hierarquia de valor sobre rotulo. */
+.catalog-publication__preview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.catalog-publication__preview > span {
+  display: grid;
+  gap: 3px;
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  text-transform: uppercase;
+}
+.catalog-publication__preview strong {
+  color: var(--ros-text);
+  font-size: 13px;
+}
+.catalog-publication__stamp {
+  margin: 0 0 11px;
+}
+
+/* Faixas de aviso: mesma anatomia (icone + bloco de texto), tom pela borda e
+   pelo fundo tonalizados — nunca cor semantica cheia atras de texto. */
+.catalog-publication__band {
+  display: flex;
+  gap: 9px;
+  margin-bottom: 11px;
+  padding: 11px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+.catalog-publication__band > svg {
+  flex: 0 0 auto;
+}
+.catalog-publication__band > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.catalog-publication__band strong {
+  color: var(--ros-text);
+  font-size: 12px;
+}
+.catalog-publication__band span {
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.catalog-publication__band ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding-left: 17px;
+  color: var(--ros-text-soft);
+  font-size: 10px;
+}
+.catalog-publication__band > div > button {
+  justify-self: start;
+  min-height: 44px;
+}
+.catalog-publication__band.is-blocker {
+  border-color: color-mix(in srgb, var(--ros-danger) 38%, var(--ros-border));
+  background: color-mix(in srgb, var(--ros-danger) 7%, var(--ros-surface));
+}
+.catalog-publication__band.is-blocker > svg {
+  color: var(--ros-danger);
+}
+.catalog-publication__band.is-risk,
+.catalog-publication__band.is-paused,
+.catalog-publication__band.is-orphans {
+  border-color: color-mix(in srgb, var(--ros-warning) 35%, var(--ros-border));
+  background: var(--ros-warning-soft);
+}
+.catalog-publication__band.is-risk > svg,
+.catalog-publication__band.is-paused > svg,
+.catalog-publication__band.is-orphans > svg {
+  color: var(--ros-warning);
+}
+/* Preco da casa num canal com comissao e o aviso que mais custa dinheiro
+   quando ignorado: ganha o tom mais forte da escala de alerta. */
+.catalog-publication__band.is-house {
+  border-color: color-mix(in srgb, var(--ros-warning-strong) 45%, var(--ros-border));
+  background: color-mix(in srgb, var(--ros-warning-strong) 10%, var(--ros-surface));
+}
+.catalog-publication__band.is-house > svg,
+.catalog-publication__band.is-house strong {
+  color: var(--ros-warning-strong);
+}
+.catalog-publication__band.is-locked {
+  border-color: color-mix(in srgb, var(--ros-warning) 35%, var(--ros-border));
+  background: var(--ros-color-ivory-300);
+}
+.catalog-publication__band.is-clear {
+  border-color: color-mix(in srgb, var(--ros-success) 32%, var(--ros-border));
+  background: color-mix(in srgb, var(--ros-success) 7%, var(--ros-surface));
+}
+.catalog-publication__band.is-clear > svg {
+  color: var(--ros-success);
+}
+.catalog-publication__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  min-height: 44px;
+  color: var(--ros-brand-strong);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+/* Reconhecimento explicito: alvo de toque generoso porque e o clique que
+   assume responsabilidade, nao um enfeite de formulario. */
+.catalog-publication__ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  cursor: pointer;
+}
+.catalog-publication__ack input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  accent-color: var(--ros-brand-action);
+}
+.catalog-publication__ack span {
+  color: var(--ros-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.catalog-publication__items {
+  display: grid;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+.catalog-publication__itemsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.catalog-publication__itemsHead strong {
+  font-size: 12px;
+}
+.catalog-publication__tableWrap {
+  overflow-x: auto;
+}
+.catalog-publication__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+/* A legenda existe para a tecnologia assistiva; o titulo visivel do bloco ja
+   diz a mesma coisa e repetir na tela seria ruido. */
+.catalog-publication__caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.catalog-publication__table th {
+  padding: 0 8px 7px;
+  border-bottom: 1px solid var(--ros-border);
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  font-weight: 760;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.catalog-publication__table td {
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--ros-border);
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  vertical-align: top;
+}
+.catalog-publication__table td strong {
+  display: block;
+  color: var(--ros-text);
+  font-size: 11.5px;
+}
+.catalog-publication__table td small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ros-text-muted);
+  font-size: 9px;
+}
+.catalog-publication__table td small em {
+  color: var(--ros-brand-strong);
+  font-style: normal;
+  font-weight: 760;
+}
+/* Trilho a esquerda em vez de fundo cheio: a linha continua legivel e o tipo de
+   mudanca fica identificavel sem depender so da coluna Acao. */
+.catalog-publication__row.is-create td:first-child {
+  box-shadow: inset 3px 0 0 0 var(--ros-success);
+}
+.catalog-publication__row.is-update td:first-child {
+  box-shadow: inset 3px 0 0 0 var(--ros-brand-action);
+}
+.catalog-publication__row.is-unchanged td {
+  color: var(--ros-text-muted);
+}
+.catalog-publication__row.is-unchanged td strong {
+  color: var(--ros-text-soft);
+  font-weight: 700;
+}
+.catalog-publication__source {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ros-color-ivory-300);
+  /* `text-soft`, nao `text-muted`: a 9px sobre o ivory-300 do selo, o muted
+     reprova AA no tema claro (4,33:1) — e este selo e o que distingue preco
+     de canal de preco de salao, linha a linha. */
+  color: var(--ros-text-soft);
+  font-size: 9px;
+  font-weight: 750;
+}
+/* Preco da casa e a origem que precisa ser notada linha a linha; preco de canal
+   e o caso esperado e fica neutro. */
+.catalog-publication__source.is-house {
+  background: color-mix(in srgb, var(--ros-warning-strong) 16%, var(--ros-surface));
+  color: var(--ros-warning-strong);
+}
+/* Complementos e foto sao selos DISCRETOS na celula do produto, no mesmo tom
+   neutro do selo de origem de preco: o caso comum (item sem grupo, sem foto)
+   nao ganha ruido nenhum, e o item que leva escolhas — onde o preco final do
+   pedido muda no parceiro — e o que salta aos olhos por excecao. */
+.catalog-publication__extras,
+.catalog-publication__photo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  /* Os selos dividem a linha com o de origem de preco: sem a folga eles
+     encostariam e leriam como um selo so. */
+  margin-left: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ros-color-ivory-300);
+  /* `text-soft` pelo mesmo motivo do selo de origem: a 9px sobre o ivory-300,
+     o muted reprova AA no tema claro. */
+  color: var(--ros-text-soft);
+  font-size: 9px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.catalog-publication__delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+/* Queda de preco em vermelho de proposito: vender mais barato do que se
+   pretendia e a perda que nao volta. Alta e reclamacao reversivel.
+   `danger-strong`, nao `danger`: a 11.5px sobre o ivory-200 do subpainel,
+   `--ros-danger` fica abaixo de AA (4,36:1 claro / 4,16:1 escuro) — e esta e
+   exatamente a coluna que existe para impedir publicar queda sem ver. */
+.catalog-publication__delta.is-down {
+  color: var(--ros-danger-strong);
+}
+.catalog-publication__delta.is-up {
+  color: var(--ros-warning-strong);
+}
+.catalog-publication__table td > strong.catalog-publication__paused {
+  color: var(--ros-warning-strong);
+}
+.catalog-publication__cellLabel {
+  display: none;
+}
+
+.catalog-publication__confirm {
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 34%, var(--ros-border));
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--ros-danger) 6%, var(--ros-surface));
+}
+.catalog-publication__confirm label {
+  display: grid;
+  gap: 5px;
+  color: var(--ros-text);
+  font-size: 11px;
+  font-weight: 750;
+}
+.catalog-publication__confirm input,
+.catalog-publication__confirm textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text);
+  font: inherit;
+}
+.catalog-publication__confirm textarea {
+  resize: vertical;
+}
+.catalog-publication__confirm p {
+  margin: 0;
+  color: var(--ros-danger);
+  font-size: 11px;
+}
+.catalog-publication__confirm > button {
+  justify-self: end;
+  min-height: 44px;
+}
+
+.catalog-publication__result {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 11px;
+  background: var(--ros-surface);
+}
+.catalog-publication__result.is-ok {
+  border-color: color-mix(in srgb, var(--ros-success) 34%, var(--ros-border));
+}
+.catalog-publication__result.is-partial {
+  border-color: color-mix(in srgb, var(--ros-warning) 40%, var(--ros-border));
+}
+.catalog-publication__result > strong {
+  font-size: 12px;
+}
+.catalog-publication__result > span {
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  font-weight: 750;
+}
+.catalog-publication__result > p {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+.catalog-publication__result ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.catalog-publication__result li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 8px 9px;
+  border-left: 3px solid var(--ros-border);
+  border-radius: 7px;
+  background: var(--ros-color-ivory-200);
+}
+/* Classes espelham o vocabulario do SERVIDOR (PUBLISHED/UNCHANGED/REJECTED/
+   RETRYABLE/UNKNOWN/SKIPPED): uma classe orfa cairia no trilho neutro e a
+   falha perderia a cor antes de perder a palavra. UNCHANGED fica neutro de
+   proposito — nao subiu nada, nao ha o que celebrar nem corrigir. */
+.catalog-publication__result li.is-published {
+  border-left-color: var(--ros-success);
+}
+.catalog-publication__result li.is-retryable,
+.catalog-publication__result li.is-unknown,
+.catalog-publication__result li.is-skipped {
+  border-left-color: var(--ros-warning);
+}
+.catalog-publication__result li.is-rejected {
+  border-left-color: var(--ros-danger);
+}
+.catalog-publication__result li strong {
+  font-size: 11px;
+}
+.catalog-publication__result li em {
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 760;
+  text-transform: uppercase;
+}
+/* O motivo da falha vem do parceiro e e a unica pista acionavel: ocupa a linha
+   inteira em vez de ser cortado numa coluna estreita. `danger-strong` porque a
+   10px sobre o ivory-200 da linha, `--ros-danger` reprova AA (4,36/4,16:1) —
+   e ilegivel aqui significa republicar o mesmo plano sem corrigir nada. */
+.catalog-publication__result li small {
+  grid-column: 1 / -1;
+  color: var(--ros-danger-strong);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+/* Aviso de foto: o ITEM subiu — preco e disponibilidade estao na loja — e so a
+   foto ficou de fora. Tom de AVISO, nunca o vermelho de falha: pintar de danger
+   mandaria o operador reler um plano que ja esta correto. `warning-strong`
+   porque a 10px sobre o ivory-200 da linha o warning puro reprova AA. */
+.catalog-publication__result li small.catalog-publication__imageWarning {
+  color: var(--ros-warning-strong);
+}
+
+@media (max-width: 900px) {
+  .catalog-publication__preview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Abaixo de 680px a tabela vira cartoes: seis colunas em tela de celular sairiam
+   em scroll horizontal, e a coluna de variacao — a que impede publicar preco
+   errado — seria justamente a que ficaria fora da tela. */
+@media (max-width: 680px) {
+  .catalog-publication__table thead {
+    display: none;
+  }
+  .catalog-publication__table,
+  .catalog-publication__table tbody,
+  .catalog-publication__table tr,
+  .catalog-publication__table td {
+    display: block;
+    width: auto;
+  }
+  .catalog-publication__table tr {
+    margin-bottom: 8px;
+    padding: 2px 0;
+    border: 1px solid var(--ros-border);
+    border-radius: 10px;
+    background: var(--ros-surface);
+  }
+  .catalog-publication__table td {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 4px 10px;
+    min-height: 44px;
+    border-bottom: 0;
+  }
+  .catalog-publication__table td:not(:last-child) {
+    border-bottom: 1px solid var(--ros-border);
+  }
+  .catalog-publication__row.is-create td:first-child,
+  .catalog-publication__row.is-update td:first-child {
+    box-shadow: none;
+  }
+  .catalog-publication__row.is-create {
+    border-left-width: 3px;
+    border-left-color: var(--ros-success);
+  }
+  .catalog-publication__row.is-update {
+    border-left-width: 3px;
+    border-left-color: var(--ros-brand-action);
+  }
+  .catalog-publication__cellLabel {
+    display: block;
+    grid-row: 1;
+    grid-column: 1;
+    color: var(--ros-text-muted);
+    font-size: 9px;
+    font-weight: 760;
+    text-transform: uppercase;
+  }
+  .catalog-publication__table td > strong,
+  .catalog-publication__table td > span:not(.catalog-publication__cellLabel) {
+    grid-row: 1;
+    grid-column: 2;
+    text-align: right;
+  }
+  .catalog-publication__table td > small {
+    grid-column: 1 / -1;
+  }
+  .catalog-publication__table td:first-child {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .catalog-publication__table td:first-child > strong,
+  .catalog-publication__table td:first-child > span:not(.catalog-publication__cellLabel) {
+    grid-row: auto;
+    grid-column: 1;
+    text-align: left;
+  }
+  .catalog-publication__source,
+  .catalog-publication__extras,
+  .catalog-publication__photo {
+    justify-self: start;
+    /* No cartao cada selo vira linha propria do grid: a folga lateral que os
+       separava na mesma linha viraria um degrau de alinhamento. */
+    margin-left: 0;
+  }
+  .catalog-publication__confirm > button,
+  .catalog-publication__actions > button,
+  .catalog-publication__itemsHead > button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 420px) {
+  .catalog-publication__preview {
+    grid-template-columns: 1fr;
+  }
+  .catalog-publication__result li {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Origem copiavel do ID de confirmacao.
+   Placeholder nao se copia: sem esta faixa o operador digita um UUID de 36
+   caracteres na mao — e um caractere trocado e invisivel a olho nu (aconteceu
+   em campo no primeiro uso: dois erros de digitacao num so preenchimento). */
+.catalog-publication__confirm-source {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--ros-text-soft);
+}
+
+.catalog-publication__confirm-source code {
+  padding: 0.25rem 0.5rem;
+  /* px como o resto da secao: o contrato desta folha exige que todo token
+     usado flipe no tema escuro, e radius/font nao flipam — a secao inteira
+     resolve raio em px e fonte por heranca. */
+  border-radius: 9px;
+  background: var(--ros-surface);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+  font-size: 0.76rem;
+  color: var(--ros-text);
+  /* Selecionavel de um clique mesmo sem clipboard (http local). */
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+.catalog-publication__confirm-mismatch {
+  margin: 0.25rem 0 0;
+  font-size: 0.78rem;
+  /* Sem fallback hex: o contrato desta folha admite um unico literal (a marca
+     do iFood), e o token existe nos dois temas. */
+  color: var(--ros-warning);
+}
+
+/* ==========================================================================
+   Comissao do canal (estimativa configurada)
+   --------------------------------------------------------------------------
+   A comissao real nao chega pela API do iFood; o que se edita aqui e a
+   estimativa que a materializacao congela por pedido. Tudo em tokens --ros-*
+   para flipar nos dois temas — o unico literal admitido nesta folha e a marca
+   do iFood, que este bloco nem usa.
+   ========================================================================== */
+.wizard-field-error {
+  color: var(--ros-danger);
+  font-weight: 700;
+}
+
+.integration-commission {
+  display: grid;
+  gap: 9px;
+}
+
+.integration-commission > p {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* Sem comissao configurada: o pedido entra sem estimativa e o relatorio de
+   canais avisa — o painel repete o aviso na origem do problema. */
+.integration-commission-unset {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--ros-warning) 32%, var(--ros-border));
+  border-radius: 9px;
+  background: var(--ros-warning-soft);
+  font-size: 10.5px;
+}
+
+.integration-commission-unset svg {
+  flex: 0 0 auto;
+  color: var(--ros-warning);
+}
+
+.integration-commission-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+}
+
+.integration-commission-row label {
+  display: grid;
+  gap: 6px;
+  color: var(--ros-text-soft);
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.integration-commission-row input {
+  width: 110px;
+  min-height: 38px;
+  padding: 9px 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+}
+
+/* ==========================================================================
+   Taxas do canal (presets dos planos oficiais + 3 campos editaveis).
+   Nenhuma cor literal: tudo por token, flipando nos dois temas.
+   ======================================================================== */
+.integration-fees-preset {
+  display: grid;
+  gap: 6px;
+  color: var(--ros-text-soft);
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.integration-fees-preset select {
+  min-height: 38px;
+  max-width: 260px;
+  padding: 9px 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+}
+
+.integration-fees-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 9px;
+}
+
+/* Campo de taxa: mesma linguagem do campo de comissao original, mas em grid
+   porque agora sao tres e empilha-los espremeria o painel. */
+.integration-commission-row.is-fee-field {
+  display: grid;
+  align-items: start;
+  gap: 6px;
+  color: var(--ros-text-soft);
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.integration-commission-row.is-fee-field input {
+  width: 100%;
+}
+
+.integration-commission-row.is-fee-field small {
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+/* O lembrete que impede o preset de virar verdade: o valor real e o do
+   contrato no Portal do Parceiro. */
+.integration-fees-portal {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--ros-warning);
+  border-radius: 6px;
+  background: var(--ros-warning-soft);
+  color: var(--ros-text-soft);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.integration-fees-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ========================================================================== */
+/* ONDA 3 — Avaliacoes, Prontidao para producao e slot do Widget              */
+/* ========================================================================== */
+
+/* --------------------------------------------------------- avaliacoes --- */
+
+/* URL de webhook: o unico dado da tela feito para ser COPIADO. A caixa
+   quebra em qualquer largura porque o publicId e um uuid — cortar a URL no
+   overflow entregaria ao lojista um endereco pela metade. */
+.integration-webhook-url-value {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 0.75rem 0 0;
+}
+
+.integration-webhook-url-value code {
+  flex: 1 1 18rem;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ros-border);
+  /* Raio literal: os contratos de tema exigem que todo token --ros-* usado
+     aqui FLIPE no dark, e raio nao muda com o tema. */
+  border-radius: 10px;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.integration-webhook-url-hint {
+  margin: 0.5rem 0 0;
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+}
+
+.channel-reviews {
+  display: grid;
+  gap: 10px;
+}
+
+.channel-reviews > header > svg {
+  color: var(--ros-warning-strong);
+}
+
+.channel-review-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+
+/* Sumario ausente e ESTADO, com o mesmo peso visual de um aviso — nunca um
+   cartao vazio que pareceria media zero. */
+.channel-review-summary.is-unavailable {
+  gap: 8px;
+  border-color: color-mix(in srgb, var(--ros-warning) 35%, var(--ros-border));
+  background: var(--ros-warning-soft);
+  color: var(--ros-text-soft);
+  font-size: 11px;
+}
+
+.channel-review-summary.is-unavailable > svg {
+  flex: 0 0 auto;
+  color: var(--ros-warning-strong);
+}
+
+.channel-review-average {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 92px;
+}
+
+.channel-review-average strong {
+  color: var(--ros-text);
+  font-size: 26px;
+  line-height: 1.05;
+}
+
+.channel-review-average span {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+
+.channel-review-distribution {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 3px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.channel-review-distribution li {
+  display: grid;
+  grid-template-columns: 10px 12px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 6px;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+
+.channel-review-distribution svg {
+  color: var(--ros-warning-strong);
+}
+
+.channel-review-distribution i {
+  display: block;
+  block-size: 6px;
+  border-radius: 999px;
+  background: var(--ros-canvas-soft);
+}
+
+.channel-review-distribution i > b {
+  display: block;
+  block-size: 100%;
+  border-radius: 999px;
+  background: var(--ros-warning-strong);
+}
+
+.channel-review-distribution em {
+  color: var(--ros-text-soft);
+  font-style: normal;
+  text-align: end;
+}
+
+.channel-review-nodistribution {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+.channel-review-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.channel-review-filter {
+  min-block-size: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+/* "Nao respondidas" e a pergunta operacional do dia — nasce em destaque. */
+.channel-review-filter.is-primary {
+  border-color: color-mix(in srgb, var(--ros-warning) 45%, var(--ros-border));
+  color: var(--ros-warning-strong);
+}
+
+.channel-review-filter.is-active {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.channel-review-minrating {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: auto;
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+
+.channel-review-minrating select {
+  min-block-size: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 11px;
+}
+
+.channel-review-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.channel-review {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+
+.channel-review.is-answered {
+  border-color: color-mix(in srgb, var(--ros-success) 28%, var(--ros-border));
+}
+
+.channel-review-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.channel-review-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.channel-review-stars .is-on {
+  color: var(--ros-warning-strong);
+  fill: currentColor;
+}
+
+.channel-review-stars .is-off {
+  color: var(--ros-border-strong);
+}
+
+.channel-review-stars strong {
+  margin-inline-start: 4px;
+  color: var(--ros-text);
+  font-size: 11px;
+}
+
+/* Sem nota nao ha estrela nenhuma: cinco vazias afirmariam um zero. */
+.channel-review-stars.is-empty {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  font-style: italic;
+}
+
+.channel-review-who {
+  color: var(--ros-text);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.channel-review-head small {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+
+.channel-review-order {
+  margin-inline-start: auto;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-mono);
+  font-size: 9.5px;
+  user-select: all;
+}
+
+.channel-review-noorder {
+  margin-inline-start: auto;
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+}
+
+.channel-review-comment {
+  margin: 0;
+  color: var(--ros-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.channel-review-comment.is-muted {
+  color: var(--ros-text-muted);
+  font-style: italic;
+}
+
+.channel-review-answer {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ros-success-soft);
+}
+
+.channel-review-answer > svg {
+  flex: 0 0 auto;
+  color: var(--ros-success-strong);
+}
+
+.channel-review-answer strong {
+  display: block;
+  color: var(--ros-success-strong);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.channel-review-answer p {
+  margin: 2px 0 0;
+  color: var(--ros-text);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.channel-review-answer small {
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+}
+
+/*
+ * Resposta gravada AQUI cujo envio o parceiro recusou. O bloco perde o tom de
+ * sucesso: pintar de verde uma resposta que o cliente nunca vera e a mentira
+ * mais cara desta tela.
+ */
+.channel-review-answer.is-rejected {
+  background: var(--ros-danger-soft);
+}
+
+.channel-review-answer.is-rejected > svg,
+.channel-review-answer.is-rejected strong {
+  color: var(--ros-danger);
+}
+
+.channel-review-delivery {
+  display: block;
+  margin-block-start: 3px;
+  font-weight: 600;
+}
+
+.channel-review-delivery.is-sent {
+  color: var(--ros-success-strong);
+}
+
+.channel-review-delivery.is-failed {
+  color: var(--ros-danger);
+}
+
+.channel-review-delivery.is-pending,
+.channel-review-delivery.is-partner {
+  color: var(--ros-text-soft);
+}
+
+/* Enfileirado != publicado no iFood. Tom informativo, nunca de sucesso. */
+.channel-review-queued {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--ros-info-soft);
+  color: var(--ros-text-soft);
+  font-size: 11px;
+}
+
+.channel-review-open {
+  justify-self: start;
+}
+
+.channel-review-form {
+  display: grid;
+  gap: 6px;
+}
+
+.channel-review-form label {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.channel-review-form textarea {
+  padding: 8px 9px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-family: inherit;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.channel-review-formfoot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.channel-review-formfoot > span {
+  margin-inline-end: auto;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: 10px;
+}
+
+.channel-review-formfoot > span.is-over {
+  color: var(--ros-danger);
+}
+
+.channel-review-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  font-size: 11px;
+}
+
+.channel-review-locked,
+.channel-review-empty {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+}
+
+.channel-review-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+/* -------------------------------------------------------- prontidao ----- */
+
+.integration-readiness {
+  display: grid;
+  gap: 10px;
+}
+
+.integration-readiness > header > svg {
+  color: var(--ros-brand-strong);
+}
+
+.integration-readiness > header > div {
+  flex: 1 1 auto;
+}
+
+.integration-readiness-score {
+  padding: 3px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.integration-readiness-list {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.integration-readiness-item {
+  display: flex;
+  gap: 9px;
+  padding: 9px 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+
+.integration-readiness-item > svg {
+  flex: 0 0 auto;
+  margin-block-start: 1px;
+}
+
+.integration-readiness-item > div {
+  display: grid;
+  gap: 3px;
+  min-inline-size: 0;
+}
+
+.integration-readiness-item.is-ready > svg {
+  color: var(--ros-success-strong);
+}
+
+.integration-readiness-item.is-blocked > svg {
+  color: var(--ros-danger-strong);
+}
+
+.integration-readiness-item.is-action > svg {
+  color: var(--ros-warning-strong);
+}
+
+/* UNKNOWN nao e meio pronto: tom neutro, jamais verde. */
+.integration-readiness-item.is-unknown > svg {
+  color: var(--ros-text-muted);
+}
+
+.integration-readiness-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.integration-readiness-line strong {
+  color: var(--ros-text);
+  font-size: 12px;
+}
+
+.integration-readiness-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.integration-readiness-chip.is-ready {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.integration-readiness-chip.is-blocked {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.integration-readiness-chip.is-action {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.integration-readiness-chip.is-unknown {
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+}
+
+.integration-readiness-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.integration-readiness-owner.is-merchant {
+  border-color: color-mix(in srgb, var(--ros-info) 40%, var(--ros-border));
+  background: var(--ros-info-soft);
+  color: var(--ros-text-soft);
+}
+
+.integration-readiness-item p {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* Uma linha por par `chave: valor` do retrato do servidor. */
+.integration-readiness-evidence {
+  display: block;
+  justify-self: start;
+  inline-size: fit-content;
+  margin-block-start: 3px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: 9.5px;
+  overflow-wrap: anywhere;
+}
+
+.integration-readiness-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+  font-size: 11px;
+}
+
+.integration-readiness-empty {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 11px;
+}
+
+/* ------------------------------------------------------------ widget ---- */
+
+.integration-widget {
+  display: grid;
+  gap: 10px;
+}
+
+.integration-widget > header > svg {
+  color: var(--ros-brand-strong);
+}
+
+.integration-widget-frame {
+  inline-size: 100%;
+  block-size: 26rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+
+.integration-widget-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  color: var(--ros-brand-strong);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Sem URL configurada no Portal: estado explicado, nunca iframe quebrado. */
+.integration-widget-empty {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border: 1px dashed var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-canvas-soft);
+}
+
+.integration-widget-empty p {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.integration-widget-step {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+/* A URL vem do Portal e e colada AQUI: sem este campo o slot acima nunca sai
+   de "nao configurado" e o checklist de prontidao nunca fecha. */
+.integration-widget-form {
+  display: grid;
+  gap: 6px;
+}
+
+.integration-widget-form label {
+  display: grid;
+  gap: 4px;
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.integration-widget-form input {
+  inline-size: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.integration-widget-form small {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.integration-widget-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.integration-widget-saved {
+  color: var(--ros-success-strong);
+  font-weight: 700;
+}

@@ -1,0 +1,198 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+/**
+ * CONTRATO DA HONESTIDADE OPERACIONAL DO CANAL.
+ *
+ * Cada teste aqui prende uma afirmacao que a tela fazia e que NAO era
+ * verdade. Todas custaram a mesma coisa: alguem agiu (ou deixou de agir) com
+ * base num texto que o sistema nao podia sustentar.
+ *
+ *  1. AGENDADO virava "Atrasado". O aceite grava `sentAt = agora` mesmo com a
+ *     cozinha adiada, e o chip AGENDADO so existia enquanto o pedido estava na
+ *     fila de aceite (que so devolve DRAFT). Um pedido de amanha as 20h,
+ *     aceito as 10h, aparecia as 10h25 como atraso de 10 horas.
+ *  2. A chamada em tela cheia mostrava o mesmo cronometro mm:ss para um
+ *     agendado e para um imediato.
+ *  3. "Nenhuma pausa ativa." era impresso quando a leitura das pausas FALHOU —
+ *     o dono concluia que a loja estava vendendo com ela parada.
+ *  4. "Nada pendente com o cliente" era impresso quando o espelho de
+ *     avaliacoes nunca recebeu uma linha.
+ *  5. Botoes de recusa e de disputa apareciam para quem levaria 403, com o
+ *     SLA de 8 minutos correndo.
+ *  6. A URL de webhook que o lojista precisa cadastrar no Portal nao existia
+ *     em tela nenhuma.
+ *  7. O passe do KDS nao tinha como disparar o readyToPickup (obrigatorio em
+ *     retirada) — e o papel 'Cozinha' nem tinha permissao para o botao do
+ *     painel.
+ *
+ * Assercoes propositalmente TOLERANTES a fim de linha: a arvore de trabalho
+ * no Windows e CRLF e no CI e LF; um `\n` cravado no regex transformaria este
+ * contrato num teste de plataforma.
+ */
+
+const read = (relative) =>
+  readFileSync(new URL(relative, import.meta.url), "utf8");
+
+const ordersUtils = read("../components/orders/orders.utils.ts");
+const ordersList = read("../components/orders/OrdersList.tsx");
+const orderPanel = read("../components/orders/OrderDetailPanel.tsx");
+const storefrontAlert = read("../features/commerce/StorefrontAlert.tsx");
+const integrationCenter = read(
+  "../components/integrations/IntegrationCenter.tsx",
+);
+const reviewsPanel = read("../components/integrations/ChannelReviewsPanel.tsx");
+const reportsCenter = read("../components/reports/ReportsCenter.tsx");
+const kdsPass = read("../kds/KdsPassView.tsx");
+const kdsApi = read("../kds/kds-api.ts");
+const kdsModel = read("../kds/kds-model.ts");
+const apiSource = read("./api.ts");
+const ptBR = read("../i18n/locales/pt-BR.ts");
+const enUS = read("../i18n/locales/en-US.ts");
+
+/** Compara ignorando fim de linha e indentacao no fim das linhas. */
+const has = (source, needle) =>
+  source.replace(/\r\n/g, "\n").includes(needle.replace(/\r\n/g, "\n"));
+
+test("um pedido AGENDADO nunca conta como atrasado", () => {
+  // A hora marcada entra na regra de atraso...
+  assert.ok(has(ordersUtils, "export function isOrderScheduledAhead("));
+  assert.ok(has(ordersUtils, "!isOrderScheduledAhead(order, now) &&"));
+  // ...e o relogio da producao parte do MAIS TARDE entre sentAt e a hora
+  // marcada, nunca do sentAt sozinho.
+  assert.ok(has(ordersUtils, "const scheduled = getOrderScheduledStart(order);"));
+  assert.ok(has(ordersUtils, "Math.max("));
+  assert.ok(
+    !/const reference = order\.sentAt \?\? order\.createdAt;/.test(ordersUtils),
+    "o elapsed nao pode voltar a medir so pelo sentAt",
+  );
+  // `preparationStartAt` manda; `scheduledTo` so entra quando o parceiro
+  // omitiu o primeiro — e SCHEDULED e exigido para o fallback.
+  assert.ok(has(ordersUtils, 'if ((link.orderTiming ?? "").toUpperCase() !== "SCHEDULED") return null;'));
+});
+
+test("o chip AGENDADO sobrevive ao aceite (a fila so devolve DRAFT)", () => {
+  assert.ok(has(ordersList, "function resolveScheduledChip("));
+  assert.ok(has(ordersList, "const link = order.channelLink;"));
+  // O vinculo do PROPRIO pedido vem antes da fila de aceite.
+  const chip = ordersList.slice(ordersList.indexOf("function resolveScheduledChip("));
+  assert.ok(
+    chip.indexOf("order.channelLink") < chip.indexOf("scheduledByOrderId?.has"),
+    "o agendamento do pedido tem prioridade sobre a fila de aceite",
+  );
+  // E o tipo carrega o agendamento ate a lista.
+  assert.ok(has(apiSource, "export type OrderChannelSchedule = {"));
+  assert.ok(has(apiSource, "channelLink?: OrderChannelSchedule | null;"));
+});
+
+test("a chamada em tela cheia marca o AGENDADO, em vez de so contar minutos", () => {
+  assert.ok(has(storefrontAlert, "scheduledTo: string | null;"));
+  // O campo e LIDO do pedido de canal — antes era descartado no normalizador.
+  assert.ok(has(storefrontAlert, '(order.orderTiming ?? "").toUpperCase() === "SCHEDULED"'));
+  assert.ok(has(storefrontAlert, "function scheduleLabel("));
+  assert.ok(has(storefrontAlert, 'className="sfr__scheduled"'));
+  // O texto do cronometro muda: "na fila ha" nao promete urgencia.
+  assert.ok(has(storefrontAlert, 'schedule ? "na fila há " : "esperando há "'));
+});
+
+test("recusar e responder disputa pedem a permissao que o backend cobra", () => {
+  // O backend exige `order.item.cancel` em reject, cancellation-reasons e
+  // disputes/:id/respond. `canReview` (order.send_to_kitchen) nao basta.
+  assert.ok(has(orderPanel, "canCancel: boolean;"));
+  assert.ok(
+    has(
+      orderPanel,
+      "Boolean(token && orderId) && isIfoodOrder && showReject && canCancel,",
+    ),
+    "a lista de motivos nao pode ser pedida por quem levaria 403",
+  );
+  assert.ok(has(orderPanel, "{canCancel && ("));
+  assert.ok(has(orderPanel, "{!canCancel ? ("));
+  assert.ok(has(orderPanel, 't("orders.channelDispute.locked")'));
+});
+
+test("o sinal de PRONTO tem permissao propria, e o passe do KDS o dispara", () => {
+  // Painel: `canSignalReady`, nunca mais `canReview`.
+  assert.ok(has(orderPanel, "canSignalReady: boolean;"));
+  assert.ok(has(orderPanel, "canSignalReady &&"));
+  // KDS: permissao espelhada e botao no passe.
+  assert.ok(has(kdsApi, 'canSignalReady: granted.includes("order.notify_ready"),'));
+  assert.ok(has(kdsModel, "export function needsChannelReadySignal("));
+  assert.ok(has(kdsModel, 'if (order.origin !== "IFOOD") return false;'));
+  assert.ok(has(kdsPass, "{order.channelReady && canSignalReady && ("));
+  assert.ok(has(kdsPass, 't("kds.pass.channelReady")'));
+});
+
+test("falha ao ler as pausas NAO vira 'Nenhuma pausa ativa.'", () => {
+  const block = integrationCenter.slice(
+    integrationCenter.indexOf("{interruptions.isLoading ? ("),
+  );
+  assert.ok(block.length > 0, "o bloco de pausas precisa tratar isLoading");
+  // A ordem importa: carregando e falha ANTES da afirmacao positiva.
+  const loadingAt = block.indexOf("interruptions.isLoading");
+  const errorAt = block.indexOf("interruptions.isError");
+  const noneAt = block.indexOf("merchant.pause.none");
+  assert.ok(loadingAt > -1 && errorAt > -1 && noneAt > -1);
+  assert.ok(loadingAt < noneAt, "carregando vem antes de 'nenhuma pausa'");
+  assert.ok(errorAt < noneAt, "falha vem antes de 'nenhuma pausa'");
+  assert.ok(has(integrationCenter, "merchant.pause.listFailed"));
+  assert.ok(has(integrationCenter, "void interruptions.refetch()"));
+});
+
+test("a URL de webhook aparece em tela, com o publicId da conexao", () => {
+  assert.ok(has(integrationCenter, "function ChannelWebhookUrlCard("));
+  assert.ok(
+    has(
+      integrationCenter,
+      "`${config.apiUrl}/webhooks/providers/ifood/${publicId}`",
+    ),
+    "a URL precisa ser a MESMA que o controller serve",
+  );
+  assert.ok(has(integrationCenter, "<ChannelWebhookUrlCard publicId={selected.publicId} />"));
+  assert.ok(has(integrationCenter, "navigator.clipboard.writeText(url)"));
+});
+
+test("espelho de avaliacoes parado nao vira 'nada pendente'", () => {
+  assert.ok(has(apiSource, "export type ChannelReviewMirrorState = {"));
+  assert.ok(has(reviewsPanel, "const mirrorOk = mirror === null ? true : mirror.ok;"));
+  assert.ok(has(reviewsPanel, "items.length === 0 && !mirrorOk ?"));
+  assert.ok(has(reviewsPanel, 'integrations.center.reviews.mirrorDown'));
+  // E o resumo para de garantir que "a lista abaixo continua valida".
+  assert.ok(has(reviewsPanel, "summaryUnavailableMirrorDown"));
+  assert.ok(has(reviewsPanel, "mirrorOk: boolean;"));
+});
+
+test("quem tem so report.view alcanca as avaliacoes por Relatorios > Canais", () => {
+  // A aba Integracoes inteira exige settings.manage (early-return), entao ler
+  // a nota da loja exigia justamente o poder que a separacao de permissoes
+  // existe para nao conceder.
+  assert.ok(
+    has(
+      reportsCenter,
+      'import { ChannelReviewsPanel } from "../integrations/ChannelReviewsPanel";',
+    ),
+  );
+  assert.ok(has(reportsCenter, "{token && <ChannelReviewsPanel token={token} />}"));
+});
+
+test("toda string nova existe nos DOIS catalogos", () => {
+  const keys = [
+    "channelReady:",
+    "channelReadySending:",
+    "channelReadyDone:",
+    "locked:",
+    "listFailed:",
+    "summaryUnavailableMirrorDown:",
+    "mirrorDown:",
+    "webhookUrl: {",
+  ];
+  for (const [name, catalogue] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    for (const key of keys) {
+      assert.ok(has(catalogue, key), `${name} sem a chave ${key}`);
+    }
+  }
+});

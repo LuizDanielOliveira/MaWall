@@ -134,3 +134,84 @@ test("a chamada nao expoe dado de contato do cliente", () => {
 test("mantem a tela do balcao acesa enquanto houver pedido", () => {
   assert.match(alarm, /wakeLock/, "sem isso o tablet apaga e some o aviso");
 });
+
+/**
+ * A campainha atende DUAS origens.
+ *
+ * Pedido do link e pedido do iFood chegam por endpoints diferentes e se aceitam
+ * por rotas diferentes, mas disputam a mesma camada de topo do navegador. Duas
+ * telas concorrendo dariam duas chamadas simultaneas para o mesmo operador, e a
+ * segunda cobriria a primeira.
+ */
+test("a chamada toca para pedido do link E do iFood, numa fila so", () => {
+  assert.match(
+    banner,
+    /channelOrdersAwaiting/,
+    "precisa buscar os pedidos de canal aguardando aceite",
+  );
+  assert.match(
+    banner,
+    /storefront\.inbox/,
+    "precisa continuar buscando os do link publico",
+  );
+  // Uma lista unica, ordenada: sem isso um pedido do iFood poderia esperar
+  // atras de um do link que chegou depois — e o marketplace cancela por prazo.
+  assert.match(
+    banner,
+    /\.sort\(\(a, b\) => Date\.parse\(a\.createdAt\) - Date\.parse\(b\.createdAt\)\)/,
+    "a fila precisa ser unica e ordenada pelo mais antigo",
+  );
+});
+
+test("aceitar usa a rota da ORIGEM do pedido", () => {
+  // Aceitar um pedido de canal pela rota do link falharia — e falharia em
+  // silencio, com o operador achando que aceitou.
+  assert.match(
+    banner,
+    /acceptChannelOrder\(token as string, realId\)/,
+    "pedido de canal aceita pela rota de canal",
+  );
+  assert.match(
+    banner,
+    /storefront\.accept\(token as string, realId\)/,
+    "pedido do link aceita pela rota do link",
+  );
+  assert.match(
+    banner,
+    /splitCallId/,
+    "o id normalizado precisa carregar a origem",
+  );
+});
+
+test("a origem e distinguivel ANTES de ler texto", () => {
+  // Consequencias diferentes: o do iFood ja foi pago e cancela sozinho por
+  // prazo. Cor e forma chegam antes de palavra.
+  assert.match(banner, /sfr--ifood/, "a chamada do iFood precisa de classe propria");
+  assert.match(banner, /IfoodMark/, "precisa marcar visualmente o parceiro");
+  assert.match(
+    styles,
+    /\.sfr--ifood \.sfr__avatar\s*\{[^}]*#ea1d2c/,
+    "a marca do parceiro precisa chegar ao avatar",
+  );
+});
+
+test("som bloqueado ganha da marca do parceiro", () => {
+  // A regra combinada precisa existir E vir depois: um alarme mudo que ninguem
+  // sabe que esta mudo e pior que nenhum alarme, inclusive num pedido do iFood.
+  const marca = styles.indexOf(".sfr--ifood .sfr__avatar");
+  const mudo = styles.indexOf(".sfr--ifood.sfr--muted .sfr__avatar");
+  assert.ok(mudo > -1, "precisa reafirmar o aviso de mudo sobre a marca");
+  assert.ok(
+    mudo > marca,
+    "a regra de mudo precisa vir DEPOIS da marca para vencer no empate",
+  );
+});
+
+test("a chamada do iFood tambem nao expoe contato do cliente", () => {
+  // Mesma regra do link: este modal fica de frente para o salao.
+  assert.doesNotMatch(
+    banner,
+    /current\.customerPhone/,
+    "telefone nao pode aparecer na chamada",
+  );
+});

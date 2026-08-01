@@ -1,0 +1,1915 @@
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { OrderOrigin, OrderStatus, ProviderCommandType } from '@prisma/client';
+import {
+  autoAcceptEnabled,
+  ChannelOrderReviewService,
+} from './channel-order-review.service';
+
+type AnyRecord = Record<string, any>;
+
+const USER = {
+  sub: 'user-1',
+  tenantId: 'tenant-1',
+  branchId: 'branch-1',
+} as any;
+
+/** Politica que CONCEDE tudo: o caso em que os efeitos locais existem. */
+const SOR_POLICY = {
+  authorityMode: 'RESTAURANT_OS_SOR',
+  ownsOrderLifecycle: true,
+  ownsStockEffects: true,
+  ownsKitchenTickets: true,
+  ownsBilling: false,
+  ownsFiscal: false,
+};
+
+const LINK = {
+  connectionId: 'conn-1',
+  merchantRef: 'merchant-1',
+  externalId: 'ext-1',
+  connection: { authorityPolicies: [SOR_POLICY] },
+};
+
+function buildHarness(
+  order: AnyRecord | null,
+  options: { adapter?: AnyRecord; dispute?: AnyRecord | null } = {},
+) {
+  const kitchenTickets: AnyRecord[] = [];
+  const ticketItems: AnyRecord[] = [];
+  const commands: AnyRecord[] = [];
+  const updates: AnyRecord[] = [];
+  const emitted: AnyRecord[] = [];
+  const audits: AnyRecord[] = [];
+  // Simula a linha no banco: `updateMany` condicionado ao status so acerta uma
+  // linha se o estado ainda for o esperado, como o Postgres faria.
+  let currentStatus: OrderStatus | null = order?.status ?? null;
+
+  const tx: AnyRecord = {
+    order: {
+      updateMany: jest.fn(async ({ where, data }: AnyRecord) => {
+        if (currentStatus !== where.status) return { count: 0 };
+        currentStatus = data.status;
+        updates.push({ where, data });
+        return { count: 1 };
+      }),
+      findUniqueOrThrow: jest.fn(async ({ select }: AnyRecord) => {
+        if (select?.tenantId) {
+          return { tenantId: 'tenant-1', branchId: 'branch-1' };
+        }
+        return {
+          id: order?.id,
+          code: 'P-1',
+          status: currentStatus,
+          origin: order?.origin,
+        };
+      }),
+    },
+    kitchenTicket: {
+      create: jest.fn(async ({ data }: AnyRecord) => {
+        kitchenTickets.push(data);
+        return { id: `ticket-${kitchenTickets.length}` };
+      }),
+    },
+    channelOrderLink: {
+      updateMany: jest.fn(async (args: AnyRecord) => {
+        linkUpdates.push(args);
+        return { count: 1 };
+      }),
+    },
+    kitchenTicketItem: {
+      create: jest.fn(async ({ data }: AnyRecord) => {
+        ticketItems.push(data);
+        return data;
+      }),
+    },
+    integrationConnection: {
+      findUniqueOrThrow: jest.fn(async () => ({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+      })),
+    },
+    deliveryOrder: {
+      create: jest.fn(async ({ data }: AnyRecord) => {
+        deliveries.push(data);
+        return { id: 'delivery-1' };
+      }),
+      // O backfill do pedido que NASCE confirmado usa `createMany` com
+      // `skipDuplicates`: entre a leitura e a escrita o aceite humano pode ter
+      // criado a rota, e `DeliveryOrder.orderId` e unico.
+      createMany: jest.fn(async ({ data }: AnyRecord) => {
+        for (const row of data) deliveries.push(row);
+        return { count: data.length };
+      }),
+    },
+    providerCommandJournal: {
+      upsert: jest.fn(async (args: AnyRecord) => {
+        commands.push(args);
+        return args.create;
+      }),
+    },
+  };
+
+  const deliveries: AnyRecord[] = [];
+  const linkUpdates: AnyRecord[] = [];
+  const disputeUpdates: AnyRecord[] = [];
+  const prisma: AnyRecord = {
+    order: {
+      findFirst: jest.fn(async () => order),
+      findMany: jest.fn(async () => []),
+    },
+    integrationExternalRecord: { findFirst: jest.fn(async () => null) },
+    channelOrderLink: {
+      findFirst: jest.fn(async () => order?.channelLink ?? null),
+    },
+    channelOrderDispute: {
+      findFirst: jest.fn(async () =>
+        options.dispute === undefined ? null : options.dispute,
+      ),
+      findMany: jest.fn(async () => []),
+      updateMany: jest.fn(async (args: AnyRecord) => {
+        disputeUpdates.push(args);
+        return { count: 1 };
+      }),
+    },
+    integrationConnection: {
+      findFirst: jest.fn(async () =>
+        options.adapter
+          ? {
+              id: 'conn-1',
+              provider: 'ifood',
+              adapterVersion: 1,
+              secretRef: null,
+              config: { merchantId: 'merchant-1' },
+            }
+          : null,
+      ),
+    },
+    $transaction: jest.fn(async (fn: (client: AnyRecord) => Promise<unknown>) =>
+      fn(tx),
+    ),
+  };
+  const realtime: AnyRecord = {
+    emitToBranch: jest.fn((tenantId, branchId, event, data) => {
+      emitted.push({ tenantId, branchId, event, data });
+    }),
+  };
+  const audit: AnyRecord = {
+    create: jest.fn(async (input: AnyRecord) => {
+      audits.push(input);
+      return input;
+    }),
+  };
+
+  const stock: AnyRecord = { consumeOrderItemsAtTiming: jest.fn(async () => []) };
+  const addressSearch: AnyRecord = { search: jest.fn(async () => []) };
+  const service = options.adapter
+    ? new ChannelOrderReviewService(
+        prisma as any,
+        realtime as any,
+        audit as any,
+        stock as any,
+        addressSearch as any,
+        { context: jest.fn(() => ({ connectionId: 'conn-1', config: {} })) } as any,
+        { get: jest.fn(() => options.adapter) } as any,
+      )
+    : new ChannelOrderReviewService(
+        prisma as any,
+        realtime as any,
+        audit as any,
+        stock as any,
+        addressSearch as any,
+      );
+  return {
+    service,
+    prisma,
+    tx,
+    kitchenTickets,
+    ticketItems,
+    commands,
+    updates,
+    emitted,
+    audits,
+    stock,
+    addressSearch,
+    deliveries,
+    linkUpdates,
+    disputeUpdates,
+    status: () => currentStatus,
+  };
+}
+
+function channelOrder(overrides: AnyRecord = {}) {
+  return {
+    id: 'order-1',
+    status: OrderStatus.DRAFT,
+    origin: OrderOrigin.IFOOD,
+    originRef: 'ext-1',
+    channelLink: LINK,
+    items: [
+      { id: 'item-1', kitchenStationId: 'station-kitchen', quantity: 1, product: { name: 'Prato' } },
+      { id: 'item-2', kitchenStationId: 'station-kitchen', quantity: 2, product: { name: 'Prato' } },
+      { id: 'item-3', kitchenStationId: 'station-bar', quantity: 1, product: { name: 'Bebida' } },
+    ],
+    ...overrides,
+  };
+}
+
+describe('ChannelOrderReviewService', () => {
+  describe('accept', () => {
+    it('promove o pedido, abre comanda por estacao e enfileira a confirmacao', async () => {
+      const h = buildHarness(channelOrder());
+
+      await h.service.accept(USER, 'order-1');
+
+      expect(h.status()).toBe(OrderStatus.SENT);
+      expect(h.updates[0].data.sentAt).toBeInstanceOf(Date);
+      // Duas estacoes distintas => duas comandas. Uma so faria o item do bar
+      // aparecer na tela da cozinha.
+      expect(h.kitchenTickets).toHaveLength(2);
+      expect(h.kitchenTickets.map((t) => t.kitchenStationId).sort()).toEqual([
+        'station-bar',
+        'station-kitchen',
+      ]);
+      expect(h.ticketItems).toHaveLength(3);
+      expect(h.commands).toHaveLength(1);
+      expect(h.commands[0].create.type).toBe(ProviderCommandType.ACCEPT_ORDER);
+    });
+
+    it('grava o pedido ANTES de enfileirar o comando para o parceiro', async () => {
+      const h = buildHarness(channelOrder());
+      const sequence: string[] = [];
+      h.tx.order.updateMany.mockImplementation(async () => {
+        sequence.push('grava');
+        return { count: 1 };
+      });
+      h.tx.providerCommandJournal.upsert.mockImplementation(async () => {
+        sequence.push('confirma-no-parceiro');
+        return {};
+      });
+
+      await h.service.accept(USER, 'order-1');
+
+      // Confirmar no iFood primeiro assumiria com o cliente um pedido que a
+      // casa pode nao ter conseguido gravar.
+      expect(sequence).toEqual(['grava', 'confirma-no-parceiro']);
+    });
+
+    it('recusa o segundo aceite simultaneo em vez de abrir comanda duplicada', async () => {
+      const h = buildHarness(channelOrder());
+      await h.service.accept(USER, 'order-1');
+      h.kitchenTickets.length = 0;
+
+      // Segunda chamada le o mesmo estado DRAFT (leitura ja feita), mas o
+      // update condicionado nao acha mais a linha.
+      await expect(h.service.accept(USER, 'order-1')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(h.kitchenTickets).toHaveLength(0);
+    });
+
+    it('emite realtime para a filial depois de aceitar', async () => {
+      const h = buildHarness(channelOrder());
+      await h.service.accept(USER, 'order-1');
+      expect(h.emitted).toEqual([
+        {
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          event: 'order.sent',
+          data: { orderId: 'order-1' },
+        },
+      ]);
+    });
+
+    it('nao abre comanda para item sem estacao', async () => {
+      const h = buildHarness(
+        channelOrder({ items: [{ id: 'item-1', kitchenStationId: null }] }),
+      );
+      await h.service.accept(USER, 'order-1');
+      expect(h.kitchenTickets).toHaveLength(0);
+    });
+
+    it('aceita pedido de canal sem vinculo sem enfileirar comando', async () => {
+      const h = buildHarness(channelOrder({ channelLink: null }));
+      await h.service.accept(USER, 'order-1');
+      expect(h.status()).toBe(OrderStatus.SENT);
+      expect(h.commands).toHaveLength(0);
+    });
+
+    it('rejeita pedido interno', async () => {
+      const h = buildHarness(
+        channelOrder({ origin: OrderOrigin.INTERNAL, channelLink: null }),
+      );
+      await expect(h.service.accept(USER, 'order-1')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it('rejeita pedido que ja saiu do rascunho', async () => {
+      const h = buildHarness(channelOrder({ status: OrderStatus.SENT }));
+      await expect(h.service.accept(USER, 'order-1')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+
+    it('rejeita pedido inexistente', async () => {
+      const h = buildHarness(null);
+      await expect(h.service.accept(USER, 'order-1')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it('exige filial ativa', async () => {
+      const h = buildHarness(channelOrder());
+      await expect(
+        h.service.accept({ ...USER, branchId: null } as any, 'order-1'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('busca o pedido dentro do escopo do tenant e da filial', async () => {
+      const h = buildHarness(channelOrder());
+      await h.service.accept(USER, 'order-1');
+      expect(h.prisma.order.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'order-1', tenantId: 'tenant-1', branchId: 'branch-1' },
+        }),
+      );
+    });
+
+    it('usa chave de idempotencia estavel para o comando', async () => {
+      const first = buildHarness(channelOrder());
+      await first.service.accept(USER, 'order-1');
+      const second = buildHarness(channelOrder());
+      await second.service.accept(USER, 'order-1');
+
+      expect(first.commands[0].create.idempotencyKey).toBe(
+        second.commands[0].create.idempotencyKey,
+      );
+      // `update: {}` — reenfileirar confirmaria de novo um pedido ja aceito.
+      expect(first.commands[0].update).toEqual({});
+    });
+  });
+
+  describe('reject', () => {
+    it('cancela o pedido com o motivo e registra a intencao no diario', async () => {
+      const h = buildHarness(channelOrder());
+
+      await h.service.reject(USER, 'order-1', 'Sem ingrediente');
+
+      expect(h.status()).toBe(OrderStatus.CANCELLED);
+      expect(h.updates[0].data.cancelReason).toBe('Sem ingrediente');
+      expect(h.commands[0].create.type).toBe(
+        ProviderCommandType.REQUEST_CANCELLATION,
+      );
+      expect(h.commands[0].create.payload).toEqual({
+        reason: 'Sem ingrediente',
+      });
+      expect(h.kitchenTickets).toHaveLength(0);
+    });
+
+    it('exige motivo', async () => {
+      const h = buildHarness(channelOrder());
+      await expect(
+        h.service.reject(USER, 'order-1', '  '),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      // Nada gravado: recusa sem motivo nao pode cancelar pela metade.
+      expect(h.updates).toHaveLength(0);
+      expect(h.commands).toHaveLength(0);
+    });
+
+    it('registra a recusa na auditoria com o motivo', async () => {
+      const h = buildHarness(channelOrder());
+      await h.service.reject(USER, 'order-1', 'Fora da area');
+      expect(h.audits[0]).toMatchObject({
+        action: 'channel_order.rejected',
+        entityId: 'order-1',
+        userId: 'user-1',
+        after: { reason: 'Fora da area' },
+      });
+    });
+
+    it('recusa o segundo cancelamento simultaneo', async () => {
+      const h = buildHarness(channelOrder());
+      await h.service.reject(USER, 'order-1', 'Sem ingrediente');
+      await expect(
+        h.service.reject(USER, 'order-1', 'Sem ingrediente'),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+});
+
+describe('baixa de estoque no aceite', () => {
+  const policy = (over: AnyRecord = {}) => ({
+    connection: { authorityPolicies: [{ ...SOR_POLICY, ...over }] },
+  });
+
+  it('baixa os itens quando a matriz concede estoque', async () => {
+    const h = buildHarness(channelOrder());
+    await h.service.accept(USER, 'order-1');
+
+    expect(h.stock.consumeOrderItemsAtTiming).toHaveBeenCalledTimes(1);
+    const [, user, itemIds, event] =
+      h.stock.consumeOrderItemsAtTiming.mock.calls[0];
+    expect(user).toBe(USER);
+    expect(itemIds).toEqual(['item-1', 'item-2', 'item-3']);
+    // O aceite promove o pedido a SENT; esse e o evento correspondente.
+    expect(event).toBe('ON_ORDER_SENT');
+  });
+
+  it('baixa DENTRO da transacao do aceite', async () => {
+    const h = buildHarness(channelOrder());
+    await h.service.accept(USER, 'order-1');
+    // Fora da transacao, um erro na baixa deixaria o pedido aceito com estoque
+    // intacto — e ninguem saberia qual dos dois e a verdade.
+    const [txPassed] = h.stock.consumeOrderItemsAtTiming.mock.calls[0];
+    expect(txPassed).toBe(h.tx);
+  });
+
+  it('NAO baixa quando a matriz nao concede estoque', async () => {
+    const h = buildHarness(
+      channelOrder({ channelLink: { ...LINK, ...policy({ ownsStockEffects: false }) } }),
+    );
+    await h.service.accept(USER, 'order-1');
+    // O marketplace segue dono do estoque: baixar aqui contaria a venda duas
+    // vezes, uma de cada lado.
+    expect(h.stock.consumeOrderItemsAtTiming).not.toHaveBeenCalled();
+    expect(h.status()).toBe(OrderStatus.SENT);
+  });
+
+  it('NAO baixa em modo espelho, mesmo com o flag ligado', async () => {
+    const h = buildHarness(
+      channelOrder({
+        channelLink: {
+          ...LINK,
+          ...policy({ authorityMode: 'CONTROL_PLANE_READ' }),
+        },
+      }),
+    );
+    await h.service.accept(USER, 'order-1');
+    // Em espelho os flags nao valem. Ler `ownsStockEffects` cru aqui teria
+    // baixado estoque de uma conexao que so observa.
+    expect(h.stock.consumeOrderItemsAtTiming).not.toHaveBeenCalled();
+  });
+
+  it('NAO baixa quando a politica e incoerente', async () => {
+    const h = buildHarness(
+      channelOrder({
+        channelLink: {
+          ...LINK,
+          ...policy({ ownsOrderLifecycle: false, ownsStockEffects: true }),
+        },
+      }),
+    );
+    await h.service.accept(USER, 'order-1');
+    // Estoque sem ciclo do pedido e movimento orfao: venda que nao existe.
+    expect(h.stock.consumeOrderItemsAtTiming).not.toHaveBeenCalled();
+  });
+
+  it('NAO baixa quando nao ha politica carregada', async () => {
+    const h = buildHarness(channelOrder({ channelLink: null }));
+    await h.service.accept(USER, 'order-1');
+    // Ausencia de politica nunca vira permissao.
+    expect(h.stock.consumeOrderItemsAtTiming).not.toHaveBeenCalled();
+  });
+
+  it('recusar nao baixa estoque', async () => {
+    const h = buildHarness(channelOrder());
+    await h.service.reject(USER, 'order-1', 'Item em falta');
+    // Pedido recusado nunca foi produzido.
+    expect(h.stock.consumeOrderItemsAtTiming).not.toHaveBeenCalled();
+  });
+});
+
+describe('pedido de canal que NASCEU confirmado (acceptFromPartner fora do DRAFT)', () => {
+  /**
+   * O lojista confirma no app do Gestor de Pedidos antes do nosso polling: a
+   * pagina traz CFM, a materializacao cria o pedido ja em SENT e ele NUNCA
+   * passa por aceite nenhum. As comandas abrem — mas a entrega na Central de
+   * Rotas e a baixa de estoque so existem dentro dos `accept*`, todos
+   * condicionados a DRAFT. O resultado era o pior caso possivel: comida
+   * saindo da cozinha e nada para despachar, com o estoque contando insumo
+   * ja consumido.
+   */
+  const MIRROR = {
+    payload: {
+      status: 'CONFIRMED',
+      deliveredBy: 'MERCHANT',
+      deliveryAddress: {
+        formatted: 'Rua Teste, 123',
+        neighborhood: 'Centro',
+        latitude: -23.55,
+        longitude: -46.63,
+      },
+      deliveryFeeCents: 500,
+    },
+  };
+
+  const bornConfirmed = (over: AnyRecord = {}) =>
+    channelOrder({
+      status: OrderStatus.SENT,
+      channel: 'DELIVERY',
+      code: '1234',
+      customerName: 'Luiz',
+      customerPhone: '11999990000',
+      totalCents: 2700,
+      delivery: null,
+      items: [
+        {
+          id: 'item-1',
+          kitchenStationId: 'station-kitchen',
+          quantity: 1,
+          stockConsumedAt: null,
+          product: { name: 'Prato' },
+        },
+      ],
+      ...over,
+    });
+
+  it('completa a rota e a baixa de estoque que o aceite nunca aplicou', async () => {
+    const h = buildHarness(bornConfirmed());
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(MIRROR);
+
+    const result = await h.service.acceptFromPartner({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+    });
+
+    // Nada foi PROMOVIDO (ele ja estava SENT) — o retorno segue null.
+    expect(result).toBeNull();
+    // Mas a entrega existe agora.
+    expect(h.deliveries).toHaveLength(1);
+    expect(h.deliveries[0]).toMatchObject({
+      orderId: 'order-1',
+      addressLine: 'Rua Teste, 123',
+      status: 'PENDING',
+    });
+    // E o estoque foi baixado, com os itens que ainda nao tinham marca.
+    expect(h.stock.consumeOrderItemsAtTiming).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      ['item-1'],
+      'ON_ORDER_SENT',
+    );
+    expect(h.audits.at(-1)?.action).toBe('channel_order.effects_backfilled');
+  });
+
+  it('pedido que JA tem rota e estoque baixado nao gasta geocodificacao nem escreve nada', async () => {
+    // Idempotencia: a varredura roda a cada ciclo de polling. Sem os gates de
+    // `delivery` e `stockConsumedAt`, o mesmo pedido seria geocodificado
+    // repetidamente e a auditoria encheria de linhas sem efeito.
+    const h = buildHarness(
+      bornConfirmed({
+        delivery: { id: 'delivery-1' },
+        items: [
+          {
+            id: 'item-1',
+            kitchenStationId: 'station-kitchen',
+            quantity: 1,
+            stockConsumedAt: new Date('2026-08-01T10:00:00.000Z'),
+            product: { name: 'Prato' },
+          },
+        ],
+      }),
+    );
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(MIRROR);
+
+    await h.service.acceptFromPartner({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+    });
+
+    expect(h.deliveries).toHaveLength(0);
+    expect(h.stock.consumeOrderItemsAtTiming).not.toHaveBeenCalled();
+    expect(h.prisma.integrationExternalRecord.findFirst).not.toHaveBeenCalled();
+    expect(h.audits).toHaveLength(0);
+  });
+
+  it('pedido CANCELADO nao ganha rota nenhuma', async () => {
+    const h = buildHarness(
+      bornConfirmed({ status: OrderStatus.CANCELLED }),
+    );
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(MIRROR);
+
+    await h.service.acceptFromPartner({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+    });
+
+    expect(h.deliveries).toHaveLength(0);
+  });
+});
+
+describe('rota de entrega no aceite', () => {
+  const MIRROR = (over: AnyRecord = {}) => ({
+    payload: {
+      status: 'PLACED',
+      deliveredBy: 'MERCHANT',
+      deliveryAddress: {
+        formatted: 'Rua Teste, 123',
+        neighborhood: 'Centro',
+        latitude: -23.55,
+        longitude: -46.63,
+      },
+      deliveryFeeCents: 500,
+      ...over,
+    },
+  });
+  const deliveryOrder = (over: AnyRecord = {}) =>
+    channelOrder({
+      channel: 'DELIVERY',
+      code: '1234',
+      customerName: 'Luiz',
+      customerPhone: '11999990000',
+      totalCents: 2700,
+      ...over,
+    });
+
+  it('cria a entrega com a coordenada do payload, na mesma transacao', async () => {
+    const h = buildHarness(deliveryOrder());
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(MIRROR());
+
+    await h.service.accept(USER, 'order-1');
+
+    expect(h.deliveries).toHaveLength(1);
+    expect(h.deliveries[0]).toMatchObject({
+      orderId: 'order-1',
+      addressLine: 'Rua Teste, 123',
+      neighborhood: 'Centro',
+      latitude: -23.55,
+      longitude: -46.63,
+      deliveryFeeCents: 500,
+      totalCents: 2700,
+      customerName: 'Luiz',
+    });
+    // Payload com coordenada nao gasta geocodificacao.
+    expect(h.addressSearch.search).not.toHaveBeenCalled();
+  });
+
+  it('AGENDADO: a entrega herda a hora prometida (promisedAt), nunca so o placedAt', async () => {
+    // O adiamento da producao valia SO para a comanda. A entrega nascia
+    // PENDING com `placedAt` = hora do aceite e nada dizia que era de
+    // amanha as 20h: a Central de Rotas oferecia despachar 34 horas antes da
+    // janela, e o backlog da Sinapse (que mede pelo `placedAt` da PENDING
+    // mais antiga) anunciava "a mais antiga ha 600 min" sobre um atraso
+    // inexistente.
+    const scheduledTo = new Date(Date.now() + 26 * 60 * 60 * 1_000);
+    const h = buildHarness(
+      deliveryOrder({
+        channelLink: {
+          ...LINK,
+          orderTiming: 'SCHEDULED',
+          scheduledTo,
+          preparationStartAt: null,
+        },
+      }),
+    );
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(MIRROR());
+
+    await h.service.accept(USER, 'order-1');
+
+    expect(h.deliveries).toHaveLength(1);
+    expect(h.deliveries[0].promisedAt).toEqual(scheduledTo);
+  });
+
+  it('IMEDIATO: promisedAt fica null — prometer o que ninguem prometeu e pior que nao saber', async () => {
+    const h = buildHarness(deliveryOrder());
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(MIRROR());
+
+    await h.service.accept(USER, 'order-1');
+
+    expect(h.deliveries[0].promisedAt).toBeNull();
+  });
+
+  it('NAO roteia entrega do entregador do iFood', async () => {
+    // O motoboy e do parceiro: nenhuma concorrente roteia entregador alheio.
+    const h = buildHarness(deliveryOrder());
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(
+      MIRROR({ deliveredBy: 'IFOOD' }),
+    );
+    await h.service.accept(USER, 'order-1');
+    expect(h.deliveries).toHaveLength(0);
+    expect(h.status()).toBe(OrderStatus.SENT);
+  });
+
+  it('geocodifica quando o payload vem sem coordenada (sandbox manda 0,0)', async () => {
+    const h = buildHarness(deliveryOrder());
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(
+      MIRROR({
+        deliveryAddress: {
+          formatted: 'Rua Teste, 123',
+          neighborhood: 'Centro',
+          latitude: 0,
+          longitude: 0,
+        },
+      }),
+    );
+    h.addressSearch.search.mockResolvedValue([
+      { id: 'c1', label: 'x', fullLabel: 'x', lat: -23.5, lng: -46.6 },
+    ]);
+
+    await h.service.accept(USER, 'order-1');
+
+    expect(h.addressSearch.search).toHaveBeenCalledWith(
+      'Rua Teste, 123, Centro',
+      null,
+    );
+    expect(h.deliveries[0]).toMatchObject({ latitude: -23.5, longitude: -46.6 });
+  });
+
+  it('geocodificacao sem resultado NAO derruba o aceite', async () => {
+    // A cozinha vem primeiro; a rota e consequencia. O motivo vai a auditoria.
+    const h = buildHarness(deliveryOrder());
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(
+      MIRROR({ deliveryAddress: { formatted: 'Rua Teste, 123' } }),
+    );
+    h.addressSearch.search.mockResolvedValue([]);
+
+    await h.service.accept(USER, 'order-1');
+
+    expect(h.deliveries).toHaveLength(0);
+    expect(h.status()).toBe(OrderStatus.SENT);
+    expect(h.audits[0].after.delivery).toEqual({
+      created: false,
+      reason: 'NO_COORDINATES',
+    });
+  });
+
+  it('geocodificador FORA do ar tambem nao derruba o aceite', async () => {
+    const h = buildHarness(deliveryOrder());
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(
+      MIRROR({ deliveryAddress: { formatted: 'Rua Teste, 123' } }),
+    );
+    h.addressSearch.search.mockRejectedValue(new Error('rede fora'));
+    await h.service.accept(USER, 'order-1');
+    expect(h.deliveries).toHaveLength(0);
+    expect(h.status()).toBe(OrderStatus.SENT);
+  });
+
+  it('pedido que nao e entrega nem le o espelho', async () => {
+    const h = buildHarness(deliveryOrder({ channel: 'TAKEAWAY' }));
+    await h.service.accept(USER, 'order-1');
+    expect(h.prisma.integrationExternalRecord.findFirst).not.toHaveBeenCalled();
+    expect(h.deliveries).toHaveLength(0);
+  });
+
+  it('auditoria registra a origem da coordenada quando cria', async () => {
+    const h = buildHarness(deliveryOrder());
+    h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(MIRROR());
+    await h.service.accept(USER, 'order-1');
+    expect(h.audits[0].after.delivery).toEqual({
+      created: true,
+      source: 'PAYLOAD',
+    });
+  });
+});
+
+/**
+ * Logistica do canal: os contratos que ja quebraram entre o adapter e o core.
+ * O adapter DEVOLVE o estado "nao alocado" (404 e estado, nao erro) — o core
+ * precisa reconhecer o VALOR, nao so o throw; e confirmar entrega com codigo
+ * do cliente e operacao da ENTREGA PROPRIA, nunca da logistica do parceiro.
+ */
+describe('logistica do canal (tracking e confirmacao de entrega)', () => {
+  function logisticsHarness(options: {
+    link: AnyRecord;
+    adapter?: AnyRecord;
+  }) {
+    const prisma: AnyRecord = {
+      channelOrderLink: { findFirst: jest.fn(async () => options.link) },
+      integrationConnection: {
+        findFirst: jest.fn(async () => ({
+          id: 'conn-1',
+          provider: 'ifood',
+          adapterVersion: 1,
+          secretRef: null,
+          config: { merchantId: 'merchant-1' },
+        })),
+      },
+    };
+    const registry: AnyRecord = { get: jest.fn(() => options.adapter ?? {}) };
+    const connections: AnyRecord = {
+      context: jest.fn(() => ({ connectionId: 'conn-1', config: {} })),
+    };
+    const service = new ChannelOrderReviewService(
+      prisma as any,
+      { emitToBranch: jest.fn() } as any,
+      { create: jest.fn() } as any,
+      {} as any,
+      {} as any,
+      connections as any,
+      registry as any,
+    );
+    return { service, prisma, registry };
+  }
+
+  function ifoodLink(overrides: AnyRecord = {}): AnyRecord {
+    return {
+      id: 'link-1',
+      connectionId: 'conn-1',
+      merchantRef: 'merchant-1',
+      externalId: 'ext-1',
+      pickupCode: null,
+      customerPhoneLocalizer: null,
+      deliveredBy: 'IFOOD',
+      courierName: null,
+      courierVehicleType: null,
+      courierPhotoUrl: null,
+      logisticsEvents: [
+        { fullCode: 'ASSIGN_DRIVER', at: '2026-07-31T12:00:00.000Z' },
+      ],
+      ...overrides,
+    };
+  }
+
+  it('estado "nao alocado" DEVOLVIDO pelo adapter vira resposta tipada, nunca {}', async () => {
+    // O adapter retorna {unavailable, reason} no 404 (TrackNotFound e estado);
+    // projetar so os campos de posicao achataria isto para `{}` — que o front
+    // le como sucesso sem coordenada e quebra o painel.
+    const fetchDeliveryTracking = jest.fn(async () => ({
+      unavailable: true,
+      reason: 'NOT_ALLOCATED',
+    }));
+    const h = logisticsHarness({
+      link: ifoodLink(),
+      adapter: { fetchDeliveryTracking },
+    });
+
+    await expect(h.service.tracking(USER, 'order-1')).resolves.toEqual({
+      unavailable: true,
+      reason: 'NOT_ALLOCATED',
+    });
+    expect(fetchDeliveryTracking).toHaveBeenCalled();
+  });
+
+  it('2xx com coordenada nula passa o null adiante (0,0 zerado pelo adapter)', async () => {
+    const h = logisticsHarness({
+      link: ifoodLink(),
+      adapter: {
+        fetchDeliveryTracking: jest.fn(async () => ({
+          unavailable: false,
+          latitude: null,
+          longitude: null,
+          expectedDelivery: '2026-07-31T13:00:00.000Z',
+          trackDate: null,
+          pickupEtaStart: null,
+          deliveryEtaEnd: null,
+        })),
+      },
+    });
+
+    await expect(h.service.tracking(USER, 'order-1')).resolves.toEqual({
+      latitude: null,
+      longitude: null,
+      expectedDelivery: '2026-07-31T13:00:00.000Z',
+      trackDate: null,
+      pickupEtaStart: null,
+      deliveryEtaEnd: null,
+    });
+  });
+
+  it('verify-delivery-code recusa pedido com logistica do IFOOD sem chamar o parceiro', async () => {
+    // Apos o sucesso o iFood CONCLUI o pedido: confirmar daqui uma entrega do
+    // parceiro concluiria a operacao de outra frota.
+    const verifyDeliveryCode = jest.fn(async () => ({ valid: true }));
+    const h = logisticsHarness({
+      link: ifoodLink(),
+      adapter: { verifyDeliveryCode },
+    });
+
+    await expect(
+      h.service.verifyDeliveryCode(USER, 'order-1', '1234'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(verifyDeliveryCode).not.toHaveBeenCalled();
+  });
+
+  it('deliveredBy ausente conta como entrega propria: confirmacao segue ao parceiro', async () => {
+    const verifyDeliveryCode = jest.fn(async () => ({ valid: true }));
+    const h = logisticsHarness({
+      link: ifoodLink({ deliveredBy: null }),
+      adapter: { verifyDeliveryCode },
+    });
+
+    await expect(
+      h.service.verifyDeliveryCode(USER, 'order-1', '1234'),
+    ).resolves.toEqual({ valid: true });
+    expect(verifyDeliveryCode).toHaveBeenCalled();
+  });
+});
+
+/**
+ * =====================================================================
+ * Homologacao onda 1 — CFM do parceiro, agendados, recusa com codigo,
+ * disputas e readyToPickup.
+ * =====================================================================
+ */
+describe('acceptFromPartner (CFM vindo do parceiro)', () => {
+  const SCOPE = { tenantId: 'tenant-1', branchId: 'branch-1', orderId: 'order-1' };
+
+  it('promove o DRAFT pelo pipeline do aceite SEM devolver ACCEPT_ORDER', async () => {
+    const h = buildHarness(channelOrder());
+
+    const promoted = await h.service.acceptFromPartner(SCOPE);
+
+    expect(promoted).not.toBeNull();
+    expect(h.status()).toBe(OrderStatus.SENT);
+    // MESMO pipeline: comanda por estacao abre como no aceite humano...
+    expect(h.kitchenTickets).toHaveLength(2);
+    // ...mas NENHUM comando volta ao parceiro: foi ELE quem confirmou, e
+    // ecoar ACCEPT_ORDER confirmaria o mesmo pedido duas vezes.
+    expect(h.commands).toHaveLength(0);
+  });
+
+  it('pedido ja revisado: conflito idempotente SILENCIOSO (null, sem excecao)', async () => {
+    const h = buildHarness(channelOrder({ status: OrderStatus.SENT }));
+
+    await expect(h.service.acceptFromPartner(SCOPE)).resolves.toBeNull();
+    expect(h.kitchenTickets).toHaveLength(0);
+    expect(h.audits).toHaveLength(0);
+  });
+
+  it('corrida com o aceite humano: updateMany sem linha => desiste sem erro', async () => {
+    const h = buildHarness(channelOrder());
+    // Simula o humano vencendo entre a leitura e a transacao.
+    h.tx.order.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    await expect(h.service.acceptFromPartner(SCOPE)).resolves.toBeNull();
+    expect(h.kitchenTickets).toHaveLength(0);
+  });
+
+  it('audita como PARTNER_SYNC, nunca como uma pessoa', async () => {
+    const h = buildHarness(channelOrder());
+    await h.service.acceptFromPartner(SCOPE);
+    expect(h.audits[0]).toMatchObject({
+      action: 'channel_order.accepted_from_partner',
+      userId: null,
+      after: expect.objectContaining({ actor: 'PARTNER_SYNC' }),
+    });
+  });
+
+  it('emite order.sent para as telas depois de promover', async () => {
+    const h = buildHarness(channelOrder());
+    await h.service.acceptFromPartner(SCOPE);
+    expect(h.emitted).toEqual([
+      {
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        event: 'order.sent',
+        data: { orderId: 'order-1' },
+      },
+    ]);
+  });
+
+  it('baixa estoque com o MESMO gate de autoridade do aceite humano', async () => {
+    const h = buildHarness(channelOrder());
+    await h.service.acceptFromPartner(SCOPE);
+    expect(h.stock.consumeOrderItemsAtTiming).toHaveBeenCalledTimes(1);
+    const [, actor] = h.stock.consumeOrderItemsAtTiming.mock.calls[0];
+    expect(actor).toMatchObject({
+      sub: 'PARTNER_SYNC',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+    });
+  });
+});
+
+describe('pedido AGENDADO: aceitar nao abre cozinha antes da hora', () => {
+  const scheduledLink = (preparationStartAt: Date) => ({
+    ...LINK,
+    orderTiming: 'SCHEDULED',
+    scheduledTo: new Date(preparationStartAt.getTime() + 40 * 60_000),
+    preparationStartAt,
+  });
+
+  it('accept humano com preparationStartAt FUTURO grava SENT sem comanda', async () => {
+    const futuro = new Date(Date.now() + 60 * 60_000);
+    const h = buildHarness(channelOrder({ channelLink: scheduledLink(futuro) }));
+
+    await h.service.accept(USER, 'order-1');
+
+    expect(h.status()).toBe(OrderStatus.SENT);
+    // A cozinha NAO abre: quem abre e o tick de channel-scheduled-orders.
+    expect(h.kitchenTickets).toHaveLength(0);
+    // O adiamento e auditavel — "aceitei e nao apareceu" e o comportamento certo.
+    expect(h.audits[0].after.kitchenDeferredTo).toBe(futuro.toISOString());
+    // A confirmacao ao parceiro segue normal: confirmar cedo e correto,
+    // preparar cedo nao.
+    expect(h.commands[0].create.type).toBe(ProviderCommandType.ACCEPT_ORDER);
+  });
+
+  it('preparationStartAt no PASSADO abre comanda imediatamente', async () => {
+    const h = buildHarness(
+      channelOrder({
+        channelLink: scheduledLink(new Date(Date.now() - 60_000)),
+      }),
+    );
+    await h.service.accept(USER, 'order-1');
+    expect(h.kitchenTickets).toHaveLength(2);
+  });
+
+  it('acceptFromPartner respeita o mesmo gate do agendado', async () => {
+    const h = buildHarness(
+      channelOrder({
+        channelLink: scheduledLink(new Date(Date.now() + 60 * 60_000)),
+      }),
+    );
+    await h.service.acceptFromPartner({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+    });
+    expect(h.status()).toBe(OrderStatus.SENT);
+    expect(h.kitchenTickets).toHaveLength(0);
+  });
+});
+
+describe('recusa com codigo do catalogo do parceiro', () => {
+  const cancellableAdapter = (over: AnyRecord = {}) => ({
+    supportedCommands: ['ACCEPT_ORDER', 'REQUEST_CANCELLATION'],
+    fetchCancellationReasons: jest.fn(async () => [
+      { code: '501', description: 'Problemas de sistema' },
+      { code: '506', description: 'Fora da area de entrega' },
+    ]),
+    ...over,
+  });
+
+  it('com codigo: o diario recebe {code, description} — o contrato do adapter', async () => {
+    const h = buildHarness(channelOrder(), { adapter: cancellableAdapter() });
+
+    await h.service.reject(USER, 'order-1', 'Fora da area', '506');
+
+    expect(h.status()).toBe(OrderStatus.CANCELLED);
+    expect(h.commands[0].create.type).toBe(
+      ProviderCommandType.REQUEST_CANCELLATION,
+    );
+    expect(h.commands[0].create.payload).toEqual({
+      code: '506',
+      description: 'Fora da area',
+    });
+    expect(h.audits[0].after.cancellationCode).toBe('506');
+  });
+
+  it('conexao que SUPORTA cancelamento exige o codigo (400 explicando)', async () => {
+    const h = buildHarness(channelOrder(), { adapter: cancellableAdapter() });
+
+    await expect(
+      h.service.reject(USER, 'order-1', 'Sem ingrediente'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    // NADA gravado: recusa local sem chance de chegar ao parceiro e o pior
+    // dos mundos — o cliente segue esperando comida que ninguem vai fazer.
+    expect(h.updates).toHaveLength(0);
+    expect(h.commands).toHaveLength(0);
+  });
+
+  it('sem adapter disponivel, a recusa segue sem codigo (intencao no diario)', async () => {
+    const h = buildHarness(channelOrder());
+    await h.service.reject(USER, 'order-1', 'Sem ingrediente');
+    expect(h.status()).toBe(OrderStatus.CANCELLED);
+    expect(h.commands[0].create.payload).toEqual({ reason: 'Sem ingrediente' });
+  });
+
+  it('cancellation-reasons vem AO VIVO do adapter (nunca hardcode)', async () => {
+    const adapter = cancellableAdapter();
+    const h = buildHarness(channelOrder(), { adapter });
+
+    const reasons = await h.service.cancellationReasons(USER, 'order-1');
+
+    expect(adapter.fetchCancellationReasons).toHaveBeenCalledWith(
+      expect.anything(),
+      'ext-1',
+    );
+    expect(reasons).toEqual([
+      { code: '501', description: 'Problemas de sistema' },
+      { code: '506', description: 'Fora da area de entrega' },
+    ]);
+  });
+
+  it('adapter sem o metodo: lista vazia (mesmo criterio que dispensa o codigo)', async () => {
+    const h = buildHarness(channelOrder(), {
+      adapter: { supportedCommands: ['ACCEPT_ORDER'] },
+    });
+    await expect(
+      h.service.cancellationReasons(USER, 'order-1'),
+    ).resolves.toEqual([]);
+  });
+
+  it('erro do parceiro vira 400 exibivel, nunca 500 cru', async () => {
+    const h = buildHarness(channelOrder(), {
+      adapter: cancellableAdapter({
+        fetchCancellationReasons: jest.fn(async () => {
+          throw Object.assign(new Error('nope'), {
+            code: 'IFOOD_CANCELLATION_REASONS_FAILED',
+          });
+        }),
+      }),
+    });
+    await expect(
+      h.service.cancellationReasons(USER, 'order-1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('disputas (Plataforma de Negociacao)', () => {
+  const openDispute = (over: AnyRecord = {}) => ({
+    id: 'row-1',
+    disputeId: 'disp-1',
+    connectionId: 'conn-1',
+    orderId: 'order-1',
+    externalId: 'ext-1',
+    action: 'ACCEPT_OR_REJECT',
+    scenario: 'AFTER_DELIVERY',
+    status: 'OPEN',
+    expiresAt: new Date(Date.now() + 5 * 60_000),
+    ...over,
+  });
+
+  it('responder ACCEPT reivindica ANTES da rede, grava ANTES do realtime e audita', async () => {
+    const sequence: string[] = [];
+    const respondDispute = jest.fn(async () => {
+      sequence.push('adapter');
+      return { ok: true };
+    });
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: openDispute(),
+    });
+    h.prisma.channelOrderDispute.updateMany.mockImplementation(
+      async ({ data }: AnyRecord) => {
+        // O claim escreve respondedBy sem status; a gravacao final tem status.
+        sequence.push(data.status ? 'grava' : 'claim');
+        return { count: 1 };
+      },
+    );
+    const originalEmit = h.emitted;
+    h.service['realtime'].emitToBranch = jest.fn((...args: unknown[]) => {
+      sequence.push('realtime');
+      originalEmit.push(args as never);
+    });
+
+    const outcome = await h.service.respondDispute(USER, 'disp-1', {
+      kind: 'ACCEPT',
+    });
+
+    expect(outcome).toEqual({ disputeId: 'disp-1', status: 'ACCEPTED' });
+    expect(respondDispute).toHaveBeenCalledWith(expect.anything(), 'disp-1', {
+      kind: 'ACCEPT',
+    });
+    // CLAIM antes da rede (dois operadores nao POSTam juntos ao parceiro) e
+    // gravacao ANTES do realtime: quem invalidar ja ve o estado novo.
+    expect(sequence).toEqual(['claim', 'adapter', 'grava', 'realtime']);
+  });
+
+  it('segundo operador com a resposta em voo: 409 SEM gastar a chamada do parceiro', async () => {
+    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: openDispute(),
+    });
+    // O claim condicionado (`respondedBy: null`) nao acha linha: alguem ja
+    // esta respondendo.
+    h.prisma.channelOrderDispute.updateMany.mockResolvedValueOnce({
+      count: 0,
+    });
+
+    await expect(
+      h.service.respondDispute(USER, 'disp-1', { kind: 'ACCEPT' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(respondDispute).not.toHaveBeenCalled();
+  });
+
+  it('expirada => 409 SEM chamar o adapter (e marca EXPIRED)', async () => {
+    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: openDispute({ expiresAt: new Date(Date.now() - 1_000) }),
+    });
+
+    await expect(
+      h.service.respondDispute(USER, 'disp-1', { kind: 'ACCEPT' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(respondDispute).not.toHaveBeenCalled();
+    expect(h.disputeUpdates[0].data).toEqual({ status: 'EXPIRED' });
+  });
+
+  /**
+   * O beco sem saida que existia: a tela mandava {type, amountCents}/{type,
+   * minutes} e o adapter lancava ANTES da rede por falta de `alternativeId` —
+   * que so existe no metadata do HANDSHAKE_DISPUTE, guardado no payload da
+   * disputa. A traducao e do SERVICO: resolve o id e converte centavos e
+   * minutos para o dialeto do parceiro.
+   */
+  it('ALTERNATIVE REFUND canonico vira {alternativeId, amount} do parceiro', async () => {
+    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: openDispute({
+        payload: {
+          orderId: 'ext-1',
+          at: '2026-07-31T18:00:00Z',
+          metadata: {
+            alternatives: [{ id: 'alt-9', type: 'REFUND' }],
+          },
+        },
+      }),
+    });
+
+    await h.service.respondDispute(USER, 'disp-1', {
+      kind: 'ALTERNATIVE',
+      body: { type: 'REFUND', amountCents: 1234 },
+    });
+
+    expect(respondDispute).toHaveBeenCalledWith(expect.anything(), 'disp-1', {
+      kind: 'ALTERNATIVE',
+      // Centavos INTEIROS convertidos por aritmetica inteira: 1234 -> '12.34'.
+      body: {
+        alternativeId: 'alt-9',
+        type: 'REFUND',
+        amount: { value: '12.34' },
+      },
+    });
+  });
+
+  it('ALTERNATIVE ADDITIONAL_TIME canonico vira {alternativeId, metadata} do parceiro', async () => {
+    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: openDispute({
+        payload: {
+          orderId: 'ext-1',
+          at: '2026-07-31T18:00:00Z',
+          metadata: {
+            alternatives: [{ id: 'alt-2', type: 'ADDITIONAL_TIME' }],
+          },
+        },
+      }),
+    });
+
+    await h.service.respondDispute(USER, 'disp-1', {
+      kind: 'ALTERNATIVE',
+      body: { type: 'ADDITIONAL_TIME', minutes: 15 },
+    });
+
+    expect(respondDispute).toHaveBeenCalledWith(expect.anything(), 'disp-1', {
+      kind: 'ALTERNATIVE',
+      body: {
+        alternativeId: 'alt-2',
+        type: 'ADDITIONAL_TIME',
+        metadata: { ADDITIONAL_TIME_VALUE: '15' },
+      },
+    });
+  });
+
+  it('contraproposta sem alternativa correspondente: 400 SEM gastar rede nem claim', async () => {
+    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      // Payload sem alternatives: o parceiro nao ofereceu contraproposta.
+      dispute: openDispute(),
+    });
+
+    await expect(
+      h.service.respondDispute(USER, 'disp-1', {
+        kind: 'ALTERNATIVE',
+        body: { type: 'REFUND', amountCents: 1000 },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(respondDispute).not.toHaveBeenCalled();
+    expect(h.disputeUpdates).toHaveLength(0);
+  });
+
+  it('ALTERNATIVE ja no dialeto do parceiro (com alternativeId) passa integro', async () => {
+    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: openDispute(),
+    });
+
+    await h.service.respondDispute(USER, 'disp-1', {
+      kind: 'ALTERNATIVE',
+      body: { alternativeId: 'alt-7', type: 'REFUND', amount: { value: '12.00' } },
+    });
+
+    expect(respondDispute).toHaveBeenCalledWith(expect.anything(), 'disp-1', {
+      kind: 'ALTERNATIVE',
+      body: { alternativeId: 'alt-7', type: 'REFUND', amount: { value: '12.00' } },
+    });
+  });
+
+  /**
+   * A sonda provou que o reject sem {reason} volta 400
+   * DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT: o motivo coletado na tela precisa
+   * chegar INTEGRO ao adapter — descarta-lo tornava rejeitar impossivel e
+   * toda disputa contestavel virava derrota por decurso de prazo.
+   */
+  it('REJECT carrega o motivo do operador ate o adapter', async () => {
+    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: openDispute(),
+    });
+
+    const outcome = await h.service.respondDispute(USER, 'disp-1', {
+      kind: 'REJECT',
+      body: { reason: 'Pedido saiu completo e no prazo' },
+    });
+
+    expect(outcome).toEqual({ disputeId: 'disp-1', status: 'REJECTED' });
+    expect(respondDispute).toHaveBeenCalledWith(expect.anything(), 'disp-1', {
+      kind: 'REJECT',
+      body: { reason: 'Pedido saiu completo e no prazo' },
+    });
+  });
+
+  it('REJECT sem motivo: 400 explicavel SEM gastar a chamada do parceiro', async () => {
+    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: openDispute(),
+    });
+
+    await expect(
+      h.service.respondDispute(USER, 'disp-1', { kind: 'REJECT' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(respondDispute).not.toHaveBeenCalled();
+    expect(h.disputeUpdates).toHaveLength(0);
+  });
+
+  it('recusa PROVADA (4xx, retryable=false) devolve o claim para nova tentativa', async () => {
+    const h = buildHarness(channelOrder(), {
+      adapter: {
+        respondDispute: jest.fn(async () => {
+          throw Object.assign(new Error('x'), {
+            code: 'IFOOD_DISPUTE_RESPOND_FAILED',
+            // 4xx do parceiro: a proposta comprovadamente NAO valeu.
+            retryable: false,
+          });
+        }),
+      },
+      dispute: openDispute(),
+    });
+
+    await expect(
+      h.service.respondDispute(USER, 'disp-1', { kind: 'ACCEPT' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    // Nenhuma escrita de STATUS: a disputa continua aberta dentro do prazo —
+    // e o cadeado (respondedBy) e devolvido para a proxima tentativa.
+    expect(h.disputeUpdates.some((update) => update.data.status)).toBe(false);
+    expect(h.disputeUpdates.at(-1)?.data).toEqual({
+      respondedBy: null,
+      respondedAt: null,
+    });
+  });
+
+  it('resposta NAO CONFIRMADA (timeout/5xx) MANTEM o claim e nao manda tentar de novo', async () => {
+    // A diferenca que decide tudo: um timeout nao diz que a proposta falhou —
+    // ela pode ter chegado e valido no parceiro. Devolver o claim aqui
+    // convidava o operador a reenviar; o parceiro devolvia 400 ("alternativa
+    // ja respondida") e a tela afirmava "o parceiro recusou" sobre uma
+    // proposta que VALEU, deixando a disputa presa em OPEN local para sempre.
+    const h = buildHarness(channelOrder(), {
+      adapter: {
+        respondDispute: jest.fn(async () => {
+          throw Object.assign(new Error('socket hang up'), {
+            code: 'IFOOD_DISPUTE_RESPOND_TIMEOUT',
+            retryable: true,
+          });
+        }),
+      },
+      dispute: openDispute(),
+    });
+
+    await expect(
+      h.service.respondDispute(USER, 'disp-1', { kind: 'ACCEPT' }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'CHANNEL_DISPUTE_RESPONSE_UNCONFIRMED',
+      }),
+    });
+    // O claim NAO volta: nada de `respondedBy: null` em lugar nenhum.
+    expect(
+      h.disputeUpdates.some(
+        (update) => update.data.respondedBy === null,
+      ),
+    ).toBe(false);
+    // E o motivo fica gravado na evidencia, com a disputa ainda OPEN.
+    const noted = h.disputeUpdates.at(-1);
+    expect(noted?.where).toMatchObject({ status: 'OPEN' });
+    expect(noted?.data.resolution).toMatchObject({
+      unconfirmed: expect.objectContaining({
+        reason: 'IFOOD_DISPUTE_RESPOND_TIMEOUT',
+      }),
+    });
+  });
+
+  it('erro SEM tipo (rede crua) tambem e "nao confirmado", nunca recusa', async () => {
+    // `partnerDefinitelyRefused` pergunta ao contrario de proposito: so
+    // `retryable === false` prova recusa. Erro sem tipo cai no lado seguro.
+    const h = buildHarness(channelOrder(), {
+      adapter: {
+        respondDispute: jest.fn(async () => {
+          throw new Error('ECONNRESET');
+        }),
+      },
+      dispute: openDispute(),
+    });
+
+    await expect(
+      h.service.respondDispute(USER, 'disp-1', { kind: 'ACCEPT' }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'CHANNEL_DISPUTE_RESPONSE_UNCONFIRMED',
+      }),
+    });
+    expect(
+      h.disputeUpdates.some((update) => update.data.respondedBy === null),
+    ).toBe(false);
+  });
+
+  it('ja respondida => 409', async () => {
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute: jest.fn() },
+      dispute: openDispute({ status: 'ACCEPTED' }),
+    });
+    await expect(
+      h.service.respondDispute(USER, 'disp-1', { kind: 'ACCEPT' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('readyToPickup (avisar que esta pronto)', () => {
+  it('pedido aceito enfileira READY_TO_PICKUP no diario', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
+    );
+
+    await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
+      enqueued: true,
+    });
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0].create.type).toBe(
+      ProviderCommandType.READY_TO_PICKUP,
+    );
+    expect(h.audits[0].action).toBe('channel_order.ready_to_pickup');
+  });
+
+  it('canal sem readyToPickup no parceiro (ex.: DINE_IN): 409, nada enfileirado', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.SENT, channel: 'DINE_IN' }),
+    );
+    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(h.commands).toHaveLength(0);
+  });
+
+  it('pedido ainda DRAFT nao avisa: aceite vem primeiro', async () => {
+    const h = buildHarness(channelOrder({ channel: 'DELIVERY' }));
+    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(h.commands).toHaveLength(0);
+  });
+
+  it('pedido sem vinculo de canal: 404', async () => {
+    const h = buildHarness(channelOrder({ channelLink: null }));
+    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  /**
+   * A regra do agendado vale NO SERVIDOR: o gate da UI degrada aberto quando
+   * a query de logistics falha, e "pronto" antes da janela e a mesma violacao
+   * de homologacao que abrir a cozinha cedo.
+   */
+  it('agendado com preparo FUTURO: 409 e nada enfileirado', async () => {
+    const h = buildHarness(
+      channelOrder({
+        status: OrderStatus.SENT,
+        channel: 'TAKEAWAY',
+        channelLink: {
+          ...LINK,
+          preparationStartAt: new Date(Date.now() + 60 * 60_000),
+        },
+      }),
+    );
+    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(h.commands).toHaveLength(0);
+  });
+
+  it('agendado cuja hora JA chegou avisa normalmente', async () => {
+    const h = buildHarness(
+      channelOrder({
+        status: OrderStatus.SENT,
+        channel: 'TAKEAWAY',
+        channelLink: {
+          ...LINK,
+          preparationStartAt: new Date(Date.now() - 60_000),
+        },
+      }),
+    );
+    await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
+      enqueued: true,
+    });
+  });
+});
+
+describe('fila de aceite (listAwaiting) com agendamento', () => {
+  it('devolve orderTiming/scheduledTo do vinculo no NIVEL RAIZ — o chip AGENDADO le daqui', async () => {
+    const h = buildHarness(null);
+    const scheduledTo = new Date('2026-08-01T19:30:00.000Z');
+    const preparationStartAt = new Date('2026-08-01T19:10:00.000Z');
+    h.prisma.order.findMany.mockResolvedValue([
+      {
+        id: 'order-1',
+        code: 'P-1',
+        createdAt: new Date(),
+        items: [],
+        channelLink: {
+          orderTiming: 'SCHEDULED',
+          scheduledTo,
+          preparationStartAt,
+        },
+      },
+      // Link publico: sem vinculo — ausencia NUNCA vira chip.
+      { id: 'order-2', code: 'P-2', createdAt: new Date(), items: [], channelLink: null },
+    ]);
+
+    const rows: any[] = await h.service.listAwaiting(USER);
+
+    expect(rows[0]).toMatchObject({
+      id: 'order-1',
+      orderTiming: 'SCHEDULED',
+      scheduledTo,
+      preparationStartAt,
+    });
+    // O objeto de vinculo NAO vaza cru — a fila consome o shape achatado.
+    expect(rows[0].channelLink).toBeUndefined();
+    expect(rows[1]).toMatchObject({ orderTiming: null, scheduledTo: null });
+    // E o select PEDE o vinculo: select do Prisma e excludente — sem esta
+    // linha a resposta nunca carregaria os campos e o chip seria codigo morto.
+    const select = h.prisma.order.findMany.mock.calls[0][0].select;
+    expect(select.channelLink).toEqual({
+      select: { orderTiming: true, scheduledTo: true, preparationStartAt: true },
+    });
+  });
+});
+
+describe('matriz de autoridade e a COMANDA no aceite', () => {
+  const noTicketsLink = {
+    ...LINK,
+    connection: {
+      authorityPolicies: [{ ...SOR_POLICY, ownsKitchenTickets: false }],
+    },
+  };
+
+  it('accept humano NAO abre comanda quando a matriz nega ownsKitchenTickets', async () => {
+    const h = buildHarness(channelOrder({ channelLink: noTicketsLink }));
+
+    await h.service.accept(USER, 'order-1');
+
+    expect(h.status()).toBe(OrderStatus.SENT);
+    // A comanda e do PDV externo: abrir aqui produziria em DOBRO — exatamente
+    // o que a matriz existe para impedir (writeChannelOrder e o tick ja
+    // gateiam; o aceite era a unica porta sem o gate).
+    expect(h.kitchenTickets).toHaveLength(0);
+  });
+
+  it('acceptFromPartner respeita o mesmo gate de comanda', async () => {
+    const h = buildHarness(channelOrder({ channelLink: noTicketsLink }));
+
+    await h.service.acceptFromPartner({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+    });
+
+    expect(h.status()).toBe(OrderStatus.SENT);
+    expect(h.kitchenTickets).toHaveLength(0);
+  });
+});
+
+describe('disputas vencidas na listagem', () => {
+  it('listDisputes marca EXPIRED as vencidas ANTES de listar — badge nunca conta prazo morto', async () => {
+    const h = buildHarness(channelOrder());
+
+    await h.service.listDisputes(USER);
+
+    expect(h.disputeUpdates).toHaveLength(1);
+    expect(h.disputeUpdates[0].where).toMatchObject({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      status: 'OPEN',
+    });
+    expect(h.disputeUpdates[0].where.expiresAt).toEqual({
+      lte: expect.any(Date),
+    });
+    expect(h.disputeUpdates[0].data).toEqual({ status: 'EXPIRED' });
+    expect(h.prisma.channelOrderDispute.findMany).toHaveBeenCalled();
+  });
+});
+
+describe('recusa quando o adapter NAO suporta REQUEST_CANCELLATION', () => {
+  it('a intencao nasce ABANDONED com motivo — nunca um PENDING que nenhum drain elege', async () => {
+    const h = buildHarness(channelOrder(), {
+      // Adapter CONHECIDO sem o comando: o drain filtra por suportados e a
+      // linha PENDING ficaria invisivel para sempre, com o pedido VIVO la.
+      adapter: { supportedCommands: ['ACCEPT_ORDER'] },
+    });
+
+    await h.service.reject(USER, 'order-1', 'Sem ingrediente');
+
+    expect(h.status()).toBe(OrderStatus.CANCELLED);
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0].create.status).toBe('ABANDONED');
+    expect(h.commands[0].create.abandonReason).toContain(
+      'REQUEST_CANCELLATION',
+    );
+  });
+});
+/**
+ * AUTO-ACEITE (onda 2): o que Saipos/Anota AI fazem e o que evita o
+ * cancelamento automatico com penalidade do iFood aos 8 minutos.
+ *
+ * O contrato inteiro cabe em tres frases: MESMO pipeline do aceite humano,
+ * ACCEPT_ORDER volta ao parceiro (ao contrario do CFM, aqui quem decidiu fomos
+ * nos) e conflito e SILENCIOSO (null, nunca excecao) — o hook pos-commit do
+ * sync reentrega, e um automatismo que grita a cada corrida com o humano seria
+ * um alarme falso por pedido.
+ */
+describe('acceptAutomatic (aceite automatico da conexao)', () => {
+  const SCOPE = { tenantId: 'tenant-1', branchId: 'branch-1', orderId: 'order-1' };
+
+  const autoLink = (overrides: AnyRecord = {}) => ({
+    ...LINK,
+    connection: {
+      ...LINK.connection,
+      config: { merchantId: 'merchant-1', autoAcceptOrders: true },
+    },
+    ...overrides,
+  });
+
+  it('confirma sozinho pelo pipeline do aceite humano E devolve ACCEPT_ORDER', async () => {
+    const h = buildHarness(channelOrder({ channelLink: autoLink() }));
+
+    const promoted = await h.service.acceptAutomatic(SCOPE);
+
+    expect(promoted).not.toBeNull();
+    expect(h.status()).toBe(OrderStatus.SENT);
+    // Pipeline identico: comanda por estacao, como no aceite humano.
+    expect(h.kitchenTickets).toHaveLength(2);
+    // A DIFERENCA para o acceptFromPartner: o parceiro ainda espera a
+    // confirmacao, entao o comando VOLTA.
+    expect(h.commands).toHaveLength(1);
+    expect(h.commands[0].create.type).toBe(ProviderCommandType.ACCEPT_ORDER);
+  });
+
+  it('grava o pedido ANTES de enfileirar a confirmacao ao parceiro', async () => {
+    const h = buildHarness(channelOrder({ channelLink: autoLink() }));
+    const sequence: string[] = [];
+    h.tx.order.updateMany.mockImplementation(async () => {
+      sequence.push('grava');
+      return { count: 1 };
+    });
+    h.tx.providerCommandJournal.upsert.mockImplementation(async () => {
+      sequence.push('confirma-no-parceiro');
+      return {};
+    });
+
+    await h.service.acceptAutomatic(SCOPE);
+
+    expect(sequence).toEqual(['grava', 'confirma-no-parceiro']);
+  });
+
+  it('sem o toggle na config da conexao NAO faz nada (gate revalidado aqui dentro)', async () => {
+    const h = buildHarness(channelOrder());
+
+    await expect(h.service.acceptAutomatic(SCOPE)).resolves.toBeNull();
+    // O hook do sync ja checou a config, mas entre a materializacao e esta
+    // chamada o dono pode ter desligado o toggle: quem manda e a config do
+    // pedido, nao o parametro de quem chamou.
+    expect(h.status()).toBe(OrderStatus.DRAFT);
+    expect(h.commands).toHaveLength(0);
+    expect(h.audits).toHaveLength(0);
+  });
+
+  it('toggle truthy que nao e booleano tambem NAO liga', async () => {
+    const h = buildHarness(
+      channelOrder({
+        channelLink: autoLink({
+          connection: {
+            ...LINK.connection,
+            config: { autoAcceptOrders: 'true' },
+          },
+        }),
+      }),
+    );
+
+    // Config e Json livre: aceitar "true"/1 seria generosidade no lugar
+    // errado — o efeito e confirmar pedido com cliente do outro lado.
+    await expect(h.service.acceptAutomatic(SCOPE)).resolves.toBeNull();
+    expect(h.status()).toBe(OrderStatus.DRAFT);
+  });
+
+  it('pedido ja revisado: conflito idempotente SILENCIOSO (null, sem excecao)', async () => {
+    const h = buildHarness(
+      channelOrder({ status: OrderStatus.SENT, channelLink: autoLink() }),
+    );
+
+    await expect(h.service.acceptAutomatic(SCOPE)).resolves.toBeNull();
+    expect(h.kitchenTickets).toHaveLength(0);
+    expect(h.commands).toHaveLength(0);
+    expect(h.audits).toHaveLength(0);
+  });
+
+  it('corrida com o aceite humano: updateMany sem linha => desiste sem erro', async () => {
+    const h = buildHarness(channelOrder({ channelLink: autoLink() }));
+    h.tx.order.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    await expect(h.service.acceptAutomatic(SCOPE)).resolves.toBeNull();
+    // Nada de comanda duplicada, estoque baixado duas vezes ou ACCEPT_ORDER
+    // repetido: o humano venceu e o resultado final e o mesmo pedido aceito.
+    expect(h.kitchenTickets).toHaveLength(0);
+    expect(h.commands).toHaveLength(0);
+    expect(h.stock.consumeOrderItemsAtTiming).not.toHaveBeenCalled();
+    expect(h.audits).toHaveLength(0);
+  });
+
+  it('audita como AUTO_ACCEPT com userId null', async () => {
+    const h = buildHarness(channelOrder({ channelLink: autoLink() }));
+    await h.service.acceptAutomatic(SCOPE);
+    expect(h.audits[0]).toMatchObject({
+      action: 'channel_order.accepted_automatically',
+      // Atribuir a uma pessoa faria a auditoria apontar quem nunca viu este
+      // pedido.
+      userId: null,
+      after: expect.objectContaining({ actor: 'AUTO_ACCEPT' }),
+    });
+  });
+
+  it('baixa estoque com o MESMO gate de autoridade, sob o ator sintetico', async () => {
+    const h = buildHarness(channelOrder({ channelLink: autoLink() }));
+    await h.service.acceptAutomatic(SCOPE);
+    expect(h.stock.consumeOrderItemsAtTiming).toHaveBeenCalledTimes(1);
+    const [, actor] = h.stock.consumeOrderItemsAtTiming.mock.calls[0];
+    expect(actor).toMatchObject({
+      sub: 'AUTO_ACCEPT',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+    });
+  });
+
+  it('agendado: confirma no parceiro SEM abrir a cozinha antes da hora', async () => {
+    const futuro = new Date(Date.now() + 60 * 60_000);
+    const h = buildHarness(
+      channelOrder({
+        channelLink: autoLink({
+          orderTiming: 'SCHEDULED',
+          scheduledTo: new Date(futuro.getTime() + 40 * 60_000),
+          preparationStartAt: futuro,
+        }),
+      }),
+    );
+
+    await h.service.acceptAutomatic(SCOPE);
+
+    expect(h.status()).toBe(OrderStatus.SENT);
+    expect(h.kitchenTickets).toHaveLength(0);
+    expect(h.audits[0].after.kitchenDeferredTo).toBe(futuro.toISOString());
+    // Confirmar cedo e correto; preparar cedo nao.
+    expect(h.commands[0].create.type).toBe(ProviderCommandType.ACCEPT_ORDER);
+  });
+
+  it('agendado SEM preparationStartAt no payload nao vira preparo imediato', async () => {
+    // `preparationStartDateTime` e opcional no payload do iFood. Como
+    // `preparationStartsInFuture(null)` significa "pedido imediato", o
+    // automatismo mandava a cozinha produzir HOJE — e baixava o estoque — um
+    // pedido prometido para amanha as 20h, sem ninguem no circuito para ver.
+    const amanha = new Date(Date.now() + 26 * 60 * 60_000);
+    const h = buildHarness(
+      channelOrder({
+        channelLink: autoLink({
+          orderTiming: 'SCHEDULED',
+          scheduledTo: amanha,
+          preparationStartAt: null,
+        }),
+      }),
+    );
+
+    await h.service.acceptAutomatic(SCOPE);
+
+    expect(h.status()).toBe(OrderStatus.SENT);
+    expect(h.kitchenTickets).toHaveLength(0);
+    // A hora DERIVADA e gravada no vinculo: o tick dos agendados so elege
+    // vinculo com `preparationStartAt` preenchido — adiar sem gravar deixaria
+    // o pedido sem comanda para sempre, que e pior que produzir cedo.
+    expect(h.linkUpdates).toHaveLength(1);
+    expect(h.linkUpdates[0]).toMatchObject({
+      where: { orderId: 'order-1', tenantId: 'tenant-1' },
+      data: { preparationStartAt: amanha },
+    });
+    expect(h.audits[0].after).toMatchObject({
+      kitchenDeferredTo: amanha.toISOString(),
+      kitchenDeferSource: 'SCHEDULED_WINDOW',
+    });
+    // O estoque tambem nao pode baixar hoje pelo prato de amanha.
+    expect(h.stock.consumeOrderItemsAtTiming).toHaveBeenCalledTimes(1);
+  });
+
+  it('agendado com a janela JA vencida produz na hora (e nao grava hora nenhuma)', async () => {
+    const h = buildHarness(
+      channelOrder({
+        channelLink: autoLink({
+          orderTiming: 'SCHEDULED',
+          scheduledTo: new Date(Date.now() - 60_000),
+          preparationStartAt: null,
+        }),
+      }),
+    );
+
+    await h.service.acceptAutomatic(SCOPE);
+
+    // Segurar a comanda de um agendado cuja hora ja passou so atrasaria mais.
+    expect(h.kitchenTickets).toHaveLength(2);
+    expect(h.linkUpdates).toHaveLength(0);
+  });
+
+  it('IMMEDIATE com scheduledTo futuro continua imediato', async () => {
+    const h = buildHarness(
+      channelOrder({
+        channelLink: autoLink({
+          orderTiming: 'IMMEDIATE',
+          scheduledTo: new Date(Date.now() + 60 * 60_000),
+          preparationStartAt: null,
+        }),
+      }),
+    );
+    await h.service.acceptAutomatic(SCOPE);
+    expect(h.kitchenTickets).toHaveLength(2);
+  });
+
+  it('pedido interno e pedido sem vinculo ficam de fora', async () => {
+    const interno = buildHarness(
+      channelOrder({ origin: OrderOrigin.INTERNAL, channelLink: autoLink() }),
+    );
+    await expect(interno.service.acceptAutomatic(SCOPE)).resolves.toBeNull();
+
+    // Sem vinculo nao ha parceiro esperando confirmacao — nem config de onde
+    // ler o mandato.
+    const semVinculo = buildHarness(channelOrder({ channelLink: null }));
+    await expect(semVinculo.service.acceptAutomatic(SCOPE)).resolves.toBeNull();
+    expect(semVinculo.status()).toBe(OrderStatus.DRAFT);
+  });
+
+  it('pedido inexistente: null, sem excecao', async () => {
+    const h = buildHarness(null);
+    await expect(h.service.acceptAutomatic(SCOPE)).resolves.toBeNull();
+  });
+
+  it('emite order.sent e le o pedido dentro do escopo do tenant e da filial', async () => {
+    const h = buildHarness(channelOrder({ channelLink: autoLink() }));
+    await h.service.acceptAutomatic(SCOPE);
+    expect(h.emitted).toEqual([
+      {
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        event: 'order.sent',
+        data: { orderId: 'order-1' },
+      },
+    ]);
+    expect(h.prisma.order.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'order-1', tenantId: 'tenant-1', branchId: 'branch-1' },
+      }),
+    );
+  });
+
+  it('usa a MESMA chave de idempotencia do aceite humano', async () => {
+    const humano = buildHarness(channelOrder({ channelLink: autoLink() }));
+    await humano.service.accept(USER, 'order-1');
+    const automatico = buildHarness(channelOrder({ channelLink: autoLink() }));
+    await automatico.service.acceptAutomatic(SCOPE);
+
+    // Se as chaves divergissem, humano e automatismo enfileirariam DOIS
+    // ACCEPT_ORDER para o mesmo pedido quando corressem juntos.
+    expect(automatico.commands[0].create.idempotencyKey).toBe(
+      humano.commands[0].create.idempotencyKey,
+    );
+    expect(automatico.commands[0].update).toEqual({});
+  });
+});
+
+describe('autoAcceptEnabled (leitura do toggle da conexao)', () => {
+  it('somente o booleano true liga o automatismo', () => {
+    expect(autoAcceptEnabled({ autoAcceptOrders: true } as never)).toBe(true);
+    expect(autoAcceptEnabled({ autoAcceptOrders: false } as never)).toBe(false);
+    expect(autoAcceptEnabled({ autoAcceptOrders: 'true' } as never)).toBe(false);
+    expect(autoAcceptEnabled({ autoAcceptOrders: 1 } as never)).toBe(false);
+    expect(autoAcceptEnabled({ merchantId: 'merchant-1' } as never)).toBe(false);
+    expect(autoAcceptEnabled(null)).toBe(false);
+    expect(autoAcceptEnabled([{ autoAcceptOrders: true }] as never)).toBe(false);
+  });
+});

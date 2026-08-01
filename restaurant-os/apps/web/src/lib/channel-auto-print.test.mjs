@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  AUTO_PRINT_CLAIM_TTL_MS,
+  AUTO_PRINT_MAX_AGE_MS,
+  channelPrintMoment,
+  planChannelAutoPrint,
+  pruneAutoPrintClaims,
+} from "./channel-auto-print.js";
+
+/**
+ * A impressao automatica existe para o caso em que NINGUEM esta olhando a
+ * tela. Cada teste aqui e uma comanda que ja se perdeu (ou saiu em dobro) na
+ * versao anterior desta regra.
+ */
+
+const NOW = Date.parse("2026-07-31T19:40:00.000Z");
+const minutes = (value) => value * 60_000;
+
+function order(overrides = {}) {
+  return {
+    id: "order-1",
+    origin: "IFOOD",
+    status: "SENT",
+    sentAt: new Date(NOW - minutes(1)).toISOString(),
+    kitchenTickets: [
+      {
+        id: "ticket-1",
+        createdAt: new Date(NOW - minutes(1)).toISOString(),
+        kitchenStation: { type: "KITCHEN" },
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function plan(orders, options = {}) {
+  return planChannelAutoPrint({
+    orders,
+    now: NOW,
+    watchingSince: NOW - minutes(60),
+    done: new Set(),
+    claims: new Map(),
+    canPrintKitchen: true,
+    canPrintBar: true,
+    ...options,
+  });
+}
+
+test("pedido de canal aceito enquanto a aba estava em outra tela IMPRIME", () => {
+  // O guarda antigo carimbava como impresso, para sempre, tudo o que estava
+  // na tela a cada MONTAGEM — e a central e desmontada a cada troca de aba do
+  // painel. Trinta segundos no mapa do salao apagavam tres comandas.
+  assert.deepEqual(plan([order()]), [
+    { orderId: "order-1", ticketId: "ticket-1", isBar: false },
+  ]);
+});
+
+test("comanda anterior a este aparelho assumir a impressao nao sai", () => {
+  // Abrir a central no meio do turno nao pode cuspir o turno inteiro em papel.
+  assert.deepEqual(plan([order()], { watchingSince: NOW - minutes(0.5) }), []);
+});
+
+test("AGENDADO: a comanda que nasceu agora imprime, mesmo com o aceite de manha", () => {
+  // O agendado e aceito de manha (`sentAt`) e so ganha comanda quando o tick
+  // dos agendados abre a producao, horas depois. Medindo pelo `sentAt`, o
+  // pedido que ninguem tem na cabeca era o unico que nunca imprimia.
+  const agendado = order({
+    sentAt: new Date(NOW - minutes(9 * 60 + 35)).toISOString(),
+    kitchenTickets: [
+      {
+        id: "ticket-agendado",
+        createdAt: new Date(NOW - minutes(2)).toISOString(),
+        kitchenStation: { type: "KITCHEN" },
+      },
+    ],
+  });
+  assert.equal(channelPrintMoment(agendado), NOW - minutes(2));
+  assert.deepEqual(plan([agendado]), [
+    { orderId: "order-1", ticketId: "ticket-agendado", isBar: false },
+  ]);
+});
+
+test("comanda velha demais nao volta a fila", () => {
+  const antigo = order({
+    sentAt: new Date(NOW - AUTO_PRINT_MAX_AGE_MS - 1).toISOString(),
+    kitchenTickets: [
+      {
+        id: "ticket-antigo",
+        createdAt: new Date(NOW - AUTO_PRINT_MAX_AGE_MS - 1).toISOString(),
+        kitchenStation: { type: "KITCHEN" },
+      },
+    ],
+  });
+  assert.deepEqual(plan([antigo]), []);
+});
+
+test("sem comanda ainda: nao imprime E nao carimba (ela nasce no instante seguinte)", () => {
+  assert.equal(channelPrintMoment(order({ kitchenTickets: [] })), null);
+});
+
+test("DRAFT, cancelado e pedido interno ficam de fora", () => {
+  assert.equal(channelPrintMoment(order({ status: "DRAFT" })), null);
+  assert.equal(channelPrintMoment(order({ status: "CANCELLED" })), null);
+  assert.equal(channelPrintMoment(order({ origin: "INTERNAL" })), null);
+});
+
+test("uma entrada por COMANDA, so das estacoes que o operador pode imprimir", () => {
+  const misto = order({
+    kitchenTickets: [
+      {
+        id: "ticket-cozinha",
+        createdAt: new Date(NOW - minutes(1)).toISOString(),
+        kitchenStation: { type: "KITCHEN" },
+      },
+      {
+        id: "ticket-bar",
+        createdAt: new Date(NOW - minutes(1)).toISOString(),
+        kitchenStation: { type: "BAR" },
+      },
+    ],
+  });
+  assert.deepEqual(plan([misto]), [
+    { orderId: "order-1", ticketId: "ticket-cozinha", isBar: false },
+    { orderId: "order-1", ticketId: "ticket-bar", isBar: true },
+  ]);
+  // Sem permissao a previa nem renderiza — e a fila, que so anda quando a
+  // previa fecha, travaria no primeiro item invisivel.
+  assert.deepEqual(plan([misto], { canPrintBar: false }), [
+    { orderId: "order-1", ticketId: "ticket-cozinha", isBar: false },
+  ]);
+});
+
+test("pedido ja impresso NESTE aparelho nao sai de novo", () => {
+  assert.deepEqual(plan([order()], { done: new Set(["order-1"]) }), []);
+});
+
+test("pedido reservado por OUTRA aba nao sai em dobro", () => {
+  // As duas abas do mesmo navegador enxergam o mesmo localStorage; sem a
+  // reserva, as duas imprimiam a mesma comanda na mesma impressora termica.
+  const claims = new Map([["order-1", NOW + AUTO_PRINT_CLAIM_TTL_MS]]);
+  assert.deepEqual(plan([order()], { claims }), []);
+});
+
+test("reserva VENCIDA devolve a comanda para a fila", () => {
+  // E o que faz a comanda perdida num F5 no meio da fila voltar a ser
+  // impressa, em vez de sumir para sempre com o carimbo antecipado.
+  const claims = new Map([["order-1", NOW - 1]]);
+  assert.deepEqual(plan([order()], { claims }), [
+    { orderId: "order-1", ticketId: "ticket-1", isBar: false },
+  ]);
+  assert.equal(pruneAutoPrintClaims(claims, NOW).size, 0);
+  assert.equal(
+    pruneAutoPrintClaims(new Map([["order-1", NOW + 1]]), NOW).size,
+    1,
+  );
+});

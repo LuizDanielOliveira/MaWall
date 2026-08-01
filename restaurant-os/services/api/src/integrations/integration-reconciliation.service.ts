@@ -14,6 +14,7 @@ import {
 } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import { productNameKey } from './channel-order-materializer';
 import { AdapterRegistryService } from './adapter-registry.service';
 import type { IntegrationAdapter } from './contracts/integration-adapter';
 import {
@@ -918,6 +919,20 @@ export class IntegrationReconciliationService {
             'Destino nao existe nesta filial e tenant.',
           );
         }
+        // Segunda forma de achar ESTE vinculo: pelo nome do item no parceiro.
+        //
+        // Sem isso, num parceiro que sorteia o codigo do item a cada pedido
+        // (o sandbox do iFood faz exatamente isso), o operador mapeia, o
+        // pedido seguinte chega com codigo novo e a pendencia reabre — sempre.
+        //
+        // So vale para PRODUTO: casar pedido ou pagamento por nome nao faz
+        // sentido, e um nome repetido viraria vinculo errado.
+        const productName =
+          issue.entityType === IntegrationEntityType.PRODUCT
+            ? productNameFromIssue(issue)
+            : null;
+        const nameKey = productName ? productNameKey(productName) : null;
+
         const before = await tx.integrationMapping.findFirst({
           where: {
             connectionId: input.connectionId,
@@ -934,6 +949,7 @@ export class IntegrationReconciliationService {
                 localEntityType,
                 localEntityId,
                 createdBy: input.actorId,
+                ...(nameKey ? { externalNameKey: nameKey } : {}),
               },
             })
           : await tx.integrationMapping.create({
@@ -947,6 +963,7 @@ export class IntegrationReconciliationService {
                 localEntityType,
                 localEntityId,
                 createdBy: input.actorId,
+                externalNameKey: nameKey,
               },
             });
         await tx.integrationReconciliationIssue.update({
@@ -1721,4 +1738,19 @@ function formatCents(value: number) {
     style: 'currency',
     currency: 'BRL',
   }).format(value / 100);
+}
+
+/**
+ * Nome do produto guardado na evidencia da pendencia.
+ *
+ * `expected` e JSON livre: le defensivamente porque uma pendencia antiga pode
+ * nao ter o campo, e nesse caso o vinculo por nome simplesmente nao acontece.
+ */
+function productNameFromIssue(issue: { expected: unknown }): string | null {
+  const expected = issue.expected;
+  if (!expected || typeof expected !== 'object' || Array.isArray(expected)) {
+    return null;
+  }
+  const name = (expected as Record<string, unknown>).productName;
+  return typeof name === 'string' && name.trim() ? name.trim() : null;
 }

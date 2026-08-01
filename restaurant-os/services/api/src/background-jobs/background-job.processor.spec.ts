@@ -166,6 +166,9 @@ describe('BackgroundJobProcessor', () => {
         .mockResolvedValue({ claimed: 3, delivered: 2, failed: 1 }),
     };
     const integrationSync = {
+      enqueueDueConnections: jest
+        .fn()
+        .mockResolvedValue({ enqueued: 1, connections: 1 }),
       processPending: jest.fn().mockResolvedValue([
         { id: 'sync-1', status: 'SUCCEEDED' },
         { id: 'sync-2', status: 'SUCCEEDED' },
@@ -269,7 +272,36 @@ describe('BackgroundJobProcessor', () => {
       processor.process(job(BackgroundJobName.IntegrationSync) as never),
     ).resolves.toEqual({
       executed: true,
-      detail: { processed: 2 },
+      detail: { enqueued: 1, processed: 2 },
+    });
+    expect(integrationSync.processPending).toHaveBeenCalledWith(7);
+    // ENFILEIRA antes de consumir. Invertido, o pedido que acabou de chegar no
+    // parceiro so seria buscado no ciclo seguinte — e no iFood o polling
+    // periodico e o que mantem a loja online.
+    expect(
+      integrationSync.enqueueDueConnections.mock.invocationCallOrder[0],
+    ).toBeLessThan(integrationSync.processPending.mock.invocationCallOrder[0]);
+  });
+
+  /**
+   * Execucao ja pendente precisa rodar mesmo que a varredura de conexoes
+   * tropece: sao duas responsabilidades, e acoplar as duas faria uma conexao
+   * problematica travar a sincronizacao de todas as outras.
+   */
+  it('consome a fila mesmo quando o enfileiramento falha', async () => {
+    const { processor, integrationSync } = build(true, {
+      INTEGRATION_SYNC_ENABLED: 'true',
+      INTEGRATION_SYNC_BATCH_SIZE: '7',
+    });
+    integrationSync.enqueueDueConnections.mockRejectedValue(
+      new Error('provedor fora'),
+    );
+
+    await expect(
+      processor.process(job(BackgroundJobName.IntegrationSync) as never),
+    ).resolves.toEqual({
+      executed: true,
+      detail: { enqueued: 0, processed: 2 },
     });
     expect(integrationSync.processPending).toHaveBeenCalledWith(7);
   });

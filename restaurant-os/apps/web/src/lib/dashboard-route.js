@@ -27,6 +27,7 @@ export const DASHBOARD_REPORT_IDS = Object.freeze([
   "reconciliation",
   "consistency",
   "payments",
+  "channels",
   "products",
   "cash",
   "tables",

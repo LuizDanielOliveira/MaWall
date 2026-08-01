@@ -58,6 +58,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
 import { ImpactModule } from './impact/impact.module';
 import { CommercialModule } from './commercial/commercial.module';
 import { IntegrationsModule } from './integrations/integrations.module';
+import { IntegrationReadinessModule } from './integrations/integration-readiness.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { PublicStoreModule } from './public-store/public-store.module';
 
@@ -85,6 +86,7 @@ import { PublicStoreModule } from './public-store/public-store.module';
     ImpactModule,
     CommercialModule,
     IntegrationsModule,
+    IntegrationReadinessModule,
     OnboardingModule,
     SimulatorModule,
     ForensicsModule,

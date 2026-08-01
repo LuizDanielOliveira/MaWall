@@ -135,6 +135,10 @@ describe('integration provider policy at API boundaries', () => {
         syncMaxWallClockMs: 600_000,
         syncPullTimeoutMs: 30_000,
         syncLeaseMs: 90_000,
+        // Comissao e parametro FINANCEIRO (congelado por pedido), nao
+        // identidade da fonte: entrar no fingerprint faria "salvar comissao"
+        // derrubar a conexao para DRAFT e apagar espelhos nao commitados.
+        commissionBps: 1250,
       }),
     ).toEqual({ documentIds: ['nfce-1'] });
   });

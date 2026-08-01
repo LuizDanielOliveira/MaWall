@@ -828,6 +828,7 @@ export function OperationalDashboard() {
               canStart: permissions.includes("kitchen.item.start"),
               canReady: permissions.includes("kitchen.item.ready"),
               canDeliver: permissions.includes("kitchen.item.ready"),
+              canSignalReady: permissions.includes("order.notify_ready"),
             }}
             onRefresh={refreshOperationalData}
             focusedTicketId={
@@ -850,6 +851,7 @@ export function OperationalDashboard() {
               canStart: permissions.includes("bar.item.start"),
               canReady: permissions.includes("bar.item.ready"),
               canDeliver: permissions.includes("bar.item.ready"),
+              canSignalReady: permissions.includes("order.notify_ready"),
             }}
             onRefresh={refreshOperationalData}
             focusedTicketId={
@@ -880,6 +882,8 @@ export function OperationalDashboard() {
               canCreate={permissions.includes("order.create")}
               canCreateDelivery={permissions.includes("delivery.create")}
               canCancel={permissions.includes("order.item.cancel")}
+              canReview={permissions.includes("order.send_to_kitchen")}
+              canSignalReady={permissions.includes("order.notify_ready")}
               realtimeActive={connected}
               onOpenTable={(tableId) => {
                 setSelectedTableId(tableId);
@@ -943,6 +947,7 @@ export function OperationalDashboard() {
           <InventoryCenter
             token={token}
             canView={permissions.includes("inventory.view")}
+            canViewProducts={permissions.includes("product.view")}
             canManage={permissions.includes("inventory.manage")}
             canManageSuppliers={permissions.includes("supplier.manage")}
             realtimeActive={connected}
@@ -1026,6 +1031,13 @@ export function OperationalDashboard() {
           <IntegrationCenter
             token={token}
             canManage={permissions.includes("settings.manage")}
+            // Publicar cardapio exige autoridade de CARDAPIO, o mesmo par que
+            // o servidor cobra no publish (menu.manage + product.view).
+            // `settings.manage` sozinho nao publica.
+            canPublishMenu={
+              permissions.includes("menu.manage") &&
+              permissions.includes("product.view")
+            }
           />
         );
 
@@ -1068,6 +1080,7 @@ export function OperationalDashboard() {
           permissions.includes("order.view") &&
           permissions.includes("order.create")
         }
+        canAcceptChannel={permissions.includes("order.send_to_kitchen")}
         onOpenInbox={() => setActiveSection("orders")}
       />
       <AppShell

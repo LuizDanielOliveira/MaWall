@@ -127,6 +127,20 @@ export function invalidateOperationalQueries(
       event.startsWith("operational_alert.") ||
       event.startsWith("notification.") ||
       event.startsWith("ai.");
+    // Plataforma de Negociacao do iFood: o sync emite 'channel.dispute'
+    // pos-commit quando um HANDSHAKE_DISPUTE abre/atualiza. A disputa tem
+    // prazo de resposta — perder a invalidacao aqui e descobrir a disputa
+    // depois do expiresAt, quando o iFood ja decidiu sozinho.
+    const channelDisputeEvent = event.startsWith("channel.dispute");
+    // Avaliacoes do parceiro: o sync emite 'channel.review' pos-commit quando
+    // uma avaliacao NOVA chega. Sem esta invalidacao a lista so mudaria no
+    // proximo F5 — e o filtro "nao respondidas" mentiria justamente sobre o
+    // que acabou de entrar na fila do dono.
+    const channelReviewEvent = event.startsWith("channel.review");
+    // Sob Demanda + entregas proprias: 'delivery.updated' e o evento que o
+    // backend emite quando REQUEST_DRIVER_SUCCESS/FAILED muda o estado do
+    // entregador do iFood. O painel mostra "procurando entregador" ate aqui.
+    const deliveryEvent = event.startsWith("delivery.");
     const customerEvent = event.startsWith("customer.");
     const settingsEvent = event.startsWith("settings.");
     const accessEvent =
@@ -145,6 +159,10 @@ export function invalidateOperationalQueries(
 
     if (orderEvent || productionEvent) {
       orderKeys.forEach((key) => keys.add(key));
+      // Fila de aceite dos canais externos. Sem esta chave a chamada do iFood
+      // só tocaria no refetch de 30s — e o marketplace cancela sozinho por
+      // decurso de prazo, então cada segundo parado é risco de perder a venda.
+      keys.add("channel-orders");
     }
 
     if (storefrontEvent) {
@@ -180,6 +198,28 @@ export function invalidateOperationalQueries(
         // nudges da iniciativa + recomendacoes chegam por alerta/evento de IA
         "assistant",
       ].forEach((key) => keys.add(key));
+    }
+
+    if (channelDisputeEvent) {
+      // ["channel-orders"] cobre logistica/fila por prefixo; a chave composta
+      // ["channel-orders", "disputes"] e invalidada explicitamente porque e a
+      // lista com prazo — o contrato pede as duas, e a dupla invalidacao e
+      // idempotente no react-query.
+      keys.add("channel-orders");
+      void queryClient.invalidateQueries({
+        queryKey: ["channel-orders", "disputes"],
+      });
+    }
+
+    if (channelReviewEvent) {
+      keys.add("channel-reviews");
+    }
+
+    if (deliveryEvent) {
+      // A raiz ["delivery"] cobre overview/rotas; ["channel-shipping"] e o
+      // estado do entregador do iFood, que muda por evento assincrono.
+      keys.add("delivery");
+      keys.add("channel-shipping");
     }
 
     if (customerEvent) {

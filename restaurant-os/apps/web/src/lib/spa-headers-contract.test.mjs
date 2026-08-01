@@ -41,7 +41,15 @@ test("declara os cabecalhos que a meta tag nao consegue emitir", () => {
   assert.equal(SECURITY_HEADERS["X-Content-Type-Options"], "nosniff");
   assert.match(SECURITY_HEADERS["Strict-Transport-Security"], /max-age=31536000/);
   assert.match(SECURITY_HEADERS["Strict-Transport-Security"], /includeSubDomains/);
-  assert.equal(SECURITY_HEADERS["Referrer-Policy"], "no-referrer");
+  // O que precisa continuar valendo e "o caminho nunca sai daqui", nao a
+  // string exata. `strict-origin-when-cross-origin` entrega so a origem em
+  // cross-origin e nada em rebaixamento para HTTP; `no-referrer` tambem
+  // satisfaz. `unsafe-url` e `origin-when-cross-origin` NAO — o primeiro manda
+  // o caminho inteiro, o segundo continua mandando em conexao rebaixada.
+  assert.match(
+    SECURITY_HEADERS["Referrer-Policy"],
+    /^(no-referrer|strict-origin|strict-origin-when-cross-origin|same-origin)$/,
+  );
   assert.match(SECURITY_HEADERS["Permissions-Policy"], /camera=\(\)/);
 });
 

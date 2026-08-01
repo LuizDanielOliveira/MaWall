@@ -43,6 +43,11 @@ const EXPECTED_PUBLIC_ROUTES = [
   'GET /health/background-jobs',
   'GET /health/operations/outbox',
   'GET /health/ready',
+  // Rastreabilidade de release. Aberta ao guard de JWT porque a sonda de deploy
+  // consulta antes de existir sessão, mas NÃO aberta ao mundo: exige o mesmo
+  // METRICS_TOKEN do outbox, porque a versão exata em produção diz a um terceiro
+  // quais vulnerabilidades conhecidas se aplicam.
+  'GET /health/version',
   'GET /metrics',
   'GET /v1/branches',
   'GET /v1/orders',
@@ -57,6 +62,12 @@ const EXPECTED_PUBLIC_ROUTES = [
   'POST /auth/refresh',
   'POST /integrations/v1/providers/:provider/connections/:publicId/events',
   'POST /payments/webhooks/pagseguro',
+  // Webhook do iFood. Porta SEPARADA da de cima porque o segredo é do outro
+  // lado: lá a assinatura é a nossa (emitida por `rotateSecret`), aqui é a do
+  // parceiro sobre o corpo cru. O que NÃO se separa é o que acontece depois —
+  // o evento entra no mesmo `receiveWebhook`, com o mesmo recibo e a mesma
+  // idempotência por `providerEventId`.
+  'POST /webhooks/providers/ifood/:publicId',
   // Storefront público. Não são rotas sem guarda: o `PublicStoreGuard` toma o
   // lugar do JWT, resolvendo o slug, vinculando o tenant ao contexto e exigindo
   // isolamento estrito. O POST grava intenção numa única tabela; quem

@@ -1,16 +1,423 @@
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   INTEGRATION_HTTP_TRANSPORT,
   INTEGRATION_SECRET_RESOLVER,
   IntegrationAdapterError,
   type AdapterContext,
+  type AdapterWebhookRequest,
+  type AdapterWebhookResult,
   type IntegrationAdapter,
   type IntegrationHttpTransport,
   type IntegrationSecretResolver,
   type PullRequest,
 } from '../contracts/integration-adapter';
-import type { CanonicalRecord } from '../contracts/canonical-contract';
+import type { ProviderCommandType } from '@prisma/client';
+import type {
+  CanonicalPage,
+  CanonicalRecord,
+} from '../contracts/canonical-contract';
+import type { CommandOutcome } from '../provider-command-journal';
 import { FetchHttpTransport } from './fetch-http.transport';
+
+/**
+ * Evento cru do polling, ja saneado.
+ *
+ * `id`/`code`/`orderId` sao os campos historicos (nada que ja consome quebra);
+ * `fullCode`/`metadata`/`createdAt` entraram para a logistica: os eventos
+ * DELIVERY se distinguem pelo FULLCODE (so ADR e DAR tem codigo curto
+ * confirmado — nunca fazer case por codigo curto nao confirmado), e o
+ * ASSIGN_DRIVER carrega o entregador inteiro dentro de `metadata`
+ * (workerName, workerPhotoUrl, workerVehicleType, deliveryId...).
+ */
+export type IfoodPolledEvent = {
+  id: string | null;
+  code: string;
+  fullCode: string | null;
+  orderId: string | null;
+  createdAt: string | null;
+  /** Objeto cru do parceiro; ausencia vira null, nunca lanca. */
+  metadata: Record<string, unknown> | null;
+};
+
+/**
+ * Pagina do `pull` com os eventos crus anexados.
+ *
+ * `channelEvents` existe porque os eventos DELIVERY nao viram registro
+ * canonico (nao sao estado de pedido) e ainda assim precisam chegar ao
+ * sync para alimentar `ChannelOrderLink.logisticsEvents` — consumir por um
+ * segundo polling separado disputaria a mesma fila com o ack e perderia
+ * eventos ja confirmados por esta pagina.
+ */
+export type IfoodOrdersPage = CanonicalPage & {
+  channelEvents: IfoodPolledEvent[];
+};
+
+/** Posicao/ETA do entregador da logistica iFood. Shape parcial confirmado; tudo opcional. */
+export type IfoodDeliveryTracking = {
+  unavailable: false;
+  latitude: number | null;
+  longitude: number | null;
+  expectedDelivery: string | null;
+  trackDate: string | null;
+  pickupEtaStart: string | null;
+  deliveryEtaEnd: string | null;
+};
+
+export type IfoodDeliveryTrackingResult =
+  | IfoodDeliveryTracking
+  /** 404 `TrackNotFound`: ninguem alocado ainda. Estado, nao erro. */
+  | { unavailable: true; reason: 'NOT_ALLOCATED' };
+
+/**
+ * Evento financeiro cru do Financial v3, com a MESMA forma aninhada da API.
+ *
+ * `amount.value` fica como STRING com sinal ("-11.52"): converter para
+ * centavos aqui esconderia o sinal e o arredondamento de quem concilia — e o
+ * liquido conciliado e exatamente a soma dos `amount.value` com
+ * `hasTransferImpact=true`.
+ */
+export type IfoodFinancialEvent = {
+  name: string | null;
+  amount: { value: string | null };
+  billing: { baseValue: string | null; feePercentage: string | null };
+  reference: { type: string | null; id: string | null };
+  hasTransferImpact: boolean | null;
+  settlement: { expectedDate: string | null };
+};
+
+export type IfoodFinancialEventsPage = {
+  page: number;
+  size: number;
+  hasNextPage: boolean;
+  financialEvents: IfoodFinancialEvent[];
+};
+
+/**
+ * Motivo de cancelamento vindo do catalogo DINAMICO do parceiro. `code` e o
+ * que volta no `requestCancellation`; `description` e o texto que a UI exibe
+ * — sempre o do parceiro, nunca um texto local (hardcode reprova homologacao).
+ */
+export type IfoodCancellationReason = {
+  code: string;
+  description: string;
+};
+
+/** Resposta a uma disputa da Plataforma de Negociacao. */
+export type IfoodDisputeResponse =
+  | { kind: 'ACCEPT' }
+  /**
+   * A sonda provou que o parceiro EXIGE `reason` no reject (400
+   * DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem ele) — o body carrega
+   * `{reason}`; sem body a chamada vai mesmo assim e a reclamacao descrita
+   * volta para o operador.
+   */
+  | { kind: 'REJECT'; body?: Record<string, unknown> }
+  /**
+   * Contraproposta: REFUND com valor ou ADDITIONAL_TIME com minutos.
+   * `body.alternativeId` (do metadata do HANDSHAKE_DISPUTE) decide o caminho;
+   * o restante do corpo (`type`, `metadata`, `amount`...) passa CRU para o
+   * parceiro — o shape aceito depende do cenario da disputa.
+   */
+  | { kind: 'ALTERNATIVE'; body: Record<string, unknown> };
+
+/**
+ * Validacao explicavel do status da loja (is-connected, opening-hours,
+ * catalog-enabled...). O `message` do parceiro vem como OBJETO
+ * `{title, subtitle, ...}` (provado por sonda); aqui vira o texto do title —
+ * versoes da doc mostram string pura e o parser aceita as duas.
+ */
+export type IfoodMerchantValidation = {
+  id: string;
+  state: string;
+  message: string | null;
+};
+
+/**
+ * Status operacional da loja, POR operacao (delivery, takeout...).
+ *
+ * `state` e OK|WARNING|CLOSED|ERROR|UNAVAILABLE; `reopenable` chega como
+ * objeto `{reopenable: boolean, ...}` e vira o booleano cru: `false` num
+ * estado fechado significa penalidade automatica que NAO reabre via API — a
+ * UI precisa desse aviso antes de oferecer "Reabrir agora".
+ */
+export type IfoodMerchantOperationStatus = {
+  operation: string;
+  salesChannel: string | null;
+  state: string;
+  available: boolean | null;
+  reopenable: boolean | null;
+  /** `message.title` da operacao ("Loja aberta") — linguagem do parceiro. */
+  title: string | null;
+  validations: IfoodMerchantValidation[];
+};
+
+/**
+ * Pausa programada (interruption).
+ *
+ * `start`/`end` saem daqui em ISO-8601 UTC **com `Z`**: o parceiro devolve o
+ * mesmo instante sem sufixo de fuso ("2026-07-31T22:25:05.452") e o adapter
+ * normaliza (ver `interruptionInstant`) para que `new Date(end)` valha em
+ * qualquer consumidor. `null` quando o parceiro omite o campo — nunca uma
+ * data inventada.
+ */
+export type IfoodMerchantInterruption = {
+  id: string;
+  description: string | null;
+  start: string | null;
+  end: string | null;
+};
+
+/** Turno de funcionamento: `start` "HH:MM:SS" + `duration` em MINUTOS. */
+export type IfoodOpeningHoursShift = {
+  dayOfWeek: string;
+  start: string;
+  duration: number;
+};
+
+export type IfoodOpeningHours = {
+  storeId: string | null;
+  shifts: IfoodOpeningHoursShift[];
+};
+
+/** Resposta ja publicada pela loja numa avaliacao. */
+export type IfoodReviewAnswer = {
+  text: string | null;
+  createdAt: string | null;
+};
+
+/**
+ * Uma avaliacao da loja (modulo Review v2.0).
+ *
+ * `raw` carrega o objeto CRU do parceiro porque o espelho guarda `payload`
+ * Json: sem ele, quem persiste teria que refazer a chamada para gravar o que
+ * ja veio nesta pagina.
+ *
+ * ATENCAO ao shape dos campos: a loja de teste tem ZERO avaliacoes (sonda de
+ * 2026-07-31: `total: 0` em toda a janela de 90 dias), entao o NOME de cada
+ * campo do item nao esta confirmado contra dado real — so a rota, a
+ * paginacao e o envelope estao. Por isso o parser aceita as variantes
+ * plausiveis (`score`/`rating`, `comment`/`text`, ...) e devolve `null` no
+ * que nao reconhecer, em vez de inventar. Ver `IFOOD_REVIEW_ITEM_SHAPE`.
+ */
+export type IfoodReview = {
+  id: string;
+  rating: number | null;
+  comment: string | null;
+  customerName: string | null;
+  orderId: string | null;
+  createdAt: string | null;
+  answered: boolean;
+  answer: IfoodReviewAnswer | null;
+  surveyId: string | null;
+  raw: Record<string, unknown>;
+};
+
+export type IfoodReviewsPage = {
+  items: IfoodReview[];
+  page: number;
+  size: number;
+  hasNextPage: boolean;
+  /** Do `addCount=true`; ausente vira null (nunca 0, que seria "loja sem avaliacao"). */
+  total: number | null;
+  pageCount: number | null;
+};
+
+export type IfoodReviewSummary = {
+  average: number | null;
+  count: number | null;
+  distribution: Record<string, number> | null;
+};
+
+export type IfoodReviewSummaryResult =
+  | IfoodReviewSummary
+  /** 404 `Summary not found`: loja ainda sem resumo. Estado, nao erro. */
+  | { unavailable: true; reason: 'NO_SUMMARY' };
+
+/**
+ * Cotacao de entrega do Sob Demanda (Shipping v1.0).
+ *
+ * Shape CONFIRMADO por sonda na loja de teste (2026-07-31), inclusive as
+ * unidades — que sao a parte facil de errar:
+ * - `id` e o quoteId (nao existe campo `quoteId` no corpo);
+ * - `quote.netValue` e o valor JA com desconto/acrescimo, em unidade
+ *   monetaria (9.99), e vira `feeCents`;
+ * - `deliveryTime.{min,max}` vem em SEGUNDOS (1200/1800 na porta da loja,
+ *   3847/4447 a 10,5km) — ler como minutos anunciaria 20 HORAS de entrega;
+ * - `distance` vem em METROS e e a distancia de ROTA, nao a linha reta
+ *   (997m para 555m de linha reta);
+ * - `expirationAt` (nao `expiresAt`) e ~24h depois do `createdAt`.
+ */
+export type IfoodDeliveryQuote = {
+  unavailable: false;
+  quoteId: string;
+  feeCents: number | null;
+  /** Ponta ALTA da janela: prometer a baixa e prometer o melhor caso. */
+  etaMinutes: number | null;
+  etaMinMinutes: number | null;
+  etaMaxMinutes: number | null;
+  distanceMeters: number | null;
+  expiresAt: string | null;
+};
+
+export type IfoodDeliveryQuoteResult =
+  | IfoodDeliveryQuote
+  | {
+      unavailable: true;
+      /**
+       * `NO_COVERAGE`: `DeliveryDistanceTooHigh` ou `ServiceAreaMismatch` —
+       * os dois codigos provados por sonda para endereco fora da area.
+       * `ORDER_STATUS_INVALID`: `OrderStatusInvalid`/`RequestDriverUnavailable`
+       * — o pedido existe mas nao esta num estado que aceite entregador.
+       */
+      reason: 'NO_COVERAGE' | 'ORDER_STATUS_INVALID';
+      detail: string;
+    };
+
+export type IfoodSafeDeliveryResult =
+  | { unavailable: false; score: number | null; rules: unknown[] | null }
+  /** 200 com corpo `null` (provado) ou 404: nao ha score para este pedido. */
+  | { unavailable: true; reason: 'NO_SCORE' | 'NOT_FOUND' };
+
+/**
+ * REGISTRO DE PEDIDO EXTERNO — entrada em vocabulario NOSSO (centavos
+ * inteiros, endereco estruturado, telefone ja repartido).
+ *
+ * Estruturalmente igual ao `ShippingExternalOrderInput` de
+ * `channel-shipping.service.ts` (contrato (2) da onda 3, pinado entre os
+ * agentes). Duplicado de proposito: o adapter NAO importa do core — a
+ * dependencia so anda no sentido core -> adapter, e o core consome estes
+ * metodos por duck-typing.
+ */
+export type ShippingExternalOrderInput = {
+  /** De quem e este pedido do nosso lado. `deliveryOrderId` precisa ser UUID:
+   *  e a semente do `items[].id` (ver `IFOOD_EXTERNAL_ORDER_EVIDENCE.itemId`). */
+  reference: { deliveryOrderId: string; code: string };
+  quoteId: string;
+  customer: {
+    name: string;
+    phone: { countryCode: string; areaCode: string; number: string };
+  };
+  delivery: {
+    address: {
+      street: string;
+      number: string;
+      complement: string | null;
+      district: string | null;
+      city: string;
+      state: string;
+      postalCode: string;
+      country: string;
+      /** Linha livre da entrega. SEM slot provado no parceiro — ver o comentario
+       *  de `buildShippingExternalOrderPayload`. */
+      formatted: string;
+      latitude: number;
+      longitude: number;
+    };
+  };
+  items: ShippingExternalOrderItem[];
+  merchantFeeCents: number;
+  /** Total do pedido. SEM slot provado no parceiro — ver o builder. */
+  totalCents: number;
+};
+
+export type ShippingExternalOrderItem = {
+  /** UUID do produto quando existe. Ausente = derivado deterministicamente. */
+  id?: string | null;
+  /** SKU da casa, quando existe (`items[].externalCode`, string). */
+  externalCode?: string | null;
+  name: string;
+  quantity: number;
+  unitPriceCents: number;
+  totalCents: number;
+};
+
+/** O corpo pronto para o parceiro. Opaco para quem chama. */
+export type ShippingExternalOrderPayload = Record<string, unknown>;
+
+export type IfoodExternalOrderResult = {
+  /** UUID do pedido no iFood — chave dos eventos REQUEST_DRIVER_* e do
+   *  cancelamento. Sem ele o pedido existe la e some daqui. */
+  externalOrderId: string;
+  /** https://meupedido.ifood.com.br/{id} — o link que vai para o CLIENTE. */
+  trackingUrl: string | null;
+};
+
+/**
+ * De qual reclamacao LITERAL do parceiro cada campo do corpo saiu.
+ *
+ * Isto nao e documentacao decorativa: e a regra "campo sem reclamacao nao
+ * entra" escrita em codigo. Textos colhidos na sonda de 2026-07-31 contra
+ * `POST /shipping/v1.0/merchants/{merchantId}/orders` na loja de teste.
+ *
+ * Dois formatos de reclamacao, e a diferenca entre eles E a tecnica que
+ * mapeou o corpo inteiro sem nunca cria-lo:
+ * - `details` PREENCHIDO = o JSON desserializou e a VALIDACAO reprovou
+ *   ("X is a required field", "Field X must be 0 or greater.");
+ * - `details` com `Unmarshal type error: expected=..., field=...` = a chave
+ *   EXISTE no struct do parceiro e recebeu o tipo errado. Chave inexistente e
+ *   silenciosamente ignorada, entao mandar um tipo incompativel numa chave
+ *   candidata e um teste de EXISTENCIA sem efeito nenhum do outro lado.
+ */
+export const IFOOD_EXTERNAL_ORDER_EVIDENCE = {
+  delivery: '400: "Delivery is a required field"',
+  customer: '400: "Customer is a required field"',
+  items: '400: "Items is a required field" / "Field Items min length is 1."',
+  merchantFee:
+    '400: "MerchantFee is a required field" / "Field MerchantFee must be 0 or greater."',
+  deliveryAddress: '400: "DeliveryAddress is a required field"',
+  coordinates:
+    '400: "Coordinates is a required field" -> "Latitude is a required field", "Longitude is a required field"',
+  postalCode: '400: "PostalCode is a required field"',
+  streetNumber: '400: "StreetNumber is a required field"',
+  streetName: '400: "StreetName is a required field"',
+  neighborhood: '400: "Neighborhood is a required field"',
+  city: '400: "City is a required field"',
+  state: '400: "State is a required field"',
+  country: '400: "Country is a required field" / "Field Country length must be 2."',
+  complement:
+    '400: "Unmarshal type error: expected=string, got=object, field=delivery.deliveryAddress.complement"',
+  quoteId:
+    '400: "Unmarshal type error: expected=string, got=number, field=delivery.quoteId" / "QuoteID must be a valid UUID"',
+  customerName: '400: "Name is a required field" (inclusive com string vazia)',
+  phoneCountryCode:
+    '400: "CountryCode is a required field" / "CountryCode must be a valid numeric value"',
+  phoneAreaCode:
+    '400: "AreaCode is a required field" / "AreaCode must be a valid numeric value"',
+  phoneNumber:
+    '400: "Number is a required field" / "Number must be a valid numeric value"',
+  itemId: '400: "ID is a required field" / "ID must be a valid UUID"',
+  itemName: '400: "Name is a required field"',
+  itemQuantity:
+    '400: "Quantity is a required field" (com 0) / "Field Quantity must be greater than 0." (com -1)',
+  itemUnitPrice: '400: "Field UnitPrice must be 0 or greater."',
+  itemTotalPrice: '400: "Field TotalPrice must be 0 or greater."',
+  itemExternalCode:
+    '400: "Unmarshal type error: expected=string, got=object, field=items.externalCode"',
+  displayId:
+    '400: "Unmarshal type error: expected=string, got=object, field=displayId" / "Field DisplayID max length is 4"',
+} as const satisfies Readonly<Record<string, string>>;
+
+/**
+ * Campos que a sonda testou e o parceiro IGNOROU (chave inexistente: o corpo
+ * desserializou e a reclamacao voltou identica a de antes). Ficam registrados
+ * porque a proxima pessoa vai ter a mesma ideia — e porque um deles e o
+ * motivo de dois campos da entrada nao aparecerem no corpo.
+ */
+export const IFOOD_EXTERNAL_ORDER_REJECTED_FIELDS = [
+  'delivery.deliveryAddress.formattedAddress',
+  'delivery.deliveryDateTime',
+  'delivery.orderAmount',
+  'delivery.deliveryFee',
+  'delivery.observations',
+  'customer.documentNumber',
+  'customer.email',
+  'items[].observations',
+  'items[].externalId',
+  'total',
+  'orderId',
+  'externalCode',
+] as const;
 
 /**
  * M2 — espelho READ_ONLY de pedidos do iFood (Merchant API).
@@ -27,9 +434,291 @@ import { FetchHttpTransport } from './fetch-http.transport';
 const IFOOD_BASE_URL = 'https://merchant-api.ifood.com.br';
 const TOKEN_PATH = '/authentication/v1.0/oauth/token';
 const EVENTS_PATH = '/events/v1.0/events:polling';
+const ACKNOWLEDGMENT_PATH = '/events/v1.0/events/acknowledgment';
 const ORDER_PATH = (id: string) => `/order/v1.0/orders/${id}`;
 const MERCHANTS_PATH = '/merchant/v1.0/merchants';
+/**
+ * Modulo Merchant (Onda 2) — status operacional, pausas programadas
+ * (interruptions) e horarios de funcionamento. Shapes e vereditos confirmados
+ * por sonda na loja de teste em 2026-07-31 (probe-merchant-wave2*.mjs):
+ * - status: lista POR OPERACAO com `validations` explicaveis (is-connected,
+ *   opening-hours...). A validation `is-connected` depende do POLLING de
+ *   eventos nos ultimos ~30s: parar de pollar marca a loja offline e ela para
+ *   de receber pedidos.
+ * - interruptions: POST 201 {id}; janela IDENTICA repete o MESMO id com 201
+ *   (idempotencia do parceiro) — o 409 InterruptionOverlap documentado fica
+ *   para sobreposicao real. DELETE 204 reabre na hora, mas logo apos criar
+ *   responde 409 RecentlyCreatedInterruption que RESOLVE SOZINHO (o mesmo
+ *   DELETE respondeu 204 ~70s depois); id inexistente responde 404
+ *   InterruptionNotFound. A LISTA e eventualmente consistente (~5-15s) e
+ *   guarda pausas expiradas por horas, e as datas vem UTC sem `Z` — os tres
+ *   detalhes viram bug de tela se ignorados; ver `listInterruptions`.
+ * - status: NAO reflete pausa ativa (102s de pausa com `state=OK`); ver
+ *   `fetchMerchantStatus`.
+ * - opening-hours: GET {storeId, shifts}; PUT SUBSTITUI A SEMANA INTEIRA e
+ *   dia omitido = FECHADO no iFood (provado: PUT re-enviando o que o GET
+ *   devolveu respondeu 201 recriando todos os turnos com ids NOVOS — mandar
+ *   o id antigo nao preserva nada).
+ */
+const MERCHANT_STATUS_PATH = (merchantId: string) =>
+  `${MERCHANTS_PATH}/${merchantId}/status`;
+const INTERRUPTIONS_PATH = (merchantId: string) =>
+  `${MERCHANTS_PATH}/${merchantId}/interruptions`;
+const INTERRUPTION_PATH = (merchantId: string, interruptionId: string) =>
+  `${INTERRUPTIONS_PATH(merchantId)}/${interruptionId}`;
+const OPENING_HOURS_PATH = (merchantId: string) =>
+  `${MERCHANTS_PATH}/${merchantId}/opening-hours`;
+/**
+ * Catalogo do merchant. Recebe o UUID, nunca o id numerico de exibicao do
+ * portal — o numerico e legado e a API responde 404 ou erro de formato.
+ */
+const CATALOGS_PATH = (merchantId: string) =>
+  `/catalog/v2.0/merchants/${merchantId}/catalogs`;
+/**
+ * Categorias do catalogo.
+ *
+ * `includeItems=true` NAO e opcional para o nosso uso: sem ele a API responde
+ * `items: []` em toda categoria, mesmo cheia. O plano de publicacao leria o
+ * catalogo como vazio, classificaria todo item como CREATE e receberia 409
+ * "already exist" em cada republicacao.
+ *
+ * O nome e camelCase. `include_items` tambem responde 200 — e devolve as
+ * categorias com `items` vazio, que e o modo silencioso de estar errado.
+ */
+const CATEGORIES_PATH = (merchantId: string, catalogId: string) =>
+  `/catalog/v2.0/merchants/${merchantId}/catalogs/${catalogId}/categories`;
+const CATEGORIES_WITH_ITEMS_PATH = (merchantId: string, catalogId: string) =>
+  `${CATEGORIES_PATH(merchantId, catalogId)}?includeItems=true`;
+const ITEMS_PATH = (merchantId: string) =>
+  `/catalog/v2.0/merchants/${merchantId}/items`;
+/** Disponibilidade em lote, por `externalCode` — o nosso id de produto. */
+const ITEM_STATUS_PATH = (merchantId: string) =>
+  `/catalog/v2.0/merchants/${merchantId}/items/status`;
+/** Upload de imagem de catalogo. Devolve o caminho relativo do arquivo. */
+const IMAGE_UPLOAD_PATH = (merchantId: string) =>
+  `/catalog/v2.0/merchants/${merchantId}/image/upload`;
+/**
+ * Posicao do entregador (logistica DO IFOOD). So responde depois do
+ * ASSIGN_DRIVER; antes disso devolve 404 `TrackNotFound` — que e ESTADO
+ * ("ninguem alocado ainda"), nunca erro. Rate limit do parceiro: 1 req/30s
+ * por pedido; o cache fica em quem chama, o adapter e sem estado.
+ */
+const TRACKING_PATH = (orderId: string) =>
+  `/order/v1.0/orders/${orderId}/tracking`;
+/** Confere o codigo que o ENTREGADOR informa na COLETA (deliveredBy=IFOOD). */
+const VALIDATE_PICKUP_CODE_PATH = (orderId: string) =>
+  `/order/v1.0/orders/${orderId}/validatePickupCode`;
+/**
+ * Confirma a ENTREGA na porta (codigo do CLIENTE). Depois do sucesso o
+ * proprio iFood conclui o pedido — nao disparar CONCLUDE em cima.
+ */
+const VERIFY_DELIVERY_CODE_PATH = (orderId: string) =>
+  `/order/v1.0/orders/${orderId}/verifyDeliveryCode`;
+/**
+ * Motivos de cancelamento ACEITOS AGORA para este pedido. A lista e DINAMICA
+ * por estado do pedido — hardcode reprova homologacao: o que a UI exibe tem
+ * que vir SEMPRE daqui.
+ */
+const CANCELLATION_REASONS_PATH = (orderId: string) =>
+  `/order/v1.0/orders/${orderId}/cancellationReasons`;
+/**
+ * Pedido de cancelamento. Resultado ASSINCRONO: o veredito chega como evento
+ * CANCELLED ou CANCELLATION_REQUEST_FAILED no polling — o 202 daqui so
+ * significa "o parceiro vai decidir".
+ */
+const REQUEST_CANCELLATION_PATH = (orderId: string) =>
+  `/order/v1.0/orders/${orderId}/requestCancellation`;
+/**
+ * Plataforma de Negociacao (handshake). Responder ANTES do `expiresAt` do
+ * evento HANDSHAKE_DISPUTE; a resolucao chega como HANDSHAKE_SETTLEMENT.
+ *
+ * Caminhos CONFIRMADOS por sonda no sandbox em 2026-07-31 (disputeId
+ * inexistente distingue rota de entidade: rota errada responde 404 "no Route
+ * matched"; rota certa responde 400 DISPUTE_NOT_FOUND):
+ * - POST .../disputes/{id}/accept {} -> valida e busca a disputa;
+ * - POST .../disputes/{id}/reject exige body {reason} (400
+ *   DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem ele);
+ * - contraproposta NAO e /alternative (404): e POST
+ *   .../disputes/{id}/alternatives/{alternativeId} com {type, metadata} —
+ *   e para type=REFUND o campo `amount` tambem e exigido. O alternativeId
+ *   vem do metadata do HANDSHAKE_DISPUTE.
+ */
+const DISPUTE_RESPONSE_PATH = (
+  disputeId: string,
+  action: 'accept' | 'reject',
+) => `/order/v1.0/disputes/${disputeId}/${action}`;
+const DISPUTE_ALTERNATIVE_PATH = (disputeId: string, alternativeId: string) =>
+  `/order/v1.0/disputes/${disputeId}/alternatives/${alternativeId}`;
+/**
+ * Logistica REVERSA: a frota e NOSSA (deliveredBy=MERCHANT) e o restaurante
+ * informa ao iFood quem entrega e onde esta.
+ *
+ * Caminho CONFIRMADO por sonda no sandbox em 2026-07-31 (pedidos reais do
+ * espelho, ver scratchpad/probe-logistics-reverse.mjs):
+ * - POST /logistics/v1.0/orders/{id}/assignDriver
+ *   {workerName, workerPhone, workerVehicleType} -> 202
+ *   (workerPhone precisa ter 9-13 caracteres — 400 InvalidParameter com mais)
+ * - POST /logistics/v1.0/orders/{id}/goingToDestination {} -> 202
+ * - POST /logistics/v1.0/orders/{id}/arrivedAtDestination {} -> 202
+ * As variantes assign-driver, /order/v1.0/.../assignDriver e /driver
+ * responderam 404 "no Route matched" — nao usar.
+ */
+const LOGISTICS_ORDER_PATH = (orderId: string) =>
+  `/logistics/v1.0/orders/${orderId}`;
+/**
+ * Comissao REAL por pedido (Financial v3). Modulo com homologacao PROPRIA:
+ * no sandbox responde 404, o que e DOCUMENTADO como esperado — vira o erro
+ * tipado `FINANCIAL_UNAVAILABLE` para o job de conciliacao pular com motivo.
+ */
+const FINANCIAL_EVENTS_PATH = (merchantId: string) =>
+  `/financial/v3.0/merchants/${merchantId}/financial-events`;
+/**
+ * Modulo REVIEW — avaliacoes da loja e resposta ao cliente (Onda 3).
+ *
+ * A VERSAO E A v2.0, nao a v1.0. Sonda de 2026-07-31 na loja de teste: TODO
+ * caminho `/review/v1.0/...` responde **410 Gone** com
+ * `"This V1 endpoint has been deprecated. Please use the V2 endpoint"`.
+ * Implementar em cima da v1 seria escrever codigo nascido morto.
+ *
+ * Vereditos da sonda que este adapter respeita (endpoint x status na
+ * ordem em que foram medidos):
+ * - `GET /review/v2.0/merchants/{m}/reviews` -> 200 `{page,size,reviews[]}`;
+ * - o parametro de tamanho de pagina e **`pageSize`**, nao `size`: com
+ *   `size=25` a resposta volta `"size":10` (o pedido e IGNORADO) e com
+ *   `pageSize=25` volta `"size":25`. Usar `size` daria pagina de 10 achando
+ *   que sao 25 e a paginacao pularia avaliacoes;
+ * - `addCount=true` acrescenta `total` e `pageCount` — e a UNICA forma
+ *   honesta de saber se existe proxima pagina;
+ * - `page` minimo 1 (`page=0` -> 400 `page number must be at least 1`);
+ * - `dateFrom`/`dateTo` exigem ISO **com fuso**: `2026-07-01` e
+ *   `2026-07-01T00:00:00` (sem `Z`) respondem 400 com CORPO VAZIO — um erro
+ *   que nao se explica sozinho. E a janela nao pode passar de 90 dias atras
+ *   (400 `date filters can't exceed 90 days ago`);
+ * - parametro desconhecido e ignorado (nao vira 400), entao nao da para
+ *   descobrir filtro por sonda de rejeicao;
+ * - merchant que o token nao alcanca -> 403 `User is forbidden to access
+ *   this resource`.
+ */
+const REVIEWS_PATH = (merchantId: string) =>
+  `/review/v2.0/merchants/${merchantId}/reviews`;
+/**
+ * Resumo (media/contagem/distribuicao). A rota EXISTE: na loja de teste
+ * responde 404 `{"errorType":"Not Found","errorMessage":"Summary not found"}`
+ * — 404 de DOMINIO, nao de rota (rota inexistente no gateway do iFood responde
+ * `{"message":"no Route matched with those values"}`), e o mesmo caminho com
+ * um merchant alheio responde 403. Loja sem avaliacao nao tem resumo: isso e
+ * ESTADO, e vira `{unavailable:true, reason:'NO_SUMMARY'}`.
+ *
+ * O shape do corpo de sucesso NAO esta confirmado (a loja de teste tem zero
+ * avaliacoes) — ver `parseReviewSummary`.
+ */
+const REVIEW_SUMMARY_PATH = (merchantId: string) =>
+  `/review/v2.0/merchants/${merchantId}/summary`;
+/**
+ * Resposta da loja a uma avaliacao.
+ *
+ * Rota e corpo CONFIRMADOS por sonda com reviewId inexistente (que separa
+ * validacao de entidade sem publicar nada em avaliacao real):
+ * - `POST .../reviews/{id}/answers` com `{text}` -> 404 `Not Found` (passou
+ *   pela validacao e so nao achou a avaliacao) => o campo do corpo e **`text`**;
+ * - o MESMO POST com `{reply}`, `{comment}`, `{answer}` ou `{message}` ->
+ *   400 `reply should not be blank` (o validador CHAMA o campo de "reply",
+ *   mas le a chave `text` — confiar no texto do erro escolheria a chave
+ *   errada e toda resposta falharia com 400);
+ * - `{text}` com 5 caracteres -> 400 `reply should have a minimum of 10 and a
+ *   max of 300 characters`;
+ * - `.../answer` e `.../reply` (singular) -> 404 "no Route matched".
+ */
+const REVIEW_ANSWER_PATH = (merchantId: string, reviewId: string) =>
+  `/review/v2.0/merchants/${merchantId}/reviews/${reviewId}/answers`;
+/**
+ * Modulo SHIPPING — Sob Demanda (entregador do iFood).
+ *
+ * Todos os caminhos abaixo foram CONFIRMADOS por sonda em 2026-07-31; as
+ * variantes `/shipping/v2.0/...` e `/logistics/v1.0/merchants/...`
+ * responderam 404 e nao existem.
+ *
+ * Cotacao por COORDENADA (merchant): 200 com a cotacao inteira; sem
+ * latitude/longitude -> 400 `Field 'Latitude' is required.`; endereco longe
+ * -> 400 `DeliveryDistanceTooHigh` e, mais longe ainda, `ServiceAreaMismatch`.
+ * Cotacao por PEDIDO ja existente no iFood: mesmo shape, e 400
+ * `OrderStatusInvalid` quando o pedido nao esta em estado de pedir entregador.
+ */
+const SHIPPING_MERCHANT_QUOTE_PATH = (merchantId: string) =>
+  `/shipping/v1.0/merchants/${merchantId}/deliveryAvailabilities`;
+const SHIPPING_ORDER_QUOTE_PATH = (orderId: string) =>
+  `/shipping/v1.0/orders/${orderId}/deliveryAvailabilities`;
+/**
+ * Pedido de entregador. ASSINCRONO: o 2xx (202) significa apenas que o iFood
+ * ACEITOU procurar — quem confirma a alocacao sao os eventos
+ * REQUEST_DRIVER_SUCCESS / REQUEST_DRIVER_FAILED do polling.
+ */
+const SHIPPING_REQUEST_DRIVER_PATH = (orderId: string) =>
+  `/shipping/v1.0/orders/${orderId}/requestDriver`;
+/** Cancela SO o entregador — o pedido continua vivo. */
+const SHIPPING_CANCEL_DRIVER_PATH = (orderId: string) =>
+  `/shipping/v1.0/orders/${orderId}/cancelRequestDriver`;
+/**
+ * Score de seguranca da entrega. Sonda: 200 com corpo **literalmente `null`**
+ * em todos os pedidos do espelho — 2xx sem score e ESTADO ("nao ha score"),
+ * nao um objeto vazio para exibir.
+ */
+const SHIPPING_SAFE_DELIVERY_PATH = (orderId: string) =>
+  `/shipping/v1.0/orders/${orderId}/safeDelivery`;
+/**
+ * Registro de pedido EXTERNO — a entrega que nasceu AQUI (loja publica,
+ * telefone, balcao) e que precisa EXISTIR no iFood antes de `requestDriver`.
+ *
+ * O `requestDriver` so funciona sobre pedido que o iFood ja conhece (a sonda
+ * mediu 400 `RequestDriverUnavailable` no pedido de teste), entao esta rota e
+ * a unica porta do Sob Demanda para o canal proprio.
+ *
+ * PRIMEIRA EXECUCAO REAL: em PRODUCAO, com o clique do dono. A loja de teste
+ * do parceiro mobiliza ENTREGADOR DE VERDADE, entao a sonda de 2026-07-31
+ * parou DE PROPOSITO na validacao: o corpo nunca foi enviado completo. A
+ * ultima chamada mandou tudo MENOS `customer.name` e o parceiro respondeu
+ * `400 {"details":["Name is a required field"]}` — uma unica reclamacao, que
+ * e a prova de que o resto do corpo passa e de que falta exatamente UM campo.
+ * Nenhum campo do builder foi adivinhado; a evidencia literal de cada um esta
+ * em `IFOOD_EXTERNAL_ORDER_EVIDENCE`.
+ */
+const SHIPPING_EXTERNAL_ORDER_PATH = (merchantId: string) =>
+  `/shipping/v1.0/merchants/${merchantId}/orders`;
 const TOKEN_CACHE_SAFETY_MS = 30_000;
+/**
+ * Limites do texto da resposta a avaliacao, provados na sonda (400 do
+ * parceiro). Exportados para a API e a tela usarem o MESMO contador de
+ * caracteres que o iFood aplica — contador de 1000 deixaria o operador
+ * escrever um texto que so e recusado no envio.
+ */
+export const IFOOD_REVIEW_ANSWER_MIN_LENGTH = 10;
+export const IFOOD_REVIEW_ANSWER_MAX_LENGTH = 300;
+/** 400 `date filters can't exceed 90 days ago`. */
+export const IFOOD_REVIEW_MAX_WINDOW_DAYS = 90;
+/**
+ * Folga que QUEM MONTA a janela precisa deixar sobre o piso de 90 dias.
+ *
+ * O piso e calculado duas vezes com relogios lidos em momentos diferentes: o
+ * chamador escolhe `dateFrom` e, instantes depois, `fetchReviews` recalcula
+ * `Date.now() - 90d` e recusa com `<` ESTRITO. Devolver o piso cru fazia a
+ * chamada estourar IFOOD_REVIEW_WINDOW_TOO_OLD por um unico milissegundo
+ * decorrido — e a rodada inteira daquela conexao se perdia num skip logado
+ * uma unica vez. Cinco minutos custam zero (avaliacao de 90 dias atras nao e
+ * o alvo da varredura incremental) e removem a corrida.
+ */
+export const IFOOD_REVIEW_WINDOW_SAFETY_MS = 5 * 60 * 1_000;
+/**
+ * O que a sonda NAO conseguiu confirmar: os nomes dos campos DENTRO de cada
+ * avaliacao e do resumo. Motivo honesto — a loja de teste tem zero avaliacoes
+ * (`total: 0` com `addCount=true` em toda a janela de 90 dias), e avaliacao
+ * nao se cria por API: depende de um cliente real avaliando um pedido real.
+ *
+ * Consequencia pratica: `parseReview`/`parseReviewSummary` aceitam variantes e
+ * degradam para `null`, e o objeto CRU do parceiro segue em `raw` para que a
+ * primeira avaliacao verdadeira que chegar possa ser lida do banco e o parser
+ * ajustado com evidencia — sem perder nenhum dado no caminho.
+ */
+export const IFOOD_REVIEW_ITEM_SHAPE = 'UNCONFIRMED_EMPTY_TEST_STORE';
 export const IFOOD_MAX_EVENTS_PER_PULL = 100;
 
 const ORDER_EVENT_CODES = new Set([
@@ -40,6 +729,11 @@ const ORDER_EVENT_CODES = new Set([
   'CON', // concluded
   'CAN', // cancelled
 ]);
+// SPS (startPreparation) NAO entra: a sonda de 2026-07-31 nao encontrou o
+// codigo em nenhum evento do espelho, e case por codigo curto nao confirmado
+// e proibido (ver IfoodPolledEvent). Se o parceiro emitir, o evento segue
+// vivo em `channelEvents` com o fullCode — nada se perde; so nao viramos
+// status de pedido a partir de um chute.
 
 const STATUS_BY_CODE: Record<string, string> = {
   PLC: 'PLACED',
@@ -50,13 +744,126 @@ const STATUS_BY_CODE: Record<string, string> = {
   CAN: 'CANCELLED',
 };
 
+/**
+ * Comando REPORT_* -> acao REST da logistica reversa (ver o comentario de
+ * `LOGISTICS_ORDER_PATH` para a sonda que confirmou cada caminho).
+ *
+ * `REPORT_DISPATCHED` vira `goingToDestination`: no vocabulario do iFood o
+ * despacho da frota propria e "o entregador saiu em direcao ao cliente".
+ */
+const REPORT_LOGISTICS_PATHS: Record<string, string> = {
+  REPORT_DRIVER_ASSIGNED: 'assignDriver',
+  REPORT_DISPATCHED: 'goingToDestination',
+  REPORT_ARRIVED_AT_DESTINATION: 'arrivedAtDestination',
+};
+
+/**
+ * Item cru da fila de eventos -> evento saneado.
+ *
+ * UMA funcao para os DOIS caminhos (polling e webhook) de proposito: o corpo
+ * que o parceiro assina e entrega no webhook tem a mesma forma do item da
+ * fila, e dois saneadores paralelos divergiriam no primeiro campo novo — com
+ * o webhook lendo `orderId` de um jeito e o polling de outro para o MESMO
+ * pedido.
+ *
+ * Nunca lanca: entrada ilegivel vira um evento com `code` vazio, que nenhum
+ * consumidor trata como estado de pedido.
+ */
+export function normalizeIfoodEvent(entry: unknown): IfoodPolledEvent {
+  const event =
+    entry && typeof entry === 'object' && !Array.isArray(entry)
+      ? (entry as Record<string, unknown>)
+      : {};
+  return {
+    // O `id` do EVENTO (distinto do id do pedido) e o que o acknowledgment
+    // consome. Sem captura-lo aqui, o ack nao teria o que confirmar e os
+    // mesmos eventos voltariam em todo polling.
+    id: typeof event.id === 'string' ? event.id : null,
+    code: typeof event.code === 'string' ? event.code : '',
+    // O FULLCODE e a chave dos eventos de logistica: so ADR e DAR tem
+    // codigo curto confirmado, e um case por codigo curto nao confirmado
+    // quebraria no primeiro evento novo do parceiro.
+    fullCode: typeof event.fullCode === 'string' ? event.fullCode : null,
+    orderId:
+      typeof event.orderId === 'string'
+        ? event.orderId
+        : typeof event.order_id === 'string'
+          ? event.order_id
+          : null,
+    createdAt: typeof event.createdAt === 'string' ? event.createdAt : null,
+    // Cru de proposito (workerName, deliveryId, HANDSHAKE_VALIDATION_TYPE
+    // ...): decidir o que persistir e do consumidor. Ausencia vira null —
+    // nunca lancar por metadata que nao veio.
+    metadata:
+      event.metadata &&
+      typeof event.metadata === 'object' &&
+      !Array.isArray(event.metadata)
+        ? (event.metadata as Record<string, unknown>)
+        : null,
+  };
+}
+
 @Injectable()
 export class IfoodAdapter implements IntegrationAdapter {
   readonly provider = 'ifood';
   readonly contractVersion = 1;
   readonly mode = 'READ_ONLY' as const;
+  /**
+   * `ACCEPT_ORDER` (confirm) nao e opcional: pedido nao confirmado e cancelado
+   * pelo iFood por decurso de prazo. Enquanto a integracao so lia, todo pedido
+   * morria sozinho — inclusive os de homologacao.
+   *
+   * `REQUEST_CANCELLATION` entrou na Onda 1 de homologacao: recusar um pedido
+   * NO IFOOD e pedir cancelamento com motivo do catalogo DINAMICO do parceiro
+   * (`fetchCancellationReasons`) — nao confirmar em 8min cancela sozinho COM
+   * penalidade. `READY_TO_PICKUP` avisa o cliente (obrigatorio em TAKEOUT).
+   * `CONCLUDE_ORDER` continua de fora: concluir e efeito do entregador.
+   */
+  /**
+   * Os REPORT_* sao a logistica reversa (frota PROPRIA reportada ao iFood);
+   * caminho REST confirmado por sonda no sandbox em 2026-07-31 — ver o
+   * comentario de `LOGISTICS_ORDER_PATH`.
+   *
+   * O cast duplo existe porque REPORT_* e READY_TO_PICKUP entram no enum
+   * `ProviderCommandType` por migration (`channel_logistics_and_finance_v2` e
+   * `homologation_wave1`); antes de o client Prisma ser regenerado o literal
+   * nao pertence ao tipo. Depois da migration o cast vira no-op — o conteudo
+   * e identico ao enum.
+   */
+  readonly supportedCommands = [
+    'ACKNOWLEDGE_EVENTS',
+    'ACCEPT_ORDER',
+    'START_PREPARATION',
+    'DISPATCH_ORDER',
+    'REQUEST_CANCELLATION',
+    'READY_TO_PICKUP',
+    'PAUSE_CATALOG_ITEM',
+    'RESUME_CATALOG_ITEM',
+    'REPORT_DRIVER_ASSIGNED',
+    'REPORT_DISPATCHED',
+    'REPORT_ARRIVED_AT_DESTINATION',
+    // Onda 3. Entram no enum pela migration `reviews_and_shipping` — mesmo
+    // motivo do cast duplo acima. Sao comandos (e nao chamadas diretas)
+    // porque os tres tem consequencia externa visivel ao cliente: resposta
+    // publicada na avaliacao, entregador mobilizado, entregador dispensado.
+    // O diario da retry, idempotencia e auditoria de quem fez.
+    'ANSWER_REVIEW',
+    'REQUEST_DRIVER',
+    'CANCEL_DRIVER_REQUEST',
+  ] as unknown as readonly ProviderCommandType[];
   readonly streams = ['orders'] as const;
-  readonly baselineStreams = ['orders'] as const;
+  /**
+   * VAZIO de proposito: o iFood nao oferece instantaneo de pedidos.
+   *
+   * O que existe e uma fila de eventos que se esvazia conforme e confirmada.
+   * Declarar `orders` como baseline fazia o stream ser tratado como SNAPSHOT, e
+   * um polling sem eventos novos — o caso NORMAL depois que o ack passou a
+   * funcionar — era lido como "a fonte nao tem mais nenhum pedido", disparando
+   * tombstone em tudo que ja havia sido espelhado.
+   *
+   * Em producao isso apagaria o historico de pedidos a cada ciclo ocioso.
+   */
+  readonly baselineStreams = [] as const;
   // O registro de adapters e SNAPSHOT-first por construcao: todo baseline
   // reconcilia por instantaneo (registry valida no boot). O polling do iFood
   // e a fonte incremental; cada pull entrega o conjunto de pedidos com evento
@@ -65,7 +872,9 @@ export class IfoodAdapter implements IntegrationAdapter {
   readonly streamContracts = [
     {
       stream: 'orders',
-      mode: 'SNAPSHOT',
+      // DELTA: cada pagina traz os eventos pendentes AGORA, nunca o conjunto
+      // completo de pedidos. Ausencia de evento nao e ausencia de pedido.
+      mode: 'DELTA',
       entityTypes: ['ORDER'],
     },
   ] as const;
@@ -100,51 +909,598 @@ export class IfoodAdapter implements IntegrationAdapter {
       );
     }
     const merchants = Array.isArray(response.body) ? response.body.length : 0;
+    // Sonda de CATALOGO separada: autenticar prova que a credencial vale, nao
+    // que ela alcanca o modulo de cardapio. Sem medir isso, a unica forma de
+    // descobrir que falta permissao seria uma publicacao falhando no meio.
+    const catalog = await this.probeCatalogAccess(context, accessToken);
     return {
       ok: true,
       code: 'IFOOD_AUTHENTICATED_READ_ONLY',
-      details: { merchants, adapterVersion: this.contractVersion },
+      details: {
+        merchants,
+        adapterVersion: this.contractVersion,
+        catalogAccess: catalog.access,
+        catalogStatus: catalog.status,
+      },
     };
   }
 
-  async pull(context: AdapterContext, request: PullRequest) {
+  /**
+   * A credencial alcanca o modulo de catalogo?
+   *
+   * NAO lanca: a resposta e um diagnostico, e derrubar o teste de conexao por
+   * falta de permissao de cardapio esconderia que o pedido — que e o que a
+   * operacao precisa hoje — esta funcionando.
+   *
+   * `GRANTED` significa que a leitura do catalogo respondeu. Escrever ainda
+   * pode ser recusado separadamente; e por isso que o publicador confirma a
+   * capacidade antes de cada publicacao em vez de confiar nesta sonda.
+   */
+  private async probeCatalogAccess(
+    context: AdapterContext,
+    accessToken: string,
+  ): Promise<{
+    access: 'GRANTED' | 'FORBIDDEN' | 'UNAVAILABLE';
+    status: number;
+  }> {
+    try {
+      const merchantId = this.merchantId(context);
+      const response = await this.http().request({
+        method: 'GET',
+        url: `${IFOOD_BASE_URL}${CATALOGS_PATH(merchantId)}`,
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (response.status >= 200 && response.status < 300) {
+        return { access: 'GRANTED', status: response.status };
+      }
+      // 401/403 e ausencia de permissao; 404 tambem, porque o iFood devolve
+      // "nao encontrado" para modulo nao habilitado no aplicativo.
+      if ([401, 403, 404].includes(response.status)) {
+        return { access: 'FORBIDDEN', status: response.status };
+      }
+      return { access: 'UNAVAILABLE', status: response.status };
+    } catch {
+      // Rede fora nao e negativa de permissao: dizer FORBIDDEN aqui mandaria o
+      // operador pedir acesso que ele talvez ja tenha.
+      return { access: 'UNAVAILABLE', status: 0 };
+    }
+  }
+
+  async pull(
+    context: AdapterContext,
+    request: PullRequest,
+  ): Promise<IfoodOrdersPage> {
     if (request.stream !== 'orders') {
       throw new IntegrationAdapterError(
         'IFOOD_STREAM_UNSUPPORTED',
         'Somente o espelho de pedidos esta habilitado.',
       );
     }
-    const merchantId = this.merchantId(context);
+    // O token sai do cache na segunda leitura: pollEvents resolve o proprio e
+    // este alimenta os GETs de detalhe.
     const accessToken = await this.accessToken(context);
 
-    const events = await this.pollEvents(accessToken, merchantId);
-    const orderIds = [
-      ...new Set(
-        events
-          .filter((event) => ORDER_EVENT_CODES.has(event.code))
-          .map((event) => event.orderId)
-          .filter((id): id is string => Boolean(id)),
-      ),
-    ].slice(0, Math.max(1, Math.min(request.limit, IFOOD_MAX_EVENTS_PER_PULL)));
+    const events = await this.pollEvents(context);
+    // O DETALHE do pedido no iFood nao traz status: quem carrega o estado e o
+    // CODIGO DO EVENTO (PLC, CFM, CON...). Deduplicar para uma lista de ids
+    // descartava justamente esse codigo, e todo pedido chegava aqui como
+    // `UNKNOWN` — status desconhecido nao materializa, entao o pedido parava
+    // no espelho sem nada indicar por que.
+    //
+    // O ultimo evento vence: numa mesma pagina de polling um pedido pode ter
+    // sido colocado e ja confirmado, e o estado corrente e o do fim.
+    const statusByOrder = new Map<string, string>();
+    for (const event of events) {
+      if (!ORDER_EVENT_CODES.has(event.code) || !event.orderId) continue;
+      statusByOrder.set(event.orderId, event.code);
+    }
+    const orderIds = [...statusByOrder.keys()].slice(
+      0,
+      Math.max(1, Math.min(request.limit, IFOOD_MAX_EVENTS_PER_PULL)),
+    );
+    const fetchedOrders = new Set(orderIds);
 
     const records: CanonicalRecord[] = [];
     for (const orderId of orderIds) {
-      const record = await this.fetchOrder(accessToken, orderId);
+      const record = await this.fetchOrder(
+        accessToken,
+        orderId,
+        statusByOrder.get(orderId),
+      );
       if (record) records.push(record);
     }
 
     return {
       records,
-      // Sem ack (read-only), o polling e a propria fonte incremental; cada
-      // pull faz UPSERT dos pedidos com evento pendente. Na integracao real
-      // com credenciais, o snapshot completo (listar pedidos ativos por
-      // status) substitui o polling puro para reconciliar sem perdas.
       nextCursor: null,
       watermark: new Date().toISOString(),
+      // Confirma o que foi CONSUMIDO, nao a pagina inteira. A documentacao do
+      // iFood manda confirmar inclusive o que a integracao ignora (evento nao
+      // confirmado volta em todo polling e o custo nunca cai) — e e o que
+      // fazemos com KEEPALIVE e afins. A EXCECAO sao os eventos de pedido
+      // alem do corte de `limit`: eles nao viraram registro nesta pagina, e
+      // confirma-los aqui os perderia para sempre (o iFood nao reentrega
+      // evento confirmado). Num pico de 30 pedidos com pageSize 20, os 10
+      // excedentes precisam voltar no proximo polling para materializar.
+      acknowledgeTokens: events
+        .filter(
+          (event) =>
+            !(
+              ORDER_EVENT_CODES.has(event.code) &&
+              event.orderId &&
+              !fetchedOrders.has(event.orderId)
+            ),
+        )
+        .map((event) => event.id)
+        .filter((id): id is string => Boolean(id)),
+      // Eventos crus da MESMA pagina que sera confirmada: e daqui que o sync
+      // le os eventos DELIVERY (ASSIGN_DRIVER, PICKUP/DROP_CODE...) para o
+      // `logisticsEvents` do vinculo — um segundo polling perderia o que este
+      // ack ja drenou. Os HANDSHAKE_DISPUTE/HANDSHAKE_SETTLEMENT (Plataforma
+      // de Negociacao) seguem o mesmo canal, com o metadata INTEGRAL
+      // (disputeId, action, expiresAt, alternatives...): filtrar campos aqui
+      // deixaria o sync sem o prazo da disputa — e disputa sem prazo expira
+      // com penalidade.
+      channelEvents: events,
     };
   }
 
-  private async pollEvents(accessToken: string, merchantId: string) {
+  /**
+   * Acoes do ciclo de vida do pedido no iFood.
+   *
+   * `confirm` e a mais importante e nao e opcional: um pedido que ninguem
+   * confirma e CANCELADO pelo iFood sozinho. Enquanto a integracao so lia,
+   * todo pedido morria por decurso de prazo — inclusive os de homologacao.
+   *
+   * Todas devolvem 202 quando aceitas, e 409 quando o pedido ja passou daquele
+   * estado (confirmar duas vezes). O 409 e PERMANENT de proposito: repetir nao
+   * muda nada e o efeito ja existe.
+   */
+  /**
+   * Le o catalogo do parceiro como ele esta agora.
+   *
+   * E o lado esquerdo de qualquer comparacao: sem saber o que ja esta publicado
+   * nao ha como dizer o que a publicacao vai MUDAR, e publicar sem saber isso e
+   * alterar preco na loja do cliente as cegas.
+   *
+   * Preco chega em unidade monetaria e sai em centavos daqui: e a fronteira
+   * onde a conversao acontece, e deixar float circular pelo resto do sistema
+   * reintroduziria erro de arredondamento em dinheiro.
+   */
+  async fetchPartnerCatalog(context: AdapterContext) {
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const authorized = { Authorization: `Bearer ${accessToken}` };
+
+    const catalogsResponse = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${CATALOGS_PATH(merchantId)}`,
+      headers: authorized,
+    });
+    if (catalogsResponse.status < 200 || catalogsResponse.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_CATALOG_UNREADABLE',
+        `Leitura do catalogo recusada com HTTP ${catalogsResponse.status}.`,
+        catalogsResponse.status >= 500 || catalogsResponse.status === 429,
+      );
+    }
+
+    const catalogs = Array.isArray(catalogsResponse.body)
+      ? (catalogsResponse.body as Array<Record<string, unknown>>)
+      : [];
+    // Contexto DEFAULT e o cardapio de entrega. Publicar no contexto errado
+    // colocaria o item numa vitrine que o cliente nao ve.
+    const target =
+      catalogs.find((catalog) =>
+        Array.isArray(catalog.context)
+          ? (catalog.context as unknown[]).includes('DEFAULT')
+          : false,
+      ) ?? catalogs[0];
+    const catalogId =
+      typeof target?.catalogId === 'string' ? target.catalogId : null;
+    if (!catalogId) {
+      throw new IntegrationAdapterError(
+        'IFOOD_CATALOG_ABSENT',
+        'O merchant nao possui catalogo utilizavel.',
+      );
+    }
+
+    const categoriesResponse = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${CATEGORIES_WITH_ITEMS_PATH(merchantId, catalogId)}`,
+      headers: authorized,
+    });
+    // Esta leitura define o lado esquerdo de TODO o diff. Um 401/429/500
+    // tratado como lista vazia viraria "catalogo vazio lido com sucesso": o
+    // plano classificaria o cardapio inteiro como CREATE, zero orfaos, e a
+    // publicacao criaria secoes duplicadas ao lado das existentes — com os
+    // itens antigos vendendo no preco velho e nenhum aviso na tela.
+    if (categoriesResponse.status < 200 || categoriesResponse.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_CATALOG_UNREADABLE',
+        `Leitura das categorias do catalogo recusada com HTTP ${categoriesResponse.status}.`,
+        categoriesResponse.status >= 500 || categoriesResponse.status === 429,
+      );
+    }
+    if (!Array.isArray(categoriesResponse.body)) {
+      // Corpo 2xx que nao e lista (objeto de erro, HTML de proxy) e o mesmo
+      // modo de falha: catalogo vazio inventado. Recusar e mais barato que
+      // qualquer secao duplicada.
+      throw new IntegrationAdapterError(
+        'IFOOD_CATALOG_MALFORMED',
+        'A leitura das categorias devolveu um corpo que nao e uma lista.',
+      );
+    }
+    const rawCategories = categoriesResponse.body as Array<
+      Record<string, unknown>
+    >;
+
+    const categories = rawCategories.map((category) => ({
+      id: String(category.id ?? ''),
+      name: String(category.name ?? ''),
+      externalCode:
+        typeof category.externalCode === 'string'
+          ? category.externalCode
+          : null,
+      // Secao pausada no portal engole itens publicados nela; sem o status o
+      // planejador reusaria a secao sem ter como avisar que ela esta invisivel.
+      status:
+        category.status === 'UNAVAILABLE'
+          ? ('UNAVAILABLE' as const)
+          : ('AVAILABLE' as const),
+    }));
+
+    const items = rawCategories.flatMap((category) => {
+      const list = Array.isArray(category.items)
+        ? (category.items as Array<Record<string, unknown>>)
+        : [];
+      return list.map((item) => ({
+        id: String(item.id ?? ''),
+        externalCode:
+          typeof item.externalCode === 'string' && item.externalCode
+            ? item.externalCode
+            : null,
+        name: String(item.name ?? ''),
+        priceCents: monetaryToCents(item.price),
+        status:
+          item.status === 'UNAVAILABLE'
+            ? ('UNAVAILABLE' as const)
+            : ('AVAILABLE' as const),
+        categoryId: String(category.id ?? '') || null,
+        // So entra quando o parceiro devolve o campo: null afirma "sem
+        // descricao la", ausencia afirma "o parceiro nao contou" — e comparar
+        // contra null inventado marcaria UPDATE eterno em todo item com
+        // descricao local.
+        ...(item.description !== undefined
+          ? {
+              description:
+                typeof item.description === 'string' && item.description.trim()
+                  ? item.description
+                  : null,
+            }
+          : {}),
+        // Foto segue a MESMA convencao da descricao. A listagem devolve `""`
+        // para item sem foto — string vazia afirma "sem foto la" e vira null;
+        // quando ha foto, vem a URL completa de CDN (que termina com o caminho
+        // relativo devolvido pelo upload — e por esse sufixo que o cache local
+        // reconhece a propria foto).
+        ...(item.imagePath !== undefined
+          ? {
+              imagePath:
+                typeof item.imagePath === 'string' && item.imagePath.trim()
+                  ? item.imagePath
+                  : null,
+            }
+          : {}),
+        // Grupos de complementos: presentes na listagem com as opcoes
+        // completas (nome, preco, status), o suficiente para o planejador
+        // dizer UNCHANGED com honestidade. Campo que nao veio como lista fica
+        // AUSENTE ("nao contei"), nunca lista vazia inventada — lista vazia
+        // afirmaria "item sem grupos" sobre um item que pode te-los.
+        ...(Array.isArray(item.optionGroups)
+          ? {
+              optionGroups: (
+                item.optionGroups as Array<Record<string, unknown>>
+              ).map((group) => ({
+                id: String(group.id ?? ''),
+                name: String(group.name ?? ''),
+                // `Number` cru de proposito: min/max fora do formato viram NaN,
+                // e NaN nunca e igual a nada — o planejador cai em UPDATE
+                // conservador em vez de fingir que comparou.
+                min: Number(group.min),
+                max: Number(group.max),
+                status:
+                  group.status === 'UNAVAILABLE'
+                    ? ('UNAVAILABLE' as const)
+                    : ('AVAILABLE' as const),
+                ...(Array.isArray(group.options)
+                  ? {
+                      options: (
+                        group.options as Array<Record<string, unknown>>
+                      ).map((option) => ({
+                        id: String(option.id ?? ''),
+                        name: String(option.name ?? ''),
+                        priceCents: monetaryToCents(option.price),
+                        status:
+                          option.status === 'UNAVAILABLE'
+                            ? ('UNAVAILABLE' as const)
+                            : ('AVAILABLE' as const),
+                      })),
+                    }
+                  : {}),
+              })),
+            }
+          : {}),
+      }));
+    });
+
+    return { catalogId, categories, items };
+  }
+
+  /**
+   * Sobe uma imagem para o repositorio de midia do catalogo.
+   *
+   * A API exige o corpo `{ image: "data:<mime>;base64,..." }` — o prefixo
+   * data-URI faz parte do contrato (provado: base64 puro responde 400
+   * "NotABase64"). O retorno e o caminho RELATIVO (`<merchant>/<arquivo>`),
+   * que e o valor aceito em `products[].imagePath` no PUT do item; a leitura
+   * posterior devolve a URL completa de CDN terminando nesse caminho.
+   *
+   * Lanca em vez de devolver outcome: quem chama e o pipeline de foto, que ja
+   * trata QUALQUER falha como aviso do item — foto e acessorio, preco e
+   * essencial, e um throw aqui nunca pode derrubar a publicacao do item.
+   */
+  async uploadCatalogImage(
+    context: AdapterContext,
+    input: { base64: string; contentType: string },
+  ): Promise<{ imagePath: string }> {
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'POST',
+      url: `${IFOOD_BASE_URL}${IMAGE_UPLOAD_PATH(merchantId)}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        image: `data:${input.contentType};base64,${input.base64}`,
+      }),
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_IMAGE_UPLOAD_FAILED',
+        `Upload de imagem recusado com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    const imagePath =
+      response.body && typeof response.body === 'object'
+        ? String((response.body as Record<string, unknown>).imagePath ?? '')
+        : '';
+    if (!imagePath) {
+      // Sem o caminho nao ha o que colocar no PUT do item; seguir gravaria um
+      // cache de foto apontando para o nada.
+      throw new IntegrationAdapterError(
+        'IFOOD_IMAGE_PATH_ABSENT',
+        'O parceiro aceitou a imagem sem devolver o caminho.',
+      );
+    }
+    return { imagePath };
+  }
+
+  /** Cria uma categoria no catalogo e devolve o id do parceiro. */
+  async createPartnerCategory(
+    context: AdapterContext,
+    input: { catalogId: string; name: string; sequence: number },
+  ): Promise<{ id: string }> {
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'POST',
+      url: `${IFOOD_BASE_URL}${CATEGORIES_PATH(merchantId, input.catalogId)}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: input.name,
+        status: 'AVAILABLE',
+        template: 'DEFAULT',
+        sequence: input.sequence,
+      }),
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_CATEGORY_CREATE_FAILED',
+        `Criacao de categoria recusada com HTTP ${response.status}.`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    const id =
+      response.body && typeof response.body === 'object'
+        ? String((response.body as Record<string, unknown>).id ?? '')
+        : '';
+    if (!id) {
+      // Sem o id nao ha como vincular item a categoria. Seguir devolveria itens
+      // pendurados em categoria nenhuma.
+      throw new IntegrationAdapterError(
+        'IFOOD_CATEGORY_ID_ABSENT',
+        'O parceiro criou a categoria sem devolver o identificador.',
+      );
+    }
+    return { id };
+  }
+
+  /**
+   * Publica UM item. Um por chamada de proposito.
+   *
+   * O `PUT /items` do iFood nao e transacional em lote: uma lista parcialmente
+   * aceita deixaria metade do cardapio publicado sem forma de saber qual
+   * metade. Item por item, cada resultado e atribuivel e o que falhou pode ser
+   * repetido sozinho.
+   */
+  async publishPartnerItem(
+    context: AdapterContext,
+    payload: unknown,
+  ): Promise<CommandOutcome> {
+    try {
+      const merchantId = this.merchantId(context);
+      const accessToken = await this.accessToken(context);
+      const response = await this.http().request({
+        method: 'PUT',
+        url: `${IFOOD_BASE_URL}${ITEMS_PATH(merchantId)}`,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+      if (response.status >= 200 && response.status < 300) {
+        return { kind: 'SUCCESS', providerRef: `item:${response.status}` };
+      }
+      if (response.status >= 500 || response.status === 429) {
+        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+      }
+      // O MOTIVO entra no erro, nao so o status.
+      //
+      // Um 400 mudo custou uma rodada inteira de diagnostico: a API dizia
+      // exatamente qual campo faltava ("item.productId must be a UUID") e o
+      // adapter jogava isso fora. Publicacao falha por payload, e payload se
+      // corrige lendo a reclamacao.
+      return {
+        kind: 'PERMANENT',
+        error: `HTTP ${response.status}: ${describeProviderError(response.body)}`,
+      };
+    } catch (error) {
+      return {
+        kind: 'UNKNOWN',
+        error:
+          error instanceof Error ? error.message : 'ifood publicacao falhou',
+      };
+    }
+  }
+
+  /**
+   * Pausa ou retoma um item no catalogo do parceiro.
+   *
+   * `externalId` do comando e o NOSSO id de produto, que virou `externalCode`
+   * na publicacao. Usar o id interno do iFood aqui obrigaria a guardar um
+   * segundo identificador que muda quando o item e recriado.
+   *
+   * O mesmo mapeamento de erro de `postOrderAction`, pelo mesmo motivo: 5xx e
+   * 429 sao TRANSIENT porque a proxima tentativa pode dar certo; 4xx e
+   * PERMANENT porque tentar de novo daria o mesmo resultado; excecao e UNKNOWN
+   * porque nao ha como saber se o parceiro aplicou antes de a conexao cair.
+   */
+  private async patchItemStatus(
+    context: AdapterContext,
+    externalCode: string,
+    status: 'AVAILABLE' | 'UNAVAILABLE',
+  ): Promise<CommandOutcome> {
+    try {
+      const merchantId = this.merchantId(context);
+      const accessToken = await this.accessToken(context);
+
+      // O endpoint exige o `itemId` DO PARCEIRO, singular — nao aceita
+      // `externalCode` (provado contra a API real: qualquer corpo sem `itemId`
+      // volta 400 "PatchItemStatusDto is not valid"). O comando carrega o nosso
+      // id porque e o unico estavel do nosso lado; a traducao para o id do
+      // parceiro acontece aqui, lendo o catalogo — e nao numa coluna local, que
+      // ficaria obsoleta na primeira recriacao do item la.
+      const partner = await this.fetchPartnerCatalog(context);
+      const item = partner.items.find(
+        (candidate) => candidate.externalCode === externalCode,
+      );
+      if (!item) {
+        return {
+          kind: 'PERMANENT',
+          error: `IFOOD_ITEM_NOT_IN_CATALOG:${externalCode}`,
+        };
+      }
+      if (item.status === status) {
+        // Ja esta como pedido. Repetir o PATCH gastaria cota para nada e um
+        // retry de comando ficaria em loop sobre um estado ja correto.
+        return { kind: 'SUCCESS', providerRef: `${status}:${item.id}` };
+      }
+
+      const response = await this.http().request({
+        method: 'PATCH',
+        url: `${IFOOD_BASE_URL}${ITEM_STATUS_PATH(merchantId)}`,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ itemId: item.id, status }),
+      });
+      if (response.status >= 200 && response.status < 300) {
+        return { kind: 'SUCCESS', providerRef: `${status}:${item.id}` };
+      }
+      if (response.status >= 500 || response.status === 429) {
+        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+      }
+      // O motivo do parceiro entra no erro: um 400 mudo aqui ja custou uma
+      // rodada inteira de diagnostico na publicacao.
+      return {
+        kind: 'PERMANENT',
+        error: `HTTP ${response.status}: ${describeProviderError(response.body)}`,
+      };
+    } catch (error) {
+      return {
+        kind: 'UNKNOWN',
+        error:
+          error instanceof Error
+            ? error.message
+            : `ifood item status ${status} falhou`,
+      };
+    }
+  }
+
+  private async postOrderAction(
+    context: AdapterContext,
+    orderId: string,
+    action: 'confirm' | 'startPreparation' | 'dispatch' | 'readyToPickup',
+  ): Promise<CommandOutcome> {
+    try {
+      const accessToken = await this.accessToken(context);
+      const response = await this.http().request({
+        method: 'POST',
+        url: `${IFOOD_BASE_URL}${ORDER_PATH(encodeURIComponent(orderId))}/${action}`,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      });
+      if (response.status >= 200 && response.status < 300) {
+        return { kind: 'SUCCESS', providerRef: `${action}:${orderId}` };
+      }
+      if (response.status >= 500 || response.status === 429) {
+        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+      }
+      return { kind: 'PERMANENT', error: `HTTP ${response.status}` };
+    } catch (error) {
+      return {
+        kind: 'UNKNOWN',
+        error:
+          error instanceof Error ? error.message : `ifood ${action} falhou`,
+      };
+    }
+  }
+
+  /**
+   * Uma pagina do polling de eventos do marketplace, ja saneada.
+   *
+   * PUBLICO porque o `pull` nao e o unico interessado: os eventos DELIVERY
+   * (ASSIGN_DRIVER, DELIVERY_PICKUP_CODE_REQUESTED...) nao sao estado de
+   * pedido e nao viram registro canonico, mas alimentam a logistica do
+   * vinculo. Quem consumir por fora deve saber que o polling e uma FILA
+   * compartilhada com o `pull`: a via sem corrida e `channelEvents` na pagina
+   * do proprio `pull`.
+   */
+  async pollEvents(context: AdapterContext): Promise<IfoodPolledEvent[]> {
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
     const response = await this.http().request({
       method: 'GET',
       url: `${IFOOD_BASE_URL}${EVENTS_PATH}`,
@@ -168,23 +1524,1840 @@ export class IfoodAdapter implements IntegrationAdapter {
         'Resposta de eventos nao e uma lista.',
       );
     }
-    return response.body.map((entry) => {
-      const event = (entry ?? {}) as Record<string, unknown>;
+    return response.body.map((entry) => normalizeIfoodEvent(entry));
+  }
+
+  /**
+   * Confirma ao iFood que os eventos ja foram consumidos.
+   *
+   * Sem ack, o polling devolve o mesmo evento indefinidamente: o UPSERT
+   * idempotente absorve a repeticao, mas o custo por ciclo nunca cai e a fila
+   * do parceiro nunca drena. E a unica ESCRITA que o modo read-only permite,
+   * porque nao altera o pedido — apenas reconhece a leitura.
+   */
+  async sendCommand(
+    context: AdapterContext,
+    command: {
+      type: ProviderCommandType;
+      externalId: string;
+      idempotencyKey: string;
+      payload?: Record<string, unknown>;
+    },
+  ): Promise<CommandOutcome> {
+    if (command.type === 'ACCEPT_ORDER') {
+      return this.postOrderAction(context, command.externalId, 'confirm');
+    }
+    if (command.type === 'START_PREPARATION') {
+      return this.postOrderAction(
+        context,
+        command.externalId,
+        'startPreparation',
+      );
+    }
+    if (command.type === 'DISPATCH_ORDER') {
+      return this.postOrderAction(context, command.externalId, 'dispatch');
+    }
+    // Comparacao por string: READY_TO_PICKUP entra no enum pela migration
+    // `homologation_wave1` — antes do client regenerar o literal nao pertence
+    // ao tipo (mesmo padrao dos REPORT_*). Rota POST /readyToPickup provada
+    // por sonda no sandbox (202) em 2026-07-31; obrigatoria em TAKEOUT
+    // (notifica o cliente) e permitida em DELIVERY como aviso de pronto.
+    if ((command.type as string) === 'READY_TO_PICKUP') {
+      return this.postOrderAction(context, command.externalId, 'readyToPickup');
+    }
+    if (command.type === 'REQUEST_CANCELLATION') {
+      return this.requestCancellation(context, command);
+    }
+
+    if (
+      command.type === 'PAUSE_CATALOG_ITEM' ||
+      command.type === 'RESUME_CATALOG_ITEM'
+    ) {
+      return this.patchItemStatus(
+        context,
+        command.externalId,
+        command.type === 'PAUSE_CATALOG_ITEM' ? 'UNAVAILABLE' : 'AVAILABLE',
+      );
+    }
+
+    // Logistica reversa (frota propria reportada ao iFood). Lookup por string
+    // porque os tres valores entram no enum via migration — comparar contra o
+    // literal antes de o client regenerar nao compilaria.
+    if (REPORT_LOGISTICS_PATHS[command.type as string]) {
+      return this.postLogisticsReport(context, command);
+    }
+
+    // Onda 3. Lookup por string pelo mesmo motivo dos REPORT_*: os literais
+    // so pertencem ao enum depois da migration `reviews_and_shipping`.
+    if ((command.type as string) === 'ANSWER_REVIEW') {
+      return this.runCommand(command, () =>
+        this.answerReview(
+          context,
+          command.externalId,
+          typeof command.payload?.text === 'string' ? command.payload.text : '',
+        ),
+      );
+    }
+    if ((command.type as string) === 'REQUEST_DRIVER') {
+      return this.runCommand(command, () =>
+        this.requestDriver(
+          context,
+          command.externalId,
+          typeof command.payload?.quoteId === 'string'
+            ? command.payload.quoteId
+            : '',
+        ),
+      );
+    }
+    if ((command.type as string) === 'CANCEL_DRIVER_REQUEST') {
+      return this.runCommand(command, async () => {
+        const result = await this.cancelRequestDriver(
+          context,
+          command.externalId,
+          typeof command.payload?.reason === 'string'
+            ? command.payload.reason
+            : undefined,
+        );
+        if (!result.ok) {
+          // Estado que nao aceita cancelamento nao e falha de infraestrutura:
+          // repetir daria o mesmo. PERMANENT com o motivo do parceiro.
+          throw new IntegrationAdapterError(
+            'IFOOD_CANCEL_DRIVER_NOT_APPLICABLE',
+            result.reason ?? 'Pedido nao aceita cancelamento de entregador.',
+          );
+        }
+      });
+    }
+
+    if (command.type !== 'ACKNOWLEDGE_EVENTS') {
+      // Nao lanca: devolver PERMANENT deixa o diario registrar a recusa em vez
+      // de transformar capability ausente em erro de infraestrutura.
       return {
-        code: typeof event.code === 'string' ? event.code : '',
-        orderId:
-          typeof event.orderId === 'string'
-            ? event.orderId
-            : typeof event.order_id === 'string'
-              ? event.order_id
+        kind: 'PERMANENT',
+        error: `IFOOD_COMMAND_UNSUPPORTED:${command.type}`,
+      };
+    }
+
+    const eventIds = Array.isArray(command.payload?.eventIds)
+      ? (command.payload!.eventIds as unknown[]).filter(
+          (value): value is string => typeof value === 'string' && !!value,
+        )
+      : [];
+    if (eventIds.length === 0) {
+      return { kind: 'PERMANENT', error: 'IFOOD_ACK_WITHOUT_EVENT_IDS' };
+    }
+
+    try {
+      const accessToken = await this.accessToken(context);
+      const response = await this.http().request({
+        method: 'POST',
+        url: `${IFOOD_BASE_URL}${ACKNOWLEDGMENT_PATH}`,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(eventIds.map((id) => ({ id }))),
+      });
+
+      if (response.status >= 200 && response.status < 300) {
+        return { kind: 'SUCCESS', providerRef: command.idempotencyKey };
+      }
+      // 5xx e 429 sao indisponibilidade: o iFood recusou na porta, entao nada
+      // foi confirmado e repetir e seguro.
+      if (response.status >= 500 || response.status === 429) {
+        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+      }
+      return { kind: 'PERMANENT', error: `HTTP ${response.status}` };
+    } catch (error) {
+      // Timeout / socket cortado: a requisicao pode ter chegado. `UNKNOWN`
+      // preserva essa duvida ate a reconciliacao — colapsar em TRANSIENT
+      // afirmaria que nada aconteceu, o que nao sabemos.
+      return {
+        kind: 'UNKNOWN',
+        error: error instanceof Error ? error.message : 'ifood ack falhou',
+      };
+    }
+  }
+
+  /**
+   * Ponte entre um metodo que LANCA (a forma dos metodos publicos deste
+   * adapter) e o `CommandOutcome` que o diario entende.
+   *
+   * O mapa preserva a duvida: `IntegrationAdapterError` com `retryable` vira
+   * TRANSIENT (o parceiro nao processou), sem `retryable` vira PERMANENT (a
+   * recusa se repetiria), e qualquer OUTRO erro — timeout, socket cortado,
+   * JSON ilegivel — vira UNKNOWN, porque a requisicao PODE ter chegado.
+   * Colapsar isso em TRANSIENT afirmaria que nada aconteceu; num comando que
+   * mobiliza entregador ou publica texto no app do cliente, essa afirmacao
+   * errada gera efeito duplicado.
+   */
+  private async runCommand(
+    command: { idempotencyKey: string; externalId: string },
+    run: () => Promise<unknown>,
+  ): Promise<CommandOutcome> {
+    try {
+      await run();
+      return { kind: 'SUCCESS', providerRef: command.idempotencyKey };
+    } catch (error) {
+      if (error instanceof IntegrationAdapterError) {
+        return {
+          kind: error.retryable ? 'TRANSIENT' : 'PERMANENT',
+          error: `${error.code}: ${error.message}`,
+        };
+      }
+      return {
+        kind: 'UNKNOWN',
+        error: error instanceof Error ? error.message : 'ifood comando falhou',
+      };
+    }
+  }
+
+  /**
+   * Uma pagina de avaliacoes da loja (modulo Review **v2.0** — a v1 responde
+   * 410 Gone; ver `REVIEWS_PATH`).
+   *
+   * O que esta comprovado e o ENVELOPE: rota, paginacao e contagem. O
+   * conteudo de cada item nao (loja de teste com zero avaliacoes), por isso
+   * `parseReview` e tolerante e nada e inventado — ver
+   * `IFOOD_REVIEW_ITEM_SHAPE`.
+   *
+   * `size` do chamador vira o parametro `pageSize` do parceiro: mandar `size`
+   * e ser ignorado em silencio (a resposta volta com 10 sempre), e uma
+   * paginacao que anda de 25 em 25 sobre paginas de 10 PULA avaliacoes.
+   */
+  async fetchReviews(
+    context: AdapterContext,
+    options: {
+      page?: number;
+      size?: number;
+      dateFrom?: string;
+      dateTo?: string;
+    } = {},
+  ): Promise<IfoodReviewsPage> {
+    const merchantId = this.merchantId(context);
+    const page =
+      Number.isFinite(options.page) && Number(options.page) >= 1
+        ? Math.floor(Number(options.page))
+        : 1;
+    const size =
+      Number.isFinite(options.size) && Number(options.size) >= 1
+        ? Math.floor(Number(options.size))
+        : 10;
+    const params = new URLSearchParams({
+      page: String(page),
+      pageSize: String(size),
+      // Sem isto nao vem `total`/`pageCount`, e "tem proxima pagina?" so
+      // poderia ser adivinhado pelo tamanho da pagina cheia.
+      addCount: 'true',
+    });
+    const from = reviewWindowInstant(options.dateFrom, 'dateFrom');
+    const to = reviewWindowInstant(options.dateTo, 'dateTo');
+    if (from) {
+      const oldest =
+        Date.now() - IFOOD_REVIEW_MAX_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+      if (Date.parse(from) < oldest) {
+        // Recusar aqui, com a regra do parceiro escrita, e melhor que gastar
+        // a chamada para receber `date filters can't exceed 90 days ago` — e
+        // MUITO melhor que encolher a janela em silencio, que devolveria
+        // menos avaliacoes do que o chamador pediu sem ninguem perceber.
+        throw new IntegrationAdapterError(
+          'IFOOD_REVIEW_WINDOW_TOO_OLD',
+          `O iFood so aceita filtro de data dentro de ${IFOOD_REVIEW_MAX_WINDOW_DAYS} dias.`,
+        );
+      }
+      params.set('dateFrom', from);
+    }
+    if (to) params.set('dateTo', to);
+
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${REVIEWS_PATH(merchantId)}?${params.toString()}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 403) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEWS_FORBIDDEN',
+        'O modulo de avaliacoes nao esta habilitado para esta credencial (403 do parceiro).',
+      );
+    }
+    if (response.status === 204) {
+      return {
+        items: [],
+        page,
+        size,
+        hasNextPage: false,
+        total: null,
+        pageCount: null,
+      };
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEWS_FAILED',
+        `Avaliacoes recusadas com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    if (
+      !response.body ||
+      typeof response.body !== 'object' ||
+      Array.isArray(response.body)
+    ) {
+      // 2xx com HTML de proxy viraria "a loja nao tem avaliacao nenhuma" — e
+      // o sync marcaria tudo como lido. Recusar e mais honesto.
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEWS_MALFORMED',
+        'Resposta de avaliacoes nao e um objeto JSON.',
+      );
+    }
+    const body = response.body as Record<string, unknown>;
+    const list = Array.isArray(body.reviews)
+      ? (body.reviews as unknown[])
+      : Array.isArray(body.items)
+        ? (body.items as unknown[])
+        : [];
+    const items = list
+      .map((entry) => parseReview(entry))
+      .filter((review): review is IfoodReview => review !== null);
+    const total = finiteNumber(body.total);
+    const pageCount = finiteNumber(body.pageCount);
+    const echoedPage = finiteNumber(body.page) ?? page;
+    const echoedSize = finiteNumber(body.size) ?? size;
+    return {
+      items,
+      page: echoedPage,
+      // O `size` ECOADO manda: se o parceiro capar a pagina, quem pagina
+      // precisa saber do tamanho real, nao do que foi pedido.
+      size: echoedSize,
+      hasNextPage:
+        pageCount !== null
+          ? echoedPage < pageCount
+          : // Sem contagem: pagina cheia sugere que ha mais. Nunca "false"
+            // por otimismo — parar cedo perderia avaliacao sem responder.
+            items.length >= echoedSize && items.length > 0,
+      total,
+      pageCount,
+    };
+  }
+
+  /**
+   * Media, contagem e distribuicao das notas.
+   *
+   * 404 e ESTADO ("Summary not found" — loja sem avaliacao), nao erro: a rota
+   * existe (merchant alheio no mesmo caminho responde 403, e rota inexistente
+   * no gateway responderia "no Route matched"). O shape do 200 nao esta
+   * confirmado — ver `parseReviewSummary`.
+   */
+  async fetchReviewSummary(
+    context: AdapterContext,
+  ): Promise<IfoodReviewSummaryResult> {
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${REVIEW_SUMMARY_PATH(merchantId)}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 404 || response.status === 204) {
+      return { unavailable: true, reason: 'NO_SUMMARY' };
+    }
+    if (response.status === 403) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEW_SUMMARY_FORBIDDEN',
+        'O modulo de avaliacoes nao esta habilitado para esta credencial (403 do parceiro).',
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEW_SUMMARY_FAILED',
+        `Resumo de avaliacoes recusado com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    return parseReviewSummary(response.body);
+  }
+
+  /**
+   * Publica a resposta da loja numa avaliacao.
+   *
+   * O campo do corpo e `text` — provado por sonda, e CONTRA o que o texto do
+   * erro do parceiro sugere (ele chama o campo de "reply"). Os limites 10-300
+   * tambem sao do parceiro; a checagem local existe para o operador receber a
+   * regra ANTES de gastar a chamada, nao para reescrever o texto dele: nada e
+   * truncado (cortar a resposta publicaria uma frase pela metade no app do
+   * cliente).
+   *
+   * `extra` passa CRU para o corpo — se o parceiro exigir um campo novo
+   * (ex.: identificador de pesquisa), da para atender sem mudar assinatura.
+   */
+  async answerReview(
+    context: AdapterContext,
+    reviewId: string,
+    text: string,
+    extra?: Record<string, unknown>,
+  ): Promise<{ ok: boolean }> {
+    const id = typeof reviewId === 'string' ? reviewId.trim() : '';
+    if (!id) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEW_ANSWER_INVALID',
+        'Avaliacao sem identificador: nada para responder.',
+      );
+    }
+    const answer = typeof text === 'string' ? text.trim() : '';
+    if (answer.length < IFOOD_REVIEW_ANSWER_MIN_LENGTH) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEW_ANSWER_TOO_SHORT',
+        `O iFood exige no minimo ${IFOOD_REVIEW_ANSWER_MIN_LENGTH} caracteres na resposta.`,
+      );
+    }
+    if (answer.length > IFOOD_REVIEW_ANSWER_MAX_LENGTH) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEW_ANSWER_TOO_LONG',
+        `O iFood aceita no maximo ${IFOOD_REVIEW_ANSWER_MAX_LENGTH} caracteres na resposta.`,
+      );
+    }
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'POST',
+      url: `${IFOOD_BASE_URL}${REVIEW_ANSWER_PATH(
+        merchantId,
+        encodeURIComponent(id),
+      )}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ...(extra ?? {}), text: answer }),
+    });
+    if (response.status >= 200 && response.status < 300) {
+      return { ok: true };
+    }
+    if (response.status === 403) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEW_ANSWER_FORBIDDEN',
+        'O modulo de avaliacoes nao esta habilitado para esta credencial (403 do parceiro).',
+      );
+    }
+    if (response.status === 404) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REVIEW_NOT_FOUND',
+        'O iFood nao encontrou esta avaliacao (ela pode ter sido removida).',
+      );
+    }
+    throw new IntegrationAdapterError(
+      'IFOOD_REVIEW_ANSWER_FAILED',
+      `Resposta a avaliacao recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+      response.status >= 500 || response.status === 429,
+    );
+  }
+
+  /**
+   * Cotacao de entrega com entregador do iFood (Sob Demanda).
+   *
+   * Duas origens, mesma resposta: `{orderId}` cota um pedido que JA existe no
+   * iFood; `{latitude, longitude}` cota um destino qualquer a partir da loja
+   * — e este e o caminho do pedido do NOSSO canal.
+   *
+   * Fora de area NAO e erro: `DeliveryDistanceTooHigh` e `ServiceAreaMismatch`
+   * (os dois codigos provados por sonda) viram `NO_COVERAGE`, porque "o iFood
+   * nao entrega ai" e uma resposta legitima que a tela precisa mostrar sem
+   * parecer defeito.
+   */
+  async fetchDeliveryQuote(
+    context: AdapterContext,
+    input: { orderId: string } | { latitude: number; longitude: number },
+  ): Promise<IfoodDeliveryQuoteResult> {
+    let path: string;
+    if ('orderId' in input) {
+      const orderId =
+        typeof input.orderId === 'string' ? input.orderId.trim() : '';
+      if (!orderId) {
+        throw new IntegrationAdapterError(
+          'IFOOD_QUOTE_INVALID',
+          'Cotacao por pedido sem identificador.',
+        );
+      }
+      path = SHIPPING_ORDER_QUOTE_PATH(encodeURIComponent(orderId));
+    } else {
+      const { latitude, longitude } = input;
+      // 0,0 e o Golfo da Guine: cotar de la devolveria "fora de area" e o
+      // operador leria isso como recusa do iFood, nao como coordenada faltando.
+      if (
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude) ||
+        (latitude === 0 && longitude === 0)
+      ) {
+        throw new IntegrationAdapterError(
+          'IFOOD_QUOTE_COORDINATES_INVALID',
+          'Cotacao exige latitude e longitude do destino.',
+        );
+      }
+      const merchantId = this.merchantId(context);
+      const params = new URLSearchParams({
+        latitude: String(latitude),
+        longitude: String(longitude),
+      });
+      path = `${SHIPPING_MERCHANT_QUOTE_PATH(merchantId)}?${params.toString()}`;
+    }
+
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${path}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 403) {
+      throw new IntegrationAdapterError(
+        'IFOOD_SHIPPING_FORBIDDEN',
+        'O modulo Sob Demanda nao esta habilitado para esta credencial (403 do parceiro).',
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      const unavailable = shippingUnavailableReason(response.body);
+      if (unavailable) return unavailable;
+      throw new IntegrationAdapterError(
+        'IFOOD_QUOTE_FAILED',
+        `Cotacao recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    if (
+      !response.body ||
+      typeof response.body !== 'object' ||
+      Array.isArray(response.body)
+    ) {
+      throw new IntegrationAdapterError(
+        'IFOOD_QUOTE_MALFORMED',
+        'Resposta de cotacao nao e um objeto JSON.',
+      );
+    }
+    const body = response.body as Record<string, unknown>;
+    const quoteId = nullableText(body.id) ?? nullableText(body.quoteId);
+    if (!quoteId) {
+      // Sem quoteId nao da para pedir entregador: devolver a cotacao mesmo
+      // assim mostraria preco e ETA num botao que falharia no clique.
+      throw new IntegrationAdapterError(
+        'IFOOD_QUOTE_WITHOUT_ID',
+        `Cotacao 2xx sem identificador: ${describeProviderError(response.body)}`,
+      );
+    }
+    const quote =
+      body.quote && typeof body.quote === 'object' && !Array.isArray(body.quote)
+        ? (body.quote as Record<string, unknown>)
+        : {};
+    const deliveryTime =
+      body.deliveryTime &&
+      typeof body.deliveryTime === 'object' &&
+      !Array.isArray(body.deliveryTime)
+        ? (body.deliveryTime as Record<string, unknown>)
+        : {};
+    const etaMin = secondsToMinutes(deliveryTime.min);
+    const etaMax = secondsToMinutes(deliveryTime.max);
+    return {
+      unavailable: false,
+      quoteId,
+      // `netValue` (ja com desconto/acrescimo) e o que a loja paga; ausencia
+      // continua null — `0` seria "entrega de graca".
+      feeCents: this.cents(quote.netValue ?? quote.grossValue ?? body.price),
+      etaMinutes: etaMax ?? etaMin,
+      etaMinMinutes: etaMin,
+      etaMaxMinutes: etaMax,
+      distanceMeters: finiteNumber(body.distance),
+      expiresAt:
+        flexibleText(body.expirationAt) ?? flexibleText(body.expiresAt),
+    };
+  }
+
+  /**
+   * Pede um entregador do iFood para um pedido, usando um `quoteId` valido.
+   *
+   * O `accepted: true` significa **202 Accepted**, nao "entregador a caminho".
+   * O parceiro confirma (ou desiste) por evento: REQUEST_DRIVER_SUCCESS ou
+   * REQUEST_DRIVER_FAILED. Quem chama NAO pode marcar ASSIGNED aqui — a tela
+   * mostraria um entregador que talvez nunca apareca.
+   */
+  async requestDriver(
+    context: AdapterContext,
+    orderId: string,
+    quoteId: string,
+  ): Promise<{ accepted: true }> {
+    const order = typeof orderId === 'string' ? orderId.trim() : '';
+    const quote = typeof quoteId === 'string' ? quoteId.trim() : '';
+    if (!order || !quote) {
+      throw new IntegrationAdapterError(
+        'IFOOD_REQUEST_DRIVER_INVALID',
+        'Pedido de entregador exige o pedido e a cotacao.',
+      );
+    }
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'POST',
+      url: `${IFOOD_BASE_URL}${SHIPPING_REQUEST_DRIVER_PATH(
+        encodeURIComponent(order),
+      )}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ quoteId: quote }),
+    });
+    if (response.status >= 200 && response.status < 300) {
+      return { accepted: true };
+    }
+    if (response.status === 403) {
+      throw new IntegrationAdapterError(
+        'IFOOD_SHIPPING_FORBIDDEN',
+        'O modulo Sob Demanda nao esta habilitado para esta credencial (403 do parceiro).',
+      );
+    }
+    throw new IntegrationAdapterError(
+      'IFOOD_REQUEST_DRIVER_FAILED',
+      `Pedido de entregador recusado com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+      response.status >= 500 || response.status === 429,
+    );
+  }
+
+  /**
+   * Dispensa o entregador SEM cancelar o pedido.
+   *
+   * `ok: false` e reservado ao 400 `OrderStatusInvalid` provado por sonda —
+   * "nao ha entregador nesse estado para cancelar". E um nao-evento, nao uma
+   * falha: lancar ali encheria o diario de erro vermelho para uma situacao em
+   * que o mundo ja esta como o operador queria.
+   */
+  async cancelRequestDriver(
+    context: AdapterContext,
+    orderId: string,
+    reason?: string,
+  ): Promise<{ ok: boolean; reason?: string }> {
+    const order = typeof orderId === 'string' ? orderId.trim() : '';
+    if (!order) {
+      throw new IntegrationAdapterError(
+        'IFOOD_CANCEL_DRIVER_INVALID',
+        'Cancelamento de entregador sem identificador do pedido.',
+      );
+    }
+    const trimmedReason =
+      typeof reason === 'string' && reason.trim() ? reason.trim() : null;
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'POST',
+      url: `${IFOOD_BASE_URL}${SHIPPING_CANCEL_DRIVER_PATH(
+        encodeURIComponent(order),
+      )}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(trimmedReason ? { reason: trimmedReason } : {}),
+    });
+    if (response.status >= 200 && response.status < 300) {
+      return { ok: true };
+    }
+    if (response.status === 403) {
+      throw new IntegrationAdapterError(
+        'IFOOD_SHIPPING_FORBIDDEN',
+        'O modulo Sob Demanda nao esta habilitado para esta credencial (403 do parceiro).',
+      );
+    }
+    if (providerErrorCode(response.body) === 'OrderStatusInvalid') {
+      return {
+        ok: false,
+        reason: describeProviderError(response.body),
+      };
+    }
+    throw new IntegrationAdapterError(
+      'IFOOD_CANCEL_DRIVER_FAILED',
+      `Cancelamento de entregador recusado com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+      response.status >= 500 || response.status === 429,
+    );
+  }
+
+  /**
+   * NAO MOVER PARA CIMA DE `requestDriver`. O contrato textual da tela
+   * (`apps/web/src/lib/channel-shipping-contract.test.mjs`) recorta este
+   * arquivo de `async fetchDeliveryQuote(` ate `async requestDriver(` para
+   * listar os codigos de erro que a COTACAO emite. Um metodo de outro fluxo
+   * dentro desse recorte faz a tela ser cobrada por um codigo que ela nunca
+   * vai receber ali.
+   *
+   * Monta o corpo do registro de pedido externo. PURO — delega para a funcao
+   * exportada de mesmo nome. Existe como metodo porque o core consome o
+   * adapter por duck-typing (`typeof adapter.buildShippingExternalOrderPayload
+   * === 'function'`), e existe como funcao porque o spec precisa provar o
+   * corpo sem instanciar Nest nem tocar na rede.
+   */
+  buildShippingExternalOrderPayload(
+    input: ShippingExternalOrderInput,
+  ): ShippingExternalOrderPayload {
+    return buildShippingExternalOrderPayload(input);
+  }
+
+  /**
+   * CRIA o pedido no iFood. Esta e a unica chamada desta feature que produz um
+   * pedido de verdade do outro lado — e, logo depois, um entregador de verdade
+   * na porta do cliente.
+   *
+   * Por isso ela e o mais burra possivel: recebe um corpo JA montado e JA
+   * recusado localmente pelo builder, manda, e le a resposta. Nenhuma
+   * normalizacao acontece aqui — normalizar na beira da rede esconderia do
+   * builder (que e testavel sem rede) a decisao que importa.
+   *
+   * O QUE A SONDA NAO PODE CONFIRMAR, e esta honesto no parser: a resposta
+   * 2xx. Confirma-la exigiria criar o pedido. Entao o parser aceita as
+   * variantes plausiveis de identificador (`id` / `orderId`) e de rastreio
+   * (`trackingUrl` / `tracking.url` / `trackingURL`), NAO inventa a URL a
+   * partir do id, e devolve `trackingUrl: null` quando o parceiro nao mandar —
+   * um link montado por nos que abrisse 404 seria pior que nenhum link.
+   * 2xx sem identificador vira erro tipado: o pedido pode existir la, e seguir
+   * como se nada tivesse acontecido registraria o MESMO cliente duas vezes na
+   * proxima tentativa.
+   */
+  async createShippingExternalOrder(
+    context: AdapterContext,
+    payload: ShippingExternalOrderPayload,
+  ): Promise<IfoodExternalOrderResult | { unavailable: true; reason: string }> {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      throw new IntegrationAdapterError(
+        'SHIPPING_EXTERNAL_ORDER_INCOMPLETE',
+        'Registro de pedido externo sem corpo montado.',
+      );
+    }
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'POST',
+      url: `${IFOOD_BASE_URL}${SHIPPING_EXTERNAL_ORDER_PATH(merchantId)}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    if (response.status === 403) {
+      throw new IntegrationAdapterError(
+        'IFOOD_SHIPPING_FORBIDDEN',
+        'O modulo Sob Demanda nao esta habilitado para esta credencial (403 do parceiro).',
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      // Fora de area no momento do registro continua sendo ESTADO, nao defeito:
+      // o mesmo `ServiceAreaMismatch`/`DeliveryDistanceTooHigh` da cotacao.
+      const unavailable = shippingUnavailableReason(response.body);
+      if (unavailable) {
+        return { unavailable: true, reason: unavailable.detail };
+      }
+      throw new IntegrationAdapterError(
+        'IFOOD_EXTERNAL_ORDER_FAILED',
+        `Registro de pedido recusado com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        // 5xx e 429 NAO provam recusa: podem ter criado o pedido sem a resposta
+        // chegar. `retryable: true` e o sinal que o core le para NAO liberar uma
+        // segunda tentativa cega (`RESPOSTA_NAO_CONFIRMADA_REGISTRO`).
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    if (
+      !response.body ||
+      typeof response.body !== 'object' ||
+      Array.isArray(response.body)
+    ) {
+      throw new IntegrationAdapterError(
+        'IFOOD_EXTERNAL_ORDER_WITHOUT_ID',
+        'Registro de pedido respondeu 2xx sem corpo JSON com identificador.',
+        // Mesma logica do 5xx: o pedido pode existir la.
+        true,
+      );
+    }
+    const body = response.body as Record<string, unknown>;
+    const externalOrderId =
+      nullableText(body.id) ?? nullableText(body.orderId) ?? null;
+    if (!externalOrderId) {
+      throw new IntegrationAdapterError(
+        'IFOOD_EXTERNAL_ORDER_WITHOUT_ID',
+        `Registro de pedido respondeu 2xx sem identificador: ${describeProviderError(response.body)}`,
+        true,
+      );
+    }
+    const tracking =
+      body.tracking &&
+      typeof body.tracking === 'object' &&
+      !Array.isArray(body.tracking)
+        ? (body.tracking as Record<string, unknown>)
+        : null;
+    return {
+      externalOrderId,
+      trackingUrl:
+        nullableText(body.trackingUrl) ??
+        nullableText(body.trackingURL) ??
+        nullableText(tracking?.url) ??
+        null,
+    };
+  }
+
+  /**
+   * Score de seguranca da entrega (Safe Delivery).
+   *
+   * A sonda mediu 200 com corpo **`null`** em todos os pedidos do espelho: um
+   * 2xx sem score. Tratar `null` como objeto vazio produziria um painel de
+   * seguranca com campos em branco fingindo informacao; aqui vira
+   * `{unavailable: true, reason: 'NO_SCORE'}` e a tela diz a verdade.
+   */
+  async fetchSafeDeliveryScore(
+    context: AdapterContext,
+    orderId: string,
+  ): Promise<IfoodSafeDeliveryResult> {
+    const order = typeof orderId === 'string' ? orderId.trim() : '';
+    if (!order) {
+      throw new IntegrationAdapterError(
+        'IFOOD_SAFE_DELIVERY_INVALID',
+        'Score de seguranca sem identificador do pedido.',
+      );
+    }
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${SHIPPING_SAFE_DELIVERY_PATH(
+        encodeURIComponent(order),
+      )}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 404) {
+      return { unavailable: true, reason: 'NOT_FOUND' };
+    }
+    if (response.status === 403) {
+      throw new IntegrationAdapterError(
+        'IFOOD_SHIPPING_FORBIDDEN',
+        'O modulo Sob Demanda nao esta habilitado para esta credencial (403 do parceiro).',
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_SAFE_DELIVERY_FAILED',
+        `Score de seguranca recusado com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    if (
+      !response.body ||
+      typeof response.body !== 'object' ||
+      Array.isArray(response.body)
+    ) {
+      // Inclui o `null` literal provado por sonda e o 204 sem corpo.
+      return { unavailable: true, reason: 'NO_SCORE' };
+    }
+    const body = response.body as Record<string, unknown>;
+    const score =
+      finiteNumber(body.score) ??
+      finiteNumber(body.safeDeliveryScore) ??
+      finiteNumber(body.value);
+    const rules = Array.isArray(body.rules)
+      ? (body.rules as unknown[])
+      : Array.isArray(body.validations)
+        ? (body.validations as unknown[])
+        : null;
+    if (score === null && rules === null) {
+      // 2xx com objeto que nao carrega nem score nem regras nao e score.
+      return { unavailable: true, reason: 'NO_SCORE' };
+    }
+    return { unavailable: false, score, rules };
+  }
+
+  /**
+   * Evento de webhook JA AUTENTICADO -> registro canonico.
+   *
+   * Sem este metodo o `receiveWebhook` recusa a conexao inteira
+   * (`O provider nao oferece parser de webhook.`) ANTES de gravar o recibo:
+   * a rota do parceiro respondia 202, o iFood marcava a entrega como bem
+   * sucedida e nunca reenviava, e o evento sumia sem rastro. Por isso ele
+   * existe aqui e nao numa camada acima.
+   *
+   * O corpo do webhook tem a MESMA forma do item da fila de eventos
+   * (`{id, code, fullCode, orderId, metadata}`) — e por isso passa pelo mesmo
+   * saneador do polling. O detalhe do pedido continua vindo do GET
+   * autenticado: o corpo do webhook nao carrega o pedido, e materializar a
+   * partir do que chegou pela rede aberta seria confiar no remetente para
+   * escrever o pedido.
+   *
+   * Evento que NAO e de estado de pedido (DELIVERY, HANDSHAKE, KEEPALIVE) nao
+   * vira registro canonico — mas SEGUE em `channelEvents`, pelo MESMO canal
+   * que o polling usa.
+   *
+   * Devolver so a lista vazia era perda de dado com recibo PROCESSED: o
+   * controller responde 202, o iFood trata 202 como confirmacao definitiva e
+   * NUNCA reentrega. Um HANDSHAKE_DISPUTE com 20 minutos de prazo, um
+   * ASSIGN_DRIVER com o nome do motoboy, um REQUEST_DRIVER_SUCCESS do Sob
+   * Demanda — todos sumiam sem rastro assim que a frente do webhook era
+   * ligada, que e exatamente o modo que ela existe para habilitar. O evento
+   * saneado vai inteiro (metadata integral) para que as tres pontes do
+   * `persistPage` gravem antes do ack.
+   */
+  async handleWebhook(
+    context: AdapterContext,
+    request: AdapterWebhookRequest,
+  ): Promise<AdapterWebhookResult> {
+    const event = normalizeIfoodEvent(request.body);
+    // O evento CRU sempre viaja: quem sabe o que fazer com cada fullCode sao
+    // as pontes do sync, nao este parser.
+    const channelEvents = [event];
+    if (!ORDER_EVENT_CODES.has(event.code) || !event.orderId) {
+      return { records: [], channelEvents };
+    }
+    const accessToken = await this.accessToken(context);
+    const record = await this.fetchOrder(
+      accessToken,
+      event.orderId,
+      event.code,
+    );
+    return { records: record ? [record] : [], channelEvents };
+  }
+
+  /**
+   * O webhook recebido veio mesmo do iFood?
+   *
+   * HMAC SHA256 do corpo **CRU** com o clientSecret desta conexao, comparado
+   * em tempo constante. Tres decisoes que valem mais que o algoritmo:
+   *
+   * 1. O corpo tem que ser o BYTE A BYTE recebido. Reserializar o JSON
+   *    (`JSON.stringify(req.body)`) muda espacos e ordem de chaves e a
+   *    assinatura NUNCA fecha — todo webhook legitimo seria rejeitado.
+   * 2. A comparacao passa pelo `timingSafeEqual` sobre digests de tamanho
+   *    FIXO (sha256 dos dois lados). Comparar as strings com `===` vaza,
+   *    pelo tempo de resposta, quantos caracteres iniciais o atacante
+   *    acertou — e o comprimento diferente nem chegaria ao `timingSafeEqual`.
+   * 3. Assinatura ausente e `false`, jamais "sem assinatura entao aceita".
+   *
+   * Aceita a assinatura em hex e em base64 porque o formato exato do header
+   * `X-IFood-Signature` nao foi possivel confirmar por sonda (webhook exige
+   * URL publica HTTPS e allowlist de IP — parede de producao); as duas
+   * comparacoes sao feitas com o mesmo cuidado de tempo constante.
+   *
+   * E `Promise` porque o clientSecret vive fora do banco, atras do resolvedor
+   * de segredos — resolver isso e assincrono por natureza.
+   */
+  async verifyWebhookSignature(
+    context: AdapterContext,
+    input: {
+      rawBody: string | Buffer | Uint8Array;
+      signature?: string | null;
+      headers?: Record<string, string | string[] | undefined>;
+    },
+  ): Promise<boolean> {
+    const signature =
+      nullableText(input.signature) ??
+      headerValue(input.headers, 'x-ifood-signature');
+    if (!signature) return false;
+    let clientSecret: string;
+    try {
+      ({ clientSecret } = await this.resolveCredentials(context));
+    } catch {
+      // Credencial ilegivel nao autoriza ninguem. Sem detalhar o motivo: a
+      // resposta do webhook nao pode virar oraculo de configuracao.
+      return false;
+    }
+    return ifoodWebhookSignatureMatches(input.rawBody, signature, clientSecret);
+  }
+
+  /**
+   * Reporta ao iFood um marco da entrega feita pela NOSSA frota.
+   *
+   * Caminhos confirmados por sonda (ver `LOGISTICS_ORDER_PATH`). O outcome
+   * segue o mapa dos demais comandos, com o MOTIVO do parceiro no PERMANENT —
+   * a licao do 400 mudo: erro de payload se corrige lendo a reclamacao.
+   */
+  private async postLogisticsReport(
+    context: AdapterContext,
+    command: {
+      type: ProviderCommandType;
+      externalId: string;
+      payload?: Record<string, unknown>;
+    },
+  ): Promise<CommandOutcome> {
+    const action = REPORT_LOGISTICS_PATHS[command.type as string];
+    try {
+      const accessToken = await this.accessToken(context);
+      const body =
+        action === 'assignDriver'
+          ? JSON.stringify(assignDriverBody(command.payload))
+          : '{}';
+      const response = await this.http().request({
+        method: 'POST',
+        url: `${IFOOD_BASE_URL}${LOGISTICS_ORDER_PATH(
+          encodeURIComponent(command.externalId),
+        )}/${action}`,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body,
+      });
+      if (response.status >= 200 && response.status < 300) {
+        return {
+          kind: 'SUCCESS',
+          providerRef: `${action}:${command.externalId}`,
+        };
+      }
+      if (response.status >= 500 || response.status === 429) {
+        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+      }
+      // 409 incluso: o pedido ja passou desse marco — repetir nao muda nada.
+      return {
+        kind: 'PERMANENT',
+        error: `HTTP ${response.status}: ${describeProviderError(response.body)}`,
+      };
+    } catch (error) {
+      return {
+        kind: 'UNKNOWN',
+        error:
+          error instanceof Error ? error.message : `ifood ${action} falhou`,
+      };
+    }
+  }
+
+  /**
+   * Motivos de cancelamento validos AGORA para este pedido.
+   *
+   * A lista e dinamica por estado (um pedido despachado nao aceita os mesmos
+   * codigos de um recem-colocado) e a homologacao REPROVA lista fixa: o que a
+   * UI oferece ao operador tem que ser exatamente o que este GET devolveu.
+   * Sem cache no adapter — quem chama decide (o contrato dos endpoints limita
+   * a 60s).
+   *
+   * Shape tolerante: o codigo ja apareceu como `cancelCodeId` e como `code`
+   * em versoes da doc; a descricao como `description`/`reason`. Entrada sem
+   * codigo e descartada — um motivo sem codigo nao tem como ser enviado de
+   * volta no `requestCancellation`.
+   */
+  async fetchCancellationReasons(
+    context: AdapterContext,
+    externalId: string,
+  ): Promise<IfoodCancellationReason[]> {
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${CANCELLATION_REASONS_PATH(
+        encodeURIComponent(externalId),
+      )}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    // 204 provado por sonda no sandbox (2026-07-31): pedido sem motivo valido
+    // AGORA responde sem corpo. E lista vazia legitima — "nenhum motivo
+    // aceito neste estado" — nunca erro nem shape malformado.
+    if (response.status === 204) return [];
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_CANCELLATION_REASONS_FAILED',
+        `Motivos de cancelamento recusados com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    if (!Array.isArray(response.body)) {
+      // 2xx que nao e lista (HTML de proxy) viraria "pedido sem motivos" — e
+      // sem motivo o operador nao consegue recusar. Recusar a leitura e mais
+      // honesto que um modal vazio.
+      throw new IntegrationAdapterError(
+        'IFOOD_CANCELLATION_REASONS_MALFORMED',
+        'Resposta de motivos de cancelamento nao e uma lista.',
+      );
+    }
+    return (response.body as unknown[])
+      .map((entry) => {
+        const reason = (entry ?? {}) as Record<string, unknown>;
+        const code =
+          nullableText(reason.cancelCodeId) ??
+          nullableText(reason.code) ??
+          nullableText(reason.cancellationCode) ??
+          (typeof reason.cancelCodeId === 'number'
+            ? String(reason.cancelCodeId)
+            : null);
+        const description =
+          nullableText(reason.description) ?? nullableText(reason.reason);
+        return code ? { code, description: description ?? code } : null;
+      })
+      .filter((reason): reason is IfoodCancellationReason => reason !== null);
+  }
+
+  /**
+   * Pede o cancelamento do pedido no parceiro.
+   *
+   * Body confirmado por sonda no sandbox (2026-07-31, pedidos reais do
+   * espelho): `{reason, cancellationCode}` responde 202 e `{cancellationCode}`
+   * sozinho tambem; `{reason}` sem codigo responde 400 "Field
+   * 'cancellationCode' is required". Ou seja: o CODIGO e obrigatorio, o texto
+   * acompanha. O payload do comando chega no canonico `{code, description}` e
+   * a traducao acontece aqui.
+   *
+   * O 202 NAO e cancelamento: o veredito chega como evento CANCELLED ou
+   * CANCELLATION_REQUEST_FAILED no polling. 4xx e PERMANENT com a reclamacao
+   * descrita (a licao do 400 mudo); sem codigo no payload nem chamada de rede
+   * — o parceiro recusaria e a cota e paga.
+   */
+  private async requestCancellation(
+    context: AdapterContext,
+    command: {
+      externalId: string;
+      payload?: Record<string, unknown>;
+    },
+  ): Promise<CommandOutcome> {
+    const code = nullableText(command.payload?.code);
+    const description = nullableText(command.payload?.description);
+    if (!code) {
+      return {
+        kind: 'PERMANENT',
+        error: 'IFOOD_CANCELLATION_WITHOUT_CODE',
+      };
+    }
+    try {
+      const accessToken = await this.accessToken(context);
+      const response = await this.http().request({
+        method: 'POST',
+        url: `${IFOOD_BASE_URL}${REQUEST_CANCELLATION_PATH(
+          encodeURIComponent(command.externalId),
+        )}`,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          reason: description ?? code,
+          cancellationCode: code,
+        }),
+      });
+      if (response.status >= 200 && response.status < 300) {
+        return {
+          kind: 'SUCCESS',
+          providerRef: `requestCancellation:${command.externalId}`,
+        };
+      }
+      if (response.status >= 500 || response.status === 429) {
+        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+      }
+      return {
+        kind: 'PERMANENT',
+        error: `HTTP ${response.status}: ${describeProviderError(response.body)}`,
+      };
+    } catch (error) {
+      return {
+        kind: 'UNKNOWN',
+        error:
+          error instanceof Error
+            ? error.message
+            : 'ifood requestCancellation falhou',
+      };
+    }
+  }
+
+  /**
+   * Responde uma disputa da Plataforma de Negociacao ANTES do `expiresAt`.
+   *
+   * Caminhos e shapes confirmados por sonda (ver `DISPUTE_RESPONSE_PATH`).
+   * Lanca (em vez de outcome) porque quem chama e o endpoint sincrono de
+   * resposta — o operador esta na tela com o prazo correndo e precisa do
+   * motivo na hora, nao de um comando enfileirado. DISPUTE_NOT_FOUND e
+   * disputa expirada chegam como 400 do parceiro e viram o erro tipado NAO
+   * repetivel com a reclamacao descrita.
+   */
+  async respondDispute(
+    context: AdapterContext,
+    disputeId: string,
+    response: IfoodDisputeResponse,
+  ): Promise<{ ok: boolean; raw: unknown }> {
+    let path: string;
+    let body: string;
+    if (response.kind === 'ALTERNATIVE') {
+      const { alternativeId, ...rest } = response.body;
+      const alternative = nullableText(alternativeId);
+      if (!alternative) {
+        // A rota da contraproposta e POR alternativa
+        // (/disputes/{id}/alternatives/{alternativeId}); sem o id nao ha
+        // para onde enviar — e chutar um caminho gastaria o prazo da disputa
+        // com um 404 do parceiro.
+        throw new IntegrationAdapterError(
+          'IFOOD_DISPUTE_RESPOND_FAILED',
+          'Contraproposta sem alternativeId: o metadata do HANDSHAKE_DISPUTE carrega as alternativas validas.',
+        );
+      }
+      path = DISPUTE_ALTERNATIVE_PATH(
+        encodeURIComponent(disputeId),
+        encodeURIComponent(alternative),
+      );
+      body = JSON.stringify(rest);
+    } else {
+      path = DISPUTE_RESPONSE_PATH(
+        encodeURIComponent(disputeId),
+        response.kind === 'ACCEPT' ? 'accept' : 'reject',
+      );
+      body =
+        response.kind === 'REJECT' && response.body
+          ? JSON.stringify(response.body)
+          : '{}';
+    }
+    const accessToken = await this.accessToken(context);
+    const result = await this.http().request({
+      method: 'POST',
+      url: `${IFOOD_BASE_URL}${path}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body,
+    });
+    if (result.status < 200 || result.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_DISPUTE_RESPOND_FAILED',
+        `Resposta de disputa (${response.kind}) recusada com HTTP ${result.status}: ${describeProviderError(result.body)}`,
+        result.status >= 500 || result.status === 429,
+      );
+    }
+    return { ok: true, raw: result.body ?? null };
+  }
+
+  /**
+   * Posicao do entregador quando a logistica e DO IFOOD.
+   *
+   * 404 `TrackNotFound` NAO e erro: e o estado "ninguem alocado" — acontece
+   * antes do ASSIGN_DRIVER e em toda entrega propria. Provado por sonda no
+   * sandbox (que nunca mobiliza entregador fisico): todos os pedidos do
+   * espelho respondem 404 ali, e a UI degrada com honestidade em vez de
+   * fingir rastreio.
+   */
+  async fetchDeliveryTracking(
+    context: AdapterContext,
+    externalId: string,
+  ): Promise<IfoodDeliveryTrackingResult> {
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${TRACKING_PATH(encodeURIComponent(externalId))}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 404) {
+      return { unavailable: true, reason: 'NOT_ALLOCATED' };
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_TRACKING_FAILED',
+        `Rastreio recusado com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    if (
+      !response.body ||
+      typeof response.body !== 'object' ||
+      Array.isArray(response.body)
+    ) {
+      // 2xx com HTML de proxy viraria "rastreio sem nenhum dado" — um mapa
+      // vazio confiante. Recusar e mais honesto.
+      throw new IntegrationAdapterError(
+        'IFOOD_TRACKING_MALFORMED',
+        'Resposta de rastreio nao e um objeto JSON.',
+      );
+    }
+    const body = response.body as Record<string, unknown>;
+    const latitude = Number(body.latitude);
+    const longitude = Number(body.longitude);
+    // Mesma regra do endereco: 0,0 e o Golfo da Guine, nao um entregador.
+    const usable =
+      Number.isFinite(latitude) &&
+      Number.isFinite(longitude) &&
+      !(latitude === 0 && longitude === 0);
+    return {
+      unavailable: false,
+      latitude: usable ? latitude : null,
+      longitude: usable ? longitude : null,
+      // Shape parcial confirmado na doc: cada campo e opcional e a ausencia
+      // vira null — nunca um chute.
+      expectedDelivery: flexibleText(body.expectedDelivery),
+      trackDate: flexibleText(body.trackDate),
+      pickupEtaStart: flexibleText(body.pickupEtaStart),
+      deliveryEtaEnd: flexibleText(body.deliveryEtaEnd),
+    };
+  }
+
+  /**
+   * Codigo de COLETA (o entregador dita, o restaurante confere).
+   *
+   * So faz sentido remotamente quando um DELIVERY_PICKUP_CODE_REQUESTED com
+   * HANDSHAKE_VALIDATION_TYPE=CODE foi visto — com VISUAL o contrato e so
+   * exibir, e chamar o endpoint seria escrever onde o parceiro pediu leitura.
+   * Essa guarda mora em quem chama (que tem o historico de eventos); aqui
+   * fica a chamada crua e a leitura tolerante do resultado.
+   */
+  async validatePickupCode(
+    context: AdapterContext,
+    externalId: string,
+    code: string,
+  ): Promise<{ valid: boolean }> {
+    return this.postCodeValidation(
+      context,
+      VALIDATE_PICKUP_CODE_PATH(encodeURIComponent(externalId)),
+      code,
+      'IFOOD_PICKUP_CODE_VALIDATION_FAILED',
+    );
+  }
+
+  /**
+   * Codigo de ENTREGA na porta (o cliente dita). Apos o sucesso o proprio
+   * iFood conclui o pedido — quem chama NAO deve disparar conclusao em cima.
+   */
+  async verifyDeliveryCode(
+    context: AdapterContext,
+    externalId: string,
+    code: string,
+  ): Promise<{ valid: boolean }> {
+    return this.postCodeValidation(
+      context,
+      VERIFY_DELIVERY_CODE_PATH(encodeURIComponent(externalId)),
+      code,
+      'IFOOD_DELIVERY_CODE_VERIFY_FAILED',
+    );
+  }
+
+  /**
+   * POST do codigo + leitura do veredito.
+   *
+   * A doc oficial diverge entre `valid` e `success` no corpo do 200 — o
+   * parser aceita OS DOIS. Qualquer outro shape lanca com o corpo descrito:
+   * inventar `true` validaria codigo errado, inventar `false` negaria uma
+   * coleta legitima na porta.
+   */
+  private async postCodeValidation(
+    context: AdapterContext,
+    path: string,
+    code: string,
+    errorCode: string,
+  ): Promise<{ valid: boolean }> {
+    const trimmed = typeof code === 'string' ? code.trim() : '';
+    if (!trimmed) {
+      // Sem assumir comprimento fixo (a doc nao garante): vazio e o unico
+      // formato que da para recusar sem chutar.
+      throw new IntegrationAdapterError(
+        errorCode,
+        'Codigo vazio: nada para validar no parceiro.',
+      );
+    }
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'POST',
+      url: `${IFOOD_BASE_URL}${path}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ code: trimmed }),
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        errorCode,
+        `HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    if (
+      response.body &&
+      typeof response.body === 'object' &&
+      !Array.isArray(response.body)
+    ) {
+      const verdict = response.body as Record<string, unknown>;
+      if (typeof verdict.valid === 'boolean') {
+        return { valid: verdict.valid };
+      }
+      if (typeof verdict.success === 'boolean') {
+        return { valid: verdict.success };
+      }
+    }
+    throw new IntegrationAdapterError(
+      errorCode,
+      `Resposta 2xx sem 'valid' nem 'success': ${describeProviderError(response.body)}`,
+    );
+  }
+
+  /**
+   * Uma pagina crua do Financial v3 (comissao REAL por pedido).
+   *
+   * Modulo com homologacao propria: 404 (e 403) significam "esta credencial
+   * nao alcanca o financeiro" — no sandbox isso e o DOCUMENTADO — e viram o
+   * erro tipado `FINANCIAL_UNAVAILABLE` com `retryable=false`, que o job de
+   * conciliacao trata como execucao pulada com motivo, sem barulho.
+   *
+   * O intervalo maximo aceito pela API e de 33 dias; quem pagina e o chamador.
+   */
+  async fetchFinancialEvents(
+    context: AdapterContext,
+    range: {
+      beginDate: string;
+      endDate: string;
+      page?: number;
+      size?: number;
+    },
+  ): Promise<IfoodFinancialEventsPage> {
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const query = new URLSearchParams({
+      beginDate: range.beginDate,
+      endDate: range.endDate,
+    });
+    if (range.page !== undefined) query.set('page', String(range.page));
+    if (range.size !== undefined) query.set('size', String(range.size));
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${FINANCIAL_EVENTS_PATH(merchantId)}?${query.toString()}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 404 || response.status === 403) {
+      throw new IntegrationAdapterError(
+        'FINANCIAL_UNAVAILABLE',
+        `Financial v3 indisponivel para esta credencial (HTTP ${response.status}). ` +
+          'Esperado no sandbox: o modulo exige homologacao propria com CNPJ.',
+        false,
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_FINANCIAL_EVENTS_FAILED',
+        `Eventos financeiros recusados com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    if (
+      !response.body ||
+      typeof response.body !== 'object' ||
+      Array.isArray(response.body)
+    ) {
+      // 2xx sem objeto (HTML de proxy) viraria "dia sem eventos" — e um dia
+      // sem eventos e conciliacao que afirma "nada a corrigir". Recusar.
+      throw new IntegrationAdapterError(
+        'IFOOD_FINANCIAL_EVENTS_MALFORMED',
+        'Resposta de eventos financeiros nao e um objeto JSON.',
+      );
+    }
+    const body = response.body as Record<string, unknown>;
+    const list = Array.isArray(body.financialEvents)
+      ? (body.financialEvents as Array<Record<string, unknown>>)
+      : [];
+    return {
+      page: Number.isFinite(Number(body.page))
+        ? Number(body.page)
+        : (range.page ?? 1),
+      size: Number.isFinite(Number(body.size))
+        ? Number(body.size)
+        : (range.size ?? list.length),
+      hasNextPage: body.hasNextPage === true,
+      financialEvents: list.map((entry) => {
+        const event = (entry ?? {}) as Record<string, unknown>;
+        const amount = (event.amount ?? {}) as Record<string, unknown>;
+        const billing = (event.billing ?? {}) as Record<string, unknown>;
+        const reference = (event.reference ?? {}) as Record<string, unknown>;
+        const settlement = (event.settlement ?? {}) as Record<string, unknown>;
+        return {
+          name: nullableText(event.name),
+          // STRING com sinal, intocada ("-11.52"): converter aqui esconderia
+          // sinal e arredondamento de quem concilia centavos.
+          amount: { value: decimalString(amount.value) },
+          billing: {
+            baseValue: decimalString(billing.baseValue),
+            feePercentage: decimalString(billing.feePercentage),
+          },
+          reference: {
+            type: nullableText(reference.type),
+            id:
+              reference.id === null || reference.id === undefined
+                ? null
+                : String(reference.id).trim() || null,
+          },
+          hasTransferImpact:
+            typeof event.hasTransferImpact === 'boolean'
+              ? event.hasTransferImpact
               : null,
+          settlement: { expectedDate: flexibleText(settlement.expectedDate) },
+        };
+      }),
+    };
+  }
+
+  /**
+   * Status operacional da loja, por operacao (Onda 2).
+   *
+   * Shape provado por sonda (ver `MERCHANT_STATUS_PATH`). Sem cache aqui — o
+   * TTL de 30s pertence a quem chama (o proprio parceiro reavalia a validation
+   * `is-connected` em janelas de ~30s; cachear mais que isso mostraria uma
+   * loja "conectada" que ja parou de pollar).
+   *
+   * ATENCAO — o status NAO e o indicador de pausa. Com uma interruption ATIVA
+   * criada por nos, o status foi observado por 102s seguidos como
+   * `state=OK / "Loja aberta"`, sem nenhuma validation `unavailabilities`
+   * (loja de teste, 2026-07-31). Quem monta a tela deriva "pausada" da lista
+   * de interruptions (`start <= agora < end`), nunca daqui — senao o dono
+   * pausa a loja, ve "Loja aberta" e pausa de novo.
+   *
+   * `reopenable` so tem sentido em estado FECHADO: na loja aberta ele vem
+   * `false` (observado junto de `state=OK`), entao tratar `false` como
+   * "penalidade, nao da para reabrir" fora de um estado fechado inventa um
+   * alarme que nao existe.
+   */
+  async fetchMerchantStatus(
+    context: AdapterContext,
+  ): Promise<IfoodMerchantOperationStatus[]> {
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${MERCHANT_STATUS_PATH(merchantId)}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_MERCHANT_STATUS_FAILED',
+        `Status da loja recusado com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    if (!Array.isArray(response.body)) {
+      // 2xx que nao e lista (HTML de proxy) viraria "loja sem nenhuma
+      // operacao" — que a tela leria como saudavel. Recusar e mais honesto.
+      throw new IntegrationAdapterError(
+        'IFOOD_MERCHANT_STATUS_MALFORMED',
+        'Resposta de status da loja nao e uma lista.',
+      );
+    }
+    return (response.body as unknown[]).map((entry) => {
+      const status = (entry ?? {}) as Record<string, unknown>;
+      const reopenableRaw = status.reopenable;
+      return {
+        // UNKNOWN em vez de inventar: entrada sem operation/state nao ganha
+        // "delivery"/"OK" de brinde — a UI trata UNKNOWN como atencao.
+        operation: nullableText(status.operation) ?? 'UNKNOWN',
+        salesChannel: nullableText(status.salesChannel),
+        state: nullableText(status.state) ?? 'UNKNOWN',
+        available:
+          typeof status.available === 'boolean' ? status.available : null,
+        // `{reopenable: boolean}` provado; boolean cru tolerado (doc antiga).
+        reopenable:
+          typeof reopenableRaw === 'boolean'
+            ? reopenableRaw
+            : reopenableRaw &&
+                typeof reopenableRaw === 'object' &&
+                typeof (reopenableRaw as Record<string, unknown>).reopenable ===
+                  'boolean'
+              ? ((reopenableRaw as Record<string, unknown>)
+                  .reopenable as boolean)
+              : null,
+        title: messageTitle(status.message),
+        validations: Array.isArray(status.validations)
+          ? (status.validations as unknown[]).map((raw) => {
+              const validation = (raw ?? {}) as Record<string, unknown>;
+              return {
+                id: nullableText(validation.id) ?? 'unknown',
+                state: nullableText(validation.state) ?? 'UNKNOWN',
+                message: messageTitle(validation.message),
+              };
+            })
+          : [],
       };
     });
+  }
+
+  /**
+   * Pausas programadas da loja (Onda 2).
+   *
+   * DOIS vereditos de sonda que quem exibe esta lista precisa respeitar:
+   *
+   * 1. A lista NAO e "pausas ativas": pausas ja expiradas continuam nela por
+   *    tempo indefinido (medido: duas pausas encerradas as 20:42 e 20:52 UTC
+   *    ainda vinham na lista as 22:27 UTC, ~1h45 depois). Quem exibe FILTRA
+   *    por `end > agora` — sem o filtro a tela anuncia loja pausada, com
+   *    botao "Reabrir agora", enquanto a loja esta aberta e vendendo.
+   * 2. A lista e EVENTUALMENTE CONSISTENTE: logo apos criar, a pausa nova
+   *    ainda nao aparece, e logo apos remover, a removida ainda aparece
+   *    (medido: ~5-6s para aparecer, ~5-15s para sumir). Re-listar na hora
+   *    para "confirmar" a acao mostra o contrario do que acabou de acontecer
+   *    — quem chama confia no retorno de create/delete e reconcilia depois.
+   */
+  async listInterruptions(
+    context: AdapterContext,
+  ): Promise<IfoodMerchantInterruption[]> {
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${INTERRUPTIONS_PATH(merchantId)}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 204) return [];
+    if (response.status < 200 || response.status >= 300) {
+      // Retryable em 5xx/429: a sonda viu um 503 transitorio de proxy aqui.
+      throw new IntegrationAdapterError(
+        'IFOOD_INTERRUPTIONS_LIST_FAILED',
+        `Lista de pausas recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    if (!Array.isArray(response.body)) {
+      // 2xx nao-lista viraria "loja sem pausa" — e a UI ofereceria pausar de
+      // novo uma loja que ja esta pausada.
+      throw new IntegrationAdapterError(
+        'IFOOD_INTERRUPTIONS_MALFORMED',
+        'Resposta de pausas nao e uma lista.',
+      );
+    }
+    return (
+      (response.body as unknown[])
+        .map((entry) => {
+          const interruption = (entry ?? {}) as Record<string, unknown>;
+          const id = nullableText(interruption.id);
+          if (!id) return null;
+          return {
+            id,
+            description: nullableText(interruption.description),
+            // Normalizado para UTC explicito: ver `interruptionInstant`.
+            start: interruptionInstant(interruption.start),
+            end: interruptionInstant(interruption.end),
+          };
+        })
+        // Sem id nao ha DELETE possivel; a entrada e descartada porque o
+        // contrato da UI e "cada pausa listada tem Reabrir agora" — e a loja
+        // pausada continua visivel pela validation `unavailabilities` do status.
+        .filter(
+          (interruption): interruption is IfoodMerchantInterruption =>
+            interruption !== null,
+        )
+    );
+  }
+
+  /**
+   * Cria uma pausa programada (Onda 2). 201 com {id} provado por sonda.
+   *
+   * Janela IDENTICA a uma existente responde 201 com o MESMO id (idempotencia
+   * do parceiro); o 409 e sobreposicao real e vira o erro tipado
+   * `IFOOD_INTERRUPTION_OVERLAP` — nao repetivel: repetir daria o mesmo 409
+   * ate alguem remover a pausa que sobrepoe.
+   */
+  async createInterruption(
+    context: AdapterContext,
+    input: { description: string; start: string; end: string },
+  ): Promise<{ id: string }> {
+    const description =
+      typeof input.description === 'string' ? input.description.trim() : '';
+    if (!description) {
+      // Fail-fast sem rede: o parceiro exige description (<=255) e uma pausa
+      // sem motivo tambem e inaceitavel para a nossa auditoria.
+      throw new IntegrationAdapterError(
+        'IFOOD_INTERRUPTION_INVALID',
+        'Pausa sem motivo: description e obrigatoria.',
+      );
+    }
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'POST',
+      url: `${IFOOD_BASE_URL}${INTERRUPTIONS_PATH(merchantId)}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        description,
+        start: input.start,
+        end: input.end,
+      }),
+    });
+    if (response.status === 409) {
+      throw new IntegrationAdapterError(
+        'IFOOD_INTERRUPTION_OVERLAP',
+        `Pausa sobrepoe outra existente: ${describeProviderError(response.body)}`,
+        false,
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_INTERRUPTION_CREATE_FAILED',
+        `Criacao de pausa recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    const id =
+      response.body && typeof response.body === 'object'
+        ? nullableText((response.body as Record<string, unknown>).id)
+        : null;
+    if (!id) {
+      // O 2xx sem id significa que a pausa PODE existir sem termos como
+      // exibi-la nem remove-la. Lancar aqui manda quem chama RE-LISTAR antes
+      // de repetir — repetir as cegas com janela identica e absorvido pela
+      // idempotencia do parceiro, mas janela deslocada duplicaria a pausa.
+      throw new IntegrationAdapterError(
+        'IFOOD_INTERRUPTION_ID_ABSENT',
+        'O parceiro aceitou a pausa sem devolver o id; re-listar antes de repetir.',
+      );
+    }
+    return { id };
+  }
+
+  /**
+   * Remove uma pausa — "Reabrir agora" (Onda 2). 204 provado por sonda.
+   *
+   * 404 `InterruptionNotFound` NAO lanca: a pausa ja nao existe (expirou ou
+   * outro operador removeu) e o objetivo — loja sem esta pausa — esta
+   * atingido. 409 `RecentlyCreatedInterruption` e RETRYABLE de proposito:
+   * provado que o MESMO delete respondeu 204 ~70s depois da criacao.
+   *
+   * O RETORNO distingue os dois desfechos (`{removed:true}` = 204, o parceiro
+   * tirou a pausa; `{removed:false}` = 404, ela nao existia): enquanto este
+   * metodo devolvia `void`, quem chama registrava na auditoria uma reabertura
+   * que nunca aconteceu e a tela dizia "Loja reaberta" para um clique sem
+   * efeito nenhum.
+   */
+  async deleteInterruption(
+    context: AdapterContext,
+    interruptionId: string,
+  ): Promise<{ removed: boolean }> {
+    const id = typeof interruptionId === 'string' ? interruptionId.trim() : '';
+    if (!id) {
+      throw new IntegrationAdapterError(
+        'IFOOD_INTERRUPTION_INVALID',
+        'Remocao de pausa sem id.',
+      );
+    }
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'DELETE',
+      url: `${IFOOD_BASE_URL}${INTERRUPTION_PATH(
+        merchantId,
+        encodeURIComponent(id),
+      )}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 404) return { removed: false };
+    if (response.status === 409) {
+      throw new IntegrationAdapterError(
+        'IFOOD_INTERRUPTION_TOO_RECENT',
+        `Pausa recem-criada ainda nao pode ser removida: ${describeProviderError(response.body)}`,
+        true,
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_INTERRUPTION_DELETE_FAILED',
+        `Remocao de pausa recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    return { removed: true };
+  }
+
+  /**
+   * Horarios de funcionamento como estao no iFood (Onda 2).
+   *
+   * Turno ilegivel LANCA em vez de ser descartado: quem le este retorno edita
+   * e SALVA a semana inteira (o PUT substitui tudo) — um turno silenciosamente
+   * sumido aqui viraria dia FECHADO na proxima gravacao.
+   */
+  async fetchOpeningHours(context: AdapterContext): Promise<IfoodOpeningHours> {
+    const merchantId = this.merchantId(context);
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'GET',
+      url: `${IFOOD_BASE_URL}${OPENING_HOURS_PATH(merchantId)}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_OPENING_HOURS_FAILED',
+        `Leitura de horarios recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
+    if (
+      !response.body ||
+      typeof response.body !== 'object' ||
+      Array.isArray(response.body)
+    ) {
+      throw new IntegrationAdapterError(
+        'IFOOD_OPENING_HOURS_MALFORMED',
+        'Resposta de horarios nao e um objeto JSON.',
+      );
+    }
+    const body = response.body as Record<string, unknown>;
+    if (!Array.isArray(body.shifts)) {
+      // Sem a lista nao ha semana para editar; um `[]` inventado aqui seria
+      // lido como "loja sem horario" e o proximo PUT fecharia tudo.
+      throw new IntegrationAdapterError(
+        'IFOOD_OPENING_HOURS_MALFORMED',
+        'Resposta de horarios sem lista de turnos.',
+      );
+    }
+    const shifts = (body.shifts as unknown[]).map((raw) => {
+      const shift = (raw ?? {}) as Record<string, unknown>;
+      const dayOfWeek = nullableText(shift.dayOfWeek);
+      const start = nullableText(shift.start);
+      const duration = Number(shift.duration);
+      if (!dayOfWeek || !start || !Number.isFinite(duration)) {
+        throw new IntegrationAdapterError(
+          'IFOOD_OPENING_HOURS_MALFORMED',
+          'Turno sem dayOfWeek/start/duration legiveis.',
+        );
+      }
+      return { dayOfWeek, start, duration };
+    });
+    return { storeId: nullableText(body.storeId), shifts };
+  }
+
+  /**
+   * Grava os horarios — SEMPRE a semana inteira (Onda 2). 201 provado por
+   * sonda re-enviando exatamente o que o GET devolveu.
+   *
+   * O corpo sai so com {dayOfWeek, start, duration}: o PUT recria os turnos
+   * com ids NOVOS (provado), entao mandar o id antigo nao preserva nada — e
+   * campo extra e superficie para 400.
+   */
+  async putOpeningHours(
+    context: AdapterContext,
+    input: {
+      storeId?: string | null;
+      shifts: IfoodOpeningHoursShift[];
+    },
+  ): Promise<void> {
+    const merchantId = this.merchantId(context);
+    if (!Array.isArray(input.shifts) || input.shifts.length === 0) {
+      // PUT substitui a semana INTEIRA e dia omitido = FECHADO: lista vazia
+      // fecharia a loja os 7 dias em silencio. Fechar de verdade tem
+      // ferramenta propria (interruptions) — recusar aqui e mais barato que
+      // uma loja morta sem aviso.
+      throw new IntegrationAdapterError(
+        'IFOOD_OPENING_HOURS_EMPTY',
+        'PUT de horarios sem nenhum turno fecharia a loja a semana inteira.',
+      );
+    }
+    const accessToken = await this.accessToken(context);
+    const response = await this.http().request({
+      method: 'PUT',
+      url: `${IFOOD_BASE_URL}${OPENING_HOURS_PATH(merchantId)}`,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        storeId: nullableText(input.storeId) ?? merchantId,
+        shifts: input.shifts.map((shift) => ({
+          dayOfWeek: shift.dayOfWeek,
+          start: shift.start,
+          duration: shift.duration,
+        })),
+      }),
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new IntegrationAdapterError(
+        'IFOOD_OPENING_HOURS_PUT_FAILED',
+        `Gravacao de horarios recusada com HTTP ${response.status}: ${describeProviderError(response.body)}`,
+        response.status >= 500 || response.status === 429,
+      );
+    }
   }
 
   private async fetchOrder(
     accessToken: string,
     orderId: string,
+    eventCode?: string,
   ): Promise<CanonicalRecord | null> {
     const response = await this.http().request({
       method: 'GET',
@@ -199,10 +3372,14 @@ export class IfoodAdapter implements IntegrationAdapter {
         response.status >= 500 || response.status === 429,
       );
     }
-    return this.toCanonical(orderId, response.body);
+    return this.toCanonical(orderId, response.body, eventCode);
   }
 
-  private toCanonical(orderId: string, body: unknown): CanonicalRecord {
+  private toCanonical(
+    orderId: string,
+    body: unknown,
+    eventCode?: string,
+  ): CanonicalRecord {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       throw new IntegrationAdapterError(
         'IFOOD_ORDER_INVALID',
@@ -222,12 +3399,16 @@ export class IfoodAdapter implements IntegrationAdapter {
       typeof order.displayId === 'string' ? order.displayId : externalId;
     const createdAt =
       typeof order.createdAt === 'string' ? order.createdAt : null;
+    // O codigo do EVENTO vence: e a unica fonte de estado que o iFood publica
+    // para o pedido. Os campos do corpo ficam como reserva porque outros
+    // canais (e versoes futuras da API) podem traze-los.
     const providerStatus =
-      typeof order.orderStatus === 'string'
+      eventCode ??
+      (typeof order.orderStatus === 'string'
         ? order.orderStatus
         : typeof order.status === 'string'
           ? order.status
-          : 'UNKNOWN';
+          : 'UNKNOWN');
     const items = Array.isArray(order.items) ? order.items : [];
     const totalCents = this.totalCents(order);
 
@@ -246,15 +3427,223 @@ export class IfoodAdapter implements IntegrationAdapter {
         createdAt,
         totalCents,
         itemCount: items.length,
+        ...this.customerFields(order),
+        ...this.deliveryFields(order),
+        ...this.paymentFields(order),
+        ...this.scheduleFields(order),
+        benefits: this.benefitEntries(order),
         items: items.slice(0, 100).map((entry) => {
           const item = (entry ?? {}) as Record<string, unknown>;
           return {
+            // Referencia ESTAVEL do produto no parceiro. Sem ela o mapeamento
+            // para o produto local so poderia ser por nome — que muda com
+            // promocao, acentuacao e reescrita de cardapio, e vincularia o
+            // pedido ao produto errado sem ninguem perceber.
+            //
+            // `externalCode` vem primeiro porque e o campo que o restaurante
+            // controla (o SKU dele no iFood); `id` e o identificador interno do
+            // parceiro e serve de reserva.
+            externalRef:
+              typeof item.externalCode === 'string' && item.externalCode.trim()
+                ? item.externalCode.trim()
+                : typeof item.id === 'string' && item.id.trim()
+                  ? item.id.trim()
+                  : null,
             name: typeof item.name === 'string' ? item.name : 'Item',
             quantity: Number(item.quantity) || 1,
             unitPriceCents: this.cents(item.unitPrice ?? item.price),
           };
         }),
       },
+    };
+  }
+
+  /**
+   * Cliente. O telefone do iFood e um LOCALIZADOR temporario (`0800...` com
+   * `localizer`), nao o numero real do consumidor — a plataforma intermedia a
+   * ligacao. Guardar como se fosse contato direto criaria uma base de telefones
+   * que expiram sem aviso.
+   */
+  private customerFields(order: Record<string, unknown>) {
+    const customer = (order.customer ?? {}) as Record<string, unknown>;
+    const phone = (customer.phone ?? {}) as Record<string, unknown>;
+    return {
+      customerName:
+        typeof customer.name === 'string' ? customer.name.trim() : null,
+      customerPhone:
+        typeof phone.number === 'string' ? phone.number.trim() : null,
+      customerPhoneLocalizer:
+        typeof phone.localizer === 'string' ? phone.localizer.trim() : null,
+      // CPF/CNPJ quando o cliente pediu nota fiscal. Exibir e criterio de
+      // homologacao; ausencia e null — nunca string vazia nem documento
+      // inventado.
+      customerDocument: nullableText(customer.documentNumber),
+    };
+  }
+
+  /**
+   * Agendamento. `orderTiming` distingue IMMEDIATE de SCHEDULED; num agendado
+   * o `schedule` traz a janela de entrega (`deliveryDateTimeStart/End`) e
+   * `preparationStartDateTime` diz QUANDO comecar o preparo — o SLA de
+   * confirmacao de agendado conta 8min a partir DELE, e iniciar preparo antes
+   * da hora e violacao de homologacao. Ausencia vira null: um IMMEDIATE nao
+   * ganha janela inventada.
+   */
+  private scheduleFields(order: Record<string, unknown>) {
+    const schedule = (order.schedule ?? {}) as Record<string, unknown>;
+    return {
+      orderTiming: nullableText(order.orderTiming),
+      scheduledTo: flexibleText(schedule.deliveryDateTimeStart),
+      scheduledToEnd: flexibleText(schedule.deliveryDateTimeEnd),
+      preparationStartAt: flexibleText(
+        order.preparationStartDateTime ?? schedule.preparationStartDateTime,
+      ),
+    };
+  }
+
+  /**
+   * Beneficios (cupom/desconto) COM patrocinador — exibir quem paga (IFOOD ou
+   * LOJA) e criterio de homologacao: um cupom do iFood nao sai do caixa do
+   * restaurante, e soma-lo como desconto proprio distorce o fechamento.
+   *
+   * O payload traz `benefits[]` com `value` e `sponsorshipValues[]` (rateio
+   * por patrocinador). Cada patrocinador com valor vira UMA entrada; sem
+   * rateio, o beneficio inteiro vira uma entrada com patrocinador null —
+   * nunca inventado. Valor 0 e real e permanece (gotcha: null nunca vira 0).
+   */
+  private benefitEntries(order: Record<string, unknown>) {
+    if (!Array.isArray(order.benefits)) return [];
+    const entries: Array<{
+      valueCents: number;
+      sponsor: string | null;
+      description: string | null;
+    }> = [];
+    for (const raw of (order.benefits as unknown[]).slice(0, 20)) {
+      const benefit = (raw ?? {}) as Record<string, unknown>;
+      const description =
+        nullableText(benefit.description) ?? nullableText(benefit.target);
+      const sponsorships = Array.isArray(benefit.sponsorshipValues)
+        ? (benefit.sponsorshipValues as Array<Record<string, unknown>>)
+        : [];
+      let split = false;
+      for (const sponsorship of sponsorships) {
+        const cents = this.cents((sponsorship ?? {}).value);
+        if (cents === null) continue;
+        split = true;
+        entries.push({
+          valueCents: cents,
+          sponsor: nullableText((sponsorship ?? {}).name),
+          description:
+            nullableText((sponsorship ?? {}).description) ?? description,
+        });
+      }
+      if (!split) {
+        const cents = this.cents(benefit.value);
+        if (cents === null) continue;
+        entries.push({ valueCents: cents, sponsor: null, description });
+      }
+    }
+    return entries;
+  }
+
+  /**
+   * Entrega. `deliveredBy` decide de quem e a logistica: `MERCHANT` significa
+   * frota propria e o pedido precisa entrar na central de entregas; `IFOOD`
+   * significa que o entregador e deles e criar uma corrida aqui duplicaria a
+   * operacao.
+   *
+   * As coordenadas vem como `0,0` no sandbox. Publicamos como `null` em vez de
+   * zero: `0,0` e uma coordenada valida no Golfo da Guine, e um pedido plotado
+   * no meio do Atlantico e pior que um pedido sem mapa.
+   */
+  private deliveryFields(order: Record<string, unknown>) {
+    const delivery = (order.delivery ?? {}) as Record<string, unknown>;
+    const address = (delivery.deliveryAddress ?? {}) as Record<string, unknown>;
+    const coordinates = (address.coordinates ?? {}) as Record<string, unknown>;
+    const latitude = Number(coordinates.latitude);
+    const longitude = Number(coordinates.longitude);
+    const usable =
+      Number.isFinite(latitude) &&
+      Number.isFinite(longitude) &&
+      !(latitude === 0 && longitude === 0);
+
+    return {
+      orderType: typeof order.orderType === 'string' ? order.orderType : null,
+      deliveredBy:
+        typeof delivery.deliveredBy === 'string' ? delivery.deliveredBy : null,
+      deliveryObservations:
+        typeof delivery.observations === 'string'
+          ? delivery.observations
+          : null,
+      pickupCode:
+        typeof delivery.pickupCode === 'string' ? delivery.pickupCode : null,
+      deliveryAddress: {
+        formatted: nullableText(address.formattedAddress),
+        street: nullableText(address.streetName),
+        number: nullableText(address.streetNumber),
+        complement: nullableText(address.complement),
+        neighborhood: nullableText(address.neighborhood),
+        city: nullableText(address.city),
+        state: nullableText(address.state),
+        postalCode: nullableText(address.postalCode),
+        reference: nullableText(address.reference),
+        latitude: usable ? latitude : null,
+        longitude: usable ? longitude : null,
+      },
+    };
+  }
+
+  /**
+   * Pagamento. O que decide a operacao e `pending`: zero significa que o
+   * marketplace ja recebeu do cliente e o restaurante NAO cobra na porta.
+   * Tratar tudo como a receber faria o entregador pedir dinheiro de um pedido
+   * ja pago.
+   */
+  private paymentFields(order: Record<string, unknown>) {
+    const payments = (order.payments ?? {}) as Record<string, unknown>;
+    const total = (order.total ?? {}) as Record<string, unknown>;
+    return {
+      prepaidCents: this.cents(payments.prepaid),
+      pendingCents: this.cents(payments.pending),
+      deliveryFeeCents: this.cents(total.deliveryFee),
+      benefitsCents: this.cents(total.benefits),
+      paymentMethods: Array.isArray(payments.methods)
+        ? payments.methods.slice(0, 10).map((entry) => {
+            const method = (entry ?? {}) as Record<string, unknown>;
+            return {
+              method: nullableText(method.method),
+              type: nullableText(method.type),
+              // TRI-estado por contrato: ausencia e `null` ("nao sei"), nunca
+              // `false` — false afirma "cobrar na entrega" e mandaria o
+              // entregador cobrar na porta um pedido ja pago no app.
+              prepaid:
+                typeof method.prepaid === 'boolean' ? method.prepaid : null,
+              valueCents: this.cents(method.value),
+            };
+          })
+        : [],
+      // Detalhe por metodo para a homologacao: BANDEIRA do cartao
+      // (`card.brand`) e TROCO do dinheiro (`cash.changeFor`) sao exibicao
+      // OBRIGATORIA. `changeForCents` null significa "sem troco informado";
+      // 0 nunca e inventado a partir de ausencia (cents() preserva null).
+      paymentMethodsDetail: Array.isArray(payments.methods)
+        ? payments.methods.slice(0, 10).map((entry) => {
+            const method = (entry ?? {}) as Record<string, unknown>;
+            const card = (method.card ?? {}) as Record<string, unknown>;
+            const cash = (method.cash ?? {}) as Record<string, unknown>;
+            return {
+              method: nullableText(method.method),
+              brand: nullableText(card.brand),
+              // Mesma regra do `changeForCents` ao lado: campo ausente e null
+              // LEGITIMO. `prepaid` colapsado em false viraria o selo "Cobrar
+              // na entrega" na tela — cobranca dupla de um pedido pago no app.
+              prepaid:
+                typeof method.prepaid === 'boolean' ? method.prepaid : null,
+              changeForCents: this.cents(cash.changeFor),
+            };
+          })
+        : [],
+      isTest: order.isTest === true,
     };
   }
 
@@ -268,6 +3657,14 @@ export class IfoodAdapter implements IntegrationAdapter {
   }
 
   private cents(value: unknown): number | null {
+    // `Number(null) === 0` e `Number('') === 0`: uma ausencia explicita no
+    // JSON do parceiro viraria R$ 0,00 — valor monetario VALIDO — e passaria
+    // pelo guard `finite()` do materializer, que so ve o payload JA
+    // normalizado daqui. `pending: 0` significa "ja pago no app"; null
+    // significa "nao informado" — confundir os dois manda o entregador embora
+    // sem cobrar, e `total: 0` congelaria uma venda real como pedido gratis.
+    if (value === null || value === undefined) return null;
+    if (typeof value === 'string' && value.trim() === '') return null;
     const amount = Number(value);
     if (!Number.isFinite(amount) || amount < 0) return null;
     return Math.round(amount * 100);
@@ -315,8 +3712,26 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
   }
 
-  private async requestAccessToken(context: AdapterContext, cacheKey: string) {
-    const rawSecret = await this.secrets!.resolve(context.secretRef!, {
+  /**
+   * clientId/clientSecret desta conexao, nos DOIS formatos aceitos (JSON com
+   * os dois campos, ou segredo cru com o clientId na config).
+   *
+   * Extraido do fluxo de token porque a verificacao de assinatura de webhook
+   * precisa do MESMO clientSecret sem pedir um token — e duplicar o parsing
+   * criaria duas verdades sobre onde a credencial mora.
+   *
+   * NUNCA logar/retornar isto para fora do adapter.
+   */
+  private async resolveCredentials(
+    context: AdapterContext,
+  ): Promise<{ clientId: string; clientSecret: string }> {
+    if (!this.secrets || !context.secretRef) {
+      throw new IntegrationAdapterError(
+        'IFOOD_CREDENTIALS_DISABLED',
+        'Credenciais iFood nao foram configuradas.',
+      );
+    }
+    const rawSecret = await this.secrets.resolve(context.secretRef, {
       tenantId: context.tenantId,
       branchId: context.branchId,
       provider: this.provider,
@@ -351,6 +3766,11 @@ export class IfoodAdapter implements IntegrationAdapter {
         'clientId/clientSecret do iFood ausentes.',
       );
     }
+    return { clientId, clientSecret };
+  }
+
+  private async requestAccessToken(context: AdapterContext, cacheKey: string) {
+    const { clientId, clientSecret } = await this.resolveCredentials(context);
 
     const response = await this.http().request({
       method: 'POST',
@@ -397,4 +3817,813 @@ export class IfoodAdapter implements IntegrationAdapter {
   private http() {
     return this.configuredHttp ?? new FetchHttpTransport();
   }
+}
+
+/** Texto do provedor: vazio e ausencia, nao string vazia. */
+function nullableText(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * Campo de shape nao 100% garantido (ETAs do rastreio): aceita string ou
+ * numero e devolve texto; qualquer outra coisa e ausencia. Tolerante de
+ * proposito — o shape do tracking so esta parcialmente confirmado na doc.
+ */
+function flexibleText(value: unknown): string | null {
+  if (typeof value === 'string') return value.trim() || null;
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
+  return null;
+}
+
+/**
+ * Instante de uma pausa (interruption) normalizado para ISO-8601 UTC.
+ *
+ * O parceiro devolve UTC **sem sufixo de fuso** ("2026-07-31T22:25:05.452").
+ * Provado por sonda em 2026-07-31: a pausa criada com
+ * `start=2026-07-31T22:25:05.452Z` voltou como `2026-07-31T22:25:05.452` com o
+ * relogio local em 19:25 (BRT, UTC-3) — o texto e UTC, so falta o `Z`.
+ *
+ * Sem esta normalizacao, `new Date(end)` em JS interpreta a string nua como
+ * horario LOCAL: no Brasil a pausa parece terminar 3 HORAS depois do que
+ * termina. O estrago e duplo e ja observado: a tela mostra a janela 3h
+ * adiantada, e o filtro "esta ativa?" mantem pausa vencida como ativa (as
+ * sondas encerradas as 20:42 UTC ainda apareciam "ativas" as 22:27 UTC).
+ * Normalizar aqui — na fronteira que fala com o parceiro — deixa todo
+ * consumidor usar `new Date(x)` sem saber deste detalhe.
+ *
+ * String que JA traz fuso (`Z` ou `±HH:MM`) passa intacta: quem ja e explicito
+ * nao e reinterpretado.
+ */
+function interruptionInstant(value: unknown): string | null {
+  const text = flexibleText(value);
+  if (!text) return null;
+  // Data-hora nua (sem Z e sem ±HH:MM no fim) => UTC implicito, provado.
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(text)) {
+    return `${text.replace(' ', 'T')}Z`;
+  }
+  return text;
+}
+
+/**
+ * `message` do merchant/status: a API real devolve OBJETO
+ * `{title, subtitle, description, priority}` (provado por sonda) e versoes da
+ * doc mostram string pura — aceita os dois e devolve o texto do title.
+ * Qualquer outro shape e ausencia, nunca um chute.
+ */
+function messageTitle(value: unknown): string | null {
+  if (typeof value === 'string') return value.trim() || null;
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return nullableText((value as Record<string, unknown>).title);
+  }
+  return null;
+}
+
+/**
+ * Valor decimal do financeiro como STRING, preservando o sinal.
+ *
+ * A API devolve `amount.value` como string ("-11.52"); se algum campo vier
+ * numerico, vira string sem passar por arredondamento. Nunca converte para
+ * centavos aqui: essa conversao pertence a quem concilia.
+ */
+function decimalString(value: unknown): string | null {
+  if (typeof value === 'string') return value.trim() || null;
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
+  return null;
+}
+
+/**
+ * Corpo do assignDriver da logistica reversa.
+ *
+ * Regras provadas por sonda (2026-07-31): `workerPhone` precisa de 9-13
+ * caracteres — telefone com mascara ("+55 (11) 9...") responde 400
+ * InvalidParameter. Digitos puros resolvem o caso comum; se ainda assim sair
+ * da faixa, a chamada vai e a reclamacao do parceiro volta descrita no
+ * outcome (payload se corrige lendo a reclamacao, nunca truncando telefone).
+ *
+ * Exportado para o spec provar a normalizacao sem rede.
+ */
+export function assignDriverBody(payload: Record<string, unknown> | undefined) {
+  const name =
+    typeof payload?.workerName === 'string' && payload.workerName.trim()
+      ? payload.workerName.trim().slice(0, 120)
+      : // Generico e melhor que comando morto: o reporte e informativo (o
+        // cliente ve quem entrega), nao financeiro.
+        'Entregador da casa';
+  const digits =
+    typeof payload?.workerPhone === 'string'
+      ? payload.workerPhone.replace(/\D/g, '')
+      : '';
+  const vehicle =
+    typeof payload?.workerVehicleType === 'string' &&
+    payload.workerVehicleType.trim()
+      ? payload.workerVehicleType.trim().toUpperCase()
+      : 'MOTORCYCLE';
+  return {
+    workerName: name,
+    ...(digits ? { workerPhone: digits } : {}),
+    workerVehicleType: vehicle,
+  };
+}
+
+/**
+ * Preco do iFood (unidade monetaria) para centavos.
+ *
+ * `Math.round` e obrigatorio: `19.99 * 100` da `1998.9999...` em ponto
+ * flutuante, e truncar produziria R$ 19,98 num item de R$ 19,99 — uma
+ * divergencia de um centavo por item que so aparece no fechamento do caixa.
+ *
+ * Formato ausente ou nao numerico devolve 0 em vez de NaN: NaN contaminaria
+ * toda comparacao de preco do plano de publicacao silenciosamente.
+ */
+export function monetaryToCents(price: unknown): number {
+  const source =
+    price && typeof price === 'object'
+      ? (price as Record<string, unknown>).value
+      : price;
+  const parsed = Number(source);
+  if (!Number.isFinite(parsed)) return 0;
+  return Math.round(parsed * 100);
+}
+
+/** Numero utilizavel do provedor; `null` para ausente/NaN/infinito. */
+function finiteNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+/**
+ * `deliveryTime.min/max` do Shipping vem em SEGUNDOS (provado por sonda:
+ * 1200/1800 na porta da loja, 3847/4447 a 10,5km). Converter aqui evita que
+ * cada consumidor redescubra a unidade — e ler 1800 como minutos anunciaria
+ * "entrega em 30 horas".
+ */
+function secondsToMinutes(value: unknown): number | null {
+  const seconds = finiteNumber(value);
+  if (seconds === null || seconds < 0) return null;
+  return Math.round(seconds / 60);
+}
+
+/**
+ * Instante para os filtros de data das avaliacoes.
+ *
+ * O parceiro EXIGE ISO com fuso: `2026-07-01` e `2026-07-01T00:00:00`
+ * respondem 400 com corpo VAZIO — o pior erro possivel, porque nao explica
+ * nada. Normalizar aqui transforma "400 mudo" em uma chamada que funciona.
+ */
+function reviewWindowInstant(value: unknown, field: string): string | null {
+  const text = nullableText(value);
+  if (!text) return null;
+  const parsed = Date.parse(text);
+  if (!Number.isFinite(parsed)) {
+    throw new IntegrationAdapterError(
+      'IFOOD_REVIEW_WINDOW_INVALID',
+      `Filtro ${field} nao e uma data valida.`,
+    );
+  }
+  return new Date(parsed).toISOString();
+}
+
+/** Codigo de erro do Shipping (`{code, message, details}`). */
+function providerErrorCode(body: unknown): string | null {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const source = body as Record<string, unknown>;
+  const nested =
+    source.error && typeof source.error === 'object'
+      ? (source.error as Record<string, unknown>)
+      : null;
+  return (
+    nullableText(source.code) ??
+    nullableText(nested?.code) ??
+    nullableText(source.errorType)
+  );
+}
+
+/**
+ * Recusa do Shipping que e ESTADO, nao erro.
+ *
+ * Fora de area (`DeliveryDistanceTooHigh`, `ServiceAreaMismatch`) e pedido em
+ * estado que nao aceita entregador (`OrderStatusInvalid`,
+ * `RequestDriverUnavailable`) sao respostas legitimas do parceiro — todos os
+ * quatro codigos medidos por sonda. Lancar neles pintaria de vermelho uma
+ * pergunta que foi respondida.
+ */
+function shippingUnavailableReason(body: unknown): {
+  unavailable: true;
+  reason: 'NO_COVERAGE' | 'ORDER_STATUS_INVALID';
+  detail: string;
+} | null {
+  const code = providerErrorCode(body);
+  if (!code) return null;
+  if (code === 'DeliveryDistanceTooHigh' || code === 'ServiceAreaMismatch') {
+    return {
+      unavailable: true,
+      reason: 'NO_COVERAGE',
+      detail: describeProviderError(body),
+    };
+  }
+  if (code === 'OrderStatusInvalid' || code === 'RequestDriverUnavailable') {
+    return {
+      unavailable: true,
+      reason: 'ORDER_STATUS_INVALID',
+      detail: describeProviderError(body),
+    };
+  }
+  return null;
+}
+
+/** Header sem depender de caixa nem de valor repetido. */
+function headerValue(
+  headers: Record<string, string | string[] | undefined> | undefined,
+  name: string,
+): string | null {
+  if (!headers) return null;
+  const wanted = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() !== wanted) continue;
+    const first = Array.isArray(value) ? value[0] : value;
+    return nullableText(first);
+  }
+  return null;
+}
+
+/**
+ * Uma avaliacao crua do parceiro, lida com tolerancia.
+ *
+ * Por que tanta variante: a loja de teste tem ZERO avaliacoes, entao os nomes
+ * dos campos do item nao puderam ser confirmados contra dado real (ver
+ * `IFOOD_REVIEW_ITEM_SHAPE`). O que este parser NAO faz e inventar: campo nao
+ * reconhecido vira `null`, e o objeto inteiro segue em `raw` para que a
+ * primeira avaliacao de verdade sirva de evidencia.
+ *
+ * Entrada sem id e DESCARTADA: sem identificador nao ha como deduplicar por
+ * `(connectionId, externalId)` nem como responder — guardar viraria uma
+ * avaliacao fantasma que se duplica a cada sync.
+ */
+export function parseReview(entry: unknown): IfoodReview | null {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  const review = entry as Record<string, unknown>;
+  const id =
+    nullableText(review.id) ??
+    nullableText(review.reviewId) ??
+    nullableText(review.uuid);
+  if (!id) return null;
+
+  const nested = (key: string): Record<string, unknown> | null => {
+    const value = review[key];
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  };
+  const customer = nested('customer') ?? nested('consumer');
+  const order = nested('order');
+  const answerRaw = nested('answer') ?? nested('reply');
+  const answerText =
+    nullableText(answerRaw?.text) ??
+    nullableText(answerRaw?.message) ??
+    nullableText(review.answerText) ??
+    nullableText(review.replyText) ??
+    // Resposta como string pura no lugar do objeto.
+    (typeof review.answer === 'string' ? nullableText(review.answer) : null) ??
+    (typeof review.reply === 'string' ? nullableText(review.reply) : null);
+  const answered =
+    typeof review.answered === 'boolean'
+      ? review.answered
+      : typeof review.hasAnswer === 'boolean'
+        ? review.hasAnswer
+        : // Sem flag: a existencia do texto e a unica evidencia. Assumir
+          // "nao respondida" ofereceria responder de novo por cima.
+          answerText !== null;
+
+  return {
+    id,
+    rating:
+      finiteNumber(review.score) ??
+      finiteNumber(review.rating) ??
+      finiteNumber(review.stars),
+    comment:
+      nullableText(review.comment) ??
+      nullableText(review.text) ??
+      nullableText(review.message) ??
+      nullableText(review.description),
+    customerName:
+      nullableText(review.customerName) ??
+      nullableText(customer?.name) ??
+      nullableText(review.consumerName) ??
+      nullableText(review.author),
+    orderId:
+      nullableText(review.orderId) ??
+      nullableText(order?.id) ??
+      nullableText(review.orderUuid),
+    createdAt:
+      flexibleText(review.createdAt) ??
+      flexibleText(review.publishedAt) ??
+      flexibleText(review.moment) ??
+      flexibleText(review.createdDate),
+    answered,
+    answer: answerText
+      ? {
+          text: answerText,
+          createdAt:
+            flexibleText(answerRaw?.createdAt) ??
+            flexibleText(answerRaw?.moment) ??
+            flexibleText(review.answeredAt),
+        }
+      : null,
+    surveyId:
+      nullableText(review.surveyId) ?? nullableText(review.questionnaireId),
+    raw: review,
+  };
+}
+
+/**
+ * Resumo das notas, tambem com shape nao confirmado (a loja de teste responde
+ * 404 `Summary not found`).
+ *
+ * A distribuicao aceita as duas formas plausiveis — mapa `{"5": 12}` e lista
+ * `[{score: 5, count: 12}]` — e vira `null` quando nao reconhece. `null` aqui
+ * significa "nao sei", e a tela nao pode desenhar um grafico zerado por cima
+ * disso: grafico zerado afirma que ninguem deu nota, o que e outra coisa.
+ */
+export function parseReviewSummary(body: unknown): IfoodReviewSummary {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { average: null, count: null, distribution: null };
+  }
+  const source = body as Record<string, unknown>;
+  const rawDistribution =
+    source.distribution ?? source.scores ?? source.ratings ?? source.histogram;
+  let distribution: Record<string, number> | null = null;
+  if (
+    rawDistribution &&
+    typeof rawDistribution === 'object' &&
+    !Array.isArray(rawDistribution)
+  ) {
+    const entries = Object.entries(rawDistribution as Record<string, unknown>)
+      .map(([key, value]) => [key, finiteNumber(value)] as const)
+      .filter((pair): pair is readonly [string, number] => pair[1] !== null);
+    distribution = entries.length ? Object.fromEntries(entries) : null;
+  } else if (Array.isArray(rawDistribution)) {
+    const entries = (rawDistribution as unknown[])
+      .map((item) => {
+        if (!item || typeof item !== 'object') return null;
+        const row = item as Record<string, unknown>;
+        const key =
+          nullableText(row.score) ??
+          nullableText(row.rating) ??
+          (finiteNumber(row.score) !== null
+            ? String(finiteNumber(row.score))
+            : null) ??
+          (finiteNumber(row.rating) !== null
+            ? String(finiteNumber(row.rating))
+            : null);
+        const count = finiteNumber(row.count) ?? finiteNumber(row.total);
+        return key && count !== null ? ([key, count] as const) : null;
+      })
+      .filter((pair): pair is readonly [string, number] => pair !== null);
+    distribution = entries.length ? Object.fromEntries(entries) : null;
+  }
+  return {
+    average:
+      finiteNumber(source.average) ??
+      finiteNumber(source.averageScore) ??
+      finiteNumber(source.score) ??
+      finiteNumber(source.rating),
+    count:
+      finiteNumber(source.count) ??
+      finiteNumber(source.total) ??
+      finiteNumber(source.totalReviews) ??
+      finiteNumber(source.reviewsCount),
+    distribution,
+  };
+}
+
+/**
+ * Entrada do nosso dominio -> corpo do `POST /shipping/v1.0/merchants/{m}/orders`.
+ *
+ * PURA e sem rede DE PROPOSITO: e aqui que o pedido pode ser recusado sem
+ * nenhum efeito do outro lado. Depois desta funcao existe exatamente uma
+ * chamada, e ela cria um pedido de verdade.
+ *
+ * REGRA DA FEATURE: campo sem reclamacao do parceiro nao entra. Cada linha do
+ * corpo abaixo cita a reclamacao literal que a exigiu (indice completo em
+ * `IFOOD_EXTERNAL_ORDER_EVIDENCE`).
+ *
+ * UNIDADE — a parte mais facil de errar. A entrada e em CENTAVOS INTEIROS
+ * (moeda do nosso lado inteiro); o parceiro cobra UNIDADE MONETARIA COM
+ * DECIMAIS. Duas provas independentes:
+ * 1. `merchantFee: 1.5` desserializou (a reclamacao voltou sem falar de
+ *    MerchantFee), enquanto `quantity: 1.5` NAO desserializou — ou seja,
+ *    dinheiro e float e quantidade e inteiro. Centavo inteiro num campo float
+ *    passaria na validacao e cobraria CEM VEZES o valor certo.
+ * 2. Um pedido REAL do espelho da loja de teste devolve
+ *    `{"unitPrice":5,"price":5,"totalPrice":5}` com `total.orderAmount: 27` —
+ *    reais, nao centavos.
+ *
+ * DOIS CAMPOS DA ENTRADA NAO VIRAM CORPO, e isso e deliberado:
+ * - `delivery.address.formatted`: a sonda testou `deliveryAddress.
+ *   formattedAddress` e o parceiro IGNOROU a chave (o corpo desserializou e a
+ *   reclamacao voltou identica). Ele remonta a linha a partir de
+ *   `streetName`/`streetNumber`. Nao ha onde por, entao nao vai — enfiar a
+ *   linha livre em `reference` (que e "ponto de referencia" nos pedidos reais)
+ *   entregaria endereco duplicado ao entregador.
+ * - `totalCents`: `total`, `delivery.orderAmount` e `delivery.deliveryFee`
+ *   foram testados e IGNORADOS. O parceiro deriva o valor dos itens. O total
+ *   continua na auditoria do core, que e onde ele tem dono.
+ *
+ * `payments` EXISTE (`Field Methods length must be 1.` -> `Method is a
+ * required field`, `Field Value must be greater than 0.`) e NAO e
+ * obrigatorio. Fica de fora: mandar um valor a cobrar que ninguem pediu
+ * poderia fazer o entregador cobrar de novo um pedido ja pago.
+ */
+export function buildShippingExternalOrderPayload(
+  input: ShippingExternalOrderInput,
+): ShippingExternalOrderPayload {
+  const missing: string[] = [];
+  const require_ = <T>(value: T | null, field: string): T | null => {
+    if (value === null) missing.push(field);
+    return value;
+  };
+
+  const source = (input ?? {}) as Partial<ShippingExternalOrderInput>;
+  const reference = source.reference ?? ({} as { deliveryOrderId?: string; code?: string });
+  const customer = source.customer ?? ({} as ShippingExternalOrderInput['customer']);
+  const phone = customer.phone ?? ({} as { countryCode?: string; areaCode?: string; number?: string });
+  const address =
+    source.delivery?.address ??
+    ({} as ShippingExternalOrderInput['delivery']['address']);
+
+  // Semente do id de item. Precisa ser UUID porque o item herda o formato dele.
+  const deliveryOrderId = require_(
+    uuidText(reference.deliveryOrderId),
+    'reference.deliveryOrderId',
+  );
+  // `QuoteID must be a valid UUID`: formato conferido AQUI porque um quoteId
+  // torto so seria descoberto pelo 400 — e um 400 no registro ja e um pedido
+  // que o operador viu falhar sem entender.
+  const quoteId = require_(uuidText(source.quoteId), 'quoteId');
+  const customerName = require_(nullableText(customer.name), 'customer.name');
+  const phoneParts = require_(normalizePhoneParts(phone), 'customer.phone');
+
+  const streetName = require_(nullableText(address.street), 'delivery.address.street');
+  const streetNumber = require_(nullableText(address.number), 'delivery.address.number');
+  // `Neighborhood is a required field` — o parceiro EXIGE bairro, e a entrega
+  // daqui permite bairro nulo. Recusar local e a unica saida honesta: inventar
+  // um bairro mandaria o entregador para a rua certa do bairro errado.
+  const neighborhood = require_(
+    nullableText(address.district),
+    'delivery.address.district',
+  );
+  const city = require_(nullableText(address.city), 'delivery.address.city');
+  const state = require_(nullableText(address.state), 'delivery.address.state');
+  const postalCode = require_(
+    digitsOnly(address.postalCode),
+    'delivery.address.postalCode',
+  );
+  // `Field Country length must be 2.` — 'BRA' foi recusado com esse texto.
+  const country = nullableText(address.country)?.toUpperCase() ?? 'BR';
+  if (country.length !== 2) missing.push('delivery.address.country');
+
+  const latitude = finiteNumber(address.latitude);
+  const longitude = finiteNumber(address.longitude);
+  // 0,0 e o Golfo da Guine e e o valor que sobra quando a entrega nasceu sem
+  // geocodificacao (a coluna e Float NOT NULL). O parceiro ACEITA 0,0 — os
+  // pedidos de teste dele mesmo vem assim — entao quem tem de barrar somos
+  // nos: um entregador despachado para 0,0 e um entregador perdido.
+  if (
+    latitude === null ||
+    longitude === null ||
+    (latitude === 0 && longitude === 0)
+  ) {
+    missing.push('delivery.address.coordinates');
+  }
+
+  // `Field MerchantFee must be 0 or greater.` — 0 e legitimo (frete gratis),
+  // negativo nao. Ausente tambem nao: null virando 0 diria "frete gratis".
+  const merchantFeeCents = require_(
+    nonNegativeCents(source.merchantFeeCents),
+    'merchantFeeCents',
+  );
+
+  const rawItems = Array.isArray(source.items) ? source.items : [];
+  // `Field Items min length is 1.`
+  if (rawItems.length === 0) missing.push('items');
+  const items = rawItems.map((entry, index) => {
+    const item = (entry ?? {}) as ShippingExternalOrderItem;
+    const name = require_(nullableText(item.name), `items[${index}].name`);
+    // `Quantity is a required field` veio de `quantity: 0` (zero e ausencia
+    // para o parceiro) e `Field Quantity must be greater than 0.` de `-1`.
+    // Fracao NAO passa: `quantity: 1.5` nao desserializou.
+    const quantity = require_(
+      positiveInteger(item.quantity),
+      `items[${index}].quantity`,
+    );
+    const unitPriceCents = require_(
+      nonNegativeCents(item.unitPriceCents),
+      `items[${index}].unitPriceCents`,
+    );
+    const lineCents = nonNegativeCents(item.totalCents);
+    // `ID must be a valid UUID`. A entrega daqui guarda os itens como
+    // `[{name, qty}]` — sem id. Derivar do (deliveryOrderId, indice) mantem o
+    // corpo IDENTICO numa retentativa; `randomUUID()` faria a segunda
+    // tentativa parecer outro pedido para quem estivesse conferindo.
+    const id =
+      uuidText(item.id) ??
+      (deliveryOrderId
+        ? derivedUuid(`${deliveryOrderId}:item:${index}`)
+        : null);
+    return {
+      id,
+      name,
+      quantity,
+      // `Field UnitPrice must be 0 or greater.`
+      unitPrice: unitPriceCents === null ? null : centsToAmount(unitPriceCents),
+      // `Field TotalPrice must be 0 or greater.` Sem total da linha, o produto
+      // unitario x quantidade — que e o que os pedidos reais do parceiro
+      // mostram para item sem opcionais.
+      totalPrice:
+        lineCents !== null
+          ? centsToAmount(lineCents)
+          : unitPriceCents !== null && quantity !== null
+            ? centsToAmount(unitPriceCents * quantity)
+            : null,
+      // `Unmarshal type error: ... field=items.externalCode` — existe, e string
+      // e e opcional. So vai quando a casa tem SKU.
+      externalCode: nullableText(item.externalCode),
+    };
+  });
+
+  if (missing.length > 0) {
+    // ANTES da rede, com a lista dos campos. "Pedido incompleto" sozinho faria
+    // o dono adivinhar qual dos treze campos o parceiro quer.
+    throw new IntegrationAdapterError(
+      'SHIPPING_EXTERNAL_ORDER_INCOMPLETE',
+      `Faltam dados obrigatorios para registrar o pedido no parceiro: ${missing.join(', ')}.`,
+    );
+  }
+
+  const complement = nullableText(address.complement);
+  const displayId = shortDisplayId(reference.code);
+  return {
+    // `Unmarshal type error: ... field=displayId` (existe, e string, e
+    // opcional) + `Field DisplayID max length is 4` (o nosso "#D-1042" inteiro
+    // foi recusado por tamanho). Vai encurtado — ver `shortDisplayId`.
+    ...(displayId ? { displayId } : {}),
+    delivery: {
+      quoteId,
+      merchantFee: centsToAmount(merchantFeeCents!),
+      deliveryAddress: {
+        coordinates: { latitude, longitude },
+        postalCode,
+        streetName,
+        streetNumber,
+        neighborhood,
+        ...(complement ? { complement } : {}),
+        city,
+        state,
+        country,
+      },
+    },
+    customer: {
+      name: customerName,
+      phone: phoneParts,
+    },
+    items: items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      totalPrice: item.totalPrice,
+      ...(item.externalCode ? { externalCode: item.externalCode } : {}),
+    })),
+  };
+}
+
+/**
+ * Centavos inteiros -> unidade monetaria com no maximo 2 casas.
+ *
+ * O `toFixed(2)` nao e enfeite: `1_000_000_001 / 100` em ponto flutuante e
+ * `10000000.01` mas `2_00 / 100 * 3` ja vira `6.000000000000001`, e um corpo
+ * JSON com dizima seria recusado ou cobrado a mais no centavo.
+ */
+function centsToAmount(cents: number): number {
+  return Number((Math.round(cents) / 100).toFixed(2));
+}
+
+/** Centavos inteiros >= 0. Negativo e ilegivel viram `null`, NUNCA 0. */
+function nonNegativeCents(value: unknown): number | null {
+  const parsed = finiteNumber(value);
+  if (parsed === null) return null;
+  const rounded = Math.round(parsed);
+  return rounded >= 0 ? rounded : null;
+}
+
+/** Quantidade: inteiro > 0 (fracao nao desserializa do lado do parceiro). */
+function positiveInteger(value: unknown): number | null {
+  const parsed = finiteNumber(value);
+  if (parsed === null || !Number.isInteger(parsed) || parsed <= 0) return null;
+  return parsed;
+}
+
+/** So digitos; vazio vira ausencia. */
+function digitsOnly(value: unknown): string | null {
+  const digits = (typeof value === 'string' ? value : '').replace(/\D+/g, '');
+  return digits || null;
+}
+
+/**
+ * Codigo da entrega ("#D-1042") -> `displayId` de no maximo 4 caracteres.
+ *
+ * O limite saiu de uma reclamacao literal do parceiro na sonda de verificacao:
+ * `Field DisplayID max length is 4`. O campo e OPCIONAL, entao caber era
+ * negociavel — o que nao era e mandar o codigo inteiro e ver o registro do
+ * pedido morrer por causa de um enfeite.
+ *
+ * Fica com o FIM e nao com o comeco porque o comeco e prefixo constante
+ * ("#D-") e o fim e o numero que muda: "#D-1042" -> "1042". Cortar pela
+ * frente daria "D104" em toda entrega, que nao distingue nada.
+ * Sem alfanumerico nenhum, devolve `null` e a chave nao entra no corpo.
+ */
+function shortDisplayId(value: unknown): string | null {
+  const text = nullableText(value);
+  if (!text) return null;
+  const compact = text.replace(/[^0-9A-Za-z]+/g, '');
+  return compact ? compact.slice(-4) : null;
+}
+
+/** Texto que e um UUID; qualquer outra coisa e ausencia. */
+function uuidText(value: unknown): string | null {
+  const text = nullableText(value);
+  if (!text) return null;
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    text,
+  )
+    ? text.toLowerCase()
+    : null;
+}
+
+/**
+ * UUID DERIVADO (nao sorteado) de um texto.
+ *
+ * Os bits de versao (4) e variante (RFC 4122) sao ajustados porque o
+ * validador do parceiro pode ser o estrito (`uuid4`), e o texto continua
+ * valido para o frouxo (`uuid`). O valor NAO e aleatorio: e SHA-256 do texto,
+ * entao o mesmo item da mesma entrega produz sempre o mesmo id e uma
+ * retentativa manda o corpo identico.
+ */
+function derivedUuid(seed: string): string {
+  const bytes = createHash('sha256').update(seed).digest().subarray(0, 16);
+  const buffer = Buffer.from(bytes);
+  buffer[6] = (buffer[6] & 0x0f) | 0x40;
+  buffer[8] = (buffer[8] & 0x3f) | 0x80;
+  const hex = buffer.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/**
+ * Telefone -> `{countryCode, areaCode, number}` so com digitos.
+ *
+ * O parceiro cobra as tres partes SEPARADAS (`CountryCode`, `AreaCode`,
+ * `Number` sao tres reclamacoes distintas) e recusa mascara: `(11) 99999-9999`
+ * respondeu `Number must be a valid numeric value`, enquanto `11999999999`
+ * passou.
+ *
+ * A funcao aceita o telefone ja repartido (como o core manda) e tambem o
+ * numero corrido, porque uma funcao exportada nao pode confiar em quem chama.
+ * `countryCode` ausente vira `55`: a integracao inteira e brasileira (CEP de 8
+ * digitos, UF, DDD) e o parceiro exige um valor numerico ali — deixar em
+ * branco seria trocar um dado obvio por um 400.
+ */
+function normalizePhoneParts(source: {
+  countryCode?: string;
+  areaCode?: string;
+  number?: string;
+}): { countryCode: string; areaCode: string; number: string } | null {
+  const countryCode = digitsOnly(source?.countryCode) ?? '55';
+  let areaCode = digitsOnly(source?.areaCode);
+  let number = digitsOnly(source?.number);
+  if (!number) return null;
+  if (!areaCode) {
+    // Numero corrido: o DDI so sai quando o que sobra ainda tem tamanho de
+    // telefone — um fixo de 10 digitos com DDD 55 (Rio Grande do Sul) nao pode
+    // perder o proprio DDD.
+    if (number.length > 11 && number.startsWith('55')) number = number.slice(2);
+    if (number.length !== 10 && number.length !== 11) return null;
+    areaCode = number.slice(0, 2);
+    number = number.slice(2);
+  }
+  if (!areaCode || !number) return null;
+  return { countryCode, areaCode, number };
+}
+
+/**
+ * HMAC SHA256 do corpo CRU comparado em tempo constante.
+ *
+ * PURO de proposito: o spec prova a verificacao com um vetor gerado
+ * localmente, sem rede e sem nenhum segredo real. O `clientSecret` entra por
+ * parametro e nao e logado, comparado por igualdade direta nem devolvido.
+ *
+ * O `createHash` dos dois lados antes do `timingSafeEqual` existe para que os
+ * buffers tenham SEMPRE o mesmo tamanho: `timingSafeEqual` LANCA com
+ * comprimentos diferentes, e tratar essa excecao com um `return false`
+ * precoce reintroduziria justamente o vazamento de tempo que ele evita.
+ */
+export function ifoodWebhookSignatureMatches(
+  rawBody: string | Buffer | Uint8Array,
+  signature: string | null | undefined,
+  clientSecret: string,
+): boolean {
+  const provided = typeof signature === 'string' ? signature.trim() : '';
+  if (!provided || !clientSecret) return false;
+  const body = Buffer.isBuffer(rawBody)
+    ? rawBody
+    : typeof rawBody === 'string'
+      ? Buffer.from(rawBody, 'utf8')
+      : Buffer.from(rawBody);
+  const digest = createHmac('sha256', clientSecret).update(body).digest();
+  // Formato do header nao confirmado por sonda (webhook exige URL publica e
+  // allowlist de IP): hex e base64 sao aceitos.
+  //
+  // A caixa e normalizada SO no hex, onde ela nao carrega informacao. Baixar
+  // a caixa do base64 tambem aceitaria assinaturas que so diferem em
+  // maiusculas/minusculas — entropia jogada fora de graca num campo cuja
+  // unica funcao e ser dificil de adivinhar.
+  const candidates: Array<[string, string]> = [
+    [digest.toString('hex'), provided.toLowerCase()],
+    [digest.toString('base64'), provided],
+  ];
+  let matched = false;
+  for (const [expected, actual] of candidates) {
+    // O sha256 dos dois lados garante buffers de tamanho FIXO: o
+    // `timingSafeEqual` LANCA com comprimentos diferentes, e tratar isso com
+    // um `return false` precoce devolveria o vazamento de tempo que ele evita.
+    const left = createHash('sha256').update(expected).digest();
+    const right = createHash('sha256').update(actual).digest();
+    // Sem `break`: o laco roda os dois formatos sempre, para que acerto e
+    // erro custem o mesmo tempo.
+    matched = timingSafeEqual(left, right) || matched;
+  }
+  return matched;
+}
+
+/**
+ * Resume a reclamacao do provedor numa linha para o diario de comandos.
+ *
+ * Achatado de proposito: o diario guarda uma string, e um JSON inteiro ali
+ * viraria uma parede que ninguem le. O que importa e QUAL campo o provedor
+ * recusou.
+ *
+ * Limitado em tamanho porque o corpo de erro nao e confiavel — um provedor
+ * devolvendo HTML de proxy encheria a coluna com pagina de erro.
+ */
+export function describeProviderError(body: unknown): string {
+  if (!body || typeof body !== 'object') {
+    return String(body ?? 'sem corpo').slice(0, 200);
+  }
+  const error = (body as Record<string, unknown>).error;
+  const source = (error && typeof error === 'object' ? error : body) as Record<
+    string,
+    unknown
+  >;
+
+  // `errorMessage` e a forma do modulo Review v2 (`{status, errorType,
+  // errorMessage, path}`) e `detail` a do Spring (`{title, detail}`): sem
+  // estes dois fallbacks, um 400 explicadissimo do parceiro chegava ao
+  // operador como "erro sem mensagem".
+  const message =
+    typeof source.message === 'string'
+      ? source.message
+      : typeof source.errorMessage === 'string'
+        ? source.errorMessage
+        : typeof source.detail === 'string'
+          ? source.detail
+          : 'erro sem mensagem';
+  const details = Array.isArray(source.details)
+    ? (source.details as unknown[])
+        .map((detail) =>
+          // O Shipping manda `details` como lista de STRINGS ("Field
+          // 'Latitude' is required."); o Catalog manda objetos com
+          // `field`/`message`. Ler so o objeto jogava fora exatamente o
+          // campo recusado, que e o que resolve o problema.
+          typeof detail === 'string'
+            ? detail
+            : detail && typeof detail === 'object'
+              ? [
+                  (detail as Record<string, unknown>).field,
+                  (detail as Record<string, unknown>).message,
+                ]
+                  .filter(Boolean)
+                  .join(' ')
+              : '',
+        )
+        .filter(Boolean)
+        .join('; ')
+    : '';
+  return `${message}${details ? ` (${details})` : ''}`.slice(0, 400);
 }

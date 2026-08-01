@@ -60,6 +60,11 @@ export class IntegrationConnectionsService {
         lastSuccessfulSyncAt: true,
         lastErrorCode: true,
         reconciliationInvalidatedAt: true,
+        // O config volta na resposta porque a tela edita `commissionBps` e
+        // precisa saber o que JA esta configurado — sem ele o painel afirma
+        // "sem comissao" para sempre, mesmo depois de salvar. Nunca contem
+        // segredo: assertNoInlineSecrets barra segredo inline na escrita.
+        config: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -410,7 +415,13 @@ export class IntegrationConnectionsService {
       const config =
         input.config === undefined
           ? undefined
-          : normalizeProviderConfig(connection.provider, input.config);
+          : normalizeProviderConfig(
+              connection.provider,
+              // Mescla ANTES de normalizar: a validacao do provider precisa
+              // ver o config FINAL que vai para o banco, nao so o fragmento
+              // editado pelo cliente.
+              mergeIntegrationConnectionConfig(connection.config, input.config),
+            );
       assertNoInlineSecrets(config);
       assertConnectionTransition(connection.status, input.status);
       const sourceChanged = integrationSourceChanged(connection, {
@@ -457,6 +468,11 @@ export class IntegrationConnectionsService {
           lastHealthAt: true,
           lastSuccessfulSyncAt: true,
           lastErrorCode: true,
+          // Mesmo motivo do select do list(): a resposta do PATCH alimenta o
+          // cache da tela (`{ ...item, ...updated }`); sem o config a comissao
+          // recem-salva sumiria do estado e o aviso "sem comissao" persistiria
+          // logo depois de o salvamento ser confirmado.
+          config: true,
           updatedAt: true,
         },
       });
@@ -902,6 +918,34 @@ export function jsonObject(
     : {};
 }
 
+/**
+ * Mescla o PATCH de config sobre o config existente da conexao.
+ *
+ * A escrita de coluna Json no Prisma SUBSTITUI o valor inteiro — sem esta
+ * mescla, um cliente que envia so a chave editada (o painel de comissao manda
+ * `{ commissionBps }`) apagaria merchantId/clientId, e a proxima
+ * sincronizacao do iFood morreria em IFOOD_CONFIG_INVALID com a integracao
+ * inteira parada. Regras:
+ * - patch objeto simples: mescla RASA sobre o objeto atual; `null` explicito
+ *   REMOVE a chave (unico jeito de desconfigurar sem reenviar o resto);
+ * - patch nao-objeto (array/escalar/null): substitui inteiro — nao ha o que
+ *   mesclar, e fingir mescla mascararia um formato errado.
+ */
+export function mergeIntegrationConnectionConfig(
+  current: Prisma.JsonValue | null,
+  patch: Prisma.InputJsonValue,
+): Prisma.InputJsonValue {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+    return patch;
+  }
+  const merged: Record<string, unknown> = { ...jsonObject(current) };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete merged[key];
+    else merged[key] = value;
+  }
+  return merged as Prisma.InputJsonValue;
+}
+
 export function errorCode(error: unknown) {
   if (error && typeof error === 'object' && 'code' in error) {
     return String(error.code).slice(0, 120);
@@ -1053,7 +1097,13 @@ function integrationSourceChanged(
   );
 }
 
-const OPERATIONAL_INTEGRATION_CONFIG_KEYS = new Set([
+/**
+ * Chaves OPERACIONAIS do config: ligam efeito local, nao mudam a IDENTIDADE da
+ * fonte. Exportada porque o espelho SQL (funcao integration_source_config) tem
+ * que ser provado igual a ela — os dois se afastando em silencio derrubaria
+ * conexao para DRAFT por fora do JS.
+ */
+export const OPERATIONAL_INTEGRATION_CONFIG_KEYS = new Set([
   'syncPageSize',
   'syncMaxPages',
   'syncMaxItems',
@@ -1063,6 +1113,36 @@ const OPERATIONAL_INTEGRATION_CONFIG_KEYS = new Set([
   'webhookSecretRef',
   'webhookSignatureVersion',
   'webhookSecretScopeVersion',
+  // Taxas estimadas do canal (basis points inteiros). Sao parametros
+  // FINANCEIROS, congelados por pedido na materializacao — nao mudam NADA do
+  // que a fonte devolve. Fora do fingerprint para que salvar uma taxa (a acao
+  // que o relatorio de canais manda o dono fazer) nao conte como troca de
+  // fonte: contar derrubaria a conexao para DRAFT, apagaria espelhos nao
+  // commitados e resetaria cursores. O espelho SQL desta lista vive na
+  // funcao integration_source_config (migration
+  // 20260731130000_channel_logistics_and_finance_v2) — mudar aqui exige
+  // migration nova la.
+  //
+  // `commissionBps` = comissao quando O RESTAURANTE entrega;
+  // `commissionBpsIfoodDelivery` = comissao quando o IFOOD entrega;
+  // `paymentFeeBps` = taxa de pagamento online (so em pedido prepago).
+  'commissionBps',
+  'commissionBpsIfoodDelivery',
+  'paymentFeeBps',
+  // Aceite AUTOMATICO de pedidos do canal (onda 2). Chave OPERACIONAL: liga
+  // um efeito local (confirmar sozinho o pedido materializado) e nao muda
+  // NADA do que a fonte devolve. Se entrasse no fingerprint, ligar o toggle
+  // — a acao mais comum do painel da conexao — derrubaria a conexao para
+  // DRAFT e resetaria cursores. Espelho SQL: migration
+  // 20260731210000_merchant_wave2 (os dois mudam juntos).
+  'autoAcceptOrders',
+  // Widget oficial do parceiro (onda 3): a URL configurada no Portal do
+  // Desenvolvedor que a tela embute num iframe. E EXIBICAO — nao muda nada do
+  // que a fonte devolve. Se entrasse no fingerprint, colar a URL pelo painel
+  // derrubaria a conexao para DRAFT, apagaria espelhos nao commitados e
+  // resetaria cursores por causa de um campo de tela. Espelho SQL: migration
+  // 20260801090000_reviews_and_shipping (os dois mudam juntos).
+  'widgetUrl',
 ]);
 
 export function integrationSourceConfig(value: unknown): unknown {

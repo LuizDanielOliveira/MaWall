@@ -278,6 +278,15 @@ export interface BackgroundJobsOperationalSnapshot {
   completedTotal: number;
   failedTotal: number;
   deadLetterJobs: number;
+  /**
+   * Idade do dead letter MAIS RECENTE, em segundos. `null` quando a fila de
+   * dead letter esta vazia.
+   *
+   * Existe para separar duas perguntas que `deadLetterJobs` sozinho confunde:
+   * "ha acumulo para investigar?" (contagem, historica e cumulativa) e "o
+   * sistema esta sangrando AGORA?" (recencia). So a segunda e sinal de saude.
+   */
+  deadLetterNewestAgeSeconds: number | null;
   schedulerLagSeconds: Record<string, number | null>;
   lastProbeErrorAt: string | null;
 }

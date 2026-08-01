@@ -1,0 +1,868 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
+import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
+import { AdapterRegistryService } from './adapter-registry.service';
+import type { AdapterContext } from './contracts/integration-adapter';
+import { IntegrationConnectionsService } from './integration-connections.service';
+
+/**
+ * Contrato do item (1) da onda 2 iFood, pinado entre os agentes: os metodos
+ * novos vivem em adapters/ifood.adapter.ts (outro agente e o dono do arquivo).
+ * Duck-typing tipado local ate o tipo IntegrationAdapter ganhar as
+ * assinaturas — metodo ausente degrada para "indisponivel", nunca quebra a
+ * rota:
+ * - fetchMerchantStatus(context) -> [{operation, salesChannel?, state,
+ *   validations:[{id, state, message?}]}]
+ * - listInterruptions(context) -> [{id, description, start, end}]
+ * - createInterruption(context, {description, start, end}) -> {id} | erro
+ *   tipado IFOOD_INTERRUPTION_OVERLAP no 409
+ * - deleteInterruption(context, id) -> void (204)
+ * - fetchOpeningHours(context) -> {storeId?, shifts:[{dayOfWeek, start,
+ *   duration}]}
+ * - putOpeningHours(context, {storeId, shifts}) -> void (201)
+ */
+type IfoodMerchantCapable = {
+  fetchMerchantStatus?: (context: AdapterContext) => Promise<
+    Array<{
+      operation: string;
+      salesChannel?: string;
+      state: string;
+      validations: Array<{ id: string; state: string; message?: string }>;
+    }>
+  >;
+  listInterruptions?: (
+    context: AdapterContext,
+  ) => Promise<
+    Array<{
+      id: string;
+      description: string | null;
+      start: string | null;
+      end: string | null;
+    }>
+  >;
+  createInterruption?: (
+    context: AdapterContext,
+    input: { description: string; start: string; end: string },
+  ) => Promise<{ id: string }>;
+  /**
+   * `{removed:false}` = o parceiro respondeu 404 (a pausa nao existia mais).
+   * `void` e tolerado para adapter antigo, e vale como "removi" — mas o
+   * adapter do iFood distingue, e e essa distincao que impede a auditoria de
+   * afirmar uma reabertura que nunca aconteceu.
+   */
+  deleteInterruption?: (
+    context: AdapterContext,
+    id: string,
+  ) => Promise<void | { removed?: boolean }>;
+  fetchOpeningHours?: (context: AdapterContext) => Promise<{
+    storeId?: string;
+    shifts: Array<{ dayOfWeek: string; start: string; duration: number }>;
+  }>;
+  putOpeningHours?: (
+    context: AdapterContext,
+    input: {
+      storeId?: string;
+      shifts: Array<{ dayOfWeek: string; start: string; duration: number }>;
+    },
+  ) => Promise<void>;
+};
+
+/**
+ * Erro do parceiro NUNCA vira 500 cru: a leitura degrada para este shape
+ * tipado e a tela mostra "indisponivel agora" com o motivo.
+ */
+export type MerchantUnavailable = { unavailable: true; reason: string };
+
+export interface MerchantOperationValidation {
+  id: string;
+  state: string;
+  message: string | null;
+}
+
+export interface MerchantOperationState {
+  operation: string;
+  salesChannel: string | null;
+  state: string;
+  validations: MerchantOperationValidation[];
+  /**
+   * `reopenable:false` = fechamento por PENALIDADE automatica — nao reabre
+   * via API e o aviso do painel depende deste campo. O shape exato e do
+   * parceiro (a sonda viu objeto {reopenable, identifier, type}); passa
+   * integro quando presente.
+   */
+  reopenable?: unknown;
+}
+
+/**
+ * SUCESSO e a lista crua; INDISPONIVEL e o objeto tipado.
+ *
+ * A tela discrimina por `Array.isArray` (guard `merchantUnavailableReason` em
+ * IntegrationCenter) — envelopar a lista em `{unavailable:false, operations}`
+ * faria o painel cair no `.map` de um objeto e quebrar a aba inteira da
+ * conexao. O shape aqui e o dos tipos `MerchantStatus[] | MerchantUnavailable`
+ * declarados em apps/web/src/lib/api.ts: os dois lados sao um contrato so.
+ */
+export type MerchantStatusResult = MerchantOperationState[] | MerchantUnavailable;
+
+export interface MerchantInterruption {
+  id: string;
+  description: string;
+  /**
+   * ISO-8601 do parceiro — ou `null` quando ele omite o campo. NUNCA string
+   * vazia: `new Date('')` e Invalid Date, e a tela formata este valor com
+   * `Intl.DateTimeFormat`, que LANCA em data invalida e derrubaria o painel
+   * inteiro no meio do render.
+   */
+  start: string | null;
+  end: string | null;
+  /**
+   * `false` = pausa aplicada PELO parceiro (penalidade automatica): nao reabre
+   * via API, so expira — e o painel esconde o botao "Reabrir agora" em vez de
+   * oferecer um clique que sempre falha. Ausente = pausa nossa, reabre com o
+   * DELETE.
+   */
+  reopenable?: boolean;
+}
+
+export type MerchantInterruptionsResult =
+  | MerchantInterruption[]
+  | MerchantUnavailable;
+
+// `type` e nao `interface` de proposito: interface nao ganha index signature
+// implicita, e sem ela o turno nao entra no Json da auditoria (o `before`/
+// `after` do PUT de horarios) — o compilador recusa em silencio semantico.
+export type OpeningHoursShiftInput = {
+  dayOfWeek: string;
+  start: string;
+  duration: number;
+};
+
+export type MerchantOpeningHoursResult =
+  | { storeId: string | null; shifts: OpeningHoursShiftInput[] }
+  | MerchantUnavailable;
+
+export const WEEK_DAYS = [
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+  'SUNDAY',
+] as const;
+
+/** "HH:MM:SS" estrito — e o formato que o PUT do parceiro exige. */
+const SHIFT_START_RE = /^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
+
+/** Pausa: minimo 1min, maximo 7 dias (10080min) — limites do parceiro. */
+const INTERRUPTION_MIN_MINUTES = 1;
+const INTERRUPTION_MAX_MINUTES = 10_080;
+
+const STATUS_CACHE_TTL_MS = 30_000;
+
+/**
+ * Resultado NEGATIVO vive muito menos no cache que o positivo.
+ *
+ * Guardar "o iFood esta fora do ar" pelos mesmos 30s fazia o botao "Tentar
+ * novamente" da tela mentir: depois de um blip de 2s no almoco, o dono clicava
+ * tres vezes e recebia o mesmo erro instantaneo (a releitura nem saia da
+ * nossa API) e concluia que a integracao tinha caido. 5s ainda absorve a
+ * rajada do auto-refresh sem transformar a falha transitoria em meia hora de
+ * panico.
+ */
+const STATUS_FAILURE_CACHE_TTL_MS = 5_000;
+
+/**
+ * Piso entre duas leituras FORCADAS (`refresh`) da mesma conexao. O forcado
+ * existe para o clique humano e para o instante seguinte a uma escrita —
+ * inclusive quando o GET cai em OUTRA replica, cujo cache em memoria nunca
+ * soube da pausa que acabou de ser criada aqui. O piso e o que impede o
+ * clique nervoso de virar martelo no rate limit do parceiro.
+ */
+const STATUS_REFRESH_MIN_INTERVAL_MS = 5_000;
+
+/**
+ * Gestao da LOJA no parceiro (onda 2): status por operacao, pausas
+ * (interruptions) e horarios de funcionamento, por conexao.
+ *
+ * Regras que definem o servico:
+ * - leitura degrada para {unavailable:true, reason} tipado — o dono abre o
+ *   painel com o iFood fora do ar e ve "indisponivel agora", nunca um 500;
+ * - status tem cache de 30s por conexao (o proprio parceiro poe a validacao
+ *   is-connected numa janela de 30s; refetch mais rapido so gasta rate
+ *   limit). Horarios e pausas NUNCA sao cacheados — sao o objeto da edicao;
+ * - escrita nunca e cacheada, invalida o cache de status (pausar muda o
+ *   estado da loja) e SEMPRE audita;
+ * - o PUT de horarios valida a semana INTEIRA antes de tocar o parceiro:
+ *   ele substitui TUDO e dia omitido = loja fechada naquele dia.
+ */
+@Injectable()
+export class ChannelMerchantService {
+  constructor(
+    private readonly connections: IntegrationConnectionsService,
+    private readonly registry: AdapterRegistryService,
+    private readonly audit: AuditLogService,
+  ) {}
+
+  private readonly statusCache = new Map<
+    string,
+    {
+      expiresAt: number;
+      /** Quando a ULTIMA leitura forcada foi ao parceiro (0 = nenhuma). */
+      forcedAt: number;
+      value: MerchantStatusResult;
+    }
+  >();
+
+  /**
+   * Estado da loja por operacao.
+   *
+   * `refresh` e a leitura FORCADA: atravessa o cache desta replica (respeitado
+   * o piso de 5s) porque o cache e do PROCESSO — depois de pausar a loja, o
+   * GET seguinte pode cair em outra instancia da API que ainda tem "loja
+   * aberta" guardado de 20s atras. Sem esta porta, a unica saida do operador
+   * era esperar 30s vendo a tela afirmar o contrario do que ele acabou de
+   * fazer.
+   */
+  async status(
+    user: JwtPayload,
+    publicId: string,
+    options: { refresh?: boolean } = {},
+  ): Promise<MerchantStatusResult> {
+    const { connection, partner } = await this.partner(user, publicId);
+    const cacheKey = `${user.tenantId}:${connection.id}`;
+    const cached = this.statusCache.get(cacheKey);
+    const now = Date.now();
+    // O piso conta desde a ULTIMA FORCADA, nao desde a ultima leitura: o
+    // refetch que vem logo depois de pausar a loja acontece segundos apos o
+    // GET periodico, e mede-lo contra ele devolveria justamente o "loja
+    // aberta" que a pausa acabou de desmentir.
+    const forced =
+      options.refresh === true &&
+      (!cached || now - cached.forcedAt >= STATUS_REFRESH_MIN_INTERVAL_MS);
+    if (!forced && cached && cached.expiresAt > now) return cached.value;
+
+    let value: MerchantStatusResult;
+    if (!partner || typeof partner.adapter.fetchMerchantStatus !== 'function') {
+      value = { unavailable: true, reason: 'ADAPTER_UNSUPPORTED' };
+    } else {
+      try {
+        const raw = await partner.adapter.fetchMerchantStatus(partner.context);
+        value = normalizeOperations(raw);
+      } catch (error) {
+        value = { unavailable: true, reason: reasonOf(error) };
+      }
+    }
+    // O resultado NEGATIVO tambem entra no cache — um painel com auto-refresh
+    // martelando um parceiro fora do ar so pioraria a volta dele — mas com
+    // validade curta: falha transitoria nao pode sobreviver ao proprio blip.
+    const fetchedAt = Date.now();
+    this.statusCache.set(cacheKey, {
+      forcedAt: forced ? fetchedAt : (cached?.forcedAt ?? 0),
+      expiresAt:
+        fetchedAt +
+        (Array.isArray(value)
+          ? STATUS_CACHE_TTL_MS
+          : STATUS_FAILURE_CACHE_TTL_MS),
+      value,
+    });
+    return value;
+  }
+
+  /**
+   * Pausas que ainda VALEM (`end > agora`).
+   *
+   * A lista do parceiro NAO e "pausas ativas": a sonda mediu pausas
+   * encerradas as 20:42 e 20:52 UTC ainda vindo na lista as 22:27 UTC, ~1h45
+   * depois. Sem este filtro o painel afirmava "loja pausada", com botao
+   * "Reabrir agora", enquanto a loja estava aberta e vendendo — e cada clique
+   * no botao devolvia 404 (que o adapter trata como sucesso), entao a tela
+   * dizia "Loja reaberta" e a linha continuava la para sempre.
+   *
+   * Pausa sem `end` legivel NAO e descartada: nao da para provar que expirou,
+   * e sumir com uma pausa real esconderia a razao de a loja estar fechada.
+   */
+  async listInterruptions(
+    user: JwtPayload,
+    publicId: string,
+  ): Promise<MerchantInterruptionsResult> {
+    const { partner } = await this.partner(user, publicId);
+    if (!partner || typeof partner.adapter.listInterruptions !== 'function') {
+      return { unavailable: true, reason: 'ADAPTER_UNSUPPORTED' };
+    }
+    try {
+      const raw = await partner.adapter.listInterruptions(partner.context);
+      return normalizeInterruptions(raw, Date.now());
+    } catch (error) {
+      return { unavailable: true, reason: reasonOf(error) };
+    }
+  }
+
+  /**
+   * Pausa a loja AGORA por N minutos: o servidor monta start/end — a UI manda
+   * so duracao + motivo, e nao existe pausa agendada para o futuro por aqui
+   * (o iFood conta a partir do start; relogio do navegador errado criaria
+   * pausa no passado ou sobreposta).
+   */
+  async createInterruption(
+    user: JwtPayload,
+    publicId: string,
+    input: { description: string; minutes: number },
+  ): Promise<{ id: string | null }> {
+    const description = String(input.description ?? '').trim();
+    if (description.length < 3 || description.length > 255) {
+      throw new BadRequestException({
+        code: 'CHANNEL_MERCHANT_PAUSE_REASON_INVALID',
+        message: 'Informe o motivo da pausa entre 3 e 255 caracteres.',
+      });
+    }
+    const minutes = input.minutes;
+    if (
+      !Number.isSafeInteger(minutes) ||
+      minutes < INTERRUPTION_MIN_MINUTES ||
+      minutes > INTERRUPTION_MAX_MINUTES
+    ) {
+      throw new BadRequestException({
+        code: 'CHANNEL_MERCHANT_PAUSE_DURATION_INVALID',
+        message:
+          'A duracao da pausa precisa ser um numero inteiro de minutos entre 1 e 10080 (7 dias).',
+      });
+    }
+
+    const { branchId, connection, partner } = await this.partner(user, publicId);
+    if (!partner || typeof partner.adapter.createInterruption !== 'function') {
+      throw merchantUnavailableError();
+    }
+    const start = new Date();
+    const end = new Date(start.getTime() + minutes * 60_000);
+    let created: { id: string } | undefined;
+    try {
+      created = await partner.adapter.createInterruption(partner.context, {
+        description,
+        start: start.toISOString(),
+        end: end.toISOString(),
+      });
+    } catch (error) {
+      throw merchantWriteError(error);
+    }
+    const id = typeof created?.id === 'string' ? created.id : null;
+
+    // Pausar muda o estado da loja: o proximo GET de status tem que ver
+    // CLOSED, nao os 30s de cache de quando ela estava aberta.
+    this.statusCache.delete(`${user.tenantId}:${connection.id}`);
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'channel_merchant.interruption_created',
+      entity: 'IntegrationConnection',
+      entityId: connection.id,
+      after: {
+        interruptionId: id,
+        description,
+        start: start.toISOString(),
+        end: end.toISOString(),
+        minutes,
+      },
+      metadata: { provider: connection.provider, publicId },
+    });
+    return { id };
+  }
+
+  /**
+   * "Reabrir agora": remove a pausa no parceiro (204 reabre na hora).
+   *
+   * O 404 do parceiro (`InterruptionNotFound`) NAO e uma reabertura: a pausa
+   * ja tinha expirado ou outro operador a removeu. O retorno diz qual dos
+   * dois aconteceu e a auditoria registra o fato certo — antes disso, um
+   * clique sem efeito nenhum virava "gerente reabriu a loja as 12:07" no
+   * historico usado para reconstruir quem fechou a loja.
+   */
+  async deleteInterruption(
+    user: JwtPayload,
+    publicId: string,
+    interruptionId: string,
+  ): Promise<{ removed: boolean }> {
+    const id = String(interruptionId ?? '').trim();
+    if (!id || id.length > 191) {
+      throw new BadRequestException({
+        code: 'CHANNEL_MERCHANT_PAUSE_ID_INVALID',
+        message: 'Identificador de pausa invalido.',
+      });
+    }
+    const { branchId, connection, partner } = await this.partner(user, publicId);
+    if (!partner || typeof partner.adapter.deleteInterruption !== 'function') {
+      throw merchantUnavailableError();
+    }
+    let outcome: void | { removed?: boolean };
+    try {
+      outcome = await partner.adapter.deleteInterruption(partner.context, id);
+    } catch (error) {
+      throw merchantWriteError(error);
+    }
+    // Adapter antigo (retorno `void`) continua valendo como "removi"; o do
+    // iFood devolve `{removed:false}` quando o parceiro respondeu 404.
+    const removed =
+      outcome && typeof outcome === 'object' && 'removed' in outcome
+        ? outcome.removed === true
+        : true;
+    this.statusCache.delete(`${user.tenantId}:${connection.id}`);
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: removed
+        ? 'channel_merchant.interruption_removed'
+        : 'channel_merchant.interruption_absent',
+      entity: 'IntegrationConnection',
+      entityId: connection.id,
+      after: { interruptionId: id, removed },
+      metadata: { provider: connection.provider, publicId },
+    });
+    return { removed };
+  }
+
+  /** Horarios SEM cache: sao o objeto da edicao — a tela edita o que le. */
+  async openingHours(
+    user: JwtPayload,
+    publicId: string,
+  ): Promise<MerchantOpeningHoursResult> {
+    const { partner } = await this.partner(user, publicId);
+    if (!partner || typeof partner.adapter.fetchOpeningHours !== 'function') {
+      return { unavailable: true, reason: 'ADAPTER_UNSUPPORTED' };
+    }
+    try {
+      const raw = await partner.adapter.fetchOpeningHours(partner.context);
+      return {
+        storeId: typeof raw?.storeId === 'string' ? raw.storeId : null,
+        shifts: normalizeShifts(raw?.shifts),
+      };
+    } catch (error) {
+      return { unavailable: true, reason: reasonOf(error) };
+    }
+  }
+
+  /**
+   * Substitui os horarios da SEMANA INTEIRA no parceiro.
+   *
+   * O PUT do iFood substitui TUDO e dia omitido = loja FECHADA naquele dia —
+   * um PUT parcial fecharia a loja no resto da semana em silencio. Por isso a
+   * validacao roda ANTES de tocar o parceiro (dias validos, "HH:MM:SS",
+   * duracao 1..1440, turnos sem sobreposicao na semana ciclica) e a auditoria
+   * grava o antes e o depois, incluindo quais dias ficaram fechados.
+   *
+   * `baseline` e o horario que a TELA leu antes de editar. Quando ele nao bate
+   * com o que esta no parceiro agora, a gravacao e RECUSADA: uma aba aberta
+   * desde de manha guarda um rascunho sem o domingo que o dono criou no Portal
+   * do Parceiro as 14h, e salvar dali fecharia o domingo sem erro nenhum na
+   * tela. Ausente = cliente antigo, comportamento de antes.
+   */
+  async saveOpeningHours(
+    user: JwtPayload,
+    publicId: string,
+    input: {
+      shifts: OpeningHoursShiftInput[];
+      baseline?: OpeningHoursShiftInput[] | null;
+    },
+  ): Promise<{ saved: true }> {
+    const shifts = assertWeekConsistent(input.shifts);
+    if (shifts.length === 0) {
+      // Semana sem NENHUM turno = loja fechada os sete dias. O parceiro
+      // tambem recusa (IFOOD_OPENING_HOURS_EMPTY), mas de la a resposta seria
+      // o generico "tente novamente em instantes" — que nunca funciona. Aqui
+      // o dono ouve o que fazer: fechar AGORA e pausa, nao horario.
+      throw new BadRequestException({
+        code: 'CHANNEL_MERCHANT_HOURS_EMPTY',
+        message:
+          'Uma semana sem nenhum turno fecharia a loja nos sete dias; para fechar agora use "Pausar loja".',
+      });
+    }
+    const { branchId, connection, partner } = await this.partner(user, publicId);
+    if (!partner || typeof partner.adapter.putOpeningHours !== 'function') {
+      throw merchantUnavailableError();
+    }
+
+    // O storeId do body vem do proprio parceiro (GET devolve o storeId). A
+    // leitura tambem vira o "antes" da auditoria; se ela falhar o PUT segue
+    // sem storeId — o adapter sabe resolver pelo merchant da conexao.
+    let before: { storeId?: string; shifts: OpeningHoursShiftInput[] } | null =
+      null;
+    if (typeof partner.adapter.fetchOpeningHours === 'function') {
+      try {
+        const current = await partner.adapter.fetchOpeningHours(partner.context);
+        before = {
+          ...(typeof current?.storeId === 'string'
+            ? { storeId: current.storeId }
+            : {}),
+          shifts: normalizeShifts(current?.shifts),
+        };
+      } catch {
+        /* sem "antes" a escrita continua valida; a auditoria fica sem ele */
+      }
+    }
+
+    // Compare-and-set: so recusa quando da para PROVAR que mudou (leitura do
+    // parceiro em maos e digital diferente da que a tela editou).
+    if (input.baseline && before) {
+      const seen = openingHoursFingerprint(input.baseline);
+      const current = openingHoursFingerprint(before.shifts);
+      if (seen !== current) {
+        throw new ConflictException({
+          code: 'CHANNEL_MERCHANT_HOURS_STALE',
+          message:
+            'O horario mudou no iFood depois que esta tela o leu; recarregue os horarios antes de salvar (salvar agora fecharia os dias que voce nao esta vendo).',
+        });
+      }
+    }
+
+    try {
+      await partner.adapter.putOpeningHours(partner.context, {
+        ...(before?.storeId ? { storeId: before.storeId } : {}),
+        shifts,
+      });
+    } catch (error) {
+      throw merchantWriteError(error);
+    }
+
+    const closedDays = WEEK_DAYS.filter(
+      (day) => !shifts.some((shift) => shift.dayOfWeek === day),
+    );
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'channel_merchant.opening_hours_replaced',
+      entity: 'IntegrationConnection',
+      entityId: connection.id,
+      before: before ? { shifts: before.shifts } : undefined,
+      after: { shifts },
+      // Dia sem turno = FECHADO no parceiro: a consequencia mais cara do PUT
+      // fica nomeada na auditoria, nao implicita na ausencia.
+      metadata: { provider: connection.provider, publicId, closedDays },
+    });
+    return { saved: true };
+  }
+
+  /**
+   * Conexao escopada + adapter da versao dela como duck-type do contrato (1).
+   * Registry sem a versao, config invalida ou policy quebrada degradam para
+   * partner null — os GETs viram "indisponivel" e as escritas erro tipado.
+   */
+  private async partner(user: JwtPayload, publicId: string) {
+    const branchId = requireBranch(user);
+    const connection = await this.connections.findScoped(
+      user.tenantId,
+      branchId,
+      publicId,
+    );
+    try {
+      const adapter = this.registry.get(
+        connection.provider,
+        connection.adapterVersion,
+      ) as unknown as IfoodMerchantCapable;
+      return {
+        branchId,
+        connection,
+        partner: { adapter, context: this.connections.context(connection) },
+      };
+    } catch {
+      return { branchId, connection, partner: null };
+    }
+  }
+}
+
+/**
+ * Valida a semana inteira ANTES do PUT e devolve os turnos saneados (so
+ * dayOfWeek/start/duration — o parceiro rejeita chave estranha no body).
+ * Exportada porque o contrato dela e testavel sem servico: e a unica coisa
+ * entre um clique errado e uma loja fechada o resto da semana.
+ */
+export function assertWeekConsistent(
+  value: OpeningHoursShiftInput[] | undefined,
+): OpeningHoursShiftInput[] {
+  if (!Array.isArray(value)) {
+    throw shiftError('Informe os turnos da semana inteira.');
+  }
+  if (value.length > 70) {
+    throw shiftError('Numero de turnos alem do razoavel para uma semana.');
+  }
+  const shifts = value.map((entry) => {
+    const dayOfWeek = typeof entry?.dayOfWeek === 'string' ? entry.dayOfWeek : '';
+    if (!(WEEK_DAYS as readonly string[]).includes(dayOfWeek)) {
+      throw shiftError(`Dia da semana invalido: ${String(dayOfWeek) || '(vazio)'}.`);
+    }
+    const start = typeof entry?.start === 'string' ? entry.start : '';
+    if (!SHIFT_START_RE.test(start)) {
+      throw shiftError(
+        `Inicio de turno invalido em ${dayOfWeek}: use o formato HH:MM:SS.`,
+      );
+    }
+    const duration = entry?.duration;
+    if (!Number.isSafeInteger(duration) || duration < 1 || duration > 1440) {
+      throw shiftError(
+        `Duracao invalida em ${dayOfWeek}: minutos inteiros entre 1 e 1440.`,
+      );
+    }
+    return { dayOfWeek, start, duration };
+  });
+  assertNoWeekOverlap(shifts);
+  return shifts;
+}
+
+/** Minutos de uma semana: o relogio em que os turnos realmente vivem. */
+const WEEK_MINUTES = 7 * 1440;
+
+/**
+ * Sobreposicao na semana CICLICA, nao "dentro do dia".
+ *
+ * Um turno pode atravessar a meia-noite (duracao vai ate 1440): SEXTA
+ * 22:00:00 por 600 minutos termina SABADO as 08:00. Comparando so turnos do
+ * MESMO dia, essa semana passava aqui e o parceiro devolvia 400 — que a nossa
+ * traducao de erro entrega como "tente novamente em instantes", conselho que
+ * nunca funciona porque repetir da o mesmo 400 para sempre. O operador ficava
+ * sem gravar horario nenhum e sem saber qual dia estava errado; "resolver"
+ * apagando turnos ate passar fecha a loja nos dias apagados.
+ */
+function assertNoWeekOverlap(shifts: OpeningHoursShiftInput[]) {
+  const segments: Array<{ day: string; from: number; to: number }> = [];
+  for (const shift of shifts) {
+    const dayIndex = (WEEK_DAYS as readonly string[]).indexOf(shift.dayOfWeek);
+    const [hours, minutes] = shift.start.split(':');
+    const from = dayIndex * 1440 + Number(hours) * 60 + Number(minutes);
+    const to = from + shift.duration;
+    if (to <= WEEK_MINUTES) {
+      segments.push({ day: shift.dayOfWeek, from, to });
+      continue;
+    }
+    // Transbordo: o pedaco que passa do fim da semana volta para o inicio
+    // dela (o domingo de madrugada e a mesma faixa da segunda de madrugada).
+    segments.push({ day: shift.dayOfWeek, from, to: WEEK_MINUTES });
+    segments.push({ day: shift.dayOfWeek, from: 0, to: to - WEEK_MINUTES });
+  }
+  segments.sort((a, b) => a.from - b.from);
+  let previous: { day: string; to: number } | null = null;
+  for (const segment of segments) {
+    if (previous && segment.from < previous.to) {
+      throw new BadRequestException({
+        code: 'CHANNEL_MERCHANT_SHIFT_OVERLAP',
+        message:
+          previous.day === segment.day
+            ? `Os turnos de ${segment.day} se sobrepoem; ajuste inicio/duracao.`
+            : `O turno de ${previous.day} avanca sobre o turno de ${segment.day}; ajuste inicio/duracao.`,
+      });
+    }
+    if (!previous || segment.to > previous.to) {
+      previous = { day: segment.day, to: segment.to };
+    }
+  }
+}
+
+/**
+ * Digital do horario da semana, independente da ordem em que os turnos vem —
+ * e o token de versao do compare-and-set do PUT.
+ */
+export function openingHoursFingerprint(
+  shifts: readonly OpeningHoursShiftInput[] | null | undefined,
+): string {
+  if (!Array.isArray(shifts)) return '';
+  return [...shifts]
+    .map(
+      (shift) =>
+        `${String(shift?.dayOfWeek ?? '')}|${String(shift?.start ?? '')}|${String(shift?.duration ?? '')}`,
+    )
+    .sort()
+    .join(';');
+}
+
+function shiftError(message: string) {
+  return new BadRequestException({
+    code: 'CHANNEL_MERCHANT_SHIFT_INVALID',
+    message,
+  });
+}
+
+function merchantUnavailableError() {
+  return new BadRequestException({
+    code: 'CHANNEL_MERCHANT_UNAVAILABLE',
+    message:
+      'A conexao deste canal nao expoe a gestao da loja no parceiro agora.',
+  });
+}
+
+/**
+ * Traduz a falha de ESCRITA do parceiro em erro tipado: sobreposicao de
+ * pausa vira 409 proprio (a UI oferece "reabrir a atual"); o resto vira 400
+ * com o codigo do parceiro em `detail` — nunca 500 cru.
+ */
+function merchantWriteError(error: unknown) {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code: unknown }).code).slice(0, 120)
+      : null;
+  if (code === 'IFOOD_INTERRUPTION_OVERLAP') {
+    return new ConflictException({
+      code: 'IFOOD_INTERRUPTION_OVERLAP',
+      message:
+        'Ja existe uma pausa cobrindo este periodo no iFood; reabra a pausa atual antes de criar outra.',
+    });
+  }
+  return new BadRequestException({
+    code: 'CHANNEL_MERCHANT_WRITE_FAILED',
+    message:
+      'O parceiro nao aceitou a alteracao agora; tente novamente em instantes.',
+    ...(code ? { detail: code } : {}),
+  });
+}
+
+function reasonOf(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error) {
+    const code = String((error as { code: unknown }).code).slice(0, 120);
+    if (code) return code;
+  }
+  return 'PROVIDER_ERROR';
+}
+
+/** Parser tolerante por contrato: entrada sem os campos minimos e descartada. */
+function normalizeOperations(raw: unknown): MerchantOperationState[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+    const operation = entry as Record<string, unknown>;
+    const name =
+      typeof operation.operation === 'string' && operation.operation.trim()
+        ? operation.operation.trim()
+        : null;
+    const state =
+      typeof operation.state === 'string' && operation.state.trim()
+        ? operation.state.trim()
+        : null;
+    if (!name || !state) return [];
+    return [
+      {
+        operation: name,
+        salesChannel:
+          typeof operation.salesChannel === 'string'
+            ? operation.salesChannel
+            : null,
+        state,
+        validations: normalizeValidations(operation.validations),
+        ...(operation.reopenable !== undefined
+          ? { reopenable: operation.reopenable }
+          : {}),
+      },
+    ];
+  });
+}
+
+function normalizeValidations(raw: unknown): MerchantOperationValidation[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+    const validation = entry as Record<string, unknown>;
+    const id =
+      typeof validation.id === 'string' && validation.id.trim()
+        ? validation.id.trim()
+        : null;
+    if (!id) return [];
+    return [
+      {
+        id,
+        state: typeof validation.state === 'string' ? validation.state : '',
+        message:
+          typeof validation.message === 'string' ? validation.message : null,
+      },
+    ];
+  });
+}
+
+export function normalizeInterruptions(
+  raw: unknown,
+  now: number,
+): MerchantInterruption[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+    const interruption = entry as Record<string, unknown>;
+    const id =
+      typeof interruption.id === 'string' && interruption.id.trim()
+        ? interruption.id.trim()
+        : null;
+    if (!id) return [];
+    const reopenable = normalizeReopenable(interruption.reopenable);
+    const start = instantOrNull(interruption.start);
+    const end = instantOrNull(interruption.end);
+    // Pausa PROVADAMENTE encerrada nao e pausa: some da lista. Fim ilegivel
+    // ou ausente fica (nao da para provar que expirou).
+    if (end !== null) {
+      const endsAt = Date.parse(end);
+      if (Number.isFinite(endsAt) && endsAt <= now) return [];
+    }
+    return [
+      {
+        id,
+        description:
+          typeof interruption.description === 'string'
+            ? interruption.description
+            : '',
+        start,
+        end,
+        ...(reopenable === null ? {} : { reopenable }),
+      },
+    ];
+  });
+}
+
+/** String util -> ela mesma; qualquer outra coisa -> null (nunca ''). */
+function instantOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value : null;
+}
+
+/**
+ * `reopenable` em BOOLEANO, aceitando os dois dialetos que a sonda viu: o
+ * campo plano e o objeto `{reopenable, identifier, type}` que o status devolve.
+ *
+ * Ausente vira ausente (nunca `true`): so o parceiro dizendo explicitamente
+ * "nao reabre" tira o botao "Reabrir agora" da tela — chutar `false` esconderia
+ * o unico jeito de a loja voltar a vender.
+ */
+function normalizeReopenable(raw: unknown): boolean | null {
+  if (typeof raw === 'boolean') return raw;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const nested = (raw as Record<string, unknown>).reopenable;
+    if (typeof nested === 'boolean') return nested;
+  }
+  return null;
+}
+
+function normalizeShifts(raw: unknown): OpeningHoursShiftInput[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+    const shift = entry as Record<string, unknown>;
+    if (
+      typeof shift.dayOfWeek !== 'string' ||
+      typeof shift.start !== 'string' ||
+      !Number.isSafeInteger(shift.duration)
+    ) {
+      return [];
+    }
+    return [
+      {
+        dayOfWeek: shift.dayOfWeek,
+        start: shift.start,
+        duration: shift.duration as number,
+      },
+    ];
+  });
+}
+
+function requireBranch(user: JwtPayload) {
+  if (!user.branchId) {
+    throw new BadRequestException('Usuario sem filial ativa.');
+  }
+  return user.branchId;
+}

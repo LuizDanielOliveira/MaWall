@@ -5,6 +5,8 @@ import {
   ArrowRight,
   Check,
   CircleDot,
+  ClipboardCopy,
+  Clock,
   CloudCog,
   Database,
   FileSpreadsheet,
@@ -17,10 +19,12 @@ import {
   RefreshCcw,
   RotateCw,
   ShieldCheck,
+  Store,
   Unplug,
   X,
+  Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ApiError,
@@ -28,17 +32,51 @@ import {
   type IntegrationConnection,
   type IntegrationDataHealth,
   type IntegrationProvider,
+  type MerchantInterruption,
+  type MerchantStatus,
+  type MerchantStatusValidation,
+  type MerchantUnavailable,
+  type OpeningHoursDayOfWeek,
+  type OpeningHoursShift,
 } from "../../lib/api";
 import {
+  buildChannelFeeConfigPatch,
   buildIntegrationConnectionPayload,
+  commissionBpsToPercentText,
+  IFOOD_FEE_PRESETS,
+  integrationRequiresSealedSecret,
+  isCommissionBpsValid,
+  isIntegrationConfigReady,
   canRunIntegrationOperations,
   isIntegrationDataStale,
+  parseCommissionPercent,
+  type ChannelFeeConfigKey,
+  type IfoodFeePresetId,
 } from "../../lib/integration-ui";
+import {
+  countPublicationFailures,
+  providerSupportsCatalogPublication,
+} from "../../lib/catalog-publication-ui";
+import { config } from "../../lib/config";
+import { CatalogPublicationPanel } from "./CatalogPublicationPanel";
+import { ChannelReviewsPanel } from "./ChannelReviewsPanel";
+import { ChannelWidgetSlot } from "./ChannelWidgetSlot";
+import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
 import { WebhookDeliveryPortal } from "./WebhookDeliveryPortal";
 import "../commercial/commercial.css";
 import "./integrations.css";
 
-type Props = { token: string | null; canManage: boolean };
+type Props = {
+  token: string | null;
+  canManage: boolean;
+  /**
+   * Autoridade de CARDAPIO (menu.manage + product.view), distinta da de
+   * configuracao: publicar muda preco e disponibilidade na loja do cliente, e
+   * o servidor exige as duas no publish. Sem separar, quem so configura
+   * integracoes percorreria o ritual inteiro para receber 403 no fim.
+   */
+  canPublishMenu: boolean;
+};
 type WizardDraft = {
   provider: string;
   displayName: string;
@@ -47,6 +85,9 @@ type WizardDraft = {
   sourceRef: string;
   clientId: string;
   documentIds: string;
+  merchantId: string;
+  /** Comissao do canal como digitada ("12,5"); "" = nao configurar agora. */
+  commissionPercent: string;
 };
 
 /** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
@@ -60,6 +101,8 @@ const emptyDraft: WizardDraft = {
   sourceRef: "",
   clientId: "",
   documentIds: "",
+  merchantId: "",
+  commissionPercent: "",
 };
 
 const providerPresentationKeys: Record<
@@ -93,9 +136,16 @@ const providerPresentationKeys: Record<
     readinessKey: "integrations.center.providers.nuvemFiscal.readiness",
     icon: CloudCog,
   },
+  ifood: {
+    titleKey: "integrations.center.providers.ifood.title",
+    badgeKey: "integrations.center.providers.ifood.badge",
+    descriptionKey: "integrations.center.providers.ifood.description",
+    readinessKey: "integrations.center.providers.ifood.readiness",
+    icon: Store,
+  },
 };
 
-export function IntegrationCenter({ token, canManage }: Props) {
+export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -169,17 +219,23 @@ export function IntegrationCenter({ token, canManage }: Props) {
   const create = useMutation({
     mutationFn: async () => {
       try {
-        const scopedSecret =
-          draft.provider === "nuvem-fiscal"
-            ? await api.registerIntegrationSecret(
-                token as string,
-                draft.provider,
-                draft.secret,
-              )
-            : null;
+        const scopedSecret = integrationRequiresSealedSecret(draft.provider)
+          ? await api.registerIntegrationSecret(
+              token as string,
+              draft.provider,
+              draft.secret,
+            )
+          : null;
         return await api.createIntegrationConnection(
           token as string,
-          buildIntegrationConnectionPayload(draft, scopedSecret?.secretRef),
+          buildIntegrationConnectionPayload(
+            draft,
+            scopedSecret?.secretRef,
+            // O catalogo dita o modo de cada adapter. Seguro aqui porque o
+            // componente nao chega a renderizar o wizard antes de `providers`
+            // resolver (ver os guards de isLoading/isError abaixo).
+            providers.data ?? [],
+          ),
         );
       } finally {
         setDraft((current) => ({ ...current, secret: "" }));
@@ -198,7 +254,20 @@ export function IntegrationCenter({ token, canManage }: Props) {
       setSelectedId(created.publicId);
       invalidate();
     },
-    onError: showError,
+    onError: (value: unknown) => {
+      showError(value);
+      // O `finally` acima apaga a credencial em texto puro, e isso e
+      // deliberado. O que NAO pode e deixar o operador parado na revisao com um
+      // rascunho que perdeu justamente o campo obrigatorio: cada nova tentativa
+      // reenviaria credencial vazia, e o servidor responderia sempre a mesma
+      // recusa generica — que foi exatamente o laco observado em campo.
+      //
+      // Voltar para a configuracao e o unico estado honesto: o que falta agora
+      // e a credencial, e e la que ela se digita.
+      if (integrationRequiresSealedSecret(draft.provider)) {
+        setWizardStep(2);
+      }
+    },
   });
   const testConnection = useMutation({
     mutationFn: (connection: IntegrationConnection) =>
@@ -733,7 +802,105 @@ export function IntegrationCenter({ token, canManage }: Props) {
                 </section>
               )}
 
+              {/* Taxas so fazem sentido onde ha marketplace cobrando: para o
+                  iFood elas alimentam a estimativa financeira do relatorio de
+                  canais. `key` zera o rascunho ao trocar de conexao — sem
+                  isso o texto digitado numa loja vazaria para a outra. */}
+              {selected.provider === "ifood" && (
+                <ChannelFeesPanel
+                  key={selected.publicId}
+                  token={token as string}
+                  connection={selected}
+                  onSaved={(message) => {
+                    setNotice(message);
+                    setError(null);
+                    invalidate();
+                  }}
+                  onError={showError}
+                />
+              )}
+
+              {/* "Loja no iFood": estado, pausa e horarios DA LOJA no
+                  parceiro — leitura ao vivo por conexao. `key` zera rascunho
+                  de pausa/horarios ao trocar de conexao, pelo mesmo motivo do
+                  painel de taxas. */}
+              {selected.provider === "ifood" && (
+                <ChannelMerchantPanel
+                  key={`merchant-${selected.publicId}`}
+                  token={token as string}
+                  connection={selected}
+                  onNotice={(message) => {
+                    setNotice(message);
+                    setError(null);
+                  }}
+                  onError={showError}
+                />
+              )}
+
               <DataHealthCard health={selectedHealth} connection={selected} />
+
+              {/* A URL que o lojista precisa CADASTRAR no Portal. Vem antes
+                  do checklist porque e o item que o checklist manda fazer e
+                  nao sabe informar: `webhook_public_url` fica UNKNOWN ate o
+                  primeiro evento chegar, e sem esta caixa nenhuma tela do
+                  sistema dizia QUAL e a URL — nem o host, nem o publicId da
+                  conexao. O dono ia ao Portal sem ter o que colar. */}
+              {selected.provider === "ifood" && (
+                <ChannelWebhookUrlCard publicId={selected.publicId} />
+              )}
+
+              {/* Prontidao para producao: o checklist do dia da virada. Vem
+                  ANTES das avaliacoes e do widget porque e o que decide se a
+                  loja pode ir ao ar — o resto e operacao do dia a dia. E uma
+                  leitura do TENANT (nao da conexao selecionada), entao nao
+                  leva `key`: trocar de conexao nao invalida o checklist. */}
+              {selected.provider === "ifood" && (
+                <IntegrationReadinessPanel token={token as string} />
+              )}
+
+              {/* Avaliacoes da loja no parceiro: ler e responder sem abrir o
+                  app do iFood. Tambem e leitura do branch, nao da conexao. */}
+              {selected.provider === "ifood" && (
+                <ChannelReviewsPanel token={token as string} />
+              )}
+
+              {/* Widget oficial (chat/notificacao/rastreio): so aparece
+                  configurado no Portal do Desenvolvedor. `key` por conexao
+                  porque a URL vive no config DELA. */}
+              {selected.provider === "ifood" && (
+                <ChannelWidgetSlot
+                  key={`widget-${selected.publicId}`}
+                  token={token as string}
+                  connection={selected}
+                />
+              )}
+
+              {/* Publicar cardapio e a unica operacao desta tela que ESCREVE na
+                  loja do cliente. Fica depois do diagnostico — que e a leitura
+                  que decide se vale publicar — e FORA do grid de duas colunas
+                  de proposito: em meia largura a tabela de revisao esconderia a
+                  coluna de variacao de preco, que e justamente o campo que
+                  impede publicar preco errado. */}
+              {providerSupportsCatalogPublication(selected.provider) && (
+                <CatalogPublicationPanel
+                  token={token as string}
+                  connection={selected}
+                  canPublishMenu={canPublishMenu}
+                  onPublished={(result) => {
+                    // Falhas contadas da LISTA, nao de um numero do payload: o
+                    // aviso do topo nao pode discordar do relatorio item por
+                    // item logo abaixo.
+                    setNotice(
+                      t("integrations.center.publication.notices.published", {
+                        count: result.summary.published,
+                        failed: countPublicationFailures(result.items),
+                      }),
+                    );
+                    setError(null);
+                    invalidate();
+                  }}
+                />
+              )}
 
               <div className="integration-columns">
                 <SyncTimeline
@@ -790,19 +957,17 @@ function ConnectionWizard({
 }) {
   const { t } = useTranslation();
   const presentation = providerPresentationKeys[draft.provider];
-  const configReady =
-    draft.provider === "fixture-br-pos" ||
-    (draft.provider === "csv-br-pos" && Boolean(draft.sourceRef.trim())) ||
-    (draft.provider === "nuvem-fiscal" &&
-      Boolean(draft.secret) &&
-      draft.secret.length <= 65_536 &&
-      Boolean(draft.clientId.trim()));
+  const catalogued = providers.find(
+    (entry) => entry.provider === draft.provider,
+  );
+  const configReady = isIntegrationConfigReady(draft);
+  const secretRequired = integrationRequiresSealedSecret(draft.provider);
+  const ready = Boolean(draft.displayName.trim()) && configReady;
   const canContinue =
-    step === 1
-      ? Boolean(draft.provider)
-      : step === 2
-        ? Boolean(draft.displayName.trim() && configReady)
-        : true;
+    step === 1 ? Boolean(draft.provider) : step === 2 ? ready : ready;
+  // A etapa 3 tambem exige `ready`. Antes ela liberava sempre, entao voltar e
+  // avancar de novo contornava a validacao da etapa 2 e o wizard enviava um
+  // rascunho incompleto — a credencial vazia so aparecia como 400 do servidor.
 
   return (
     <section
@@ -920,6 +1085,73 @@ function ConnectionWizard({
               <small>{t("integrations.center.wizard.sourceRefHint")}</small>
             </label>
           )}
+          {draft.provider === "ifood" && (
+            <>
+              <label>
+                {t("integrations.center.wizard.ifoodMerchantId")}
+                <input
+                  value={draft.merchantId}
+                  maxLength={191}
+                  onChange={(event) =>
+                    onDraft({ ...draft, merchantId: event.target.value })
+                  }
+                  placeholder="00000000-0000-0000-0000-000000000000"
+                />
+                <small>
+                  {t("integrations.center.wizard.ifoodMerchantIdHint")}
+                </small>
+              </label>
+              <label>
+                {t("integrations.center.wizard.ifoodClientId")}
+                <input
+                  value={draft.clientId}
+                  maxLength={191}
+                  onChange={(event) =>
+                    onDraft({ ...draft, clientId: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                {t("integrations.center.wizard.ifoodSecret")}
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={draft.secret}
+                  maxLength={65_536}
+                  onChange={(event) =>
+                    onDraft({ ...draft, secret: event.target.value })
+                  }
+                />
+                <small>{t("integrations.center.wizard.secretHint")}</small>
+              </label>
+              <label>
+                {t("integrations.center.wizard.ifoodCommission")}
+                <input
+                  inputMode="decimal"
+                  value={draft.commissionPercent}
+                  maxLength={6}
+                  placeholder="12,5"
+                  onChange={(event) =>
+                    onDraft({ ...draft, commissionPercent: event.target.value })
+                  }
+                />
+                {/* Invalida bloqueia o Continuar (isIntegrationConfigReady);
+                    sem esta linha o operador so veria o botao morto, sem saber
+                    qual campo o travou. */}
+                {isCommissionBpsValid(
+                  parseCommissionPercent(draft.commissionPercent),
+                ) ? (
+                  <small>
+                    {t("integrations.center.wizard.ifoodCommissionHint")}
+                  </small>
+                ) : (
+                  <small className="wizard-field-error" role="alert">
+                    {t("integrations.center.wizard.ifoodCommissionInvalid")}
+                  </small>
+                )}
+              </label>
+            </>
+          )}
           {draft.provider === "nuvem-fiscal" && (
             <>
               <label>
@@ -975,26 +1207,67 @@ function ConnectionWizard({
             </div>
             <div>
               <dt>{t("integrations.center.wizard.review.mode")}</dt>
-              <dd>SHADOW_READ_ONLY</dd>
+              {/*
+                Vem do catalogo, nunca escrito fixo. Enquanto era
+                `SHADOW_READ_ONLY` literal, a revisao afirmava um modo e o
+                payload enviava outro — o iFood opera em READ_ONLY.
+              */}
+              <dd>{catalogued?.mode ?? "—"}</dd>
             </div>
             <div>
               <dt>{t("integrations.center.wizard.review.environment")}</dt>
+              {/*
+                Sem cair em "csv" por omissao: um provider fora da lista
+                aparecia como ambiente csv, que nao quer dizer nada para quem
+                esta conectando um marketplace.
+              */}
               <dd>
                 {draft.provider === "nuvem-fiscal"
                   ? "sandbox"
                   : draft.provider === "fixture-br-pos"
                     ? "fixture"
-                    : "csv"}
+                    : draft.provider === "csv-br-pos"
+                      ? "csv"
+                      : draft.provider === "ifood"
+                        ? "merchant-api"
+                        : "—"}
               </dd>
             </div>
             <div>
               <dt>{t("integrations.center.wizard.review.credential")}</dt>
+              {/*
+                Tres estados, nao dois. Antes, segredo vazio virava "nao
+                requerida" — para um provider que EXIGE credencial isso e o
+                inverso da verdade, e era o que deixava seguir ate o servidor
+                recusar com 400.
+              */}
               <dd>
                 {draft.secret
                   ? t("integrations.center.wizard.review.sealed")
-                  : t("integrations.center.wizard.review.notRequired")}
+                  : secretRequired
+                    ? t("integrations.center.wizard.review.missing")
+                    : t("integrations.center.wizard.review.notRequired")}
               </dd>
             </div>
+            {draft.provider === "ifood" && (
+              <div>
+                <dt>{t("integrations.center.wizard.ifoodMerchantId")}</dt>
+                <dd>{draft.merchantId.trim() || "—"}</dd>
+              </div>
+            )}
+            {draft.provider === "ifood" && (
+              <div>
+                <dt>{t("integrations.center.wizard.ifoodCommission")}</dt>
+                {/* "nao configurada" em vez de "0%": ausencia e falta de
+                    resposta, e o relatorio vai cobrar — a revisao nao pode
+                    afirmar uma taxa que ninguem informou. */}
+                <dd>
+                  {draft.commissionPercent.trim()
+                    ? `${draft.commissionPercent.trim()}%`
+                    : t("integrations.center.wizard.review.commissionUnset")}
+                </dd>
+              </div>
+            )}
           </dl>
           <aside>
             <AlertTriangle size={16} />{" "}
@@ -1031,6 +1304,1223 @@ function ConnectionWizard({
           </button>
         )}
       </footer>
+    </section>
+  );
+}
+
+/**
+ * Taxas do canal na conexao ja criada.
+ *
+ * O modulo Financial do iFood exige homologacao propria (404 no sandbox e o
+ * documentado): enquanto a conciliacao nao roda, o que se configura aqui e uma
+ * ESTIMATIVA — e a tela diz isso, porque apresentar estimativa como valor
+ * apurado mentiria para o dono sobre a margem. Tres taxas, tres momentos:
+ * comissao quando o restaurante entrega (`commissionBps`), comissao quando o
+ * iFood entrega (`commissionBpsIfoodDelivery`) e taxa de pagamento online
+ * (`paymentFeeBps`, so em pedido pago pelo app). Os presets vem dos planos
+ * OFICIAIS publicados, mas todo campo e editavel: o valor real e o do
+ * contrato no Portal do Parceiro. Congeladas por pedido na materializacao:
+ * salvar aqui muda os PROXIMOS pedidos, nunca reescreve os passados.
+ */
+function ChannelFeesPanel({
+  token,
+  connection,
+  onSaved,
+  onError,
+}: {
+  token: string;
+  connection: IntegrationConnection;
+  onSaved: (message: string) => void;
+  onError: (value: unknown) => void;
+}) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const configured = {
+    commissionBps: connection.config?.commissionBps ?? null,
+    commissionBpsIfoodDelivery:
+      connection.config?.commissionBpsIfoodDelivery ?? null,
+    paymentFeeBps: connection.config?.paymentFeeBps ?? null,
+  };
+  const [texts, setTexts] = useState<Record<ChannelFeeConfigKey, string>>(
+    () => ({
+      commissionBps: commissionBpsToPercentText(configured.commissionBps),
+      commissionBpsIfoodDelivery: commissionBpsToPercentText(
+        configured.commissionBpsIfoodDelivery,
+      ),
+      paymentFeeBps: commissionBpsToPercentText(configured.paymentFeeBps),
+    }),
+  );
+  const [preset, setPreset] = useState<IfoodFeePresetId | "custom">("custom");
+
+  const values = {
+    commissionBps: parseCommissionPercent(texts.commissionBps),
+    commissionBpsIfoodDelivery: parseCommissionPercent(
+      texts.commissionBpsIfoodDelivery,
+    ),
+    paymentFeeBps: parseCommissionPercent(texts.paymentFeeBps),
+  };
+  // `null` = algum campo invalido; `{}` = nada mudou. Comparar em BPS, nao em
+  // texto: "12,50" e "12,5" sao a mesma taxa e o botao nao deve oferecer um
+  // salvamento que nao muda nada.
+  const patch = buildChannelFeeConfigPatch(configured, values);
+  const dirty = patch !== null && Object.keys(patch).length > 0;
+
+  function applyPreset(next: IfoodFeePresetId | "custom") {
+    setPreset(next);
+    const found = IFOOD_FEE_PRESETS.find((entry) => entry.id === next);
+    // "Personalizado" nao mexe nos campos: e o estado "o contrato manda".
+    if (!found) return;
+    setTexts({
+      commissionBps: commissionBpsToPercentText(found.commissionBps),
+      commissionBpsIfoodDelivery: commissionBpsToPercentText(
+        found.commissionBpsIfoodDelivery,
+      ),
+      paymentFeeBps: commissionBpsToPercentText(found.paymentFeeBps),
+    });
+  }
+
+  function editField(key: ChannelFeeConfigKey, value: string) {
+    setTexts((current) => ({ ...current, [key]: value }));
+    // Editar a mao deixa de ser o plano de tabela — o seletor precisa dizer
+    // isso, senao a tela afirmaria "Plano Basico" com numeros de outro plano.
+    setPreset("custom");
+  }
+
+  const save = useMutation({
+    mutationFn: () =>
+      api.updateIntegrationConnection(token, connection.publicId, {
+        // So as chaves ALTERADAS: o PATCH do servidor MESCLA o config sobre o
+        // existente (provado em integration-connections.service.spec.ts —
+        // "mescla o patch sobre o config existente"), e reenviar
+        // merchantId/clientId daqui arriscaria sobrescrever com dado velho
+        // de cache.
+        config: patch ?? {},
+      }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<IntegrationConnection[]>(
+        ["integrations", "connections"],
+        (current) =>
+          current?.map((item) =>
+            item.publicId === updated.publicId ? { ...item, ...updated } : item,
+          ),
+      );
+      onSaved(t("integrations.center.commission.feesSaved"));
+    },
+    onError,
+  });
+
+  const fields: Array<{
+    key: ChannelFeeConfigKey;
+    labelKey: string;
+    hintKey?: string;
+    placeholder: string;
+  }> = [
+    {
+      key: "commissionBps",
+      labelKey: "integrations.center.commission.label",
+      placeholder: "12",
+    },
+    {
+      key: "commissionBpsIfoodDelivery",
+      labelKey: "integrations.center.commission.ifoodDeliveryLabel",
+      placeholder: "23",
+    },
+    {
+      key: "paymentFeeBps",
+      labelKey: "integrations.center.commission.paymentFeeLabel",
+      hintKey: "integrations.center.commission.paymentFeeHint",
+      placeholder: "3,2",
+    },
+  ];
+
+  return (
+    <section
+      className="integration-subpanel integration-commission"
+      aria-labelledby="integration-commission-title"
+    >
+      <header>
+        <h3 id="integration-commission-title">
+          {t("integrations.center.commission.title")}
+        </h3>
+      </header>
+      <p>{t("integrations.center.commission.body")}</p>
+      {/* Sem comissao o financeiro do pedido fica em aberto e o relatorio de
+          canais avisa — dizer isso AQUI fecha o circuito de quem veio do aviso. */}
+      {configured.commissionBps === null &&
+        configured.commissionBpsIfoodDelivery === null && (
+          <p className="integration-commission-unset" role="status">
+            <AlertTriangle size={14} />
+            {t("integrations.center.commission.unset")}
+          </p>
+        )}
+      <label
+        className="integration-fees-preset"
+        htmlFor="integration-fees-preset"
+      >
+        {t("integrations.center.commission.presetLabel")}
+        <select
+          id="integration-fees-preset"
+          value={preset}
+          onChange={(event) =>
+            applyPreset(event.target.value as IfoodFeePresetId | "custom")
+          }
+        >
+          <option value="basic">
+            {t("integrations.center.commission.presets.basic")}
+          </option>
+          <option value="delivery">
+            {t("integrations.center.commission.presets.delivery")}
+          </option>
+          <option value="flex">
+            {t("integrations.center.commission.presets.flex")}
+          </option>
+          <option value="custom">
+            {t("integrations.center.commission.presets.custom")}
+          </option>
+        </select>
+      </label>
+      <div className="integration-fees-grid">
+        {fields.map((field) => (
+          <label
+            key={field.key}
+            className="integration-commission-row is-fee-field"
+            htmlFor={`integration-fee-${field.key}`}
+          >
+            {t(field.labelKey)}
+            <input
+              id={`integration-fee-${field.key}`}
+              inputMode="decimal"
+              value={texts[field.key]}
+              maxLength={6}
+              placeholder={field.placeholder}
+              onChange={(event) => editField(field.key, event.target.value)}
+            />
+            {field.hintKey && <small>{t(field.hintKey)}</small>}
+          </label>
+        ))}
+      </div>
+      {/* O valor que vale e o do CONTRATO: os presets sao os planos publicados,
+          nao o que o parceiro negociou com esta loja. */}
+      <p className="integration-fees-portal">
+        {t("integrations.center.commission.portalWarning")}
+      </p>
+      <div className="integration-fees-actions">
+        <button
+          className="cust-primary"
+          onClick={() => save.mutate()}
+          disabled={!dirty || save.isPending}
+        >
+          {save.isPending
+            ? t("integrations.center.commission.saving")
+            : t("integrations.center.commission.saveFees")}
+        </button>
+      </div>
+      {patch === null && (
+        <small className="wizard-field-error" role="alert">
+          {t("integrations.center.wizard.ifoodCommissionInvalid")}
+        </small>
+      )}
+    </section>
+  );
+}
+
+/** Semana na ordem que o iFood declara — e a ordem fixa do editor. */
+const WEEK_DAYS: OpeningHoursDayOfWeek[] = [
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+  "SATURDAY",
+  "SUNDAY",
+];
+
+/**
+ * Validacoes conhecidas do status → chave de traducao em linguagem de dono.
+ * Id desconhecido cai na mensagem do parceiro (ou no proprio id): payload do
+ * iFood muda sem avisar e a tela nao pode quebrar por causa disso.
+ */
+const MERCHANT_VALIDATION_KEYS: Record<string, string> = {
+  "is-connected": "isConnected",
+  "opening-hours": "openingHours",
+  "catalog-enabled": "catalogEnabled",
+  "delivery-area": "deliveryArea",
+  unavailabilities: "unavailabilities",
+  "radius-restriction": "radiusRestriction",
+  "payout-blocked": "payoutBlocked",
+  "terms-service-violation": "termsServiceViolation",
+};
+
+/** Presets de pausa em minutos: 30min / 1h / 2h / 4h. */
+const MERCHANT_PAUSE_PRESETS = [30, 60, 120, 240] as const;
+
+/**
+ * Quanto esperar antes de reconciliar a lista de pausas com o parceiro.
+ *
+ * A lista do iFood e EVENTUALMENTE CONSISTENTE: a sonda mediu ~5-6s para a
+ * pausa nova aparecer e ~5-15s para a removida sumir. Re-listar na hora para
+ * "confirmar" mostra o CONTRARIO do que acabou de acontecer — o dono pausa a
+ * loja, le "Nenhuma pausa ativa" no mesmo segundo, pausa de novo e leva um
+ * 409. Por isso a escrita atualiza a lista LOCALMENTE e a releitura real vem
+ * depois.
+ */
+const MERCHANT_RECONCILE_DELAY_MS = 12_000;
+
+/** Relogio do painel: e ele que faz a pausa expirada sumir sem F5. */
+const MERCHANT_CLOCK_TICK_MS = 30_000;
+
+/** Pausa PROVADAMENTE encerrada — `end` legivel e no passado. */
+function isPauseOver(pause: MerchantInterruption, now: number): boolean {
+  if (!pause.end) return false;
+  const end = Date.parse(pause.end);
+  return Number.isFinite(end) && end <= now;
+}
+
+/**
+ * Pausa valendo AGORA (`start <= agora < end`).
+ *
+ * "A loja esta pausada?" se responde DAQUI, nunca do status: com uma pausa
+ * ativa criada por nos, o status do parceiro foi observado por 102s seguidos
+ * como `state=OK / "Loja aberta"`.
+ */
+function isPauseActiveNow(pause: MerchantInterruption, now: number): boolean {
+  if (isPauseOver(pause, now)) return false;
+  if (!pause.start) return true;
+  const start = Date.parse(pause.start);
+  return !Number.isFinite(start) || start <= now;
+}
+
+/** Digital da semana: mesma regra do servidor (ordem nao conta). */
+function weekFingerprint(shifts: readonly OpeningHoursShift[]): string {
+  return [...shifts]
+    .map((shift) => `${shift.dayOfWeek}|${shift.start}|${shift.duration}`)
+    .sort()
+    .join(";");
+}
+
+type WeekDraft = Record<
+  OpeningHoursDayOfWeek,
+  Array<{ start: string; duration: string }>
+>;
+
+function weekDraftFromShifts(shifts: OpeningHoursShift[]): WeekDraft {
+  // Os 7 dias sempre presentes, mesmo vazios: dia AUSENTE no PUT fecha a loja
+  // no iFood, entao o rascunho nunca pode nascer com dia faltando.
+  const draft = {} as WeekDraft;
+  for (const day of WEEK_DAYS) draft[day] = [];
+  for (const shift of shifts) {
+    if (!WEEK_DAYS.includes(shift.dayOfWeek)) continue;
+    draft[shift.dayOfWeek].push({
+      // O iFood fala "HH:MM:SS"; o input type=time fala "HH:MM".
+      start: shift.start.slice(0, 5),
+      duration: String(shift.duration),
+    });
+  }
+  for (const day of WEEK_DAYS) {
+    draft[day].sort((a, b) => a.start.localeCompare(b.start));
+  }
+  return draft;
+}
+
+/**
+ * Monta o corpo do PUT com a SEMANA INTEIRA (os 7 dias, sempre) e valida
+ * ANTES de enviar. O PUT do iFood substitui tudo: dia ausente = loja FECHADA
+ * naquele dia, e turno sobreposto e recusado la. Mandar lixo fecharia a loja
+ * de verdade — por isso turno invalido devolve o dia do problema em vez do
+ * body.
+ */
+function buildWeekOpeningHours(
+  draft: WeekDraft,
+):
+  | { ok: true; shifts: OpeningHoursShift[] }
+  | { ok: false; day: OpeningHoursDayOfWeek; problem: "invalid" | "overlap" } {
+  const shifts: OpeningHoursShift[] = [];
+  for (const day of WEEK_DAYS) {
+    const rows = draft[day]
+      .map((row) => ({
+        start: row.start,
+        duration: Number.parseInt(row.duration, 10),
+      }))
+      .sort((a, b) => a.start.localeCompare(b.start));
+    let previousEnd = -1;
+    for (const row of rows) {
+      const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(row.start);
+      // Teto 1440 = 24h, o MESMO do DTO e do parceiro. Enquanto aqui era
+      // 1439, uma loja 24h (turno de 1440 publicado no iFood) carregava o
+      // editor com um valor que a propria tela recusava: nenhum PUT saia e o
+      // dono ficava sem conseguir editar horario nenhum.
+      if (
+        !match ||
+        !Number.isInteger(row.duration) ||
+        row.duration < 1 ||
+        row.duration > 1440
+      ) {
+        return { ok: false, day, problem: "invalid" };
+      }
+      const startMinutes = Number(match[1]) * 60 + Number(match[2]);
+      if (startMinutes < previousEnd) {
+        return { ok: false, day, problem: "overlap" };
+      }
+      previousEnd = startMinutes + row.duration;
+      shifts.push({
+        dayOfWeek: day,
+        start: `${row.start}:00`,
+        duration: row.duration,
+      });
+    }
+  }
+  return { ok: true, shifts };
+}
+
+/** `{unavailable, reason}` do backend → motivo; dado bom → null. */
+function merchantUnavailableReason(
+  data: unknown,
+): string | null {
+  if (!data || Array.isArray(data) || typeof data !== "object") return null;
+  const candidate = data as Partial<MerchantUnavailable>;
+  return candidate.unavailable === true ? (candidate.reason ?? "") : null;
+}
+
+function merchantStateTone(state: MerchantStatus["state"]): string {
+  if (state === "OK") return "is-ok";
+  if (state === "WARNING") return "is-warning";
+  return "is-closed";
+}
+
+function merchantStateLabel(t: Translator, state: MerchantStatus["state"]) {
+  const key = {
+    OK: "ok",
+    WARNING: "warning",
+    CLOSED: "closed",
+    ERROR: "error",
+    UNAVAILABLE: "unavailable",
+  }[state];
+  return key ? t(`integrations.center.merchant.state.${key}`) : String(state);
+}
+
+function merchantOperationLabel(t: Translator, operation: string) {
+  const key = (
+    {
+      delivery: "delivery",
+      takeout: "takeout",
+      indoor: "indoor",
+    } as Record<string, string | undefined>
+  )[operation.toLowerCase()];
+  return key ? t(`integrations.center.merchant.operation.${key}`) : operation;
+}
+
+function merchantValidationLabel(
+  t: Translator,
+  validation: MerchantStatusValidation,
+) {
+  const key = MERCHANT_VALIDATION_KEYS[validation.id];
+  if (key) return t(`integrations.center.merchant.validation.${key}`);
+  return validation.message?.trim() || validation.id;
+}
+
+/**
+ * "Loja no iFood": o painel que responde, sem abrir o Portal do Parceiro,
+ * as tres perguntas de quem opera — a loja esta aberta? por que nao esta?
+ * e como pauso/reabro/ajusto o horario AGORA?
+ *
+ * Status por operacao com validacoes em linguagem de dono; pausa em dois
+ * cliques com motivo obrigatorio (o servidor monta start/end a partir da
+ * duracao); editor de horarios que SEMPRE envia a semana inteira, porque o
+ * PUT do iFood substitui tudo e um envio parcial fecharia a loja nos dias
+ * omitidos. O aceite automatico vive aqui tambem, com o aviso honesto do
+ * SLA: o iFood cancela com penalidade se ninguem confirmar em 8 minutos.
+ */
+function ChannelMerchantPanel({
+  token,
+  connection,
+  onNotice,
+  onError,
+}: {
+  token: string;
+  connection: IntegrationConnection;
+  onNotice: (message: string) => void;
+  onError: (value: unknown) => void;
+}) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [pauseDraft, setPauseDraft] = useState<{
+    minutes: number;
+    reason: string;
+  } | null>(null);
+  const [week, setWeek] = useState<WeekDraft | null>(null);
+  const [weekTouched, setWeekTouched] = useState(false);
+  const [hoursProblem, setHoursProblem] = useState<string | null>(null);
+  /** A semana que ESTA tela leu do parceiro — token de versao do PUT. */
+  const [weekBaseline, setWeekBaseline] = useState<OpeningHoursShift[] | null>(
+    null,
+  );
+  /** Alguem mudou o horario no iFood por fora enquanto havia edicao aberta. */
+  const [hoursStale, setHoursStale] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const statusKey = ["integrations", connection.publicId, "merchant-status"];
+  const interruptionsKey = [
+    "integrations",
+    connection.publicId,
+    "merchant-interruptions",
+  ];
+  const hoursKey = [
+    "integrations",
+    connection.publicId,
+    "merchant-opening-hours",
+  ];
+  /** Proxima leitura de status atravessa o cache do servidor (?refresh=1). */
+  const forceStatusRef = useRef(false);
+  const reconcileTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(
+      () => setNow(Date.now()),
+      MERCHANT_CLOCK_TICK_MS,
+    );
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (reconcileTimer.current !== null) {
+        window.clearTimeout(reconcileTimer.current);
+      }
+    },
+    [],
+  );
+
+  const status = useQuery({
+    queryKey: statusKey,
+    queryFn: () => {
+      const refresh = forceStatusRef.current;
+      forceStatusRef.current = false;
+      return api.fetchMerchantStatus(token, connection.publicId, { refresh });
+    },
+    // O backend guarda o status por 30s; o intervalo re-le sozinho porque a
+    // pergunta que este bloco responde ("a loja esta aberta AGORA?") vence
+    // rapido demais para depender de F5.
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  const interruptions = useQuery({
+    queryKey: interruptionsKey,
+    queryFn: () => api.listMerchantInterruptions(token, connection.publicId),
+    staleTime: 15_000,
+    // Sem intervalo, a lista congelava no primeiro refetch: quem pausa por
+    // outro aparelho (ou o proprio iFood, por penalidade) nunca aparecia aqui.
+    refetchInterval: 60_000,
+  });
+  const hours = useQuery({
+    queryKey: hoursKey,
+    queryFn: () => api.fetchMerchantOpeningHours(token, connection.publicId),
+    staleTime: 60_000,
+    // `refetchOnWindowFocus` e falso no app inteiro: sem intervalo, a aba
+    // aberta desde de manha guardaria o horario das 10h para sempre — e
+    // salvar dali fecha os dias criados no Portal do Parceiro depois.
+    refetchInterval: 5 * 60_000,
+  });
+
+  /**
+   * Semeia e RECONCILIA o rascunho com o que o parceiro tem agora.
+   *
+   * Semear uma unica vez era o caminho para fechar a loja: o PUT substitui a
+   * semana inteira, entao gravar um rascunho velho apaga (= FECHA) o dia que
+   * alguem criou no Portal do Parceiro no meio do caminho. Rascunho sem
+   * edicao pendente e simplesmente re-semeado; com edicao pendente, o
+   * trabalho do operador e preservado e o salvar TRAVA ate ele decidir.
+   */
+  useEffect(() => {
+    const data = hours.data;
+    if (!data || merchantUnavailableReason(data) !== null) return;
+    const shifts =
+      (data as { shifts?: OpeningHoursShift[] }).shifts ?? [];
+    if (weekBaseline && weekFingerprint(weekBaseline) === weekFingerprint(shifts)) {
+      return;
+    }
+    if (week === null || !weekTouched) {
+      setWeek(weekDraftFromShifts(shifts));
+      setWeekBaseline(shifts);
+      setHoursStale(false);
+      return;
+    }
+    setHoursStale(true);
+  }, [hours.data, week, weekBaseline, weekTouched]);
+
+  /** Descarta o rascunho e volta ao horario que esta no parceiro agora. */
+  function reloadHoursFromPartner() {
+    const data = hours.data;
+    if (!data || merchantUnavailableReason(data) !== null) return;
+    const shifts = (data as { shifts?: OpeningHoursShift[] }).shifts ?? [];
+    setWeek(weekDraftFromShifts(shifts));
+    setWeekBaseline(shifts);
+    setWeekTouched(false);
+    setHoursStale(false);
+    setHoursProblem(null);
+  }
+
+  function retryStatus() {
+    // Releitura FORCADA: o cache do servidor e por PROCESSO, e o negativo de
+    // um blip de 2s respondia na hora sem nunca voltar ao parceiro.
+    forceStatusRef.current = true;
+    void status.refetch();
+  }
+
+  /**
+   * Releitura REAL do parceiro, depois do atraso da consistencia eventual.
+   * Invalidar na hora mostra o contrario do que acabou de acontecer.
+   */
+  function scheduleMerchantReconcile() {
+    if (reconcileTimer.current !== null) {
+      window.clearTimeout(reconcileTimer.current);
+    }
+    reconcileTimer.current = window.setTimeout(() => {
+      reconcileTimer.current = null;
+      forceStatusRef.current = true;
+      void queryClient.invalidateQueries({ queryKey: statusKey });
+      void queryClient.invalidateQueries({ queryKey: interruptionsKey });
+    }, MERCHANT_RECONCILE_DELAY_MS);
+  }
+
+  /** Escrita confirmada pelo parceiro -> lista local, sem re-listar agora. */
+  function patchInterruptions(
+    update: (current: MerchantInterruption[]) => MerchantInterruption[],
+  ) {
+    queryClient.setQueryData<MerchantInterruption[] | MerchantUnavailable>(
+      interruptionsKey,
+      (current) => (Array.isArray(current) ? update(current) : current),
+    );
+  }
+
+  const createPause = useMutation({
+    mutationFn: () => {
+      if (!pauseDraft) throw new Error("PAUSE_DRAFT_MISSING");
+      return api.createMerchantInterruption(token, connection.publicId, {
+        description: pauseDraft.reason.trim(),
+        minutes: pauseDraft.minutes,
+      });
+    },
+    onSuccess: (created) => {
+      const draft = pauseDraft;
+      setPauseDraft(null);
+      onNotice(t("integrations.center.merchant.pause.paused"));
+      // O 201 do parceiro E a confirmacao: a pausa existe. A lista dele so
+      // conta a mesma historia ~5-6s depois.
+      if (created?.id && draft) {
+        const startedAt = Date.now();
+        patchInterruptions((current) =>
+          current.some((pause) => pause.id === created.id)
+            ? current
+            : [
+                ...current,
+                {
+                  id: created.id,
+                  description: draft.reason.trim(),
+                  start: new Date(startedAt).toISOString(),
+                  end: new Date(
+                    startedAt + draft.minutes * 60_000,
+                  ).toISOString(),
+                },
+              ],
+        );
+      }
+      setNow(Date.now());
+      scheduleMerchantReconcile();
+    },
+    onError: (value: unknown) => {
+      // 409 = pausa sobreposta (IFOOD_INTERRUPTION_OVERLAP): dizer isso em
+      // portugues vale mais que o codigo cru do adapter.
+      if (value instanceof ApiError && value.status === 409) {
+        onError(
+          new ApiError(
+            t("integrations.center.merchant.pause.overlap"),
+            value.status,
+            value.payload,
+          ),
+        );
+        return;
+      }
+      onError(value);
+    },
+  });
+
+  const reopen = useMutation({
+    mutationFn: (interruptionId: string) =>
+      api.deleteMerchantInterruption(token, connection.publicId, interruptionId),
+    onSuccess: (result, interruptionId) => {
+      // `removed:false` = o iFood respondeu 404: a pausa ja nao existia e
+      // NINGUEM reabriu nada. Dizer "Loja reaberta" aqui e confirmar uma
+      // acao que nao aconteceu.
+      onNotice(
+        t(
+          result?.removed === false
+            ? "integrations.center.merchant.pause.alreadyGone"
+            : "integrations.center.merchant.pause.reopened",
+        ),
+      );
+      patchInterruptions((current) =>
+        current.filter((pause) => pause.id !== interruptionId),
+      );
+      setNow(Date.now());
+      scheduleMerchantReconcile();
+    },
+    onError,
+  });
+
+  const saveHours = useMutation({
+    mutationFn: (shifts: OpeningHoursShift[]) =>
+      api.saveMerchantOpeningHours(token, connection.publicId, {
+        shifts,
+        // Sem o baseline o servidor nao tem como saber que esta tela editou
+        // uma semana que ja nao existe mais no parceiro.
+        ...(weekBaseline ? { baseline: weekBaseline } : {}),
+      }),
+    onSuccess: (_result, shifts) => {
+      setWeekTouched(false);
+      setHoursStale(false);
+      // O que acabou de ser gravado passa a ser o baseline: sem isso a
+      // releitura seguinte pareceria "mudou por fora" e travaria o salvar.
+      setWeekBaseline(shifts);
+      onNotice(t("integrations.center.merchant.hours.saved"));
+      void queryClient.invalidateQueries({ queryKey: hoursKey });
+      forceStatusRef.current = true;
+      void queryClient.invalidateQueries({ queryKey: statusKey });
+    },
+    onError: (value: unknown) => {
+      // 409 = alguem mudou o horario no meio (Portal do Parceiro, outra aba).
+      if (value instanceof ApiError && value.status === 409) {
+        setHoursStale(true);
+        void queryClient.invalidateQueries({ queryKey: hoursKey });
+        setHoursProblem(t("integrations.center.merchant.hours.staleError"));
+        return;
+      }
+      onError(value);
+    },
+  });
+
+  // PATCH mesclado: mandar SO a chave do aceite nao apaga merchantId nem as
+  // taxas (mesma prova do painel de taxas).
+  const autoAccept = connection.config?.autoAcceptOrders === true;
+  const toggleAutoAccept = useMutation({
+    mutationFn: (next: boolean) =>
+      api.updateIntegrationConnection(token, connection.publicId, {
+        config: { autoAcceptOrders: next },
+      }),
+    onSuccess: (updated, next) => {
+      queryClient.setQueryData<IntegrationConnection[]>(
+        ["integrations", "connections"],
+        (current) =>
+          current?.map((item) =>
+            item.publicId === updated.publicId ? { ...item, ...updated } : item,
+          ),
+      );
+      onNotice(
+        next
+          ? t("integrations.center.merchant.autoAccept.enabled")
+          : t("integrations.center.merchant.autoAccept.disabled"),
+      );
+    },
+    onError,
+  });
+
+  function editShift(
+    day: OpeningHoursDayOfWeek,
+    index: number,
+    patch: Partial<{ start: string; duration: string }>,
+  ) {
+    setWeek((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        [day]: current[day].map((shift, position) =>
+          position === index ? { ...shift, ...patch } : shift,
+        ),
+      };
+    });
+    setWeekTouched(true);
+    setHoursProblem(null);
+  }
+
+  function submitHours() {
+    if (!week) return;
+    const built = buildWeekOpeningHours(week);
+    if (!built.ok) {
+      setHoursProblem(
+        t(
+          built.problem === "overlap"
+            ? "integrations.center.merchant.hours.overlapError"
+            : "integrations.center.merchant.hours.invalidError",
+          {
+            day: t(
+              `integrations.center.merchant.days.${built.day.toLowerCase()}`,
+            ),
+          },
+        ),
+      );
+      return;
+    }
+    setHoursProblem(null);
+    saveHours.mutate(built.shifts);
+  }
+
+  const statusUnavailable = merchantUnavailableReason(status.data);
+  // A lista do parceiro NAO e "pausas ativas": pausa encerrada continua nela
+  // por horas (medido ~1h45). Sem este filtro o painel anunciava loja pausada,
+  // com botao "Reabrir agora", enquanto a loja vendia — e o clique caia num
+  // 404 que o adapter trata como sucesso, entao a tela dizia "Loja reaberta"
+  // e a linha ficava la para sempre.
+  const interruptionList = (
+    Array.isArray(interruptions.data) ? interruptions.data : []
+  ).filter((pause) => !isPauseOver(pause, now));
+  const activePause =
+    interruptionList.find((pause) => isPauseActiveNow(pause, now)) ?? null;
+  const interruptionsUnavailable = merchantUnavailableReason(
+    interruptions.data,
+  );
+  const hoursUnavailable = merchantUnavailableReason(hours.data);
+  // Fechamento por PENALIDADE vem do STATUS, por operacao — a lista de pausas
+  // nunca traz `reopenable` (o adapter monta id/description/start/end). E so
+  // vale em estado fechado: na loja aberta o parceiro manda `false` do mesmo
+  // jeito, e tratar isso como penalidade inventaria um alarme inexistente.
+  const partnerLocked =
+    Array.isArray(status.data) &&
+    status.data.some(
+      (operation) =>
+        operation.reopenable === false &&
+        (operation.state === "CLOSED" || operation.state === "ERROR"),
+    );
+
+  return (
+    <section
+      className="integration-subpanel integration-merchant"
+      aria-labelledby="integration-merchant-title"
+    >
+      <header>
+        <div>
+          <h3 id="integration-merchant-title">
+            {t("integrations.center.merchant.title")}
+          </h3>
+          <span>{t("integrations.center.merchant.subtitle")}</span>
+        </div>
+        <span className="integration-merchant-brand">
+          {t("integrations.center.merchant.brand")}
+        </span>
+      </header>
+
+      {/* ------------------------------------------------------ status */}
+      <div
+        className="integration-merchant-status"
+        aria-label={t("integrations.center.merchant.statusAria")}
+      >
+        {status.isLoading ? (
+          <p role="status">{t("integrations.center.merchant.loading")}</p>
+        ) : status.isError || statusUnavailable !== null ? (
+          <div className="integration-merchant-unavailable" role="alert">
+            <AlertTriangle size={14} />
+            <span>
+              {statusUnavailable
+                ? t("integrations.center.merchant.unavailableWithReason", {
+                    reason: statusUnavailable,
+                  })
+                : t("integrations.center.merchant.unavailable")}
+            </span>
+            <button className="cust-ghost" onClick={retryStatus}>
+              {t("integrations.center.retry")}
+            </button>
+          </div>
+        ) : (status.data as MerchantStatus[]).length === 0 ? (
+          <p>{t("integrations.center.merchant.statusEmpty")}</p>
+        ) : (
+          <ul className="integration-merchant-operations">
+            {(status.data as MerchantStatus[]).map((operation) => (
+              <li key={`${operation.operation}:${operation.salesChannel ?? ""}`}>
+                <div className="integration-merchant-opline">
+                  <strong>
+                    {merchantOperationLabel(t, operation.operation)}
+                  </strong>
+                  {operation.salesChannel && (
+                    <small>{operation.salesChannel}</small>
+                  )}
+                  <span
+                    className={`integration-merchant-chip ${merchantStateTone(operation.state)}`}
+                  >
+                    {merchantStateLabel(t, operation.state)}
+                  </span>
+                </div>
+                {(operation.validations ?? []).length > 0 && (
+                  <ul className="integration-merchant-validations">
+                    {(operation.validations ?? []).map((validation) => (
+                      <li
+                        key={validation.id}
+                        className={
+                          validation.state === "OK" ? "is-ok" : "is-off"
+                        }
+                      >
+                        {validation.state === "OK" ? (
+                          <Check size={12} aria-hidden="true" />
+                        ) : (
+                          <AlertTriangle size={12} aria-hidden="true" />
+                        )}
+                        <span>{merchantValidationLabel(t, validation)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* ------------------------------------------------------- pausa */}
+      <div className="integration-merchant-pause">
+        <div className="integration-merchant-blockhead">
+          <Pause size={14} aria-hidden="true" />
+          <strong>{t("integrations.center.merchant.pause.title")}</strong>
+          {!pauseDraft && (
+            <button
+              className="cust-ghost"
+              onClick={() => setPauseDraft({ minutes: 60, reason: "" })}
+            >
+              {t("integrations.center.merchant.pause.cta")}
+            </button>
+          )}
+        </div>
+
+        {pauseDraft && (
+          <div className="integration-merchant-pause-form">
+            <span>{t("integrations.center.merchant.pause.presetLabel")}</span>
+            <div
+              className="integration-merchant-presets"
+              role="group"
+              aria-label={t("integrations.center.merchant.pause.presetLabel")}
+            >
+              {MERCHANT_PAUSE_PRESETS.map((minutes) => (
+                <button
+                  key={minutes}
+                  type="button"
+                  className={
+                    pauseDraft.minutes === minutes ? "is-active" : undefined
+                  }
+                  aria-pressed={pauseDraft.minutes === minutes}
+                  onClick={() =>
+                    setPauseDraft({ ...pauseDraft, minutes })
+                  }
+                >
+                  {t(`integrations.center.merchant.pause.preset${minutes}`)}
+                </button>
+              ))}
+            </div>
+            <label htmlFor="integration-merchant-pause-reason">
+              {t("integrations.center.merchant.pause.reasonLabel")}
+              <input
+                id="integration-merchant-pause-reason"
+                value={pauseDraft.reason}
+                maxLength={255}
+                placeholder={t(
+                  "integrations.center.merchant.pause.reasonPlaceholder",
+                )}
+                onChange={(event) =>
+                  setPauseDraft({ ...pauseDraft, reason: event.target.value })
+                }
+              />
+            </label>
+            <div className="integration-merchant-pause-actions">
+              <button
+                type="button"
+                className="cust-ghost"
+                onClick={() => setPauseDraft(null)}
+                disabled={createPause.isPending}
+              >
+                {t("integrations.center.cancel")}
+              </button>
+              {/* Motivo OBRIGATORIO (3..255): pausa sem motivo e
+                  indistinguivel de erro quando alguem investigar por que a
+                  loja fechou no meio do almoco. */}
+              <button
+                type="button"
+                className="cust-danger"
+                onClick={() => createPause.mutate()}
+                disabled={
+                  createPause.isPending ||
+                  pauseDraft.reason.trim().length < 3
+                }
+              >
+                {createPause.isPending
+                  ? t("integrations.center.merchant.pause.pausing")
+                  : t("integrations.center.merchant.pause.confirm")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* "A loja esta pausada AGORA?" se responde da LISTA (start <= agora
+            < end), nunca do status: com pausa ativa criada por nos, o status
+            do parceiro ficou 102s seguidos dizendo "Loja aberta". */}
+        {activePause && (
+          <p className="integration-merchant-pausednow" role="status">
+            <Pause size={13} aria-hidden="true" />
+            {t("integrations.center.merchant.pause.activeNow", {
+              end: formatDateTime(activePause.end),
+            })}
+          </p>
+        )}
+        {partnerLocked && (
+          <p className="integration-merchant-penalty" role="alert">
+            <AlertTriangle size={13} aria-hidden="true" />
+            {t("integrations.center.merchant.pause.notReopenable")}
+          </p>
+        )}
+
+        {/* A ORDEM importa: carregando e falha vem ANTES de "nenhuma pausa
+            ativa", porque essa frase e uma AFIRMACAO — "a loja esta vendendo"
+            — e nao o vazio da lista. Sem estes dois ramos, um 401 de token
+            expirado, um 404 de conexao recriada ou um 5xx deixavam
+            `interruptions.data` undefined, `interruptionList` caia para []
+            e o painel garantia que nao havia pausa nenhuma para uma loja
+            parada ha duas horas — sem a faixa "Loja pausada agora" e sem o
+            botao "Reabrir agora". Os blocos vizinhos (status e horarios) ja
+            tratavam isso; so este ficou sem. */}
+        {interruptions.isLoading ? (
+          <p className="integration-merchant-nopause" role="status">
+            {t("integrations.center.merchant.loading")}
+          </p>
+        ) : interruptions.isError ? (
+          <div className="integration-merchant-unavailable" role="alert">
+            <AlertTriangle size={14} />
+            <span>{t("integrations.center.merchant.pause.listFailed")}</span>
+            <button
+              className="cust-ghost"
+              onClick={() => void interruptions.refetch()}
+            >
+              {t("integrations.center.retry")}
+            </button>
+          </div>
+        ) : interruptionsUnavailable !== null ? (
+          <p className="integration-merchant-nopause" role="status">
+            {t("integrations.center.merchant.pause.listUnavailable")}
+          </p>
+        ) : interruptionList.length === 0 ? (
+          <p className="integration-merchant-nopause">
+            {t("integrations.center.merchant.pause.none")}
+          </p>
+        ) : (
+          <ul className="integration-merchant-interruptions">
+            {interruptionList.map((pause) => (
+              <li key={pause.id}>
+                <span>
+                  <strong>
+                    {pause.description ||
+                      t("integrations.center.merchant.pause.noReason")}
+                  </strong>
+                  <small>
+                    {t("integrations.center.merchant.pause.window", {
+                      start: formatDateTime(pause.start),
+                      end: formatDateTime(pause.end),
+                    })}
+                  </small>
+                </span>
+                {/* Fechada por penalidade: oferecer "Reabrir agora" seria um
+                    clique que sempre falha, com erro generico. */}
+                {pause.reopenable !== false && !partnerLocked && (
+                  <button
+                    className="cust-primary"
+                    onClick={() => reopen.mutate(pause.id)}
+                    disabled={reopen.isPending}
+                  >
+                    {reopen.isPending
+                      ? t("integrations.center.merchant.pause.reopening")
+                      : t("integrations.center.merchant.pause.reopen")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* ----------------------------------------------------- horarios */}
+      <div className="integration-merchant-hours">
+        <div className="integration-merchant-blockhead">
+          <Clock size={14} aria-hidden="true" />
+          <strong>{t("integrations.center.merchant.hours.title")}</strong>
+        </div>
+        <p className="integration-merchant-hours-warning" role="note">
+          <AlertTriangle size={13} aria-hidden="true" />
+          {t("integrations.center.merchant.hours.closedWarning")}
+        </p>
+        {hours.isLoading ? (
+          <p role="status">{t("integrations.center.merchant.loading")}</p>
+        ) : hours.isError || hoursUnavailable !== null ? (
+          <div className="integration-merchant-unavailable" role="alert">
+            <AlertTriangle size={14} />
+            <span>
+              {hoursUnavailable
+                ? t("integrations.center.merchant.unavailableWithReason", {
+                    reason: hoursUnavailable,
+                  })
+                : t("integrations.center.merchant.unavailable")}
+            </span>
+            <button className="cust-ghost" onClick={() => hours.refetch()}>
+              {t("integrations.center.retry")}
+            </button>
+          </div>
+        ) : week ? (
+          <>
+            {/* Horario trocado por fora com edicao aberta: gravar o rascunho
+                velho FECHA o dia que o outro acabou de criar. */}
+            {hoursStale && (
+              <div className="integration-merchant-unavailable" role="alert">
+                <AlertTriangle size={14} />
+                <span>
+                  {t("integrations.center.merchant.hours.staleWarning")}
+                </span>
+                <button className="cust-ghost" onClick={reloadHoursFromPartner}>
+                  {t("integrations.center.merchant.hours.reload")}
+                </button>
+              </div>
+            )}
+            <ul className="integration-merchant-week">
+              {WEEK_DAYS.map((day) => (
+                <li key={day}>
+                  <div className="integration-merchant-dayline">
+                    <strong>
+                      {t(
+                        `integrations.center.merchant.days.${day.toLowerCase()}`,
+                      )}
+                    </strong>
+                    {week[day].length === 0 && (
+                      <em>
+                        {t("integrations.center.merchant.hours.closedDay")}
+                      </em>
+                    )}
+                    <button
+                      type="button"
+                      className="cust-ghost"
+                      onClick={() => {
+                        setWeek((current) =>
+                          current
+                            ? {
+                                ...current,
+                                [day]: [
+                                  ...current[day],
+                                  { start: "11:00", duration: "240" },
+                                ],
+                              }
+                            : current,
+                        );
+                        setWeekTouched(true);
+                        setHoursProblem(null);
+                      }}
+                    >
+                      <Plus size={13} aria-hidden="true" />{" "}
+                      {t("integrations.center.merchant.hours.addShift")}
+                    </button>
+                  </div>
+                  {week[day].map((shift, index) => (
+                    <div
+                      className="integration-merchant-shift"
+                      key={`${day}-${index}`}
+                    >
+                      <label>
+                        {t("integrations.center.merchant.hours.start")}
+                        <input
+                          type="time"
+                          value={shift.start}
+                          onChange={(event) =>
+                            editShift(day, index, {
+                              start: event.target.value,
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        {t("integrations.center.merchant.hours.duration")}
+                        <input
+                          inputMode="numeric"
+                          value={shift.duration}
+                          maxLength={4}
+                          onChange={(event) =>
+                            editShift(day, index, {
+                              duration: event.target.value,
+                            })
+                          }
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        aria-label={t(
+                          "integrations.center.merchant.hours.removeShift",
+                        )}
+                        onClick={() => {
+                          setWeek((current) =>
+                            current
+                              ? {
+                                  ...current,
+                                  [day]: current[day].filter(
+                                    (_, position) => position !== index,
+                                  ),
+                                }
+                              : current,
+                          );
+                          setWeekTouched(true);
+                          setHoursProblem(null);
+                        }}
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </li>
+              ))}
+            </ul>
+            {hoursProblem && (
+              <small className="wizard-field-error" role="alert">
+                {hoursProblem}
+              </small>
+            )}
+            <div className="integration-fees-actions">
+              <button
+                className="cust-primary"
+                onClick={submitHours}
+                disabled={saveHours.isPending || !weekTouched || hoursStale}
+              >
+                {saveHours.isPending
+                  ? t("integrations.center.merchant.hours.saving")
+                  : t("integrations.center.merchant.hours.save")}
+              </button>
+            </div>
+          </>
+        ) : null}
+      </div>
+
+      {/* ------------------------------------------------- aceite auto */}
+      <div className="integration-merchant-autoaccept">
+        <div className="integration-merchant-blockhead">
+          <Zap size={14} aria-hidden="true" />
+          <strong>
+            {t("integrations.center.merchant.autoAccept.title")}
+          </strong>
+          <label className="integration-merchant-switch">
+            <input
+              type="checkbox"
+              checked={autoAccept}
+              disabled={toggleAutoAccept.isPending}
+              onChange={(event) =>
+                toggleAutoAccept.mutate(event.target.checked)
+              }
+            />
+            <span>
+              {autoAccept
+                ? t("integrations.center.merchant.autoAccept.on")
+                : t("integrations.center.merchant.autoAccept.off")}
+            </span>
+          </label>
+        </div>
+        {/* Aviso honesto do SLA: sem confirmacao em 8 minutos o iFood
+            cancela sozinho COM penalidade. Recusa automatica nao existe —
+            recusar e decisao humana. */}
+        <p>{t("integrations.center.merchant.autoAccept.body")}</p>
+      </div>
     </section>
   );
 }
@@ -1350,10 +2840,30 @@ function IssueList({
             <li key={issue.id}>
               <AlertTriangle size={15} />
               <span>
-                <strong>{issue.issueType}</strong>
+                {/* O NOME primeiro quando existe. O codigo do parceiro
+                    ("3397") nao diz nada a quem precisa escolher o produto
+                    local; sem o nome a pendencia e visivel mas inacionavel. */}
+                <strong>
+                  {issue.expected?.productName ?? issue.issueType}
+                </strong>
                 {issue.entityType ??
                   t("integrations.center.issues.entityFallback")}{" "}
                 · {issue.externalId ?? t("integrations.center.issues.noExternalId")}
+                {issue.expected?.productName && (
+                  <small>
+                    {t("integrations.center.issues.productEvidence", {
+                      quantity: issue.actual?.quantity ?? 1,
+                      order:
+                        issue.actual?.externalOrderId?.slice(0, 8) ??
+                        t("integrations.center.issues.noExternalId"),
+                    })}
+                  </small>
+                )}
+                {issue.expected?.mappableByReference === false && (
+                  <small className="issue-warn">
+                    {t("integrations.center.issues.noReferenceWarning")}
+                  </small>
+                )}
                 <small>
                   {t("integrations.center.issues.seenAt", {
                     date: formatDateTime(issue.lastSeenAt),
@@ -1372,7 +2882,11 @@ function IssueList({
                         issueId: issue.id,
                         entityType: issue.entityType as string,
                         externalId: issue.externalId as string,
-                        search: "",
+                        // Ja abre buscando pelo nome que veio do parceiro: na
+                        // maioria dos casos o produto local se chama quase
+                        // igual, e o operador so confirma em vez de adivinhar
+                        // o que digitar.
+                        search: issue.expected?.productName ?? "",
                         targetId: "",
                         confirm: "",
                         reason: "",
@@ -1503,13 +3017,28 @@ function HealthFact({
   );
 }
 
+/**
+ * Escolhe o stream que o botao de sincronizar dispara.
+ *
+ * O baseline vem primeiro quando existe, porque e ele que reconcilia por
+ * instantaneo. Mas nem todo provider TEM baseline: um que entrega fila de
+ * eventos (o iFood) declara `baselineStreams` vazio de proposito, e cair num
+ * palpite fixo como `"products"` fazia o servidor recusar com
+ * "Stream products nao suportado por ifood".
+ *
+ * O catalogo ja publica `streams`; usar a primeira entrada dele mantem a
+ * escolha honesta para qualquer adapter, inclusive os que ainda nao existem.
+ */
 function streamFor(
   provider: string,
   providers: IntegrationProvider[] | undefined,
 ) {
+  const catalogued = providers?.find(
+    (candidate) => candidate.provider === provider,
+  );
   return (
-    providers?.find((candidate) => candidate.provider === provider)
-      ?.baselineStreams[0] ??
+    catalogued?.baselineStreams[0] ??
+    catalogued?.streams[0] ??
     (provider === "nuvem-fiscal" ? "fiscal-documents" : "products")
   );
 }
@@ -1542,10 +3071,83 @@ function connectionStatus(
   );
 }
 
-function formatDateTime(value: string) {
+/**
+ * Data legivel — ou "—".
+ *
+ * `Intl.DateTimeFormat.format` LANCA `RangeError: Invalid time value` em data
+ * invalida, e o valor vem do parceiro: o iFood omite `end` em algumas pausas.
+ * Sem esta guarda, uma unica pausa sem data derrubava o painel "Loja no
+ * iFood" (e a aba de Integracoes junto) durante o render — justo a tela do
+ * botao de pausar/reabrir a loja.
+ */
+function formatDateTime(value: string | null | undefined) {
+  if (!value) return "—";
+  const parsed = new Date(value);
+  if (!Number.isFinite(parsed.getTime())) return "—";
   return new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
     timeStyle: "short",
-  }).format(new Date(value));
+  }).format(parsed);
 }
 import "../../customers.css";
+
+/**
+ * A URL de webhook DESTA conexao, pronta para colar no Portal.
+ *
+ * Existe porque a frente do webhook tinha backend, rota publica, HMAC, teste e
+ * item de checklist — e nenhum elo de tela. O caminho e
+ * `<host da API>/webhooks/providers/ifood/<publicId>`, e nem o host nem o
+ * `publicId` apareciam em lugar nenhum do app: o item de prontidao mandava
+ * cadastrar a URL no Portal, admitia nao saber se ela foi cadastrada, e nunca
+ * dizia qual era. Sem ler o codigo-fonte, a frente 11 nao podia ser ativada.
+ *
+ * A URL NAO e segredo (a autenticidade vem do HMAC do corpo com o
+ * clientSecret, que continua fora daqui) — por isso pode ser exibida e
+ * copiada.
+ */
+function ChannelWebhookUrlCard({ publicId }: { publicId: string }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const url = `${config.apiUrl}/webhooks/providers/ifood/${publicId}`;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2_000);
+    } catch {
+      // Clipboard bloqueado (http, permissao negada): a URL segue visivel e
+      // selecionavel na tela — o dado nunca depende do botao.
+      setCopied(false);
+    }
+  }
+
+  return (
+    <section
+      className="integration-subpanel integration-webhook-url"
+      aria-labelledby="integration-webhook-url-title"
+    >
+      <header>
+        <Link2 size={16} aria-hidden="true" />
+        <div>
+          <strong id="integration-webhook-url-title">
+            {t("integrations.center.webhookUrl.title")}
+          </strong>
+          <span>{t("integrations.center.webhookUrl.subtitle")}</span>
+        </div>
+      </header>
+      <p className="integration-webhook-url-value">
+        <code>{url}</code>
+        <button type="button" className="cust-ghost" onClick={() => void copy()}>
+          <ClipboardCopy size={14} aria-hidden="true" />{" "}
+          {copied
+            ? t("integrations.center.webhookUrl.copied")
+            : t("integrations.center.webhookUrl.copy")}
+        </button>
+      </p>
+      <p className="integration-webhook-url-hint">
+        {t("integrations.center.webhookUrl.hint")}
+      </p>
+    </section>
+  );
+}

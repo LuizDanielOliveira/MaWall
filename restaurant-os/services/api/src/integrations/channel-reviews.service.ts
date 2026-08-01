@@ -1,0 +1,1337 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  IntegrationConnectionStatus,
+  Prisma,
+  ProviderCommandStatus,
+  ProviderCommandType,
+} from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
+import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { AdapterRegistryService } from './adapter-registry.service';
+import {
+  IFOOD_REVIEW_ANSWER_MAX_LENGTH,
+  IFOOD_REVIEW_ANSWER_MIN_LENGTH,
+  IFOOD_REVIEW_MAX_WINDOW_DAYS as REVIEW_MAX_WINDOW_DAYS,
+  IFOOD_REVIEW_WINDOW_SAFETY_MS as REVIEW_WINDOW_SAFETY_MS,
+} from './adapters/ifood.adapter';
+import type { AdapterContext } from './contracts/integration-adapter';
+import { IntegrationConnectionsService } from './integration-connections.service';
+import { deriveCommandIdempotencyKey } from './provider-command-journal';
+
+/**
+ * Avaliacoes da loja no parceiro (modulo Review da jornada Restaurante).
+ *
+ * Duas metades:
+ *
+ * 1. ESPELHO. Um tick no ciclo do scheduler de integracao pagina as avaliacoes
+ *    e faz upsert por (connectionId, externalId). O upsert NUNCA sobrescreve
+ *    `answered`/`answerText`/`answeredAt`: a resposta e gravada aqui ANTES de
+ *    sair para o parceiro, e a pagina dele pode levar minutos para refletir —
+ *    reescrever com o retrato antigo apagaria o texto que o dono acabou de
+ *    escrever, que e uma perda de trabalho humano irrecuperavel.
+ *
+ * 2. RESPOSTA. `answer()` grava local e enfileira ANSWER_REVIEW no diario de
+ *    comandos (retry + auditoria de graca). Enviar direto da rota faria o
+ *    operador perder o texto num timeout do parceiro.
+ *
+ * PAREDES HONESTAS (documentadas, nunca mascaradas):
+ * - 403 do modulo Review = o app nao tem o modulo habilitado no Portal. Nao e
+ *   erro de codigo: a execucao e PULADA com motivo, logada UMA vez por
+ *   conexao+motivo, e o resto da sincronizacao segue.
+ * - 404 em todos os caminhos = o caminho REST do modulo nao esta confirmado
+ *   (o adapter tipa como IFOOD_REVIEW_PATH_UNCONFIRMED). Mesmo tratamento.
+ * - Sem resumo do parceiro, `summary` e `null`. Calcular a media a partir do
+ *   nosso espelho seria uma media de uma AMOSTRA parcial apresentada como a
+ *   nota da loja — o numero errado no lugar mais visivel da tela.
+ */
+
+/**
+ * Contrato (1) da onda 3, pinado entre os agentes: os metodos vivem em
+ * adapters/ifood.adapter.ts (outro agente e o dono do arquivo). Duck-typing
+ * tipado local ate o tipo IntegrationAdapter ganhar as assinaturas — metodo
+ * ausente degrada para "indisponivel" com motivo proprio, nunca quebra a rota
+ * nem o ciclo de sincronizacao.
+ */
+export type IfoodReviewCapable = {
+  fetchReviews?: (
+    context: AdapterContext,
+    query: { page?: number; size?: number; dateFrom?: string; dateTo?: string },
+  ) => Promise<PartnerReviewPage>;
+  fetchReviewSummary?: (
+    context: AdapterContext,
+  ) => Promise<PartnerReviewSummary | PartnerUnavailable>;
+  answerReview?: (
+    context: AdapterContext,
+    reviewId: string,
+    text: string,
+    extra?: Record<string, unknown>,
+  ) => Promise<{ ok: boolean }>;
+  supportedCommands?: readonly string[];
+};
+
+export type PartnerUnavailable = { unavailable: true; reason: string };
+
+export type PartnerReviewItem = {
+  id: string;
+  rating: number | null;
+  comment: string | null;
+  customerName: string | null;
+  /** Pedido NO PARCEIRO, nao o Order local. */
+  orderId: string | null;
+  createdAt: string | null;
+  answered: boolean;
+  answer: { text: string; createdAt?: string | null } | null;
+  surveyId?: string | null;
+};
+
+export type PartnerReviewPage = {
+  items: PartnerReviewItem[];
+  page: number;
+  size: number;
+  hasNextPage: boolean;
+};
+
+export type PartnerReviewSummary = {
+  average: number | null;
+  count: number | null;
+  distribution: Record<string, number> | null;
+};
+
+/** O resumo devolvido pela rota: nunca inventado, nunca calculado do espelho. */
+export type ChannelReviewSummary = PartnerReviewSummary;
+
+/**
+ * Estado do ENVIO da resposta ao parceiro (o diario de comandos), separado de
+ * `answered` (que e a gravacao local). A tela precisa dos dois: "respondido
+ * aqui, ainda nao entregue la" e um estado real e frequente enquanto a
+ * homologacao do modulo nao sai.
+ */
+export type ChannelReviewAnswerDelivery =
+  | 'PENDING'
+  | 'IN_FLIGHT'
+  | 'SENT'
+  | 'REJECTED'
+  | 'FAILED'
+  | 'ABANDONED';
+
+export type ChannelReviewListItem = {
+  id: string;
+  connectionId: string;
+  externalId: string;
+  orderId: string | null;
+  rating: number | null;
+  comment: string | null;
+  customerName: string | null;
+  publishedAt: string | null;
+  answered: boolean;
+  answerText: string | null;
+  answeredAt: string | null;
+  answeredByUserId: string | null;
+  /** Null = nunca houve comando (avaliacao sem resposta). */
+  answerDelivery: ChannelReviewAnswerDelivery | null;
+  answerError: string | null;
+};
+
+/**
+ * O espelho de avaliacoes esta REALMENTE alimentado?
+ *
+ * Existe porque lista vazia e ambigua e a tela precisa desfazer a ambiguidade.
+ * "Nenhuma avaliacao esperando resposta" e "o modulo Review nunca devolveu uma
+ * linha (403 no Portal)" davam a MESMA resposta `items: []`, e a tela
+ * escolhia a leitura otimista — afirmando "nada pendente com o cliente" para
+ * uma loja com 14 avaliacoes de 1-2 estrelas sem resposta no app do parceiro.
+ *
+ * `reason` carrega o motivo tecnico do skip (IFOOD_REVIEWS_FORBIDDEN,
+ * ADAPTER_WITHOUT_REVIEWS, NEVER_SYNCED, NO_CONNECTION...) para a tela
+ * traduzir. Nunca e null quando `ok` e false.
+ */
+export type ChannelReviewMirrorState = {
+  ok: boolean;
+  reason: string | null;
+  /** Ultima rodada COMPLETA, em ISO. Null = nenhuma ate agora. */
+  syncedAt: string | null;
+};
+
+export type ChannelReviewListResult = {
+  items: ChannelReviewListItem[];
+  page: number;
+  size: number;
+  total: number;
+  summary: ChannelReviewSummary | null;
+  mirror: ChannelReviewMirrorState;
+};
+
+/**
+ * Limites do texto da resposta.
+ *
+ * O contrato entre os agentes falava em 1..1000; a SONDA do adapter mediu o
+ * que o parceiro realmente aceita — 10..300, com 400 fora disso — e medicao
+ * ganha de contrato. Os numeros vem do adapter para que a API, a tela e o
+ * envio usem UM contador so: um contador de 1000 deixaria o dono escrever um
+ * texto que so seria recusado la na frente, com o trabalho ja feito.
+ */
+export {
+  IFOOD_REVIEW_ANSWER_MAX_LENGTH as REVIEW_ANSWER_MAX_LENGTH,
+  IFOOD_REVIEW_ANSWER_MIN_LENGTH as REVIEW_ANSWER_MIN_LENGTH,
+} from './adapters/ifood.adapter';
+
+export const REVIEW_LIST_MAX_SIZE = 100;
+export const REVIEW_LIST_DEFAULT_SIZE = 20;
+
+/**
+ * Paginacao do espelho.
+ *
+ * Nao ha parada antecipada por "esta pagina nao trouxe nada novo": a ORDEM em
+ * que o parceiro devolve as avaliacoes nao esta confirmada (a loja de teste
+ * tem zero avaliacoes), e se a lista vier da mais antiga para a mais nova,
+ * parar na primeira pagina conhecida deixaria de ver justamente as novas. Em
+ * vez disso ha teto por rodada e, quando ele e alcancado com o parceiro ainda
+ * dizendo `hasNextPage`, a rodada REGISTRA `REVIEW_PAGE_CAP_REACHED` — truncar
+ * em silencio esconderia avaliacoes sem resposta.
+ */
+const SYNC_PAGE_SIZE = 50;
+const SYNC_MAX_PAGES = 20;
+/**
+ * Folga da janela incremental. Duas horas cobrem desalinhamento de relogio e
+ * atraso de publicacao do parceiro sem trazer o historico inteiro de volta.
+ */
+const SYNC_WINDOW_OVERLAP_MS = 2 * 60 * 60 * 1_000;
+
+/** Resumo do parceiro cacheado por conexao — a lista recarrega com frequencia. */
+const SUMMARY_CACHE_TTL_MS = 60_000;
+/** Resultado NEGATIVO vive menos: um blip do parceiro nao pode durar 1 minuto. */
+const SUMMARY_FAILURE_CACHE_TTL_MS = 10_000;
+
+type SyncableConnection = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  provider: string;
+  adapterVersion: number;
+  mode: 'SHADOW_READ_ONLY' | 'READ_ONLY';
+  secretRef: string | null;
+  config: Prisma.JsonValue | null;
+};
+
+type ReviewAnnouncement = {
+  tenantId: string;
+  branchId: string;
+  connectionId: string;
+  reviewId: string;
+};
+
+@Injectable()
+export class ChannelReviewsService {
+  private readonly logger = new Logger(ChannelReviewsService.name);
+
+  /**
+   * Ultima tentativa por conexao, em memoria. Perder isto num restart so
+   * antecipa uma rodada — o upsert e idempotente.
+   */
+  private readonly lastAttemptAt = new Map<string, number>();
+
+  /**
+   * Motivos ja logados por conexao. O 403 de modulo nao habilitado e
+   * PERMANENTE ate alguem mexer no Portal: logar a cada 15 minutos encheria o
+   * log de producao com a mesma linha para sempre.
+   */
+  private readonly loggedSkips = new Set<string>();
+
+  private readonly summaryCache = new Map<
+    string,
+    { expiresAt: number; value: PartnerReviewSummary | PartnerUnavailable }
+  >();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly connections: IntegrationConnectionsService,
+    private readonly registry: AdapterRegistryService,
+    private readonly realtime: RealtimeService,
+    private readonly audit: AuditLogService,
+  ) {}
+
+  private intervalMs(): number {
+    const configured = Number(
+      process.env.CHANNEL_REVIEWS_SYNC_INTERVAL_SECONDS ?? 900,
+    );
+    const seconds = Number.isFinite(configured)
+      ? Math.min(86_400, Math.max(60, configured))
+      : 900;
+    return seconds * 1_000;
+  }
+
+  /**
+   * Uma rodada do espelho de avaliacoes, chamada pelo ciclo do scheduler.
+   *
+   * A leitura das conexoes e cross-tenant de proposito (job de plataforma,
+   * mesmo caso de `enqueueDueConnections`) e por isso vai em SQL cru; toda
+   * escrita volta a ter tenantId literal.
+   */
+  async syncDueConnections(now = new Date()) {
+    const summary = {
+      connections: 0,
+      created: 0,
+      updated: 0,
+      skipped: [] as Array<{ connectionId: string; reason: string }>,
+    };
+    const connections = await this.prisma.$queryRaw<SyncableConnection[]>(
+      Prisma.sql`
+        SELECT "id", "tenantId", "branchId", "provider", "adapterVersion",
+               "mode"::text AS "mode", "secretRef", "config"
+        FROM "IntegrationConnection"
+        WHERE "provider" = 'ifood'
+          AND "status" IN (
+            'ACTIVE'::"IntegrationConnectionStatus",
+            'DEGRADED'::"IntegrationConnectionStatus"
+          )
+        ORDER BY "id" ASC
+      `,
+    );
+
+    const announcements: ReviewAnnouncement[] = [];
+    for (const connection of connections) {
+      const last = this.lastAttemptAt.get(connection.id) ?? 0;
+      if (now.getTime() - last < this.intervalMs()) continue;
+      this.lastAttemptAt.set(connection.id, now.getTime());
+      summary.connections += 1;
+      try {
+        const outcome = await this.syncConnection(connection, announcements);
+        if ('skippedReason' in outcome) {
+          this.noteSkip(connection.id, outcome.skippedReason);
+          await this.recordMirrorState(connection, outcome.skippedReason);
+          summary.skipped.push({
+            connectionId: connection.id,
+            reason: outcome.skippedReason,
+          });
+        } else {
+          summary.created += outcome.created;
+          summary.updated += outcome.updated;
+          await this.recordMirrorState(connection, null, now);
+        }
+      } catch (error) {
+        // Sem stack e sem corpo: mensagem de provedor pode carregar dado do
+        // cliente que avaliou.
+        const reason = reviewErrorCode(error);
+        this.noteSkip(connection.id, reason);
+        await this.recordMirrorState(connection, reason);
+        summary.skipped.push({ connectionId: connection.id, reason });
+      }
+    }
+
+    // POS-commit de tudo: dentro da transacao a avaliacao nao existe para
+    // ninguem. Payload so com IDS — comentario e nome de cliente nao vao para
+    // uma sala de socket cuja permissao de entrada nao e a desta tela.
+    for (const announcement of announcements) {
+      try {
+        this.realtime.emitToBranch(
+          announcement.tenantId,
+          announcement.branchId,
+          'channel.review',
+          {
+            reviewId: announcement.reviewId,
+            connectionId: announcement.connectionId,
+          },
+        );
+      } catch {
+        /* o refetch periodico da tela cobre a perda do aviso */
+      }
+    }
+    return summary;
+  }
+
+  /**
+   * Grava o estado do espelho na PROPRIA conexao.
+   *
+   * O `noteSkip` acima e so um log deduplicado em memoria: some no restart e
+   * nao chega a tela nenhuma. Sem esta linha no banco, uma loja cujo modulo
+   * Review nao esta habilitado no Portal (403, o caso normal enquanto a
+   * homologacao da onda 3 nao sai) via a rota devolver `items: []` e a tela
+   * afirmar "nenhuma avaliacao esperando resposta" — enquanto as avaliacoes
+   * 1-2 estrelas se acumulavam sem resposta no app do parceiro.
+   *
+   * Falha de escrita NAO derruba a rodada: o espelho vale mais que o
+   * termometro dele.
+   */
+  private async recordMirrorState(
+    connection: { id: string; tenantId: string },
+    skipReason: string | null,
+    syncedAt?: Date,
+  ) {
+    try {
+      await this.prisma.integrationConnection.updateMany({
+        where: { id: connection.id, tenantId: connection.tenantId },
+        data: {
+          reviewSyncSkipReason: skipReason ? skipReason.slice(0, 120) : null,
+          ...(syncedAt ? { reviewSyncedAt: syncedAt } : {}),
+        },
+      });
+    } catch {
+      /* termometro do espelho nao pode derrubar o espelho */
+    }
+  }
+
+  private noteSkip(connectionId: string, reason: string) {
+    const key = `${connectionId}:${reason}`;
+    if (this.loggedSkips.has(key)) return;
+    this.loggedSkips.add(key);
+    this.logger.warn(
+      `Avaliacoes puladas para a conexao ${connectionId}: ${reason}.`,
+    );
+  }
+
+  private async syncConnection(
+    connection: SyncableConnection,
+    announcements: ReviewAnnouncement[],
+  ): Promise<{ created: number; updated: number } | { skippedReason: string }> {
+    let adapter: IfoodReviewCapable;
+    try {
+      adapter = this.registry.get(
+        connection.provider,
+        connection.adapterVersion,
+      );
+    } catch {
+      return { skippedReason: 'ADAPTER_UNAVAILABLE' };
+    }
+    if (typeof adapter.fetchReviews !== 'function') {
+      // O adapter ainda nao expoe o modulo Review: pular com nome proprio e
+      // mais honesto do que quebrar o ciclo de sincronizacao.
+      return { skippedReason: 'ADAPTER_WITHOUT_REVIEWS' };
+    }
+    const context = this.connections.context(connection);
+    const window = await this.syncWindow(connection);
+
+    let created = 0;
+    let updated = 0;
+    let truncated = false;
+    for (let page = 1; page <= SYNC_MAX_PAGES; page += 1) {
+      const response = await adapter.fetchReviews(context, {
+        page,
+        size: SYNC_PAGE_SIZE,
+        // A janela sai do PROPRIO espelho (a avaliacao mais nova que ja temos,
+        // menos a folga), e nao de um marcador em memoria: assim ela sobrevive
+        // a restart e a troca de instancia. Sem ela, uma loja com 4.000
+        // avaliacoes refazia as mesmas 20 paginas a cada rodada e nunca
+        // alcancava as paginas 21..80 — a tela congelava nas mais antigas.
+        ...(window ? { dateFrom: window } : {}),
+      });
+      const items = Array.isArray(response?.items) ? response.items : [];
+      for (const item of items) {
+        const normalized = normalizePartnerReview(item);
+        if (!normalized) continue;
+        // Isolado por ITEM: uma avaliacao com dado que o banco recusa nao pode
+        // levar junto o resto da pagina e todas as paginas seguintes.
+        let outcome: 'CREATED' | 'UPDATED' | 'UNCHANGED';
+        try {
+          outcome = await this.upsertReview(connection, normalized);
+        } catch (error) {
+          this.noteSkip(connection.id, reviewErrorCode(error));
+          continue;
+        }
+        if (outcome === 'CREATED') {
+          created += 1;
+          announcements.push({
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            connectionId: connection.id,
+            reviewId: normalized.externalId,
+          });
+        } else if (outcome === 'UPDATED') {
+          updated += 1;
+        }
+      }
+      if (response?.hasNextPage !== true) break;
+      // O parceiro ainda tem pagina e o teto acabou: a rodada truncou, e isso
+      // aparece no resumo em vez de sumir.
+      if (page === SYNC_MAX_PAGES) truncated = true;
+    }
+    if (truncated) this.noteSkip(connection.id, 'REVIEW_PAGE_CAP_REACHED');
+    return { created, updated };
+  }
+
+  /**
+   * Inicio da janela a pedir ao parceiro, em ISO — ou `null` na primeira
+   * varredura desta conexao (quando ainda nao ha espelho, a rodada tem de
+   * cobrir tudo o que o parceiro der).
+   *
+   * A folga de `SYNC_WINDOW_OVERLAP_MS` existe porque `publishedAt` e a hora
+   * do PARCEIRO: pedir exatamente a partir da mais nova conhecida perderia
+   * qualquer avaliacao publicada com carimbo anterior a ela (relogio, fila do
+   * parceiro, avaliacao editada). O teto de 90 dias e do proprio parceiro —
+   * pedir mais que isso volta 400.
+   *
+   * DUAS armadilhas resolvidas aqui:
+   *
+   * 1. `publishedAt` e NULLABLE e no Postgres `ORDER BY ... DESC` e NULLS
+   *    FIRST: uma unica avaliacao sem data reconhecida (o shape do item nao
+   *    esta confirmado — ver `IFOOD_REVIEW_ITEM_SHAPE`) vencia o `findFirst` e
+   *    desligava a janela incremental PARA SEMPRE. `nulls: 'last'` mantem a
+   *    eleicao na avaliacao mais nova COM data.
+   * 2. O piso de 90 dias e recalculado do lado do adapter alguns instantes
+   *    depois, com a MESMA regra e um relogio que ja andou: devolver o piso
+   *    cru fazia `fetchReviews` recusar com IFOOD_REVIEW_WINDOW_TOO_OLD antes
+   *    de tocar a rede, e a rodada inteira daquela conexao virava um skip
+   *    logado uma unica vez. A folga de `REVIEW_WINDOW_SAFETY_MS` mantem o
+   *    valor devolvido DENTRO da janela mesmo com a diferenca entre os dois
+   *    relogios.
+   */
+  private async syncWindow(connection: {
+    id: string;
+    tenantId: string;
+  }): Promise<string | null> {
+    const newest = await this.prisma.channelReview.findFirst({
+      where: { tenantId: connection.tenantId, connectionId: connection.id },
+      orderBy: { publishedAt: { sort: 'desc', nulls: 'last' } },
+      select: { publishedAt: true },
+    });
+    if (!newest?.publishedAt) return null;
+    const floor =
+      Date.now() -
+      REVIEW_MAX_WINDOW_DAYS * 24 * 60 * 60 * 1_000 +
+      REVIEW_WINDOW_SAFETY_MS;
+    const from = Math.max(
+      floor,
+      newest.publishedAt.getTime() - SYNC_WINDOW_OVERLAP_MS,
+    );
+    return new Date(from).toISOString();
+  }
+
+  /**
+   * Upsert por (connectionId, externalId) que NUNCA toca a resposta local.
+   *
+   * A resposta e gravada aqui antes de sair para o parceiro; a pagina dele
+   * pode levar minutos para refleti-la. Se o upsert copiasse o `answered` do
+   * retrato antigo, a resposta recem-escrita sumiria da tela e o dono a
+   * escreveria de novo — duas respostas na mesma avaliacao.
+   */
+  private async upsertReview(
+    connection: SyncableConnection,
+    review: NormalizedReview,
+  ): Promise<'CREATED' | 'UPDATED' | 'UNCHANGED'> {
+    const existing = await this.prisma.channelReview.findFirst({
+      where: {
+        tenantId: connection.tenantId,
+        connectionId: connection.id,
+        externalId: review.externalId,
+      },
+      select: {
+        id: true,
+        rating: true,
+        comment: true,
+        customerName: true,
+        orderId: true,
+        publishedAt: true,
+        answered: true,
+        answerText: true,
+        // Quem respondeu decide se a resposta do parceiro pode entrar: com
+        // autor local ha trabalho humano para proteger; sem autor, a linha so
+        // espelha o que o parceiro tem.
+        answeredByUserId: true,
+      },
+    });
+
+    if (!existing) {
+      // A resposta que o PARCEIRO ja tem entra so no nascimento da linha: e a
+      // unica hora em que nao existe resposta local para proteger.
+      try {
+        await this.prisma.channelReview.create({
+          data: {
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            connectionId: connection.id,
+            externalId: review.externalId,
+            orderId: review.orderId,
+            rating: review.rating,
+            comment: review.comment,
+            customerName: review.customerName,
+            publishedAt: review.publishedAt,
+            answered: review.partnerAnswerText !== null,
+            answerText: review.partnerAnswerText,
+            answeredAt: review.partnerAnsweredAt,
+            payload: review.payload,
+          },
+        });
+        return 'CREATED';
+      } catch (error) {
+        // Duas instancias da API ficam "due" na mesma janela e paginam as
+        // MESMAS avaliacoes: as duas leem `existing = null` e as duas criam. A
+        // perdedora recebia P2002 e a excecao subia ate o catch por conexao,
+        // abortando a rodada inteira — o resto daquela pagina e todas as
+        // paginas seguintes nao eram espelhados, com o codigo do Prisma
+        // vazando no log como se fosse motivo de negocio.
+        //
+        // A colisao do indice unico e exatamente o sinal de que a linha JA
+        // existe: nada a fazer alem de contar como escrita de outro.
+        if (!isUniqueViolation(error)) throw error;
+        return 'UNCHANGED';
+      }
+    }
+
+    // A resposta do parceiro so entra quando NAO ha resposta nossa. Sem isto o
+    // espelho nunca aprendia a resposta que o dono escreveu pelo APP do iFood
+    // (habito de anos): a linha ficava `answered: false` para sempre, o filtro
+    // "nao respondidas" insistia em cobra-la, e responder de novo por aqui
+    // gerava uma segunda resposta que o parceiro recusa.
+    const adoptPartnerAnswer =
+      existing.answeredByUserId === null &&
+      review.partnerAnswerText !== null &&
+      (!existing.answered || existing.answerText !== review.partnerAnswerText);
+
+    const changed =
+      adoptPartnerAnswer ||
+      existing.rating !== review.rating ||
+      existing.comment !== review.comment ||
+      existing.customerName !== review.customerName ||
+      existing.orderId !== review.orderId ||
+      (existing.publishedAt?.getTime() ?? null) !==
+        (review.publishedAt?.getTime() ?? null);
+    if (!changed) return 'UNCHANGED';
+
+    await this.prisma.channelReview.updateMany({
+      where: { id: existing.id, tenantId: connection.tenantId },
+      data: {
+        orderId: review.orderId,
+        rating: review.rating,
+        comment: review.comment,
+        customerName: review.customerName,
+        publishedAt: review.publishedAt,
+        payload: review.payload,
+        // Condicionado: `answeredByUserId` continua null porque quem respondeu
+        // foi a loja no app do parceiro, nao um usuario daqui.
+        ...(adoptPartnerAnswer
+          ? {
+              answered: true,
+              answerText: review.partnerAnswerText,
+              answeredAt: review.partnerAnsweredAt,
+            }
+          : {}),
+      },
+    });
+    return 'UPDATED';
+  }
+
+  /** Lista paginada do espelho + resumo do parceiro (nunca calculado daqui). */
+  async list(
+    user: JwtPayload,
+    query: {
+      answered?: boolean;
+      minRating?: number;
+      page?: number;
+      size?: number;
+    } = {},
+  ): Promise<ChannelReviewListResult> {
+    const branchId = requireBranch(user);
+    const page = Math.max(1, Math.trunc(query.page ?? 1) || 1);
+    const size = Math.min(
+      REVIEW_LIST_MAX_SIZE,
+      Math.max(
+        1,
+        Math.trunc(query.size ?? REVIEW_LIST_DEFAULT_SIZE) ||
+          REVIEW_LIST_DEFAULT_SIZE,
+      ),
+    );
+
+    const filters: Prisma.ChannelReviewWhereInput = {
+      ...(query.answered === undefined ? {} : { answered: query.answered }),
+      // `rating: null` (avaliacao so com comentario) fica FORA quando ha piso
+      // de nota: incluir seria afirmar que aquela avaliacao alcanca a nota.
+      ...(query.minRating === undefined
+        ? {}
+        : { rating: { gte: query.minRating } }),
+    };
+
+    // tenantId/branchId LITERAIS nas duas chamadas (nao escondidos atras de
+    // uma variavel `where`): e assim que o gate de escopo consegue provar,
+    // lendo o codigo, que nenhuma query nova escapa do tenant.
+    const [total, rows] = await Promise.all([
+      this.prisma.channelReview.count({
+        where: { tenantId: user.tenantId, branchId, ...filters },
+      }),
+      this.prisma.channelReview.findMany({
+        where: { tenantId: user.tenantId, branchId, ...filters },
+        // `publishedAt` primeiro (a hora do parceiro), `createdAt` como
+        // desempate para as avaliacoes que chegaram sem data. `nulls: 'last'`
+        // e obrigatorio: no Postgres o DESC e NULLS FIRST, e sem isso as
+        // avaliacoes SEM data ficavam pregadas no topo da pagina 1 para
+        // sempre — o oposto do desempate que este comentario promete.
+        orderBy: [
+          { publishedAt: { sort: 'desc', nulls: 'last' } },
+          { createdAt: 'desc' },
+        ],
+        skip: (page - 1) * size,
+        take: size,
+      }),
+    ]);
+
+    const delivery = await this.answerDeliveryByReview(
+      user.tenantId,
+      rows.map((row) => ({
+        connectionId: row.connectionId,
+        externalId: row.externalId,
+      })),
+    );
+
+    return {
+      items: rows.map((row) => {
+        const state = delivery.get(`${row.connectionId}:${row.externalId}`);
+        return {
+          id: row.id,
+          connectionId: row.connectionId,
+          externalId: row.externalId,
+          orderId: row.orderId,
+          rating: row.rating,
+          comment: row.comment,
+          customerName: row.customerName,
+          publishedAt: row.publishedAt?.toISOString() ?? null,
+          answered: row.answered,
+          answerText: row.answerText,
+          answeredAt: row.answeredAt?.toISOString() ?? null,
+          answeredByUserId: row.answeredByUserId,
+          answerDelivery: state?.delivery ?? null,
+          answerError: state?.error ?? null,
+        };
+      }),
+      page,
+      size,
+      total,
+      summary: await this.summary(user.tenantId, branchId),
+      // O espelho esta REALMENTE alimentado? Lista vazia e ambigua: "nada
+      // pendente com o cliente" e "o modulo Review nunca devolveu uma linha"
+      // produzem a MESMA resposta, e a tela afirmava a primeira.
+      mirror: await this.mirrorState(user.tenantId, branchId),
+    };
+  }
+
+  /**
+   * Estado do espelho de avaliacoes desta filial.
+   *
+   * `ok: false` quando ALGUMA conexao ativa esta pulando a varredura (403 do
+   * modulo, caminho REST nao confirmado, adapter sem o modulo) ou quando
+   * NENHUMA rodada jamais completou. A tela usa isto para nao transformar
+   * "lista vazia" na assercao positiva "nada pendente".
+   */
+  private async mirrorState(
+    tenantId: string,
+    branchId: string,
+  ): Promise<ChannelReviewMirrorState> {
+    const connections = await this.prisma.integrationConnection.findMany({
+      where: {
+        tenantId,
+        branchId,
+        provider: 'ifood',
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+      },
+      select: { reviewSyncedAt: true, reviewSyncSkipReason: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (connections.length === 0) {
+      return { ok: false, reason: 'NO_CONNECTION', syncedAt: null };
+    }
+    const skipped = connections.find((row) => row.reviewSyncSkipReason);
+    const syncedAt =
+      connections
+        .map((row) => row.reviewSyncedAt)
+        .filter((value): value is Date => value !== null)
+        .sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+    if (skipped?.reviewSyncSkipReason) {
+      return {
+        ok: false,
+        reason: skipped.reviewSyncSkipReason,
+        syncedAt: syncedAt?.toISOString() ?? null,
+      };
+    }
+    if (syncedAt === null) {
+      return { ok: false, reason: 'NEVER_SYNCED', syncedAt: null };
+    }
+    return { ok: true, reason: null, syncedAt: syncedAt.toISOString() };
+  }
+
+  /**
+   * Estado do ENVIO da resposta, lido do diario de comandos.
+   *
+   * Uma consulta so para a pagina inteira. Sem isto a tela nao distingue
+   * "respondido e entregue" de "respondido aqui, preso na fila porque o modulo
+   * ainda nao esta habilitado" — e essa e a diferenca que o dono precisa ver.
+   */
+  private async answerDeliveryByReview(
+    tenantId: string,
+    keys: ReadonlyArray<{ connectionId: string; externalId: string }>,
+  ) {
+    const result = new Map<
+      string,
+      { delivery: ChannelReviewAnswerDelivery; error: string | null }
+    >();
+    if (keys.length === 0) return result;
+    const commands = await this.prisma.providerCommandJournal.findMany({
+      where: {
+        tenantId,
+        type: ProviderCommandType.ANSWER_REVIEW,
+        connectionId: { in: [...new Set(keys.map((key) => key.connectionId))] },
+        externalId: { in: [...new Set(keys.map((key) => key.externalId))] },
+      },
+      select: {
+        connectionId: true,
+        externalId: true,
+        status: true,
+        lastError: true,
+      },
+    });
+    for (const command of commands) {
+      result.set(`${command.connectionId}:${command.externalId}`, {
+        delivery: deliveryFromCommandStatus(command.status),
+        // A mensagem do parceiro pode citar o texto da avaliacao; so o
+        // prefixo tecnico e util para a tela.
+        error: command.lastError ? command.lastError.slice(0, 200) : null,
+      });
+    }
+    return result;
+  }
+
+  /** Estado de envio de UMA avaliacao. `null` = nunca houve comando. */
+  private async answerDeliveryOf(
+    tenantId: string,
+    connectionId: string,
+    externalId: string,
+  ): Promise<ChannelReviewAnswerDelivery | null> {
+    const command = await this.prisma.providerCommandJournal.findFirst({
+      where: {
+        tenantId,
+        type: ProviderCommandType.ANSWER_REVIEW,
+        connectionId,
+        externalId,
+      },
+      select: { status: true },
+    });
+    return command ? deliveryFromCommandStatus(command.status) : null;
+  }
+
+  /**
+   * Resumo (media/quantidade/distribuicao) — SEMPRE do parceiro.
+   *
+   * Calcular do espelho seria a media de uma amostra parcial apresentada como
+   * a nota da loja. Quando o parceiro nao responde, a resposta e `null` e a
+   * tela mostra estado honesto — nunca um numero plausivel.
+   *
+   * Com mais de uma conexao ativa na filial, os resumos sao somados; se
+   * QUALQUER uma falhar, o resultado inteiro e `null`: metade da nota
+   * apresentada como a nota da loja e pior que nota nenhuma.
+   */
+  private async summary(
+    tenantId: string,
+    branchId: string,
+  ): Promise<ChannelReviewSummary | null> {
+    const connections = await this.prisma.integrationConnection.findMany({
+      where: {
+        tenantId,
+        branchId,
+        provider: 'ifood',
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (connections.length === 0) return null;
+
+    const parts: PartnerReviewSummary[] = [];
+    for (const connection of connections) {
+      const value = await this.connectionSummary(connection);
+      if ('unavailable' in value) return null;
+      parts.push(value);
+    }
+    return mergeSummaries(parts);
+  }
+
+  private async connectionSummary(connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    provider: string;
+    adapterVersion: number;
+    mode: 'SHADOW_READ_ONLY' | 'READ_ONLY';
+    secretRef: string | null;
+    config: Prisma.JsonValue | null;
+  }): Promise<PartnerReviewSummary | PartnerUnavailable> {
+    const cacheKey = `${connection.tenantId}:${connection.id}`;
+    const cached = this.summaryCache.get(cacheKey);
+    const now = Date.now();
+    if (cached && cached.expiresAt > now) return cached.value;
+
+    let value: PartnerReviewSummary | PartnerUnavailable;
+    try {
+      const adapter = this.registry.get(
+        connection.provider,
+        connection.adapterVersion,
+      ) as unknown as IfoodReviewCapable;
+      if (typeof adapter.fetchReviewSummary !== 'function') {
+        value = { unavailable: true, reason: 'ADAPTER_WITHOUT_REVIEWS' };
+      } else {
+        const raw = await adapter.fetchReviewSummary(
+          this.connections.context(connection),
+        );
+        value = normalizePartnerSummary(raw);
+      }
+    } catch (error) {
+      value = { unavailable: true, reason: reviewErrorCode(error) };
+    }
+    this.summaryCache.set(cacheKey, {
+      expiresAt:
+        Date.now() +
+        ('unavailable' in value
+          ? SUMMARY_FAILURE_CACHE_TTL_MS
+          : SUMMARY_CACHE_TTL_MS),
+      value,
+    });
+    return value;
+  }
+
+  /**
+   * Responde uma avaliacao em nome da loja.
+   *
+   * Grava LOCAL primeiro e enfileira ANSWER_REVIEW no diario: o envio direto
+   * daqui perderia o texto do dono num timeout do parceiro, e o diario ja
+   * resolve retry, backoff e auditoria. Segunda resposta e 409 — o parceiro
+   * aceita uma resposta por avaliacao, e a corrida de dois cliques nao pode
+   * gerar duas.
+   */
+  async answer(
+    user: JwtPayload,
+    reviewId: string,
+    text: string,
+  ): Promise<{
+    ok: true;
+    answeredAt: string;
+    answerDelivery: ChannelReviewAnswerDelivery;
+  }> {
+    const branchId = requireBranch(user);
+    const answerText = typeof text === 'string' ? text.trim() : '';
+    if (
+      answerText.length < IFOOD_REVIEW_ANSWER_MIN_LENGTH ||
+      answerText.length > IFOOD_REVIEW_ANSWER_MAX_LENGTH
+    ) {
+      throw new BadRequestException({
+        code: 'CHANNEL_REVIEW_ANSWER_INVALID',
+        message: `Escreva uma resposta entre ${IFOOD_REVIEW_ANSWER_MIN_LENGTH} e ${IFOOD_REVIEW_ANSWER_MAX_LENGTH} caracteres.`,
+      });
+    }
+
+    const review = await this.prisma.channelReview.findFirst({
+      where: { id: reviewId, tenantId: user.tenantId, branchId },
+    });
+    if (!review) {
+      throw new NotFoundException({
+        code: 'CHANNEL_REVIEW_NOT_FOUND',
+        message: 'Avaliacao nao encontrada nesta filial.',
+      });
+    }
+    // `answered` sozinho NAO decide: ele so diz que a resposta foi gravada
+    // AQUI. Quando o envio terminou em recusa definitiva (REJECTED/FAILED/
+    // ABANDONED — o caso normal enquanto o modulo Review nao tem homologacao),
+    // a avaliacao ficava marcada como respondida para sempre, sumia do filtro
+    // "nao respondidas" e todo POST novo voltava 409: uma avaliacao publica
+    // sem resposta, sem nenhum caminho de recuperacao em nenhuma rota.
+    const previousDelivery = review.answered
+      ? await this.answerDeliveryOf(
+          user.tenantId,
+          review.connectionId,
+          review.externalId,
+        )
+      : null;
+    const retrying = review.answered && isRecoverableDelivery(previousDelivery);
+    if (review.answered && !retrying) {
+      throw new ConflictException({
+        code: 'CHANNEL_REVIEW_ALREADY_ANSWERED',
+        message: 'Esta avaliacao ja foi respondida.',
+      });
+    }
+
+    const connection = await this.prisma.integrationConnection.findFirst({
+      where: {
+        id: review.connectionId,
+        tenantId: user.tenantId,
+        branchId,
+      },
+      select: { id: true, config: true },
+    });
+    if (!connection) {
+      throw new NotFoundException({
+        code: 'CHANNEL_REVIEW_CONNECTION_NOT_FOUND',
+        message: 'A conexao desta avaliacao nao existe mais.',
+      });
+    }
+    const merchantRef = merchantRefFromConfig(connection.config, connection.id);
+    const idempotencyKey = deriveCommandIdempotencyKey({
+      connectionId: connection.id,
+      merchantRef,
+      externalId: review.externalId,
+      type: ProviderCommandType.ANSWER_REVIEW,
+    });
+
+    const answeredAt = new Date();
+    const applied = await this.prisma.$transaction(async (tx) => {
+      // Guarda de corrida: dois cliques simultaneos passam os dois pelo
+      // `review.answered` lido acima; so um vence a condicao daqui.
+      //
+      // No reenvio o token e o `answeredAt` que acabamos de ler: o primeiro a
+      // gravar troca o carimbo e o segundo nao encontra mais a linha — sem
+      // isso, duas tentativas de reenvio simultaneas virariam dois comandos.
+      const claimed = await tx.channelReview.updateMany({
+        where: retrying
+          ? {
+              id: review.id,
+              tenantId: user.tenantId,
+              answered: true,
+              answeredAt: review.answeredAt,
+            }
+          : { id: review.id, tenantId: user.tenantId, answered: false },
+        data: {
+          answered: true,
+          answerText,
+          answeredAt,
+          answeredByUserId: user.sub,
+        },
+      });
+      if (claimed.count !== 1) return false;
+
+      await tx.providerCommandJournal.upsert({
+        where: {
+          connectionId_idempotencyKey: {
+            connectionId: connection.id,
+            idempotencyKey,
+          },
+        },
+        create: {
+          tenantId: user.tenantId,
+          branchId,
+          connectionId: connection.id,
+          merchantRef,
+          externalId: review.externalId,
+          type: ProviderCommandType.ANSWER_REVIEW,
+          idempotencyKey,
+          payload: {
+            text: answerText,
+            reviewId: review.externalId,
+          },
+          requestedBy: user.sub,
+        },
+        // Linha residual de uma tentativa anterior abandonada: volta a
+        // PENDING com o texto novo em vez de ficar presa num estado morto.
+        update: {
+          status: ProviderCommandStatus.PENDING,
+          attempts: 0,
+          nextAttemptAt: null,
+          lastError: null,
+          payload: {
+            text: answerText,
+            reviewId: review.externalId,
+          },
+          requestedBy: user.sub,
+        },
+      });
+      return true;
+    });
+
+    if (!applied) {
+      throw new ConflictException({
+        code: 'CHANNEL_REVIEW_ALREADY_ANSWERED',
+        message: 'Esta avaliacao ja foi respondida.',
+      });
+    }
+
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'channel.review.answered',
+      entity: 'ChannelReview',
+      entityId: review.id,
+      // O texto da resposta e do LOJISTA (nao e dado do cliente) e e
+      // exatamente o que a auditoria precisa provar que foi publicado.
+      after: { answerText, externalId: review.externalId },
+      metadata: { connectionId: connection.id },
+    });
+
+    return {
+      ok: true,
+      answeredAt: answeredAt.toISOString(),
+      // PENDING e a verdade: o comando acabou de entrar na fila e ninguem
+      // falou com o parceiro ainda.
+      answerDelivery: 'PENDING',
+    };
+  }
+}
+
+type NormalizedReview = {
+  externalId: string;
+  orderId: string | null;
+  rating: number | null;
+  comment: string | null;
+  customerName: string | null;
+  publishedAt: Date | null;
+  partnerAnswerText: string | null;
+  partnerAnsweredAt: Date | null;
+  payload: Prisma.InputJsonValue;
+};
+
+/**
+ * Item cru do parceiro -> linha do espelho. Tolerante por contrato: item sem
+ * `id` e descartado (sem chave nao ha upsert), e cada campo ausente vira null
+ * — null aqui significa "o parceiro nao falou disso", nunca zero.
+ */
+export function normalizePartnerReview(raw: unknown): NormalizedReview | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const entry = raw as Record<string, unknown>;
+  const externalId = text(entry.id, 191);
+  if (!externalId) return null;
+
+  const answer =
+    entry.answer &&
+    typeof entry.answer === 'object' &&
+    !Array.isArray(entry.answer)
+      ? (entry.answer as Record<string, unknown>)
+      : null;
+  const partnerAnswerText = answer
+    ? text(answer.text, IFOOD_REVIEW_ANSWER_MAX_LENGTH)
+    : null;
+
+  return {
+    externalId,
+    orderId: text(entry.orderId, 191),
+    rating: rating(entry.rating),
+    comment: text(entry.comment, 4_000),
+    customerName: text(entry.customerName, 191),
+    publishedAt: dateOrNull(entry.createdAt),
+    partnerAnswerText,
+    partnerAnsweredAt: answer ? dateOrNull(answer.createdAt) : null,
+    // `raw` e o objeto CRU do parceiro que o adapter preserva de proposito: o
+    // shape dos campos de avaliacao ainda NAO esta confirmado (loja de teste
+    // com zero avaliacoes), e guardar o cru e o que permite ajustar o parser
+    // depois com evidencia em vez de perder o dado para sempre.
+    payload: JSON.parse(
+      JSON.stringify(
+        entry.raw && typeof entry.raw === 'object' && !Array.isArray(entry.raw)
+          ? entry.raw
+          : entry,
+      ),
+    ) as Prisma.InputJsonValue,
+  };
+}
+
+/**
+ * Resumo cru -> resumo tipado. Qualquer coisa ilegivel vira
+ * `{unavailable:true}`: um resumo com media inventada e pior que resumo nenhum.
+ */
+export function normalizePartnerSummary(
+  raw: unknown,
+): PartnerReviewSummary | PartnerUnavailable {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { unavailable: true, reason: 'REVIEW_SUMMARY_MALFORMED' };
+  }
+  const entry = raw as Record<string, unknown>;
+  if (entry.unavailable === true) {
+    return {
+      unavailable: true,
+      reason: text(entry.reason, 120) ?? 'REVIEW_SUMMARY_UNAVAILABLE',
+    };
+  }
+  const average = finiteNumber(entry.average);
+  const count = safeCount(entry.count);
+  const distribution = normalizeDistribution(entry.distribution);
+  if (average === null && count === null && distribution === null) {
+    return { unavailable: true, reason: 'REVIEW_SUMMARY_EMPTY' };
+  }
+  return { average, count, distribution };
+}
+
+function normalizeDistribution(raw: unknown): Record<string, number> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const parsed = safeCount(value);
+    // Zero e valor REAL aqui (nenhuma nota 1 e uma informacao boa) — so o
+    // ilegivel e descartado.
+    if (parsed === null) continue;
+    out[key.slice(0, 32)] = parsed;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+/**
+ * Soma resumos de conexoes diferentes da MESMA filial.
+ *
+ * A media so existe quando TODAS as partes trazem media e quantidade — sem a
+ * quantidade nao da para ponderar, e a media das medias mentiria a favor da
+ * conexao com menos avaliacoes.
+ */
+export function mergeSummaries(
+  parts: readonly PartnerReviewSummary[],
+): ChannelReviewSummary | null {
+  if (parts.length === 0) return null;
+  if (parts.length === 1) return parts[0];
+
+  let count: number | null = null;
+  for (const part of parts) {
+    if (part.count === null) {
+      count = null;
+      break;
+    }
+    count = (count ?? 0) + part.count;
+  }
+
+  let distribution: Record<string, number> | null = null;
+  if (parts.every((part) => part.distribution !== null)) {
+    distribution = {};
+    for (const part of parts) {
+      for (const [key, value] of Object.entries(part.distribution ?? {})) {
+        distribution[key] = (distribution[key] ?? 0) + value;
+      }
+    }
+  }
+
+  let average: number | null = null;
+  if (
+    count !== null &&
+    count > 0 &&
+    parts.every((part) => part.average !== null && part.count !== null)
+  ) {
+    const weighted = parts.reduce(
+      (total, part) => total + (part.average ?? 0) * (part.count ?? 0),
+      0,
+    );
+    average = Math.round((weighted / count) * 100) / 100;
+  }
+
+  return { average, count, distribution };
+}
+
+/**
+ * O envio terminou de um jeito que deixa a avaliacao SEM resposta publicada?
+ *
+ * Sao os tres estados finais de fracasso do diario. `null` (nunca houve
+ * comando) NAO entra: uma avaliacao marcada como respondida sem comando e a
+ * que ja veio respondida do parceiro, e mandar uma segunda resposta seria
+ * recusada por ele — 409 continua sendo a resposta certa.
+ */
+export function isRecoverableDelivery(
+  delivery: ChannelReviewAnswerDelivery | null,
+): boolean {
+  return (
+    delivery === 'REJECTED' || delivery === 'FAILED' || delivery === 'ABANDONED'
+  );
+}
+
+export function deliveryFromCommandStatus(
+  status: ProviderCommandStatus,
+): ChannelReviewAnswerDelivery {
+  switch (status) {
+    case ProviderCommandStatus.SUCCEEDED:
+      return 'SENT';
+    case ProviderCommandStatus.IN_FLIGHT:
+      return 'IN_FLIGHT';
+    case ProviderCommandStatus.REJECTED:
+      return 'REJECTED';
+    case ProviderCommandStatus.FAILED:
+      return 'FAILED';
+    case ProviderCommandStatus.ABANDONED:
+      return 'ABANDONED';
+    default:
+      return 'PENDING';
+  }
+}
+
+function merchantRefFromConfig(
+  config: Prisma.JsonValue | null,
+  connectionId: string,
+): string {
+  const source =
+    config && typeof config === 'object' && !Array.isArray(config)
+      ? (config as Record<string, unknown>)
+      : {};
+  return typeof source.merchantId === 'string' && source.merchantId.trim()
+    ? source.merchantId.trim()
+    : connectionId;
+}
+
+function text(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, max) : null;
+}
+
+/**
+ * Nota: inteiro 0..5. Fora disso e null — uma nota impossivel escrita como se
+ * fosse real distorceria qualquer leitura da tela.
+ */
+function rating(value: unknown): number | null {
+  const parsed = finiteNumber(value);
+  if (parsed === null) return null;
+  const rounded = Math.round(parsed);
+  return rounded >= 0 && rounded <= 5 ? rounded : null;
+}
+
+function finiteNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value.trim());
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function safeCount(value: unknown): number | null {
+  const parsed = finiteNumber(value);
+  if (parsed === null) return null;
+  const rounded = Math.round(parsed);
+  return rounded >= 0 ? rounded : null;
+}
+
+function dateOrNull(value: unknown): Date | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
+/**
+ * P2002 do Prisma: a linha ja existe pelo indice unico.
+ *
+ * Comparacao pelo codigo e nao por `instanceof`: o cliente Prisma e
+ * regenerado e o teste usa duplo (mock), onde a classe real nao existe.
+ */
+export function isUniqueViolation(error: unknown): boolean {
+  return (
+    !!error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    (error as { code?: unknown }).code === 'P2002'
+  );
+}
+
+function reviewErrorCode(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error) {
+    const code = String(error.code).slice(0, 120);
+    if (code) return code;
+  }
+  return 'CHANNEL_REVIEW_SYNC_FAILED';
+}
+
+function requireBranch(user: JwtPayload): string {
+  if (!user.branchId) {
+    throw new BadRequestException('Usuario sem filial ativa.');
+  }
+  return user.branchId;
+}

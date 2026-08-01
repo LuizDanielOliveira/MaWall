@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+// CRLF -> LF na leitura: as regexes deste contrato ancoram em `\n` literal
+// (por exemplo `/\n\s*\},\n\s*onSuccess:/`). O repositorio guarda LF, mas
+// `core.autocrlf` entrega CRLF na arvore em Windows, e o contrato passava no
+// CI enquanto reprovava na maquina de quem edita o arquivo.
 const checkout = readFileSync(
   new URL("../waiter/routes/WaiterCheckout.tsx", import.meta.url),
   "utf8",
-);
+).replace(/\r\n/g, "\n");
 
 function section(source, start, end) {
   const startAt = source.search(start);

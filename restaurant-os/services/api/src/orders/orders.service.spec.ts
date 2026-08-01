@@ -137,6 +137,79 @@ describe('OrdersService workflow guards', () => {
     );
   });
 
+  it('"so atrasados" nao lista AGENDADO cuja hora de preparo ainda nao chegou', async () => {
+    // O aceite grava `sentAt = agora` mesmo quando a cozinha fica adiada
+    // (aceitar e assumir o compromisso; produzir e outra decisao). Sem esta
+    // clausula, um pedido para amanha as 20h aceito as 10h entrava no filtro
+    // as 10h20 e ficava la o dia inteiro, misturado com os atrasos reais — e
+    // alguem mandava a cozinha produzir.
+    const findMany = jest.fn().mockResolvedValue([]);
+    const count = jest.fn().mockResolvedValue(0);
+    const prisma = {
+      order: { findMany, count },
+      $transaction: jest
+        .fn()
+        .mockImplementation((operations: Array<Promise<unknown>>) =>
+          Promise.all(operations),
+        ),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      {} as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
+    );
+
+    await service.findAll(user as never, { lateOnly: true } as never);
+
+    const where = findMany.mock.calls[0][0].where as Record<string, unknown>;
+    expect(where.OR).toEqual([
+      { channelLink: { is: null } },
+      { channelLink: { preparationStartAt: null } },
+      { channelLink: { preparationStartAt: { lte: expect.any(Date) } } },
+    ]);
+  });
+
+  it('a lista carrega o agendamento do vinculo de canal (o chip sobrevive ao aceite)', async () => {
+    // A fila de aceite so devolve DRAFT: sem este include, o chip AGENDADO
+    // sumia no exato instante em que o relogio de atraso comecava a contar.
+    const findMany = jest.fn().mockResolvedValue([]);
+    const count = jest.fn().mockResolvedValue(0);
+    const prisma = {
+      order: { findMany, count },
+      $transaction: jest
+        .fn()
+        .mockImplementation((operations: Array<Promise<unknown>>) =>
+          Promise.all(operations),
+        ),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      {} as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
+    );
+
+    await service.findAll(user as never, {} as never);
+
+    const include = findMany.mock.calls[0][0].include as Record<string, any>;
+    expect(include.channelLink).toEqual({
+      select: {
+        orderTiming: true,
+        scheduledTo: true,
+        preparationStartAt: true,
+      },
+    });
+  });
+
   it('cancels a draft order with audit and timeline', async () => {
     const draftOrder = {
       id: 'order-1',
@@ -594,6 +667,10 @@ describe('OrdersService workflow guards', () => {
         tableId: 'table-1',
         table: {
           status: TableStatus.OCCUPIED,
+          // O `send` rele o pedido DENTRO do lock e confere se a mesa ainda
+          // aponta para esta sessao. Sem o campo, a re-leitura acusaria troca
+          // de sessao e o teste falharia por um motivo que nao esta testando.
+          currentSessionId: 'session-1',
         },
         bill: {
           id: 'bill-1',
@@ -648,6 +725,9 @@ describe('OrdersService workflow guards', () => {
         update: jest.fn().mockResolvedValue({}),
       },
       order: {
+        // Re-leitura sob o lock: o servico so confia no estado que leu DEPOIS
+        // de adquirir a trava, porque o snapshot anterior pode estar obsoleto.
+        findFirst: jest.fn().mockResolvedValue(order),
         update: jest
           .fn()
           .mockImplementation(
@@ -720,7 +800,12 @@ describe('OrdersService workflow guards', () => {
     expect(tx.kitchenTicket.create).not.toHaveBeenCalled();
     expect(tx.restaurantTable.update).not.toHaveBeenCalled();
     expect(tx.billItem.create).toHaveBeenCalled();
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    // O contrato aqui e a ORDEM, nao a contagem. O `send` percorre a escada de
+    // locks documentada (Bill -> Table -> Order) e so entao LE a conta: ler
+    // antes de travar devolveria um total que outra transacao ainda pode
+    // mudar. Fixar o numero exato de locks fazia este teste reprovar por
+    // endurecimento de concorrencia — o oposto do que ele protege.
+    expect(tx.$queryRaw.mock.calls.length).toBeGreaterThanOrEqual(3);
     expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       tx.bill.findUnique.mock.invocationCallOrder[0],
     );
@@ -753,7 +838,7 @@ describe('OrdersService workflow guards', () => {
         session: {
           status: TableSessionStatus.OPEN,
           tableId: 'table-1',
-          table: { status: TableStatus.OCCUPIED },
+          table: { status: TableStatus.OCCUPIED, currentSessionId: 'session-1' },
           bill: {
             id: 'bill-1',
             status: BillStatus.OPEN,
@@ -802,7 +887,12 @@ describe('OrdersService workflow guards', () => {
           })),
           update: jest.fn(),
         },
-        order: { update: jest.fn() },
+        order: {
+          // A re-leitura sob o lock devolve o pedido ainda em DRAFT: quem muda
+          // no meio da corrida e a CONTA, e e essa mudanca que o teste exerce.
+          findFirst: jest.fn().mockResolvedValue(order),
+          update: jest.fn(),
+        },
         restaurantTable: { update: jest.fn() },
         tableStatusHistory: { create: jest.fn() },
         tableSessionEvent: { create: jest.fn() },
@@ -840,7 +930,11 @@ describe('OrdersService workflow guards', () => {
       releaseLock();
       await rejection;
 
-      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+      // Mesma razao do teste anterior: a escada de locks pode crescer, a
+      // garantia de reler DEPOIS de travar nao pode sumir. O que este teste
+      // prova e que a conta fechada no meio da corrida foi vista na releitura,
+      // e nao no snapshot que o servico tinha antes do lock.
+      expect(tx.$queryRaw.mock.calls.length).toBeGreaterThanOrEqual(3);
       expect(tx.bill.findUnique).toHaveBeenCalledTimes(1);
       expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
         tx.bill.findUnique.mock.invocationCallOrder[0],

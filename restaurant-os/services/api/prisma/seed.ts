@@ -158,6 +158,21 @@ async function main() {
       name: 'Enviar pedido para cozinha/bar',
       module: 'order',
     },
+    /**
+     * "Avisar que está pronto" (readyToPickup do canal).
+     *
+     * Separada de `order.send_to_kitchen` de propósito: quem dá o PASSE é a
+     * cozinha, e `order.send_to_kitchen` também é a permissão que ACEITA
+     * pedido de canal — a cozinha não pode assumir o compromisso comercial da
+     * loja. Sem esta chave própria, o sinal de pronto (obrigatório em TAKEOUT)
+     * não tinha nenhum dono operacional: o KDS não podia disparar e a sacola
+     * esperava no balcão sem o cliente ser chamado.
+     */
+    {
+      key: 'order.notify_ready',
+      name: 'Avisar o canal que o pedido está pronto',
+      module: 'order',
+    },
 
     // Delivery — ações separadas evitam que order.create conceda poderes de
     // configuração, despacho, baixa financeira ou retorno de entregador.
@@ -187,6 +202,14 @@ async function main() {
     {
       key: 'delivery.courier.manage',
       name: 'Gerenciar entregadores',
+      module: 'delivery',
+    },
+    // Onda 3 (Sob Demanda): contratar/cancelar entregador do PARCEIRO custa
+    // dinheiro e mexe com a entrega de um cliente real — separada de
+    // `delivery.dispatch`, que é de quem opera a frota própria.
+    {
+      key: 'delivery.manage',
+      name: 'Gerenciar logística de terceiros (Sob Demanda)',
       module: 'delivery',
     },
 
@@ -384,6 +407,7 @@ async function main() {
         'order.item.add',
         'order.item.cancel',
         'order.send_to_kitchen',
+        'order.notify_ready',
         'delivery.view',
         'delivery.create',
         'product.view',
@@ -407,6 +431,9 @@ async function main() {
         'kitchen.item.start',
         'kitchen.item.ready',
         'order.view',
+        // O passe do KDS dispara o readyToPickup do canal: quem produz é quem
+        // sabe que ficou pronto.
+        'order.notify_ready',
         'document.view',
         'document.print',
         'document.print_kitchen',
@@ -422,6 +449,7 @@ async function main() {
         'bar.item.start',
         'bar.item.ready',
         'order.view',
+        'order.notify_ready',
         'document.view',
         'document.print',
         'document.print_bar',

@@ -16,6 +16,7 @@ import {
   TriangleAlert,
   Truck,
   Users,
+  UtensilsCrossed,
   X,
 } from "lucide-react";
 import {
@@ -26,6 +27,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { MenuStockDiagnosis } from "./MenuStockDiagnosis";
 import {
   api,
   type Ingredient,
@@ -52,7 +54,12 @@ import {
   unitLabel,
 } from "./inventory.utils";
 
-type InventoryTab = "ingredients" | "movements" | "suppliers" | "purchases";
+type InventoryTab =
+  | "ingredients"
+  | "menu"
+  | "movements"
+  | "suppliers"
+  | "purchases";
 type StockFilter = "ALL" | "OK" | "LOW" | "OUT";
 type PurchaseSeedLine = {
   ingredientId: string;
@@ -77,9 +84,12 @@ export function InventoryCenter({
   canManageSuppliers,
   realtimeActive,
   focusedIngredientId,
+  canViewProducts,
 }: {
   token: string | null;
   canView: boolean;
+  /** `product.view` — o diagnóstico cruza cardápio e estoque. */
+  canViewProducts: boolean;
   canManage: boolean;
   canManageSuppliers: boolean;
   realtimeActive: boolean;
@@ -463,6 +473,12 @@ export function InventoryCenter({
           badge={metrics.total}
         />
         <InventoryTabButton
+          active={tab === "menu"}
+          onClick={() => setTab("menu")}
+          icon={<UtensilsCrossed size={16} />}
+          label={t("inventory.center.tabs.menu")}
+        />
+        <InventoryTabButton
           active={tab === "movements"}
           onClick={() => setTab("movements")}
           icon={<ClipboardList size={16} />}
@@ -720,6 +736,13 @@ export function InventoryCenter({
           canManage={canManageSuppliers}
           onCreate={() => setDialog({ type: "supplier", supplier: null })}
           onEdit={(supplier) => setDialog({ type: "supplier", supplier })}
+        />
+      )}
+
+      {tab === "menu" && (
+        <MenuStockDiagnosis
+          token={token}
+          canView={canView && canViewProducts}
         />
       )}
 

@@ -61,6 +61,19 @@ export function OrdersToolbar({
       </select>
 
       <select
+        value={filters.origin}
+        onChange={(event) =>
+          onChange({ origin: event.target.value as OrdersFilters["origin"] })
+        }
+        aria-label={t("orders.toolbar.filterOrigin")}
+      >
+        <option value="ALL">{t("orders.toolbar.allOrigins")}</option>
+        <option value="INTERNAL">{t("orders.origin.internal")}</option>
+        <option value="PUBLIC_LINK">{t("orders.origin.publicLink")}</option>
+        <option value="IFOOD">{t("orders.origin.ifood")}</option>
+      </select>
+
+      <select
         value={filters.tableId}
         onChange={(event) => onChange({ tableId: event.target.value })}
         aria-label={t("orders.toolbar.filterTable")}

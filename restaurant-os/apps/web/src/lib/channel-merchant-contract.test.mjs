@@ -1,0 +1,410 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+/**
+ * Contrato do painel "Loja no iFood" (modulo Merchant) e da impressao
+ * automatica do pedido de canal.
+ *
+ * O que este arquivo prende — cada item ja e um jeito conhecido de quebrar a
+ * loja de verdade, nao hipotese:
+ *  1. as SEIS rotas do backend, letra por letra: rota errada e 404 silencioso
+ *     (o guard fail-closed responde igual para rota inexistente e proibida);
+ *  2. o PUT de horarios sai SEMPRE com a semana inteira — o parceiro
+ *     SUBSTITUI o horario, entao dia omitido = loja FECHADA naquele dia. Um
+ *     envio "so do dia que mudou" fecharia a loja nos outros seis;
+ *  3. a pausa manda DURACAO + motivo, nunca datas montadas no navegador (o
+ *     relogio do caixa erra e o parceiro recusa sobreposicao);
+ *  4. o motivo da pausa e obrigatorio antes de habilitar o botao;
+ *  5. toda string do painel existe nos DOIS catalogos;
+ *  6. a impressao automatica da comanda do canal e DO APARELHO (localStorage),
+ *     nunca do servidor: a impressora esta ligada no PC do caixa, e uma chave
+ *     de filial faria o notebook do dono abrir dialogo de impressao a cada
+ *     pedido do iFood;
+ *  7. ela imprime UMA previa por vez e UMA vez por pedido. Duas previas
+ *     abertas juntas deixam duas `.print-area` empilhadas em `position:
+ *     absolute; left:0; top:0` (documents.print.css) — as duas comandas saem
+ *     sobrepostas no mesmo papel. E sem o carimbo da primeira leitura, abrir a
+ *     central no meio do turno cuspiria o turno inteiro em papel.
+ */
+
+const read = (relative) =>
+  readFileSync(new URL(relative, import.meta.url), "utf8");
+
+const apiSource = read("./api.ts");
+const center = read("../components/integrations/IntegrationCenter.tsx");
+const ordersCenter = read("../components/orders/OrdersCenter.tsx");
+const autoPrint = read("./channel-auto-print.js");
+const productionCard = read("../components/production/ProductionTicketCard.tsx");
+const printButton = read("../components/documents/PrintButton.tsx");
+const ptBR = read("../i18n/locales/pt-BR.ts");
+const enUS = read("../i18n/locales/en-US.ts");
+
+test("api.ts declares the six merchant routes exactly as the backend serves them", () => {
+  const base = String.raw`\/integrations\/connections\/\$\{encodeURIComponent\(publicId\)\}\/merchant`;
+
+  assert.match(apiSource, /fetchMerchantStatus\(\s*token: string,\s*publicId: string,/);
+  assert.match(apiSource, new RegExp(base + "\\/status`"));
+  // A releitura FORCADA e uma QUERY na mesma rota: o cache do status e por
+  // PROCESSO, e sem ela o painel podia responder do cache de uma replica que
+  // nunca soube da pausa (ou do cache negativo de um blip ja resolvido).
+  assert.match(apiSource, /options\.refresh \? `\$\{path\}\?refresh=1` : path/);
+
+  assert.match(apiSource, /listMerchantInterruptions\(token: string, publicId: string\)/);
+  assert.match(apiSource, new RegExp(base + "\\/interruptions`"));
+
+  assert.match(apiSource, /createMerchantInterruption\(/);
+  assert.match(apiSource, /deleteMerchantInterruption\(/);
+  // O id da pausa tambem viaja escapado: vem do parceiro, nao e nosso.
+  assert.match(
+    apiSource,
+    new RegExp(base + "\\/interruptions\\/\\$\\{encodeURIComponent\\(interruptionId\\)\\}`"),
+  );
+
+  assert.match(apiSource, /fetchMerchantOpeningHours\(token: string, publicId: string\)/);
+  assert.match(apiSource, /saveMerchantOpeningHours\(/);
+  assert.match(apiSource, new RegExp(base + "\\/opening-hours`"));
+});
+
+test("the opening-hours PUT always carries the whole week, never a single day", () => {
+  // O construtor do corpo percorre os 7 dias; se alguem trocar por "so o dia
+  // editado", este teste cai antes de a loja fechar sozinha.
+  assert.match(
+    center,
+    /function buildWeekOpeningHours\([\s\S]*?for \(const day of WEEK_DAYS\)/,
+  );
+  assert.match(center, /WEEK_DAYS: OpeningHoursDayOfWeek\[\] = \[/);
+  // O rascunho nasce com os 7 dias, mesmo vazios.
+  assert.match(center, /for \(const day of WEEK_DAYS\) draft\[day\] = \[\];/);
+  // E a tela avisa a consequencia de deixar um dia sem turno.
+  assert.match(center, /merchant\.hours\.closedWarning/);
+  // Teto de turno igual ao do DTO e ao do parceiro (24h). Com 1439 aqui, uma
+  // loja 24h carregava o editor com um valor que a propria tela recusava — e
+  // nao conseguia mais gravar horario NENHUM.
+  assert.match(center, /row\.duration > 1440/);
+  assert.doesNotMatch(center, /row\.duration > 1439/);
+});
+
+test("the whole-week PUT carries the baseline it edited (or it closes days silently)", () => {
+  // O rascunho e reconciliado com re-leituras: semear uma vez so deixava a aba
+  // aberta desde de manha gravar uma semana sem o dia criado no Portal do
+  // Parceiro a tarde — e dia ausente do PUT = loja FECHADA la.
+  assert.match(apiSource, /baseline\?: OpeningHoursShift\[\]/);
+  assert.match(center, /\{ baseline: weekBaseline \}/);
+  assert.match(center, /setHoursStale\(true\)/);
+  assert.match(
+    center,
+    /disabled=\{saveHours\.isPending \|\| !weekTouched \|\| hoursStale\}/,
+    "com o horario mudado por fora, salvar o rascunho velho fecha dias",
+  );
+  // E a re-leitura precisa acontecer: refetchOnWindowFocus e falso no app.
+  assert.match(center, /refetchInterval: 5 \* 60_000/);
+});
+
+test("the pause list is filtered by `end > now` and the panel derives 'paused now'", () => {
+  // A lista do parceiro NAO e "pausas ativas" (pausa encerrada fica nela por
+  // horas). Sem o filtro, o painel anunciava loja pausada, com botao "Reabrir
+  // agora", enquanto a loja vendia.
+  assert.match(center, /function isPauseOver\(/);
+  assert.match(center, /\.filter\(\(pause\) => !isPauseOver\(pause, now\)\)/);
+  // "Pausada agora" vem da LISTA (start <= agora < end), nunca do status: com
+  // pausa ativa, o status do parceiro ficou 102s dizendo "Loja aberta".
+  assert.match(center, /function isPauseActiveNow\(/);
+  assert.match(center, /merchant\.pause\.activeNow/);
+  // Data do parceiro pode faltar: formatar sem checar lanca RangeError e leva
+  // o painel inteiro junto.
+  assert.match(
+    center,
+    /function formatDateTime\(value: string \| null \| undefined\)/,
+  );
+  assert.match(center, /if \(!Number\.isFinite\(parsed\.getTime\(\)\)\) return "—";/);
+});
+
+test("the penalty warning reads `reopenable` where the partner actually emits it", () => {
+  // `reopenable` so existe no STATUS, por operacao — a lista de pausas nunca
+  // o traz. Enquanto o aviso lia `pause.reopenable`, ele era codigo morto: o
+  // botao "Reabrir agora" continuava na tela para uma loja fechada por
+  // penalidade, e cada clique voltava com erro generico.
+  assert.match(
+    apiSource,
+    /export type MerchantStatus = \{[\s\S]*?reopenable\?: boolean \| null;[\s\S]*?\r?\n\};/,
+    "o sinal de penalidade tem que existir no tipo do STATUS, nao so na pausa",
+  );
+  assert.match(center, /operation\.reopenable === false/);
+  assert.match(center, /operation\.state === "CLOSED" \|\| operation\.state === "ERROR"/);
+  assert.match(center, /!partnerLocked && \(/);
+});
+
+test("writes reconcile LATER: the partner list is eventually consistent", () => {
+  // Medido: ~5-6s para a pausa nova aparecer, ~5-15s para a removida sumir.
+  // Re-listar na hora mostrava o CONTRARIO do que acabou de acontecer — o
+  // dono pausava, lia "Nenhuma pausa ativa" e pausava de novo (409).
+  assert.match(center, /MERCHANT_RECONCILE_DELAY_MS = 12_000/);
+  assert.match(center, /window\.setTimeout\([\s\S]*?MERCHANT_RECONCILE_DELAY_MS/);
+  assert.match(center, /function patchInterruptions\(/);
+  assert.doesNotMatch(
+    center,
+    /function invalidateMerchant\(/,
+    "invalidar na hora e exatamente o que fazia a tela desmentir a acao",
+  );
+  // E a lista volta a se reler sozinha depois disso.
+  assert.match(
+    center,
+    /queryFn: \(\) => api\.listMerchantInterruptions[\s\S]*?refetchInterval: 60_000/,
+  );
+});
+
+test("a reopen that removed nothing does not claim the store reopened", () => {
+  // O 404 do parceiro e tratado como sucesso pelo adapter; sem distinguir,
+  // a tela dizia "Loja reaberta" para um clique sem efeito nenhum.
+  assert.match(apiSource, /apiFetch<\{ removed: boolean \}>/);
+  assert.match(center, /result\?\.removed === false/);
+  assert.match(center, /merchant\.pause\.alreadyGone/);
+});
+
+test("pausing sends duration and reason; the server builds the window", () => {
+  // Minutos + motivo saem daqui; start/end sao decisao do servidor.
+  assert.match(apiSource, /minutes: number/);
+  assert.match(apiSource, /description: string/);
+  assert.doesNotMatch(
+    center,
+    /createMerchantInterruption\([^)]*start:/,
+    "a tela nao pode montar start/end da pausa — quem monta e o servidor",
+  );
+  assert.match(center, /MERCHANT_PAUSE_PRESETS = \[30, 60, 120, 240\]/);
+});
+
+test("the pause button stays locked until a reason is typed", () => {
+  assert.match(center, /pause\.reasonLabel/);
+  assert.match(center, /pauseDraft\.reason\.trim\(\)/);
+});
+
+test("every merchant string exists in BOTH catalogs", () => {
+  // A chave e procurada pelo TEXTO dela, nao pelo `t(` colado: com o padrao
+  // antigo, `t(\n  condicao ? "…overlapError" : "…invalidError",\n …)` passava
+  // batido, e as duas chaves ficaram AUSENTES nos dois catalogos — o operador
+  // com um turno invalido lia o identificador cru na tela e nao tinha como
+  // saber qual dia estava errado.
+  const used = new Set();
+  for (const match of center.matchAll(
+    /"integrations\.center\.merchant\.([a-zA-Z0-9_.]+)"/g,
+  )) {
+    used.add(match[1]);
+  }
+  assert.ok(used.size > 20, "o painel deveria usar dezenas de strings");
+  for (const key of ["hours.invalidError", "hours.overlapError"]) {
+    assert.ok(used.has(key), `a tela precisa usar merchant.${key}`);
+  }
+
+  for (const [name, source] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    const block = source.split(/\r?\n/);
+    const start = block.findIndex((line) => /^ {6}merchant: \{$/.test(line));
+    assert.ok(start >= 0, `${name}: bloco merchant ausente em integrations.center`);
+
+    const leaves = new Set();
+    const stack = [];
+    for (let i = start + 1; i < block.length; i += 1) {
+      const line = block[i];
+      if (/^ {6}\},?$/.test(line)) break;
+      const open = line.match(/^\s+([a-zA-Z0-9_]+): \{$/);
+      if (open) {
+        stack.push(open[1]);
+        continue;
+      }
+      if (/^\s+\},?$/.test(line)) {
+        stack.pop();
+        continue;
+      }
+      const leaf = line.match(/^\s+([a-zA-Z0-9_]+):/);
+      if (leaf) leaves.add([...stack, leaf[1]].join("."));
+    }
+
+    for (const key of used) {
+      assert.ok(leaves.has(key), `${name}: falta integrations.center.merchant.${key}`);
+    }
+    // As chaves montadas por template literal tambem precisam existir.
+    for (const dynamic of [
+      "state.ok",
+      "state.closed",
+      "operation.delivery",
+      "validation.isConnected",
+      "days.monday",
+      "days.sunday",
+      "pause.preset30",
+    ]) {
+      assert.ok(leaves.has(dynamic), `${name}: falta merchant.${dynamic}`);
+    }
+  }
+});
+
+test("the channel auto-print switch lives on the DEVICE, never on the server", () => {
+  // localStorage, e nada de mandar a preferencia para a API.
+  assert.match(
+    autoPrint,
+    /AUTO_PRINT_ENABLED_KEY = "mawall\.orders\.channel-auto-print"/,
+  );
+  assert.match(ordersCenter, /window\.localStorage\.getItem\(AUTO_PRINT_ENABLED_KEY\)/);
+  assert.match(ordersCenter, /window\.localStorage\.setItem\(AUTO_PRINT_ENABLED_KEY/);
+  // A chave de FILIAL (`settings.autoPrint*OnOrderSent`) manda nas telas de
+  // producao/KDS; a da central e do aparelho e nao pode ser lida de la.
+  assert.doesNotMatch(
+    ordersCenter,
+    /settings\??\.autoPrint/,
+    "ler a chave da filial aqui faria o notebook do dono imprimir tambem",
+  );
+  assert.doesNotMatch(
+    ordersCenter,
+    /useBranchSettingsContext|updateBranchSettings/,
+    "salvar a preferencia no servidor a espalharia para todos os aparelhos",
+  );
+
+  // O dono do auto-print das telas de producao/KDS continua sendo a filial.
+  assert.match(productionCard, /autoPrintKitchenOnOrderSent/);
+  assert.match(productionCard, /autoOpen=\{autoPrint\}/);
+});
+
+test("auto-print reuses the existing document pipeline instead of a raw window.print()", () => {
+  assert.match(ordersCenter, /import \{ PrintButton \} from "\.\.\/documents\/PrintButton"/);
+  assert.match(ordersCenter, /api\.documents\.(barTicket|kitchenTicket)\(/);
+  assert.doesNotMatch(
+    ordersCenter,
+    /window\.print\(\)/,
+    "a isolacao de impressao vive no PrintButton (body.printing-document)",
+  );
+  // E o gate de permissao do documento continua valendo.
+  assert.match(ordersCenter, /can\("document\.print_kitchen"\)/);
+  assert.match(ordersCenter, /can\("document\.print_bar"\)/);
+});
+
+test("only ONE preview at a time, and the stamp comes AFTER the preview", () => {
+  // Fila: a cabeca e a unica montada, e ela so anda quando a previa fecha.
+  assert.match(ordersCenter, /const printJob = printQueue\[0\] \?\? null;/);
+  assert.match(
+    ordersCenter,
+    /onClosed=\{\(\) => \{[\s\S]*?setPrintQueue\(remaining\);/,
+    "sem avancar no fechamento, duas .print-area sairiam sobrepostas no papel",
+  );
+  assert.match(printButton, /onClosed\?: \(\) => void/);
+  assert.match(printButton, /onClosed\?\.\(\)/);
+
+  // Dedupe por id de PEDIDO, persistido no proprio aparelho — e carimbado
+  // DEPOIS de a previa fechar. O carimbo no enfileiramento era gravado no
+  // mesmo tick em que o trabalho so entrava na fila: um F5 no meio da fila
+  // descartava em silencio comandas que nunca sairam.
+  assert.match(
+    autoPrint,
+    /AUTO_PRINT_DONE_KEY = "mawall\.orders\.channel-auto-print\.done"/,
+  );
+  assert.match(
+    ordersCenter,
+    /onClosed=\{\(\) => \{[\s\S]*?printedRef\.current\.add\(printJob\.orderId\);[\s\S]*?writeAutoPrintDone\(printedRef\.current\);/,
+  );
+});
+
+test("the device remembers SINCE WHEN it prints, instead of stamping on mount", () => {
+  // A central e desmontada a cada troca de aba do painel. Carimbar como
+  // impresso, para sempre, tudo o que estava na tela em cada montagem fazia
+  // 30s no mapa do salao apagarem as comandas que entraram no intervalo.
+  assert.match(
+    autoPrint,
+    /AUTO_PRINT_SINCE_KEY = "mawall\.orders\.channel-auto-print\.since"/,
+  );
+  assert.match(ordersCenter, /const stored = readAutoPrintSince\(\);/);
+  // `\r?\n` porque o fonte e CRLF no Windows (git normaliza na saida): amarrar
+  // a intencao — `watchingSince` chega ao planejador como argumento proprio —
+  // ao fim de linha de UM sistema operacional so torna o contrato instavel.
+  assert.match(ordersCenter, /watchingSince,\r?\n/);
+  assert.match(autoPrint, /if \(moment <= watchingSince\) continue;/);
+  assert.doesNotMatch(
+    ordersCenter,
+    /seededRef/,
+    "o carimbo de montagem e o defeito, nao a protecao",
+  );
+  // Ligar o interruptor recomeca a contagem: o backlog do turno nao vira papel.
+  assert.match(ordersCenter, /writeAutoPrintSince\(from\);/);
+  // Segundo cinto: comanda velha demais nunca imprime.
+  assert.match(autoPrint, /AUTO_PRINT_MAX_AGE_MS = 15 \* 60 \* 1000/);
+  // Pedido esperando decisao (DRAFT) nao imprime: pode ser recusado.
+  assert.match(
+    autoPrint,
+    /if \(order\.status === "DRAFT" \|\| order\.status === "CANCELLED"\) return null;/,
+  );
+});
+
+test("the print moment follows the TICKET, so scheduled orders still print", () => {
+  // O agendado e aceito de manha e so ganha comanda quando o tick dos
+  // agendados abre a producao, horas depois: medindo pelo `sentAt`, o pedido
+  // que ninguem tem na cabeca era o unico que nunca imprimia.
+  assert.match(autoPrint, /const created = Date\.parse\(ticket\?\.createdAt \?\? ""\);/);
+  assert.match(autoPrint, /moment = moment === null \? created : Math\.max\(moment, created\);/);
+});
+
+test("two tabs of the same browser never print the same order twice", () => {
+  // O interruptor e por ORIGEM: as duas abas estao ligadas juntas e enxergam
+  // o mesmo localStorage. Um Set congelado na montagem so descobriria a
+  // impressao da outra aba no proximo F5 — duas comandas identicas no papel.
+  assert.match(
+    autoPrint,
+    /AUTO_PRINT_CLAIM_KEY = "mawall\.orders\.channel-auto-print\.claim"/,
+  );
+  assert.match(
+    ordersCenter,
+    /new Set\(\[\.\.\.printedRef\.current, \.\.\.readAutoPrintDone\(\)\]\)/,
+    "o rastro do aparelho precisa ser RELIDO a cada passada",
+  );
+  assert.match(
+    ordersCenter,
+    /new Map\(\[\.\.\.claimsRef\.current, \.\.\.readAutoPrintClaims\(\)\]\)/,
+  );
+  // A reserva VENCE: comanda perdida (aba fechada, F5) volta para a fila.
+  assert.match(autoPrint, /AUTO_PRINT_CLAIM_TTL_MS = 2 \* 60 \* 1000/);
+  assert.match(ordersCenter, /pruneAutoPrintClaims\(/);
+});
+
+test("the auto-print strings exist in BOTH catalogs", () => {
+  for (const [name, source] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    const block = source.split(/\r?\n/);
+    const start = block.findIndex((line) => /^ {6}autoPrint: \{$/.test(line));
+    assert.ok(start >= 0, `${name}: bloco orders.center.autoPrint ausente`);
+    const chunk = block.slice(start, start + 12).join("\n");
+    for (const key of [
+      "label",
+      "hint",
+      "enabled",
+      "disabled",
+      "printing_one",
+      "printing_other",
+      "open",
+    ]) {
+      assert.match(
+        chunk,
+        new RegExp(`^\\s+${key}:`, "m"),
+        `${name}: falta orders.center.autoPrint.${key}`,
+      );
+    }
+    // O aviso de "so neste aparelho" e o que evita o suporte de segunda-feira.
+    assert.match(chunk, /(aparelho|device)/i, `${name}: o aviso "por aparelho" sumiu`);
+  }
+});
+
+test("auto-accept is a connection setting and warns about the 8-minute penalty", () => {
+  assert.match(apiSource, /autoAcceptOrders\?: boolean \| null/);
+  assert.match(center, /merchant\.autoAccept\.title/);
+  // O aviso honesto do risco vive no catalogo, nao no componente.
+  for (const [name, source] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    assert.match(
+      source,
+      /8 (minutos|minutes)/,
+      `${name}: o aviso do SLA de 8 minutos do aceite automatico sumiu`,
+    );
+  }
+});

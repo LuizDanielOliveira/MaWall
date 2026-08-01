@@ -79,10 +79,19 @@ describe('CashRegistersService', () => {
       $transaction: jest.fn(),
       ...overrides,
     };
-    prisma.$transaction.mockImplementation(
-      (callback: (client: typeof prisma) => Promise<unknown>) =>
-        callback(prisma),
-    );
+    // So instala o `$transaction` padrao quando o teste NAO trouxe o seu.
+    // Antes a atribuicao era incondicional e apagava o dublê que o proprio
+    // teste montou: o callback passava a receber `prisma` em vez do `tx`
+    // controlado, e como `prisma.cashRegister.findFirst` responde o mesmo
+    // registro para QUALQUER filtro, a sondagem de "ja existe caixa aberto"
+    // dava positivo sempre. O teste de concorrencia reprovava por causa do
+    // harness, nao do servico.
+    if (!overrides.$transaction) {
+      prisma.$transaction.mockImplementation(
+        (callback: (client: typeof prisma) => Promise<unknown>) =>
+          callback(prisma),
+      );
+    }
     const service = new CashRegistersService(
       prisma as never,
       { create: jest.fn() } as never,
@@ -103,21 +112,29 @@ describe('CashRegistersService', () => {
   it('calculates expected physical cash without card and Pix payments', async () => {
     const { service } = createService({
       externalPaymentRecord: {
+        // `reversals` acompanha todo pagamento desde que o estorno passou a
+        // abater o liquido do caixa. Sem a lista, o servico nao consegue
+        // distinguir "sem estorno" de "estorno nao carregado" — e o mock
+        // omisso quebrava na soma em vez de somar errado, que e o desfecho
+        // preferivel.
         findMany: jest.fn().mockResolvedValue([
           {
             id: 'payment-1',
             method: PaymentMethod.CASH,
             amountCents: 50_000,
+            reversals: [],
           },
           {
             id: 'payment-2',
             method: PaymentMethod.CREDIT_MACHINE,
             amountCents: 30_000,
+            reversals: [],
           },
           {
             id: 'payment-3',
             method: PaymentMethod.PIX_EXTERNAL,
             amountCents: 20_000,
+            reversals: [],
           },
         ]),
       },
@@ -171,6 +188,7 @@ describe('CashRegistersService', () => {
               id: 'payment-pix',
               method: PaymentMethod.PIX_EXTERNAL,
               amountCents: 72_900,
+              reversals: [],
             },
           ])
           .mockResolvedValueOnce([]),
@@ -224,11 +242,21 @@ describe('CashRegistersService', () => {
       },
     });
 
+    // Assercao no CODIGO, nao no texto. O proprio servico documenta que a tela
+    // usa `PENDING_BILLS_BLOCK_CLOSE` para abrir a lista das contas, e que
+    // reconhecer a frase quebraria na primeira traducao. Um teste preso ao
+    // texto reprovava quando a mensagem melhorou — passou a dizer QUANTAS
+    // contas — sem que nada do comportamento tivesse regredido.
     await expect(
       service.close(user as never, cashRegister.id, {
         countedCashCents: 20_000,
       }),
-    ).rejects.toThrow('Resolva as contas em pagamento antes de fechar o caixa');
+    ).rejects.toMatchObject({
+      response: {
+        code: 'PENDING_BILLS_BLOCK_CLOSE',
+        pendingBills: 1,
+      },
+    });
   });
 
   it('requires a note when the drawer has a difference', async () => {

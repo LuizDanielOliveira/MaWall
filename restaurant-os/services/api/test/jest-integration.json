@@ -34,7 +34,8 @@
     "<rootDir>/integrations/integration-webhook-revision.integration.spec.ts",
     "<rootDir>/integrations/integration-replay-reconciliation.integration.spec.ts",
     "<rootDir>/integrations/integration-mapping-suggestions.integration.spec.ts",
-    "<rootDir>/webhooks/webhook-delivery.fairness.integration.spec.ts"
+    "<rootDir>/webhooks/webhook-delivery.fairness.integration.spec.ts",
+    "<rootDir>/integrations/channel-order-review.integration.spec.ts"
   ],
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"

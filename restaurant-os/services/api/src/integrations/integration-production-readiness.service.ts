@@ -1,0 +1,290 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { JwtPayload } from '../auth/auth.types';
+import { PrismaService } from '../database/prisma.service';
+import { AdapterRegistryService } from './adapter-registry.service';
+import {
+  buildProductionReadiness,
+  type ReadinessSnapshot,
+} from './integration-production-readiness';
+
+const IFOOD_PROVIDER = 'ifood';
+
+/** Recibo vindo da rota publica do PARCEIRO (assinada com o segredo dele). */
+const PARTNER_WEBHOOK_SOURCE = 'PARTNER';
+
+/**
+ * Teto das listas usadas para cruzar produto x vinculo.
+ *
+ * Estourar o teto NAO vira zero e nao vira READY: o retrato devolve `null` em
+ * `productsWithoutMapping` e o item sai UNKNOWN dizendo que a contagem nao
+ * coube. Uma filial com mais produtos que isto merece uma consulta dedicada,
+ * nao um numero inventado.
+ */
+const MAPPING_SCAN_CAP = 5_000;
+
+/** Prioridade ao escolher a conexao que representa o canal na filial. */
+const STATUS_RANK: Record<string, number> = {
+  ACTIVE: 0,
+  DEGRADED: 1,
+  DRAFT: 2,
+  DISABLED: 3,
+};
+
+@Injectable()
+export class IntegrationProductionReadinessService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly registry: AdapterRegistryService,
+  ) {}
+
+  async readiness(user: JwtPayload) {
+    const branchId = user.branchId;
+    if (!branchId) throw new BadRequestException('Usuario sem filial ativa');
+    const snapshot = await this.snapshot(user.tenantId, branchId);
+    return buildProductionReadiness(snapshot);
+  }
+
+  /**
+   * Monta o retrato a partir de consulta REAL. O que nao puder ser consultado
+   * entra como `null`/`false` e o nucleo puro transforma em UNKNOWN — nenhuma
+   * ausencia vira aprovacao aqui.
+   */
+  private async snapshot(
+    tenantId: string,
+    branchId: string,
+  ): Promise<ReadinessSnapshot> {
+    const connections = await this.prisma.integrationConnection.findMany({
+      where: { tenantId, branchId, provider: IFOOD_PROVIDER },
+      select: {
+        id: true,
+        status: true,
+        adapterVersion: true,
+        executionRevision: true,
+        lastSuccessfulSyncAt: true,
+        lastErrorCode: true,
+        config: true,
+        updatedAt: true,
+      },
+    });
+    const connection = pickConnection(connections);
+
+    if (!connection) {
+      // Sem conexao nao ha o que consultar do canal, mas o checklist continua
+      // util: os itens de homologacao e Portal seguem valendo.
+      return {
+        now: new Date(),
+        connection: null,
+        catalog: { activeMappings: 0, lastPublishedAt: null },
+        productsWithoutMapping: null,
+        finance: { partnerSourcedLinks: 0, totalLinks: 0 },
+        disputes: { open: 0 },
+        webhook: {
+          routeEnabled: this.webhookRouteEnabled(),
+          lastReceiptAt: null,
+          receipts: 0,
+        },
+        adapter: null,
+      };
+    }
+
+    const config = readConfig(connection.config);
+    const [
+      activeMappings,
+      mappings,
+      products,
+      partnerSourcedLinks,
+      totalLinks,
+      openDisputes,
+      receipts,
+      lastReceipt,
+    ] = await Promise.all([
+      this.prisma.integrationMapping.count({
+        where: {
+          tenantId,
+          branchId,
+          connectionId: connection.id,
+          executionRevision: connection.executionRevision,
+          localEntityType: 'Product',
+          archivedAt: null,
+        },
+      }),
+      this.prisma.integrationMapping.findMany({
+        where: {
+          tenantId,
+          branchId,
+          connectionId: connection.id,
+          executionRevision: connection.executionRevision,
+          localEntityType: 'Product',
+          archivedAt: null,
+        },
+        select: { localEntityId: true, metadata: true },
+        take: MAPPING_SCAN_CAP + 1,
+      }),
+      this.prisma.product.findMany({
+        where: { tenantId, branchId, isActive: true },
+        select: { id: true },
+        take: MAPPING_SCAN_CAP + 1,
+      }),
+      this.prisma.channelOrderLink.count({
+        where: {
+          tenantId,
+          branchId,
+          connectionId: connection.id,
+          financeSource: 'PARTNER',
+        },
+      }),
+      this.prisma.channelOrderLink.count({
+        where: { tenantId, branchId, connectionId: connection.id },
+      }),
+      this.prisma.channelOrderDispute.count({
+        where: {
+          tenantId,
+          branchId,
+          connectionId: connection.id,
+          status: 'OPEN',
+        },
+      }),
+      // `source: 'PARTNER'` NAO e detalhe: o recibo da porta generica
+      // (`/integrations/v1/providers/...`) e assinado com o NOSSO segredo
+      // rotacionado e nao prova nada sobre a URL cadastrada no Portal do
+      // parceiro. Contando os dois, um teste interno de QA fazia o item
+      // afirmar que o webhook do iFood estava funcionando.
+      this.prisma.integrationWebhookReceipt.count({
+        where: {
+          tenantId,
+          branchId,
+          connectionId: connection.id,
+          source: PARTNER_WEBHOOK_SOURCE,
+        },
+      }),
+      this.prisma.integrationWebhookReceipt.findFirst({
+        where: {
+          tenantId,
+          branchId,
+          connectionId: connection.id,
+          source: PARTNER_WEBHOOK_SOURCE,
+        },
+        select: { receivedAt: true },
+        orderBy: { receivedAt: 'desc' },
+      }),
+    ]);
+
+    return {
+      now: new Date(),
+      connection: {
+        status: connection.status,
+        lastSuccessfulSyncAt: connection.lastSuccessfulSyncAt,
+        lastErrorCode: connection.lastErrorCode,
+        commissionBps: readInteger(config.commissionBps),
+        commissionBpsIfoodDelivery: readInteger(
+          config.commissionBpsIfoodDelivery,
+        ),
+        widgetUrl: readUrl(config.widgetUrl),
+      },
+      catalog: {
+        activeMappings,
+        lastPublishedAt: latestPublishedAt(mappings),
+      },
+      productsWithoutMapping: countUnmapped(products, mappings),
+      finance: { partnerSourcedLinks, totalLinks },
+      disputes: { open: openDisputes },
+      webhook: {
+        routeEnabled: this.webhookRouteEnabled(),
+        lastReceiptAt: lastReceipt?.receivedAt ?? null,
+        receipts,
+      },
+      adapter: this.adapterCapabilities(connection.adapterVersion),
+    };
+  }
+
+  private webhookRouteEnabled() {
+    return this.config.get<string>('IFOOD_WEBHOOK_ENABLED', 'false') === 'true';
+  }
+
+  /**
+   * Capacidades lidas do adapter REGISTRADO nesta versao de contrato — nao de
+   * uma lista escrita a mao, que envelheceria em silencio quando o adapter
+   * ganhasse ou perdesse um metodo.
+   */
+  private adapterCapabilities(adapterVersion: number) {
+    try {
+      // Duplo cast de proposito: os metodos consultados aqui sao OPCIONAIS no
+      // contrato do adapter (nem todo parceiro cancela por motivo, nem todo
+      // parceiro assina webhook), entao a checagem e por presenca em runtime.
+      const adapter = this.registry.get(
+        IFOOD_PROVIDER,
+        adapterVersion,
+      ) as unknown as Record<string, unknown>;
+      return {
+        cancellationReasons:
+          typeof adapter.fetchCancellationReasons === 'function',
+        verifyWebhookSignature:
+          typeof adapter.verifyWebhookSignature === 'function',
+      };
+    } catch {
+      return null;
+    }
+  }
+}
+
+export function pickConnection<
+  T extends { status: string; updatedAt: Date },
+>(connections: T[]): T | null {
+  if (connections.length === 0) return null;
+  return [...connections].sort((left, right) => {
+    const rank =
+      (STATUS_RANK[left.status] ?? 9) - (STATUS_RANK[right.status] ?? 9);
+    if (rank !== 0) return rank;
+    return right.updatedAt.getTime() - left.updatedAt.getTime();
+  })[0];
+}
+
+function readConfig(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+/**
+ * `null` para qualquer coisa que nao seja inteiro finito. Devolver 0 no lugar
+ * de "nao configurado" e exatamente o erro que esconderia a taxa do dono.
+ */
+function readInteger(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) ? value : null;
+}
+
+function readUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function latestPublishedAt(
+  mappings: Array<{ metadata: unknown }>,
+): Date | null {
+  let latest: Date | null = null;
+  for (const mapping of mappings) {
+    const metadata = readConfig(mapping.metadata);
+    if (metadata.strategy !== 'CATALOG_PUBLICATION') continue;
+    const raw = metadata.publishedAt;
+    if (typeof raw !== 'string') continue;
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) continue;
+    if (!latest || parsed.getTime() > latest.getTime()) latest = parsed;
+  }
+  return latest;
+}
+
+export function countUnmapped(
+  products: Array<{ id: string }>,
+  mappings: Array<{ localEntityId: string }>,
+): number | null {
+  // Estourou o teto: a resposta honesta e "nao sei", nunca 0.
+  if (products.length > MAPPING_SCAN_CAP || mappings.length > MAPPING_SCAN_CAP) {
+    return null;
+  }
+  const mapped = new Set(mappings.map((mapping) => mapping.localEntityId));
+  return products.filter((product) => !mapped.has(product.id)).length;
+}

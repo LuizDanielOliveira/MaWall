@@ -1,0 +1,2360 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import {
+  DeliveryStatus,
+  IntegrationEntityType,
+  IntegrationRecordOperation,
+  KitchenTicketStatus,
+  OrderChannel,
+  OrderOrigin,
+  OrderStatus,
+  Prisma,
+  ProviderCommandStatus,
+  ProviderCommandType,
+} from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
+import { PrismaService } from '../database/prisma.service';
+import { AddressSearchService } from '../delivery/address-search.service';
+import { StockService } from '../inventory/stock.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { AdapterRegistryService } from './adapter-registry.service';
+import {
+  extractChannelDelivery,
+  preparationStartsInFuture,
+  resolveScheduledPreparationStart,
+  type ChannelLogisticsEvent,
+  type ChannelOrderPayload,
+} from './channel-order-materializer';
+// A MESMA regra do Sob Demanda, importada em vez de reescrita: duas copias da
+// pergunta "o parceiro recusou de verdade?" divergiriam no primeiro ajuste, e
+// e ela que separa recusa provada de resposta nao confirmada.
+import { partnerDefinitelyRefused } from './channel-shipping.service';
+import type { AdapterContext } from './contracts/integration-adapter';
+import { IntegrationConnectionsService } from './integration-connections.service';
+import {
+  resolveAuthority,
+  type AuthorityPolicyInput,
+} from './integration-authority';
+import { deriveCommandIdempotencyKey } from './provider-command-journal';
+
+/**
+ * Contrato do item (7) do plano logistica+financeiro v2, pinado entre os
+ * agentes: os metodos novos vivem em adapters/ifood.adapter.ts (outro agente e
+ * o dono do arquivo). Duck-typing tipado local ate o tipo IntegrationAdapter
+ * ganhar as assinaturas — metodo ausente degrada para "indisponivel", nunca
+ * quebra a rota.
+ */
+type IfoodLogisticsCapable = {
+  validatePickupCode?: (
+    context: AdapterContext,
+    externalId: string,
+    code: string,
+  ) => Promise<{ valid: boolean }>;
+  verifyDeliveryCode?: (
+    context: AdapterContext,
+    externalId: string,
+    code: string,
+  ) => Promise<{ valid: boolean }>;
+  fetchDeliveryTracking?: (
+    context: AdapterContext,
+    externalId: string,
+  ) => Promise<Record<string, unknown>>;
+  /**
+   * Contrato (3) da homologacao onda 1 — metodos que vivem em
+   * adapters/ifood.adapter.ts (outro agente e o dono do arquivo):
+   * - fetchCancellationReasons: a lista de motivos exibida vem SEMPRE da API
+   *   do parceiro — hardcode reprova homologacao;
+   * - respondDispute: resposta da Plataforma de Negociacao;
+   * - supportedCommands: e por ele que se decide se REQUEST_CANCELLATION com
+   *   codigo do catalogo e exigivel do operador.
+   * Metodo ausente degrada para "indisponivel", nunca quebra a rota.
+   */
+  fetchCancellationReasons?: (
+    context: AdapterContext,
+    externalId: string,
+  ) => Promise<Array<{ code: string; description: string }>>;
+  respondDispute?: (
+    context: AdapterContext,
+    disputeId: string,
+    response:
+      | { kind: 'ACCEPT' }
+      // A sonda provou que o parceiro EXIGE `reason` no reject (400
+      // DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem ele): o body carrega o
+      // motivo do operador ate o adapter, integro.
+      | { kind: 'REJECT'; body?: Record<string, unknown> }
+      | { kind: 'ALTERNATIVE'; body: Record<string, unknown> },
+  ) => Promise<{ ok: boolean; raw?: unknown }>;
+  supportedCommands?: readonly string[];
+};
+
+/** Resposta do GET /channel-orders/:id/tracking quando nao ha o que rastrear. */
+type TrackingUnavailable = {
+  unavailable: true;
+  reason: 'NOT_ALLOCATED' | 'NOT_IFOOD_LOGISTICS' | 'PROVIDER_ERROR';
+};
+
+/** Campos do tracking que repassamos — shape parcial confirmado, tudo opcional. */
+const TRACKING_FIELDS = [
+  'latitude',
+  'longitude',
+  'expectedDelivery',
+  'trackDate',
+  'pickupEtaStart',
+  'deliveryEtaEnd',
+] as const;
+
+/** O que a consulta traz da politica — subconjunto do que `resolveAuthority` le. */
+type AuthorityPolicyRow = AuthorityPolicyInput;
+
+/**
+ * O destino da rota decidido ANTES da transacao do aceite.
+ *
+ * Cada recusa carrega o motivo porque ele vai para a auditoria: a diferenca
+ * entre "entrega do parceiro" e "geocodificacao falhou" e a diferenca entre
+ * nao fazer nada e cadastrar a coordenada do cliente.
+ */
+type DeliveryRouteResolution =
+  | {
+      kind: 'CREATE';
+      addressLine: string;
+      neighborhood: string | null;
+      latitude: number;
+      longitude: number;
+      feeCents: number | null;
+      /** De onde a coordenada veio — payload do parceiro ou geocodificacao. */
+      source: 'PAYLOAD' | 'GEOCODED';
+    }
+  | {
+      kind: 'SKIP';
+      reason:
+        | 'NOT_DELIVERY'
+        | 'NO_LINK'
+        | 'PARTNER_LOGISTICS'
+        | 'NO_ADDRESS'
+        | 'NO_COORDINATES';
+    };
+
+/**
+ * Hora PROMETIDA ao cliente para esta entrega (`DeliveryOrder.promisedAt`).
+ *
+ * O adiamento do preparo protegia so a comanda: a entrega nascia PENDING com
+ * `placedAt` = agora e nada dizia que ela e de amanha as 20h. Consequencias
+ * reais: a Central de Rotas oferecia despachar 34 horas antes da janela, e o
+ * backlog da Sinapse (que mede pelo `placedAt` da PENDING mais antiga)
+ * anunciava "a mais antiga ha 600 min" sobre um atraso que nao existe.
+ *
+ * Null em pedido imediato — que e o que "sem promessa de horario" significa.
+ * Nunca vira `placedAt`: prometer o que ninguem prometeu e pior que nao saber.
+ */
+export function promisedDeliveryAt(
+  link:
+    | {
+        orderTiming?: string | null;
+        scheduledTo?: Date | string | null;
+      }
+    | null
+    | undefined,
+): Date | null {
+  if (!link) return null;
+  if (String(link.orderTiming ?? '').toUpperCase() !== 'SCHEDULED') return null;
+  if (!link.scheduledTo) return null;
+  const at =
+    link.scheduledTo instanceof Date
+      ? link.scheduledTo
+      : new Date(link.scheduledTo);
+  return Number.isFinite(at.getTime()) ? at : null;
+}
+
+/**
+ * A decisao humana sobre o pedido que chegou de um canal externo.
+ *
+ * O pedido do marketplace nasce aqui como rascunho e NAO produz efeito: nao
+ * abre comanda e nao e confirmado no parceiro. Este servico e onde alguem do
+ * restaurante decide — e e o aceite que dispara os dois.
+ *
+ * A ordem importa e nao e negociavel: primeiro grava aqui, depois enfileira o
+ * comando para o parceiro. Confirmar no iFood antes de conseguir gravar
+ * assumiria com o cliente um pedido que a casa nao registrou.
+ */
+@Injectable()
+export class ChannelOrderReviewService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeService,
+    private readonly audit: AuditLogService,
+    private readonly stock: StockService,
+    private readonly addressSearch: AddressSearchService,
+    // Opcionais NO FIM: os harnesses existentes constroem o servico com cinco
+    // argumentos posicionais. Sem eles as rotas de logistica degradam para
+    // "parceiro indisponivel" — nunca quebram.
+    @Optional()
+    private readonly connections?: IntegrationConnectionsService,
+    @Optional()
+    private readonly registry?: AdapterRegistryService,
+  ) {}
+
+  /**
+   * Cache do tracking por pedido, 30s: o parceiro impoe 1 req/30s por pedido
+   * e uma tela com auto-refresh estouraria o limite no segundo tique.
+   */
+  private readonly trackingCache = new Map<
+    string,
+    { expiresAt: number; value: Record<string, unknown> | TrackingUnavailable }
+  >();
+
+  /**
+   * Fila de pedidos de canal aguardando decisao.
+   *
+   * Mais antigo primeiro: quem espera ha mais tempo e quem corre mais risco de
+   * ter o pedido cancelado por decurso de prazo do parceiro.
+   */
+  async listAwaiting(user: JwtPayload) {
+    const branchId = this.requireBranch(user);
+    const rows = await this.prisma.order.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        origin: { not: OrderOrigin.INTERNAL },
+        status: OrderStatus.DRAFT,
+      },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+      select: {
+        id: true,
+        code: true,
+        origin: true,
+        originRef: true,
+        channel: true,
+        customerName: true,
+        customerPhone: true,
+        fulfillmentNote: true,
+        subtotalCents: true,
+        totalCents: true,
+        createdAt: true,
+        // Agendamento congelado no vinculo: sem ele a fila nao distingue um
+        // agendado das 19h30 de um imediato "atrasando ha 3 horas" — e o chip
+        // AGENDADO do front le exatamente `orderTiming`/`scheduledTo` daqui.
+        channelLink: {
+          select: {
+            orderTiming: true,
+            scheduledTo: true,
+            preparationStartAt: true,
+          },
+        },
+        items: {
+          select: {
+            id: true,
+            quantity: true,
+            unitPriceCents: true,
+            notes: true,
+            product: { select: { name: true } },
+          },
+        },
+      },
+    });
+    // Achatado no shape que a fila consome (AwaitingChannelOrder.orderTiming
+    // no NIVEL RAIZ). Pedido sem vinculo (link publico) segue com null — a
+    // ausencia nunca vira chip.
+    return rows.map(({ channelLink, ...order }) => ({
+      ...order,
+      orderTiming: channelLink?.orderTiming ?? null,
+      scheduledTo: channelLink?.scheduledTo ?? null,
+      preparationStartAt: channelLink?.preparationStartAt ?? null,
+    }));
+  }
+
+  async accept(user: JwtPayload, orderId: string) {
+    const branchId = this.requireBranch(user);
+    const order = await this.loadAwaiting(user.tenantId, branchId, orderId);
+
+    // Rota resolvida ANTES da transacao: geocodificar e chamada de rede, e
+    // rede dentro da transacao seguraria as linhas do pedido pelo tempo do
+    // Mapbox responder. O que entra na transacao e so o resultado.
+    const route = await this.resolveDeliveryRoute(
+      user.tenantId,
+      branchId,
+      order,
+    );
+
+    // AGENDADO: aceitar e assumir o compromisso — abrir cozinha e outra
+    // decisao, do relogio. Com `preparationStartAt` futuro o pedido vira SENT
+    // sem comanda; o tick de channel-scheduled-orders abre na hora certa.
+    // Quando o parceiro omite o inicio do preparo, a janela de entrega manda:
+    // aceitar as 10h um pedido de amanha nao pode acender a cozinha agora.
+    const preparationStartAt = resolveScheduledPreparationStart(
+      order.channelLink,
+    );
+    const deferKitchen = preparationStartsInFuture(preparationStartAt);
+    const derivedPreparationStart =
+      deferKitchen && !order.channelLink?.preparationStartAt
+        ? preparationStartAt
+        : null;
+
+    const accepted = await this.prisma.$transaction(async (tx) => {
+      // Transicao CONDICIONADA ao estado lido. Dois operadores clicando juntos:
+      // o segundo altera zero linhas e recebe conflito, em vez de abrir uma
+      // segunda comanda para o mesmo pedido.
+      const promoted = await tx.order.updateMany({
+        // tenantId/branchId REPETIDOS mesmo com o id ja escopado na leitura:
+        // e a defesa que sobrevive a uma refatoracao que troque a origem do
+        // id — o update nunca alcanca pedido de outro cliente.
+        where: {
+          id: order.id,
+          tenantId: user.tenantId,
+          branchId,
+          status: OrderStatus.DRAFT,
+        },
+        data: { status: OrderStatus.SENT, sentAt: new Date() },
+      });
+      if (promoted.count !== 1) {
+        throw new ConflictException('Este pedido ja foi revisado.');
+      }
+
+      if (derivedPreparationStart) {
+        await tx.channelOrderLink.updateMany({
+          where: { orderId: order.id, tenantId: user.tenantId },
+          data: { preparationStartAt: derivedPreparationStart },
+        });
+      }
+
+      // MESMO gate da materializacao (writeChannelOrder) e do tick de
+      // agendados: comanda so abre quando a matriz de autoridade concede.
+      // Sem ele, uma conexao com comanda do PDV externo produziria em DOBRO —
+      // uma comanda aqui e outra la.
+      if (!deferKitchen && this.mayCreateKitchenTickets(order)) {
+        await this.openKitchenTickets(tx, order);
+      }
+
+      // Baixa de estoque, se a matriz de autoridade conceder.
+      //
+      // Reusa o caminho do pedido de salao de proposito: ele ja respeita o
+      // momento configurado na filial, e ja e idempotente por
+      // `stockConsumedAt` mais checagem de movimento duplicado. Uma baixa
+      // propria aqui seria uma segunda regra para manter em sincronia com a
+      // primeira — e divergiriam no primeiro ajuste.
+      //
+      // O gate e a matriz: quando o marketplace segue dono do estoque, baixar
+      // aqui contaria a mesma venda duas vezes.
+      if (this.mayApplyStockEffects(order)) {
+        await this.stock.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          order.items.map((item) => item.id),
+          'ON_ORDER_SENT',
+        );
+      }
+
+      // Entrega na MESMA transacao do aceite, como o link publico faz: o caso
+      // ruim do contrario e o pior possivel — comida na cozinha e nada na
+      // Central de Rotas, que ninguem descobre ate o cliente ligar.
+      if (route.kind === 'CREATE') {
+        await tx.deliveryOrder.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            orderId: order.id,
+            code: order.code ?? `#IF-${order.id.slice(0, 6).toUpperCase()}`,
+            customerName: order.customerName?.trim() || 'Cliente iFood',
+            phone: order.customerPhone,
+            addressLine: route.addressLine,
+            neighborhood: route.neighborhood,
+            latitude: route.latitude,
+            longitude: route.longitude,
+            items: order.items.map((item) => ({
+              name: item.product.name,
+              qty: item.quantity,
+            })),
+            totalCents: order.totalCents ?? 0,
+            deliveryFeeCents: route.feeCents,
+            status: DeliveryStatus.PENDING,
+            // AGENDADO: a entrega herda a hora prometida ao cliente. Sem
+            // isto a rota nascia identica a de um pedido imediato e podia
+            // ser despachada horas antes da janela — o adiamento da cozinha
+            // valia so para a comanda.
+            promisedAt: promisedDeliveryAt(order.channelLink),
+          },
+        });
+      }
+
+      await this.enqueueProviderCommand(
+        tx,
+        order,
+        ProviderCommandType.ACCEPT_ORDER,
+      );
+
+      return tx.order.findUniqueOrThrow({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: user.tenantId,
+            branchId,
+            id: order.id,
+          },
+        },
+        select: { id: true, code: true, status: true, origin: true },
+      });
+    });
+
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'channel_order.accepted',
+      entity: 'Order',
+      entityId: order.id,
+      after: {
+        origin: order.origin,
+        originRef: order.originRef,
+        // "Nao criou rota" sem motivo vira chamado de suporte sem resposta.
+        delivery:
+          route.kind === 'CREATE'
+            ? { created: true, source: route.source }
+            : { created: false, reason: route.reason },
+        // Cozinha adiada tem que ser auditavel: "aceitei e nao apareceu na
+        // cozinha" e exatamente o comportamento certo de um agendado.
+        ...(deferKitchen
+          ? {
+              kitchenDeferredTo: preparationStartAt?.toISOString() ?? null,
+              ...(derivedPreparationStart
+                ? { kitchenDeferSource: 'SCHEDULED_WINDOW' }
+                : {}),
+            }
+          : {}),
+      },
+    });
+    this.realtime.emitToBranch(user.tenantId, branchId, 'order.sent', {
+      orderId: order.id,
+    });
+    return accepted;
+  }
+
+  /**
+   * Aceite vindo DO PARCEIRO (CFM do Gestor de Pedidos ou de outro sistema).
+   *
+   * MESMO pipeline do aceite humano — comanda por estacao, estoque gated pela
+   * matriz, rota de entrega — com exatamente duas diferencas deliberadas:
+   * NAO enfileira ACCEPT_ORDER de volta (foi o parceiro quem confirmou;
+   * ecoar o comando confirmaria duas vezes) e NAO exige operador (o ator da
+   * auditoria e 'PARTNER_SYNC').
+   *
+   * IDEMPOTENTE E SILENCIOSO no conflito: o polling reentrega CFM e o aceite
+   * humano pode ter vencido a corrida — pedido que ja saiu do DRAFT retorna
+   * null sem erro, porque os dois caminhos confirmando juntos e o cenario
+   * NORMAL da sincronizacao de status, nao uma falha.
+   *
+   * PEDIDO QUE NASCE CONFIRMADO nao passa por aqui como DRAFT nenhuma vez: o
+   * lojista confirmou no app do Gestor de Pedidos ANTES do nosso polling, a
+   * pagina traz CFM e a materializacao cria o pedido ja em SENT. Sem
+   * tratamento, esse pedido ficava PARA SEMPRE sem linha na Central de Rotas
+   * e sem baixa de estoque — os unicos lugares que criam rota e consomem
+   * insumo sao os tres `accept*`, todos condicionados a DRAFT. Por isso o
+   * ramo nao-DRAFT nao e mais um `return null` seco: ele completa os efeitos
+   * que faltaram (`backfillPartnerConfirmedEffects`), de forma idempotente.
+   */
+  async acceptFromPartner(input: {
+    tenantId: string;
+    branchId: string;
+    orderId: string;
+  }) {
+    const { tenantId, branchId, orderId } = input;
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId, branchId },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        origin: true,
+        originRef: true,
+        channel: true,
+        customerName: true,
+        customerPhone: true,
+        totalCents: true,
+        channelLink: {
+          select: {
+            connectionId: true,
+            merchantRef: true,
+            externalId: true,
+            orderTiming: true,
+            scheduledTo: true,
+            preparationStartAt: true,
+            connection: {
+              select: {
+                authorityPolicies: {
+                  where: { entityType: IntegrationEntityType.ORDER },
+                  take: 1,
+                },
+              },
+            },
+          },
+        },
+        // Rota ja existente e o gate do backfill: sem isto a varredura
+        // geocodificaria o mesmo pedido a cada ciclo de polling.
+        delivery: { select: { id: true } },
+        items: {
+          select: {
+            id: true,
+            kitchenStationId: true,
+            quantity: true,
+            // Marca de baixa ja feita: idem, evita reprocessar todo ciclo.
+            stockConsumedAt: true,
+            product: { select: { name: true } },
+          },
+        },
+      },
+    });
+    // Sem pedido ou pedido interno: nada a fazer. Silencio e o contrato — o
+    // CFM reentregue a cada polling nao pode virar ruido.
+    if (!order) return null;
+    if (order.origin === OrderOrigin.INTERNAL) return null;
+    if (order.status !== OrderStatus.DRAFT) {
+      // Ja saiu do DRAFT: ou alguem aceitou antes (e os efeitos existem, e o
+      // backfill nao acha nada a fazer), ou o pedido NASCEU confirmado e
+      // nunca passou por aceite nenhum — o caso que deixava comida pronta
+      // sem rota e estoque contando insumo ja consumido.
+      await this.backfillPartnerConfirmedEffects(tenantId, branchId, order);
+      return null;
+    }
+
+    const route = await this.resolveDeliveryRoute(tenantId, branchId, order);
+    // Mesma regra do aceite automatico: agendado sem `preparationStartAt` no
+    // payload nao pode virar preparo imediato.
+    const preparationStartAt = resolveScheduledPreparationStart(
+      order.channelLink,
+    );
+    const deferKitchen = preparationStartsInFuture(preparationStartAt);
+    const derivedPreparationStart =
+      deferKitchen && !order.channelLink?.preparationStartAt
+        ? preparationStartAt
+        : null;
+    // Ator sintetico para os caminhos que pedem JwtPayload (baixa de
+    // estoque): tenant e filial reais, autoria da sincronizacao.
+    const actor = { sub: 'PARTNER_SYNC', tenantId, branchId } as JwtPayload;
+
+    const promotedOrder = await this.prisma.$transaction(async (tx) => {
+      const promoted = await tx.order.updateMany({
+        where: {
+          id: order.id,
+          tenantId,
+          branchId,
+          status: OrderStatus.DRAFT,
+        },
+        data: { status: OrderStatus.SENT, sentAt: new Date() },
+      });
+      // Corrida com o aceite humano (ou outro tick): quem chegou primeiro
+      // venceu e o resultado final e o mesmo — conflito idempotente
+      // silencioso, sem excecao.
+      if (promoted.count !== 1) return null;
+
+      if (derivedPreparationStart) {
+        await tx.channelOrderLink.updateMany({
+          where: { orderId: order.id, tenantId },
+          data: { preparationStartAt: derivedPreparationStart },
+        });
+      }
+
+      // Mesmo gate de comanda do aceite humano — a matriz nao muda por o
+      // aceite ter vindo do parceiro.
+      if (!deferKitchen && this.mayCreateKitchenTickets(order)) {
+        await this.openKitchenTickets(tx, order);
+      }
+
+      if (this.mayApplyStockEffects(order)) {
+        await this.stock.consumeOrderItemsAtTiming(
+          tx,
+          actor,
+          order.items.map((item) => item.id),
+          'ON_ORDER_SENT',
+        );
+      }
+
+      if (route.kind === 'CREATE') {
+        await tx.deliveryOrder.create({
+          data: {
+            tenantId,
+            branchId,
+            orderId: order.id,
+            code: order.code ?? `#IF-${order.id.slice(0, 6).toUpperCase()}`,
+            customerName: order.customerName?.trim() || 'Cliente iFood',
+            phone: order.customerPhone,
+            addressLine: route.addressLine,
+            neighborhood: route.neighborhood,
+            latitude: route.latitude,
+            longitude: route.longitude,
+            items: order.items.map((item) => ({
+              name: item.product.name,
+              qty: item.quantity,
+            })),
+            totalCents: order.totalCents ?? 0,
+            deliveryFeeCents: route.feeCents,
+            status: DeliveryStatus.PENDING,
+            // AGENDADO: a entrega herda a hora prometida ao cliente. Sem
+            // isto a rota nascia identica a de um pedido imediato e podia
+            // ser despachada horas antes da janela — o adiamento da cozinha
+            // valia so para a comanda.
+            promisedAt: promisedDeliveryAt(order.channelLink),
+          },
+        });
+      }
+
+      // SEM enqueueProviderCommand de proposito: o ACCEPT veio DO parceiro.
+      // Devolver um ACCEPT_ORDER ecoaria a confirmacao que ja aconteceu la.
+
+      return tx.order.findUniqueOrThrow({
+        where: {
+          tenantId_branchId_id: { tenantId, branchId, id: order.id },
+        },
+        select: { id: true, code: true, status: true, origin: true },
+      });
+    });
+    if (!promotedOrder) return null;
+
+    await this.audit.create({
+      tenantId,
+      branchId,
+      // Autoria da SINCRONIZACAO, nunca de uma pessoa: atribuir a alguem
+      // faria a auditoria apontar quem nunca tocou neste pedido.
+      userId: null,
+      action: 'channel_order.accepted_from_partner',
+      entity: 'Order',
+      entityId: order.id,
+      after: {
+        actor: 'PARTNER_SYNC',
+        origin: order.origin,
+        originRef: order.originRef,
+        delivery:
+          route.kind === 'CREATE'
+            ? { created: true, source: route.source }
+            : { created: false, reason: route.reason },
+        ...(deferKitchen
+          ? {
+              kitchenDeferredTo: preparationStartAt?.toISOString() ?? null,
+              ...(derivedPreparationStart
+                ? { kitchenDeferSource: 'SCHEDULED_WINDOW' }
+                : {}),
+            }
+          : {}),
+      },
+    });
+    this.realtime.emitToBranch(tenantId, branchId, 'order.sent', {
+      orderId: order.id,
+    });
+    return promotedOrder;
+  }
+
+  /**
+   * Aceite AUTOMATICO (onda 2): a conexao com `autoAcceptOrders` ligado
+   * confirma sozinha o pedido recem-materializado — e o que Saipos/Anota AI
+   * fazem, e sem isso o iFood cancela com penalidade quem nao confirma em
+   * 8 minutos.
+   *
+   * MESMO pipeline do aceite humano — comanda gated pela matriz, estoque,
+   * rota de entrega, agendado sem abrir cozinha antes da hora — e, ao
+   * contrario do CFM do parceiro, ENFILEIRA o ACCEPT_ORDER de volta: aqui
+   * quem decide e o nosso lado, e o parceiro ainda esta esperando a
+   * confirmacao.
+   *
+   * IDEMPOTENTE E SILENCIOSO no conflito, como acceptFromPartner: o humano
+   * pode ter vencido a corrida (ou o proprio hook rodar duas vezes) e o
+   * resultado final e o mesmo pedido aceito — null, nunca excecao. O gate da
+   * config e REVALIDADO aqui dentro (nao so no hook do sync): um toggle
+   * desligado entre a materializacao e a promocao tem que valer.
+   *
+   * Recusa automatica NAO existe de proposito: recusar e decisao humana.
+   */
+  async acceptAutomatic(input: {
+    tenantId: string;
+    branchId: string;
+    orderId: string;
+  }) {
+    const { tenantId, branchId, orderId } = input;
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId, branchId },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        origin: true,
+        originRef: true,
+        channel: true,
+        customerName: true,
+        customerPhone: true,
+        totalCents: true,
+        channelLink: {
+          select: {
+            connectionId: true,
+            merchantRef: true,
+            externalId: true,
+            orderTiming: true,
+            scheduledTo: true,
+            preparationStartAt: true,
+            connection: {
+              select: {
+                // O gate mora na CONFIG da conexao deste pedido — nao num
+                // parametro do chamador — para que o metodo seja seguro
+                // mesmo chamado por engano.
+                config: true,
+                authorityPolicies: {
+                  where: { entityType: IntegrationEntityType.ORDER },
+                  take: 1,
+                },
+              },
+            },
+          },
+        },
+        items: {
+          select: {
+            id: true,
+            kitchenStationId: true,
+            quantity: true,
+            product: { select: { name: true } },
+          },
+        },
+      },
+    });
+    // Silencio nos mesmos casos do CFM: o hook pos-commit reentrega em
+    // varredura e nada disso pode virar ruido.
+    if (!order) return null;
+    if (order.origin === OrderOrigin.INTERNAL) return null;
+    if (order.status !== OrderStatus.DRAFT) return null;
+    // Sem vinculo nao ha parceiro para confirmar; sem toggle nao ha mandato.
+    if (!order.channelLink) return null;
+    if (!autoAcceptEnabled(order.channelLink.connection?.config ?? null)) {
+      return null;
+    }
+
+    const route = await this.resolveDeliveryRoute(tenantId, branchId, order);
+    // AGENDADO tambem quando o parceiro NAO mandou `preparationStartDateTime`:
+    // sem isto, um pedido com `orderTiming: SCHEDULED` para amanha as 20h caia
+    // no ramo "imediato" e o automatismo — sem ninguem no circuito para
+    // perceber — mandava produzir hoje e baixava o estoque junto.
+    const preparationStartAt = resolveScheduledPreparationStart(
+      order.channelLink,
+    );
+    const deferKitchen = preparationStartsInFuture(preparationStartAt);
+    // O tick dos agendados so elege vinculo com `preparationStartAt`
+    // preenchido: adiar a comanda sem gravar a hora deixaria o pedido sem
+    // comanda para sempre.
+    const derivedPreparationStart =
+      deferKitchen && !order.channelLink.preparationStartAt
+        ? preparationStartAt
+        : null;
+    // Ator sintetico para a baixa de estoque: tenant e filial reais, autoria
+    // do automatismo.
+    const actor = { sub: 'AUTO_ACCEPT', tenantId, branchId } as JwtPayload;
+
+    const promotedOrder = await this.prisma.$transaction(async (tx) => {
+      const promoted = await tx.order.updateMany({
+        where: {
+          id: order.id,
+          tenantId,
+          branchId,
+          status: OrderStatus.DRAFT,
+        },
+        data: { status: OrderStatus.SENT, sentAt: new Date() },
+      });
+      // Corrida com o aceite humano (ou com o CFM do parceiro): quem chegou
+      // primeiro venceu — conflito idempotente silencioso.
+      if (promoted.count !== 1) return null;
+
+      if (derivedPreparationStart) {
+        await tx.channelOrderLink.updateMany({
+          where: { orderId: order.id, tenantId },
+          data: { preparationStartAt: derivedPreparationStart },
+        });
+      }
+
+      if (!deferKitchen && this.mayCreateKitchenTickets(order)) {
+        await this.openKitchenTickets(tx, order);
+      }
+
+      if (this.mayApplyStockEffects(order)) {
+        await this.stock.consumeOrderItemsAtTiming(
+          tx,
+          actor,
+          order.items.map((item) => item.id),
+          'ON_ORDER_SENT',
+        );
+      }
+
+      if (route.kind === 'CREATE') {
+        await tx.deliveryOrder.create({
+          data: {
+            tenantId,
+            branchId,
+            orderId: order.id,
+            code: order.code ?? `#IF-${order.id.slice(0, 6).toUpperCase()}`,
+            customerName: order.customerName?.trim() || 'Cliente iFood',
+            phone: order.customerPhone,
+            addressLine: route.addressLine,
+            neighborhood: route.neighborhood,
+            latitude: route.latitude,
+            longitude: route.longitude,
+            items: order.items.map((item) => ({
+              name: item.product.name,
+              qty: item.quantity,
+            })),
+            totalCents: order.totalCents ?? 0,
+            deliveryFeeCents: route.feeCents,
+            status: DeliveryStatus.PENDING,
+            // AGENDADO: a entrega herda a hora prometida ao cliente. Sem
+            // isto a rota nascia identica a de um pedido imediato e podia
+            // ser despachada horas antes da janela — o adiamento da cozinha
+            // valia so para a comanda.
+            promisedAt: promisedDeliveryAt(order.channelLink),
+          },
+        });
+      }
+
+      // A DIFERENCA deliberada para o CFM: aqui a confirmacao e NOSSA e o
+      // parceiro ainda espera o accept — o comando volta. Idempotente pela
+      // chave do diario: se o humano ja enfileirou, o upsert nao reabre.
+      await this.enqueueProviderCommand(
+        tx,
+        order,
+        ProviderCommandType.ACCEPT_ORDER,
+      );
+
+      return tx.order.findUniqueOrThrow({
+        where: {
+          tenantId_branchId_id: { tenantId, branchId, id: order.id },
+        },
+        select: { id: true, code: true, status: true, origin: true },
+      });
+    });
+    if (!promotedOrder) return null;
+
+    await this.audit.create({
+      tenantId,
+      branchId,
+      // Autoria do AUTOMATISMO, nunca de uma pessoa: atribuir a alguem faria a
+      // auditoria apontar quem nunca viu este pedido.
+      userId: null,
+      action: 'channel_order.accepted_automatically',
+      entity: 'Order',
+      entityId: order.id,
+      after: {
+        actor: 'AUTO_ACCEPT',
+        origin: order.origin,
+        originRef: order.originRef,
+        delivery:
+          route.kind === 'CREATE'
+            ? { created: true, source: route.source }
+            : { created: false, reason: route.reason },
+        ...(deferKitchen
+          ? {
+              kitchenDeferredTo: preparationStartAt?.toISOString() ?? null,
+              // Hora DERIVADA da janela de entrega (o parceiro omitiu o
+              // inicio do preparo) fica nomeada: quem auditar precisa saber
+              // que a hora nao veio do iFood.
+              ...(derivedPreparationStart
+                ? { kitchenDeferSource: 'SCHEDULED_WINDOW' }
+                : {}),
+            }
+          : {}),
+      },
+    });
+    this.realtime.emitToBranch(tenantId, branchId, 'order.sent', {
+      orderId: order.id,
+    });
+    return promotedOrder;
+  }
+
+  /**
+   * Recusa o pedido.
+   *
+   * O motivo e OBRIGATORIO e vai para a auditoria: recusa sem motivo registrado
+   * e indistinguivel de erro operacional quando alguem for investigar por que o
+   * cliente nao recebeu.
+   *
+   * Quando a conexao suporta cancelamento no parceiro, o CODIGO do catalogo
+   * dele (GET cancellation-reasons) tambem e obrigatorio: recusar no iFood e
+   * `requestCancellation` com `cancellationCode`, e sem codigo o parceiro
+   * devolve 400 — a recusa local existiria e o cliente seguiria esperando.
+   * O desfecho e ASSINCRONO (evento CANCELLED ou CANCELLATION_REQUEST_FAILED
+   * no polling) e um FAILED nao reverte a recusa local: ele entra na linha do
+   * tempo para o operador ver que o parceiro nao aceitou.
+   */
+  async reject(
+    user: JwtPayload,
+    orderId: string,
+    reason: string,
+    cancellationCode?: string,
+  ) {
+    const branchId = this.requireBranch(user);
+    const motivo = reason?.trim();
+    if (!motivo || motivo.length < 3) {
+      throw new BadRequestException('Informe o motivo da recusa.');
+    }
+    const codigo = cancellationCode?.trim() || null;
+    const order = await this.loadAwaiting(user.tenantId, branchId, orderId);
+
+    // A exigencia do codigo e da CONEXAO, nao um default: so quando o adapter
+    // declara REQUEST_CANCELLATION e que o parceiro vai receber o pedido de
+    // cancelamento — e ai o codigo do catalogo dele e obrigatorio.
+    //
+    // O adapter e consultado SEMPRE que ha vinculo (nao so na falta do
+    // codigo): e ele que decide se o comando enfileirado tem para onde ir.
+    const partner = order.channelLink
+      ? await this.partnerAdapter(
+          user.tenantId,
+          branchId,
+          order.channelLink.connectionId,
+        )
+      : null;
+    const supportsCancellation =
+      partner?.adapter.supportedCommands?.includes('REQUEST_CANCELLATION') ===
+      true;
+    if (!codigo && supportsCancellation) {
+      throw new BadRequestException({
+        code: 'CHANNEL_CANCELLATION_CODE_REQUIRED',
+        message:
+          'Este canal exige um motivo do catalogo do parceiro: escolha um ' +
+          'codigo de cancelamento (GET /channel-orders/:id/cancellation-reasons).',
+      });
+    }
+
+    const rejected = await this.prisma.$transaction(async (tx) => {
+      const cancelled = await tx.order.updateMany({
+        where: {
+          id: order.id,
+          tenantId: user.tenantId,
+          branchId,
+          status: OrderStatus.DRAFT,
+        },
+        data: {
+          status: OrderStatus.CANCELLED,
+          cancelledAt: new Date(),
+          cancelReason: motivo,
+        },
+      });
+      if (cancelled.count !== 1) {
+        throw new ConflictException('Este pedido ja foi revisado.');
+      }
+
+      // A recusa LOCAL vem primeiro; o parceiro e avisado pelo diario. Com
+      // codigo do catalogo o payload e o do contrato ({code, description}).
+      //
+      // Adapter CONHECIDO sem suporte ao comando: a entrada nasce ABANDONED
+      // com o motivo humano — PENDING seria mentira, porque o drain filtra
+      // por comando suportado e a linha ficaria "aguardando" para sempre
+      // enquanto o pedido segue vivo no parceiro. ABANDONED e terminal e
+      // auditavel; adapter INDISPONIVEL neste processo (registry ausente)
+      // segue PENDING, porque o processo do sync pode suporta-lo.
+      await this.enqueueProviderCommand(
+        tx,
+        order,
+        ProviderCommandType.REQUEST_CANCELLATION,
+        codigo ? { code: codigo, description: motivo } : { reason: motivo },
+        partner && !supportsCancellation
+          ? {
+              abandonReason:
+                'Adapter da conexao nao suporta REQUEST_CANCELLATION: a ' +
+                'recusa vale localmente, mas o parceiro NAO foi avisado.',
+            }
+          : undefined,
+      );
+
+      return tx.order.findUniqueOrThrow({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: user.tenantId,
+            branchId,
+            id: order.id,
+          },
+        },
+        select: { id: true, code: true, status: true },
+      });
+    });
+
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'channel_order.rejected',
+      entity: 'Order',
+      entityId: order.id,
+      after: {
+        reason: motivo,
+        originRef: order.originRef,
+        ...(codigo ? { cancellationCode: codigo } : {}),
+      },
+    });
+    this.realtime.emitToBranch(user.tenantId, branchId, 'order.cancelled', {
+      orderId: order.id,
+    });
+    return rejected;
+  }
+
+  /**
+   * Motivos de cancelamento do CATALOGO DO PARCEIRO, ao vivo.
+   *
+   * A lista exibida vem SEMPRE da API (os codigos sao dinamicos por pedido e
+   * hardcode reprova homologacao). Sem cache alem do request: o modal abre,
+   * pergunta, mostra. Adapter sem o metodo => lista vazia — e o mesmo criterio
+   * que dispensa o codigo na recusa, entao a UI continua coerente.
+   */
+  async cancellationReasons(user: JwtPayload, orderId: string) {
+    const branchId = this.requireBranch(user);
+    const link = await this.loadChannelLink(user.tenantId, branchId, orderId);
+    const partner = await this.partnerAdapter(
+      user.tenantId,
+      branchId,
+      link.connectionId,
+    );
+    if (!partner || typeof partner.adapter.fetchCancellationReasons !== 'function') {
+      return [];
+    }
+    try {
+      const reasons = await partner.adapter.fetchCancellationReasons(
+        partner.context,
+        link.externalId,
+      );
+      return (Array.isArray(reasons) ? reasons : []).flatMap((entry) => {
+        const code =
+          typeof entry?.code === 'string' && entry.code.trim()
+            ? entry.code.trim()
+            : null;
+        if (!code) return [];
+        return [
+          {
+            code,
+            description:
+              typeof entry.description === 'string' ? entry.description : code,
+          },
+        ];
+      });
+    } catch (error) {
+      // O erro do parceiro e EXIBIVEL (o operador precisa saber por que o
+      // modal nao carregou), nunca um 500 cru.
+      throw new BadRequestException({
+        code: 'CHANNEL_CANCELLATION_REASONS_UNAVAILABLE',
+        message:
+          'O parceiro nao devolveu os motivos de cancelamento agora. ' +
+          'Tente novamente em instantes.',
+        detail:
+          error && typeof error === 'object' && 'code' in error
+            ? String((error as { code: unknown }).code)
+            : undefined,
+      });
+    }
+  }
+
+  /**
+   * Disputas ABERTAS da filial (Plataforma de Negociacao), prazo primeiro:
+   * quem expira antes decide antes — depois do prazo e derrota automatica.
+   */
+  async listDisputes(user: JwtPayload) {
+    const branchId = this.requireBranch(user);
+    // Vencimento LAZY antes de listar: disputa com prazo estourado nao e mais
+    // acionavel — o parceiro ja decidiu sozinho. Sem esta marcacao o badge
+    // exibia "pendencia com prazo" de disputas mortas ate alguem tentar
+    // responder so para ouvir 409. Idempotente por construcao (updateMany
+    // condicionado a OPEN + prazo passado).
+    await this.prisma.channelOrderDispute.updateMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        status: 'OPEN',
+        expiresAt: { lte: new Date() },
+      },
+      data: { status: 'EXPIRED' },
+    });
+    return this.prisma.channelOrderDispute.findMany({
+      where: { tenantId: user.tenantId, branchId, status: 'OPEN' },
+      orderBy: [{ expiresAt: 'asc' }, { createdAt: 'asc' }],
+      take: 50,
+      select: {
+        id: true,
+        disputeId: true,
+        orderId: true,
+        externalId: true,
+        action: true,
+        scenario: true,
+        expiresAt: true,
+        status: true,
+        payload: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  /**
+   * Responde uma disputa ANTES do prazo: accept, reject ou alternativa
+   * (REFUND com valor, ADDITIONAL_TIME com minutos — o corpo e do parceiro).
+   *
+   * Expirada => 409 SEM chamar o adapter (responder fora do prazo so gastaria
+   * a chamada para ouvir nao). A resposta grava ANTES do realtime; o
+   * settlement posterior pode sobrescrever com a resolucao do parceiro.
+   */
+  async respondDispute(
+    user: JwtPayload,
+    disputeId: string,
+    input: {
+      kind: 'ACCEPT' | 'REJECT' | 'ALTERNATIVE';
+      body?: Record<string, unknown>;
+    },
+  ) {
+    const branchId = this.requireBranch(user);
+    const dispute = await this.prisma.channelOrderDispute.findFirst({
+      where: { disputeId, tenantId: user.tenantId, branchId },
+    });
+    if (!dispute) throw new NotFoundException('Disputa nao encontrada.');
+    if (dispute.status !== 'OPEN') {
+      throw new ConflictException({
+        code: 'CHANNEL_DISPUTE_ALREADY_RESOLVED',
+        message: 'Esta disputa ja foi respondida ou resolvida.',
+      });
+    }
+    const now = new Date();
+    if (dispute.expiresAt && dispute.expiresAt.getTime() <= now.getTime()) {
+      // Marca o vencimento (idempotente) e recusa: o parceiro ja decidiu.
+      await this.prisma.channelOrderDispute.updateMany({
+        where: { id: dispute.id, tenantId: user.tenantId, status: 'OPEN' },
+        data: { status: 'EXPIRED' },
+      });
+      throw new ConflictException({
+        code: 'CHANNEL_DISPUTE_EXPIRED',
+        message: 'O prazo desta disputa venceu; o parceiro resolve sozinho.',
+      });
+    }
+
+    const partner = await this.partnerAdapter(
+      user.tenantId,
+      branchId,
+      dispute.connectionId,
+    );
+    if (!partner || typeof partner.adapter.respondDispute !== 'function') {
+      throw new BadRequestException({
+        code: 'CHANNEL_DISPUTE_RESPOND_UNAVAILABLE',
+        message: 'O parceiro nao esta disponivel para responder disputas.',
+      });
+    }
+    // Traducao para o DIALETO DO PARCEIRO antes de qualquer escrita: REJECT
+    // carrega {reason} (a sonda provou o 400 sem ele) e ALTERNATIVE resolve o
+    // `alternativeId` do metadata do HANDSHAKE_DISPUTE + converte centavos e
+    // minutos. Entrada invalida falha AQUI, sem gastar claim nem rede.
+    const response = this.buildDisputeResponse(dispute.payload, input);
+
+    // CLAIM antes da rede: N operadores com o badge aberto passam juntos pelo
+    // check de OPEN — sem o claim, todos POSTariam ao parceiro e o segundo
+    // enviaria uma resposta contraditoria sobre uma disputa ja decidida.
+    // `respondedBy` nulo e o cadeado; quem perde recebe 409 sem gastar a
+    // chamada do parceiro.
+    const claimed = await this.prisma.channelOrderDispute.updateMany({
+      where: {
+        id: dispute.id,
+        tenantId: user.tenantId,
+        status: 'OPEN',
+        respondedBy: null,
+      },
+      data: { respondedBy: user.sub, respondedAt: now },
+    });
+    if (claimed.count !== 1) {
+      throw new ConflictException({
+        code: 'CHANNEL_DISPUTE_RESPONSE_IN_FLIGHT',
+        message:
+          'Outra resposta desta disputa esta em andamento; aguarde o resultado.',
+      });
+    }
+
+    let outcome: { ok: boolean; raw?: unknown };
+    try {
+      outcome = await partner.adapter.respondDispute(
+        partner.context,
+        dispute.disputeId,
+        response,
+      );
+    } catch (error) {
+      const reason =
+        error && typeof error === 'object' && 'code' in error
+          ? String((error as { code: unknown }).code).slice(0, 120)
+          : 'CHANNEL_DISPUTE_PROVIDER_ERROR';
+
+      // A DIFERENCA que decide tudo aqui nao e o erro — e o TIMEOUT. Mesma
+      // regra inegociavel do Sob Demanda (`partnerDefinitelyRefused`).
+      //
+      // Recusa EXPLICITA (4xx, `retryable === false`) prova que a proposta
+      // NAO valeu: o claim volta e o operador tenta de novo dentro do prazo.
+      // Ja um timeout, um 5xx ou uma conexao cortada NAO dizem nada — a
+      // resposta pode ter chegado e valido la. Devolver o claim nesse caso
+      // convidava o operador a reenviar, e o parceiro devolvia 400
+      // ("alternativa ja respondida") que a tela traduzia como "o parceiro
+      // recusou" — afirmando o CONTRARIO do que aconteceu, com a disputa
+      // presa em OPEN local para sempre.
+      if (!partnerDefinitelyRefused(error)) {
+        // Claim MANTIDO (nada de segunda resposta contraditoria) e o motivo
+        // gravado na evidencia. Quem resolve e o HANDSHAKE_SETTLEMENT do
+        // parceiro, que sobrescreve com a resolucao real.
+        await this.noteDisputeUnconfirmed(user, dispute.id, reason);
+        throw new ConflictException({
+          code: 'CHANNEL_DISPUTE_RESPONSE_UNCONFIRMED',
+          message:
+            'Nao deu para confirmar a resposta com o parceiro. Ela pode ter valido: confira no Portal antes de responder de novo.',
+          detail: reason,
+        });
+      }
+
+      // A disputa segue OPEN e o claim e DEVOLVIDO: o operador (qualquer um)
+      // pode tentar de novo dentro do prazo.
+      await this.releaseDisputeClaim(user, dispute.id);
+      throw new BadRequestException({
+        code: 'CHANNEL_DISPUTE_RESPOND_FAILED',
+        message:
+          'O parceiro nao aceitou a resposta agora; tente novamente dentro do prazo.',
+        detail: reason,
+      });
+    }
+    if (outcome.ok !== true) {
+      await this.releaseDisputeClaim(user, dispute.id);
+      throw new BadRequestException({
+        code: 'CHANNEL_DISPUTE_RESPOND_FAILED',
+        message:
+          'O parceiro recusou a resposta da disputa; confira os valores e tente de novo.',
+      });
+    }
+
+    const status =
+      input.kind === 'ACCEPT'
+        ? 'ACCEPTED'
+        : input.kind === 'REJECT'
+          ? 'REJECTED'
+          : 'ALTERNATIVE_SENT';
+    // Condicionado a OPEN: uma corrida (settlement chegando junto) nao pode
+    // sobrescrever um estado mais definitivo com a nossa resposta.
+    const written = await this.prisma.channelOrderDispute.updateMany({
+      where: { id: dispute.id, tenantId: user.tenantId, status: 'OPEN' },
+      data: {
+        status,
+        respondedBy: user.sub,
+        respondedAt: now,
+        resolution: { response } as unknown as Prisma.InputJsonValue,
+      },
+    });
+    if (written.count !== 1) {
+      throw new ConflictException({
+        code: 'CHANNEL_DISPUTE_ALREADY_RESOLVED',
+        message: 'Esta disputa mudou de estado durante a resposta.',
+      });
+    }
+
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'channel_dispute.responded',
+      entity: 'ChannelOrderDispute',
+      entityId: dispute.id,
+      after: { disputeId: dispute.disputeId, kind: input.kind, status },
+    });
+    // Gravou ANTES, avisa DEPOIS — a tela que invalidar ["channel-orders",
+    // "disputes"] ja encontra o estado novo.
+    this.realtime.emitToBranch(user.tenantId, branchId, 'channel.dispute', {
+      disputeId: dispute.disputeId,
+      orderId: dispute.orderId,
+    });
+    return { disputeId: dispute.disputeId, status };
+  }
+
+  /**
+   * Devolve o cadeado da resposta quando a chamada ao parceiro falhou: so a
+   * propria tentativa (mesmo `respondedBy`) e so enquanto OPEN — nunca apaga
+   * a autoria de uma resposta que chegou a gravar.
+   */
+  /**
+   * Resposta NAO CONFIRMADA (timeout/5xx/conexao cortada): o claim FICA e o
+   * motivo entra na evidencia.
+   *
+   * Manter `respondedBy` e o que impede um segundo POST contraditorio sobre
+   * uma disputa que pode ja ter sido decidida com a nossa proposta. A linha
+   * segue OPEN de proposito: quem fecha e o HANDSHAKE_SETTLEMENT do parceiro.
+   */
+  private async noteDisputeUnconfirmed(
+    user: JwtPayload,
+    disputeRowId: string,
+    reason: string,
+  ) {
+    try {
+      const current = await this.prisma.channelOrderDispute.findFirst({
+        where: { id: disputeRowId, tenantId: user.tenantId },
+        select: { resolution: true },
+      });
+      const prior =
+        current?.resolution &&
+        typeof current.resolution === 'object' &&
+        !Array.isArray(current.resolution)
+          ? (current.resolution as Record<string, unknown>)
+          : {};
+      await this.prisma.channelOrderDispute.updateMany({
+        where: {
+          id: disputeRowId,
+          tenantId: user.tenantId,
+          status: 'OPEN',
+          respondedBy: user.sub,
+        },
+        data: {
+          resolution: {
+            ...prior,
+            unconfirmed: { reason, at: new Date().toISOString() },
+          } as unknown as Prisma.InputJsonValue,
+        },
+      });
+    } catch {
+      // Registrar a evidencia nao pode mascarar o erro original do parceiro:
+      // o claim mantido ja e a protecao que importa.
+    }
+  }
+
+  private async releaseDisputeClaim(user: JwtPayload, disputeRowId: string) {
+    try {
+      await this.prisma.channelOrderDispute.updateMany({
+        where: {
+          id: disputeRowId,
+          tenantId: user.tenantId,
+          status: 'OPEN',
+          respondedBy: user.sub,
+        },
+        data: { respondedBy: null, respondedAt: null },
+      });
+    } catch {
+      // Falha ao devolver o claim nao pode mascarar o erro original do
+      // parceiro; o pior caso e um 409 para a proxima tentativa.
+    }
+  }
+
+  /**
+   * Traduz a resposta CANONICA da tela (centavos inteiros, minutos) para o
+   * dialeto do parceiro — e resolve o `alternativeId` a partir do metadata do
+   * HANDSHAKE_DISPUTE guardado no payload da disputa.
+   *
+   * A traducao vive AQUI (nao no adapter) porque e este servico que tem o
+   * payload da disputa; o adapter e sem estado. Corpo que ja fala o dialeto
+   * (trouxe `alternativeId`) passa integro — e a valvula de escape para um
+   * cenario novo do parceiro sem esperar deploy.
+   */
+  private buildDisputeResponse(
+    disputePayload: Prisma.JsonValue,
+    input: {
+      kind: 'ACCEPT' | 'REJECT' | 'ALTERNATIVE';
+      body?: Record<string, unknown>;
+    },
+  ):
+    | { kind: 'ACCEPT' }
+    | { kind: 'REJECT'; body: Record<string, unknown> }
+    | { kind: 'ALTERNATIVE'; body: Record<string, unknown> } {
+    if (input.kind === 'ACCEPT') return { kind: 'ACCEPT' };
+
+    if (input.kind === 'REJECT') {
+      // A sonda provou: reject sem {reason} e 400
+      // DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT. Falhar aqui (com instrucao)
+      // e melhor que gastar a chamada para ouvir o mesmo nao.
+      const reason =
+        typeof input.body?.reason === 'string' ? input.body.reason.trim() : '';
+      if (reason.length < 3) {
+        throw new BadRequestException({
+          code: 'CHANNEL_DISPUTE_REJECT_REASON_REQUIRED',
+          message:
+            'Rejeitar a disputa exige um motivo (o parceiro recusa sem ele).',
+        });
+      }
+      return { kind: 'REJECT', body: { reason: reason.slice(0, 200) } };
+    }
+
+    const body = input.body ?? {};
+    // Ja no dialeto do parceiro: repassa integro.
+    if (typeof body.alternativeId === 'string' && body.alternativeId.trim()) {
+      return { kind: 'ALTERNATIVE', body };
+    }
+    const type =
+      typeof body.type === 'string' ? body.type.trim().toUpperCase() : '';
+    const alternativeId = this.findDisputeAlternative(disputePayload, type);
+    if (!alternativeId) {
+      throw new BadRequestException({
+        code: 'CHANNEL_DISPUTE_ALTERNATIVE_UNAVAILABLE',
+        message:
+          'O parceiro nao ofereceu esta contraproposta para a disputa; ' +
+          'so as alternativas do proprio HANDSHAKE_DISPUTE sao aceitas.',
+      });
+    }
+    if (type === 'REFUND') {
+      const amountCents = body.amountCents;
+      if (!Number.isSafeInteger(amountCents) || (amountCents as number) <= 0) {
+        throw new BadRequestException({
+          code: 'CHANNEL_DISPUTE_REFUND_AMOUNT_REQUIRED',
+          message: 'Informe o valor do reembolso em centavos inteiros (> 0).',
+        });
+      }
+      // Centavos INTEIROS -> decimal exato por aritmetica inteira (nunca
+      // float): a sonda provou que o parceiro exige `amount` no REFUND.
+      const cents = amountCents as number;
+      const amount = `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
+      return {
+        kind: 'ALTERNATIVE',
+        body: { alternativeId, type: 'REFUND', amount: { value: amount } },
+      };
+    }
+    if (type === 'ADDITIONAL_TIME') {
+      const minutes = body.minutes;
+      if (!Number.isSafeInteger(minutes) || (minutes as number) <= 0) {
+        throw new BadRequestException({
+          code: 'CHANNEL_DISPUTE_MINUTES_REQUIRED',
+          message: 'Informe os minutos adicionais como inteiro (> 0).',
+        });
+      }
+      return {
+        kind: 'ALTERNATIVE',
+        body: {
+          alternativeId,
+          type: 'ADDITIONAL_TIME',
+          metadata: { ADDITIONAL_TIME_VALUE: String(minutes) },
+        },
+      };
+    }
+    throw new BadRequestException({
+      code: 'CHANNEL_DISPUTE_ALTERNATIVE_UNAVAILABLE',
+      message: 'Tipo de contraproposta desconhecido para esta disputa.',
+    });
+  }
+
+  /**
+   * Acha o id da alternativa do TIPO pedido no payload do HANDSHAKE_DISPUTE
+   * (`metadata.alternatives`, preservado integral pelo sync). Tolerante por
+   * contrato: shape inesperado degrada para null — e a resposta vira o 400
+   * explicavel, nunca um POST cego que gastaria o prazo num 404.
+   */
+  private findDisputeAlternative(
+    payload: Prisma.JsonValue,
+    type: string,
+  ): string | null {
+    if (!type) return null;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return null;
+    }
+    const metadata = (payload as Record<string, unknown>).metadata;
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+      return null;
+    }
+    const alternatives = (metadata as Record<string, unknown>).alternatives;
+    if (!Array.isArray(alternatives)) return null;
+    for (const entry of alternatives) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const alternative = entry as Record<string, unknown>;
+      const entryType =
+        typeof alternative.type === 'string'
+          ? alternative.type.trim().toUpperCase()
+          : '';
+      if (entryType !== type) continue;
+      const id =
+        typeof alternative.id === 'string' && alternative.id.trim()
+          ? alternative.id.trim()
+          : typeof alternative.alternativeId === 'string' &&
+              alternative.alternativeId.trim()
+            ? alternative.alternativeId.trim()
+            : null;
+      if (id) return id;
+    }
+    return null;
+  }
+
+  /**
+   * "Avisar que esta pronto" (readyToPickup): OBRIGATORIO em TAKEOUT — e o
+   * que notifica o cliente para buscar — e permitido em DELIVERY como aviso
+   * de coleta ao entregador do parceiro. Enfileira no diario (202 assincrono,
+   * resultado como evento RTP no polling).
+   */
+  async notifyReady(user: JwtPayload, orderId: string) {
+    const branchId = this.requireBranch(user);
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId: user.tenantId, branchId },
+      select: {
+        id: true,
+        status: true,
+        origin: true,
+        channel: true,
+        channelLink: {
+          select: {
+            connectionId: true,
+            merchantRef: true,
+            externalId: true,
+            preparationStartAt: true,
+          },
+        },
+      },
+    });
+    if (!order || !order.channelLink) {
+      throw new NotFoundException('Este pedido nao veio de um canal externo.');
+    }
+    // O contrato do comando: TAKEOUT sempre (notifica o cliente a buscar);
+    // DELIVERY permitido como aviso de coleta. Outros canais nao tem
+    // readyToPickup — enfileirar seria comando sem significado no parceiro.
+    if (
+      order.channel !== OrderChannel.TAKEAWAY &&
+      order.channel !== OrderChannel.DELIVERY
+    ) {
+      throw new ConflictException(
+        'Este canal de atendimento nao tem aviso de pronto no parceiro.',
+      );
+    }
+    if (order.status === OrderStatus.DRAFT) {
+      throw new ConflictException(
+        'Aceite o pedido antes de avisar que esta pronto.',
+      );
+    }
+    if (
+      order.status === OrderStatus.CANCELLED ||
+      order.status === OrderStatus.DELIVERED
+    ) {
+      throw new ConflictException('Este pedido ja saiu da producao.');
+    }
+    // A regra do agendado vale NO SERVIDOR, nao so no gate da UI: se a query
+    // de logistics falha, a tela degrada aberta — e "pronto" antes da janela
+    // e a mesma violacao literal de homologacao que abrir a cozinha cedo. O
+    // cliente seria chamado horas antes do combinado.
+    if (preparationStartsInFuture(order.channelLink.preparationStartAt)) {
+      throw new ConflictException({
+        code: 'CHANNEL_READY_BEFORE_PREPARATION',
+        message:
+          'Pedido agendado: so avise que esta pronto depois do inicio de ' +
+          'preparo combinado.',
+      });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await this.enqueueProviderCommand(
+        tx,
+        order,
+        ProviderCommandType.READY_TO_PICKUP,
+      );
+    });
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'channel_order.ready_to_pickup',
+      entity: 'Order',
+      entityId: order.id,
+      after: { externalId: order.channelLink.externalId },
+    });
+    return { enqueued: true };
+  }
+
+  // ===== Logistica do pedido de canal =========================================
+
+  /**
+   * O que a operacao precisa saber da ENTREGA deste pedido: codigo de coleta,
+   * localizador do cliente, quem entrega, qual motoboy e a linha do tempo.
+   * Tudo vem do vinculo — leitura pura, sem chamada ao parceiro.
+   */
+  async logistics(user: JwtPayload, orderId: string) {
+    const branchId = this.requireBranch(user);
+    const link = await this.loadChannelLink(user.tenantId, branchId, orderId);
+    const timeline = this.timelineOf(link.logisticsEvents);
+    // Disputa ABERTA deste pedido: o painel mostra o prazo regressivo junto
+    // da logistica — e depois do prazo nao ha mais o que decidir.
+    const dispute = await this.prisma.channelOrderDispute.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        connectionId: link.connectionId,
+        externalId: link.externalId,
+        status: 'OPEN',
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        disputeId: true,
+        action: true,
+        scenario: true,
+        expiresAt: true,
+      },
+    });
+    return {
+      pickupCode: link.pickupCode,
+      customerPhoneLocalizer: link.customerPhoneLocalizer,
+      deliveredBy: link.deliveredBy,
+      courier: link.courierName
+        ? {
+            name: link.courierName,
+            vehicleType: link.courierVehicleType,
+            photoUrl: link.courierPhotoUrl,
+          }
+        : null,
+      timeline: timeline.map(({ fullCode, at }) => ({ fullCode, at })),
+      // Tracking so existe na logistica do parceiro e so DEPOIS de alocar
+      // entregador (antes disso o endpoint responde 404).
+      trackingAvailable:
+        link.deliveredBy === 'IFOOD' &&
+        timeline.some((event) => event.fullCode === 'ASSIGN_DRIVER'),
+      // ===== Homologacao onda 1 =====
+      // Agendamento: null quando o pedido e imediato (nada de fingir horario).
+      schedule:
+        link.orderTiming || link.scheduledTo || link.preparationStartAt
+          ? {
+              orderTiming: link.orderTiming,
+              scheduledTo: link.scheduledTo,
+              preparationStartAt: link.preparationStartAt,
+            }
+          : null,
+      // Exibicao obrigatoria: bandeira/troco, cupom com patrocinador, CPF/CNPJ.
+      payment: (link.paymentContext as { methods?: unknown[] } | null) ?? null,
+      benefits: (link.benefits as unknown[] | null) ?? [],
+      customerDocument: link.customerDocument,
+      dispute,
+    };
+  }
+
+  /**
+   * Confere o codigo que o ENTREGADOR informou na coleta.
+   *
+   * LOCAL sempre: o valor esperado esta no vinculo. O parceiro so e chamado
+   * quando um evento DELIVERY_PICKUP_CODE_REQUESTED com
+   * HANDSHAKE_VALIDATION_TYPE=CODE foi registrado — em VISUAL o contrato manda
+   * apenas exibir, e chamar o endpoint seria inventar fluxo. Parceiro fora do
+   * ar NAO derruba a resposta local: o balcao precisa liberar a sacola agora.
+   */
+  async validatePickupCode(user: JwtPayload, orderId: string, code: string) {
+    const branchId = this.requireBranch(user);
+    const link = await this.loadChannelLink(user.tenantId, branchId, orderId);
+    const informed = code.trim();
+    const localValid =
+      link.pickupCode !== null &&
+      informed.length > 0 &&
+      informed === link.pickupCode.trim();
+
+    const remoteRequested = this.timelineOf(link.logisticsEvents).some(
+      (event) =>
+        event.fullCode === 'DELIVERY_PICKUP_CODE_REQUESTED' &&
+        event.metadata?.HANDSHAKE_VALIDATION_TYPE === 'CODE',
+    );
+    if (remoteRequested) {
+      const partner = await this.partnerAdapter(
+        user.tenantId,
+        branchId,
+        link.connectionId,
+      );
+      if (partner && typeof partner.adapter.validatePickupCode === 'function') {
+        try {
+          const result = await partner.adapter.validatePickupCode(
+            partner.context,
+            link.externalId,
+            informed,
+          );
+          return { valid: result.valid === true, source: 'PARTNER' as const };
+        } catch {
+          /* indisponibilidade do parceiro nao cala a resposta local */
+        }
+      }
+    }
+    return { valid: localValid, source: 'LOCAL' as const };
+  }
+
+  /**
+   * Confirma a ENTREGA na porta (fluxo separado do pickup): o cliente informa
+   * o codigo e, apos sucesso, o proprio iFood conclui o pedido. Nao existe
+   * verdade local para este codigo — sem parceiro nao ha o que validar, e a
+   * resposta diz isso em vez de estourar 500.
+   */
+  async verifyDeliveryCode(user: JwtPayload, orderId: string, code: string) {
+    const branchId = this.requireBranch(user);
+    const link = await this.loadChannelLink(user.tenantId, branchId, orderId);
+    // O mesmo gate que a UI impoe, agora no servico: com logistica do IFOOD
+    // quem conclui e o parceiro, e confirmar daqui concluiria a entrega de
+    // uma operacao que nao e nossa. `deliveredBy` ausente conta como entrega
+    // propria — mesma regra do aceite (resolveDeliveryRoute).
+    if (link.deliveredBy === 'IFOOD') {
+      throw new BadRequestException(
+        'A entrega deste pedido e do iFood; a conclusao e do parceiro.',
+      );
+    }
+    const partner = await this.partnerAdapter(
+      user.tenantId,
+      branchId,
+      link.connectionId,
+    );
+    if (!partner || typeof partner.adapter.verifyDeliveryCode !== 'function') {
+      return {
+        valid: false,
+        unavailable: true,
+        message:
+          'O parceiro nao esta disponivel para confirmar o codigo agora.',
+      };
+    }
+    try {
+      const result = await partner.adapter.verifyDeliveryCode(
+        partner.context,
+        link.externalId,
+        code.trim(),
+      );
+      return { valid: result.valid === true };
+    } catch {
+      // Erro do parceiro NUNCA vira 500 cru: o entregador esta na porta do
+      // cliente e a tela precisa de uma resposta operavel.
+      return {
+        valid: false,
+        unavailable: true,
+        message:
+          'O parceiro nao conseguiu validar o codigo; tente novamente em instantes.',
+      };
+    }
+  }
+
+  /**
+   * Posicao do entregador do PARCEIRO (GET /tracking do iFood).
+   *
+   * Cache de 30s por pedido porque o parceiro limita 1 req/30s. Os casos sem
+   * resposta tem nome: NOT_IFOOD_LOGISTICS (a rota e nossa), NOT_ALLOCATED
+   * (ainda sem entregador — o endpoint 404a) e PROVIDER_ERROR. No sandbox
+   * nada disso e verificavel (nao ha entregador fisico): o estado honesto e
+   * "indisponivel", nunca coordenada inventada.
+   */
+  async tracking(user: JwtPayload, orderId: string) {
+    const branchId = this.requireBranch(user);
+    const link = await this.loadChannelLink(user.tenantId, branchId, orderId);
+    if (link.deliveredBy !== 'IFOOD') {
+      return {
+        unavailable: true,
+        reason: 'NOT_IFOOD_LOGISTICS',
+      } satisfies TrackingUnavailable;
+    }
+    const timeline = this.timelineOf(link.logisticsEvents);
+    if (!timeline.some((event) => event.fullCode === 'ASSIGN_DRIVER')) {
+      return {
+        unavailable: true,
+        reason: 'NOT_ALLOCATED',
+      } satisfies TrackingUnavailable;
+    }
+
+    const cacheKey = `${user.tenantId}:${orderId}`;
+    const cached = this.trackingCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+    let value: Record<string, unknown> | TrackingUnavailable;
+    const partner = await this.partnerAdapter(
+      user.tenantId,
+      branchId,
+      link.connectionId,
+    );
+    if (!partner || typeof partner.adapter.fetchDeliveryTracking !== 'function') {
+      value = { unavailable: true, reason: 'PROVIDER_ERROR' };
+    } else {
+      try {
+        const raw = await partner.adapter.fetchDeliveryTracking(
+          partner.context,
+          link.externalId,
+        );
+        if (raw && raw.unavailable === true) {
+          // O adapter DEVOLVE o estado indisponivel (404 TrackNotFound e
+          // "ninguem alocado", nao erro — ele nunca lanca NOT_ALLOCATED).
+          // Sem este ramo, a projecao abaixo achataria o estado para `{}` e
+          // o front leria um "sucesso" sem coordenadas.
+          value = {
+            unavailable: true,
+            reason:
+              raw.reason === 'NOT_ALLOCATED'
+                ? 'NOT_ALLOCATED'
+                : 'PROVIDER_ERROR',
+          };
+        } else {
+          // Parser tolerante por contrato: shape parcial confirmado, todos os
+          // campos opcionais — repassa so o que veio e e conhecido.
+          const projected: Record<string, unknown> = {};
+          for (const field of TRACKING_FIELDS) {
+            if (raw?.[field] !== undefined) projected[field] = raw[field];
+          }
+          value = projected;
+        }
+      } catch (error) {
+        const code =
+          error && typeof error === 'object' && 'code' in error
+            ? String((error as { code: unknown }).code)
+            : '';
+        value = {
+          unavailable: true,
+          reason: code.includes('NOT_ALLOCATED')
+            ? 'NOT_ALLOCATED'
+            : 'PROVIDER_ERROR',
+        };
+      }
+    }
+    // O resultado NEGATIVO tambem entra no cache: repetir a chamada dentro da
+    // janela so gastaria o rate limit para ouvir o mesmo nao.
+    this.trackingCache.set(cacheKey, {
+      expiresAt: Date.now() + 30_000,
+      value,
+    });
+    return value;
+  }
+
+  private async loadChannelLink(
+    tenantId: string,
+    branchId: string,
+    orderId: string,
+  ) {
+    const link = await this.prisma.channelOrderLink.findFirst({
+      where: { orderId, tenantId, branchId },
+      select: {
+        id: true,
+        connectionId: true,
+        merchantRef: true,
+        externalId: true,
+        pickupCode: true,
+        customerPhoneLocalizer: true,
+        deliveredBy: true,
+        courierName: true,
+        courierVehicleType: true,
+        courierPhotoUrl: true,
+        logisticsEvents: true,
+        // Homologacao onda 1: agendamento + exibicao obrigatoria.
+        orderTiming: true,
+        scheduledTo: true,
+        preparationStartAt: true,
+        customerDocument: true,
+        paymentContext: true,
+        benefits: true,
+      },
+    });
+    if (!link) {
+      throw new NotFoundException('Este pedido nao veio de um canal externo.');
+    }
+    return link;
+  }
+
+  /** Linha do tempo persistida no vinculo, tolerante a Json de outra epoca. */
+  private timelineOf(stored: unknown): ChannelLogisticsEvent[] {
+    if (!Array.isArray(stored)) return [];
+    return stored.flatMap((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        return [];
+      }
+      const event = entry as Record<string, unknown>;
+      if (typeof event.fullCode !== 'string' || typeof event.at !== 'string') {
+        return [];
+      }
+      const metadata =
+        event.metadata &&
+        typeof event.metadata === 'object' &&
+        !Array.isArray(event.metadata)
+          ? (event.metadata as Record<string, string>)
+          : undefined;
+      return [
+        {
+          fullCode: event.fullCode,
+          at: event.at,
+          ...(metadata ? { metadata } : {}),
+        },
+      ];
+    });
+  }
+
+  /** Adapter + contexto da conexao do vinculo, ou null quando indisponivel. */
+  private async partnerAdapter(
+    tenantId: string,
+    branchId: string,
+    connectionId: string,
+  ): Promise<{ adapter: IfoodLogisticsCapable; context: AdapterContext } | null> {
+    if (!this.connections || !this.registry) return null;
+    const connection = await this.prisma.integrationConnection.findFirst({
+      where: { id: connectionId, tenantId, branchId },
+    });
+    if (!connection) return null;
+    try {
+      const adapter = this.registry.get(
+        connection.provider,
+        connection.adapterVersion,
+      ) as unknown as IfoodLogisticsCapable;
+      return { adapter, context: this.connections.context(connection) };
+    } catch {
+      // Versao divergente ou config invalida: indisponivel, nunca 500.
+      return null;
+    }
+  }
+
+  /**
+   * Completa os efeitos do aceite num pedido de canal que JA esta fora do
+   * DRAFT — o pedido que NASCEU confirmado.
+   *
+   * O cenario e comum e nada exotico: o cliente pede as 19h02, o lojista
+   * confirma pelo app do Gestor de Pedidos as 19h03, e o nosso polling so vem
+   * depois. A pagina traz PLC e CFM do mesmo pedido, o `pull` deduplica com
+   * "o ultimo evento vence" e o detalhe chega com status CFM. A
+   * materializacao entao cria o pedido ja em SENT, com comandas abertas e
+   * ACCEPT_ORDER enfileirado — mas SEM linha em `DeliveryOrder` e SEM
+   * `StockMovement`, porque rota e baixa so existiam dentro dos tres
+   * `accept*`, todos condicionados a DRAFT.
+   *
+   * O resultado era o "pior caso possivel" descrito em `accept()`: comida
+   * saindo da cozinha e nada na Central de Rotas para despachar, com o
+   * estoque contando insumo que ja foi consumido.
+   *
+   * IDEMPOTENTE por construcao e BARATO no caso comum:
+   * - a rota so e resolvida quando NAO ha `DeliveryOrder` (o campo unico
+   *   `DeliveryOrder.orderId` faz o resto); sem isto a varredura
+   *   geocodificaria o mesmo pedido a cada ciclo;
+   * - o estoque so e tocado quando algum item ainda esta sem
+   *   `stockConsumedAt`, e a propria baixa ja e idempotente;
+   * - pedido terminal (entregue/cancelado) nao ganha rota: criar uma agora
+   *   colocaria na fila do entregador algo que ninguem vai levar.
+   */
+  private async backfillPartnerConfirmedEffects(
+    tenantId: string,
+    branchId: string,
+    order: {
+      id: string;
+      code: string | null;
+      status: OrderStatus;
+      channel: OrderChannel;
+      customerName: string | null;
+      customerPhone: string | null;
+      totalCents: number | null;
+      delivery: { id: string } | null;
+      channelLink: {
+        connectionId: string;
+        externalId: string;
+        orderTiming: string | null;
+        scheduledTo: Date | null;
+        connection: {
+          authorityPolicies: AuthorityPolicyInput[];
+        } | null;
+      } | null;
+      items: Array<{
+        id: string;
+        stockConsumedAt: Date | null;
+        quantity: number;
+        product: { name: string };
+      }>;
+    },
+  ) {
+    // Sem vinculo de canal nao ha o que completar: pedido interno ou de link
+    // publico segue o proprio caminho.
+    if (!order.channelLink) return;
+    if (
+      order.status === OrderStatus.CANCELLED ||
+      order.status === OrderStatus.DELIVERED
+    ) {
+      return;
+    }
+
+    const pendingStockItemIds = this.mayApplyStockEffects(order)
+      ? order.items
+          .filter((item) => item.stockConsumedAt === null)
+          .map((item) => item.id)
+      : [];
+    const needsDelivery = order.delivery === null;
+    if (!needsDelivery && pendingStockItemIds.length === 0) return;
+
+    // Rede FORA da transacao, como no aceite: geocodificar dentro seguraria
+    // as linhas do pedido pelo tempo do provedor de endereco responder.
+    const route: DeliveryRouteResolution | null = needsDelivery
+      ? await this.resolveDeliveryRoute(tenantId, branchId, order)
+      : null;
+    const actor = { sub: 'PARTNER_SYNC', tenantId, branchId } as JwtPayload;
+
+    const applied = await this.prisma.$transaction(async (tx) => {
+      let deliveryCreated = false;
+      if (route?.kind === 'CREATE') {
+        // `createMany` com `skipDuplicates`: entre a leitura e esta escrita o
+        // aceite humano pode ter criado a rota, e `DeliveryOrder.orderId` e
+        // unico — um `create` cru estouraria P2002 e derrubaria a varredura.
+        const created = await tx.deliveryOrder.createMany({
+          data: [
+            {
+              tenantId,
+              branchId,
+              orderId: order.id,
+              code: order.code ?? `#IF-${order.id.slice(0, 6).toUpperCase()}`,
+              customerName: order.customerName?.trim() || 'Cliente iFood',
+              phone: order.customerPhone,
+              addressLine: route.addressLine,
+              neighborhood: route.neighborhood,
+              latitude: route.latitude,
+              longitude: route.longitude,
+              items: order.items.map((item) => ({
+                name: item.product.name,
+                qty: item.quantity,
+              })),
+              totalCents: order.totalCents ?? 0,
+              deliveryFeeCents: route.feeCents,
+              status: DeliveryStatus.PENDING,
+              promisedAt: promisedDeliveryAt(order.channelLink),
+            },
+          ],
+          skipDuplicates: true,
+        });
+        deliveryCreated = created.count === 1;
+      }
+
+      let stockApplied = 0;
+      if (pendingStockItemIds.length > 0) {
+        const changes = await this.stock.consumeOrderItemsAtTiming(
+          tx,
+          actor,
+          pendingStockItemIds,
+          'ON_ORDER_SENT',
+        );
+        stockApplied = changes.length;
+      }
+      return { deliveryCreated, stockApplied };
+    });
+
+    if (!applied.deliveryCreated && applied.stockApplied === 0) return;
+
+    await this.audit.create({
+      tenantId,
+      branchId,
+      userId: null,
+      action: 'channel_order.effects_backfilled',
+      entity: 'Order',
+      entityId: order.id,
+      after: {
+        actor: 'PARTNER_SYNC',
+        reason: 'BORN_PARTNER_CONFIRMED',
+        status: order.status,
+        delivery:
+          route === null
+            ? { created: false, reason: 'ALREADY_ROUTED' }
+            : route.kind === 'CREATE'
+              ? { created: applied.deliveryCreated, source: route.source }
+              : { created: false, reason: route.reason },
+        stockItems: applied.stockApplied,
+      },
+    });
+    if (applied.deliveryCreated) {
+      this.realtime.emitToBranch(tenantId, branchId, 'delivery.updated', {
+        orderId: order.id,
+      });
+    }
+  }
+
+  /**
+   * Decide se o aceite cria uma entrega na Central de Rotas, e com que dados.
+   *
+   * Roda FORA da transacao porque geocodificar e rede. Cada saida negativa tem
+   * nome proprio e vai para a auditoria: "nao criou rota" sem motivo vira
+   * chamado de suporte sem resposta.
+   */
+  private async resolveDeliveryRoute(
+    // tenantId direto (nao JwtPayload): o aceite do PARCEIRO nao tem usuario.
+    tenantId: string,
+    branchId: string,
+    order: {
+      channel: OrderChannel;
+      channelLink: { connectionId: string; externalId: string } | null;
+    },
+  ): Promise<DeliveryRouteResolution> {
+    if (order.channel !== OrderChannel.DELIVERY) {
+      return { kind: 'SKIP', reason: 'NOT_DELIVERY' };
+    }
+    if (!order.channelLink) {
+      return { kind: 'SKIP', reason: 'NO_LINK' };
+    }
+
+    const mirror = await this.prisma.integrationExternalRecord.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        connectionId: order.channelLink.connectionId,
+        entityType: IntegrationEntityType.ORDER,
+        externalId: order.channelLink.externalId,
+        operation: IntegrationRecordOperation.UPSERT,
+        committedAt: { not: null },
+      },
+      orderBy: { committedAt: 'desc' },
+      select: { payload: true },
+    });
+    if (!mirror?.payload) {
+      return { kind: 'SKIP', reason: 'NO_ADDRESS' };
+    }
+
+    // O MESMO extrator da materializacao: um segundo parser divergiria, e o
+    // endereco apareceria de um jeito na nota do pedido e de outro na rota.
+    const delivery = extractChannelDelivery(
+      mirror.payload as ChannelOrderPayload,
+    );
+
+    // So o entregador do PARCEIRO fica fora da rota: o motoboy e deles, e
+    // nenhuma concorrente roteia entregador alheio. `deliveredBy` ausente
+    // conta como entrega propria — pular por falta de campo perderia a rota em
+    // silencio, que e o caso ruim; uma rota a mais o operador ve e ignora.
+    if (delivery.deliveredBy === 'IFOOD') {
+      return { kind: 'SKIP', reason: 'PARTNER_LOGISTICS' };
+    }
+    if (!delivery.addressLine) {
+      return { kind: 'SKIP', reason: 'NO_ADDRESS' };
+    }
+
+    if (delivery.latitude !== null && delivery.longitude !== null) {
+      return {
+        kind: 'CREATE',
+        addressLine: delivery.addressLine,
+        neighborhood: delivery.neighborhood,
+        latitude: delivery.latitude,
+        longitude: delivery.longitude,
+        feeCents: delivery.feeCents,
+        source: 'PAYLOAD',
+      };
+    }
+
+    // Sem coordenada no payload (o sandbox manda 0,0, descartado): geocodifica
+    // o endereco como o link publico faz na cotacao. Falha de geocodificacao
+    // NAO derruba o aceite — a cozinha vem primeiro; a rota e consequencia.
+    try {
+      const query = [delivery.addressLine, delivery.neighborhood]
+        .filter(Boolean)
+        .join(', ');
+      const candidates = await this.addressSearch.search(query, null);
+      const hit = candidates[0];
+      if (hit) {
+        return {
+          kind: 'CREATE',
+          addressLine: delivery.addressLine,
+          neighborhood: delivery.neighborhood,
+          latitude: hit.lat,
+          longitude: hit.lng,
+          feeCents: delivery.feeCents,
+          source: 'GEOCODED',
+        };
+      }
+    } catch {
+      // Rede fora nao pode segurar o aceite; o motivo abaixo vai a auditoria.
+    }
+    return { kind: 'SKIP', reason: 'NO_COORDINATES' };
+  }
+
+  private async loadAwaiting(
+    tenantId: string,
+    branchId: string,
+    orderId: string,
+  ) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId, branchId },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        origin: true,
+        originRef: true,
+        channel: true,
+        customerName: true,
+        customerPhone: true,
+        totalCents: true,
+        channelLink: {
+          select: {
+            connectionId: true,
+            merchantRef: true,
+            externalId: true,
+            // Agendamento congelado no vinculo: o aceite de agendado grava
+            // SENT mas NAO abre cozinha antes de `preparationStartAt`.
+            orderTiming: true,
+            scheduledTo: true,
+            preparationStartAt: true,
+            // Política do PEDIDO: é ela que diz se esta conexão pode produzir
+            // efeito de estoque. Sem carregar aqui, o aceite baixaria estoque
+            // de um espelho — movimento sem venda que ninguém pediu.
+            connection: {
+              select: {
+                authorityPolicies: {
+                  where: { entityType: IntegrationEntityType.ORDER },
+                  take: 1,
+                },
+              },
+            },
+          },
+        },
+        items: {
+          select: {
+            id: true,
+            kitchenStationId: true,
+            quantity: true,
+            product: { select: { name: true } },
+          },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException('Pedido nao encontrado.');
+    if (order.origin === OrderOrigin.INTERNAL) {
+      throw new BadRequestException(
+        'Este pedido nao veio de um canal externo; use o fluxo normal do salao.',
+      );
+    }
+    if (order.status !== OrderStatus.DRAFT) {
+      throw new ConflictException('Este pedido ja foi revisado.');
+    }
+    return order;
+  }
+
+  /** Uma comanda POR ESTACAO: juntar bar e cozinha faria o item aparecer na tela errada. */
+  private async openKitchenTickets(
+    tx: Prisma.TransactionClient,
+    order: {
+      id: string;
+      items: Array<{ id: string; kitchenStationId: string | null }>;
+    },
+  ) {
+    const byStation = new Map<string, string[]>();
+    for (const item of order.items) {
+      if (!item.kitchenStationId) continue;
+      const list = byStation.get(item.kitchenStationId) ?? [];
+      list.push(item.id);
+      byStation.set(item.kitchenStationId, list);
+    }
+
+    for (const [kitchenStationId, orderItemIds] of byStation) {
+      const scope = await tx.order.findUniqueOrThrow({
+        where: { id: order.id },
+        select: { tenantId: true, branchId: true },
+      });
+      const ticket = await tx.kitchenTicket.create({
+        data: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          orderId: order.id,
+          kitchenStationId,
+          status: KitchenTicketStatus.IN_PREPARATION,
+          startedAt: new Date(),
+        },
+        select: { id: true },
+      });
+      for (const orderItemId of orderItemIds) {
+        await tx.kitchenTicketItem.create({
+          data: { kitchenTicketId: ticket.id, orderItemId },
+        });
+      }
+    }
+  }
+
+  private async enqueueProviderCommand(
+    tx: Prisma.TransactionClient,
+    order: {
+      channelLink: {
+        connectionId: string;
+        merchantRef: string;
+        externalId: string;
+      } | null;
+    },
+    type: ProviderCommandType,
+    payload?: Record<string, unknown>,
+    /**
+     * Comando que JA NASCE encerrado com motivo humano (ABANDONED): o caso e
+     * o adapter conhecido sem suporte ao comando — a intencao fica registrada
+     * e visivel como terminal, nunca como um PENDING que nenhum drain elegera.
+     */
+    disposition?: { abandonReason: string },
+  ) {
+    const link = order.channelLink;
+    // Pedido de canal sem vinculo nao tem para quem mandar comando. Acontece
+    // com pedido reclassificado a mao; seguir sem enfileirar e correto.
+    if (!link) return;
+
+    const scope = await tx.integrationConnection.findUniqueOrThrow({
+      where: { id: link.connectionId },
+      select: { tenantId: true, branchId: true },
+    });
+    const idempotencyKey = deriveCommandIdempotencyKey({
+      connectionId: link.connectionId,
+      merchantRef: link.merchantRef,
+      externalId: link.externalId,
+      type,
+    });
+    await tx.providerCommandJournal.upsert({
+      where: {
+        connectionId_idempotencyKey: {
+          connectionId: link.connectionId,
+          idempotencyKey,
+        },
+      },
+      create: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        connectionId: link.connectionId,
+        merchantRef: link.merchantRef,
+        externalId: link.externalId,
+        type,
+        idempotencyKey,
+        payload: payload as Prisma.InputJsonValue,
+        requestedBy: 'revisao-de-canal',
+        ...(disposition
+          ? {
+              status: ProviderCommandStatus.ABANDONED,
+              abandonReason: disposition.abandonReason,
+            }
+          : {}),
+      },
+      // Ja existe: nao reabre. Reenfileirar confirmaria de novo um pedido que o
+      // parceiro ja aceitou.
+      update: {},
+    });
+  }
+
+  /**
+   * A conexao deste pedido pode produzir efeito de estoque?
+   *
+   * Delega a `resolveAuthority` em vez de ler `ownsStockEffects` direto: a
+   * matriz tem regras que o flag sozinho nao expressa — em modo espelho os
+   * flags nao valem, e conceder estoque sem conceder o ciclo do pedido e
+   * incoerente e recusa tudo. Ler o flag cru aqui reimplementaria essas regras
+   * pela metade.
+   *
+   * Pedido de canal sem vinculo nao tem conexao para consultar: sem politica,
+   * sem efeito.
+   */
+  private mayApplyStockEffects(order: {
+    channelLink: {
+      connection?: { authorityPolicies?: AuthorityPolicyRow[] } | null;
+    } | null;
+  }) {
+    // Encadeamento opcional em cada nivel de proposito. `resolveAuthority(null)`
+    // ja nega tudo, e negar por ausencia e a resposta certa: uma politica que
+    // nao foi carregada nao pode ser lida como permissao.
+    const policy =
+      order.channelLink?.connection?.authorityPolicies?.[0] ?? null;
+    return resolveAuthority(policy).mayApplyStockEffects;
+  }
+
+  /**
+   * A conexao deste pedido pode abrir COMANDA aqui?
+   *
+   * Mesma delegacao (e mesmo motivo) de `mayApplyStockEffects`: a matriz e a
+   * unica regra, e os outros dois pontos que abrem comanda de canal
+   * (writeChannelOrder e o tick de agendados) ja a consultam — o aceite sem o
+   * gate era a unica porta que produzia em dobro numa conexao com comanda do
+   * PDV externo.
+   */
+  private mayCreateKitchenTickets(order: {
+    channelLink: {
+      connection?: { authorityPolicies?: AuthorityPolicyRow[] } | null;
+    } | null;
+  }) {
+    const policy =
+      order.channelLink?.connection?.authorityPolicies?.[0] ?? null;
+    return resolveAuthority(policy).mayCreateKitchenTickets;
+  }
+
+  private requireBranch(user: JwtPayload) {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuario sem filial ativa.');
+    }
+    return user.branchId;
+  }
+}
+
+/**
+ * O toggle de aceite automatico da conexao (config.autoAcceptOrders).
+ *
+ * `=== true` estrito: config e Json livre, e qualquer truthy ("yes", 1)
+ * ligando um automatismo que confirma pedido com cliente do outro lado seria
+ * generosidade no lugar errado. Chave OPERACIONAL — esta em
+ * OPERATIONAL_INTEGRATION_CONFIG_KEYS e no espelho SQL (migration
+ * 20260731210000_merchant_wave2), senao ligar o toggle derrubaria a conexao
+ * para DRAFT por "troca de fonte".
+ */
+export function autoAcceptEnabled(config: Prisma.JsonValue | null): boolean {
+  return Boolean(
+    config &&
+    typeof config === 'object' &&
+    !Array.isArray(config) &&
+    (config as Record<string, unknown>).autoAcceptOrders === true,
+  );
+}

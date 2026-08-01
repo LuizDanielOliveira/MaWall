@@ -183,4 +183,103 @@ describe('HealthController', () => {
       );
     });
   });
+
+  /**
+   * Rastreabilidade de release. O valor desta rota depende inteiramente de ela
+   * nao mentir: uma procedencia inventada e pior que procedencia nenhuma,
+   * porque a sonda de deploy passaria a aprovar promocoes sem base.
+   */
+  describe('identidade do artefato publicado', () => {
+    function controllerWith(environment: Record<string, string>) {
+      const scopedConfig = {
+        get: (key: string, fallback: unknown) => environment[key] ?? fallback,
+      } as unknown as ConfigService;
+      return new HealthController(
+        {} as unknown as PrismaService,
+        new MetricsService(),
+        scopedConfig,
+        outboxFixture().service,
+      );
+    }
+
+    it('some em producao quando METRICS_TOKEN nao esta configurado', () => {
+      const controller = controllerWith({ NODE_ENV: 'production' });
+      expect(() => controller.version(undefined)).toThrow(NotFoundException);
+    });
+
+    it('recusa token errado sem revelar que a rota existe', () => {
+      const controller = controllerWith({
+        NODE_ENV: 'production',
+        METRICS_TOKEN: 'a'.repeat(40),
+        APP_GIT_SHA: 'c'.repeat(40),
+      });
+      expect(() => controller.version('Bearer token-errado')).toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('encurta o commit e declara de onde ele veio', () => {
+      const controller = controllerWith({
+        NODE_ENV: 'development',
+        APP_GIT_SHA: '4fdbbbf561cd6db5883cace22fc64d494e1df585',
+        APP_BUILD_AT: '2026-07-28T12:00:00.000Z',
+      });
+
+      const result = controller.version(undefined);
+
+      expect(result.commit).toBe('4fdbbbf561cd');
+      expect(result.commitSource).toBe('APP_GIT_SHA');
+      expect(result.builtAt).toBe('2026-07-28T12:00:00.000Z');
+    });
+
+    it('usa o commit da Railway quando APP_GIT_SHA nao foi declarado', () => {
+      const controller = controllerWith({
+        NODE_ENV: 'development',
+        RAILWAY_GIT_COMMIT_SHA: 'abcdef0123456789abcdef0123456789abcdef01',
+      });
+
+      const result = controller.version(undefined);
+
+      expect(result.commit).toBe('abcdef012345');
+      expect(result.commitSource).toBe('RAILWAY_GIT_COMMIT_SHA');
+    });
+
+    it('deixa APP_GIT_SHA vencer a variavel da plataforma', () => {
+      const controller = controllerWith({
+        NODE_ENV: 'development',
+        APP_GIT_SHA: '1111111111111111111111111111111111111111',
+        RAILWAY_GIT_COMMIT_SHA: '2222222222222222222222222222222222222222',
+      });
+
+      const result = controller.version(undefined);
+
+      expect(result.commit).toBe('111111111111');
+      expect(result.commitSource).toBe('APP_GIT_SHA');
+    });
+
+    it('admite nao saber em vez de inventar procedencia', () => {
+      const controller = controllerWith({ NODE_ENV: 'development' });
+
+      const result = controller.version(undefined);
+
+      // `null` e nao `'unknown'`: a sonda precisa conseguir distinguir build
+      // sem procedencia de um commit que por acaso se chamasse assim.
+      expect(result.commit).toBeNull();
+      expect(result.commitSource).toBeNull();
+      expect(result.builtAt).toBeNull();
+    });
+
+    it('ignora espaco em branco vindo do painel de variaveis', () => {
+      const controller = controllerWith({
+        NODE_ENV: 'development',
+        APP_GIT_SHA: '   ',
+        RAILWAY_GIT_COMMIT_SHA: 'fedcba9876543210fedcba9876543210fedcba98',
+      });
+
+      const result = controller.version(undefined);
+
+      expect(result.commit).toBe('fedcba987654');
+      expect(result.commitSource).toBe('RAILWAY_GIT_COMMIT_SHA');
+    });
+  });
 });

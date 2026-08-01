@@ -51,6 +51,23 @@ enum OrderChannel {
   DELIVERY
 }
 
+/// De onde o pedido VEIO, que e diferente de como ele e entregue.
+///
+/// `OrderChannel` responde "mesa, balcao, retirada ou entrega" — a forma de
+/// atendimento. Ele nao distingue um pedido do link publico de um do iFood:
+/// os dois sao `DELIVERY` e ficavam indistinguiveis na lista e no relatorio.
+///
+/// Sem esta separacao nao ha como responder quanto cada canal fatura, qual
+/// produto vende em qual canal, nem quanto custa a taxa do marketplace.
+enum OrderOrigin {
+  /// Criado por um operador daqui: salao, balcao, telefone.
+  INTERNAL
+  /// Cardapio publico da filial.
+  PUBLIC_LINK
+  /// Marketplace iFood.
+  IFOOD
+}
+
 enum OrderItemStatus {
   DRAFT
   QUEUED
@@ -318,6 +335,24 @@ enum IntegrationConnectionStatus {
 enum IntegrationMode {
   SHADOW_READ_ONLY
   READ_ONLY
+}
+
+/// Quem é a fonte da verdade de uma entidade numa conexão.
+///
+/// "Modelo canônico" NÃO implica que o Restaurant OS seja system of record de
+/// tudo. Quando o restaurante mantém um PDV externo autoritativo, materializar
+/// o pedido do marketplace aqui duplicaria baixa de estoque, ticket de cozinha,
+/// conta e documento fiscal — o mesmo efeito contado duas vezes, em dois
+/// sistemas que não se falam.
+///
+/// CONTROL_PLANE_READ  espelha e projeta; NUNCA cria efeito canônico.
+/// ASSISTED_WRITE      espelha e pode enviar comando ao provedor, mas os
+///                     efeitos locais continuam do sistema externo.
+/// RESTAURANT_OS_SOR   o Restaurant OS é dono: materializa e responde.
+enum IntegrationAuthorityMode {
+  CONTROL_PLANE_READ
+  ASSISTED_WRITE
+  RESTAURANT_OS_SOR
 }
 
 enum IntegrationSyncRunStatus {
@@ -1488,6 +1523,10 @@ model DeliveryOrder {
   courier Courier? @relation(fields: [courierId], references: [id], onDelete: SetNull)
   order   Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
+  /// Sob Demanda: o pedido de entregador do parceiro para ESTA entrega (no
+  /// máximo um — ver ChannelDriverRequest.deliveryOrderId).
+  channelDriverRequest ChannelDriverRequest?
+
   @@index([tenantId, branchId])
   @@index([tenantId, branchId, deliveredAt])
   @@index([status])
@@ -1570,6 +1609,7 @@ model Product {
   orderItems     OrderItem[]
   menuProducts   MenuVersionProduct[]
   recipe         Recipe?
+  channelPrices  ProductChannelPrice[]
 
   components       ProductComponent[] @relation("ProductComponentsParent")
   usedInComponents ProductComponent[] @relation("ProductComponentsChild")
@@ -1719,6 +1759,12 @@ model Order {
   branchId        String
   tableSessionId  String?
   channel         OrderChannel @default(DINE_IN)
+  /// Default `INTERNAL` porque todo pedido historico foi criado por operador:
+  /// os canais externos sao posteriores a este campo.
+  origin          OrderOrigin  @default(INTERNAL)
+  /// Identificador no sistema de origem (numero do pedido no iFood, por
+  /// exemplo). E o que permite casar com o painel do parceiro numa disputa.
+  originRef       String?
   code            String?
   customerName    String?
   customerPhone   String?
@@ -1738,8 +1784,10 @@ model Order {
   delivery DeliveryOrder?
   bill     Bill?          @relation("DirectOrderBill")
 
-  items          OrderItem[]
-  kitchenTickets KitchenTicket[]
+  items           OrderItem[]
+  kitchenTickets  KitchenTicket[]
+  channelLink     ChannelOrderLink?
+  channelDisputes ChannelOrderDispute[]
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
@@ -3414,6 +3462,21 @@ model IntegrationConnection {
   lastHealthAt                DateTime?
   lastSuccessfulSyncAt        DateTime?
   lastErrorCode               String?
+  /// ===== Estado do espelho de AVALIAÇÕES (módulo Review) =====
+  ///
+  /// Existem porque a lista vazia é ambígua e a tela precisa desfazer a
+  /// ambiguidade: "nenhuma avaliação esperando resposta" e "o espelho nunca
+  /// recebeu uma linha porque o módulo Review não está habilitado no Portal
+  /// (403)" produzem exatamente a mesma resposta da API. Sem persistir isto,
+  /// o motivo do skip vivia só num log em memória e a tela afirmava "nada
+  /// pendente com o cliente" enquanto a loja acumulava avaliações sem
+  /// resposta no app do parceiro.
+  ///
+  /// `reviewSyncedAt` null = a varredura nunca completou nesta conexão.
+  /// `reviewSyncSkipReason` não-null = a última rodada foi PULADA com este
+  /// motivo (limpo em toda rodada bem-sucedida).
+  reviewSyncedAt              DateTime?
+  reviewSyncSkipReason        String?
   reconciliationInvalidatedAt DateTime?
   createdBy                   String?
   createdAt                   DateTime                    @default(now())
@@ -3430,6 +3493,13 @@ model IntegrationConnection {
   reconciliationAssessments IntegrationReconciliationAssessment[]
   webhookReceipts           IntegrationWebhookReceipt[]
   fiscalDocuments           FiscalDocumentMirror[]
+  authorityPolicies         IntegrationAuthorityPolicy[]
+  channelPrices             ProductChannelPrice[]
+  channelOrderLinks         ChannelOrderLink[]
+  channelOrderDisputes      ChannelOrderDispute[]
+  channelReviews            ChannelReview[]
+  channelDriverRequests     ChannelDriverRequest[]
+  commandJournal            ProviderCommandJournal[]
 
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId, provider, status])
@@ -3535,6 +3605,15 @@ model IntegrationMapping {
   executionRevision  Int                   @default(1)
   externalEntityType IntegrationEntityType
   externalId         String
+  /// Segunda forma de encontrar ESTE MESMO vinculo, pelo nome normalizado do
+  /// item no parceiro.
+  ///
+  /// Existe porque nem todo parceiro da um codigo estavel: o sandbox do iFood
+  /// sorteia o codigo do item a cada pedido, entao um vinculo preso ao codigo
+  /// resolve um pedido e nunca o proximo. Nao e um segundo vinculo — a
+  /// unicidade por produto local proibe isso; e a mesma linha, achavel de duas
+  /// maneiras. `externalId` continua vencendo na leitura.
+  externalNameKey    String?
   localEntityType    String
   localEntityId      String
   confidence         Decimal?              @db.Decimal(5, 4)
@@ -3548,6 +3627,7 @@ model IntegrationMapping {
 
   connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "IntegrationMapping_scope_fkey")
 
+  @@index([connectionId, executionRevision, externalEntityType, externalNameKey], map: "IntegrationMapping_external_name_lookup_idx")
   @@index([connectionId, executionRevision, externalEntityType, externalId], map: "IntegrationMapping_external_revision_lookup_idx")
   @@index([connectionId, executionRevision, localEntityType, localEntityId], map: "IntegrationMapping_local_revision_lookup_idx")
   @@index([tenantId, branchId, executionRevision, localEntityType], map: "IntegrationMapping_tenant_branch_revision_local_idx")
@@ -3626,6 +3706,12 @@ model IntegrationWebhookReceipt {
   webhookSecretRevision Int       @default(0)
   providerEventId       String
   bodyHash              String
+  /// Porta por onde o evento entrou: PARTNER (rota publica do parceiro,
+  /// assinada com o segredo DELE) ou PLATFORM (porta generica, assinada com o
+  /// nosso segredo rotacionado). O checklist de prontidao só pode contar como
+  /// prova de webhook cadastrado o recibo PARTNER — o padrão é PLATFORM
+  /// porque toda linha anterior a esta coluna veio da porta genérica.
+  source                String    @default("PLATFORM")
   receivedAt            DateTime  @default(now())
   processedAt           DateTime?
   status                String
@@ -3674,6 +3760,476 @@ model FiscalDocumentMirror {
   @@unique([connectionId, externalId])
   @@index([tenantId, branchId, type, status, issuedAt], map: "FiscalDocumentMirror_tenant_branch_type_status_issued_idx")
   @@index([connectionId, reference])
+}
+
+/// O que um adapter pode MANDAR o provedor fazer.
+///
+/// Nenhum parceiro suporta o conjunto inteiro, e a assimetria é a regra, não a
+/// exceção: um aceita cancelamento, outro só informa. Enumerar torna a lacuna
+/// visível na UI em vez de escondê-la atrás de um botão que falha calado.
+enum ProviderCommandType {
+  /// Confirma ao provedor que os eventos já foram consumidos. Sem isto o
+  /// polling do iFood devolve os mesmos eventos para sempre.
+  ACKNOWLEDGE_EVENTS
+  ACCEPT_ORDER
+  START_PREPARATION
+  READY_FOR_PICKUP
+  DISPATCH_ORDER
+  CONCLUDE_ORDER
+  REQUEST_CANCELLATION
+  /// Avisa o parceiro que o pedido esta pronto: OBRIGATORIO em TAKEOUT
+  /// (notifica o cliente); em DELIVERY do parceiro avisa que pode coletar.
+  READY_TO_PICKUP
+  /// Pausa o item no catalogo do parceiro (esgotou aqui).
+  PAUSE_CATALOG_ITEM
+  /// Volta a oferecer o item no parceiro (repos estoque).
+  RESUME_CATALOG_ITEM
+  /// ===== Logistica reversa (entrega PROPRIA reportada ao parceiro) =====
+  /// Informa ao parceiro qual entregador local assumiu o pedido.
+  REPORT_DRIVER_ASSIGNED
+  /// Informa que o pedido saiu para entrega com a frota propria.
+  REPORT_DISPATCHED
+  /// Informa que o entregador chegou ao endereco do cliente.
+  REPORT_ARRIVED_AT_DESTINATION
+  /// ===== Onda 3 =====
+  /// Sob Demanda: pedir entregador do parceiro para uma entrega NOSSA.
+  /// NAO e enfileirado pelas rotas de /channel-shipping — elas chamam o
+  /// adapter de forma SINCRONA de proposito, porque retentativa automatica de
+  /// "chamar entregador" pode alocar um segundo motoboy. O valor existe para
+  /// o adapter poder declarar a capability e para o dia em que o parceiro
+  /// oferecer idempotencia real por chave.
+  REQUEST_DRIVER
+  /// Cancela SO o entregador (o pedido continua vivo). Mesma regra do acima.
+  CANCEL_DRIVER_REQUEST
+  /// Responde uma avaliacao em nome da loja. ESTE e enfileirado: responder e
+  /// idempotente do lado do parceiro (uma resposta por avaliacao) e o diario
+  /// da retry e auditoria de graca.
+  ANSWER_REVIEW
+}
+
+enum ProviderCommandStatus {
+  PENDING
+  IN_FLIGHT
+  SUCCEEDED
+  /// Erro definitivo do provedor: repetir produz o mesmo resultado.
+  REJECTED
+  /// Erro transitório esgotado. Diferente de REJECTED porque o efeito no
+  /// provedor é DESCONHECIDO — pode ter sido aplicado sem a resposta chegar.
+  FAILED
+  /// Desistência deliberada, com motivo humano registrado.
+  ABANDONED
+}
+
+/// Diário de comandos de saída.
+///
+/// Um pedido de marketplace não termina quando chega: alguém aceita, prepara,
+/// despacha. Cada uma dessas ações é uma escrita no sistema do parceiro, e
+/// escrita sem diário é escrita que ninguém sabe se aconteceu — o caso que
+/// importa não é o erro, é o TIMEOUT, onde a resposta se perdeu mas o efeito
+/// pode ter sido aplicado. Repetir às cegas aceita o pedido duas vezes.
+model ProviderCommandJournal {
+  id           String @id @default(uuid())
+  tenantId     String
+  branchId     String
+  connectionId String
+  merchantRef  String
+  externalId   String
+
+  type   ProviderCommandType
+  status ProviderCommandStatus @default(PENDING)
+
+  /// Chave estável derivada de (conexão, merchant, pedido, tipo, tentativa
+  /// lógica). É ela que o provedor usa para deduplicar, então precisa
+  /// sobreviver a reinício de processo — daí estar no banco e não em memória.
+  idempotencyKey String
+
+  payload      Json?
+  attempts     Int       @default(0)
+  maxAttempts  Int       @default(5)
+  lastError    String?
+  lastErrorAt  DateTime?
+  /// Quando a próxima tentativa é permitida. Nulo = imediato.
+  nextAttemptAt DateTime?
+  providerRef  String?
+  respondedAt  DateTime?
+
+  /// Motivo humano do abandono. Obrigatório na transição para ABANDONED — sem
+  /// ele o histórico não distingue desistência de bug.
+  abandonReason String?
+  requestedBy   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "ProviderCommandJournal_scope_fkey")
+
+  @@unique([connectionId, idempotencyKey])
+  @@index([tenantId, branchId, status, nextAttemptAt], map: "ProviderCommandJournal_tenant_branch_status_due_idx")
+  @@index([connectionId, merchantRef, externalId, type], map: "ProviderCommandJournal_target_idx")
+}
+
+/// Matriz de autoridade por conexão e entidade.
+///
+/// A ausência de linha é deliberadamente o caso mais restritivo: sem decisão
+/// explícita, o padrão é espelhar. Um default permissivo aqui significaria que
+/// esquecer de configurar produz efeito duplicado em produção — e efeito
+/// duplicado de estoque ou fiscal não se desfaz com deploy.
+model IntegrationAuthorityPolicy {
+  id           String                   @id @default(uuid())
+  tenantId     String
+  branchId     String
+  connectionId String
+  entityType   IntegrationEntityType
+  authorityMode IntegrationAuthorityMode @default(CONTROL_PLANE_READ)
+
+  /// Efeitos que o Restaurant OS pode produzir. Só são lidos quando
+  /// `authorityMode` é RESTAURANT_OS_SOR; nos demais modos a materialização
+  /// nem chega a consultá-los.
+  ownsOrderLifecycle Boolean @default(false)
+  ownsStockEffects   Boolean @default(false)
+  ownsKitchenTickets Boolean @default(false)
+  ownsBilling        Boolean @default(false)
+  ownsFiscal         Boolean @default(false)
+
+  /// Justificativa obrigatória: a matriz é uma decisão de negócio revisável, e
+  /// sem o porquê ninguém consegue auditar por que um efeito foi duplicado.
+  reason    String
+  decidedBy String?
+  decidedAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "IntegrationAuthorityPolicy_scope_fkey")
+
+  @@unique([connectionId, entityType])
+  @@index([tenantId, branchId, entityType, authorityMode], map: "IntegrationAuthorityPolicy_tenant_branch_entity_mode_idx")
+}
+
+/// Vínculo entre o pedido do canal externo e o pedido canônico.
+///
+/// A unicidade é por CONEXÃO, não por provider. Um `@@unique([provider,
+/// externalId])` global quebraria duas filiais do mesmo tenant conectadas ao
+/// mesmo marketplace com merchants distintos: os identificadores do parceiro só
+/// são únicos dentro do merchant dele, e a colisão apareceria como pedido
+/// sumido, não como erro.
+model ChannelOrderLink {
+  id           String @id @default(uuid())
+  tenantId     String
+  branchId     String
+  connectionId String
+  /// Merchant dentro da conexão. Uma conexão pode servir mais de uma loja.
+  merchantRef  String
+  externalId   String
+
+  /// Nulo enquanto a autoridade for de espelho: existe vínculo e proveniência
+  /// sem existir pedido canônico.
+  orderId String? @unique
+
+  externalStatus String
+  authorityMode  IntegrationAuthorityMode
+  materializedAt DateTime?
+  sourceChecksum String
+  lastSeenAt     DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  /// ===== Financeiro CONGELADO do pedido de canal =====
+  ///
+  /// ESTIMATIVA calculada na materialização com a comissão configurada na
+  /// conexão NAQUELE momento (`commissionBpsApplied` registra qual foi usada —
+  /// sem ela ninguém audita de onde saiu o número). O módulo financeiro do
+  /// parceiro não expõe a comissão real, então o valor é derivado, e mudar a
+  /// configuração NÃO reescreve pedidos passados: para isso existe o backfill
+  /// explícito (scripts/backfill-channel-finance.mjs).
+  ///
+  /// Tudo nullable de propósito: null significa "não informado / não
+  /// configurado" e NUNCA vira zero — zero é valor real (comissão 0%, entrega
+  /// grátis), e confundir os dois esconderia a taxa do dono, que é exatamente
+  /// a reclamação que motivou estas colunas.
+  grossCents           Int?
+  deliveryFeeCents     Int?
+  commissionCents      Int?
+  commissionBpsApplied Int?
+  netCents             Int?
+  /// `pendingCents == 0` no parceiro => pago no aplicativo. Null = o payload
+  /// não disse, e "não sei" é diferente de "a receber".
+  prepaid              Boolean?
+  /// Taxa de pagamento online estimada (só em prepaid=true). Null nunca é zero.
+  paymentFeeCents      Int?
+  /// Bps da taxa de pagamento usados no cálculo — audita de onde saiu o número.
+  paymentFeeBpsApplied Int?
+  /// 'ESTIMATE' (fórmula local) | 'PARTNER' (conciliado no Financial v3 do
+  /// parceiro). Null = link anterior à feature. PARTNER nunca volta a ESTIMATE.
+  financeSource        String?
+
+  /// ===== Logística do pedido de canal =====
+  ///
+  /// Código que o ENTREGADOR informa na COLETA (deliveredBy=IFOOD); em entrega
+  /// própria o campo pode vir mas é inerte (display-only).
+  pickupCode             String?
+  /// Localizador de 8 dígitos do 0800 intermediado (expira ~3h após entrega).
+  customerPhoneLocalizer String?
+  /// 'MERCHANT' = frota própria; 'IFOOD' = logística do parceiro.
+  deliveredBy            String?
+  /// Motoboy do parceiro (evento ASSIGN_DRIVER). SEM telefone/placa — o
+  /// parceiro não os expõe.
+  courierName        String?
+  courierVehicleType String?
+  courierPhotoUrl    String?
+  /// Linha do tempo dos eventos DELIVERY do polling, append-only:
+  /// [{fullCode:string, at:string(ISO), metadata?:objeto-enxuto}], máx 50,
+  /// dedupe por fullCode+at. Eventos DELIVERY nunca mudam status do pedido.
+  logisticsEvents Json?
+
+  /// ===== Agendamento (homologacao onda 1) =====
+  ///
+  /// 'IMMEDIATE' | 'SCHEDULED' do payload. Null = payload nao informou (link
+  /// anterior a feature ou canal sem o campo) — null nunca vira IMMEDIATE.
+  orderTiming        String?
+  /// Inicio da janela de entrega prometida ao cliente (SCHEDULED).
+  scheduledTo        DateTime?
+  /// Momento de COMECAR o preparo (deliveryDateTimeStart - deliveryTime).
+  /// O SLA de confirmacao de agendado conta a partir daqui — e a cozinha
+  /// NUNCA abre antes desta hora.
+  preparationStartAt DateTime?
+  /// Quando o TICK de agendados TRATOU este vinculo (comanda aberta, politica
+  /// negando, pedido sem estacao ou pedido fora de SENT). E a de-eleicao:
+  /// vinculo tratado nunca volta a disputar as 50 vagas cross-tenant do tick.
+  /// Null = ainda elegivel (ou link anterior a feature).
+  preparationHandledAt DateTime?
+
+  /// ===== Exibicao obrigatoria de homologacao =====
+  ///
+  /// CPF/CNPJ que o cliente pediu na nota. Null = nao informado.
+  customerDocument String?
+  /// {methods:[{method,brand,prepaid,changeForCents}]} — bandeira do cartao e
+  /// troco em dinheiro sao exibicao OBRIGATORIA na homologacao.
+  paymentContext   Json?
+  /// [{valueCents:int, sponsor:'IFOOD'|'MERCHANT'|string, description?}] —
+  /// cupom sempre com o patrocinador, senao a tela mente sobre quem pagou.
+  benefits         Json?
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "ChannelOrderLink_scope_fkey")
+  order      Order?                @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@unique([connectionId, merchantRef, externalId])
+  @@index([tenantId, branchId, externalStatus], map: "ChannelOrderLink_tenant_branch_status_idx")
+  @@index([connectionId, lastSeenAt])
+}
+
+/**
+ * Disputa da Plataforma de Negociacao (HANDSHAKE) do pedido de canal.
+ *
+ * O evento HANDSHAKE_DISPUTE tem PRAZO (expiresAt): nao responder a tempo e
+ * derrota automatica. A linha nasce OPEN no polling, a resposta do operador
+ * grava ACCEPTED/REJECTED/ALTERNATIVE_SENT e o HANDSHAKE_SETTLEMENT fecha em
+ * SETTLED com a resolucao do parceiro — que pode chegar mesmo para disputa ja
+ * respondida (a resolucao e do parceiro, nao nossa).
+ */
+model ChannelOrderDispute {
+  id           String @id @default(uuid())
+  tenantId     String
+  branchId     String
+  connectionId String
+  /// Pedido local, quando o vinculo ja materializou. Null = disputa de espelho.
+  orderId      String?
+  /// Pedido no parceiro (o orderId do evento).
+  externalId   String
+  /// Identificador da disputa no parceiro — a chave de resposta.
+  ///
+  /// Único POR CONEXÃO, nunca global: dois tenants (ou duas contas de
+  /// homologação) apontando para o MESMO merchant do sandbox recebem o mesmo
+  /// `disputeId`, e com o índice global o segundo estourava P2002 dentro da
+  /// transação da página de eventos — a página inteira revertia e o run ia a
+  /// FAILED em loop. Mesma chave escopada que `ChannelOrderLink` e
+  /// `ChannelReview` já usam.
+  disputeId    String
+  /// Acao pedida pelo parceiro (metadata.action), preservada como veio.
+  action       String?
+  /// Cenario (AFTER_DELIVERY / PREPARATION_TIME / DELAY...), como veio.
+  scenario     String?
+  /// Prazo para responder. Depois dele: 409 aqui, derrota automatica la.
+  expiresAt    DateTime?
+  /// 'OPEN'|'ACCEPTED'|'REJECTED'|'ALTERNATIVE_SENT'|'SETTLED'|'EXPIRED'|'FAILED'
+  status       String @default("OPEN")
+  /// Evento cru do polling (metadata integral) — a evidencia do que chegou.
+  payload      Json
+  /// Resposta enviada e/ou resolucao do settlement.
+  resolution   Json?
+  /// Quem respondeu (user id) ou null enquanto aberta.
+  respondedBy  String?
+  respondedAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "ChannelOrderDispute_scope_fkey")
+  order      Order?                @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@unique([connectionId, disputeId])
+  @@index([tenantId, branchId, status])
+  @@index([connectionId, externalId])
+}
+
+/**
+ * Avaliação da loja no parceiro (módulo Review da jornada Restaurante).
+ *
+ * Espelho LOCAL do que o parceiro publicou, com a resposta da casa junto. A
+ * resposta é gravada aqui ANTES de sair (o envio real vai pelo diário de
+ * comandos, que dá retry e auditoria), e é exatamente por isso que o upsert do
+ * polling NUNCA sobrescreve `answered`/`answerText`/`answeredAt`: a página do
+ * parceiro pode demorar a refletir a resposta, e reescrevê-la com o retrato
+ * antigo apagaria o texto que o dono acabou de escrever.
+ */
+model ChannelReview {
+  id           String @id @default(uuid())
+  tenantId     String
+  branchId     String
+  connectionId String
+  /// Id da avaliação NO PARCEIRO — a chave de resposta e de deduplicação.
+  externalId   String
+
+  /// Pedido NO PARCEIRO a que a avaliação se refere (não é o Order local:
+  /// avaliação chega de pedido que pode nunca ter sido materializado aqui).
+  /// Null = o parceiro não informou.
+  orderId String?
+
+  /// Nota como o parceiro publicou. Null = avaliação só com comentário, e
+  /// null NUNCA vira 0 — zero seria uma nota real e péssima.
+  rating       Int?
+  comment      String?
+  customerName String?
+  /// Quando o parceiro publicou. Null = não informado (a ordenação cai para
+  /// `createdAt`, que é quando NÓS vimos).
+  publishedAt  DateTime?
+
+  /// Resposta da casa. `answered` só vira true depois da gravação local —
+  /// o envio ao parceiro é assíncrono (ProviderCommandJournal/ANSWER_REVIEW).
+  answered         Boolean   @default(false)
+  answerText       String?
+  answeredAt       DateTime?
+  answeredByUserId String?
+
+  /// Retrato cru do item da página do parceiro — a evidência do que chegou.
+  payload Json
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "ChannelReview_scope_fkey")
+
+  @@unique([connectionId, externalId])
+  @@index([tenantId, branchId, answered])
+  @@index([connectionId, publishedAt])
+  /// A ÚNICA consulta paginada da tela filtra por (tenantId, branchId) e
+  /// ordena por publishedAt DESC. Sem este índice o Postgres lê todas as
+  /// avaliações da filial e ordena em memória antes do OFFSET — custo que
+  /// cresce com um histórico que nunca é podado.
+  @@index([tenantId, branchId, publishedAt])
+}
+
+/**
+ * Pedido de entregador do parceiro para uma entrega do NOSSO canal
+ * (Sob Demanda / shipping).
+ *
+ * `deliveryOrderId` é ÚNICO de propósito: uma entrega só pode ter UM pedido de
+ * entregador. Dois cliques simultâneos disputam a mesma linha e o segundo
+ * perde — nunca dois motoboys para o mesmo endereço. Por isso a linha é
+ * REUTILIZADA no ciclo de vida (recotar depois de um FAILED atualiza a mesma
+ * linha) em vez de virar histórico: o estado atual é o que decide se ainda dá
+ * para chamar alguém.
+ *
+ * `status` é literal de propósito (não enum): QUOTED | REQUESTED | ASSIGNED |
+ * FAILED | CANCELLED. O 202 do parceiro NÃO é entregador alocado — só o
+ * evento REQUEST_DRIVER_SUCCESS move REQUESTED -> ASSIGNED.
+ */
+model ChannelDriverRequest {
+  id           String @id @default(uuid())
+  tenantId     String
+  branchId     String
+  connectionId String
+
+  /// Entrega local. Único: uma entrega, um pedido de entregador.
+  deliveryOrderId String? @unique
+  /// Pedido no parceiro (o UUID devolvido no registro do pedido externo), que
+  /// é por onde os eventos REQUEST_DRIVER_* chegam. Null enquanto só cotado.
+  externalOrderId String?
+
+  /// Cotação vigente. `feeCents`/`etaMinutes` null = o parceiro não informou —
+  /// null nunca vira 0 (frete grátis e ETA zero seriam números reais).
+  quoteId    String?
+  feeCents   Int?
+  etaMinutes Int?
+  /// Validade da cotação. Cotação vencida é recusada ANTES de chamar o
+  /// parceiro — pedir entregador com quoteId morto gasta 4xx e confunde a tela.
+  quoteExpiresAt DateTime?
+
+  status String
+
+  /// https://meupedido.ifood.com.br/{id} — o link que o operador manda ao
+  /// cliente. Null = o parceiro não devolveu.
+  trackingUrl   String?
+  /// Motivo LEGÍVEL do REQUEST_DRIVER_FAILED (ou da recusa síncrona).
+  failureReason String?
+
+  /// Última resposta/evento cru do parceiro — evidência, não estado.
+  payload Json?
+
+  /// ===================================================================
+  /// REGISTRO DE PEDIDO EXTERNO (entrega que nasceu AQUI, não no iFood)
+  /// ===================================================================
+  /// Uma entrega do nosso canal (link público, balcão, telefone) não existe do
+  /// lado do parceiro. Antes de pedir entregador é preciso CRIAR o pedido lá
+  /// (POST /shipping/v1.0/merchants/{m}/orders), e esse POST exige dados que a
+  /// `DeliveryOrder` não guarda: ela tem `addressLine` (uma linha de texto) e o
+  /// parceiro cobra endereço ESTRUTURADO.
+  ///
+  /// Cada campo abaixo existe porque o parceiro RECLAMOU dele num 400 da
+  /// sonda, nesta ordem: `Delivery`, `Customer`, `Items`, depois `MerchantFee`,
+  /// `DeliveryAddress`, `Country`, `CountryCode`, `AreaCode`, `ID`. Campo sem
+  /// reclamação não entra — payload inventado é o que faz o parceiro recusar
+  /// em produção depois de passar em todo teste daqui.
+  ///
+  /// Mora AQUI, e não na `DeliveryOrder`, porque é o que foi DITO ao parceiro
+  /// naquele pedido: congelado junto com a cotação e a taxa, do mesmo jeito que
+  /// a conciliação financeira congela as taxas por pedido. Editar a entrega
+  /// depois não pode reescrever o que já saiu daqui.
+  ///
+  /// Null = o operador ainda não preencheu. Null NUNCA vira string vazia: o
+  /// vazio passaria pela validação e o parceiro receberia um endereço sem
+  /// número.
+  addressStreet     String?
+  addressNumber     String?
+  addressComplement String?
+  addressDistrict   String?
+  addressCity       String?
+  /// UF em duas letras — o parceiro exige `Country`/`CountryCode` e a sonda
+  /// cobrou o estado junto do `DeliveryAddress`.
+  addressState      String?
+  addressPostalCode String?
+  /// Telefone só de dígitos (55 + DDD + número). O parceiro reclamou
+  /// `AreaCode` e `CountryCode` separadamente: um telefone sem DDD não vira
+  /// pedido, e "(11) 9 9999-0000" precisa virar dígitos antes de sair daqui.
+  customerPhone String?
+
+  /// Quando o pedido externo foi criado no parceiro.
+  ///
+  /// REGISTRAR NÃO É TER ENTREGADOR. Este carimbo prova só que o pedido existe
+  /// do outro lado — o entregador continua sendo `status`, e só o evento
+  /// REQUEST_DRIVER_SUCCESS move para ASSIGNED. Ele também é o que impede um
+  /// SEGUNDO pedido externo na tentativa seguinte: com `externalOrderId`
+  /// gravado, a próxima chamada usa o caminho `requestDriver`.
+  externalOrderAt DateTime?
+
+  requestedByUserId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  connection    IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "ChannelDriverRequest_scope_fkey")
+  deliveryOrder DeliveryOrder?        @relation(fields: [deliveryOrderId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, branchId, status])
+  @@index([connectionId, externalOrderId])
 }
 
 /**
@@ -3927,4 +4483,35 @@ model WebhookDelivery {
   @@index([tenantId, status, lockedAt, id], map: "WebhookDelivery_tenant_stale_lock_idx")
   @@index([tenantId, eventId])
   @@index([tenantId, branchId, eventType, createdAt], map: "WebhookDelivery_tenant_branch_event_created_idx")
+}
+
+/// Preço de um produto num canal externo específico.
+///
+/// Existe porque marketplace cobra comissão: publicar o preço do salão vende no
+/// canal com a margem reduzida pela taxa, e o restaurante costuma compensar isso
+/// no preço de lá. Sem esta tabela, a única forma de ter preço diferente seria
+/// sobrescrever o preço da casa — que é o mesmo produto vendido no balcão.
+///
+/// Ausência de linha significa "usa o preço da casa", NÃO "preço zero".
+model ProductChannelPrice {
+  id           String @id @default(uuid())
+  tenantId     String
+  branchId     String
+  productId    String
+  /// Conexão de integração, não o nome do provedor: a mesma casa pode ter duas
+  /// contas do mesmo marketplace com preços diferentes.
+  connectionId String
+
+  /// Em centavos, como todo dinheiro no sistema. Zero é válido (brinde).
+  priceCents Int
+
+  decidedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  product    Product               @relation(fields: [tenantId, branchId, productId], references: [tenantId, branchId, id], onDelete: Cascade)
+  connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "ProductChannelPrice_connection_fkey")
+
+  @@unique([connectionId, productId])
+  @@index([tenantId, branchId, connectionId])
 }

@@ -1,0 +1,576 @@
+/* Diagnóstico cardápio × estoque.
+   A hierarquia visual é a hierarquia do prejuízo: publicado sem lastro grita,
+   "acabando" avisa, "sem ficha" informa. */
+
+.msd {
+  display: grid;
+  gap: 1rem;
+  font-family: var(--ros-font-ui);
+  color: var(--ros-text);
+}
+
+.msd--state {
+  display: grid;
+  gap: 0.35rem;
+  padding: 1.5rem;
+  border-radius: var(--ros-radius-md, 12px);
+  background: var(--ros-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+  color: var(--ros-text-soft);
+}
+
+.msd--state strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+}
+
+.msd__retry {
+  justify-self: start;
+  padding: 0.4rem 0.8rem;
+  border-radius: var(--ros-radius-sm, 8px);
+  border: 1px solid var(--ros-border);
+  background: transparent;
+  color: var(--ros-text);
+  cursor: pointer;
+}
+
+/* ── Cabeçalho ────────────────────────────────────────────────────────────── */
+
+.msd__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.msd__head span {
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ros-text-soft);
+}
+
+.msd__head h2 {
+  margin: 0.15rem 0 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.2rem;
+}
+
+.msd__filter {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.msd__filter button {
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--ros-radius-pill, 999px);
+  border: 1px solid var(--ros-border);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.msd__filter button.is-on {
+  background: var(--ros-brand-action);
+  border-color: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+/* ── Indicadores ──────────────────────────────────────────────────────────── */
+
+.msd__kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.6rem;
+}
+
+.msd__kpis article {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 0.1rem 0.5rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: var(--ros-radius-md, 12px);
+  background: var(--ros-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+
+.msd__kpis article svg {
+  grid-row: 1 / 3;
+  color: var(--ros-text-soft);
+}
+
+.msd__kpis strong {
+  font-family: var(--ros-font-display);
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.msd__kpis span {
+  font-size: 0.74rem;
+  color: var(--ros-text-soft);
+}
+
+/* Zero não é alarme: um contador em vermelho quando está tudo certo treina o
+   operador a ignorar a cor. Só colore quando há caso real. */
+.msd__kpis article.is-critical {
+  box-shadow: inset 0 0 0 1px var(--ros-danger, #c0392b);
+}
+
+.msd__kpis article.is-critical svg,
+.msd__kpis article.is-critical strong {
+  color: var(--ros-danger, #c0392b);
+}
+
+.msd__kpis article.is-warning svg,
+.msd__kpis article.is-warning strong {
+  color: var(--ros-warning, #b8860b);
+}
+
+/* ── Lista de produtos ────────────────────────────────────────────────────── */
+
+.msd__clear {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 1rem;
+  border-radius: var(--ros-radius-md, 12px);
+  background: var(--ros-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+
+.msd__clear svg {
+  color: var(--ros-success, #2e7d32);
+  flex: none;
+}
+
+.msd__clear span {
+  display: grid;
+  gap: 0.1rem;
+  font-size: 0.82rem;
+  color: var(--ros-text-soft);
+}
+
+.msd__clear strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+}
+
+.msd__products {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.msd__products > li {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--ros-radius-md, 12px);
+  background: var(--ros-surface-2);
+  /* Faixa lateral em vez de fundo colorido: o texto continua legível nos dois
+     temas, e a cor ainda é visível na largura de um tablet. */
+  box-shadow:
+    inset 0 0 0 1px var(--ros-border),
+    inset 3px 0 0 0 var(--ros-border);
+}
+
+.msd__products > li.is-out {
+  box-shadow:
+    inset 0 0 0 1px var(--ros-border),
+    inset 3px 0 0 0 var(--ros-danger, #c0392b);
+}
+
+.msd__products > li.is-risk,
+.msd__products > li.is-untracked {
+  box-shadow:
+    inset 0 0 0 1px var(--ros-border),
+    inset 3px 0 0 0 var(--ros-warning, #b8860b);
+}
+
+.msd__product-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.msd__product-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.msd__product-name:disabled {
+  cursor: default;
+}
+
+.msd__badge,
+.msd__channel,
+.msd__paused {
+  padding: 0.08rem 0.4rem;
+  border-radius: var(--ros-radius-pill, 999px);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.msd__badge {
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+
+/* Canal externo em destaque: é o que diferencia "perdi uma venda" de
+   "decepcionei um cliente que já pagou". */
+.msd__channel {
+  background: #ea1d2c;
+  color: #fff;
+}
+
+.msd__paused {
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+  text-transform: none;
+}
+
+.msd__why {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ros-text-soft);
+}
+
+.msd__limiting {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.msd__limiting li {
+  display: flex;
+  gap: 0.35rem;
+  align-items: baseline;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--ros-radius-sm, 8px);
+  background: var(--ros-surface);
+  font-size: 0.78rem;
+}
+
+.msd__limiting em {
+  font-style: normal;
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+  color: var(--ros-text-soft);
+}
+
+/* ── Compras que destravam venda ──────────────────────────────────────────── */
+
+.msd__ingredients h3 {
+  margin: 0 0 0.5rem;
+  font-family: var(--ros-font-display);
+  font-size: 0.95rem;
+}
+
+.msd__ingredients ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.msd__ingredients li {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--ros-radius-md, 12px);
+  background: var(--ros-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+}
+
+.msd__ingredients li > div {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.msd__ingredients strong {
+  font-family: var(--ros-font-display);
+  font-size: 0.9rem;
+}
+
+.msd__ingredients em {
+  font-style: normal;
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+  color: var(--ros-text-soft);
+}
+
+.msd__ingredients p {
+  margin: 0;
+  font-size: 0.79rem;
+  color: var(--ros-text-soft);
+}
+
+/* Alvo de toque de 44px: esta tela é consultada no celular, no meio da compra. */
+@media (max-width: 640px) {
+  .msd__filter button {
+    min-height: 44px;
+    flex: 1;
+  }
+
+  .msd__head {
+    align-items: stretch;
+  }
+}
+
+/* ── Ação ao lado do diagnóstico ──────────────────────────────────────────── */
+
+/* A ação fica na mesma linha do problema. Mandar o operador procurar o produto
+   noutra tela é o que faz a pendência sobreviver ao relatório. */
+.msd__untracked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.msd__fix {
+  padding: 0.32rem 0.7rem;
+  border-radius: var(--ros-radius-pill, 999px);
+  border: 1px solid var(--ros-brand-action);
+  background: transparent;
+  color: var(--ros-brand-action);
+  font-family: var(--ros-font-ui);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.msd__fix:hover {
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+/* ── Cadastro guiado ──────────────────────────────────────────────────────── */
+
+.grd {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 0.55);
+  font-family: var(--ros-font-ui);
+}
+
+.grd__card {
+  width: min(34rem, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.1rem;
+  border-radius: var(--ros-radius-lg, 16px);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.35);
+}
+
+.grd__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.grd__head span {
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ros-text-soft);
+}
+
+.grd__head h3 {
+  margin: 0.15rem 0 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.1rem;
+}
+
+.grd__head button {
+  padding: 0.3rem;
+  border: 0;
+  border-radius: var(--ros-radius-sm, 8px);
+  background: transparent;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+}
+
+/* O aviso de canal vem antes das perguntas: ele é o motivo de a ficha importar
+   mais neste produto do que nos outros. */
+.grd__channel-warn {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--ros-radius-sm, 8px);
+  background: var(--ros-surface-2);
+  box-shadow: inset 3px 0 0 0 #ea1d2c;
+  font-size: 0.8rem;
+  color: var(--ros-text-soft);
+}
+
+.grd__step {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.grd__question {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 0.98rem;
+}
+
+.grd__note {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ros-text-soft);
+}
+
+.grd__choices {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.grd__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--ros-radius-sm, 8px);
+  border: 1px solid var(--ros-border);
+  background: transparent;
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.grd__btn.is-primary {
+  background: var(--ros-brand-action);
+  border-color: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+.grd__btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.grd__lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.grd__lines li {
+  display: grid;
+  grid-template-columns: 1fr 5.5rem 2.5rem auto;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.grd__lines select,
+.grd__lines input {
+  width: 100%;
+  padding: 0.45rem 0.55rem;
+  border-radius: var(--ros-radius-sm, 8px);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface-2);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.85rem;
+}
+
+.grd__lines input {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Unidade lida do insumo, nunca digitada: deixar o operador escrever "g" para
+   um insumo cadastrado em "kg" erraria a baixa por mil. */
+.grd__unit {
+  font-family: var(--ros-font-mono);
+  font-size: 0.76rem;
+  color: var(--ros-text-soft);
+  text-align: center;
+}
+
+.grd__remove {
+  padding: 0.3rem;
+  border: 0;
+  border-radius: var(--ros-radius-sm, 8px);
+  background: transparent;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+}
+
+.grd__add {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: var(--ros-radius-pill, 999px);
+  border: 1px dashed var(--ros-border);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.grd__error {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ros-danger, #c0392b);
+}
+
+@media (max-width: 560px) {
+  .grd__lines li {
+    grid-template-columns: 1fr 4.5rem 2rem auto;
+  }
+
+  .grd__btn {
+    min-height: 44px;
+    flex: 1;
+    justify-content: center;
+  }
+}

@@ -2,7 +2,21 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+/**
+ * Normaliza CRLF -> LF na LEITURA.
+ *
+ * Este contrato casa estrutura com regex, e varias delas ancoram em `\n`
+ * literal (`/\n\s*\}\n\s*haptic\("success"\)/`). O repositorio guarda LF, mas
+ * `core.autocrlf` entrega CRLF na arvore de trabalho em Windows — entao as
+ * mesmas assercoes passavam no CI Linux e reprovavam na maquina de quem
+ * escreve o codigo. Um contrato que so vale em um sistema operacional ensina a
+ * ignorar contrato.
+ */
+const read = async (path) =>
+  (await readFile(new URL(path, import.meta.url), "utf8")).replace(
+    /\r\n/g,
+    "\n",
+  );
 
 const shell = await read("../waiter/WaiterShell.tsx");
 const waiterData = await read("../waiter/waiter-data.ts");

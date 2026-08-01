@@ -1,0 +1,80 @@
+import { HTTP_CODE_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import type { Request } from 'express';
+import { PUBLIC_ROUTE_KEY } from '../auth/decorators/public-route.decorator';
+import {
+  IfoodPartnerWebhookController,
+  ifoodSafeHeaders,
+} from './ifood-partner-webhook.controller';
+
+describe('fronteira de headers do webhook do iFood', () => {
+  it('repassa so metadado publico ao adapter', () => {
+    const result = ifoodSafeHeaders({
+      authorization: 'Bearer segredo',
+      cookie: 'session=segredo',
+      'x-ifood-signature': 'assinatura',
+      'x-ifood-event-type': 'PLACED',
+      'content-type': 'application/json',
+    } as unknown as Request['headers']);
+
+    // A assinatura NAO atravessa: o que nao chega no adapter nao vaza no log
+    // dele.
+    expect(result).toEqual({
+      'content-type': 'application/json',
+      'x-ifood-event-type': 'PLACED',
+    });
+  });
+});
+
+describe('contrato da rota do webhook do iFood', () => {
+  it('responde 202, que e o que mantem a loja marcada como online', () => {
+    const code = Reflect.getMetadata(
+      HTTP_CODE_METADATA,
+      IfoodPartnerWebhookController.prototype.receive,
+    );
+
+    expect(code).toBe(202);
+  });
+
+  it('fica no caminho combinado com o parceiro', () => {
+    const controller = Reflect.getMetadata(
+      PATH_METADATA,
+      IfoodPartnerWebhookController,
+    );
+    const handler = Reflect.getMetadata(
+      PATH_METADATA,
+      IfoodPartnerWebhookController.prototype.receive,
+    );
+
+    expect(`${controller}/${handler}`).toBe(
+      'webhooks/providers/ifood/:publicId',
+    );
+  });
+
+  it('declara quem a autentica, ja que o JWT nao a alcanca', () => {
+    const reason = Reflect.getMetadata(
+      PUBLIC_ROUTE_KEY,
+      IfoodPartnerWebhookController,
+    );
+
+    expect(reason).toMatch(/assinatura/i);
+    expect(reason).toMatch(/HMAC/);
+  });
+
+  it('entrega corpo vazio quando o raw body nao existe, em vez de quebrar', () => {
+    // Sem raw body nao ha o que assinar: a requisicao segue e o verificador
+    // reprova. Quebrar aqui daria 500 onde o certo e 401.
+    const receive = jest.fn();
+    const controller = new IfoodPartnerWebhookController({
+      receive,
+    } as never);
+
+    controller.receive('public-1', undefined, {
+      headers: {},
+      body: undefined,
+    } as never);
+
+    expect(receive).toHaveBeenCalledWith(
+      expect.objectContaining({ signature: null, rawBody: Buffer.alloc(0) }),
+    );
+  });
+});

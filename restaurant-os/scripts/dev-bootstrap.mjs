@@ -84,35 +84,63 @@ try {
   fail(error instanceof Error ? error.message : String(error));
 }
 
+/**
+ * Chaves AES-256 que o ambiente local precisa ter para os fluxos que selam
+ * segredo funcionarem.
+ *
+ * `SECRETS_MASTER_KEY` entrou aqui depois de custar uma sessao de depuracao: sem
+ * ela, registrar credencial de integracao devolve `503 Referencia de segredo
+ * indisponivel ou invalida`, que nao diz qual variavel falta. O `.env.example`
+ * documentava, o bootstrap nao gerava, e o erro aparecia so no meio do wizard.
+ */
+const DEVELOPMENT_AES_KEYS = [
+  {
+    name: "MFA_ENCRYPTION_KEY",
+    versionName: "MFA_ENCRYPTION_KEY_VERSION",
+    label: "Chave MFA",
+  },
+  {
+    name: "SECRETS_MASTER_KEY",
+    versionName: "SECRETS_MASTER_KEY_VERSION",
+    label: "Chave mestra de segredos",
+  },
+];
+
 async function ensureDevelopmentMfaKey() {
+  for (const key of DEVELOPMENT_AES_KEYS) {
+    await ensureDevelopmentAesKey(key);
+  }
+}
+
+async function ensureDevelopmentAesKey({ name, versionName, label }) {
   const contents = await readFile(apiEnvironmentFile, "utf8");
   const nodeEnvironment =
     readEnvironmentValue(contents, "NODE_ENV") ?? "development";
-  const configuredKey = readEnvironmentValue(contents, "MFA_ENCRYPTION_KEY");
+  const configuredKey = readEnvironmentValue(contents, name);
 
   if (configuredKey) {
     if (!/^[a-fA-F0-9]{64}$/.test(configuredKey)) {
       throw new Error(
-        "MFA_ENCRYPTION_KEY local e invalida; ela deve conter exatamente 64 caracteres hexadecimais.",
+        `${name} local e invalida; ela deve conter exatamente 64 caracteres hexadecimais.`,
       );
     }
-    log("Chave MFA local configurada (valor oculto).");
+    log(`${label} local configurada (valor oculto).`);
     return;
   }
 
   if (nodeEnvironment !== "development") {
     throw new Error(
-      `MFA_ENCRYPTION_KEY ausente em NODE_ENV=${nodeEnvironment}; configure-a pelo gestor de segredos. O bootstrap nao gera chaves fora de development.`,
+      `${name} ausente em NODE_ENV=${nodeEnvironment}; configure-a pelo gestor de segredos. O bootstrap nao gera chaves fora de development.`,
     );
   }
 
   const additions = [
     "",
     "# Gerada automaticamente pelo bootstrap local; nunca versionar ou reutilizar em producao.",
-    `MFA_ENCRYPTION_KEY=${randomBytes(32).toString("hex")}`,
+    `${name}=${randomBytes(32).toString("hex")}`,
   ];
-  if (!readEnvironmentValue(contents, "MFA_ENCRYPTION_KEY_VERSION")) {
-    additions.push("MFA_ENCRYPTION_KEY_VERSION=1");
+  if (!readEnvironmentValue(contents, versionName)) {
+    additions.push(`${versionName}=1`);
   }
   additions.push("");
 
@@ -122,7 +150,7 @@ async function ensureDevelopmentMfaKey() {
     `${contents}${separator}${additions.join("\n")}`,
     "utf8",
   );
-  log("Chave MFA aleatoria criada no .env local (valor oculto).");
+  log(`${label} aleatoria criada no .env local (valor oculto).`);
 }
 
 async function assertLocalDatabaseConfiguration() {

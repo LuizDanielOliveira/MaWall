@@ -1109,6 +1109,15 @@
   color: #0d2418;
 }
 
+/* readyToPickup do canal: acao SECUNDARIA ao lado de "Liberar". Nao pode
+   competir em peso com o passe — sao dois efeitos diferentes, e trocar um
+   pelo outro no automatico chamaria o cliente cedo. */
+.kds-ticket-action.action-notify {
+  border-color: var(--ros-brand-strong);
+  background: var(--ros-surface-soft);
+  color: var(--ros-brand-strong);
+}
+
 .kds-ticket-action.action-undo {
   border-color: var(--ros-border-strong);
   background: var(--ros-surface-soft);

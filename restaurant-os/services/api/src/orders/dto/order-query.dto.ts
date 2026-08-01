@@ -9,7 +9,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
-import { OrderStatus } from '@prisma/client';
+import { OrderOrigin, OrderStatus } from '@prisma/client';
 
 export enum OrderSortMode {
   RECENT = 'recent',
@@ -23,6 +23,17 @@ export class OrderQueryDto {
   @IsOptional()
   @IsEnum(OrderStatus)
   status?: OrderStatus;
+
+  /**
+   * Origem COMERCIAL do pedido, separada do canal de atendimento.
+   *
+   * `channel` responde mesa/balcao/retirada/entrega; ele nao distingue um
+   * pedido do link publico de um do iFood — os dois sao `DELIVERY`. Sem este
+   * filtro nao ha como o operador olhar so a fila de um canal.
+   */
+  @IsOptional()
+  @IsEnum(OrderOrigin)
+  origin?: OrderOrigin;
 
   @IsOptional()
   @IsString()

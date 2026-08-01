@@ -20,13 +20,53 @@ import {
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { IntegrationReconciliationService } from './integration-reconciliation.service';
 import { IntegrationSyncService } from './integration-sync.service';
+import { DeliveryModule } from '../delivery/delivery.module';
+import { InventoryModule } from '../inventory/inventory.module';
+import { BackgroundJobLeaseService } from '../background-jobs/background-job-lease.service';
+import { CatalogPublicationController } from './catalog-publication.controller';
+import { CatalogPublicationService } from './catalog-publication.service';
+import { ChannelMerchantController } from './channel-merchant.controller';
+import { ChannelMerchantService } from './channel-merchant.service';
+import { ChannelFinanceReconciliationService } from './channel-finance-reconciliation.service';
+import { ChannelLogisticsReporterService } from './channel-logistics-reporter.service';
+import { ChannelOrderReviewService } from './channel-order-review.service';
+import { ChannelReviewsController } from './channel-reviews.controller';
+import { ChannelReviewsService } from './channel-reviews.service';
+import { ChannelScheduledOrdersService } from './channel-scheduled-orders.service';
+import { ChannelShippingController } from './channel-shipping.controller';
+import { ChannelShippingService } from './channel-shipping.service';
+import { ChannelOrdersController } from './channel-orders.controller';
+import { MenuStockService } from './menu-stock.service';
 import { IntegrationsController } from './integrations.controller';
 import { IntegrationsPlatformController } from './integrations-platform.controller';
 
 @Module({
-  imports: [SecretsModule, CommercialModule],
-  controllers: [IntegrationsController, IntegrationsPlatformController],
+  imports: [SecretsModule, CommercialModule, InventoryModule, DeliveryModule],
+  controllers: [
+    IntegrationsController,
+    IntegrationsPlatformController,
+    ChannelOrdersController,
+    CatalogPublicationController,
+    ChannelMerchantController,
+    // Onda 3: avaliacoes da loja (report.view / +settings.manage para
+    // responder) e Sob Demanda (delivery.manage / delivery.view). Fora do
+    // IntegrationsController de proposito: aquele exige settings.manage na
+    // CLASSE, e nenhuma destas duas telas e de reconfigurar integracao.
+    ChannelReviewsController,
+    ChannelShippingController,
+  ],
   providers: [
+    MenuStockService,
+    CatalogPublicationService,
+    // Onda 2: gestao da loja no parceiro (status/pausas/horarios) — delega ao
+    // adapter por duck-typing do contrato (1); adapter sem os metodos degrada
+    // para "indisponivel".
+    ChannelMerchantService,
+    // Registrada como CLASSE aqui, nao importada de `BackgroundJobsModule`:
+    // aquele modulo importa ESTE, e o import de volta seria ciclo. O estado da
+    // lease vive no Postgres, entao uma segunda instancia e inofensiva — a
+    // exclusao mutua continua sendo a linha da tabela, nao o objeto.
+    BackgroundJobLeaseService,
     SuperAdminGuard,
     FixtureBrPosAdapter,
     CsvBrPosAdapter,
@@ -57,6 +97,21 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     },
     AdapterRegistryService,
     IntegrationConnectionsService,
+    // Antes do IntegrationSyncService, que os recebe como dependencias
+    // opcionais e os aciona no proprio ciclo do scheduler de integracao.
+    ChannelFinanceReconciliationService,
+    ChannelLogisticsReporterService,
+    // Homologacao onda 1: agendados abrem cozinha pelo relogio (tick no
+    // processPending) e o CFM do parceiro promove DRAFT via
+    // ChannelOrderReviewService.acceptFromPartner — ambos opcionais no
+    // construtor do IntegrationSyncService.
+    ChannelScheduledOrdersService,
+    ChannelOrderReviewService,
+    // Onda 3: o espelho das avaliacoes tambem pega carona no ciclo do
+    // scheduler (tick no fim de processPending, @Optional() no construtor do
+    // IntegrationSyncService). Precisa vir ANTES dele, como os outros.
+    ChannelReviewsService,
+    ChannelShippingService,
     IntegrationSyncService,
     IntegrationReconciliationService,
     {
@@ -70,6 +125,8 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
   ],
   exports: [
     AdapterRegistryService,
+    ChannelOrderReviewService,
+    MenuStockService,
     IntegrationConnectionsService,
     IntegrationSyncService,
     IntegrationReconciliationService,

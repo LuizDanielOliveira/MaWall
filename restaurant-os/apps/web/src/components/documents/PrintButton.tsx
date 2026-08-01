@@ -28,6 +28,17 @@ type PrintButtonProps = {
   /** Quando passa a `true`, abre o documento automaticamente (uma vez). */
   autoOpen?: boolean;
   /**
+   * Avisa que a pre-visualizacao foi fechada.
+   *
+   * Existe para FILA de impressao: `documents.print.css` isola UM documento
+   * por vez (`body.printing-document .print-area`). Duas previas abertas ao
+   * mesmo tempo deixam duas `.print-area` visiveis e empilhadas em
+   * `position:absolute; left:0; top:0` — o papel sai com as duas comandas
+   * sobrepostas. Quem enfileira precisa deste sinal para so montar a proxima
+   * depois que esta sair da tela.
+   */
+  onClosed?: () => void;
+  /**
    * M4: caminho do documento nos endpoints /documents/<path>/escpos
    * (ex.: `kitchen-ticket/${id}`). Com WebSerial disponivel, habilita o
    * botao de impressao termica direta na pre-visualizacao.
@@ -50,6 +61,7 @@ export function PrintButton({
   title,
   enabled = true,
   autoOpen = false,
+  onClosed,
   escposPath,
 }: PrintButtonProps) {
   const { t } = useTranslation();
@@ -192,6 +204,7 @@ export function PrintButton({
             document.body.classList.remove("printing-document");
             setThermalState("idle");
             setOpen(false);
+            onClosed?.();
           }}
         />
       )}

@@ -27,6 +27,9 @@ import process from "node:process";
 const GATES = [
   { id: "bundle", script: "check-web-bundle-budget.mjs" },
   { id: "security", script: "check-web-security-baseline.mjs" },
+  // Cobre os DOIS bundles publicados. Os demais gates olham so `apps/web`, e a
+  // loja publica e a unica que embute credencial em tempo de build.
+  { id: "secrets", script: "check-frontend-secret-exposure.mjs" },
   { id: "a11y", script: "check-web-accessibility-contract.mjs" },
   { id: "design", script: "check-web-design-contract.mjs" },
   { id: "tokens", script: "check-token-adoption.mjs" },

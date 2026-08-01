@@ -21,6 +21,10 @@ import { OrdersModule } from '../orders/orders.module';
     GeocodingProvider,
     AddressSearchService,
   ],
-  exports: [DeliveryService],
+  // AddressSearchService exportado para o aceite de pedido de canal: quando o
+  // parceiro nao manda coordenada (o sandbox manda 0,0), a rota nasce da mesma
+  // geocodificacao que o link publico usa — um segundo geocodificador
+  // divergiria no primeiro endereco ambiguo.
+  exports: [DeliveryService, AddressSearchService],
 })
 export class DeliveryModule {}

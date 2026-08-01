@@ -707,3 +707,485 @@
 [data-theme="dark"] [data-ui-version="2"] .rd-page .leaflet-container {
   background: var(--ros-canvas);
 }
+
+/* ========================================================================== */
+/* SOB DEMANDA — entregador do iFood para uma entrega nossa                    */
+/* ========================================================================== */
+
+/* Unico literal permitido no cliente: o vermelho do iFood, e so em BORDA —
+   texto branco sobre ele da 4,45:1 e reprovaria o contraste do gate. */
+.rd-btn-ifood {
+  border-color: #ea1d2c;
+  color: var(--ros-text);
+}
+
+.rd-btn-danger {
+  border-color: var(--ros-danger);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+/* Pilula de estado na linha da entrega. REQUESTED nunca ganha tom de sucesso:
+   "procurando" e trabalho em aberto, nao entrega resolvida. */
+.rd-ifood-pill {
+  align-self: flex-start;
+  margin-block-start: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.rd-ifood-pill.is-quoted {
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+}
+
+.rd-ifood-pill.is-requested {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.rd-ifood-pill.is-assigned {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.rd-ifood-pill.is-failed {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.rd-ifood-pill.is-cancelled {
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+}
+
+.rd-ifood-driver {
+  inline-size: min(100%, 34rem);
+  max-block-size: min(88dvh, 46rem);
+  overflow-y: auto;
+  border: 1px solid var(--ros-border);
+  border-radius: 1rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-lg);
+}
+
+.rd-ifood-driver > header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-block-end: 1px solid var(--ros-border);
+}
+
+.rd-ifood-driver > header > div {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.rd-ifood-driver > header span {
+  display: block;
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.rd-ifood-driver > header h2 {
+  margin: 2px 0 0;
+  font-size: 15px;
+}
+
+.rd-ifood-driver > header p {
+  margin: 2px 0 0;
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+}
+
+.rd-ifood-driver > header > button {
+  flex: 0 0 auto;
+  padding: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+.rd-ifood-body {
+  display: grid;
+  gap: 11px;
+  padding: 14px 16px 16px;
+}
+
+.rd-ifood-state {
+  display: flex;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ros-canvas-soft);
+}
+
+.rd-ifood-state > svg {
+  flex: 0 0 auto;
+  margin-block-start: 1px;
+}
+
+.rd-ifood-state strong {
+  display: block;
+  font-size: 12.5px;
+}
+
+.rd-ifood-state p {
+  margin: 2px 0 0;
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.rd-ifood-state.is-searching {
+  background: var(--ros-warning-soft);
+}
+
+.rd-ifood-state.is-searching > svg {
+  color: var(--ros-warning-strong);
+}
+
+.rd-ifood-state.is-assigned {
+  background: var(--ros-success-soft);
+}
+
+.rd-ifood-state.is-assigned > svg {
+  color: var(--ros-success-strong);
+}
+
+.rd-ifood-state.is-failed {
+  background: var(--ros-danger-soft);
+}
+
+.rd-ifood-state.is-failed > svg {
+  color: var(--ros-danger-strong);
+}
+
+.rd-ifood-state.is-cancelled > svg {
+  color: var(--ros-text-muted);
+}
+
+.rd-ifood-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.rd-ifood-facts dt {
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+  text-transform: uppercase;
+}
+
+.rd-ifood-facts dd {
+  margin: 2px 0 0;
+  color: var(--ros-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rd-ifood-facts.is-quote {
+  padding: 10px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+
+/* O link existe para ser MANDADO ao cliente: copiavel em um clique e
+   selecionavel inteiro se o navegador bloquear a area de transferencia. */
+.rd-ifood-tracking {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+
+.rd-ifood-tracking > span {
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.rd-ifood-tracking > code {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.rd-ifood-tracking > button {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 2.1rem;
+  padding-inline: 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rd-ifood-tracking > small {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+}
+
+.rd-ifood-quote {
+  display: grid;
+  gap: 8px;
+}
+
+.rd-ifood-quote > p {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.rd-ifood-validity {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+.rd-ifood-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.rd-ifood-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--ros-warning-soft);
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+}
+
+.rd-ifood-alert > svg {
+  flex: 0 0 auto;
+  color: var(--ros-warning-strong);
+}
+
+.rd-ifood-alert > span {
+  flex: 1 1 12rem;
+}
+
+.rd-ifood-alert > button {
+  min-block-size: 2.1rem;
+  padding-inline: 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rd-ifood-error {
+  margin: 0;
+  color: var(--ros-danger-strong);
+  font-size: 11px;
+}
+
+.rd-ifood-cancel {
+  display: grid;
+  gap: 8px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--ros-border);
+}
+
+.rd-ifood-cancel > p {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+/* REGISTRADO SEM ENTREGADOR. Tom de INFORMACAO, nunca de sucesso: o pedido
+   existe no iFood, mas ninguem esta a caminho. Verde aqui faria a loja avisar
+   o cliente que a moto saiu. */
+.rd-ifood-state.is-registered {
+  background: var(--ros-info-soft);
+}
+
+.rd-ifood-state.is-registered > svg {
+  color: var(--ros-info);
+}
+
+/* ---- Registro do pedido no iFood (entrega que nasceu aqui) -------------- */
+
+.rd-ifood-external {
+  display: grid;
+  gap: 8px;
+  padding: 11px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+
+.rd-ifood-external > header > strong {
+  display: block;
+  font-size: 12.5px;
+}
+
+.rd-ifood-external > header > p {
+  margin: 2px 0 0;
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+/* A linha livre da entrega: a referencia contra a qual o operador confere os
+   campos sugeridos. Monoespacada para o numero da porta saltar aos olhos. */
+.rd-ifood-external-source {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-mono);
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+
+/* Lacunas que nenhum campo desta tela resolve. */
+.rd-ifood-gaps {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ros-warning-soft);
+  list-style: none;
+}
+
+.rd-ifood-gaps > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.rd-ifood-gaps > li > svg {
+  flex: 0 0 auto;
+  margin-block-start: 2px;
+  color: var(--ros-warning-strong);
+}
+
+.rd-ifood-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 8px;
+}
+
+.rd-ifood-form > label {
+  display: grid;
+  gap: 3px;
+  min-inline-size: 0;
+}
+
+.rd-ifood-form > label.is-wide {
+  grid-column: 1 / -1;
+}
+
+.rd-ifood-form > label > span {
+  color: var(--ros-text-muted);
+  font-size: 9.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.rd-ifood-form input {
+  min-block-size: 2.2rem;
+  padding-inline: 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: 12px;
+}
+
+.rd-ifood-form input:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* Campo que o parceiro vai recusar: a borda diz ANTES do clique qual e. */
+.rd-ifood-form > label[data-invalid="true"] input {
+  border-color: var(--ros-danger);
+}
+
+.rd-ifood-form input:disabled {
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
+}
+
+.rd-ifood-external-ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rd-ifood-external-ready > p {
+  flex: 1 1 12rem;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+}
+
+.rd-ifood-external-ready > p > svg {
+  flex: 0 0 auto;
+  color: var(--ros-success-strong);
+}
+
+.rd-ifood-external-ready > button {
+  min-block-size: 2.1rem;
+  padding-inline: 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-ifood-state.is-searching > svg {
+    animation: none;
+  }
+}

@@ -1,0 +1,1100 @@
+import { OrderChannel, OrderItemStatus, OrderStatus } from '@prisma/client';
+import {
+  computeChannelFinance,
+  courierFromTimeline,
+  extractChannelDisputeEvents,
+  extractChannelLogisticsIdentity,
+  extractChannelPaymentContext,
+  extractChannelSchedule,
+  preparationStartsInFuture,
+  extractLogisticsEvents,
+  groupLogisticsEventsByOrder,
+  MATERIALIZATION_REASONS,
+  MAX_LOGISTICS_EVENTS,
+  mergeLogisticsTimeline,
+  planChannelOrderMaterialization,
+  productNameKey,
+  readChannelFinanceRates,
+  readCommissionBps,
+  type ChannelFinanceRates,
+  type ChannelLogisticsEvent,
+  type ChannelOrderPayload,
+} from './channel-order-materializer';
+
+/** Taxas de teste: tudo desligado por padrao, cada teste liga o que exercita. */
+function rates(overrides: Partial<ChannelFinanceRates> = {}): ChannelFinanceRates {
+  return {
+    commissionBps: null,
+    commissionBpsIfoodDelivery: null,
+    paymentFeeBps: null,
+    ...overrides,
+  };
+}
+
+/**
+ * Este modulo decide se a venda de um marketplace vira venda de verdade aqui.
+ * Errar produz conta que nao fecha, item vinculado ao produto errado ou baixa
+ * de estoque de algo que ninguem vendeu. Os testes cobrem principalmente os
+ * caminhos em que ele SE RECUSA a materializar.
+ */
+describe('planChannelOrderMaterialization', () => {
+  const mappings = new Map([
+    ['SKU-PIZZA', 'product-pizza'],
+    ['SKU-COLA', 'product-cola'],
+  ]);
+
+  function payload(
+    overrides: Partial<ChannelOrderPayload> = {},
+  ): ChannelOrderPayload {
+    return {
+      status: 'CONFIRMED',
+      displayId: '7352',
+      totalCents: 4_800,
+      items: [
+        {
+          externalRef: 'SKU-PIZZA',
+          name: 'Pizza Margherita',
+          quantity: 1,
+          unitPriceCents: 3_800,
+        },
+        {
+          externalRef: 'SKU-COLA',
+          name: 'Refrigerante',
+          quantity: 2,
+          unitPriceCents: 500,
+        },
+      ],
+      ...overrides,
+    };
+  }
+
+  it('planeja o pedido inteiro quando todo item tem mapeamento', () => {
+    const result = planChannelOrderMaterialization(payload(), mappings);
+
+    expect(result.kind).toBe('PLANNED');
+    if (result.kind !== 'PLANNED') return;
+
+    expect(result.plan.order.channel).toBe(OrderChannel.DELIVERY);
+    expect(result.plan.order.status).toBe(OrderStatus.SENT);
+    expect(result.plan.order.code).toBe('7352');
+    expect(result.plan.items).toHaveLength(2);
+    expect(result.plan.items[0]).toMatchObject({
+      productId: 'product-pizza',
+      quantity: 1,
+      unitPriceCents: 3_800,
+      status: OrderItemStatus.SENT,
+    });
+    // 3800 + 2 x 500
+    expect(result.plan.order.subtotalCents).toBe(4_800);
+    expect(result.plan.totalDivergenceCents).toBe(0);
+  });
+
+  /**
+   * TAKEOUT e retirada no balcao: materializa-lo como DELIVERY fazia a
+   * central exibir semantica de entrega (destino vazio, fluxo de codigo) e o
+   * operador esperar um motoboy que nao existe — com o cliente no balcao.
+   */
+  it('orderType TAKEOUT materializa como TAKEAWAY', () => {
+    const result = planChannelOrderMaterialization(
+      payload({ orderType: 'TAKEOUT' }),
+      mappings,
+    );
+
+    expect(result.kind).toBe('PLANNED');
+    if (result.kind !== 'PLANNED') return;
+    expect(result.plan.order.channel).toBe(OrderChannel.TAKEAWAY);
+  });
+
+  it('orderType ausente ou desconhecido segue DELIVERY (comportamento historico)', () => {
+    for (const orderType of [undefined, null, 'DELIVERY', 'INDOOR']) {
+      const result = planChannelOrderMaterialization(
+        payload({ orderType } as Partial<ChannelOrderPayload>),
+        mappings,
+      );
+      expect(result.kind).toBe('PLANNED');
+      if (result.kind !== 'PLANNED') continue;
+      expect(result.plan.order.channel).toBe(OrderChannel.DELIVERY);
+    }
+  });
+
+  /**
+   * A regra central. Materializar dois de tres itens produz uma conta menor
+   * que a venda, e a diferenca so aparece no fechamento do caixa — quando
+   * ninguem mais consegue reconstruir o que faltou.
+   */
+  it('recusa o pedido inteiro quando UM item nao tem mapeamento', () => {
+    const result = planChannelOrderMaterialization(
+      payload({
+        items: [
+          {
+            externalRef: 'SKU-PIZZA',
+            name: 'Pizza',
+            quantity: 1,
+            unitPriceCents: 3_800,
+          },
+          {
+            externalRef: 'SKU-DESCONHECIDO',
+            name: 'Sobremesa nova',
+            quantity: 1,
+            unitPriceCents: 1_000,
+          },
+        ],
+      }),
+      mappings,
+    );
+
+    expect(result.kind).toBe('MAPPING_REQUIRED');
+    if (result.kind !== 'MAPPING_REQUIRED') return;
+    expect(result.missing).toEqual([
+      {
+        externalRef: 'SKU-DESCONHECIDO',
+        name: 'Sobremesa nova',
+        quantity: 1,
+      },
+    ]);
+  });
+
+  it('reporta TODOS os itens sem mapeamento, nao so o primeiro', () => {
+    const result = planChannelOrderMaterialization(
+      payload({
+        items: [
+          { externalRef: 'A', name: 'Um', quantity: 1, unitPriceCents: 100 },
+          { externalRef: 'B', name: 'Dois', quantity: 1, unitPriceCents: 100 },
+        ],
+      }),
+      mappings,
+    );
+
+    expect(result.kind).toBe('MAPPING_REQUIRED');
+    if (result.kind !== 'MAPPING_REQUIRED') return;
+    // Resolver um de cada vez transformaria a correcao em varias rodadas de
+    // sincronizacao ate o operador descobrir quantos faltavam.
+    expect(result.missing.map((entry) => entry.name)).toEqual(['Um', 'Dois']);
+  });
+
+  it('trata item sem referencia externa como nao mapeavel', () => {
+    const result = planChannelOrderMaterialization(
+      payload({
+        items: [
+          {
+            externalRef: null,
+            name: 'Item sem SKU',
+            quantity: 1,
+            unitPriceCents: 100,
+          },
+        ],
+      }),
+      mappings,
+    );
+
+    expect(result.kind).toBe('MAPPING_REQUIRED');
+  });
+
+  /**
+   * Cancelado na origem nunca virou venda aqui. Materializar para em seguida
+   * cancelar produziria comanda e baixa de estoque que nao deveriam existir.
+   */
+  it('nao materializa pedido cancelado na origem', () => {
+    const result = planChannelOrderMaterialization(
+      payload({ status: 'CANCELLED' }),
+      mappings,
+    );
+
+    expect(result).toEqual({
+      kind: 'SKIPPED',
+      reason: MATERIALIZATION_REASONS.CANCELLED,
+    });
+  });
+
+  /**
+   * Sem default permissivo: um estado novo do parceiro nao pode virar venda
+   * aberta so porque o mapa nao o conhece.
+   */
+  it('recusa status que nao esta mapeado em vez de presumir', () => {
+    const result = planChannelOrderMaterialization(
+      payload({ status: 'ESTADO_NOVO_DO_PARCEIRO' }),
+      mappings,
+    );
+
+    expect(result.kind).toBe('SKIPPED');
+    if (result.kind !== 'SKIPPED') return;
+    expect(result.reason).toContain('status_unmapped');
+  });
+
+  it('marca como entregue o pedido ja concluido no parceiro', () => {
+    const result = planChannelOrderMaterialization(
+      payload({ status: 'CONCLUDED' }),
+      mappings,
+    );
+
+    expect(result.kind).toBe('PLANNED');
+    if (result.kind !== 'PLANNED') return;
+    expect(result.plan.order.status).toBe(OrderStatus.DELIVERED);
+  });
+
+  /**
+   * O pedido recem-colocado chega para DECISAO, nao para producao. Nascer
+   * enviado mandaria o item para a cozinha antes de o restaurante dizer se
+   * consegue atender — e recusar depois ja teria custado insumo.
+   */
+  it('entrega pedido recem-colocado aguardando aceite, em rascunho', () => {
+    const result = planChannelOrderMaterialization(
+      payload({ status: 'PLACED' }),
+      mappings,
+    );
+
+    expect(result.kind).toBe('PLANNED');
+    if (result.kind !== 'PLANNED') return;
+    expect(result.plan.order.status).toBe(OrderStatus.DRAFT);
+    expect(result.plan.awaitingAcceptance).toBe(true);
+  });
+
+  it('nao pede aceite de pedido que o parceiro ja confirmou', () => {
+    const result = planChannelOrderMaterialization(
+      payload({ status: 'CONFIRMED' }),
+      mappings,
+    );
+
+    expect(result.kind).toBe('PLANNED');
+    if (result.kind !== 'PLANNED') return;
+    expect(result.plan.order.status).toBe(OrderStatus.SENT);
+    expect(result.plan.awaitingAcceptance).toBe(false);
+  });
+
+  it('carrega endereco, taxa e saldo a receber para a entrega', () => {
+    const result = planChannelOrderMaterialization(
+      payload({
+        deliveredBy: 'MERCHANT',
+        deliveryFeeCents: 500,
+        pendingCents: 0,
+        deliveryObservations: 'Portaria',
+        deliveryAddress: {
+          formatted: 'Rua TESTE, 999',
+          neighborhood: 'Centro',
+          complement: 'Ap 12',
+          latitude: -23.5,
+          longitude: -46.6,
+        },
+      }),
+      mappings,
+    );
+
+    expect(result.kind).toBe('PLANNED');
+    if (result.kind !== 'PLANNED') return;
+    expect(result.plan.delivery).toEqual({
+      deliveredBy: 'MERCHANT',
+      addressLine: 'Rua TESTE, 999',
+      neighborhood: 'Centro',
+      complement: 'Ap 12',
+      latitude: -23.5,
+      longitude: -46.6,
+      feeCents: 500,
+      // Zero e informacao: o marketplace ja recebeu. Distinto de `null`.
+      pendingCents: 0,
+      observations: 'Portaria',
+    });
+  });
+
+  it('nao inventa entrega quando o pedido nao traz endereco', () => {
+    const result = planChannelOrderMaterialization(payload(), mappings);
+
+    expect(result.kind).toBe('PLANNED');
+    if (result.kind !== 'PLANNED') return;
+    expect(result.plan.delivery.addressLine).toBeNull();
+    expect(result.plan.delivery.latitude).toBeNull();
+    expect(result.plan.delivery.pendingCents).toBeNull();
+  });
+
+  it('rejeita pedido sem item', () => {
+    expect(planChannelOrderMaterialization(payload({ items: [] }), mappings)).toEqual(
+      { kind: 'UNUSABLE', reason: MATERIALIZATION_REASONS.NO_ITEMS },
+    );
+  });
+
+  it.each([
+    ['quantidade zero', { quantity: 0, unitPriceCents: 100 }, MATERIALIZATION_REASONS.INVALID_QUANTITY],
+    ['quantidade fracionaria', { quantity: 1.5, unitPriceCents: 100 }, MATERIALIZATION_REASONS.INVALID_QUANTITY],
+    ['preco ausente', { quantity: 1, unitPriceCents: null }, MATERIALIZATION_REASONS.INVALID_PRICE],
+    ['preco negativo', { quantity: 1, unitPriceCents: -100 }, MATERIALIZATION_REASONS.INVALID_PRICE],
+  ])('recusa %s em vez de normalizar para zero', (_label, item, reason) => {
+    const result = planChannelOrderMaterialization(
+      payload({
+        items: [
+          {
+            externalRef: 'SKU-PIZZA',
+            name: 'Pizza',
+            ...(item as { quantity: number; unitPriceCents: number | null }),
+          },
+        ],
+      }),
+      mappings,
+    );
+
+    expect(result).toEqual({ kind: 'UNUSABLE', reason });
+  });
+
+  /**
+   * Taxa de entrega e promocao raramente aparecem como item. Publicar a
+   * diferenca preserva a evidencia; forcar o total a igualar a soma dos itens
+   * a apagaria, e a conta passaria a divergir do repasse do marketplace sem
+   * nenhum registro do porque.
+   */
+  it('publica a divergencia entre o total do parceiro e a soma dos itens', () => {
+    const result = planChannelOrderMaterialization(
+      payload({ totalCents: 5_500 }),
+      mappings,
+    );
+
+    expect(result.kind).toBe('PLANNED');
+    if (result.kind !== 'PLANNED') return;
+    expect(result.plan.order.subtotalCents).toBe(4_800);
+    expect(result.plan.order.totalCents).toBe(5_500);
+    expect(result.plan.totalDivergenceCents).toBe(700);
+  });
+
+  it('cai para a soma dos itens quando o parceiro nao informa total', () => {
+    const result = planChannelOrderMaterialization(
+      payload({ totalCents: null }),
+      mappings,
+    );
+
+    expect(result.kind).toBe('PLANNED');
+    if (result.kind !== 'PLANNED') return;
+    expect(result.plan.order.totalCents).toBe(4_800);
+    expect(result.plan.totalDivergenceCents).toBe(0);
+  });
+});
+
+describe('vinculo por nome quando o codigo do parceiro nao e estavel', () => {
+  const payloadWith = (externalRef: string | null, name: string) => ({
+    status: 'PLACED',
+    totalCents: 1000,
+    items: [{ externalRef, name, quantity: 1, unitPriceCents: 1000 }],
+  });
+
+  it('materializa pelo NOME quando o codigo sorteado nao esta mapeado', () => {
+    const mappings = new Map([[productNameKey('PRODUTO 1'), 'produto-local']]);
+    // Mesmo produto, codigo diferente a cada pedido — como o sandbox do iFood
+    // faz de verdade.
+    for (const codigo of ['7847', '3307', '7827']) {
+      const outcome = planChannelOrderMaterialization(
+        payloadWith(codigo, 'PRODUTO 1'),
+        mappings,
+      );
+      expect(outcome.kind).toBe('PLANNED');
+      if (outcome.kind !== 'PLANNED') throw new Error('esperado PLANNED');
+      expect(outcome.plan.items[0].productId).toBe('produto-local');
+    }
+  });
+
+  it('o CODIGO vence quando existe: renomear item nao troca o produto', () => {
+    const mappings = new Map([
+      ['sku-estavel', 'pelo-codigo'],
+      [productNameKey('Nome antigo'), 'pelo-nome'],
+    ]);
+    const outcome = planChannelOrderMaterialization(
+      payloadWith('sku-estavel', 'Nome antigo'),
+      mappings,
+    );
+    if (outcome.kind !== 'PLANNED') throw new Error('esperado PLANNED');
+    expect(outcome.plan.items[0].productId).toBe('pelo-codigo');
+  });
+
+  it('ignora caixa, acento e espaco repetido ao casar o nome', () => {
+    const mappings = new Map([
+      [productNameKey('PÃO DE ALHO'), 'produto-local'],
+    ]);
+    const outcome = planChannelOrderMaterialization(
+      payloadWith('codigo-novo', 'pao  de   alho'),
+      mappings,
+    );
+    if (outcome.kind !== 'PLANNED') throw new Error('esperado PLANNED');
+    expect(outcome.plan.items[0].productId).toBe('produto-local');
+  });
+
+  it('segue pedindo mapeamento quando nem codigo nem nome batem', () => {
+    const outcome = planChannelOrderMaterialization(
+      payloadWith('codigo-novo', 'Produto nunca visto'),
+      new Map([[productNameKey('Outro produto'), 'x']]),
+    );
+    expect(outcome.kind).toBe('MAPPING_REQUIRED');
+  });
+
+  it('a chave de nome e isolada por prefixo', () => {
+    // Sem o prefixo, um parceiro cujo SKU fosse "pizza" colidiria com o
+    // vinculo por nome de outro item.
+    expect(productNameKey('pizza')).toBe('nome:pizza');
+    expect(productNameKey('pizza')).not.toBe('pizza');
+  });
+});
+
+/**
+ * A comissao real do parceiro so existe via Financial v3 homologado (404 no
+ * sandbox): tudo aqui e ESTIMATIVA congelada por pedido, formula v2 do Plano
+ * Entrega Flex. Errar esta formula mente para o dono sobre a margem — por
+ * isso os testes cobrem exatamente os casos em que "quase certo" passaria
+ * despercebido: arredondamento, ausencia que nao pode virar zero, comissao
+ * que muda conforme QUEM entrega e taxa de pagamento que so existe no pedido
+ * prepago.
+ */
+describe('computeChannelFinance (v2)', () => {
+  const base: ChannelOrderPayload = {
+    totalCents: 10_000,
+    deliveryFeeCents: 1_000,
+    pendingCents: 0,
+    deliveredBy: 'MERCHANT',
+  };
+  const FLEX = rates({
+    commissionBps: 1_200,
+    commissionBpsIfoodDelivery: 2_300,
+    paymentFeeBps: 320,
+  });
+
+  it('entrega propria: comissao de 12% sobre o BRUTO e taxa de entrega fica na casa', () => {
+    const finance = computeChannelFinance(base, FLEX);
+    expect(finance.commissionCents).toBe(1_200);
+    expect(finance.commissionBpsApplied).toBe(1_200);
+    // Prepago: taxa de pagamento 3,2% de 10000 = 320.
+    expect(finance.paymentFeeCents).toBe(320);
+    expect(finance.paymentFeeBpsApplied).toBe(320);
+    // Liquido = 10000 - 1200 - 320 (a taxa de entrega e receita da casa).
+    expect(finance.netCents).toBe(8_480);
+    expect(finance.grossCents).toBe(10_000);
+    expect(finance.deliveryFeeCents).toBe(1_000);
+    expect(finance.financeSource).toBe('ESTIMATE');
+  });
+
+  it('entrega do parceiro: usa commissionBpsIfoodDelivery e desconta a taxa do liquido', () => {
+    const finance = computeChannelFinance(
+      { ...base, deliveredBy: 'IFOOD' },
+      FLEX,
+    );
+    // 23% de 10000 = 2300, sobre o BRUTO (formula v2).
+    expect(finance.commissionCents).toBe(2_300);
+    expect(finance.commissionBpsApplied).toBe(2_300);
+    // Liquido = 10000 - 2300 - 320 - 1000 (taxa de entrega e do parceiro).
+    expect(finance.netCents).toBe(6_380);
+    // A taxa segue registrada como informacao, mesmo nao sendo receita.
+    expect(finance.deliveryFeeCents).toBe(1_000);
+  });
+
+  it('so a comissao de entrega propria configurada: pedido do parceiro fica sem estimativa', () => {
+    // Configurar UM lado nao inventa o outro: a comissao muda de fato.
+    const finance = computeChannelFinance(
+      { ...base, deliveredBy: 'IFOOD' },
+      rates({ commissionBps: 1_200 }),
+    );
+    expect(finance.commissionCents).toBeNull();
+    expect(finance.netCents).toBeNull();
+  });
+
+  it('arredonda com Math.round quando os bps nao dividem redondo', () => {
+    // 12,5% de R$ 49,99 = 624,875 centavos. Truncar daria 624 e roubaria um
+    // centavo de CADA pedido; round da 625.
+    const finance = computeChannelFinance(
+      { totalCents: 4_999, deliveredBy: 'MERCHANT', pendingCents: 500 },
+      rates({ commissionBps: 1_250 }),
+    );
+    expect(finance.commissionCents).toBe(625);
+    // Nao-prepago: taxa de pagamento ZERO real, liquido fecha.
+    expect(finance.paymentFeeCents).toBe(0);
+    expect(finance.netCents).toBe(4_999 - 625);
+  });
+
+  it('comissao NAO configurada vira null, nunca zero', () => {
+    const finance = computeChannelFinance(base, rates({ paymentFeeBps: 320 }));
+    // Zero diria "canal sem taxa"; null diz "configure a comissao". A
+    // diferenca e exatamente a margem que o dono nao esta vendo.
+    expect(finance.commissionCents).toBeNull();
+    expect(finance.commissionBpsApplied).toBeNull();
+    // Liquido sem comissao seria chute apresentado como numero.
+    expect(finance.netCents).toBeNull();
+    // O que o payload informou continua congelado.
+    expect(finance.grossCents).toBe(10_000);
+    expect(finance.deliveryFeeCents).toBe(1_000);
+    expect(finance.prepaid).toBe(true);
+    // A taxa de pagamento configurada segue calculada normalmente.
+    expect(finance.paymentFeeCents).toBe(320);
+  });
+
+  it('comissao 0% e um valor CONFIGURADO: calcula zero, nao null', () => {
+    const finance = computeChannelFinance(
+      base,
+      rates({ commissionBps: 0, paymentFeeBps: 0 }),
+    );
+    expect(finance.commissionCents).toBe(0);
+    expect(finance.commissionBpsApplied).toBe(0);
+    expect(finance.paymentFeeCents).toBe(0);
+    expect(finance.netCents).toBe(10_000);
+  });
+
+  it('pedido prepago SEM paymentFeeBps configurado: taxa null, nunca zero em silencio', () => {
+    const finance = computeChannelFinance(
+      base,
+      rates({ commissionBps: 1_200 }),
+    );
+    expect(finance.paymentFeeCents).toBeNull();
+    expect(finance.paymentFeeBpsApplied).toBeNull();
+    // Liquido exige as TRES parcelas conhecidas: sem a taxa de pagamento o
+    // numero sairia maior que o real — melhor nenhum numero que um errado.
+    expect(finance.netCents).toBeNull();
+    expect(finance.commissionCents).toBe(1_200);
+  });
+
+  it('pedido NAO prepago: taxa de pagamento ZERO real mesmo com bps configurado', () => {
+    const finance = computeChannelFinance({ ...base, pendingCents: 10_000 }, FLEX);
+    // O parceiro so cobra a taxa no pagamento pelo app.
+    expect(finance.paymentFeeCents).toBe(0);
+    expect(finance.paymentFeeBpsApplied).toBeNull();
+    expect(finance.netCents).toBe(10_000 - 1_200);
+  });
+
+  it('prepaid desconhecido: taxa de pagamento null e liquido null', () => {
+    const finance = computeChannelFinance(
+      { totalCents: 10_000, deliveredBy: 'MERCHANT' },
+      FLEX,
+    );
+    // "Nao sei se foi pago no app" nao pode virar nem taxa nem isencao.
+    expect(finance.prepaid).toBeNull();
+    expect(finance.paymentFeeCents).toBeNull();
+    expect(finance.netCents).toBeNull();
+    expect(finance.commissionCents).toBe(1_200);
+  });
+
+  it('total nao informado: nada de estimar sobre o vazio', () => {
+    const finance = computeChannelFinance(
+      { deliveredBy: 'MERCHANT', pendingCents: 500 },
+      FLEX,
+    );
+    expect(finance.grossCents).toBeNull();
+    expect(finance.commissionCents).toBeNull();
+    expect(finance.netCents).toBeNull();
+    expect(finance.prepaid).toBe(false);
+    // Nao-prepago continua taxa zero real: e fato do pagamento, nao do total.
+    expect(finance.paymentFeeCents).toBe(0);
+  });
+
+  it('total zero e valido e produz comissao, taxa e liquido zero', () => {
+    const finance = computeChannelFinance(
+      { totalCents: 0, deliveredBy: 'MERCHANT', pendingCents: 0 },
+      FLEX,
+    );
+    expect(finance.grossCents).toBe(0);
+    expect(finance.commissionCents).toBe(0);
+    expect(finance.paymentFeeCents).toBe(0);
+    expect(finance.netCents).toBe(0);
+  });
+
+  it('pendingCents zero = pago no app; positivo = cobrar na entrega', () => {
+    expect(
+      computeChannelFinance({ ...base, pendingCents: 0 }, rates()).prepaid,
+    ).toBe(true);
+    expect(
+      computeChannelFinance({ ...base, pendingCents: 2_500 }, rates()).prepaid,
+    ).toBe(false);
+  });
+
+  it('parceiro entregando sem taxa informada: liquido null, nunca "entrega gratis"', () => {
+    const finance = computeChannelFinance(
+      {
+        totalCents: 10_000,
+        deliveredBy: 'IFOOD',
+        deliveryFeeCents: null,
+        pendingCents: 500,
+      },
+      rates({ commissionBpsIfoodDelivery: 1_000 }),
+    );
+    // A taxa de entrega do parceiro SAI do liquido. Desconhecida e uma
+    // parcela faltando: `?? 0` afirmaria entrega gratis e inflaria o numero
+    // que o dono le como margem.
+    expect(finance.commissionCents).toBe(1_000);
+    expect(finance.netCents).toBeNull();
+    expect(finance.deliveryFeeCents).toBeNull();
+  });
+
+  it('parceiro entregando com taxa ZERO: valor real, liquido normal', () => {
+    const finance = computeChannelFinance(
+      {
+        totalCents: 10_000,
+        deliveredBy: 'IFOOD',
+        deliveryFeeCents: 0,
+        pendingCents: 500,
+      },
+      rates({ commissionBpsIfoodDelivery: 1_000 }),
+    );
+    expect(finance.deliveryFeeCents).toBe(0);
+    expect(finance.netCents).toBe(9_000);
+  });
+
+  it('bps invalido passado direto e tratado como nao configurado', () => {
+    // Guarda dupla: mesmo que um chamador pule readChannelFinanceRates, lixo
+    // nao pode virar taxa.
+    expect(
+      computeChannelFinance(base, rates({ commissionBps: 12.5 }))
+        .commissionCents,
+    ).toBeNull();
+    expect(
+      computeChannelFinance(base, rates({ commissionBps: -1 })).commissionCents,
+    ).toBeNull();
+    expect(
+      computeChannelFinance(base, rates({ commissionBps: 5_001 }))
+        .commissionCents,
+    ).toBeNull();
+    expect(
+      computeChannelFinance(base, rates({ paymentFeeBps: 12.5 }))
+        .paymentFeeCents,
+    ).toBeNull();
+  });
+});
+
+describe('readChannelFinanceRates / readCommissionBps', () => {
+  it('le as tres taxas, cada uma falhando para null separadamente', () => {
+    expect(
+      readChannelFinanceRates({
+        commissionBps: 1_200,
+        commissionBpsIfoodDelivery: 2_300,
+        paymentFeeBps: 320,
+      }),
+    ).toEqual({
+      commissionBps: 1_200,
+      commissionBpsIfoodDelivery: 2_300,
+      paymentFeeBps: 320,
+    });
+    expect(readChannelFinanceRates({ commissionBps: 1_200 })).toEqual({
+      commissionBps: 1_200,
+      commissionBpsIfoodDelivery: null,
+      paymentFeeBps: null,
+    });
+  });
+
+  it('aceita inteiro entre 0 e 5000', () => {
+    expect(readCommissionBps({ commissionBps: 1_200 })).toBe(1_200);
+    expect(readCommissionBps({ commissionBps: 0 })).toBe(0);
+    expect(readCommissionBps({ commissionBps: 5_000 })).toBe(5_000);
+  });
+
+  it('rejeita tudo que nao e um bps utilizavel — falhar para null e seguro', () => {
+    expect(readCommissionBps({})).toBeNull();
+    expect(readCommissionBps(null)).toBeNull();
+    expect(readCommissionBps(undefined)).toBeNull();
+    expect(readCommissionBps([])).toBeNull();
+    expect(readCommissionBps({ commissionBps: '1200' })).toBeNull();
+    expect(readCommissionBps({ commissionBps: 12.5 })).toBeNull();
+    expect(readCommissionBps({ commissionBps: -1 })).toBeNull();
+    // Acima de 50% e erro de digitacao, nao configuracao.
+    expect(readCommissionBps({ commissionBps: 5_001 })).toBeNull();
+    expect(readCommissionBps({ commissionBps: Number.NaN })).toBeNull();
+    expect(
+      readChannelFinanceRates({ paymentFeeBps: '320' }).paymentFeeBps,
+    ).toBeNull();
+  });
+});
+
+/**
+ * Logistica do pedido de canal: identidade lida do payload e linha do tempo
+ * dos eventos DELIVERY. O que os testes protegem: dedupe (o polling reentrega
+ * a mesma pagina), teto de 50, case por FULLCODE confirmado e o motoboy vindo
+ * do ULTIMO ASSIGN_DRIVER (o parceiro realoca entregador).
+ */
+describe('extractChannelLogisticsIdentity', () => {
+  it('le pickupCode, localizador e deliveredBy do payload canonico', () => {
+    expect(
+      extractChannelLogisticsIdentity({
+        pickupCode: '1234',
+        customerPhoneLocalizer: '87654321',
+        deliveredBy: 'IFOOD',
+      }),
+    ).toEqual({
+      pickupCode: '1234',
+      customerPhoneLocalizer: '87654321',
+      deliveredBy: 'IFOOD',
+    });
+  });
+
+  it('string vazia e ausencia, nao valor', () => {
+    expect(
+      extractChannelLogisticsIdentity({
+        pickupCode: '  ',
+        customerPhoneLocalizer: '',
+        deliveredBy: undefined,
+      }),
+    ).toEqual({
+      pickupCode: null,
+      customerPhoneLocalizer: null,
+      deliveredBy: null,
+    });
+  });
+});
+
+describe('extractLogisticsEvents', () => {
+  it('aceita logisticsEvents e deliveryEvents, com at ou createdAt', () => {
+    const viaLogistics = extractLogisticsEvents({
+      logisticsEvents: [
+        { fullCode: 'ASSIGN_DRIVER', at: '2026-07-31T12:00:00.000Z' },
+      ],
+    });
+    const viaDelivery = extractLogisticsEvents({
+      deliveryEvents: [
+        { fullCode: 'COLLECTED', createdAt: '2026-07-31T12:05:00.000Z' },
+      ],
+    });
+    expect(viaLogistics).toEqual([
+      { fullCode: 'ASSIGN_DRIVER', at: '2026-07-31T12:00:00.000Z' },
+    ]);
+    expect(viaDelivery).toEqual([
+      { fullCode: 'COLLECTED', at: '2026-07-31T12:05:00.000Z' },
+    ]);
+  });
+
+  it('descarta fullCode fora do grupo DELIVERY confirmado e entrada sem instante', () => {
+    // Case por FULLCODE confirmado: um evento desconhecido do parceiro nao
+    // pode entrar na linha do tempo como se fosse entendido.
+    expect(
+      extractLogisticsEvents({
+        logisticsEvents: [
+          { fullCode: 'PLACED', at: '2026-07-31T12:00:00.000Z' },
+          { fullCode: 'ASSIGN_DRIVER' },
+          { fullCode: 'ASSIGN_DRIVER', at: 'nao-e-data' },
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  it('enxuga o metadata para as chaves conhecidas', () => {
+    const events = extractLogisticsEvents({
+      logisticsEvents: [
+        {
+          fullCode: 'ASSIGN_DRIVER',
+          at: '2026-07-31T12:00:00.000Z',
+          metadata: {
+            workerName: 'Joao',
+            workerVehicleType: 'MOTORCYCLE',
+            deliveryId: 'd-1',
+            corpoGigante: 'x'.repeat(10_000),
+          },
+        },
+      ],
+    });
+    expect(events[0].metadata).toEqual({
+      workerName: 'Joao',
+      workerVehicleType: 'MOTORCYCLE',
+      deliveryId: 'd-1',
+    });
+  });
+});
+
+describe('mergeLogisticsTimeline', () => {
+  const event = (
+    fullCode: string,
+    at: string,
+    metadata?: Record<string, string>,
+  ): ChannelLogisticsEvent => ({ fullCode, at, ...(metadata ? { metadata } : {}) });
+
+  it('append com dedupe por fullCode+at: reentrega do polling nao dobra a historia', () => {
+    const first = mergeLogisticsTimeline(null, [
+      event('ASSIGN_DRIVER', '2026-07-31T12:00:00.000Z'),
+    ]);
+    expect(first.changed).toBe(true);
+    const second = mergeLogisticsTimeline(first.timeline, [
+      event('ASSIGN_DRIVER', '2026-07-31T12:00:00.000Z'),
+    ]);
+    expect(second.changed).toBe(false);
+    expect(second.timeline).toHaveLength(1);
+  });
+
+  it('ordena por instante e corta nos MAIS RECENTES ao passar de 50', () => {
+    const many = Array.from({ length: MAX_LOGISTICS_EVENTS + 5 }, (_, i) =>
+      event(
+        'GOING_TO_ORIGIN',
+        new Date(Date.UTC(2026, 6, 31, 12, 0, i)).toISOString(),
+      ),
+    );
+    const merged = mergeLogisticsTimeline(null, many);
+    expect(merged.timeline).toHaveLength(MAX_LOGISTICS_EVENTS);
+    // O fim da entrega importa mais que o comeco: os cortados sao os antigos.
+    expect(merged.timeline[0].at).toBe(
+      new Date(Date.UTC(2026, 6, 31, 12, 0, 5)).toISOString(),
+    );
+  });
+
+  it('tolera Json antigo com formato inesperado sem quebrar', () => {
+    const merged = mergeLogisticsTimeline(
+      [{ qualquer: 'coisa' }, 'texto', null],
+      [event('COLLECTED', '2026-07-31T12:10:00.000Z')],
+    );
+    expect(merged.timeline).toEqual([
+      { fullCode: 'COLLECTED', at: '2026-07-31T12:10:00.000Z' },
+    ]);
+  });
+});
+
+describe('courierFromTimeline', () => {
+  it('usa o ULTIMO ASSIGN_DRIVER: realocacao troca o motoboy exibido', () => {
+    const courier = courierFromTimeline([
+      {
+        fullCode: 'ASSIGN_DRIVER',
+        at: '2026-07-31T12:00:00.000Z',
+        metadata: { workerName: 'Joao', workerVehicleType: 'MOTORCYCLE' },
+      },
+      { fullCode: 'DELIVERY_DRIVER_DEALLOCATED', at: '2026-07-31T12:05:00.000Z' },
+      {
+        fullCode: 'ASSIGN_DRIVER',
+        at: '2026-07-31T12:10:00.000Z',
+        metadata: { workerName: 'Maria', workerPhotoUrl: 'https://cdn/x.jpg' },
+      },
+    ]);
+    expect(courier).toEqual({
+      name: 'Maria',
+      vehicleType: null,
+      photoUrl: 'https://cdn/x.jpg',
+    });
+  });
+
+  it('sem ASSIGN_DRIVER com nome, sem motoboy — nunca inventa', () => {
+    expect(
+      courierFromTimeline([
+        { fullCode: 'ASSIGN_DRIVER', at: '2026-07-31T12:00:00.000Z' },
+      ]),
+    ).toBeNull();
+    expect(courierFromTimeline([])).toBeNull();
+  });
+
+  it('DEALLOCATED sem novo ASSIGN_DRIVER zera o motoboy vigente', () => {
+    // Manter o Joao na tela depois da desalocacao entregaria a sacola a quem
+    // nao e mais o entregador do pedido.
+    expect(
+      courierFromTimeline([
+        {
+          fullCode: 'ASSIGN_DRIVER',
+          at: '2026-07-31T12:00:00.000Z',
+          metadata: { workerName: 'Joao' },
+        },
+        {
+          fullCode: 'DELIVERY_DRIVER_DEALLOCATED',
+          at: '2026-07-31T12:05:00.000Z',
+        },
+      ]),
+    ).toBeNull();
+  });
+});
+
+describe('groupLogisticsEventsByOrder (ponte polling -> vinculo)', () => {
+  it('agrupa os eventos DELIVERY do polling por pedido, ja saneados', () => {
+    const grouped = groupLogisticsEventsByOrder([
+      // Shape do IfoodPolledEvent: createdAt no lugar de `at`.
+      {
+        id: 'evt-1',
+        code: 'ADR',
+        fullCode: 'ASSIGN_DRIVER',
+        orderId: 'order-1',
+        createdAt: '2026-07-31T12:00:00.000Z',
+        metadata: { workerName: 'Maria', workerVehicleType: 'MOTORCYCLE' },
+      },
+      {
+        id: 'evt-2',
+        code: 'PLC',
+        fullCode: null,
+        orderId: 'order-1',
+        createdAt: '2026-07-31T11:59:00.000Z',
+        metadata: null,
+      },
+      {
+        id: 'evt-3',
+        code: '',
+        fullCode: 'COLLECTED',
+        orderId: 'order-2',
+        createdAt: '2026-07-31T12:10:00.000Z',
+        metadata: null,
+      },
+      // Sem orderId nao ha vinculo para alimentar.
+      {
+        id: 'evt-4',
+        code: '',
+        fullCode: 'COLLECTED',
+        orderId: null,
+        createdAt: '2026-07-31T12:11:00.000Z',
+        metadata: null,
+      },
+    ]);
+    expect([...grouped.keys()].sort()).toEqual(['order-1', 'order-2']);
+    expect(grouped.get('order-1')).toEqual([
+      {
+        fullCode: 'ASSIGN_DRIVER',
+        at: '2026-07-31T12:00:00.000Z',
+        metadata: { workerName: 'Maria', workerVehicleType: 'MOTORCYCLE' },
+      },
+    ]);
+    expect(grouped.get('order-2')).toEqual([
+      { fullCode: 'COLLECTED', at: '2026-07-31T12:10:00.000Z' },
+    ]);
+  });
+
+  it('entrada que nao e lista, evento sem instante ou fullCode desconhecido: vazio', () => {
+    expect(groupLogisticsEventsByOrder(null).size).toBe(0);
+    expect(groupLogisticsEventsByOrder('lixo').size).toBe(0);
+    expect(
+      groupLogisticsEventsByOrder([
+        { fullCode: 'ASSIGN_DRIVER', orderId: 'order-1' },
+        { fullCode: 'EVENTO_NOVO', orderId: 'order-1', createdAt: '2026-07-31T12:00:00.000Z' },
+      ]).size,
+    ).toBe(0);
+  });
+});
+
+/**
+ * =====================================================================
+ * Homologacao onda 1 — agendamento, exibicao obrigatoria e disputas.
+ * =====================================================================
+ */
+describe('extractChannelSchedule / preparationStartsInFuture', () => {
+
+  it('le orderTiming/scheduledTo/preparationStartAt do payload canonico', () => {
+    const schedule = extractChannelSchedule({
+      orderTiming: 'SCHEDULED',
+      scheduledTo: '2026-08-01T19:00:00.000Z',
+      preparationStartAt: '2026-08-01T18:20:00.000Z',
+    } as ChannelOrderPayload);
+    expect(schedule.orderTiming).toBe('SCHEDULED');
+    expect(schedule.scheduledTo?.toISOString()).toBe('2026-08-01T19:00:00.000Z');
+    expect(schedule.preparationStartAt?.toISOString()).toBe(
+      '2026-08-01T18:20:00.000Z',
+    );
+  });
+
+  it('campo ausente ou data invalida vira null — nunca inventado', () => {
+    const schedule = extractChannelSchedule({
+      scheduledTo: 'nao-e-data',
+    } as ChannelOrderPayload);
+    expect(schedule).toEqual({
+      orderTiming: null,
+      scheduledTo: null,
+      preparationStartAt: null,
+    });
+  });
+
+  it('preparationStartsInFuture: futuro true, passado/null false', () => {
+    const now = new Date('2026-08-01T18:00:00.000Z');
+    expect(
+      preparationStartsInFuture(new Date('2026-08-01T18:20:00.000Z'), now),
+    ).toBe(true);
+    expect(
+      preparationStartsInFuture('2026-08-01T17:59:00.000Z', now),
+    ).toBe(false);
+    // Null = imediato: preparo liberado, o comportamento de sempre.
+    expect(preparationStartsInFuture(null, now)).toBe(false);
+    expect(preparationStartsInFuture('lixo', now)).toBe(false);
+  });
+});
+
+describe('extractChannelPaymentContext', () => {
+
+  it('le bandeira, troco, CPF/CNPJ e cupom com patrocinador', () => {
+    const detail = extractChannelPaymentContext({
+      customerDocument: '12345678901',
+      paymentMethodsDetail: [
+        { method: 'CREDIT', brand: 'VISA', prepaid: true, changeForCents: null },
+        { method: 'CASH', brand: null, prepaid: false, changeForCents: 5000 },
+      ],
+      benefits: [
+        { valueCents: 500, sponsor: 'IFOOD', description: 'Cupom' },
+        { valueCents: 300, sponsor: 'MERCHANT' },
+      ],
+    } as ChannelOrderPayload);
+    expect(detail.customerDocument).toBe('12345678901');
+    expect(detail.paymentContext).toEqual({
+      methods: [
+        { method: 'CREDIT', brand: 'VISA', prepaid: true, changeForCents: null },
+        { method: 'CASH', brand: null, prepaid: false, changeForCents: 5000 },
+      ],
+    });
+    expect(detail.benefits).toEqual([
+      { valueCents: 500, sponsor: 'IFOOD', description: 'Cupom' },
+      { valueCents: 300, sponsor: 'MERCHANT', description: null },
+    ]);
+  });
+
+  it('payload sem os campos: tudo null — a tela distingue de zero', () => {
+    expect(extractChannelPaymentContext({} as ChannelOrderPayload)).toEqual({
+      customerDocument: null,
+      paymentContext: null,
+      benefits: null,
+    });
+  });
+
+  it('beneficio sem valor e descartado; troco invalido vira null', () => {
+    const detail = extractChannelPaymentContext({
+      paymentMethodsDetail: [
+        { method: 'CASH', changeForCents: -1 },
+      ],
+      benefits: [{ sponsor: 'IFOOD' }, { valueCents: 100, sponsor: 'IFOOD' }],
+    } as ChannelOrderPayload);
+    expect(detail.paymentContext?.methods[0].changeForCents).toBeNull();
+    expect(detail.benefits).toEqual([
+      { valueCents: 100, sponsor: 'IFOOD', description: null },
+    ]);
+  });
+});
+
+describe('extractChannelDisputeEvents', () => {
+
+  it('le HANDSHAKE_DISPUTE com metadata integral e prazo', () => {
+    const events = extractChannelDisputeEvents([
+      {
+        id: 'evt-1',
+        code: 'HSD',
+        fullCode: 'HANDSHAKE_DISPUTE',
+        orderId: 'ext-1',
+        createdAt: '2026-07-31T12:00:00.000Z',
+        metadata: {
+          disputeId: 'disp-1',
+          action: 'ACCEPT_OR_REJECT',
+          expiresAt: '2026-07-31T12:10:00.000Z',
+          handshakeType: 'AFTER_DELIVERY',
+          extra: { valorMaximo: 1200 },
+        },
+      },
+    ]);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      kind: 'DISPUTE',
+      externalOrderId: 'ext-1',
+      disputeId: 'disp-1',
+      action: 'ACCEPT_OR_REJECT',
+      scenario: 'AFTER_DELIVERY',
+    });
+    expect(events[0].expiresAt?.toISOString()).toBe('2026-07-31T12:10:00.000Z');
+    // Metadata INTEGRAL: a resposta precisa dos valores permitidos.
+    expect(events[0].metadata.extra).toEqual({ valorMaximo: 1200 });
+  });
+
+  it('HANDSHAKE_SETTLEMENT vira SETTLEMENT; sem disputeId/orderId descarta', () => {
+    const events = extractChannelDisputeEvents([
+      {
+        fullCode: 'HANDSHAKE_SETTLEMENT',
+        orderId: 'ext-1',
+        metadata: { disputeId: 'disp-1', status: 'ACCEPTED' },
+      },
+      { fullCode: 'HANDSHAKE_DISPUTE', orderId: 'ext-2', metadata: {} },
+      { fullCode: 'HANDSHAKE_DISPUTE', metadata: { disputeId: 'disp-3' } },
+      { fullCode: 'ASSIGN_DRIVER', orderId: 'ext-4', metadata: {} },
+    ]);
+    expect(events).toHaveLength(1);
+    expect(events[0].kind).toBe('SETTLEMENT');
+  });
+});
+
+describe('CANCELLATION_REQUEST_FAILED na linha do tempo', () => {
+  it('entra na timeline como os eventos DELIVERY (o operador VE a recusa do parceiro)', () => {
+    const grouped = groupLogisticsEventsByOrder([
+      {
+        fullCode: 'CANCELLATION_REQUEST_FAILED',
+        orderId: 'order-1',
+        createdAt: '2026-07-31T12:00:00.000Z',
+        metadata: null,
+      },
+    ]);
+    expect(grouped.get('order-1')).toEqual([
+      { fullCode: 'CANCELLATION_REQUEST_FAILED', at: '2026-07-31T12:00:00.000Z' },
+    ]);
+  });
+});

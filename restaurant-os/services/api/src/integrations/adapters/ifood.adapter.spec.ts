@@ -1,4 +1,11 @@
-import { IfoodAdapter } from './ifood.adapter';
+import { createHmac } from 'node:crypto';
+import type { ProviderCommandType } from '@prisma/client';
+import {
+  IFOOD_EXTERNAL_ORDER_EVIDENCE,
+  IfoodAdapter,
+  assignDriverBody,
+  buildShippingExternalOrderPayload,
+} from './ifood.adapter';
 import type {
   AdapterContext,
   HttpRequest,
@@ -6,6 +13,19 @@ import type {
   IntegrationHttpTransport,
   IntegrationSecretResolver,
 } from '../contracts/integration-adapter';
+
+/**
+ * Os comandos REPORT_* entram no enum `ProviderCommandType` pela migration
+ * `channel_logistics_and_finance_v2`; antes de o client Prisma regenerar o
+ * literal nao pertence ao tipo. O cast duplo mantem o spec compilando nos
+ * dois momentos — depois da migration ele vira no-op.
+ */
+const commandType = (name: string) => name as unknown as ProviderCommandType;
+
+/** Comandos declarados, como strings — compara sem depender do enum gerado. */
+const adapterCommands = () =>
+  new IfoodAdapter(undefined, undefined)
+    .supportedCommands as unknown as readonly string[];
 
 type StubResponse = { status: number; body?: unknown };
 
@@ -154,5 +174,4079 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       input.url.includes('/oauth/token'),
     );
     expect(tokenCalls).toHaveLength(1);
+  });
+
+  /**
+   * O detalhe do pedido no iFood NAO traz status — quem carrega o estado e o
+   * codigo do evento. Enquanto o `pull` deduplicava os eventos para uma lista
+   * de ids, esse codigo era descartado e todo pedido chegava como `UNKNOWN`.
+   * Status desconhecido nao materializa, entao o pedido parava no espelho sem
+   * nenhum sinal do motivo.
+   */
+  it('usa o codigo do evento como status, porque o detalhe nao tem', async () => {
+    const { adapter } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      'events:polling': [
+        {
+          status: 200,
+          body: [{ id: 'evt-1', code: 'CFM', orderId: 'order-1' }],
+        },
+      ],
+      '/order/v1.0/orders/': [
+        {
+          status: 200,
+          // Sem `orderStatus` nem `status`, como a API real responde.
+          body: { id: 'order-1', displayId: '7352', items: [] },
+        },
+      ],
+    });
+
+    const page = await adapter.pull(context, {
+      stream: 'orders',
+      cursor: null,
+      limit: 50,
+    });
+
+    expect(page.records).toHaveLength(1);
+    expect(page.records[0]?.payload).toMatchObject({
+      providerStatus: 'CFM',
+      status: 'CONFIRMED',
+    });
+  });
+
+  it('mantem o ultimo evento quando o mesmo pedido muda de estado na pagina', async () => {
+    const { adapter } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      'events:polling': [
+        {
+          status: 200,
+          body: [
+            { id: 'evt-1', code: 'PLC', orderId: 'order-1' },
+            { id: 'evt-2', code: 'CAN', orderId: 'order-1' },
+          ],
+        },
+      ],
+      '/order/v1.0/orders/': [
+        { status: 200, body: { id: 'order-1', displayId: '7352', items: [] } },
+      ],
+    });
+
+    const page = await adapter.pull(context, {
+      stream: 'orders',
+      cursor: null,
+      limit: 50,
+    });
+
+    // Colocado e depois cancelado na mesma pagina: o estado corrente e o do
+    // fim. Ficar com o primeiro faria um pedido cancelado virar venda aberta.
+    expect(page.records).toHaveLength(1);
+    expect(page.records[0]?.payload).toMatchObject({ status: 'CANCELLED' });
+  });
+
+  describe('dados operacionais do pedido', () => {
+    const ORDER_BODY = {
+      id: 'order-1',
+      displayId: '7352',
+      orderType: 'DELIVERY',
+      isTest: true,
+      customer: {
+        name: 'Cliente Teste',
+        phone: { number: '0800 705 1020', localizer: '33237361' },
+      },
+      delivery: {
+        deliveredBy: 'MERCHANT',
+        observations: 'Deixar na portaria',
+        pickupCode: '8710',
+        deliveryAddress: {
+          streetName: 'Rua TESTE',
+          streetNumber: '999',
+          formattedAddress: 'Rua TESTE, 999',
+          neighborhood: 'Bairro TESTE',
+          complement: 'Ap 12',
+          postalCode: '99999999',
+          city: 'TESTE',
+          state: 'XX',
+          coordinates: { latitude: -23.5, longitude: -46.6 },
+        },
+      },
+      payments: {
+        prepaid: 27,
+        pending: 0,
+        methods: [
+          { value: 27, method: 'CREDIT', type: 'ONLINE', prepaid: true },
+        ],
+      },
+      total: { subTotal: 21, deliveryFee: 5, benefits: 0, orderAmount: 27 },
+      items: [],
+    };
+
+    async function pullOrder(body: Record<string, unknown>) {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: [{ id: 'e1', code: 'PLC', orderId: 'order-1' }],
+          },
+        ],
+        '/order/v1.0/orders/': [{ status: 200, body }],
+      });
+      const page = await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 50,
+      });
+      return page.records[0]?.payload as Record<string, unknown>;
+    }
+
+    it('carrega cliente, endereco, pagamento e taxa', async () => {
+      const payload = await pullOrder(ORDER_BODY);
+
+      expect(payload).toMatchObject({
+        customerName: 'Cliente Teste',
+        orderType: 'DELIVERY',
+        deliveredBy: 'MERCHANT',
+        pickupCode: '8710',
+        prepaidCents: 2_700,
+        pendingCents: 0,
+        deliveryFeeCents: 500,
+        isTest: true,
+      });
+      expect(payload.deliveryAddress).toMatchObject({
+        formatted: 'Rua TESTE, 999',
+        neighborhood: 'Bairro TESTE',
+        complement: 'Ap 12',
+        latitude: -23.5,
+        longitude: -46.6,
+      });
+    });
+
+    /**
+     * O sandbox devolve `0,0`. Isso e uma coordenada VALIDA no Golfo da Guine —
+     * plotar o pedido no meio do Atlantico e pior que nao ter mapa, porque a
+     * rota e o ETA sairiam confiantes e errados.
+     */
+    it('descarta a coordenada 0,0 em vez de plotar no Atlantico', async () => {
+      const payload = await pullOrder({
+        ...ORDER_BODY,
+        delivery: {
+          ...ORDER_BODY.delivery,
+          deliveryAddress: {
+            ...ORDER_BODY.delivery.deliveryAddress,
+            coordinates: { latitude: 0, longitude: 0 },
+          },
+        },
+      });
+
+      const address = payload.deliveryAddress as Record<string, unknown>;
+      expect(address.latitude).toBeNull();
+      expect(address.longitude).toBeNull();
+      // O endereco textual continua: e ele que permite entregar mesmo sem pino.
+      expect(address.formatted).toBe('Rua TESTE, 999');
+    });
+
+    /**
+     * `pending: 0` significa que o marketplace ja recebeu. Tratar como a
+     * receber faria o entregador cobrar de novo na porta.
+     */
+    it('distingue o que ja foi pago do que falta receber', async () => {
+      const aReceber = await pullOrder({
+        ...ORDER_BODY,
+        payments: { prepaid: 0, pending: 27, methods: [] },
+      });
+
+      expect(aReceber).toMatchObject({ prepaidCents: 0, pendingCents: 2_700 });
+    });
+
+    it('sobrevive a pedido sem cliente e sem endereco', async () => {
+      const payload = await pullOrder({ id: 'order-1', items: [] });
+
+      expect(payload.customerName).toBeNull();
+      expect(payload.deliveredBy).toBeNull();
+      expect(payload.deliveryAddress).toMatchObject({
+        formatted: null,
+        latitude: null,
+      });
+    });
+
+    /**
+     * `Number(null) === 0` (e `Number('') === 0`): null explicito do parceiro
+     * viraria R$ 0,00 — valor monetario VALIDO — e o guard `finite()` do
+     * materializer nao teria como recusar, porque so ve o payload ja
+     * normalizado aqui. `pending` 0 = "ja pago no app": um null que vira 0
+     * diz ao entregador que nao ha o que cobrar na porta; `orderAmount` 0
+     * congela uma venda real como pedido de valor zero.
+     */
+    it('null explicito em pagamento e total vira null, nunca R$ 0,00', async () => {
+      const payload = await pullOrder({
+        ...ORDER_BODY,
+        payments: { prepaid: null, pending: null, methods: [] },
+        total: {
+          subTotal: 21,
+          deliveryFee: null,
+          benefits: null,
+          orderAmount: null,
+        },
+      });
+
+      expect(payload.pendingCents).toBeNull();
+      expect(payload.prepaidCents).toBeNull();
+      expect(payload.deliveryFeeCents).toBeNull();
+      expect(payload.totalCents).toBeNull();
+    });
+
+    it('string vazia tambem e ausencia, nao dinheiro', async () => {
+      const payload = await pullOrder({
+        ...ORDER_BODY,
+        payments: { prepaid: 27, pending: '', methods: [] },
+        total: { ...ORDER_BODY.total, orderAmount: '' },
+      });
+
+      expect(payload.pendingCents).toBeNull();
+      expect(payload.totalCents).toBeNull();
+    });
+
+    /**
+     * Agendado: o SLA de confirmacao conta 8min a partir do INICIO DO PREPARO
+     * (nao do createdAt) e abrir a cozinha antes da hora e violacao de
+     * homologacao — sem estes campos no canonico o sync nao teria como
+     * congelar o agendamento no vinculo.
+     */
+    it('pedido agendado carrega orderTiming, janela e inicio de preparo', async () => {
+      const payload = await pullOrder({
+        ...ORDER_BODY,
+        orderTiming: 'SCHEDULED',
+        preparationStartDateTime: '2026-08-01T17:30:00Z',
+        schedule: {
+          deliveryDateTimeStart: '2026-08-01T18:00:00Z',
+          deliveryDateTimeEnd: '2026-08-01T18:30:00Z',
+        },
+      });
+
+      expect(payload).toMatchObject({
+        orderTiming: 'SCHEDULED',
+        scheduledTo: '2026-08-01T18:00:00Z',
+        scheduledToEnd: '2026-08-01T18:30:00Z',
+        preparationStartAt: '2026-08-01T17:30:00Z',
+      });
+    });
+
+    it('pedido imediato nao ganha janela inventada', async () => {
+      const payload = await pullOrder({
+        ...ORDER_BODY,
+        orderTiming: 'IMMEDIATE',
+      });
+
+      expect(payload).toMatchObject({
+        orderTiming: 'IMMEDIATE',
+        scheduledTo: null,
+        preparationStartAt: null,
+      });
+    });
+
+    /**
+     * Exibicao OBRIGATORIA de homologacao: bandeira do cartao, troco do
+     * dinheiro e CPF/CNPJ quando informado. `changeForCents` null e "sem
+     * troco informado" — nunca vira 0, porque troco R$ 0,00 afirmaria
+     * "pagamento exato" sobre um campo que o parceiro nao mandou.
+     */
+    it('detalha bandeira, troco e documento do cliente', async () => {
+      const payload = await pullOrder({
+        ...ORDER_BODY,
+        customer: { ...ORDER_BODY.customer, documentNumber: '12345678909' },
+        payments: {
+          prepaid: 0,
+          pending: 62,
+          methods: [
+            {
+              value: 62,
+              method: 'CASH',
+              type: 'OFFLINE',
+              prepaid: false,
+              cash: { changeFor: 70 },
+            },
+            {
+              value: 0,
+              method: 'CREDIT',
+              type: 'OFFLINE',
+              prepaid: false,
+              card: { brand: 'MASTERCARD' },
+            },
+          ],
+        },
+      });
+
+      expect(payload.customerDocument).toBe('12345678909');
+      expect(payload.paymentMethodsDetail).toEqual([
+        { method: 'CASH', brand: null, prepaid: false, changeForCents: 7000 },
+        {
+          method: 'CREDIT',
+          brand: 'MASTERCARD',
+          prepaid: false,
+          changeForCents: null,
+        },
+      ]);
+    });
+
+    it('sem documento e sem cash/card, os detalhes ficam null — nunca inventados', async () => {
+      const payload = await pullOrder(ORDER_BODY);
+
+      expect(payload.customerDocument).toBeNull();
+      expect(payload.paymentMethodsDetail).toEqual([
+        { method: 'CREDIT', brand: null, prepaid: true, changeForCents: null },
+      ]);
+    });
+
+    /**
+     * `prepaid` e um TRI-estado por contrato: true (pago no app), false
+     * (cobrar na entrega), null ("o payload nao disse"). Colapsar ausencia em
+     * false pintava o selo "Cobrar na entrega" com convicção — e o entregador
+     * cobrava na porta um pedido ja pago no app.
+     */
+    it('metodo sem o campo prepaid publica null, nunca false', async () => {
+      const payload = await pullOrder({
+        ...ORDER_BODY,
+        payments: {
+          prepaid: 0,
+          pending: 27,
+          methods: [{ value: 27, method: 'PIX', type: 'ONLINE' }],
+        },
+      });
+
+      expect(payload.paymentMethods).toEqual([
+        { method: 'PIX', type: 'ONLINE', prepaid: null, valueCents: 2_700 },
+      ]);
+      expect(payload.paymentMethodsDetail).toEqual([
+        { method: 'PIX', brand: null, prepaid: null, changeForCents: null },
+      ]);
+    });
+
+    /**
+     * Beneficio com PATROCINADOR: cupom do iFood nao sai do caixa da loja.
+     * O rateio (`sponsorshipValues`) vira uma entrada por patrocinador, e o
+     * valor 0 permanece — zero e valor real, e omiti-lo esconderia que o
+     * outro lado nao patrocinou nada.
+     */
+    it('beneficios viram entradas por patrocinador, preservando o zero', async () => {
+      const payload = await pullOrder({
+        ...ORDER_BODY,
+        benefits: [
+          {
+            value: 10,
+            target: 'CART',
+            sponsorshipValues: [
+              { name: 'IFOOD', value: 10, description: 'Cupom' },
+              { name: 'MERCHANT', value: 0 },
+            ],
+          },
+        ],
+      });
+
+      expect(payload.benefits).toEqual([
+        { valueCents: 1000, sponsor: 'IFOOD', description: 'Cupom' },
+        { valueCents: 0, sponsor: 'MERCHANT', description: 'CART' },
+      ]);
+    });
+
+    it('beneficio sem rateio entra inteiro com patrocinador null', async () => {
+      const payload = await pullOrder({
+        ...ORDER_BODY,
+        benefits: [{ value: 5.5, target: 'DELIVERY_FEE' }],
+      });
+
+      expect(payload.benefits).toEqual([
+        { valueCents: 550, sponsor: null, description: 'DELIVERY_FEE' },
+      ]);
+    });
+
+    it('pedido sem beneficios fica com lista vazia, nao null-pointer', async () => {
+      const payload = await pullOrder(ORDER_BODY);
+      expect(payload.benefits).toEqual([]);
+    });
+  });
+
+  /**
+   * O ack e a unica ESCRITA que o modo read-only permite: ele nao muda o
+   * pedido, so confirma a leitura. Sem ele o polling devolve os mesmos eventos
+   * para sempre — o UPSERT idempotente absorve a repeticao, mas a fila do
+   * parceiro nunca drena e o custo por ciclo nunca cai.
+   */
+  describe('acknowledgment de eventos', () => {
+    const ackCommand = {
+      type: 'ACKNOWLEDGE_EVENTS' as const,
+      externalId: 'order-1',
+      idempotencyKey: 'ack-key-1',
+      payload: { eventIds: ['evt-1', 'evt-2'] },
+    };
+
+    it('confirma os eventos e devolve sucesso', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events/acknowledgment': [{ status: 202 }],
+      });
+
+      const outcome = await adapter.sendCommand(context, ackCommand);
+
+      expect(outcome).toEqual({ kind: 'SUCCESS', providerRef: 'ack-key-1' });
+      const ack = calls.find((call) =>
+        call.url.includes('events/acknowledgment'),
+      );
+      expect(ack?.method).toBe('POST');
+      expect(JSON.parse(ack?.body ?? '[]')).toEqual([
+        { id: 'evt-1' },
+        { id: 'evt-2' },
+      ]);
+    });
+
+    it('recusa o ack sem eventos em vez de fazer uma chamada vazia', async () => {
+      const { adapter, calls } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+
+      const outcome = await adapter.sendCommand(context, {
+        ...ackCommand,
+        payload: { eventIds: [] },
+      });
+
+      expect(outcome).toEqual({
+        kind: 'PERMANENT',
+        error: 'IFOOD_ACK_WITHOUT_EVENT_IDS',
+      });
+      expect(calls).toHaveLength(0);
+    });
+
+    /**
+     * A distincao que decide entre repetir e reconciliar. 5xx/429 sao recusa na
+     * porta: nada foi confirmado. 4xx e definitivo. Timeout nao diz nada.
+     */
+    it.each([
+      [503, 'TRANSIENT'],
+      [429, 'TRANSIENT'],
+      [400, 'PERMANENT'],
+      [404, 'PERMANENT'],
+    ])('classifica HTTP %i como %s', async (status, kind) => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events/acknowledgment': [{ status }],
+      });
+
+      const outcome = await adapter.sendCommand(context, ackCommand);
+
+      expect(outcome.kind).toBe(kind);
+    });
+
+    it('trata queda de conexao como desfecho DESCONHECIDO, nao como falha limpa', async () => {
+      const { adapter } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+
+      // Sem stub para o caminho de ack, o transporte rejeita — o mesmo formato
+      // de um socket cortado. O efeito no provedor e indeterminado.
+      const outcome = await adapter.sendCommand(context, ackCommand);
+
+      expect(outcome.kind).toBe('UNKNOWN');
+    });
+
+    it('nao finge suportar comandos que mudariam o pedido', async () => {
+      const { adapter, calls } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+
+      const outcome = await adapter.sendCommand(context, {
+        ...ackCommand,
+        type: 'CONCLUDE_ORDER' as const,
+      });
+
+      expect(outcome).toEqual({
+        kind: 'PERMANENT',
+        error: 'IFOOD_COMMAND_UNSUPPORTED:CONCLUDE_ORDER',
+      });
+      expect(calls).toHaveLength(0);
+      // Concluir continua de fora: e efeito do entregador, nao do restaurante.
+      expect(adapter.supportedCommands).not.toContain('CONCLUDE_ORDER');
+      expect(adapter.supportedCommands).toContain('ACCEPT_ORDER');
+    });
+
+    /**
+     * `confirm` e o comando que mantem o pedido vivo: sem ele o iFood cancela
+     * por decurso de prazo. Era a razao de todo pedido de homologacao morrer
+     * sozinho enquanto a integracao so lia.
+     */
+    it('confirma o pedido no parceiro', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/confirm': [{ status: 202 }],
+      });
+
+      const outcome = await adapter.sendCommand(context, {
+        type: 'ACCEPT_ORDER' as const,
+        externalId: 'order-1',
+        idempotencyKey: 'k1',
+      });
+
+      expect(outcome.kind).toBe('SUCCESS');
+      const confirm = calls.find((call) => call.url.endsWith('/confirm'));
+      expect(confirm?.method).toBe('POST');
+      expect(confirm?.url).toContain('/order/v1.0/orders/order-1/confirm');
+    });
+
+    it('trata pedido ja confirmado como definitivo, sem repetir', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        // 409: o pedido ja passou desse estado. Repetir nao muda nada.
+        '/confirm': [{ status: 409 }],
+      });
+
+      const outcome = await adapter.sendCommand(context, {
+        type: 'ACCEPT_ORDER' as const,
+        externalId: 'order-1',
+        idempotencyKey: 'k1',
+      });
+
+      expect(outcome.kind).toBe('PERMANENT');
+    });
+  });
+
+  describe('fetchPartnerCatalog', () => {
+    const CATALOGS_OK: StubResponse = {
+      status: 200,
+      body: [{ catalogId: 'cat-1', context: ['DEFAULT'] }],
+    };
+
+    it('falha de leitura das categorias derruba a leitura, nunca vira catalogo vazio', async () => {
+      // Um 429 tratado como lista vazia faria o planejador ver "loja vazia":
+      // todo item CREATE, zero orfaos, e a publicacao criaria secoes
+      // duplicadas ao lado das existentes — com fingerprint valido, porque
+      // preview e publish leriam o mesmo vazio.
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'includeItems=true': [{ status: 429, body: { error: 'rate limit' } }],
+        '/catalogs': [CATALOGS_OK],
+      });
+
+      await expect(adapter.fetchPartnerCatalog(context)).rejects.toMatchObject({
+        name: 'IntegrationAdapterError',
+        code: 'IFOOD_CATALOG_UNREADABLE',
+        retryable: true,
+      });
+    });
+
+    it('corpo 2xx que nao e lista tambem derruba, com codigo proprio', async () => {
+      // HTML de proxy ou objeto de erro com 200 e o mesmo modo de falha
+      // silencioso: catalogo vazio inventado.
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'includeItems=true': [{ status: 200, body: { message: 'oops' } }],
+        '/catalogs': [CATALOGS_OK],
+      });
+
+      await expect(adapter.fetchPartnerCatalog(context)).rejects.toMatchObject({
+        code: 'IFOOD_CATALOG_MALFORMED',
+        retryable: false,
+      });
+    });
+
+    it('le status da secao e descricao do item para o planejador comparar', async () => {
+      // Sem o status, secao pausada no portal seria reusada sem aviso; sem a
+      // descricao, mudanca so de texto viraria UNCHANGED para sempre.
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'includeItems=true': [
+          {
+            status: 200,
+            body: [
+              {
+                id: 'c1',
+                name: 'Sobremesas',
+                status: 'UNAVAILABLE',
+                items: [
+                  {
+                    id: 'i1',
+                    externalCode: 'p1',
+                    name: 'Pudim',
+                    price: { value: 12.5 },
+                    status: 'AVAILABLE',
+                    description: 'Com calda',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        '/catalogs': [CATALOGS_OK],
+      });
+
+      const snapshot = await adapter.fetchPartnerCatalog(context);
+
+      expect(snapshot.categories[0]).toMatchObject({
+        id: 'c1',
+        status: 'UNAVAILABLE',
+      });
+      expect(snapshot.items[0]).toMatchObject({
+        description: 'Com calda',
+        priceCents: 1250,
+      });
+    });
+
+    it('le grupos de complementos com opcoes completas, no formato da listagem real', async () => {
+      // Formato provado contra a API: a listagem traz os grupos com opcoes
+      // (nome, preco, status) — e o que permite ao planejador dizer UNCHANGED
+      // com honestidade em vez de republicar tudo sempre.
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'includeItems=true': [
+          {
+            status: 200,
+            body: [
+              {
+                id: 'c1',
+                name: 'Burgers',
+                status: 'AVAILABLE',
+                items: [
+                  {
+                    id: 'i1',
+                    externalCode: 'p1',
+                    name: 'Burger da Casa',
+                    price: { value: 32 },
+                    status: 'AVAILABLE',
+                    imagePath: '',
+                    hasOptionGroups: true,
+                    optionGroups: [
+                      {
+                        id: 'g1',
+                        name: 'Ponto da carne',
+                        externalCode: 'g1',
+                        min: 1,
+                        max: 1,
+                        sequence: 0,
+                        index: 0,
+                        status: 'AVAILABLE',
+                        options: [
+                          {
+                            id: 'o1',
+                            name: 'Ao ponto',
+                            externalCode: 'o1',
+                            productId: 'o1',
+                            status: 'AVAILABLE',
+                            sequence: 0,
+                            index: 0,
+                            price: { value: 0 },
+                          },
+                          {
+                            id: 'o2',
+                            name: 'Bacon',
+                            externalCode: 'o2',
+                            productId: 'o2',
+                            status: 'UNAVAILABLE',
+                            sequence: 1,
+                            index: 1,
+                            price: { value: 5.5 },
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        '/catalogs': [CATALOGS_OK],
+      });
+
+      const snapshot = await adapter.fetchPartnerCatalog(context);
+
+      expect(snapshot.items[0].optionGroups).toEqual([
+        {
+          id: 'g1',
+          name: 'Ponto da carne',
+          min: 1,
+          max: 1,
+          status: 'AVAILABLE',
+          options: [
+            { id: 'o1', name: 'Ao ponto', priceCents: 0, status: 'AVAILABLE' },
+            { id: 'o2', name: 'Bacon', priceCents: 550, status: 'UNAVAILABLE' },
+          ],
+        },
+      ]);
+      // A listagem devolve `""` para item sem foto: vira null ("sem foto la"),
+      // nunca string vazia circulando pelo planejador.
+      expect(snapshot.items[0].imagePath).toBeNull();
+    });
+
+    it('imagePath preenchido chega como a URL de CDN que a listagem devolve', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'includeItems=true': [
+          {
+            status: 200,
+            body: [
+              {
+                id: 'c1',
+                name: 'Bebidas',
+                status: 'AVAILABLE',
+                items: [
+                  {
+                    id: 'i1',
+                    externalCode: 'p1',
+                    name: 'Cerveja',
+                    price: { value: 6 },
+                    status: 'AVAILABLE',
+                    imagePath:
+                      'https://static-images.ifood.com.br/pratos/m1/foto.png',
+                    optionGroups: [],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        '/catalogs': [CATALOGS_OK],
+      });
+
+      const snapshot = await adapter.fetchPartnerCatalog(context);
+
+      expect(snapshot.items[0].imagePath).toBe(
+        'https://static-images.ifood.com.br/pratos/m1/foto.png',
+      );
+      expect(snapshot.items[0].optionGroups).toEqual([]);
+    });
+
+    it('item sem campos de foto/grupos nao ganha valor inventado', async () => {
+      // Ausencia afirma "o parceiro nao contou" — o planejador decide o
+      // conservadorismo, nao o adapter.
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'includeItems=true': [
+          {
+            status: 200,
+            body: [
+              {
+                id: 'c1',
+                name: 'Bebidas',
+                status: 'AVAILABLE',
+                items: [
+                  {
+                    id: 'i1',
+                    externalCode: 'p1',
+                    name: 'Suco',
+                    price: { value: 8 },
+                    status: 'AVAILABLE',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        '/catalogs': [CATALOGS_OK],
+      });
+
+      const snapshot = await adapter.fetchPartnerCatalog(context);
+
+      expect('imagePath' in snapshot.items[0]).toBe(false);
+      expect('optionGroups' in snapshot.items[0]).toBe(false);
+    });
+
+    it('item sem campo de descricao nao ganha null inventado', async () => {
+      // null afirma "sem descricao la"; ausencia afirma "o parceiro nao
+      // contou". Inventar null condenaria todo item com descricao local a
+      // UPDATE eterno.
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'includeItems=true': [
+          {
+            status: 200,
+            body: [
+              {
+                id: 'c1',
+                name: 'Sobremesas',
+                status: 'AVAILABLE',
+                items: [
+                  {
+                    id: 'i1',
+                    externalCode: 'p1',
+                    name: 'Pudim',
+                    price: { value: 10 },
+                    status: 'AVAILABLE',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        '/catalogs': [CATALOGS_OK],
+      });
+
+      const snapshot = await adapter.fetchPartnerCatalog(context);
+
+      expect('description' in snapshot.items[0]).toBe(false);
+    });
+  });
+
+  describe('uploadCatalogImage', () => {
+    it('envia o corpo com prefixo data-URI e devolve o caminho relativo', async () => {
+      // Provado contra a API real: base64 puro responde 400 "NotABase64" — o
+      // prefixo `data:<mime>;base64,` faz parte do contrato.
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/image/upload': [
+          { status: 201, body: { imagePath: 'merchant-1/foto.png' } },
+        ],
+      });
+
+      const uploaded = await adapter.uploadCatalogImage(context, {
+        base64: 'QUJD',
+        contentType: 'image/png',
+      });
+
+      expect(uploaded).toEqual({ imagePath: 'merchant-1/foto.png' });
+      const upload = calls.find((call) => call.url.includes('/image/upload'));
+      expect(upload?.method).toBe('POST');
+      expect(upload?.url).toContain(
+        '/catalog/v2.0/merchants/merchant-1/image/upload',
+      );
+      expect(JSON.parse(upload?.body ?? '{}')).toEqual({
+        image: 'data:image/png;base64,QUJD',
+      });
+    });
+
+    it('recusa do parceiro lanca com o motivo, e 5xx marca como repetivel', async () => {
+      const rejected = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/image/upload': [
+          { status: 400, body: { error: { message: 'NotABase64' } } },
+        ],
+      });
+      await expect(
+        rejected.adapter.uploadCatalogImage(context, {
+          base64: 'x',
+          contentType: 'image/png',
+        }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_IMAGE_UPLOAD_FAILED',
+        retryable: false,
+        message: expect.stringContaining('NotABase64'),
+      });
+
+      const unstable = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/image/upload': [{ status: 503 }],
+      });
+      await expect(
+        unstable.adapter.uploadCatalogImage(context, {
+          base64: 'x',
+          contentType: 'image/png',
+        }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_IMAGE_UPLOAD_FAILED',
+        retryable: true,
+      });
+    });
+
+    it('2xx sem imagePath tambem e falha — cache apontando para o nada e pior', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/image/upload': [{ status: 201, body: {} }],
+      });
+
+      await expect(
+        adapter.uploadCatalogImage(context, {
+          base64: 'QUJD',
+          contentType: 'image/png',
+        }),
+      ).rejects.toMatchObject({ code: 'IFOOD_IMAGE_PATH_ABSENT' });
+    });
+  });
+
+  /**
+   * Eventos DELIVERY (ASSIGN_DRIVER, PICKUP/DROP_CODE...) nao sao estado de
+   * pedido: nao viram registro canonico, mas alimentam a logistica do vinculo.
+   * Eles saem na MESMA pagina que sera confirmada — um segundo polling
+   * disputaria a fila com o ack e perderia eventos.
+   */
+  describe('eventos enriquecidos de logistica (fullCode/metadata)', () => {
+    it('pull expoe channelEvents com fullCode, metadata e createdAt', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: [
+              { id: 'evt-1', code: 'PLC', orderId: 'order-1' },
+              {
+                id: 'evt-2',
+                code: 'ADR',
+                fullCode: 'ASSIGN_DRIVER',
+                orderId: 'order-1',
+                createdAt: '2026-07-31T12:00:00Z',
+                metadata: {
+                  deliveryId: 'del-1',
+                  deliveryType: 'MAIN',
+                  workerName: 'Maria Entregadora',
+                  workerPhotoUrl: 'https://cdn/foto.png',
+                  workerVehicleType: 'MOTORCYCLE',
+                },
+              },
+            ],
+          },
+        ],
+        '/order/v1.0/orders/': [
+          {
+            status: 200,
+            body: { id: 'order-1', displayId: '7352', items: [] },
+          },
+        ],
+      });
+
+      const page = await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 50,
+      });
+
+      expect(page.channelEvents).toHaveLength(2);
+      expect(page.channelEvents[1]).toEqual({
+        id: 'evt-2',
+        code: 'ADR',
+        fullCode: 'ASSIGN_DRIVER',
+        orderId: 'order-1',
+        createdAt: '2026-07-31T12:00:00Z',
+        metadata: expect.objectContaining({
+          workerName: 'Maria Entregadora',
+          workerVehicleType: 'MOTORCYCLE',
+        }),
+      });
+      // O evento de logistica tambem e confirmado: evento nao confirmado
+      // volta em todo polling para sempre.
+      expect(page.acknowledgeTokens).toEqual(['evt-1', 'evt-2']);
+      // E nao vira registro canonico proprio: nao e estado de pedido.
+      expect(page.records).toHaveLength(1);
+    });
+
+    it('NAO confirma evento de pedido alem do corte de limit — ele precisa voltar', async () => {
+      // Pico de almoco: mais pedidos na fila de eventos do que o pageSize.
+      // Confirmar o excedente sem materializar o perderia para sempre (o
+      // iFood nao reentrega evento confirmado) — 10 vendas morreriam em
+      // silencio ate o CAN por decurso de prazo chegar.
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: [
+              { id: 'evt-a', code: 'PLC', orderId: 'order-a' },
+              { id: 'evt-b', code: 'PLC', orderId: 'order-b' },
+              { id: 'evt-c', code: 'PLC', orderId: 'order-c' },
+              { id: 'evt-keepalive', code: 'KEEPALIVE' },
+            ],
+          },
+        ],
+        '/order/v1.0/orders/order-a': [
+          { status: 200, body: { id: 'order-a', items: [] } },
+        ],
+        '/order/v1.0/orders/order-b': [
+          { status: 200, body: { id: 'order-b', items: [] } },
+        ],
+      });
+
+      const page = await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 2,
+      });
+
+      // So dois pedidos couberam nesta pagina...
+      expect(page.records.map((record) => record.externalId)).toEqual([
+        'order-a',
+        'order-b',
+      ]);
+      // ...entao o terceiro NAO e confirmado e volta no proximo polling. O
+      // KEEPALIVE (ignorado de proposito) segue confirmado, como a doc manda.
+      expect(page.acknowledgeTokens).toEqual([
+        'evt-a',
+        'evt-b',
+        'evt-keepalive',
+      ]);
+    });
+
+    it('metadata ausente vira null, nunca lanca', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: [
+              {
+                id: 'evt-1',
+                code: 'DAR',
+                fullCode: 'DELIVERY_PICKUP_CODE_REQUESTED',
+                orderId: 'order-1',
+              },
+            ],
+          },
+        ],
+      });
+
+      const events = await adapter.pollEvents(context);
+
+      expect(events).toEqual([
+        {
+          id: 'evt-1',
+          code: 'DAR',
+          fullCode: 'DELIVERY_PICKUP_CODE_REQUESTED',
+          orderId: 'order-1',
+          createdAt: null,
+          metadata: null,
+        },
+      ]);
+    });
+
+    it('evento sem fullCode segue vivo com os campos historicos', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          { status: 200, body: [{ id: 'evt-1', code: 'PLC', orderId: 'o1' }] },
+        ],
+      });
+
+      const events = await adapter.pollEvents(context);
+
+      expect(events[0]).toMatchObject({
+        id: 'evt-1',
+        code: 'PLC',
+        orderId: 'o1',
+        fullCode: null,
+        metadata: null,
+      });
+    });
+  });
+
+  describe('fetchDeliveryTracking (logistica DO iFood)', () => {
+    it('200 devolve posicao e ETAs, tolerante a campo ausente', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/tracking': [
+          {
+            status: 200,
+            body: {
+              latitude: -23.55,
+              longitude: -46.63,
+              expectedDelivery: '2026-07-31T13:40:00Z',
+              trackDate: '2026-07-31T13:20:00Z',
+            },
+          },
+        ],
+      });
+
+      const tracking = await adapter.fetchDeliveryTracking(context, 'order-1');
+
+      expect(tracking).toEqual({
+        unavailable: false,
+        latitude: -23.55,
+        longitude: -46.63,
+        expectedDelivery: '2026-07-31T13:40:00Z',
+        trackDate: '2026-07-31T13:20:00Z',
+        pickupEtaStart: null,
+        deliveryEtaEnd: null,
+      });
+      const call = calls.find((entry) => entry.url.includes('/tracking'));
+      expect(call?.url).toContain('/order/v1.0/orders/order-1/tracking');
+      expect(call?.method).toBe('GET');
+    });
+
+    /**
+     * Provado por sonda no sandbox (2026-07-31): antes do ASSIGN_DRIVER o
+     * endpoint responde 404 {"code":"TrackNotFound"}. Isso e ESTADO — o
+     * sandbox nunca mobiliza entregador fisico — e tratar como erro deixaria
+     * a UI gritando sobre um pedido perfeitamente normal.
+     */
+    it('404 e estado NOT_ALLOCATED, nunca erro', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/tracking': [
+          {
+            status: 404,
+            body: {
+              code: 'TrackNotFound',
+              status: 404,
+              message: 'Track not found',
+            },
+          },
+        ],
+      });
+
+      await expect(
+        adapter.fetchDeliveryTracking(context, 'order-1'),
+      ).resolves.toEqual({ unavailable: true, reason: 'NOT_ALLOCATED' });
+    });
+
+    it('coordenada 0,0 vira null — Golfo da Guine nao e entregador', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/tracking': [{ status: 200, body: { latitude: 0, longitude: 0 } }],
+      });
+
+      const tracking = await adapter.fetchDeliveryTracking(context, 'order-1');
+
+      expect(tracking).toMatchObject({ latitude: null, longitude: null });
+    });
+
+    it('5xx lanca erro tipado repetivel com a reclamacao do parceiro', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/tracking': [
+          { status: 503, body: { message: 'upstream indisponivel' } },
+        ],
+      });
+
+      await expect(
+        adapter.fetchDeliveryTracking(context, 'order-1'),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_TRACKING_FAILED',
+        retryable: true,
+        message: expect.stringContaining('upstream indisponivel'),
+      });
+    });
+
+    it('2xx que nao e objeto JSON e recusado, nao vira mapa vazio', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/tracking': [{ status: 200, body: '<html>proxy</html>' }],
+      });
+
+      await expect(
+        adapter.fetchDeliveryTracking(context, 'order-1'),
+      ).rejects.toMatchObject({ code: 'IFOOD_TRACKING_MALFORMED' });
+    });
+  });
+
+  /**
+   * A doc oficial diverge entre `valid` e `success` no corpo do 200 — o
+   * parser aceita os dois. Qualquer outro shape lanca: inventar `true`
+   * validaria codigo errado; inventar `false` negaria coleta legitima.
+   */
+  describe('validatePickupCode / verifyDeliveryCode', () => {
+    it('le `valid` do corpo e envia {code} no caminho de COLETA', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/validatePickupCode': [{ status: 200, body: { valid: true } }],
+      });
+
+      const result = await adapter.validatePickupCode(
+        context,
+        'order-1',
+        '1234',
+      );
+
+      expect(result).toEqual({ valid: true });
+      const call = calls.find((entry) =>
+        entry.url.includes('validatePickupCode'),
+      );
+      expect(call?.url).toContain(
+        '/order/v1.0/orders/order-1/validatePickupCode',
+      );
+      expect(call?.method).toBe('POST');
+      expect(JSON.parse(call?.body ?? '{}')).toEqual({ code: '1234' });
+    });
+
+    it('le `success` quando o parceiro responde no outro dialeto da doc', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/verifyDeliveryCode': [{ status: 200, body: { success: false } }],
+      });
+
+      await expect(
+        adapter.verifyDeliveryCode(context, 'order-1', '9999'),
+      ).resolves.toEqual({ valid: false });
+    });
+
+    it('entrega na porta usa o caminho separado verifyDeliveryCode', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/verifyDeliveryCode': [{ status: 200, body: { valid: true } }],
+      });
+
+      await adapter.verifyDeliveryCode(context, 'order-1', '4321');
+
+      const call = calls.find((entry) =>
+        entry.url.includes('verifyDeliveryCode'),
+      );
+      expect(call?.url).toContain(
+        '/order/v1.0/orders/order-1/verifyDeliveryCode',
+      );
+    });
+
+    it('2xx sem valid nem success lanca com o corpo descrito', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/validatePickupCode': [
+          { status: 200, body: { message: 'shape novo' } },
+        ],
+      });
+
+      await expect(
+        adapter.validatePickupCode(context, 'order-1', '1234'),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_PICKUP_CODE_VALIDATION_FAILED',
+        message: expect.stringContaining('shape novo'),
+      });
+    });
+
+    it('recusa do parceiro carrega a reclamacao; 5xx e repetivel', async () => {
+      const rejected = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/validatePickupCode': [
+          { status: 400, body: { error: { message: 'code invalido' } } },
+        ],
+      });
+      await expect(
+        rejected.adapter.validatePickupCode(context, 'order-1', '0000'),
+      ).rejects.toMatchObject({
+        retryable: false,
+        message: expect.stringContaining('code invalido'),
+      });
+
+      const unstable = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/verifyDeliveryCode': [{ status: 503 }],
+      });
+      await expect(
+        unstable.adapter.verifyDeliveryCode(context, 'order-1', '0000'),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_DELIVERY_CODE_VERIFY_FAILED',
+        retryable: true,
+      });
+    });
+
+    it('codigo vazio nao gera chamada de rede', async () => {
+      const { adapter, calls } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+
+      await expect(
+        adapter.validatePickupCode(context, 'order-1', '   '),
+      ).rejects.toMatchObject({ code: 'IFOOD_PICKUP_CODE_VALIDATION_FAILED' });
+      expect(calls).toHaveLength(0);
+    });
+  });
+
+  describe('fetchFinancialEvents (Financial v3)', () => {
+    it('devolve a pagina crua tipada preservando o sinal em string', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/financial-events': [
+          {
+            status: 200,
+            body: {
+              page: 1,
+              size: 100,
+              hasNextPage: true,
+              financialEvents: [
+                {
+                  name: 'ORDER_COMMISSION',
+                  amount: { value: '-11.52' },
+                  billing: { baseValue: '96.00', feePercentage: '12.00' },
+                  reference: { type: 'ORDER', id: 'order-1' },
+                  hasTransferImpact: true,
+                  settlement: { expectedDate: '2026-08-07' },
+                },
+                {
+                  name: 'ORDER_PAYMENT',
+                  amount: { value: '96.00' },
+                  // reference.id numerico vira string; campos ausentes viram
+                  // null, nunca zero.
+                  reference: { type: 'ORDER', id: 7352 },
+                  hasTransferImpact: false,
+                },
+              ],
+            },
+          },
+        ],
+      });
+
+      const page = await adapter.fetchFinancialEvents(context, {
+        beginDate: '2026-07-30',
+        endDate: '2026-07-31',
+        page: 1,
+        size: 100,
+      });
+
+      expect(page.hasNextPage).toBe(true);
+      expect(page.financialEvents[0]).toEqual({
+        name: 'ORDER_COMMISSION',
+        amount: { value: '-11.52' },
+        billing: { baseValue: '96.00', feePercentage: '12.00' },
+        reference: { type: 'ORDER', id: 'order-1' },
+        hasTransferImpact: true,
+        settlement: { expectedDate: '2026-08-07' },
+      });
+      expect(page.financialEvents[1]).toMatchObject({
+        amount: { value: '96.00' },
+        billing: { baseValue: null, feePercentage: null },
+        reference: { type: 'ORDER', id: '7352' },
+        hasTransferImpact: false,
+        settlement: { expectedDate: null },
+      });
+
+      const call = calls.find((entry) =>
+        entry.url.includes('financial-events'),
+      );
+      expect(call?.url).toContain(
+        '/financial/v3.0/merchants/merchant-1/financial-events',
+      );
+      expect(call?.url).toContain('beginDate=2026-07-30');
+      expect(call?.url).toContain('endDate=2026-07-31');
+      expect(call?.url).toContain('page=1');
+      expect(call?.url).toContain('size=100');
+    });
+
+    /**
+     * O sandbox responde 404 no Financial v3 — DOCUMENTADO como esperado (o
+     * modulo exige homologacao propria com CNPJ). `FINANCIAL_UNAVAILABLE`
+     * retryable=false e o contrato com o job de conciliacao: execucao pulada
+     * com motivo, sem alarde.
+     */
+    it.each([404, 403])(
+      'HTTP %i vira FINANCIAL_UNAVAILABLE nao-repetivel',
+      async (status) => {
+        const { adapter } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          '/financial-events': [{ status }],
+        });
+
+        await expect(
+          adapter.fetchFinancialEvents(context, {
+            beginDate: '2026-07-30',
+            endDate: '2026-07-31',
+          }),
+        ).rejects.toMatchObject({
+          code: 'FINANCIAL_UNAVAILABLE',
+          retryable: false,
+        });
+      },
+    );
+
+    it('5xx e falha repetivel com a reclamacao do parceiro', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/financial-events': [
+          { status: 500, body: { message: 'instabilidade' } },
+        ],
+      });
+
+      await expect(
+        adapter.fetchFinancialEvents(context, {
+          beginDate: '2026-07-30',
+          endDate: '2026-07-31',
+        }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_FINANCIAL_EVENTS_FAILED',
+        retryable: true,
+        message: expect.stringContaining('instabilidade'),
+      });
+    });
+
+    it('2xx que nao e objeto e recusado — dia sem eventos inventado concilia errado', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/financial-events': [{ status: 200, body: '<html>proxy</html>' }],
+      });
+
+      await expect(
+        adapter.fetchFinancialEvents(context, {
+          beginDate: '2026-07-30',
+          endDate: '2026-07-31',
+        }),
+      ).rejects.toMatchObject({ code: 'IFOOD_FINANCIAL_EVENTS_MALFORMED' });
+    });
+  });
+
+  /**
+   * Logistica reversa: frota PROPRIA reportada ao iFood. Caminhos confirmados
+   * por sonda no sandbox em 2026-07-31 contra pedidos reais do espelho:
+   * assignDriver/goingToDestination/arrivedAtDestination responderam 202 (e
+   * as variantes, 404 "no Route matched").
+   */
+  describe('comandos REPORT_* (logistica reversa)', () => {
+    it('declara os tres comandos novos como suportados', () => {
+      const { adapter } = buildAdapter({});
+      expect(adapter.supportedCommands).toEqual(
+        expect.arrayContaining([
+          'REPORT_DRIVER_ASSIGNED',
+          'REPORT_DISPATCHED',
+          'REPORT_ARRIVED_AT_DESTINATION',
+        ]),
+      );
+    });
+
+    it('REPORT_DRIVER_ASSIGNED envia o entregador para assignDriver', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/assignDriver': [{ status: 202 }],
+      });
+
+      const outcome = await adapter.sendCommand!(context, {
+        type: commandType('REPORT_DRIVER_ASSIGNED'),
+        externalId: 'order-1',
+        idempotencyKey: 'k1',
+        payload: {
+          workerName: 'Joao Motoboy',
+          // Mascara comum de agenda: a sonda provou que o parceiro exige
+          // 9-13 caracteres — digitos puros passam ("+55 (11) 9..." nao).
+          workerPhone: '+55 (11) 91234-5678',
+          workerVehicleType: 'bicycle',
+        },
+      });
+
+      expect(outcome).toEqual({
+        kind: 'SUCCESS',
+        providerRef: 'assignDriver:order-1',
+      });
+      const call = calls.find((entry) => entry.url.includes('assignDriver'));
+      expect(call?.url).toContain(
+        '/logistics/v1.0/orders/order-1/assignDriver',
+      );
+      expect(call?.method).toBe('POST');
+      expect(JSON.parse(call?.body ?? '{}')).toEqual({
+        workerName: 'Joao Motoboy',
+        workerPhone: '5511912345678',
+        workerVehicleType: 'BICYCLE',
+      });
+    });
+
+    it.each([
+      ['REPORT_DISPATCHED', 'goingToDestination'],
+      ['REPORT_ARRIVED_AT_DESTINATION', 'arrivedAtDestination'],
+    ])('%s marca o pedido via %s com corpo vazio', async (type, action) => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        [`/${action}`]: [{ status: 202 }],
+      });
+
+      const outcome = await adapter.sendCommand!(context, {
+        type: commandType(type),
+        externalId: 'order-1',
+        idempotencyKey: 'k1',
+      });
+
+      expect(outcome).toEqual({
+        kind: 'SUCCESS',
+        providerRef: `${action}:order-1`,
+      });
+      const call = calls.find((entry) => entry.url.includes(action));
+      expect(call?.url).toContain(`/logistics/v1.0/orders/order-1/${action}`);
+      expect(call?.body).toBe('{}');
+    });
+
+    it('400 vira PERMANENT com a reclamacao do parceiro descrita', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/assignDriver': [
+          {
+            status: 400,
+            body: {
+              error: {
+                code: 'InvalidParameter',
+                message:
+                  "Field 'workerPhone' must have between 9 and 13 characters.",
+              },
+            },
+          },
+        ],
+      });
+
+      const outcome = await adapter.sendCommand!(context, {
+        type: commandType('REPORT_DRIVER_ASSIGNED'),
+        externalId: 'order-1',
+        idempotencyKey: 'k1',
+        payload: { workerName: 'Joao' },
+      });
+
+      expect(outcome.kind).toBe('PERMANENT');
+      expect((outcome as { error: string }).error).toContain('workerPhone');
+    });
+
+    it('5xx e TRANSIENT; queda de conexao e UNKNOWN', async () => {
+      const unstable = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/goingToDestination': [{ status: 503 }],
+      });
+      await expect(
+        unstable.adapter.sendCommand!(context, {
+          type: commandType('REPORT_DISPATCHED'),
+          externalId: 'order-1',
+          idempotencyKey: 'k1',
+        }),
+      ).resolves.toMatchObject({ kind: 'TRANSIENT' });
+
+      const offline = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        offline.adapter.sendCommand!(context, {
+          type: commandType('REPORT_ARRIVED_AT_DESTINATION'),
+          externalId: 'order-1',
+          idempotencyKey: 'k1',
+        }),
+      ).resolves.toMatchObject({ kind: 'UNKNOWN' });
+    });
+  });
+
+  /**
+   * Motivos de cancelamento sao DINAMICOS por estado do pedido — a
+   * homologacao reprova lista fixa, entao a UI exibe exatamente o que este
+   * GET devolveu. Shapes provados por sonda no sandbox (2026-07-31).
+   */
+  describe('fetchCancellationReasons', () => {
+    it('le a lista tolerando os dois dialetos de campo', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/cancellationReasons': [
+          {
+            status: 200,
+            body: [
+              { cancelCodeId: '501', description: 'PROBLEMAS DE SISTEMA' },
+              { code: '503', reason: 'ITEM INDISPONIVEL' },
+              // Sem codigo nao ha o que devolver no requestCancellation.
+              { description: 'orfa, descartada' },
+            ],
+          },
+        ],
+      });
+
+      const reasons = await adapter.fetchCancellationReasons(
+        context,
+        'order-1',
+      );
+
+      expect(reasons).toEqual([
+        { code: '501', description: 'PROBLEMAS DE SISTEMA' },
+        { code: '503', description: 'ITEM INDISPONIVEL' },
+      ]);
+      const call = calls.find((entry) =>
+        entry.url.includes('/cancellationReasons'),
+      );
+      expect(call?.method).toBe('GET');
+      expect(call?.url).toContain(
+        '/order/v1.0/orders/order-1/cancellationReasons',
+      );
+    });
+
+    /**
+     * Provado por sonda: pedido sem motivo valido AGORA responde 204 sem
+     * corpo. E lista vazia legitima, nunca erro — derrubar aqui esconderia
+     * do operador que o parceiro simplesmente nao aceita cancelar neste
+     * estado.
+     */
+    it('204 sem corpo e lista vazia, nao erro', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/cancellationReasons': [{ status: 204 }],
+      });
+
+      await expect(
+        adapter.fetchCancellationReasons(context, 'order-1'),
+      ).resolves.toEqual([]);
+    });
+
+    it('4xx lanca com a reclamacao do parceiro descrita', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/cancellationReasons': [
+          {
+            status: 404,
+            body: { error: { message: 'Order not found' } },
+          },
+        ],
+      });
+
+      await expect(
+        adapter.fetchCancellationReasons(context, 'order-1'),
+      ).rejects.toThrow('Order not found');
+    });
+
+    it('2xx que nao e lista e recusado — modal vazio confiante e pior', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/cancellationReasons': [{ status: 200, body: { html: 'proxy' } }],
+      });
+
+      await expect(
+        adapter.fetchCancellationReasons(context, 'order-1'),
+      ).rejects.toThrow('nao e uma lista');
+    });
+  });
+
+  /**
+   * Recusar um pedido no iFood E pedir cancelamento. Body provado por sonda:
+   * `{reason, cancellationCode}` responde 202; sem `cancellationCode` o
+   * parceiro responde 400 "Field 'cancellationCode' is required". O 202 nao e
+   * veredito — ele chega como CANCELLED ou CANCELLATION_REQUEST_FAILED no
+   * polling.
+   */
+  describe('comando REQUEST_CANCELLATION', () => {
+    it('declara o comando como suportado', () => {
+      expect(adapterCommands()).toContain('REQUEST_CANCELLATION');
+    });
+
+    it('envia code+description no shape que a sonda confirmou', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/requestCancellation': [{ status: 202 }],
+      });
+
+      const outcome = await adapter.sendCommand(context, {
+        type: commandType('REQUEST_CANCELLATION'),
+        externalId: 'order-1',
+        idempotencyKey: 'k1',
+        payload: { code: '503', description: 'ITEM INDISPONIVEL' },
+      });
+
+      expect(outcome.kind).toBe('SUCCESS');
+      const call = calls.find((entry) =>
+        entry.url.includes('/requestCancellation'),
+      );
+      expect(call?.url).toContain(
+        '/order/v1.0/orders/order-1/requestCancellation',
+      );
+      expect(JSON.parse(call?.body ?? '{}')).toEqual({
+        reason: 'ITEM INDISPONIVEL',
+        cancellationCode: '503',
+      });
+    });
+
+    it('sem codigo nao ha chamada de rede — o parceiro recusaria', async () => {
+      const { adapter, calls } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+
+      const outcome = await adapter.sendCommand(context, {
+        type: commandType('REQUEST_CANCELLATION'),
+        externalId: 'order-1',
+        idempotencyKey: 'k1',
+        payload: { description: 'sem codigo' },
+      });
+
+      expect(outcome).toEqual({
+        kind: 'PERMANENT',
+        error: 'IFOOD_CANCELLATION_WITHOUT_CODE',
+      });
+      expect(calls).toHaveLength(0);
+    });
+
+    it('4xx e PERMANENT com a reclamacao descrita; 5xx e TRANSIENT', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/requestCancellation': [
+          {
+            status: 400,
+            body: {
+              error: {
+                message:
+                  "Invalid cancellation request: Field 'cancellationCode' is required",
+              },
+            },
+          },
+          { status: 502 },
+        ],
+      });
+
+      const denied = await adapter.sendCommand(context, {
+        type: commandType('REQUEST_CANCELLATION'),
+        externalId: 'order-1',
+        idempotencyKey: 'k1',
+        payload: { code: '999' },
+      });
+      expect(denied.kind).toBe('PERMANENT');
+      expect(denied.error).toContain('cancellationCode');
+
+      const unavailable = await adapter.sendCommand(context, {
+        type: commandType('REQUEST_CANCELLATION'),
+        externalId: 'order-1',
+        idempotencyKey: 'k2',
+        payload: { code: '999' },
+      });
+      expect(unavailable.kind).toBe('TRANSIENT');
+    });
+  });
+
+  /**
+   * READY_TO_PICKUP avisa o cliente que o pedido esta pronto — OBRIGATORIO em
+   * TAKEOUT; em DELIVERY com entregador iFood e o aviso de pronto-para-coleta.
+   * Rota POST /readyToPickup provada por sonda (202).
+   */
+  describe('comando READY_TO_PICKUP', () => {
+    it('declara o comando e envia o POST readyToPickup', async () => {
+      expect(adapterCommands()).toContain('READY_TO_PICKUP');
+
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/readyToPickup': [{ status: 202 }],
+      });
+
+      const outcome = await adapter.sendCommand(context, {
+        type: commandType('READY_TO_PICKUP'),
+        externalId: 'order-1',
+        idempotencyKey: 'k1',
+      });
+
+      expect(outcome.kind).toBe('SUCCESS');
+      const call = calls.find((entry) => entry.url.includes('/readyToPickup'));
+      expect(call?.method).toBe('POST');
+      expect(call?.url).toContain('/order/v1.0/orders/order-1/readyToPickup');
+    });
+
+    it('pedido ja alem desse estado e definitivo, sem repetir', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/readyToPickup': [{ status: 409 }],
+      });
+
+      const outcome = await adapter.sendCommand(context, {
+        type: commandType('READY_TO_PICKUP'),
+        externalId: 'order-1',
+        idempotencyKey: 'k1',
+      });
+
+      expect(outcome.kind).toBe('PERMANENT');
+    });
+  });
+
+  /**
+   * Plataforma de Negociacao. Caminhos provados por sonda com disputeId
+   * inexistente (rota errada = 404 "no Route matched"; rota certa = 400
+   * DISPUTE_NOT_FOUND): accept/reject em /order/v1.0/disputes/{id}/...,
+   * contraproposta em /disputes/{id}/alternatives/{alternativeId}.
+   */
+  describe('respondDispute', () => {
+    it('ACCEPT posta no caminho confirmado e devolve ok com o corpo cru', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/disputes/': [{ status: 202, body: { accepted: true } }],
+      });
+
+      const result = await adapter.respondDispute(context, 'disp-1', {
+        kind: 'ACCEPT',
+      });
+
+      expect(result).toEqual({ ok: true, raw: { accepted: true } });
+      const call = calls.find((entry) => entry.url.includes('/disputes/'));
+      expect(call?.method).toBe('POST');
+      expect(call?.url).toContain('/order/v1.0/disputes/disp-1/accept');
+      expect(call?.body).toBe('{}');
+    });
+
+    /**
+     * A sonda provou que o reject EXIGE `reason` (400
+     * DISPUTE_REQUIRED_FIELDS_WERE_NOT_SENT sem ele) — o body do chamador
+     * segue integro ate o parceiro.
+     */
+    it('REJECT leva o body com o motivo do operador', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/disputes/': [{ status: 202 }],
+      });
+
+      await adapter.respondDispute(context, 'disp-1', {
+        kind: 'REJECT',
+        body: { reason: 'Pedido saiu completo' },
+      });
+
+      const call = calls.find((entry) => entry.url.includes('/disputes/'));
+      expect(call?.url).toContain('/order/v1.0/disputes/disp-1/reject');
+      expect(JSON.parse(call?.body ?? '{}')).toEqual({
+        reason: 'Pedido saiu completo',
+      });
+    });
+
+    it('ALTERNATIVE roteia pelo alternativeId e nao o vaza no corpo', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/disputes/': [{ status: 202 }],
+      });
+
+      await adapter.respondDispute(context, 'disp-1', {
+        kind: 'ALTERNATIVE',
+        body: {
+          alternativeId: 'alt-9',
+          type: 'ADDITIONAL_TIME',
+          metadata: { ADDITIONAL_TIME_VALUE: '10' },
+        },
+      });
+
+      const call = calls.find((entry) => entry.url.includes('/disputes/'));
+      expect(call?.url).toContain(
+        '/order/v1.0/disputes/disp-1/alternatives/alt-9',
+      );
+      expect(JSON.parse(call?.body ?? '{}')).toEqual({
+        type: 'ADDITIONAL_TIME',
+        metadata: { ADDITIONAL_TIME_VALUE: '10' },
+      });
+    });
+
+    it('ALTERNATIVE sem alternativeId nao gera chamada — gastaria o prazo num 404', async () => {
+      const { adapter, calls } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+
+      await expect(
+        adapter.respondDispute(context, 'disp-1', {
+          kind: 'ALTERNATIVE',
+          body: { type: 'REFUND' },
+        }),
+      ).rejects.toThrow('alternativeId');
+      expect(calls).toHaveLength(0);
+    });
+
+    it('recusa do parceiro lanca tipado com a reclamacao; 5xx e repetivel', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/disputes/': [
+          {
+            status: 400,
+            body: {
+              message: 'Dispute [disp-1] not found',
+              code: 'DISPUTE_NOT_FOUND',
+            },
+          },
+          { status: 503 },
+        ],
+      });
+
+      await expect(
+        adapter.respondDispute(context, 'disp-1', { kind: 'ACCEPT' }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_DISPUTE_RESPOND_FAILED',
+        retryable: false,
+        message: expect.stringContaining('not found'),
+      });
+
+      await expect(
+        adapter.respondDispute(context, 'disp-1', { kind: 'ACCEPT' }),
+      ).rejects.toMatchObject({ retryable: true });
+    });
+  });
+
+  /**
+   * Os eventos HANDSHAKE (Plataforma de Negociacao) nao sao estado de pedido:
+   * nao viram registro canonico, mas o sync precisa deles COM o metadata
+   * integral (disputeId, action, expiresAt) — e na MESMA pagina que sera
+   * confirmada, porque o iFood nao reentrega evento ja confirmado.
+   */
+  describe('eventos HANDSHAKE no channelEvents', () => {
+    it('HANDSHAKE_DISPUTE/SETTLEMENT chegam com metadata integral e sem virar registro', async () => {
+      const metadata = {
+        disputeId: 'disp-1',
+        action: 'AFTER_DELIVERY',
+        expiresAt: '2026-07-31T21:00:00Z',
+        alternatives: [{ id: 'alt-9', type: 'REFUND' }],
+      };
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: [
+              {
+                id: 'evt-h1',
+                code: 'HSD',
+                fullCode: 'HANDSHAKE_DISPUTE',
+                orderId: 'order-1',
+                metadata,
+              },
+              {
+                id: 'evt-h2',
+                code: 'HST',
+                fullCode: 'HANDSHAKE_SETTLEMENT',
+                orderId: 'order-1',
+                metadata: { disputeId: 'disp-1', status: 'ACCEPTED' },
+              },
+            ],
+          },
+        ],
+      });
+
+      const page = await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 50,
+      });
+
+      // Nao e estado de pedido: nenhum registro canonico nasce daqui.
+      expect(page.records).toEqual([]);
+      const dispute = page.channelEvents.find(
+        (event) => event.fullCode === 'HANDSHAKE_DISPUTE',
+      );
+      expect(dispute?.metadata).toEqual(metadata);
+      const settlement = page.channelEvents.find(
+        (event) => event.fullCode === 'HANDSHAKE_SETTLEMENT',
+      );
+      expect(settlement?.metadata).toEqual({
+        disputeId: 'disp-1',
+        status: 'ACCEPTED',
+      });
+      // A pagina confirma os dois: quem nao consumir daqui perdeu.
+      expect(page.acknowledgeTokens).toEqual(['evt-h1', 'evt-h2']);
+    });
+  });
+
+  /**
+   * Onda 2 — modulo Merchant: status operacional, pausas (interruptions) e
+   * horarios. Shapes e vereditos provados por sonda na loja de teste em
+   * 2026-07-31 (probe-merchant-wave2*.mjs): status por operacao com
+   * validations cujo `message` e OBJETO {title,...}; POST de pausa 201 {id};
+   * DELETE 204/404/409-RecentlyCreated; opening-hours GET/PUT com a semana
+   * inteira.
+   */
+  describe('Onda 2 — merchant: status operacional', () => {
+    it('mapeia operacao, validations e reopenable do shape real do parceiro', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/merchant/v1.0/merchants/merchant-1/status': [
+          {
+            status: 200,
+            body: [
+              {
+                salesChannel: 'ifood-app',
+                operation: 'delivery',
+                available: true,
+                // Objeto {reopenable: boolean, ...} como a API real devolve.
+                reopenable: { reopenable: false, identifier: '', type: '' },
+                state: 'OK',
+                validations: [
+                  {
+                    id: 'is-connected',
+                    state: 'OK',
+                    code: 'is.connected.config',
+                    message: {
+                      title: 'Loja conectada a rede do iFood',
+                      subtitle: '',
+                      priority: 26,
+                    },
+                  },
+                  // String pura tolerada: versoes da doc mostram esse shape.
+                  {
+                    id: 'opening-hours',
+                    state: 'OK',
+                    message: 'Dentro do horario',
+                  },
+                ],
+                message: { title: 'Loja aberta', priority: 99 },
+              },
+            ],
+          },
+        ],
+      });
+
+      await expect(adapter.fetchMerchantStatus(context)).resolves.toEqual([
+        {
+          operation: 'delivery',
+          salesChannel: 'ifood-app',
+          state: 'OK',
+          available: true,
+          reopenable: false,
+          title: 'Loja aberta',
+          validations: [
+            {
+              id: 'is-connected',
+              state: 'OK',
+              message: 'Loja conectada a rede do iFood',
+            },
+            { id: 'opening-hours', state: 'OK', message: 'Dentro do horario' },
+          ],
+        },
+      ]);
+    });
+
+    it('4xx vira erro tipado com a reclamacao do parceiro descrita', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/merchant/v1.0/merchants/merchant-1/status': [
+          {
+            status: 403,
+            body: {
+              error: { code: 'Forbidden', message: 'no merchant scope' },
+            },
+          },
+        ],
+      });
+      await expect(adapter.fetchMerchantStatus(context)).rejects.toMatchObject({
+        code: 'IFOOD_MERCHANT_STATUS_FAILED',
+        retryable: false,
+        message: expect.stringContaining('no merchant scope'),
+      });
+    });
+
+    it('2xx que nao e lista e malformed — nunca "loja sem operacao"', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/merchant/v1.0/merchants/merchant-1/status': [
+          { status: 200, body: { proxy: 'html' } },
+        ],
+      });
+      await expect(adapter.fetchMerchantStatus(context)).rejects.toMatchObject({
+        code: 'IFOOD_MERCHANT_STATUS_MALFORMED',
+      });
+    });
+  });
+
+  describe('Onda 2 — merchant: pausas (interruptions)', () => {
+    it('cria a pausa com o motivo aparado e devolve o id do 201', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/interruptions': [
+          {
+            status: 201,
+            body: {
+              id: 'int-1',
+              description: 'Sem entregador',
+              start: '2026-07-31T21:00:00.000',
+              end: '2026-07-31T21:30:00.000',
+            },
+          },
+        ],
+      });
+      await expect(
+        adapter.createInterruption(context, {
+          description: '  Sem entregador  ',
+          start: '2026-07-31T21:00:00.000Z',
+          end: '2026-07-31T21:30:00.000Z',
+        }),
+      ).resolves.toEqual({ id: 'int-1' });
+      const post = calls.find(
+        (call) => call.method === 'POST' && call.url.includes('/interruptions'),
+      );
+      expect(JSON.parse(post?.body ?? '{}')).toEqual({
+        description: 'Sem entregador',
+        start: '2026-07-31T21:00:00.000Z',
+        end: '2026-07-31T21:30:00.000Z',
+      });
+    });
+
+    it('409 na criacao e o erro tipado de sobreposicao, nao repetivel', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/interruptions': [
+          {
+            status: 409,
+            body: {
+              error: {
+                code: 'InterruptionOverlap',
+                message: 'Interruption overlaps an existing one.',
+              },
+            },
+          },
+        ],
+      });
+      await expect(
+        adapter.createInterruption(context, {
+          description: 'Pausa',
+          start: '2026-07-31T21:00:00Z',
+          end: '2026-07-31T21:30:00Z',
+        }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_INTERRUPTION_OVERLAP',
+        retryable: false,
+        message: expect.stringContaining('overlaps'),
+      });
+    });
+
+    it('sem motivo recusa ANTES de qualquer chamada de rede', async () => {
+      const { adapter, request } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        adapter.createInterruption(context, {
+          description: '   ',
+          start: '2026-07-31T21:00:00Z',
+          end: '2026-07-31T21:30:00Z',
+        }),
+      ).rejects.toMatchObject({ code: 'IFOOD_INTERRUPTION_INVALID' });
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it('2xx sem id manda re-listar em vez de fingir sucesso', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/interruptions': [{ status: 201, body: {} }],
+      });
+      await expect(
+        adapter.createInterruption(context, {
+          description: 'Pausa',
+          start: '2026-07-31T21:00:00Z',
+          end: '2026-07-31T21:30:00Z',
+        }),
+      ).rejects.toMatchObject({ code: 'IFOOD_INTERRUPTION_ID_ABSENT' });
+    });
+
+    it('lista {id, description, start, end} com as datas em UTC explicito', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/interruptions': [
+          {
+            status: 200,
+            body: [
+              {
+                id: 'int-1',
+                // Como o parceiro devolve de verdade: UTC SEM sufixo de fuso.
+                start: '2026-07-31T20:40:50.651',
+                end: '2026-07-31T20:42:50.651',
+                description: 'Sem gas',
+              },
+              // Sem id nao ha "Reabrir agora" possivel: descartada.
+              { start: 'x', end: 'y', description: 'orfa' },
+            ],
+          },
+        ],
+      });
+      await expect(adapter.listInterruptions(context)).resolves.toEqual([
+        {
+          id: 'int-1',
+          description: 'Sem gas',
+          start: '2026-07-31T20:40:50.651Z',
+          end: '2026-07-31T20:42:50.651Z',
+        },
+      ]);
+    });
+
+    it('a data normalizada e o MESMO instante que o parceiro quis dizer', async () => {
+      // O bug que esta normalizacao mata: sem o `Z`, `new Date()` le a string
+      // como horario LOCAL. Em BRT (UTC-3) a pausa terminaria 3h depois e uma
+      // pausa vencida seguiria "ativa" na tela.
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/interruptions': [
+          {
+            status: 200,
+            body: [
+              {
+                id: 'int-1',
+                start: '2026-07-31T20:40:50.651',
+                end: '2026-07-31T20:42:50.651',
+                description: 'Sem gas',
+              },
+            ],
+          },
+        ],
+      });
+      const [pause] = await adapter.listInterruptions(context);
+      expect(new Date(pause.end as string).toISOString()).toBe(
+        '2026-07-31T20:42:50.651Z',
+      );
+      // E o filtro "ainda esta ativa?" acerta: as 21:00 UTC ja acabou.
+      expect(
+        new Date(pause.end as string) < new Date('2026-07-31T21:00:00.000Z'),
+      ).toBe(true);
+    });
+
+    it('data que ja traz fuso passa intacta; campo ausente vira null', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/interruptions': [
+          {
+            status: 200,
+            body: [
+              // Ja explicita: reinterpretar seria estragar o que estava certo.
+              {
+                id: 'com-z',
+                start: '2026-07-31T20:40:50.651Z',
+                end: '2026-07-31T17:42:50.651-03:00',
+                description: 'ja com fuso',
+              },
+              // Ausencia continua ausencia — nunca uma data inventada.
+              { id: 'sem-datas', description: 'sem janela' },
+            ],
+          },
+        ],
+      });
+      await expect(adapter.listInterruptions(context)).resolves.toEqual([
+        {
+          id: 'com-z',
+          description: 'ja com fuso',
+          start: '2026-07-31T20:40:50.651Z',
+          end: '2026-07-31T17:42:50.651-03:00',
+        },
+        {
+          id: 'sem-datas',
+          description: 'sem janela',
+          start: null,
+          end: null,
+        },
+      ]);
+    });
+
+    it('lista 2xx que nao e lista e malformed; 5xx e retryable', async () => {
+      const malformed = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/interruptions': [{ status: 200, body: { proxy: 'html' } }],
+      });
+      await expect(
+        malformed.adapter.listInterruptions(context),
+      ).rejects.toMatchObject({ code: 'IFOOD_INTERRUPTIONS_MALFORMED' });
+
+      // 503 transitorio visto na sonda real: retryable, nunca permanente.
+      const transient = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/interruptions': [{ status: 503, body: 'upstream connect error' }],
+      });
+      await expect(
+        transient.adapter.listInterruptions(context),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_INTERRUPTIONS_LIST_FAILED',
+        retryable: true,
+      });
+    });
+
+    it('delete 204 resolve; 404 tambem — mas o RETORNO distingue os dois', async () => {
+      const deleted = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/interruptions/int-1': [{ status: 204 }],
+      });
+      await expect(
+        deleted.adapter.deleteInterruption(context, 'int-1'),
+      ).resolves.toEqual({ removed: true });
+
+      const gone = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/interruptions/int-1': [
+          {
+            status: 404,
+            body: {
+              error: {
+                code: 'InterruptionNotFound',
+                message: 'Interruption with ID int-1 is nonexistent.',
+              },
+            },
+          },
+        ],
+      });
+      // `removed:false` e o que impede a auditoria de afirmar uma reabertura
+      // que nunca aconteceu (e a tela de toastar "Loja reaberta" a toa).
+      await expect(
+        gone.adapter.deleteInterruption(context, 'int-1'),
+      ).resolves.toEqual({ removed: false });
+    });
+
+    it('delete 409 RecentlyCreatedInterruption e retryable — resolve sozinho (~70s provado)', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/interruptions/int-1': [
+          {
+            status: 409,
+            body: {
+              error: {
+                code: 'RecentlyCreatedInterruption',
+                message:
+                  'Interruption cannot be removed yet because it was recently created.',
+              },
+            },
+          },
+        ],
+      });
+      await expect(
+        adapter.deleteInterruption(context, 'int-1'),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_INTERRUPTION_TOO_RECENT',
+        retryable: true,
+        message: expect.stringContaining('recently created'),
+      });
+    });
+  });
+
+  describe('Onda 2 — merchant: horarios (opening-hours)', () => {
+    it('GET devolve storeId e turnos limpos (id do parceiro descartado)', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/opening-hours': [
+          {
+            status: 200,
+            body: {
+              storeId: 'merchant-1',
+              shifts: [
+                {
+                  id: 'shift-a',
+                  dayOfWeek: 'MONDAY',
+                  start: '00:00:00',
+                  duration: 1439,
+                },
+                {
+                  id: 'shift-b',
+                  dayOfWeek: 'FRIDAY',
+                  start: '18:00:00',
+                  duration: 240,
+                },
+              ],
+            },
+          },
+        ],
+      });
+      await expect(adapter.fetchOpeningHours(context)).resolves.toEqual({
+        storeId: 'merchant-1',
+        shifts: [
+          { dayOfWeek: 'MONDAY', start: '00:00:00', duration: 1439 },
+          { dayOfWeek: 'FRIDAY', start: '18:00:00', duration: 240 },
+        ],
+      });
+    });
+
+    it('turno ilegivel LANCA em vez de sumir — descartado viraria dia fechado no proximo PUT', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/opening-hours': [
+          {
+            status: 200,
+            body: {
+              storeId: 'merchant-1',
+              shifts: [{ dayOfWeek: 'MONDAY' }],
+            },
+          },
+        ],
+      });
+      await expect(adapter.fetchOpeningHours(context)).rejects.toMatchObject({
+        code: 'IFOOD_OPENING_HOURS_MALFORMED',
+      });
+    });
+
+    it('PUT manda a semana recebida so com {dayOfWeek, start, duration} e storeId defaultado', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/opening-hours': [{ status: 201, body: { storeId: 'merchant-1' } }],
+      });
+      await expect(
+        adapter.putOpeningHours(context, {
+          shifts: [
+            // Campo extra (id velho) e descartado: o PUT recria com ids novos.
+            {
+              dayOfWeek: 'MONDAY',
+              start: '11:00:00',
+              duration: 720,
+              id: 'stale',
+            } as never,
+          ],
+        }),
+      ).resolves.toBeUndefined();
+      const put = calls.find((call) => call.method === 'PUT');
+      expect(JSON.parse(put?.body ?? '{}')).toEqual({
+        storeId: 'merchant-1',
+        shifts: [{ dayOfWeek: 'MONDAY', start: '11:00:00', duration: 720 }],
+      });
+    });
+
+    it('PUT com lista vazia e recusado sem rede — fecharia a loja a semana inteira', async () => {
+      const { adapter, request } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        adapter.putOpeningHours(context, { shifts: [] }),
+      ).rejects.toMatchObject({ code: 'IFOOD_OPENING_HOURS_EMPTY' });
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it('PUT 4xx descreve a reclamacao do parceiro no erro tipado', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/opening-hours': [
+          {
+            status: 400,
+            body: {
+              error: {
+                code: 'InvalidShifts',
+                message: 'Shifts overlap on MONDAY.',
+              },
+            },
+          },
+        ],
+      });
+      await expect(
+        adapter.putOpeningHours(context, {
+          shifts: [
+            { dayOfWeek: 'MONDAY', start: '10:00:00', duration: 240 },
+            { dayOfWeek: 'MONDAY', start: '11:00:00', duration: 240 },
+          ],
+        }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_OPENING_HOURS_PUT_FAILED',
+        retryable: false,
+        message: expect.stringContaining('Shifts overlap on MONDAY'),
+      });
+    });
+  });
+
+  /**
+   * Normalizacao do corpo do assignDriver, sem rede: as regras vieram da
+   * sonda (workerPhone 9-13 chars) e do contrato do reporter (MOTORCYCLE como
+   * default de veiculo).
+   */
+  describe('assignDriverBody', () => {
+    it('normaliza telefone para digitos e aplica default de veiculo', () => {
+      expect(
+        assignDriverBody({
+          workerName: '  Maria  ',
+          workerPhone: '+55 (11) 91234-5678',
+        }),
+      ).toEqual({
+        workerName: 'Maria',
+        workerPhone: '5511912345678',
+        workerVehicleType: 'MOTORCYCLE',
+      });
+    });
+
+    it('sem telefone o campo e omitido em vez de mandar string vazia', () => {
+      const body = assignDriverBody({ workerName: 'Maria' });
+      expect('workerPhone' in body).toBe(false);
+    });
+
+    it('sem nome usa o generico — reporte informativo e melhor que comando morto', () => {
+      expect(assignDriverBody(undefined).workerName).toBe('Entregador da casa');
+    });
+  });
+  /**
+   * Onda 3 — avaliacoes (modulo Review **v2.0**).
+   *
+   * Os stubs reproduzem exatamente o que a sonda mediu na loja de teste em
+   * 2026-07-31, incluindo os detalhes que so aparecem com dado real: o
+   * envelope `{page,size,reviews}`, o `total`/`pageCount` que so vem com
+   * `addCount=true` e a forma de erro `{status,errorType,errorMessage}` do
+   * modulo (que e diferente da forma `{error:{message}}` do catalogo).
+   */
+  describe('Onda 3 — avaliacoes (Review v2.0)', () => {
+    it('pagina com pageSize e addCount — mandar `size` seria ignorado em silencio', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [
+          {
+            status: 200,
+            body: { page: 1, size: 25, reviews: [], total: 0, pageCount: 0 },
+          },
+        ],
+      });
+      await adapter.fetchReviews(context, { page: 1, size: 25 });
+      const url = calls[calls.length - 1].url;
+      expect(url).toContain('/review/v2.0/merchants/merchant-1/reviews');
+      // `pageSize` e o nome real: com `size=25` o parceiro devolve 10.
+      expect(url).toContain('pageSize=25');
+      expect(url).not.toContain('size=25&');
+      expect(url).toContain('addCount=true');
+      expect(url).toContain('page=1');
+    });
+
+    it('le a avaliacao e diz que ha proxima pagina pelo pageCount', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [
+          {
+            status: 200,
+            body: {
+              page: 1,
+              size: 2,
+              total: 5,
+              pageCount: 3,
+              reviews: [
+                {
+                  id: 'rev-1',
+                  score: 4,
+                  comment: 'Chegou quente',
+                  customer: { name: 'Ana' },
+                  order: { id: 'order-9' },
+                  createdAt: '2026-07-30T12:00:00Z',
+                  answered: false,
+                },
+              ],
+            },
+          },
+        ],
+      });
+      const page = await adapter.fetchReviews(context, { page: 1, size: 2 });
+      expect(page.hasNextPage).toBe(true);
+      expect(page.total).toBe(5);
+      expect(page.items).toHaveLength(1);
+      expect(page.items[0]).toMatchObject({
+        id: 'rev-1',
+        rating: 4,
+        comment: 'Chegou quente',
+        customerName: 'Ana',
+        orderId: 'order-9',
+        answered: false,
+        answer: null,
+      });
+      // O objeto cru segue inteiro: o espelho grava `payload` sem refazer a chamada.
+      expect(page.items[0].raw).toMatchObject({ id: 'rev-1', score: 4 });
+    });
+
+    it('ultima pagina nao promete proxima', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [
+          {
+            status: 200,
+            body: {
+              page: 3,
+              size: 2,
+              total: 5,
+              pageCount: 3,
+              reviews: [{ id: 'rev-5' }],
+            },
+          },
+        ],
+      });
+      const page = await adapter.fetchReviews(context, { page: 3, size: 2 });
+      expect(page.hasNextPage).toBe(false);
+    });
+
+    it('avaliacao sem id e descartada — sem id nao ha dedupe nem resposta', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [
+          {
+            status: 200,
+            body: {
+              page: 1,
+              size: 10,
+              pageCount: 1,
+              reviews: [{ score: 5, comment: 'sem id' }, { id: 'rev-2' }],
+            },
+          },
+        ],
+      });
+      const page = await adapter.fetchReviews(context, {});
+      expect(page.items.map((item) => item.id)).toEqual(['rev-2']);
+    });
+
+    it('resposta ja publicada aparece mesmo sem a flag `answered`', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [
+          {
+            status: 200,
+            body: {
+              page: 1,
+              size: 10,
+              pageCount: 1,
+              reviews: [
+                {
+                  id: 'rev-3',
+                  reply: {
+                    text: 'Obrigado!',
+                    createdAt: '2026-07-31T10:00:00Z',
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      });
+      const page = await adapter.fetchReviews(context, {});
+      // Assumir "nao respondida" ofereceria responder de novo por cima.
+      expect(page.items[0].answered).toBe(true);
+      expect(page.items[0].answer).toEqual({
+        text: 'Obrigado!',
+        createdAt: '2026-07-31T10:00:00Z',
+      });
+    });
+
+    it('403 vira erro tipado nao repetivel (modulo nao habilitado)', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [
+          {
+            status: 403,
+            body: {
+              error: { code: 'Forbidden', message: 'User is forbidden' },
+            },
+          },
+        ],
+      });
+      await expect(adapter.fetchReviews(context, {})).rejects.toMatchObject({
+        code: 'IFOOD_REVIEWS_FORBIDDEN',
+        retryable: false,
+      });
+    });
+
+    it('4xx carrega a reclamacao do parceiro, inclusive no shape errorMessage', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [
+          {
+            status: 400,
+            body: {
+              status: 400,
+              errorType: 'Bad Request',
+              errorMessage: 'page number must be at least 1',
+            },
+          },
+        ],
+      });
+      await expect(adapter.fetchReviews(context, {})).rejects.toThrow(
+        /page number must be at least 1/,
+      );
+    });
+
+    it('5xx e repetivel; 2xx que nao e objeto e recusado', async () => {
+      const transient = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [{ status: 503, body: {} }],
+      });
+      await expect(
+        transient.adapter.fetchReviews(context, {}),
+      ).rejects.toMatchObject({ retryable: true });
+
+      const malformed = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [{ status: 200, body: '<html>proxy</html>' }],
+      });
+      await expect(
+        malformed.adapter.fetchReviews(context, {}),
+      ).rejects.toMatchObject({ code: 'IFOOD_REVIEWS_MALFORMED' });
+    });
+
+    it('janela alem de 90 dias e recusada ANTES da rede, com a regra do parceiro', async () => {
+      const { adapter, request } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      const old = new Date(
+        Date.now() - 120 * 24 * 60 * 60 * 1000,
+      ).toISOString();
+      await expect(
+        adapter.fetchReviews(context, { dateFrom: old }),
+      ).rejects.toMatchObject({ code: 'IFOOD_REVIEW_WINDOW_TOO_OLD' });
+      // Nem o token foi pedido: encolher a janela em silencio devolveria
+      // menos avaliacoes do que o chamador pediu.
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it('data vira ISO com fuso — sem `Z` o parceiro responde 400 MUDO', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [
+          {
+            status: 200,
+            body: { page: 1, size: 10, reviews: [], pageCount: 0 },
+          },
+        ],
+      });
+      await adapter.fetchReviews(context, { dateFrom: '2026-07-25T00:00:00' });
+      const url = decodeURIComponent(calls[calls.length - 1].url);
+      expect(url).toMatch(/dateFrom=\d{4}-\d{2}-\d{2}T[\d:.]+Z/);
+    });
+
+    it('data ilegivel e recusada em vez de virar filtro silencioso', async () => {
+      const { adapter } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        adapter.fetchReviews(context, { dateFrom: 'ontem' }),
+      ).rejects.toMatchObject({ code: 'IFOOD_REVIEW_WINDOW_INVALID' });
+    });
+  });
+
+  describe('Onda 3 — resumo das avaliacoes', () => {
+    it('404 `Summary not found` e estado, nunca erro', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/summary': [
+          {
+            status: 404,
+            body: { status: 404, errorMessage: 'Summary not found' },
+          },
+        ],
+      });
+      await expect(adapter.fetchReviewSummary(context)).resolves.toEqual({
+        unavailable: true,
+        reason: 'NO_SUMMARY',
+      });
+    });
+
+    it('le media, contagem e distribuicao em mapa', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/summary': [
+          {
+            status: 200,
+            body: {
+              average: 4.7,
+              count: 31,
+              distribution: { '5': 20, '4': 8 },
+            },
+          },
+        ],
+      });
+      await expect(adapter.fetchReviewSummary(context)).resolves.toEqual({
+        average: 4.7,
+        count: 31,
+        distribution: { '5': 20, '4': 8 },
+      });
+    });
+
+    it('distribuicao como lista tambem e lida', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/summary': [
+          {
+            status: 200,
+            body: {
+              averageScore: 3.5,
+              total: 4,
+              scores: [
+                { score: 5, count: 2 },
+                { score: 1, count: 2 },
+              ],
+            },
+          },
+        ],
+      });
+      await expect(adapter.fetchReviewSummary(context)).resolves.toEqual({
+        average: 3.5,
+        count: 4,
+        distribution: { '5': 2, '1': 2 },
+      });
+    });
+
+    it('shape irreconhecivel vira null, nunca zero', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/summary': [{ status: 200, body: { algoNovo: true } }],
+      });
+      // `count: 0` afirmaria "ninguem avaliou"; `null` diz "nao sei".
+      await expect(adapter.fetchReviewSummary(context)).resolves.toEqual({
+        average: null,
+        count: null,
+        distribution: null,
+      });
+    });
+
+    it('403 e erro tipado nao repetivel', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/summary': [{ status: 403, body: {} }],
+      });
+      await expect(adapter.fetchReviewSummary(context)).rejects.toMatchObject({
+        code: 'IFOOD_REVIEW_SUMMARY_FORBIDDEN',
+        retryable: false,
+      });
+    });
+  });
+
+  describe('Onda 3 — responder avaliacao', () => {
+    it('manda o campo `text` (o validador do parceiro chama de "reply" e engana)', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        answers: [{ status: 201, body: {} }],
+      });
+      await expect(
+        adapter.answerReview(context, 'rev-1', '  Obrigado pelo retorno!  '),
+      ).resolves.toEqual({ ok: true });
+      const call = calls[calls.length - 1];
+      expect(call.method).toBe('POST');
+      expect(call.url).toBe(
+        'https://merchant-api.ifood.com.br/review/v2.0/merchants/merchant-1/reviews/rev-1/answers',
+      );
+      expect(JSON.parse(String(call.body))).toEqual({
+        text: 'Obrigado pelo retorno!',
+      });
+    });
+
+    it('texto curto e longo demais param ANTES da rede, com o limite do parceiro', async () => {
+      const short = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        short.adapter.answerReview(context, 'rev-1', 'valeu'),
+      ).rejects.toMatchObject({ code: 'IFOOD_REVIEW_ANSWER_TOO_SHORT' });
+      expect(short.request).not.toHaveBeenCalled();
+
+      const long = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        long.adapter.answerReview(context, 'rev-1', 'a'.repeat(301)),
+      ).rejects.toMatchObject({ code: 'IFOOD_REVIEW_ANSWER_TOO_LONG' });
+      // Nada de truncar: cortar publicaria uma frase pela metade.
+      expect(long.request).not.toHaveBeenCalled();
+    });
+
+    it('404 do parceiro vira "avaliacao nao encontrada", nao falha generica', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        answers: [{ status: 404, body: { errorMessage: 'Not Found' } }],
+      });
+      await expect(
+        adapter.answerReview(context, 'rev-1', 'Obrigado pelo retorno!'),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_REVIEW_NOT_FOUND',
+        retryable: false,
+      });
+    });
+
+    it('403 e tipado; 400 do parceiro chega descrito', async () => {
+      const forbidden = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        answers: [{ status: 403, body: {} }],
+      });
+      await expect(
+        forbidden.adapter.answerReview(
+          context,
+          'rev-1',
+          'Obrigado pelo retorno!',
+        ),
+      ).rejects.toMatchObject({ code: 'IFOOD_REVIEW_ANSWER_FORBIDDEN' });
+
+      const rejected = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        answers: [
+          {
+            status: 400,
+            body: {
+              status: 400,
+              errorMessage:
+                'reply should have a minimum of 10 and a max of 300 characters',
+            },
+          },
+        ],
+      });
+      await expect(
+        rejected.adapter.answerReview(
+          context,
+          'rev-1',
+          'Obrigado pelo retorno!',
+        ),
+      ).rejects.toThrow(/minimum of 10 and a max of 300/);
+    });
+
+    it('avaliacao sem id nao vira chamada', async () => {
+      const { adapter, request } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        adapter.answerReview(context, '  ', 'Obrigado pelo retorno!'),
+      ).rejects.toMatchObject({ code: 'IFOOD_REVIEW_ANSWER_INVALID' });
+      expect(request).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * Onda 3 — Sob Demanda. O corpo de sucesso e o MEDIDO na loja de teste,
+   * com as unidades que a sonda confirmou: `deliveryTime` em segundos,
+   * `distance` em metros, `expirationAt` (nao `expiresAt`) e o quoteId no
+   * campo `id`.
+   */
+  describe('Onda 3 — cotacao de entrega (Shipping)', () => {
+    const QUOTE_BODY = {
+      quote: { grossValue: 12.99, discount: 0, raise: 0, netValue: 10.99 },
+      expirationAt: '2026-08-02T00:01:02Z',
+      id: 'quote-1',
+      createdAt: '2026-08-01T00:01:02Z',
+      deliveryTime: { min: 1200, max: 1800 },
+      distance: 997,
+      hasPaymentMethods: true,
+    };
+
+    it('converte segundos em minutos, moeda em centavos e usa `id` como quoteId', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        deliveryAvailabilities: [{ status: 200, body: QUOTE_BODY }],
+      });
+      const quote = await adapter.fetchDeliveryQuote(context, {
+        latitude: -9.822384,
+        longitude: -67.948589,
+      });
+      expect(quote).toEqual({
+        unavailable: false,
+        quoteId: 'quote-1',
+        // netValue (ja com desconto), nunca grossValue.
+        feeCents: 1099,
+        // 1800s = 30min. Ler como minutos anunciaria 30 HORAS.
+        etaMinutes: 30,
+        etaMinMinutes: 20,
+        etaMaxMinutes: 30,
+        distanceMeters: 997,
+        expiresAt: '2026-08-02T00:01:02Z',
+      });
+      const url = calls[calls.length - 1].url;
+      expect(url).toContain(
+        '/shipping/v1.0/merchants/merchant-1/deliveryAvailabilities',
+      );
+      expect(url).toContain('latitude=-9.822384');
+      expect(url).toContain('longitude=-67.948589');
+    });
+
+    it('cotacao por pedido usa a rota do pedido', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        deliveryAvailabilities: [{ status: 200, body: QUOTE_BODY }],
+      });
+      await adapter.fetchDeliveryQuote(context, { orderId: 'order-7' });
+      expect(calls[calls.length - 1].url).toContain(
+        '/shipping/v1.0/orders/order-7/deliveryAvailabilities',
+      );
+    });
+
+    it('valor ausente fica null — `0` seria entrega de graca', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        deliveryAvailabilities: [
+          { status: 200, body: { id: 'quote-2', quote: {}, deliveryTime: {} } },
+        ],
+      });
+      const quote = await adapter.fetchDeliveryQuote(context, {
+        latitude: -9.8,
+        longitude: -67.9,
+      });
+      expect(quote).toMatchObject({
+        feeCents: null,
+        etaMinutes: null,
+        distanceMeters: null,
+        expiresAt: null,
+      });
+    });
+
+    it('fora de area e ESTADO (os dois codigos provados), nao erro', async () => {
+      for (const code of ['DeliveryDistanceTooHigh', 'ServiceAreaMismatch']) {
+        const { adapter } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          deliveryAvailabilities: [
+            {
+              status: 400,
+              body: {
+                code,
+                message: 'The delivery address is outside our coverage area.',
+                details: [],
+              },
+            },
+          ],
+        });
+        const quote = await adapter.fetchDeliveryQuote(context, {
+          latitude: -9.8,
+          longitude: -67.9,
+        });
+        expect(quote).toMatchObject({
+          unavailable: true,
+          reason: 'NO_COVERAGE',
+        });
+      }
+    });
+
+    it('pedido em estado invalido e estado proprio, distinto de fora de area', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        deliveryAvailabilities: [
+          {
+            status: 400,
+            body: {
+              code: 'OrderStatusInvalid',
+              message:
+                'Unable to request driver for order with this current status',
+              details: [],
+            },
+          },
+        ],
+      });
+      await expect(
+        adapter.fetchDeliveryQuote(context, { orderId: 'order-7' }),
+      ).resolves.toMatchObject({
+        unavailable: true,
+        reason: 'ORDER_STATUS_INVALID',
+      });
+    });
+
+    it('400 desconhecido lanca com a lista de campos recusados', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        deliveryAvailabilities: [
+          {
+            status: 400,
+            body: {
+              code: 'BadRequest',
+              message: 'Invalid fields.',
+              details: ["Field 'Latitude' is required."],
+            },
+          },
+        ],
+      });
+      // `details` como lista de STRINGS e a forma do Shipping; perder isso
+      // deixaria o operador com "Invalid fields." e nenhum campo.
+      await expect(
+        adapter.fetchDeliveryQuote(context, { orderId: 'order-7' }),
+      ).rejects.toThrow(/Field 'Latitude' is required/);
+    });
+
+    it('403 e tipado; 2xx sem quoteId e recusado', async () => {
+      const forbidden = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        deliveryAvailabilities: [{ status: 403, body: {} }],
+      });
+      await expect(
+        forbidden.adapter.fetchDeliveryQuote(context, { orderId: 'order-7' }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_SHIPPING_FORBIDDEN',
+        retryable: false,
+      });
+
+      const noId = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        deliveryAvailabilities: [
+          { status: 200, body: { quote: { netValue: 9.9 } } },
+        ],
+      });
+      // Sem quoteId o botao "chamar entregador" falharia no clique.
+      await expect(
+        noId.adapter.fetchDeliveryQuote(context, { orderId: 'order-7' }),
+      ).rejects.toMatchObject({ code: 'IFOOD_QUOTE_WITHOUT_ID' });
+    });
+
+    it('coordenada 0,0 e ausencia de coordenada, nao o Golfo da Guine', async () => {
+      const { adapter, request } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        adapter.fetchDeliveryQuote(context, { latitude: 0, longitude: 0 }),
+      ).rejects.toMatchObject({ code: 'IFOOD_QUOTE_COORDINATES_INVALID' });
+      expect(request).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Onda 3 — pedir e cancelar entregador', () => {
+    it('202 e "o iFood vai procurar", devolvido como accepted', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        requestDriver: [{ status: 202, body: {} }],
+      });
+      await expect(
+        adapter.requestDriver(context, 'order-7', 'quote-1'),
+      ).resolves.toEqual({ accepted: true });
+      const call = calls[calls.length - 1];
+      expect(call.url).toContain('/shipping/v1.0/orders/order-7/requestDriver');
+      expect(JSON.parse(String(call.body))).toEqual({ quoteId: 'quote-1' });
+    });
+
+    it('recusa do parceiro e permanente e chega descrita', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        requestDriver: [
+          {
+            status: 400,
+            body: {
+              code: 'RequestDriverUnavailable',
+              message: 'Unable to request driver for order',
+              details: [
+                'Unable to request driver for order with this current status',
+              ],
+            },
+          },
+        ],
+      });
+      await expect(
+        adapter.requestDriver(context, 'order-7', 'quote-1'),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_REQUEST_DRIVER_FAILED',
+        retryable: false,
+      });
+    });
+
+    it('5xx e repetivel e 403 e tipado', async () => {
+      const transient = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        requestDriver: [{ status: 502, body: {} }],
+      });
+      await expect(
+        transient.adapter.requestDriver(context, 'order-7', 'quote-1'),
+      ).rejects.toMatchObject({ retryable: true });
+
+      const forbidden = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        requestDriver: [{ status: 403, body: {} }],
+      });
+      await expect(
+        forbidden.adapter.requestDriver(context, 'order-7', 'quote-1'),
+      ).rejects.toMatchObject({ code: 'IFOOD_SHIPPING_FORBIDDEN' });
+    });
+
+    it('sem cotacao nao ha pedido de entregador', async () => {
+      const { adapter, request } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        adapter.requestDriver(context, 'order-7', ''),
+      ).rejects.toMatchObject({ code: 'IFOOD_REQUEST_DRIVER_INVALID' });
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it('cancelar manda o motivo quando existe e corpo vazio quando nao', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        cancelRequestDriver: [{ status: 202, body: {} }],
+      });
+      await expect(
+        adapter.cancelRequestDriver(context, 'order-7', ' cliente desistiu '),
+      ).resolves.toEqual({ ok: true });
+      expect(JSON.parse(String(calls[calls.length - 1].body))).toEqual({
+        reason: 'cliente desistiu',
+      });
+
+      const semMotivo = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        cancelRequestDriver: [{ status: 202, body: {} }],
+      });
+      await semMotivo.adapter.cancelRequestDriver(context, 'order-7');
+      expect(
+        JSON.parse(String(semMotivo.calls[semMotivo.calls.length - 1].body)),
+      ).toEqual({});
+    });
+
+    it('"nao ha o que cancelar" e ok:false com motivo, nao excecao', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        cancelRequestDriver: [
+          {
+            status: 400,
+            body: {
+              code: 'OrderStatusInvalid',
+              message: 'Order status invalid for this operation.',
+              details: [],
+            },
+          },
+        ],
+      });
+      const result = await adapter.cancelRequestDriver(context, 'order-7');
+      expect(result.ok).toBe(false);
+      expect(result.reason).toContain('Order status invalid');
+    });
+
+    it('recusa desconhecida no cancelamento continua lancando', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        cancelRequestDriver: [
+          {
+            status: 400,
+            body: { code: 'OutroCodigo', message: 'nao previsto' },
+          },
+        ],
+      });
+      await expect(
+        adapter.cancelRequestDriver(context, 'order-7'),
+      ).rejects.toMatchObject({ code: 'IFOOD_CANCEL_DRIVER_FAILED' });
+    });
+  });
+
+  describe('Onda 3 — score de seguranca (Safe Delivery)', () => {
+    it('200 com corpo `null` e ausencia de score, nao painel vazio', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        safeDelivery: [{ status: 200, body: null }],
+      });
+      await expect(
+        adapter.fetchSafeDeliveryScore(context, 'order-7'),
+      ).resolves.toEqual({ unavailable: true, reason: 'NO_SCORE' });
+    });
+
+    it('le score e regras quando existem', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        safeDelivery: [
+          { status: 200, body: { score: 87, rules: [{ id: 'no-cash' }] } },
+        ],
+      });
+      await expect(
+        adapter.fetchSafeDeliveryScore(context, 'order-7'),
+      ).resolves.toEqual({
+        unavailable: false,
+        score: 87,
+        rules: [{ id: 'no-cash' }],
+      });
+    });
+
+    it('404 e 2xx sem score viram estado; 403 vira erro tipado', async () => {
+      const notFound = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        safeDelivery: [{ status: 404, body: {} }],
+      });
+      await expect(
+        notFound.adapter.fetchSafeDeliveryScore(context, 'order-7'),
+      ).resolves.toEqual({ unavailable: true, reason: 'NOT_FOUND' });
+
+      const vazio = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        safeDelivery: [{ status: 200, body: { outraCoisa: 1 } }],
+      });
+      await expect(
+        vazio.adapter.fetchSafeDeliveryScore(context, 'order-7'),
+      ).resolves.toEqual({ unavailable: true, reason: 'NO_SCORE' });
+
+      const forbidden = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        safeDelivery: [{ status: 403, body: {} }],
+      });
+      await expect(
+        forbidden.adapter.fetchSafeDeliveryScore(context, 'order-7'),
+      ).rejects.toMatchObject({ code: 'IFOOD_SHIPPING_FORBIDDEN' });
+    });
+  });
+
+  /**
+   * Onda 3 — assinatura do webhook.
+   *
+   * Vetor gerado AQUI, com um segredo de teste ('cs', o mesmo que o
+   * resolvedor de segredos falso devolve). Nenhum segredo real entra em
+   * spec, sonda ou log.
+   */
+  describe('Onda 3 — verifyWebhookSignature', () => {
+    const RAW = '{"id":"evt-1",  "code":"PLC"}';
+    const sign = (body: string, secret = 'cs') =>
+      createHmac('sha256', secret).update(Buffer.from(body, 'utf8')).digest();
+
+    it('aceita a assinatura correta em hex e em base64', async () => {
+      const { adapter } = buildAdapter({});
+      await expect(
+        adapter.verifyWebhookSignature(context, {
+          rawBody: RAW,
+          signature: sign(RAW).toString('hex'),
+        }),
+      ).resolves.toBe(true);
+      await expect(
+        adapter.verifyWebhookSignature(context, {
+          rawBody: RAW,
+          signature: sign(RAW).toString('base64'),
+        }),
+      ).resolves.toBe(true);
+    });
+
+    it('hex ignora a caixa (nao carrega informacao); base64 NAO', async () => {
+      const { adapter } = buildAdapter({});
+      await expect(
+        adapter.verifyWebhookSignature(context, {
+          rawBody: RAW,
+          signature: sign(RAW).toString('hex').toUpperCase(),
+        }),
+      ).resolves.toBe(true);
+      // Aceitar base64 fora de caixa jogaria entropia fora de graca.
+      await expect(
+        adapter.verifyWebhookSignature(context, {
+          rawBody: RAW,
+          signature: sign(RAW).toString('base64').toLowerCase(),
+        }),
+      ).resolves.toBe(false);
+    });
+
+    it('le o header sem depender da caixa', async () => {
+      const { adapter } = buildAdapter({});
+      await expect(
+        adapter.verifyWebhookSignature(context, {
+          rawBody: Buffer.from(RAW, 'utf8'),
+          headers: { 'X-IFood-Signature': sign(RAW).toString('hex') },
+        }),
+      ).resolves.toBe(true);
+    });
+
+    it('assinatura ausente e FALSE — nunca "sem assinatura entao aceita"', async () => {
+      const { adapter } = buildAdapter({});
+      await expect(
+        adapter.verifyWebhookSignature(context, { rawBody: RAW }),
+      ).resolves.toBe(false);
+      await expect(
+        adapter.verifyWebhookSignature(context, {
+          rawBody: RAW,
+          signature: '   ',
+        }),
+      ).resolves.toBe(false);
+    });
+
+    it('assinatura de outro segredo ou de outro corpo e recusada', async () => {
+      const { adapter } = buildAdapter({});
+      await expect(
+        adapter.verifyWebhookSignature(context, {
+          rawBody: RAW,
+          signature: sign(RAW, 'outro-segredo').toString('hex'),
+        }),
+      ).resolves.toBe(false);
+      await expect(
+        adapter.verifyWebhookSignature(context, {
+          rawBody: RAW,
+          signature: sign(`${RAW} `).toString('hex'),
+        }),
+      ).resolves.toBe(false);
+    });
+
+    it('o corpo tem que ser o CRU: reserializar o JSON quebra a assinatura', async () => {
+      const { adapter } = buildAdapter({});
+      const signature = sign(RAW).toString('hex');
+      // `JSON.stringify(JSON.parse(RAW))` perde os espacos originais — e por
+      // isso que o webhook precisa do corpo byte a byte, nao do objeto.
+      await expect(
+        adapter.verifyWebhookSignature(context, {
+          rawBody: JSON.stringify(JSON.parse(RAW)),
+          signature,
+        }),
+      ).resolves.toBe(false);
+    });
+
+    it('lixo no lugar da assinatura nao derruba a verificacao', async () => {
+      const { adapter } = buildAdapter({});
+      for (const junk of ['x', 'nao-e-hex', 'a'.repeat(500)]) {
+        await expect(
+          adapter.verifyWebhookSignature(context, {
+            rawBody: RAW,
+            signature: junk,
+          }),
+        ).resolves.toBe(false);
+      }
+    });
+  });
+
+  /**
+   * Onda 3 — parser do webhook.
+   *
+   * Sem `handleWebhook`, `IntegrationSyncService.receiveWebhook` recusava a
+   * conexao inteira ANTES de gravar o recibo: a rota respondia 202, o parceiro
+   * marcava a entrega como bem sucedida e nunca reenviava. 100% dos eventos
+   * perdidos, com uma linha de log generica como unico sintoma.
+   */
+  describe('Onda 3 — handleWebhook', () => {
+    it('existe: sem ele a rota do parceiro descarta TODO evento', () => {
+      const { adapter } = buildAdapter({});
+      expect(typeof adapter.handleWebhook).toBe('function');
+    });
+
+    it('evento de pedido vira registro canonico buscando o detalhe autenticado', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/order/v1.0/orders/order-9': [
+          {
+            status: 200,
+            body: {
+              id: 'order-9',
+              displayId: '#9',
+              createdAt: '2026-08-01T10:00:00Z',
+              total: { orderAmount: 30 },
+              items: [{ name: 'Pizza', quantity: 1, unitPrice: 30 }],
+            },
+          },
+        ],
+      });
+
+      const result = await adapter.handleWebhook!(context, {
+        providerEventId: 'evt-9',
+        headers: {},
+        // O corpo do webhook NAO carrega o pedido: materializar a partir do
+        // que chegou pela rede aberta seria deixar o remetente escrever o
+        // pedido. O detalhe vem do GET autenticado.
+        body: { id: 'evt-9', code: 'CFM', orderId: 'order-9' },
+      });
+
+      expect(result.records).toHaveLength(1);
+      expect(result.records[0]).toMatchObject({
+        entityType: 'ORDER',
+        externalId: 'order-9',
+      });
+      expect(result.records[0].payload.status).toBe('CONFIRMED');
+      expect(
+        calls.some((call) => call.url.includes('/orders/order-9')),
+      ).toBe(true);
+    });
+
+    it('evento que NAO e estado de pedido nao vira registro — mas VIAJA em channelEvents', async () => {
+      // KEEPALIVE/DELIVERY/HANDSHAKE nao viram registro canonico (nada e
+      // chutado). Mas eles NAO podem sumir: o controller responde 202, o iFood
+      // trata 202 como confirmacao definitiva e nunca reentrega. Sem
+      // channelEvents, um HANDSHAKE_DISPUTE com 20 minutos de prazo, um
+      // ASSIGN_DRIVER e um REQUEST_DRIVER_SUCCESS eram descartados em silencio
+      // assim que a frente do webhook era ligada.
+      const { adapter } = buildAdapter({});
+      for (const body of [
+        { id: 'evt-1', code: 'KEEPALIVE' },
+        { id: 'evt-2', fullCode: 'ASSIGN_DRIVER', orderId: 'order-1' },
+        { id: 'evt-3', code: 'PLC' },
+        'nao e objeto',
+      ]) {
+        const result = await adapter.handleWebhook!(context, {
+          providerEventId: 'evt',
+          headers: {},
+          body,
+        });
+        expect(result.records).toEqual([]);
+        expect(Array.isArray(result.channelEvents)).toBe(true);
+        expect(result.channelEvents).toHaveLength(1);
+      }
+
+      // O evento de DISPUTA chega com o metadata INTEGRAL — e dele que sai o
+      // prazo. Filtrar campos aqui deixaria a disputa sem `expiresAt`, e
+      // disputa sem prazo expira com penalidade.
+      const dispute = await adapter.handleWebhook!(context, {
+        providerEventId: 'evt-d',
+        headers: {},
+        body: {
+          id: 'evt-d',
+          fullCode: 'HANDSHAKE_DISPUTE',
+          orderId: 'order-4711',
+          createdAt: '2026-08-01T19:00:00Z',
+          metadata: {
+            disputeId: 'd-9f3a',
+            expiresAt: '2026-08-01T19:20:00Z',
+          },
+        },
+      });
+      expect(dispute.records).toEqual([]);
+      expect(dispute.channelEvents).toEqual([
+        expect.objectContaining({
+          fullCode: 'HANDSHAKE_DISPUTE',
+          orderId: 'order-4711',
+          createdAt: '2026-08-01T19:00:00Z',
+          metadata: expect.objectContaining({
+            disputeId: 'd-9f3a',
+            expiresAt: '2026-08-01T19:20:00Z',
+          }),
+        }),
+      ]);
+    });
+  });
+
+  describe('Onda 3 — comandos no diario', () => {
+    it('declara ANSWER_REVIEW, REQUEST_DRIVER e CANCEL_DRIVER_REQUEST', () => {
+      const commands = adapterCommands();
+      expect(commands).toContain('ANSWER_REVIEW');
+      expect(commands).toContain('REQUEST_DRIVER');
+      expect(commands).toContain('CANCEL_DRIVER_REQUEST');
+    });
+
+    it('ANSWER_REVIEW vira SUCCESS e recusa local vira PERMANENT', async () => {
+      const ok = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        answers: [{ status: 201, body: {} }],
+      });
+      await expect(
+        ok.adapter.sendCommand(context, {
+          type: commandType('ANSWER_REVIEW'),
+          externalId: 'rev-1',
+          idempotencyKey: 'idem-1',
+          payload: { text: 'Obrigado pelo retorno!' },
+        }),
+      ).resolves.toEqual({ kind: 'SUCCESS', providerRef: 'idem-1' });
+
+      const curto = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      const outcome = await curto.adapter.sendCommand(context, {
+        type: commandType('ANSWER_REVIEW'),
+        externalId: 'rev-1',
+        idempotencyKey: 'idem-2',
+        payload: { text: 'oi' },
+      });
+      // PERMANENT: repetir daria a mesma recusa.
+      expect(outcome.kind).toBe('PERMANENT');
+    });
+
+    it('REQUEST_DRIVER 202 vira SUCCESS; 5xx vira TRANSIENT', async () => {
+      const aceito = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        requestDriver: [{ status: 202, body: {} }],
+      });
+      await expect(
+        aceito.adapter.sendCommand(context, {
+          type: commandType('REQUEST_DRIVER'),
+          externalId: 'order-7',
+          idempotencyKey: 'idem-3',
+          payload: { quoteId: 'quote-1' },
+        }),
+      ).resolves.toMatchObject({ kind: 'SUCCESS' });
+
+      const fora = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        requestDriver: [{ status: 503, body: {} }],
+      });
+      await expect(
+        fora.adapter.sendCommand(context, {
+          type: commandType('REQUEST_DRIVER'),
+          externalId: 'order-7',
+          idempotencyKey: 'idem-4',
+          payload: { quoteId: 'quote-1' },
+        }),
+      ).resolves.toMatchObject({ kind: 'TRANSIENT' });
+    });
+
+    it('CANCEL_DRIVER_REQUEST sem o que cancelar vira PERMANENT com motivo', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        cancelRequestDriver: [
+          {
+            status: 400,
+            body: {
+              code: 'OrderStatusInvalid',
+              message: 'Order status invalid',
+            },
+          },
+        ],
+      });
+      const outcome = await adapter.sendCommand(context, {
+        type: commandType('CANCEL_DRIVER_REQUEST'),
+        externalId: 'order-7',
+        idempotencyKey: 'idem-5',
+        payload: {},
+      });
+      expect(outcome).toMatchObject({ kind: 'PERMANENT' });
+      expect((outcome as { error: string }).error).toContain(
+        'Order status invalid',
+      );
+    });
+
+    it('erro de rede num comando novo vira UNKNOWN, nunca TRANSIENT', async () => {
+      const { adapter } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      // Sem stub para /answers o transporte rejeita: a requisicao PODE ter
+      // chegado, entao o efeito e desconhecido.
+      const outcome = await adapter.sendCommand(context, {
+        type: commandType('ANSWER_REVIEW'),
+        externalId: 'rev-1',
+        idempotencyKey: 'idem-6',
+        payload: { text: 'Obrigado pelo retorno!' },
+      });
+      expect(outcome.kind).toBe('UNKNOWN');
+    });
+  });
+});
+
+/**
+ * REGISTRO DE PEDIDO EXTERNO (Sob Demanda) — a entrega que nasceu AQUI.
+ *
+ * Estes testes existem porque a feature NAO pode ser provada de ponta a ponta
+ * contra o parceiro: completar o corpo criaria um pedido REAL e mobilizaria um
+ * entregador REAL na loja de teste. A sonda de 2026-07-31 parou na validacao,
+ * com um unico campo obrigatorio ausente, e cada campo do builder saiu de uma
+ * reclamacao literal do iFood (indice em `IFOOD_EXTERNAL_ORDER_EVIDENCE`).
+ *
+ * Ultima medicao real: o corpo deste builder, com `customer.name` REMOVIDO
+ * antes do envio, respondeu `400 {"details":["Name is a required field"]}` —
+ * uma unica reclamacao. Tudo o mais que o builder monta ja passou pela
+ * validacao do parceiro.
+ */
+describe('Onda 3 — registro de pedido externo (Sob Demanda)', () => {
+  const entrada = () => ({
+    reference: {
+      deliveryOrderId: '3f8b1a2c-4d5e-4f60-8a71-9b0c1d2e3f40',
+      code: '#D-1042',
+    },
+    quoteId: '509f040e-aa97-44ea-bf9a-ad9c9d030f2b',
+    customer: {
+      name: 'Cliente da casa',
+      phone: { countryCode: '55', areaCode: '11', number: '999999999' },
+    },
+    delivery: {
+      address: {
+        street: 'Avenida Paulista',
+        number: '1000',
+        complement: 'Apto 12',
+        district: 'Bela Vista',
+        city: 'Sao Paulo',
+        state: 'SP',
+        postalCode: '01310-100',
+        country: 'BR',
+        formatted: 'Avenida Paulista, 1000 - Bela Vista, Sao Paulo - SP',
+        latitude: -23.56145,
+        longitude: -46.65617,
+      },
+    },
+    items: [
+      {
+        name: 'Pizza grande',
+        quantity: 2,
+        unitPriceCents: 4990,
+        totalCents: 9980,
+      },
+    ],
+    merchantFeeCents: 750,
+    totalCents: 10730,
+  });
+
+  const UUID =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  describe('builder PURO', () => {
+    it('monta exatamente os campos que o parceiro cobrou, com o nesting dele', () => {
+      const body = buildShippingExternalOrderPayload(
+        entrada(),
+      ) as Record<string, any>;
+      // `Delivery is a required field` -> `MerchantFee` + `DeliveryAddress`.
+      expect(body.delivery.merchantFee).toBe(7.5);
+      expect(body.delivery.quoteId).toBe(
+        '509f040e-aa97-44ea-bf9a-ad9c9d030f2b',
+      );
+      // `Coordinates`/`PostalCode`/`StreetNumber`/`StreetName`/`Neighborhood`/
+      // `City`/`State`/`Country` — os oito nomes vieram do 400.
+      expect(body.delivery.deliveryAddress).toMatchObject({
+        coordinates: { latitude: -23.56145, longitude: -46.65617 },
+        postalCode: '01310100',
+        streetName: 'Avenida Paulista',
+        streetNumber: '1000',
+        neighborhood: 'Bela Vista',
+        complement: 'Apto 12',
+        city: 'Sao Paulo',
+        state: 'SP',
+        country: 'BR',
+      });
+      // `Customer` -> `Name` + `CountryCode`/`AreaCode`/`Number`.
+      expect(body.customer).toEqual({
+        name: 'Cliente da casa',
+        phone: { countryCode: '55', areaCode: '11', number: '999999999' },
+      });
+      // `Items` -> `ID`/`Name`/`Quantity` (+ precos, provados por
+      // "Field UnitPrice must be 0 or greater.").
+      expect(body.items).toHaveLength(1);
+      expect(body.items[0]).toMatchObject({
+        name: 'Pizza grande',
+        quantity: 2,
+        unitPrice: 49.9,
+        totalPrice: 99.8,
+      });
+      expect(body.items[0].id).toMatch(UUID);
+    });
+
+    it('dinheiro sai em unidade monetaria, nunca em centavo inteiro', () => {
+      // `merchantFee: 1.5` desserializou no parceiro e `quantity: 1.5` NAO:
+      // dinheiro e float la. Mandar 750 (centavos) num campo float seria
+      // cobrar R$ 750,00 de frete.
+      const body = buildShippingExternalOrderPayload({
+        ...entrada(),
+        merchantFeeCents: 750,
+        items: [
+          { name: 'Item', quantity: 3, unitPriceCents: 333, totalCents: 999 },
+        ],
+      }) as Record<string, any>;
+      expect(body.delivery.merchantFee).toBe(7.5);
+      expect(body.items[0].unitPrice).toBe(3.33);
+      expect(body.items[0].totalPrice).toBe(9.99);
+      // Sem dizima: um corpo com 9.990000000000002 e recusado ou arredondado
+      // pelo parceiro sem ninguem ver.
+      expect(String(body.items[0].totalPrice)).toBe('9.99');
+    });
+
+    it('frete zero e frete GRATIS, e continua no corpo', () => {
+      // `Field MerchantFee must be 0 or greater.`: 0 e legitimo. O que nao
+      // pode e ausencia virar 0.
+      const body = buildShippingExternalOrderPayload({
+        ...entrada(),
+        merchantFeeCents: 0,
+      }) as Record<string, any>;
+      expect(body.delivery.merchantFee).toBe(0);
+    });
+
+    it('total da linha ausente vira unitario x quantidade', () => {
+      const body = buildShippingExternalOrderPayload({
+        ...entrada(),
+        items: [
+          {
+            name: 'Item',
+            quantity: 4,
+            unitPriceCents: 250,
+            totalCents: undefined as unknown as number,
+          },
+        ],
+      }) as Record<string, any>;
+      expect(body.items[0].totalPrice).toBe(10);
+    });
+
+    it('telefone com mascara vira digitos separados (o parceiro recusa mascara)', () => {
+      // `Number must be a valid numeric value` foi a resposta a
+      // "(11) 99999-9999"; "11999999999" passou.
+      const body = buildShippingExternalOrderPayload({
+        ...entrada(),
+        customer: {
+          name: 'Cliente da casa',
+          phone: {
+            countryCode: '+55',
+            areaCode: '(11)',
+            number: '99999-9999',
+          },
+        },
+      }) as Record<string, any>;
+      expect(body.customer.phone).toEqual({
+        countryCode: '55',
+        areaCode: '11',
+        number: '999999999',
+      });
+    });
+
+    it('telefone corrido e repartido em AreaCode + Number, com DDI 55', () => {
+      const body = buildShippingExternalOrderPayload({
+        ...entrada(),
+        customer: {
+          name: 'Cliente da casa',
+          phone: { countryCode: '', areaCode: '', number: '5511987654321' },
+        },
+      }) as Record<string, any>;
+      expect(body.customer.phone).toEqual({
+        countryCode: '55',
+        areaCode: '11',
+        number: '987654321',
+      });
+    });
+
+    it('fixo com DDD 55 nao perde o proprio DDD para o DDI', () => {
+      const body = buildShippingExternalOrderPayload({
+        ...entrada(),
+        customer: {
+          name: 'Cliente da casa',
+          phone: { countryCode: '', areaCode: '', number: '5532101234' },
+        },
+      }) as Record<string, any>;
+      expect(body.customer.phone).toEqual({
+        countryCode: '55',
+        areaCode: '55',
+        number: '32101234',
+      });
+    });
+
+    it('id do item e UUID DETERMINISTICO — retentativa manda o corpo identico', () => {
+      // `ID must be a valid UUID`. A entrega daqui guarda `[{name, qty}]`, sem
+      // id: sortear um a cada tentativa faria a segunda parecer outro pedido.
+      const primeiro = buildShippingExternalOrderPayload(
+        entrada(),
+      ) as Record<string, any>;
+      const segundo = buildShippingExternalOrderPayload(
+        entrada(),
+      ) as Record<string, any>;
+      expect(primeiro.items[0].id).toBe(segundo.items[0].id);
+      expect(primeiro.items[0].id).toMatch(UUID);
+      // Entrega diferente, id diferente.
+      const outra = buildShippingExternalOrderPayload({
+        ...entrada(),
+        reference: {
+          deliveryOrderId: '00000000-1111-4222-8333-444444444444',
+          code: '#D-1043',
+        },
+      }) as Record<string, any>;
+      expect(outra.items[0].id).not.toBe(primeiro.items[0].id);
+    });
+
+    it('id de produto real e usado no lugar do derivado', () => {
+      const body = buildShippingExternalOrderPayload({
+        ...entrada(),
+        items: [
+          {
+            id: 'AA11BB22-CC33-4D44-8E55-FF6677889900',
+            name: 'Item',
+            quantity: 1,
+            unitPriceCents: 100,
+            totalCents: 100,
+            externalCode: 'SKU-9',
+          },
+        ],
+      }) as Record<string, any>;
+      expect(body.items[0].id).toBe('aa11bb22-cc33-4d44-8e55-ff6677889900');
+      expect(body.items[0].externalCode).toBe('SKU-9');
+    });
+
+    it('displayId cabe nos 4 caracteres que o parceiro aceita', () => {
+      // `Field DisplayID max length is 4` — medido com o nosso "#D-1042"
+      // inteiro. O fim e o que distingue uma entrega da outra.
+      const body = buildShippingExternalOrderPayload(
+        entrada(),
+      ) as Record<string, any>;
+      expect(body.displayId).toBe('1042');
+      const semCodigo = buildShippingExternalOrderPayload({
+        ...entrada(),
+        reference: {
+          deliveryOrderId: entrada().reference.deliveryOrderId,
+          code: '',
+        },
+      }) as Record<string, any>;
+      expect('displayId' in semCodigo).toBe(false);
+    });
+
+    it('complemento vazio nao vira chave vazia no corpo', () => {
+      const body = buildShippingExternalOrderPayload({
+        ...entrada(),
+        delivery: {
+          address: { ...entrada().delivery.address, complement: null },
+        },
+      }) as Record<string, any>;
+      expect('complement' in body.delivery.deliveryAddress).toBe(false);
+    });
+
+    it('a linha livre e o total do pedido NAO entram no corpo', () => {
+      // `formattedAddress`, `total`, `delivery.orderAmount` e
+      // `delivery.deliveryFee` foram testados na sonda e IGNORADOS pelo
+      // parceiro. Mandar chave que ele nao le e inventar contrato.
+      const body = buildShippingExternalOrderPayload(
+        entrada(),
+      ) as Record<string, any>;
+      expect(JSON.stringify(body)).not.toContain('formatted');
+      expect('total' in body).toBe(false);
+      expect('orderAmount' in body.delivery).toBe(false);
+    });
+  });
+
+  describe('recusa LOCAL, antes da rede', () => {
+    const esperaIncompleto = (input: unknown, campo: string) => {
+      try {
+        buildShippingExternalOrderPayload(
+          input as Parameters<typeof buildShippingExternalOrderPayload>[0],
+        );
+      } catch (error) {
+        expect(error).toMatchObject({
+          code: 'SHIPPING_EXTERNAL_ORDER_INCOMPLETE',
+          // `retryable: false` e o que o core le como "recusa provada": nada
+          // foi mobilizado, entao a entrega pode voltar para o operador.
+          retryable: false,
+        });
+        expect((error as Error).message).toContain(campo);
+        return;
+      }
+      throw new Error(`esperava recusa local por ${campo}`);
+    };
+
+    it('bairro ausente para AQUI: o parceiro exige Neighborhood', () => {
+      // `Neighborhood is a required field`. A entrega daqui permite bairro
+      // nulo; inventar um mandaria o entregador para a rua certa do bairro
+      // errado, e deixar em branco queimaria uma chamada para levar 400.
+      esperaIncompleto(
+        {
+          ...entrada(),
+          delivery: {
+            address: { ...entrada().delivery.address, district: null },
+          },
+        },
+        'delivery.address.district',
+      );
+    });
+
+    it('coordenada 0,0 e ausencia de coordenada, nao um endereco no Atlantico', () => {
+      // O parceiro ACEITA 0,0 (os pedidos de teste dele vem assim), entao quem
+      // barra somos nos: 0,0 e o que sobra quando a entrega nasceu sem
+      // geocodificacao.
+      esperaIncompleto(
+        {
+          ...entrada(),
+          delivery: {
+            address: {
+              ...entrada().delivery.address,
+              latitude: 0,
+              longitude: 0,
+            },
+          },
+        },
+        'delivery.address.coordinates',
+      );
+    });
+
+    it('quoteId que nao e UUID para aqui', () => {
+      // `QuoteID must be a valid UUID`.
+      esperaIncompleto({ ...entrada(), quoteId: 'quote-1' }, 'quoteId');
+    });
+
+    it('quantidade zero, negativa ou fracionaria para aqui', () => {
+      // `Quantity is a required field` (0) e `Field Quantity must be greater
+      // than 0.` (-1); 1.5 nem desserializa do lado do parceiro.
+      for (const quantity of [0, -1, 1.5]) {
+        esperaIncompleto(
+          {
+            ...entrada(),
+            items: [
+              { name: 'Item', quantity, unitPriceCents: 100, totalCents: 100 },
+            ],
+          },
+          'items[0].quantity',
+        );
+      }
+    });
+
+    it('preco ausente NAO vira 0, e taxa ausente NAO vira frete gratis', () => {
+      esperaIncompleto(
+        {
+          ...entrada(),
+          items: [
+            {
+              name: 'Item',
+              quantity: 1,
+              unitPriceCents: null,
+              totalCents: null,
+            },
+          ],
+        },
+        'items[0].unitPriceCents',
+      );
+      esperaIncompleto(
+        { ...entrada(), merchantFeeCents: null },
+        'merchantFeeCents',
+      );
+      esperaIncompleto(
+        { ...entrada(), merchantFeeCents: -1 },
+        'merchantFeeCents',
+      );
+    });
+
+    it('pedido sem item para aqui', () => {
+      // `Field Items min length is 1.`
+      esperaIncompleto({ ...entrada(), items: [] }, 'items');
+    });
+
+    it('a recusa CARREGA todos os campos que faltam de uma vez', () => {
+      expect(() =>
+        buildShippingExternalOrderPayload({
+          ...entrada(),
+          customer: {
+            name: '   ',
+            phone: { countryCode: '55', areaCode: '', number: '' },
+          },
+          delivery: {
+            address: { ...entrada().delivery.address, street: '', city: '' },
+          },
+        }),
+      ).toThrow(
+        // Uma volta so: mandar o operador corrigir um campo por vez seria
+        // quatro idas ao formulario.
+        /customer\.name.*customer\.phone.*delivery\.address\.street.*delivery\.address\.city/,
+      );
+    });
+
+    it('recusa local NAO toca no transporte — nenhum pedido pode nascer dai', () => {
+      const { adapter, request } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      expect(() =>
+        adapter.buildShippingExternalOrderPayload({
+          ...entrada(),
+          items: [],
+        }),
+      ).toThrow();
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it('cada campo do corpo tem a reclamacao do parceiro registrada', () => {
+      // A regra "campo sem reclamacao nao entra" escrita como teste: a tabela
+      // e a unica fonte de verdade sobre QUEM pediu cada campo.
+      for (const [campo, evidencia] of Object.entries(
+        IFOOD_EXTERNAL_ORDER_EVIDENCE,
+      )) {
+        expect(`${campo}:${evidencia}`).toContain('400:');
+      }
+      expect(IFOOD_EXTERNAL_ORDER_EVIDENCE.itemId).toContain(
+        'ID must be a valid UUID',
+      );
+      expect(IFOOD_EXTERNAL_ORDER_EVIDENCE.displayId).toContain(
+        'Field DisplayID max length is 4',
+      );
+    });
+  });
+
+  describe('createShippingExternalOrder', () => {
+    const ORDERS = '/merchants/merchant-1/orders';
+
+    it('2xx devolve o id do pedido e o link de rastreio do cliente', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        [ORDERS]: [
+          {
+            status: 201,
+            body: {
+              id: 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f',
+              trackingUrl:
+                'https://meupedido.ifood.com.br/c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f',
+            },
+          },
+        ],
+      });
+      const payload = adapter.buildShippingExternalOrderPayload(entrada());
+      await expect(
+        adapter.createShippingExternalOrder(context, payload),
+      ).resolves.toEqual({
+        externalOrderId: 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f',
+        trackingUrl:
+          'https://meupedido.ifood.com.br/c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f',
+      });
+      const enviado = calls.find((call) => call.url.includes(ORDERS))!;
+      expect(enviado.method).toBe('POST');
+      expect(enviado.url).toBe(
+        'https://merchant-api.ifood.com.br/shipping/v1.0/merchants/merchant-1/orders',
+      );
+      // O corpo vai como o builder montou: a beira da rede nao normaliza nada.
+      expect(JSON.parse(String(enviado.body))).toEqual(payload);
+    });
+
+    it('rastreio aninhado e lido, e rastreio ausente NAO e inventado', async () => {
+      const aninhado = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        [ORDERS]: [
+          {
+            status: 200,
+            body: {
+              orderId: 'ped-9',
+              tracking: { url: 'https://meupedido.ifood.com.br/ped-9' },
+            },
+          },
+        ],
+      });
+      await expect(
+        aninhado.adapter.createShippingExternalOrder(context, { a: 1 }),
+      ).resolves.toEqual({
+        externalOrderId: 'ped-9',
+        trackingUrl: 'https://meupedido.ifood.com.br/ped-9',
+      });
+
+      const semLink = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        [ORDERS]: [{ status: 201, body: { id: 'ped-10' } }],
+      });
+      // Montar a URL a partir do id daria um link que talvez abra 404 na mao
+      // do cliente. `null` deixa a tela dizer a verdade.
+      await expect(
+        semLink.adapter.createShippingExternalOrder(context, { a: 1 }),
+      ).resolves.toEqual({ externalOrderId: 'ped-10', trackingUrl: null });
+    });
+
+    it('2xx sem identificador e tratado como resposta NAO confirmada', async () => {
+      // O pedido pode existir do outro lado. `retryable: true` impede o core de
+      // liberar uma segunda tentativa cega, que duplicaria o cliente na loja.
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        [ORDERS]: [{ status: 201, body: { status: 'CREATED' } }],
+      });
+      await expect(
+        adapter.createShippingExternalOrder(context, { a: 1 }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_EXTERNAL_ORDER_WITHOUT_ID',
+        retryable: true,
+      });
+    });
+
+    it('4xx explica QUAL campo o parceiro recusou', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        [ORDERS]: [
+          {
+            status: 400,
+            body: {
+              code: 'BadRequest',
+              message: 'Invalid fields.',
+              details: ['Name is a required field'],
+            },
+          },
+        ],
+      });
+      const erro = await adapter
+        .createShippingExternalOrder(context, { a: 1 })
+        .catch((e: unknown) => e);
+      expect(erro).toMatchObject({
+        code: 'IFOOD_EXTERNAL_ORDER_FAILED',
+        // 4xx PROVA que nada foi criado: o core pode devolver a entrega para o
+        // operador em vez de deixa-la presa esperando um entregador.
+        retryable: false,
+      });
+      expect((erro as Error).message).toContain('Invalid fields.');
+      expect((erro as Error).message).toContain('Name is a required field');
+    });
+
+    it('fora de area no registro e ESTADO, nao defeito', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        [ORDERS]: [
+          {
+            status: 400,
+            body: {
+              code: 'ServiceAreaMismatch',
+              message: 'Address outside service area',
+            },
+          },
+        ],
+      });
+      await expect(
+        adapter.createShippingExternalOrder(context, { a: 1 }),
+      ).resolves.toMatchObject({ unavailable: true });
+    });
+
+    it('403 e o modulo Sob Demanda desligado nessa credencial', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        [ORDERS]: [{ status: 403, body: { message: 'Forbidden' } }],
+      });
+      await expect(
+        adapter.createShippingExternalOrder(context, { a: 1 }),
+      ).rejects.toMatchObject({ code: 'IFOOD_SHIPPING_FORBIDDEN' });
+    });
+
+    it('5xx e 429 NAO provam recusa: viram retryable', async () => {
+      for (const status of [500, 429]) {
+        const { adapter } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          [ORDERS]: [{ status, body: {} }],
+        });
+        await expect(
+          adapter.createShippingExternalOrder(context, { a: 1 }),
+        ).rejects.toMatchObject({
+          code: 'IFOOD_EXTERNAL_ORDER_FAILED',
+          retryable: true,
+        });
+      }
+    });
+
+    it('corpo nao montado nao chega na rede', async () => {
+      const { adapter, request } = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        adapter.createShippingExternalOrder(
+          context,
+          null as unknown as Record<string, unknown>,
+        ),
+      ).rejects.toMatchObject({ code: 'SHIPPING_EXTERNAL_ORDER_INCOMPLETE' });
+      expect(request).not.toHaveBeenCalled();
+    });
   });
 });

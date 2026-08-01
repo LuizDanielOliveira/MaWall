@@ -29,9 +29,15 @@ describe('BackgroundJobsObservabilityService', () => {
     jest.useRealTimers();
   });
 
+  /**
+   * @param deadLetterAgeMs idade do dead letter MAIS RECENTE. Zero significa
+   * "acabou de acontecer"; valores grandes representam acumulo historico, que
+   * e o caso de producao (71 mil entradas antigas com fila corrente vazia).
+   */
   function queues(
     deadLetters = 0,
     completedOverride?: Array<Record<string, unknown>>,
+    deadLetterAgeMs = 0,
   ) {
     const redis = {
       zremrangebyscore: jest.fn().mockResolvedValue(0),
@@ -81,6 +87,13 @@ describe('BackgroundJobsObservabilityService', () => {
         delayed: 0,
         failed: 0,
       }),
+      getJobs: jest
+        .fn()
+        .mockResolvedValue(
+          deadLetters > 0
+            ? [{ name: 'poison', timestamp: now - deadLetterAgeMs }]
+            : [],
+        ),
     };
     return { main, dlq, redis };
   }
@@ -125,13 +138,14 @@ describe('BackgroundJobsObservabilityService', () => {
     await service.shutdown();
   });
 
-  it('fica fail-closed com DLQ pendente e quando o snapshot expira', async () => {
+  it('fica fail-closed com DLQ RECENTE e quando o snapshot expira', async () => {
     const service = new BackgroundJobsObservabilityService(
       config() as never,
       new MetricsService(),
       watermarks() as never,
     );
-    const { main, dlq } = queues(1);
+    // Dead letter de agora: o sistema esta sangrando.
+    const { main, dlq } = queues(1, undefined, 0);
 
     service.attachProducer(main as never, dlq as never, () => new Date(now));
     await service.refreshNow();
@@ -140,10 +154,78 @@ describe('BackgroundJobsObservabilityService', () => {
       state: 'up',
       ready: false,
       deadLetterJobs: 1,
+      deadLetterNewestAgeSeconds: 0,
     });
     expect(service.status(now + 16_000)).toMatchObject({
       state: 'stale',
       ready: false,
+    });
+    await service.shutdown();
+  });
+
+  /**
+   * O caso que motivou a mudanca, medido em producao: 71.347 dead letters
+   * historicos, fila corrente com 4 itens e nada parado ha mais de 9 segundos,
+   * quatro workers de pe, lag zero — e mesmo assim `ready:false`, porque a
+   * formula antiga usava `deadLetterJobs === 0`.
+   *
+   * Um contador CUMULATIVO como porta binaria nunca volta a fechar sozinho: o
+   * sinal fica vermelho para sempre e para de ser sinal. Degradacao real passa
+   * a ser invisivel atras do vermelho permanente.
+   */
+  it('nao reprova a prontidao por acumulo historico de dead letter', async () => {
+    const service = new BackgroundJobsObservabilityService(
+      config() as never,
+      new MetricsService(),
+      watermarks() as never,
+    );
+    const twoDaysMs = 2 * 24 * 60 * 60 * 1_000;
+    const { main, dlq } = queues(71_347, undefined, twoDaysMs);
+
+    service.attachProducer(main as never, dlq as never, () => new Date(now));
+    await service.refreshNow();
+
+    const status = service.status(now);
+    // Pronto para PROCESSAR — que e o que readiness responde.
+    expect(status.ready).toBe(true);
+    // E o acumulo continua publicado, para alerta e classificacao.
+    expect(status.deadLetterJobs).toBe(71_347);
+    expect(status.deadLetterNewestAgeSeconds).toBe(twoDaysMs / 1_000);
+    await service.shutdown();
+  });
+
+  it('volta a reprovar assim que o sangramento recomeca', async () => {
+    const service = new BackgroundJobsObservabilityService(
+      config() as never,
+      new MetricsService(),
+      watermarks() as never,
+    );
+    // Mesmo acumulo gigante, mas a entrada mais nova e de 1 minuto atras:
+    // alguma coisa voltou a falhar agora.
+    const { main, dlq } = queues(71_348, undefined, 60_000);
+
+    service.attachProducer(main as never, dlq as never, () => new Date(now));
+    await service.refreshNow();
+
+    expect(service.status(now).ready).toBe(false);
+    await service.shutdown();
+  });
+
+  it('mantem a prontidao verde quando a fila de dead letter esta vazia', async () => {
+    const service = new BackgroundJobsObservabilityService(
+      config() as never,
+      new MetricsService(),
+      watermarks() as never,
+    );
+    const { main, dlq } = queues(0);
+
+    service.attachProducer(main as never, dlq as never, () => new Date(now));
+    await service.refreshNow();
+
+    expect(service.status(now)).toMatchObject({
+      ready: true,
+      deadLetterJobs: 0,
+      deadLetterNewestAgeSeconds: null,
     });
     await service.shutdown();
   });

@@ -53,5 +53,10 @@ export function kdsQueuePermissions(kind: KdsKind, granted: string[]) {
     canStart: granted.includes(`${prefix}.item.start`),
     canReady: granted.includes(`${prefix}.item.ready`),
     canDeliver: granted.includes(`${prefix}.item.ready`),
+    // NAO tem prefixo de fila: avisar o canal que o pedido esta pronto
+    // (readyToPickup) e a MESMA acao vindo da cozinha ou do bar, e o backend
+    // exige `order.notify_ready` — permissao propria, porque
+    // `order.send_to_kitchen` tambem ACEITA pedido de canal.
+    canSignalReady: granted.includes("order.notify_ready"),
   };
 }

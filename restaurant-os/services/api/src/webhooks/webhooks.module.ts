@@ -11,6 +11,8 @@ import {
   IntegrationWebhookManagementController,
 } from './integration-provider-webhook.controller';
 import { IntegrationProviderWebhookService } from './integration-provider-webhook.service';
+import { IfoodPartnerWebhookController } from './ifood-partner-webhook.controller';
+import { IfoodPartnerWebhookService } from './ifood-partner-webhook.service';
 import { WebhookEventEffectRegistrar } from './webhook-event-effect.registrar';
 
 @Module({
@@ -19,11 +21,13 @@ import { WebhookEventEffectRegistrar } from './webhook-event-effect.registrar';
     WebhookEndpointsController,
     IntegrationProviderWebhookController,
     IntegrationWebhookManagementController,
+    IfoodPartnerWebhookController,
   ],
   providers: [
     WebhookDeliveryService,
     WebhookHttpClient,
     IntegrationProviderWebhookService,
+    IfoodPartnerWebhookService,
     WebhookEventEffectRegistrar,
   ],
   exports: [WebhookDeliveryService],

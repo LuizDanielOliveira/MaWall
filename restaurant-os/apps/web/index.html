@@ -2,7 +2,17 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="referrer" content="no-referrer" />
+    <!--
+      `strict-origin-when-cross-origin` e nao `no-referrer`: o Mapbox valida
+      restricao de token por URL lendo o `Referer`, e com `no-referrer` um `pk.`
+      restrito responde 403 — o mapa cai para o fallback sem nada no log.
+
+      O que vaza a mais e SO a origem (https://dominio), nunca o caminho: a
+      politica corta path e query em requisicao cross-origin e omite o cabecalho
+      inteiro em rebaixamento HTTPS->HTTP. O storefront ja usava a variante
+      equivalente; a assimetria entre os dois apps era o que estava errado.
+    -->
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"

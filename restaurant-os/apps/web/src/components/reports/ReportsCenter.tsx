@@ -1,6 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "../../reports.css";
 import "../../customers.css";
+// O painel de avaliacoes de canal e montado aqui (aba Canais) e traz consigo
+// as classes .channel-review-*; sem a folha ele renderiza sem estilo nenhum.
+import "../integrations/integrations.css";
 import {
   formatCurrency,
   formatDate as fmtDate,
@@ -20,6 +23,7 @@ import {
   Sparkles,
   Table2,
   Users,
+  Store,
   Utensils,
 } from "lucide-react";
 import {
@@ -27,6 +31,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   FileText,
+  Info,
   Layers,
   Pause,
   Play,
@@ -36,6 +41,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChannelReviewsPanel } from "../integrations/ChannelReviewsPanel";
 import {
   api,
   type FullReport,
@@ -60,6 +66,7 @@ type Tab =
   | "reconciliation"
   | "consistency"
   | "payments"
+  | "channels"
   | "products"
   | "cash"
   | "tables"
@@ -75,6 +82,7 @@ const tabs: { id: Tab; labelKey: string; icon: React.ReactNode }[] = [
   { id: "reconciliation", labelKey: "reports.tabs.reconciliation", icon: <ShieldCheck size={15} /> },
   { id: "consistency", labelKey: "reports.tabs.consistency", icon: <Activity size={15} /> },
   { id: "payments", labelKey: "reports.tabs.payments", icon: <CreditCard size={15} /> },
+  { id: "channels", labelKey: "reports.tabs.channels", icon: <Store size={15} /> },
   { id: "products", labelKey: "reports.tabs.products", icon: <Utensils size={15} /> },
   { id: "cash", labelKey: "reports.tabs.cash", icon: <Landmark size={15} /> },
   { id: "tables", labelKey: "reports.tabs.tables", icon: <Table2 size={15} /> },
@@ -395,7 +403,7 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
             </button>
           </div>
         ) : (
-          <ReportContent tab={tab} data={query.data} />
+          <ReportContent tab={tab} data={query.data} token={token} />
         )}
       </div>
     </div>
@@ -472,7 +480,15 @@ function LiveBadge({
 
 /* ----------------------------------------------------------- content */
 
-function ReportContent({ tab, data }: { tab: Tab; data: unknown }) {
+function ReportContent({
+  tab,
+  data,
+  token,
+}: {
+  tab: Tab;
+  data: unknown;
+  token: string | null;
+}) {
   if (!data) return <Empty />;
   switch (tab) {
     case "overview":
@@ -487,6 +503,22 @@ function ReportContent({ tab, data }: { tab: Tab; data: unknown }) {
       return <ConsistencyPanel d={data as ReportData["consistency"]} />;
     case "payments":
       return <PaymentsPanel d={data as ReportData["payments"]} />;
+    case "channels":
+      // As AVALIACOES vivem aqui tambem, e nao so em Integracoes.
+      //
+      // O backend separou de proposito LEITURA (`report.view`) de RESPOSTA
+      // (`report.view` + `settings.manage`) — mas a aba Integracoes inteira
+      // exige `settings.manage` e faz early-return de "acesso restrito".
+      // Resultado: para LER a nota da loja era preciso ganhar justamente o
+      // poder de reconfigurar a integracao, que e o que a separacao existia
+      // para nao conceder. Em Relatorios > Canais, o perfil de leitura ve a
+      // lista (e o painel esconde sozinho o botao de responder).
+      return (
+        <>
+          <ChannelsPanel d={data as ReportData["channels"]} />
+          {token && <ChannelReviewsPanel token={token} />}
+        </>
+      );
     case "products":
       return <ProductsPanel d={data as ReportData["products"]} />;
     case "cash":
@@ -643,6 +675,7 @@ type ReportData = {
   reconciliation: Awaited<ReturnType<typeof api.reportReconciliation>>;
   consistency: Awaited<ReturnType<typeof api.reportConsistency>>;
   payments: Awaited<ReturnType<typeof api.reportPayments>>;
+  channels: Awaited<ReturnType<typeof api.reportChannels>>;
   products: Awaited<ReturnType<typeof api.reportProducts>>;
   cash: Awaited<ReturnType<typeof api.reportCash>>;
   tables: Awaited<ReturnType<typeof api.reportTables>>;
@@ -1083,6 +1116,173 @@ function PaymentsPanel({ d }: { d: ReportData["payments"] }) {
   );
 }
 
+function ChannelsPanel({ d }: { d: ReportData["channels"] }) {
+  const { t } = useTranslation();
+  const originLabel = (origin: string) =>
+    origin === "IFOOD"
+      ? t("orders.origin.ifood")
+      : origin === "PUBLIC_LINK"
+        ? t("orders.origin.publicLink")
+        : t("orders.origin.internal");
+  // Nulo e "nunca chegou nesse marco", nao "zero segundos". Mostrar 0s aqui
+  // faria um canal sem nenhuma entrega concluida parecer instantaneo.
+  const duration = (seconds: number | null) =>
+    seconds === null ? "—" : `${Math.round(seconds / 60)} min`;
+  // Mesma regra para dinheiro: comissao nula e "nao informada", nunca R$ 0,00.
+  // Imprimir zero aqui afirmaria "canal sem taxa" — exatamente a mentira sobre
+  // margem que a comissao configuravel existe para evitar.
+  const moneyOrDash = (cents: number | null) =>
+    cents === null ? "—" : money(cents);
+  // O financeiro vem ANINHADO em `finance` (null para origem sem vinculo de
+  // canal, como pedido interno). Ler campo achatado aqui ja imprimiu R$ 0,00
+  // em todas as colunas uma vez: undefined nao e null para o moneyOrDash e
+  // passa por `?? 0` no formatador — por isso todas as leituras abaixo
+  // normalizam para null explicitamente.
+  // A coluna "Taxa iFood" SOMA comissao + taxa de pagamento online: e o que
+  // sai do bolso do dono para o marketplace por vender pelo app. O breakdown
+  // fica no title da celula — somar sem mostrar as partes esconderia qual das
+  // duas taxas esta configurada errada. Ambas nulas = nao informada (traco);
+  // uma parte nula nao vira zero: soma so o que foi informado e o title diz
+  // qual parte falta.
+  const channelFeeCents = (
+    finance: ReportData["channels"]["channels"][number]["finance"],
+  ) => {
+    const commission = finance?.commissionCents ?? null;
+    const paymentFee = finance?.paymentFeeCents ?? null;
+    if (commission === null && paymentFee === null) return null;
+    return (commission ?? 0) + (paymentFee ?? 0);
+  };
+  // O aviso e do iFood: e o unico canal com comissao configuravel hoje, e o
+  // caminho da correcao ("configure na conexao") so existe la.
+  const missingCommission = d.channels
+    .filter((c) => c.origin === "IFOOD")
+    .reduce((total, c) => total + (c.finance?.ordersWithoutCommission ?? 0), 0);
+  // Pedido sem total informado fica FORA da soma do Bruto: sem este aviso a
+  // soma parcial passaria por bruto do canal inteiro e as colunas parariam de
+  // fechar entre si sem explicacao.
+  const missingTotal = d.channels.reduce(
+    (total, c) => total + (c.finance?.ordersWithoutTotal ?? 0),
+    0,
+  );
+  // Estimativa deixa de ser estimativa quando a conciliacao com os eventos
+  // financeiros REAIS do parceiro cobriu todos os pedidos do canal. Enquanto
+  // qualquer canal tiver reconciledOrders < orders, a nota de estimativa
+  // permanece — trocar a nota cedo demais afirmaria numero apurado onde ainda
+  // ha palpite.
+  const channelsWithFinance = d.channels.filter((c) => c.finance !== null);
+  const fullyReconciled =
+    channelsWithFinance.length > 0 &&
+    channelsWithFinance.every(
+      (c) => (c.finance?.reconciledOrders ?? 0) >= c.orders,
+    );
+
+  return (
+    <>
+      {missingCommission > 0 && (
+        <div className="rep-channels-warning" role="alert">
+          <AlertTriangle size={15} aria-hidden="true" />
+          <span>
+            <strong>
+              {t("reports.channels.missingCommissionTitle", {
+                count: missingCommission,
+              })}
+            </strong>
+            {t("reports.channels.missingCommissionBody")}
+          </span>
+        </div>
+      )}
+      {missingTotal > 0 && (
+        <div className="rep-channels-warning" role="alert">
+          <AlertTriangle size={15} aria-hidden="true" />
+          <span>
+            <strong>
+              {t("reports.channels.missingTotalTitle", {
+                count: missingTotal,
+              })}
+            </strong>
+            {t("reports.channels.missingTotalBody")}
+          </span>
+        </div>
+      )}
+      <ReportTable
+        columns={[
+          t("reports.columns.channel"),
+          t("reports.columns.channelOrders"),
+          t("reports.columns.revenue"),
+          t("reports.columns.share"),
+          t("reports.columns.channelAvgTicket"),
+          t("reports.columns.margin"),
+          t("reports.columns.channelGross"),
+          t("reports.columns.channelCommission"),
+          t("reports.columns.channelDeliveryFee"),
+          t("reports.columns.channelNet"),
+          t("reports.columns.cancelled"),
+          t("reports.columns.acceptTime"),
+          t("reports.columns.fulfillTime"),
+          t("reports.columns.topProduct"),
+        ]}
+        rows={d.channels.map((c) => [
+          // Chip no padrao ja aceito da marca (#ea1d2c): o pedido do
+          // marketplace nao pode se confundir com a identidade da casa.
+          c.origin === "IFOOD" ? (
+            <i className="rep-origin-badge is-ifood">{originLabel(c.origin)}</i>
+          ) : (
+            originLabel(c.origin)
+          ),
+          String(c.orders),
+          money(c.revenueCents),
+          `${c.revenueSharePercent}%`,
+          money(c.averageTicketCents),
+          `${c.marginPercent}%`,
+          moneyOrDash(c.finance?.grossCents ?? null),
+          // Comissao + taxa de pagamento SOMADAS; o breakdown vive no title e
+          // o badge diz quantos pedidos ja foram conciliados com o parceiro.
+          <span
+            className="rep-channel-fee"
+            title={t("reports.channels.feeBreakdown", {
+              commission: moneyOrDash(c.finance?.commissionCents ?? null),
+              paymentFee: moneyOrDash(c.finance?.paymentFeeCents ?? null),
+            })}
+          >
+            {moneyOrDash(channelFeeCents(c.finance))}
+            {(c.finance?.reconciledOrders ?? 0) > 0 && (
+              <em className="rep-reconciled-badge">
+                {t("reports.channels.reconciledBadge", {
+                  count: c.finance?.reconciledOrders ?? 0,
+                })}
+              </em>
+            )}
+          </span>,
+          moneyOrDash(c.finance?.deliveryFeeCents ?? null),
+          moneyOrDash(c.finance?.netCents ?? null),
+          `${c.cancelledOrders} (${c.cancellationRate}%)`,
+          duration(c.medianAcceptanceSeconds),
+          duration(c.medianFulfillmentSeconds),
+          c.topProducts[0]
+            ? `${c.topProducts[0].name} (${c.topProducts[0].quantity})`
+            : "—",
+        ])}
+        empty={t("reports.channels.empty")}
+      />
+      {/* A nota de estimativa fica junto dos numeros ENQUANTO houver pedido
+          nao conciliado: a taxa e configurada na conexao e so vira valor
+          apurado quando a conciliacao com os eventos financeiros do parceiro
+          cobre o canal inteiro — ai a nota troca para dizer isso. */}
+      {fullyReconciled ? (
+        <p className="rep-channels-note">
+          <Info size={14} aria-hidden="true" />
+          {t("reports.channels.reconciledNote")}
+        </p>
+      ) : (
+        <p className="rep-channels-note">
+          <Info size={14} aria-hidden="true" />
+          {t("reports.channels.estimateNote")}
+        </p>
+      )}
+    </>
+  );
+}
+
 function ProductsPanel({ d }: { d: ReportData["products"] }) {
   const { t } = useTranslation();
   return (
@@ -1334,7 +1534,9 @@ function ReportTable({
   empty,
 }: {
   columns: string[];
-  rows: string[][];
+  // ReactNode e nao string: a celula de canal carrega o chip de origem do
+  // iFood — o mesmo selo vermelho que identifica o marketplace nos pedidos.
+  rows: React.ReactNode[][];
   empty: string;
 }) {
   if (rows.length === 0) return <div className="cust-muted">{empty}</div>;
@@ -1492,6 +1694,8 @@ function fetchReport(token: string, tab: Tab, range: ReportRange): Promise<unkno
       return api.reportConsistency(token);
     case "payments":
       return api.reportPayments(token, range);
+    case "channels":
+      return api.reportChannels(token, range);
     case "products":
       return api.reportProducts(token, range);
     case "cash":

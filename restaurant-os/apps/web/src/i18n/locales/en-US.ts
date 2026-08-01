@@ -114,7 +114,6 @@ const enUS: TranslationResource = {
       financial: "Financial",
       cash: "Cash",
       stock: "Inventory",
-      orders: "Orders & bill",
       production: "Production",
       reservations: "Reservations",
       tables: "Tables",
@@ -1375,6 +1374,9 @@ const enUS: TranslationResource = {
       complete: "Order complete",
       release: "Release to floor",
       undoRelease: "Undo release",
+      channelReady: "Notify iFood",
+      channelReadySending: "Notifying…",
+      channelReadyDone: "iFood notified",
     },
     calm: {
       body: "No orders waiting for prep.",
@@ -1690,7 +1692,6 @@ const enUS: TranslationResource = {
       markedResolve: "Marked to resolve",
       ignored: "Dismissed",
       aiLearns: "· the AI learns",
-      avgTicket: "Average ticket",
       avgTime: "Average time",
       review: "Review",
       releasing: "Releasing",
@@ -2188,7 +2189,6 @@ const enUS: TranslationResource = {
       kicker: "Table operation",
       tableFallback: "Table {{code}}",
       mainArea: "Main dining room",
-      orders: "Orders",
       bill: "Bill",
       people: "People",
       elapsed: "{{elapsed}} of service",
@@ -2909,6 +2909,35 @@ const enUS: TranslationResource = {
     },
   },
   orders: {
+    origin: {
+      internal: "Counter/dining",
+      publicLink: "Public link",
+      ifood: "iFood",
+    },
+    review: {
+      title: "Order waiting for your decision",
+      subtitleIfood:
+        "Came from iFood. Accepting confirms it in the app and opens the ticket.",
+      subtitleLink:
+        "Came from the public link. Accepting opens the kitchen ticket.",
+      accept: "Accept order",
+      accepting: "Accepting...",
+      reject: "Reject",
+      confirmReject: "Confirm rejection",
+      reasonLabel: "Rejection reason",
+      reasonPlaceholder: "e.g. item unavailable, outside delivery area",
+      acceptSuccess: "Order accepted and sent to production.",
+      rejectSuccess: "Order rejected.",
+      reasonsLoading: "Fetching the reasons iFood accepts...",
+      reasonsError:
+        "Could not load the iFood reasons. Rejecting requires a reason from the list — try again.",
+      reasonsRetry: "Try again",
+      reasonsEmpty:
+        "iFood returned no reasons for this order right now. Try again shortly.",
+      reasonPick: "Rejection reason (iFood list)",
+      reasonDetailLabel: "Detail for the record (optional)",
+      reasonDetailPlaceholder: "e.g. the order's main item ran out",
+    },
     status: {
       draft: "Draft",
       sent: "Sent",
@@ -3015,8 +3044,22 @@ const enUS: TranslationResource = {
       pageOf: "Page {{page}} of {{total}}",
       previous: "Previous",
       next: "Next",
+      disputes_one: "{{count}} iFood dispute",
+      disputes_other: "{{count}} iFood disputes",
+      disputeDeadline: "reply by {{time}}",
+      autoPrint: {
+        label: "Print ticket automatically",
+        hint: "Applies to this device only — the browser wired to the printer does the printing. The branch setting still rules the production and KDS screens.",
+        enabled: "Automatic printing on for this device.",
+        disabled: "Automatic printing off for this device.",
+        printing_one: "Channel order ticket ready to print.",
+        printing_other: "{{count}} channel tickets queued — one at a time.",
+        open: "Open ticket",
+      },
     },
     toolbar: {
+      allOrigins: "All origins",
+      filterOrigin: "Filter by origin",
       searchPlaceholder: "Search table, product or code",
       filterStatus: "Filter by status",
       allStatuses: "All statuses",
@@ -3060,6 +3103,8 @@ const enUS: TranslationResource = {
       createdAt: "Created at {{time}}",
       sentAt: "Sent at {{time}}",
       channel: "Channel",
+      channelOrders: "Orders",
+      channelAvgTicket: "Average ticket",
       items: "Items",
       orderTotal: "Order total",
       createdBy: "Created by",
@@ -3092,6 +3137,138 @@ const enUS: TranslationResource = {
       back: "Back",
       cancelling: "Cancelling...",
       confirmCancel: "Confirm cancellation",
+    },
+    channelLogistics: {
+      title: "Channel logistics",
+      loading: "Loading logistics...",
+      loadError: "Could not load this order's logistics right now.",
+      pickupCodeLabel: "Pickup code",
+      pickupCodeHint:
+        "The courier states this code at pickup — check it before handing over the bag.",
+      localizerLabel: "Customer locator",
+      localizerHint:
+        "8-digit code the customer presents on own delivery. Expires 3 hours after delivery.",
+      courierFallback: "iFood courier",
+      vehicle: {
+        motorcycle: "Motorcycle",
+        bicycle: "Bicycle",
+        car: "Car",
+      },
+      events: {
+        assignDriver: "Courier assigned by iFood",
+        goingToOrigin: "Courier heading to the store",
+        arrivedAtOrigin: "Courier arrived at the store",
+        collected: "Order collected",
+        arrivedAtDestination: "Courier arrived at the customer",
+        driverDeallocated: "Courier deallocated",
+        returningToOrigin: "Delivery returning to the store",
+        returnedToOrigin: "Delivery returned to the store",
+        addressChangeRequested: "Customer requested an address change",
+        pickupCodeRequested: "Pickup requires a verification code",
+        dropCodeRequested: "Delivery requires the customer code",
+        pickupCodeValidated: "Pickup code validated",
+        dropCodeValidated: "Delivery code validated",
+        cancellationRequestFailed: "iFood denied the cancellation",
+      },
+      checkPickup: "Check the pickup code",
+      pickupCheckLabel: "Type the code the courier stated",
+      checkAction: "Check",
+      checking: "Checking...",
+      pickupValid: "Code matches.",
+      pickupInvalid: "Code does NOT match — do not hand over the bag.",
+      sourceLocal: "Local check, against the order value.",
+      sourcePartner: "Confirmed by iFood.",
+      checkUnavailable: "Could not check right now — try again in a moment.",
+      confirmDelivery: "Confirm delivery with the customer code",
+      dropConfirmLabel: "Code the customer stated at the door",
+      confirmAction: "Confirm delivery",
+      confirming: "Confirming...",
+      dropValid: "Delivery confirmed — iFood completes the order on its own.",
+      dropInvalid: "Invalid code — check it with the customer.",
+      dropUnavailable:
+        "iFood did not answer the confirmation right now. The delivery was NOT confirmed — try again.",
+      trackingButton: "See the courier position",
+      trackingLoading: "Fetching position...",
+      trackingPosition: "Position: {{latitude}}, {{longitude}}",
+      trackingEta: "Expected delivery: {{time}}",
+      trackingNoPosition:
+        "iFood has not reported the courier position yet.",
+      trackingNotAllocated:
+        "Available after iFood assigns the courier — it does not work on a test store.",
+      trackingNotIfood:
+        "This order does not use iFood logistics — there is no position to show.",
+      trackingError:
+        "iFood did not answer with the position right now. Try again in 30 seconds.",
+    },
+    channelSchedule: {
+      chip: "Scheduled",
+      title: "Scheduled order",
+      deliveryAtLabel: "Agreed delivery",
+      prepareAtLabel: "Start preparing",
+      dontStartBefore:
+        "Do not start preparing early — the customer picked this time and the iFood deadline counts from it.",
+      whenToday: "today at {{time}}",
+      whenTomorrow: "tomorrow at {{time}}",
+      whenDate: "{{date}} at {{time}}",
+      queueChip: "Scheduled · {{when}}",
+    },
+    channelDispute: {
+      title: "iFood negotiation",
+      scenario: {
+        afterDelivery: "The customer contested the order after delivery.",
+        afterDeliveryPartially:
+          "The customer contested part of the order after delivery.",
+        preparationTime: "iFood asked to review the preparation time.",
+        delay: "The order is late and the customer wants an answer.",
+        unknown: "iFood opened a negotiation for this order.",
+      },
+      deadline: "Reply within {{time}}",
+      expired: "Deadline over — from here iFood decides on its own.",
+      locked:
+        "You do not have permission to answer this negotiation. Call someone who can cancel order items before the deadline runs out.",
+      accept: "Accept",
+      reject: "Reject",
+      rejectReasonLabel: "Rejection reason (sent to iFood)",
+      rejectSend: "Reject dispute",
+      proposeRefund: "Propose refund",
+      refundLabel: "Refund amount",
+      proposeTime: "Propose more time",
+      minutesLabel: "Additional minutes",
+      sendProposal: "Send proposal",
+      responding: "Sending reply...",
+      responded: "Reply sent to iFood.",
+      respondError:
+        "iFood did not register the reply right now. Try again before the deadline.",
+    },
+    channelCancel: {
+      refusedTitle: "iFood denied the cancellation",
+      refusedBody:
+        "The local rejection stands, but the order is still active on iFood — handle it there so the store is not penalized.",
+    },
+    channelPayment: {
+      title: "Channel payment",
+      method: {
+        credit: "Credit",
+        debit: "Debit",
+        cash: "Cash",
+        pix: "Pix",
+        mealVoucher: "Meal voucher",
+        foodVoucher: "Food voucher",
+      },
+      brandFallback: "Card",
+      prepaid: "Paid in the app",
+      payOnDelivery: "Charge on delivery",
+      changeFor: "Bring change for {{amount}}",
+      benefitIfood: "iFood coupon",
+      benefitMerchant: "Store coupon",
+      benefitOther: "Coupon ({{sponsor}})",
+      document: "Customer tax ID (invoice)",
+    },
+    channelReady: {
+      button: "Notify it's ready",
+      sending: "Notifying iFood...",
+      done: "iFood notified — order ready.",
+      error: "Could not notify iFood right now. Try again.",
     },
     timeline: {
       title: "Order history",
@@ -5654,6 +5831,7 @@ const enUS: TranslationResource = {
       refresh: "Refresh",
       tabsAria: "Inventory areas",
       tabs: {
+        menu: "Menu × stock",
         ingredients: "Ingredients",
         movements: "Movements",
         suppliers: "Suppliers",
@@ -5902,6 +6080,165 @@ const enUS: TranslationResource = {
     },
   },
   delivery: {
+    ifoodDriver: {
+      kicker: "On Demand",
+      rowCta: "iFood driver",
+      closeAria: "Close the iFood driver panel",
+      loading: "Reading the driver state…",
+      loadError: "Could not read the driver state right now.",
+      retry: "Try again",
+      quoteIntro:
+        "Check price and time before calling. The quote lasts a few minutes and nothing is requested until you confirm.",
+      quoteCta: "Check price and time",
+      quoting: "Checking…",
+      quoteError: "Could not quote right now.",
+      quoteAgain: "Quote again",
+      quoteFee: "Delivery fee",
+      quoteEta: "Estimated time",
+      quoteValidFor: "Quote valid for {{seconds}} s.",
+      quoteNoExpiry: "The partner did not report an expiry for this quote.",
+      quoteExpired: "Quote expired. Quote again before confirming.",
+      confirmCta: "Call an iFood driver",
+      requesting: "Requesting…",
+      requestError: "Could not request the driver.",
+      requestQuoteMismatch:
+        "The quote changed since it appeared on screen. Quote again before calling.",
+      requestQuoteRequired: "Quote the iFood fee before calling the driver.",
+      requestNoConnection:
+        "The connection used for the quote is no longer active in this branch.",
+      requestNotQuotable:
+        "Only a pending or assigned delivery can take an iFood driver.",
+      requestExternalDeliveryMissing:
+        "This version of the integration does not register external orders on iFood, so a delivery created here cannot use On Demand yet.",
+      requestRefused:
+        "iFood refused the driver request. Nobody was dispatched — you can try again or use your own team.",
+      requestUnconfirmed:
+        "We could not confirm with iFood whether a driver was dispatched. There MAY be one on the way: wait for this panel to update before sending your own team.",
+      requestAlreadyLive:
+        "This delivery already has an iFood driver request in progress.",
+      requestOwnCourier:
+        "This delivery already has one of your own couriers. Remove the assignment before calling iFood.",
+      unconfirmedTitle: "No confirmation from iFood",
+      searchingTitle: "Looking for a driver",
+      searchingBody:
+        "iFood accepted the request and is looking for someone. That is not a driver yet — this panel updates itself when someone accepts.",
+      assignedTitle: "Driver on the way",
+      assignedBody: "An iFood driver took this delivery.",
+      failedTitle: "No driver took it",
+      failedNoReason: "iFood did not report a reason.",
+      cancelledTitle: "Driver cancelled",
+      cancelledBody:
+        "The customer order stands; only the iFood driver was dismissed.",
+      feeLabel: "Fee",
+      feeUnknown: "Not reported",
+      etaLabel: "Time",
+      etaValue: "{{minutes}} min",
+      etaUnknown: "Not reported",
+      safeLabel: "Safe Delivery",
+      safeUnknown: "No reading",
+      trackingLabel: "Customer tracking link",
+      trackingCopy: "Copy link",
+      trackingCopied: "Copied",
+      trackingHint: "Send this link to the customer to follow the delivery.",
+      cancelCta: "Cancel the driver",
+      cancelConfirmBody:
+        "Cancelling dismisses only the iFood driver. The customer order stands and you can call again or use your own team.",
+      cancelConfirmCta: "Yes, cancel the driver",
+      cancelBack: "Back",
+      cancelling: "Cancelling…",
+      cancelError: "Could not cancel the driver.",
+      registerAndConfirmCta: "Register on iFood and call a driver",
+      registeredTitle: "Order registered on iFood",
+      registeredBody:
+        "The order already exists on iFood, but there is NO driver on this delivery. To try again, call the driver from here — registering it once more would turn the customer into two orders over there.",
+      unconfirmedRegisterTitle: "Registration not confirmed by iFood",
+      externalTitle: "Order on iFood",
+      externalIntro:
+        "This delivery was created here and does not exist on iFood yet. Calling a driver requires registering the order there, and iFood demands the address in separate fields.",
+      externalReference: "Delivery address: {{address}}",
+      externalNeedQuote:
+        "Check price and time first: the quote is what opens the registration of this order.",
+      externalBlocked:
+        "Complete the order details above to unlock the driver request.",
+      externalSave: "Save order details",
+      externalSaving: "Saving…",
+      externalSaveError: "Could not save the order details.",
+      externalInvalid:
+        "Some fields are not in a usable format and nothing was saved:",
+      externalReady: "Goes to iFood as: {{address}} · {{phone}}",
+      externalEdit: "Edit",
+      errorReason: "iFood reason: {{reason}}",
+      externalIncomplete:
+        "Required delivery data is missing to register the order on iFood. Complete the fields marked above.",
+      externalRefused:
+        "iFood refused the order registration. No order was created there: fix the reported field and try again.",
+      externalUnconfirmed:
+        "We could not confirm whether the order was registered on iFood. One MAY exist there: check the iFood Portal before trying again, or the same customer becomes two orders.",
+      externalAlreadyDone:
+        "This order was already registered on iFood; the data sent does not change anymore.",
+      field: {
+        street: "Street",
+        number: "Number",
+        complement: "Complement",
+        district: "District",
+        city: "City",
+        state: "State",
+        postalCode: "Postal code",
+        phone: "Customer phone",
+      },
+      gap: {
+        CUSTOMER_NAME: "The delivery has no customer name.",
+        PHONE: "Invalid customer phone: iFood requires area code and number.",
+        STREET: "The street name is missing.",
+        NUMBER: "The house number is missing (use S/N when there is none).",
+        DISTRICT:
+          "The district is missing. iFood requires it; without it the driver reaches the right street in the wrong district.",
+        CITY: "The city is missing.",
+        STATE: "The state code is missing — two letters.",
+        POSTAL_CODE: "The postal code is missing — eight digits.",
+        COORDINATES:
+          "The delivery has no coordinates. Fix the address in Routes & Deliveries before calling iFood.",
+        ITEMS: "The delivery has no items.",
+        ITEM_PRICE:
+          "The items of this delivery have no price. iFood charges the value of each item, and it only exists when the delivery is linked to an order.",
+        MERCHANT_FEE:
+          "This delivery has no delivery fee recorded. Set the store address and the delivery zones so the fee gets calculated.",
+      },
+      unavailable: {
+        NO_COVERAGE: "Address outside the area iFood serves.",
+        ORDER_STATUS_INVALID:
+          "This order is not in a state that accepts an iFood driver right now.",
+        ADAPTER_WITHOUT_SHIPPING:
+          "This integration version does not speak On Demand with iFood.",
+        CHANNEL_SHIPPING_PROVIDER_ERROR: "iFood could not quote right now.",
+        QUOTE_MALFORMED: "iFood answered the quote in a shape we cannot read.",
+        QUOTE_WITHOUT_ID:
+          "iFood quoted without returning the quote id — without it the driver cannot be called.",
+        IFOOD_SHIPPING_FORBIDDEN:
+          "The On Demand module is not enabled for this Portal application.",
+        IFOOD_QUOTE_INVALID: "The quote was requested without the iFood order id.",
+        IFOOD_QUOTE_COORDINATES_INVALID:
+          "This delivery has no valid coordinates. Fix the address before quoting.",
+        IFOOD_QUOTE_FAILED: "iFood refused the quote for this delivery.",
+        IFOOD_QUOTE_MALFORMED:
+          "iFood answered the quote in a shape we cannot read.",
+        IFOOD_QUOTE_WITHOUT_ID:
+          "iFood quoted without returning the quote id — without it the driver cannot be called.",
+        IFOOD_CREDENTIALS_DISABLED:
+          "The iFood credentials are not configured on this connection.",
+        IFOOD_AUTH_FAILED: "iFood did not authenticate this connection right now.",
+        IFOOD_AUTH_INVALID: "iFood refused the credentials of this connection.",
+        IFOOD_SECRET_INVALID: "The secret of this iFood connection is invalid.",
+      },
+      unavailableOther: "iFood did not quote this delivery: {{reason}}",
+      pill: {
+        QUOTED: "Quoted",
+        REQUESTED: "Searching",
+        ASSIGNED: "iFood driver",
+        FAILED: "No driver",
+        CANCELLED: "Cancelled",
+      },
+    },
     status: {
       pending: "Pending",
       assigned: "Assigned",
@@ -6314,6 +6651,289 @@ const enUS: TranslationResource = {
   },
   integrations: {
     center: {
+      reviews: {
+        title: "Store reviews",
+        subtitle: "Read and answer iFood reviews without leaving this screen.",
+        filtersAria: "Review filters",
+        filter: {
+          unanswered: "Unanswered",
+          answered: "Answered",
+          all: "All",
+        },
+        minRatingLabel: "Minimum rating",
+        minRatingAny: "Any rating",
+        minRatingOption: "{{rating}} stars or more",
+        summaryUnavailable:
+          "iFood did not return the summary right now — the list below is still valid.",
+        summaryUnavailableMirrorDown:
+          "iFood did not return the summary right now — and the list below is not being updated either.",
+        mirrorDown:
+          "Reviews are not being mirrored ({{reason}}), so this list does not prove there is nothing pending. Check the iFood app until the review module is enabled in the portal.",
+        averageUnknown: "No average",
+        countLabel: "{{total}} reviews",
+        countUnknown: "Total not reported",
+        distributionUnavailable:
+          "The partner did not return the rating distribution.",
+        ratingAria: "Rating {{rating}} out of 5",
+        ratingMissing: "No rating",
+        anonymous: "Unnamed customer",
+        noOrder: "No linked order",
+        noComment: "The customer rated without writing a comment.",
+        answerLabel: "Your answer",
+        answerTextMissing: "Answer sent (the partner did not return the text).",
+        answerCta: "Answer",
+        answerFieldLabel: "Answer on behalf of the store",
+        answerPlaceholder:
+          "e.g. Thanks for the feedback! We already tightened our prep time.",
+        counter: "{{used}}/{{max}} characters (minimum {{min}})",
+        send: "Send answer",
+        sending: "Sending…",
+        queued:
+          "Answer saved and queued for iFood. Publishing there is asynchronous.",
+        answerError: "Could not save the answer right now.",
+        answerLength:
+          "iFood accepts answers between {{min}} and {{max}} characters. Adjust the text and send again.",
+        delivery: {
+          PENDING: "Queued for iFood",
+          IN_FLIGHT: "Sending to iFood…",
+          SENT: "Published on iFood",
+          REJECTED: "iFood refused this answer — send it again",
+          FAILED: "Sending to iFood failed — send it again",
+          ABANDONED: "Sending gave up after several attempts — send it again",
+          PARTNER: "Answered in the iFood app",
+        },
+        alreadyAnswered:
+          "This review already has an answer sent — reload to see it.",
+        answerLocked: "Answering a review requires the settings permission.",
+        loading: "Loading reviews…",
+        loadError: "Could not load the reviews.",
+        empty: "No reviews under this filter.",
+        emptyUnanswered:
+          "No review is waiting for an answer. Nothing pending with the customer.",
+        previous: "Previous",
+        next: "Next",
+        pageOf: "Page {{page}} of {{pages}} · {{total}} reviews",
+      },
+      readiness: {
+        title: "Production readiness",
+        subtitle: "What is still missing to serve real customers on iFood.",
+        score: "{{ready}} of {{total}} ready",
+        loading: "Checking each item…",
+        loadError: "Could not build the checklist right now.",
+        empty: "No readiness item for this account.",
+        status: {
+          READY: "Ready",
+          BLOCKED: "Blocked",
+          ACTION_REQUIRED: "Action required",
+          UNKNOWN: "Not verifiable",
+        },
+        owner: {
+          SYSTEM: "System",
+          MERCHANT: "You",
+        },
+        items: {
+          connection_active: {
+            title: "Connection active and syncing",
+            detail:
+              "The connection must be active with a sync in the last 5 minutes. If it stalled, test the connection and run a sync on this screen.",
+          },
+          polling_recent: {
+            title: "Recent event intake",
+            detail:
+              "The last event read must be under 5 minutes old. If it stalled, check the integration scheduler and this connection credentials.",
+          },
+          catalog_published: {
+            title: "Menu published on iFood",
+            detail:
+              "Publish the menu in the publication panel on this screen. Without it the customer sees neither price nor availability.",
+          },
+          products_unmapped: {
+            title: "Products without mapping",
+            detail:
+              "Every product sold on the channel needs a mapping. Clear the pending ones in the divergence list on this screen.",
+          },
+          commission_configured: {
+            title: "Commission configured",
+            detail:
+              "Enter your contract commission in the channel fees panel. Without it the financial report estimates the wrong number.",
+          },
+          finance_reconciliation: {
+            title: "Financial reconciliation by the partner",
+            detail:
+              "Depends on iFood Financial homologation (company tax id plus form). Until then reconciliation uses the contract estimate.",
+          },
+          cancellation_reasons: {
+            title: "Cancellation reasons reachable",
+            detail:
+              "The dynamic reason list must answer. Without it there is no way to reject an order at the partner.",
+          },
+          disputes_pending: {
+            title: "No open disputes",
+            detail:
+              "Answer the Negotiation Platform disputes before the deadline. After it expires iFood decides alone.",
+          },
+          homologation_order: {
+            title: "Order module homologation",
+            detail:
+              "In the Partner Portal run the self-service homologation: confirm, cancel, dispatch and conclude. Requires a company account and allows one attempt every 4 hours.",
+          },
+          homologation_logistics: {
+            title: "Logistics module homologation",
+            detail:
+              "Schedule the 45 to 60 minute remote-access session in the Portal. Delivery code verification is mandatory; failing costs a 15 day wait.",
+          },
+          homologation_financial: {
+            title: "Financial module homologation",
+            detail:
+              "Submit the Financial homologation form with the store company tax id in the Partner Portal.",
+          },
+          client_secret_rotation: {
+            title: "clientSecret rotation",
+            detail:
+              "Rotate the clientSecret in the Developer Portal and update this connection credential right after.",
+          },
+          webhook_public_url: {
+            title: "Public webhook URL",
+            detail:
+              "iFood requires public HTTPS and allowlisted IPs. Register the URL in the Developer Portal; from here we cannot confirm the registration.",
+          },
+          widget_configured: {
+            title: "Widget configured",
+            detail:
+              "Configure the Widget in the Developer Portal to embed chat, notifications and tracking on this screen.",
+          },
+        },
+      },
+      widget: {
+        title: "iFood Widget",
+        subtitle: "Customer chat, notifications and tracking, embedded.",
+        frameTitle: "iFood Widget",
+        openExternal: "Open in a new tab",
+        notConfigured: "No widget configured for this connection.",
+        invalidUrl:
+          "The widget URL is not HTTPS — the browser would block it, so nothing was loaded.",
+        portalStep:
+          "The Widget is configured in the iFood Developer Portal. Once configured there, the URL shows up here and the panel embeds it by itself.",
+        urlLabel: "Widget URL",
+        urlPlaceholder: "https://…",
+        urlHint:
+          "Paste the URL generated in the Developer Portal. Only HTTPS embeds. Leave it blank to turn the widget off for this connection.",
+        save: "Save URL",
+        saving: "Saving…",
+        saved: "Widget URL saved.",
+        saveError: "Could not save the widget URL.",
+        urlInvalid:
+          "The URL must start with https:// — the browser would block anything else inside the panel.",
+      },
+      webhookUrl: {
+        title: "iFood webhook URL",
+        subtitle:
+          "Register this address in the developer portal to receive events in real time.",
+        copy: "Copy",
+        copied: "Copied",
+        hint: "The URL is not a secret: every event is authenticated by a signature made with this connection's clientSecret.",
+      },
+      merchant: {
+        title: "Store on iFood",
+        subtitle: "Store state, pause and hours — without opening the partner portal.",
+        brand: "iFood",
+        statusAria: "iFood store state by operation",
+        statusEmpty: "iFood returned no operation for this store.",
+        loading: "Checking with iFood…",
+        unavailable: "Could not reach iFood right now.",
+        unavailableWithReason: "Could not reach iFood: {{reason}}",
+        state: {
+          ok: "Open",
+          warning: "Attention",
+          closed: "Closed",
+          error: "Error",
+          unavailable: "Unavailable",
+        },
+        operation: {
+          delivery: "Delivery",
+          takeout: "Takeout",
+          indoor: "Dine-in",
+        },
+        validation: {
+          isConnected: "System connected to iFood",
+          openingHours: "Within opening hours",
+          catalogEnabled: "Menu published and active",
+          deliveryArea: "Delivery area configured",
+          unavailabilities: "No active pause",
+          radiusRestriction: "No radius restriction",
+          payoutBlocked: "Payout released",
+          termsServiceViolation: "No terms-of-service violation",
+        },
+        days: {
+          monday: "Monday",
+          tuesday: "Tuesday",
+          wednesday: "Wednesday",
+          thursday: "Thursday",
+          friday: "Friday",
+          saturday: "Saturday",
+          sunday: "Sunday",
+        },
+        pause: {
+          notReopenable: "Pause applied by iFood — only the partner portal can reopen it.",
+          activeNow: "Store paused right now, until {{end}}.",
+          alreadyGone:
+            "That pause no longer existed on iFood — the store was not paused.",
+          reasonPlaceholder: "e.g. kitchen backed up",
+          title: "Pause the store",
+          cta: "Pause",
+          presetLabel: "For how long",
+          preset30: "30 minutes",
+          preset60: "1 hour",
+          preset120: "2 hours",
+          preset240: "4 hours",
+          reasonLabel: "Reason (customers do not see it)",
+          confirm: "Pause now",
+          pausing: "Pausing…",
+          paused: "Store paused on iFood.",
+          overlap:
+            "A pause already covers this window. Reopen the current one before creating another.",
+          none: "No active pause.",
+          listFailed:
+            "Could not read the pauses right now — the store MAY be paused. Try again before concluding it is selling.",
+          noReason: "Pause with no reason given",
+          window: "From {{start}} to {{end}}",
+          reopen: "Reopen now",
+          reopening: "Reopening…",
+          reopened: "Store reopened on iFood.",
+          listUnavailable: "Could not list pauses right now.",
+        },
+        hours: {
+          removeShift: "Remove shift",
+          invalidError:
+            "Invalid shift on {{day}}: check the start (HH:MM) and the duration (1 to 1440 minutes).",
+          overlapError:
+            "The shifts on {{day}} overlap; adjust the start or the duration.",
+          staleWarning:
+            "The hours changed on iFood after this screen read them. Reload before saving: saving now would close the days you cannot see.",
+          staleError:
+            "Nothing was saved: the hours changed on iFood mid-edit. Reload and redo the change.",
+          reload: "Reload hours",
+          title: "Opening hours",
+          closedWarning:
+            "A day with no shift is CLOSED on iFood. Saving sends the whole week.",
+          closedDay: "Closed",
+          addShift: "Add shift",
+          start: "Start",
+          duration: "Duration (min)",
+          save: "Save hours",
+          saving: "Saving…",
+          saved: "Hours updated on iFood.",
+        },
+        autoAccept: {
+          title: "Automatic acceptance",
+          body:
+            "iFood cancels an unconfirmed order after 8 minutes, with a penalty for the store. With automatic acceptance the order goes straight to production — only turn it on when menu and stock are up to date.",
+          on: "On",
+          off: "Off",
+          enabled: "Automatic acceptance on.",
+          disabled: "Automatic acceptance off.",
+        },
+      },
       title: "Integrations and data quality",
       headActionsAria: "Integration actions",
       connectionsNavAria: "Configured connections",
@@ -6392,9 +7012,39 @@ const enUS: TranslationResource = {
         preparing: "Preparing replay…",
         confirm: "Confirm replay",
       },
+      commission: {
+        title: "Channel fees",
+        body:
+          "Estimate used by the channels report — iFood does not expose the real commission through the API. Applies to upcoming orders: already recorded orders keep the commission from their time.",
+        label: "Commission — own delivery (%)",
+        unset:
+          "No commission configured: iFood orders come in without a fee estimate and the channels report warns about it.",
+        save: "Save commission",
+        saving: "Saving…",
+        saved:
+          "Channel commission saved: {{percent}}%. Applies to upcoming orders.",
+        ifoodDeliveryLabel: "Commission — iFood delivery (%)",
+        paymentFeeLabel: "Online payment fee (%)",
+        paymentFeeHint:
+          "Charged only when the order was paid through the app (3.2% on the official plans). Orders paid on delivery do not pay this fee.",
+        presetLabel: "iFood contract plan",
+        presets: {
+          basic: "Basic plan — 12% (own delivery)",
+          delivery: "Delivery plan — 23% (iFood delivery)",
+          flex: "Flex delivery plan — 12% own / 23% iFood",
+          custom: "Custom (contract values)",
+        },
+        portalWarning:
+          "Presets are the published official plans — fees vary by contract, region and category. The value that counts is the one in your contract on the Partner Portal.",
+        saveFees: "Save fees",
+        feesSaved: "Channel fees saved. They apply to upcoming orders.",
+      },
       wizard: {
         step: "Step {{step}} of 3",
-        title: "New connection in shadow mode",
+        // The title cannot promise shadow mode: the mode belongs to the
+        // adapter, and iFood runs READ_ONLY. Promising shadow to someone
+        // connecting a read-only provider claims nothing is really read.
+        title: "New integration connection",
         closeAria: "Close configuration",
         defaultDescription: "Adapter registered by the backend.",
         noAdapters: "No adapter registered by the backend.",
@@ -6410,6 +7060,16 @@ const enUS: TranslationResource = {
         clientId: "Sandbox client ID",
         documentIds: "Optional NFC-e IDs",
         documentIdsPlaceholder: "One Nuvem Fiscal generated ID per line",
+        ifoodMerchantId: "iFood merchant ID",
+        ifoodMerchantIdHint:
+          "The store identifier in the Merchant API. Without it the order polling does not know which store to read.",
+        ifoodClientId: "Application client ID",
+        ifoodSecret: "Application client secret",
+        ifoodCommission: "Channel commission (%)",
+        ifoodCommissionHint:
+          "Estimate used in the reports (0 to 50%, comma or dot accepted). iFood does not expose the real commission through the API. Optional — it can be configured later on the connection.",
+        ifoodCommissionInvalid:
+          "Enter a percentage between 0 and 50 — for example 12.5.",
         review: {
           provider: "Provider",
           mode: "Mode",
@@ -6417,6 +7077,8 @@ const enUS: TranslationResource = {
           credential: "Credential",
           sealed: "will be sealed on the server",
           notRequired: "not required",
+          missing: "required — not provided yet",
+          commissionUnset: "not configured — the channels report will warn",
           aside:
             "The server registers the credential with step-up MFA, returns a handle scoped to the tenant, branch and provider, and only that handle goes to the connection.",
         },
@@ -6447,6 +7109,14 @@ const enUS: TranslationResource = {
             "Read-only mirror of NFC-e documents in the Nuvem Fiscal sandbox.",
           readiness:
             "Requires a sealed, scoped credential on the server; it does not replace issuance or fiscal obligations.",
+        },
+        ifood: {
+          title: "iFood",
+          badge: "Read-only",
+          description:
+            "Mirror of marketplace orders through the Merchant API. It does not accept, dispatch or cancel orders on iFood.",
+          readiness:
+            "Requires an iFood Developer application credential and an approved merchant; without them the connection stays a draft.",
         },
       },
       health: {
@@ -6483,6 +7153,8 @@ const enUS: TranslationResource = {
           "{{persisted}} confirmed · {{discarded}} discarded · {{deduplicated}} deduplicated · {{tombstoned}} tombstones · {{rejected}} rejected",
       },
       issues: {
+        productEvidence: "{{quantity}}x · order {{order}}",
+        noReferenceWarning: "The partner sent no code for this item: the link applies to this name only.",
         title: "Reconciliation",
         subtitle: "Real mapping issues",
         exactMatches_one: "{{count}} exact match",
@@ -6513,6 +7185,173 @@ const enUS: TranslationResource = {
         mapError: "Could not save the mapping.",
         mappingProgress: "Mapping and reconciling…",
         confirmMapping: "Confirm mapping",
+      },
+      publication: {
+        confirmSourceLabel: "This connection's id (copy from here):",
+        confirmCopy: "Copy",
+        confirmCopied: "Copied",
+        confirmMismatch:
+          "The typed value does not match the id above — use the Copy button instead of typing.",
+        title: "Publish the menu to the partner",
+        subtitle: "Mandatory review: this is the only operation here that writes to the store",
+        brandLabel: "iFood",
+        intro:
+          "Nothing is sent before you review the plan item by item. Reading the partner catalog is a live call and only happens when you ask for it.",
+        lockedTitle: "Publishing is unavailable on this connection",
+        lockedBody:
+          "A paused or disconnected connection does not write to the store. Resume the connection before publishing.",
+        review: "Review the menu before publishing",
+        reviewAgain: "Read the catalog again",
+        reviewing: "Reading the partner catalog…",
+        reloadPlan: "Try reading again",
+        planError: "Could not read the partner catalog.",
+        emptyPlan:
+          "No active product to publish. Activate the products in the menu first.",
+        readAt: "Plan read at {{time}}",
+        expiredTitle: "This plan expired",
+        expiredBody:
+          "The reading is over {{minutes}} minutes old and the partner catalog may have changed since. Read it again before publishing: the numbers on screen no longer hold.",
+        staleTitle: "The catalog changed during the review",
+        staleBody:
+          "The partner catalog changed after your reading, so the plan you confirmed no longer describes the store. Read it again and review the numbers.",
+        nothingTitle: "The partner menu already matches yours",
+        nothingBody_one:
+          "{{count}} published item matches the menu here. There is nothing to send.",
+        nothingBody_other:
+          "{{count}} published items match the menu here. There is nothing to send.",
+        preview: {
+          aria: "Summary of what would be published",
+          categoriesToCreate_one: "category to create",
+          categoriesToCreate_other: "categories to create",
+          itemsToCreate_one: "item to create",
+          itemsToCreate_other: "items to create",
+          itemsToUpdate_one: "item to update",
+          itemsToUpdate_other: "items to update",
+          itemsUnchanged: "unchanged",
+          itemsPublishedPaused_one: "goes up paused",
+          itemsPublishedPaused_other: "go up paused",
+          priceIncreases_one: "price going up",
+          priceIncreases_other: "prices going up",
+          priceDecreases_one: "price going down",
+          priceDecreases_other: "prices going down",
+          largestSwing: "largest swing",
+        },
+        blockers: {
+          title: "Publishing is blocked",
+          body: "Fix the items below in the menu and read the plan again.",
+          invalidPrice: "Invalid price to publish: {{name}}.",
+          missingCategory:
+            "A product without a category cannot be published: {{name}}.",
+          requiredGroupEmpty:
+            "{{name}}: the required group “{{groupName}}” has no active option — the customer could not complete the order. Reactivate one of its options in the menu (or make the group optional) and read the plan again.",
+        },
+        housePrice: {
+          title_one: "{{count}} item with no channel price",
+          title_other: "{{count}} items with no channel price",
+          body:
+            "They would go up with the dining-room price. The marketplace withholds a commission on every sale, so the counter price sells there with the margin cut by the fee.",
+          acknowledge:
+            "I understand I am publishing dining-room prices to a channel that charges a commission.",
+          fixInMenu: "Set a channel price in the menu",
+        },
+        priceRisk: {
+          title: "Largest price swing: {{amount}}",
+          body:
+            "A price going down is a loss you do not get back: the store sells cheaper until someone notices. Check the swing column before confirming.",
+          acknowledge: "I reviewed the price swings in the list.",
+        },
+        paused: {
+          title_one: "{{count}} item would go up paused",
+          title_other: "{{count}} items would go up paused",
+          body:
+            "An item unavailable here goes up as unavailable there: it stays visible at the partner without taking orders, instead of vanishing from the menu.",
+        },
+        partnerPaused: {
+          title_one: "{{count}} target section is paused at the partner",
+          title_other: "{{count}} target sections are paused at the partner",
+          body:
+            "The partner hides the items of a paused section: they would go up invisible to customers until someone reactivates the section in the portal.",
+        },
+        overCap: {
+          title_one: "{{count}} item will be left out of this publication",
+          title_other: "{{count}} items will be left out of this publication",
+          body:
+            "The write to the partner is capped per publication: only the first {{limit}} items go up now. The rest will come back as “Not sent” — publish, read the plan again, and publish what is left.",
+        },
+        items: {
+          title: "Item by item",
+          aria: "Items in the publication plan",
+          showUnchanged_one: "Show {{count}} unchanged item",
+          showUnchanged_other: "Show {{count}} unchanged items",
+          hideUnchanged_one: "Hide {{count}} unchanged item",
+          hideUnchanged_other: "Hide {{count}} unchanged items",
+          colProduct: "Product",
+          colAction: "Action",
+          colPublished: "Published today",
+          colNew: "Will become",
+          colDelta: "Swing",
+          colStatus: "State",
+          action: {
+            create: "Create",
+            update: "Update",
+            unchanged: "Unchanged",
+          },
+          source: {
+            channel: "Channel price",
+            house: "Dining-room price",
+          },
+          statusAvailable: "Available",
+          statusPaused: "Goes up paused",
+          newCategoryBadge: "new category",
+          absent: "not there yet",
+          groupsBadge_one: "{{count}} group",
+          groupsBadge_other: "{{count}} groups",
+          optionsBadge_one: "{{count}} option",
+          optionsBadge_other: "{{count}} options",
+          photoBadge: "photo goes up too",
+        },
+        orphans: {
+          title: "Only at the partner",
+          body_one: "{{count}} item is published there and is not in your menu.",
+          body_other: "{{count}} items are published there and are not in your menu.",
+          keepNotice:
+            "Nothing will be deleted. Publishing removes no item from the store: if one of these should stop selling, pause it in the partner portal.",
+        },
+        confirmPublicId: "Confirm the public ID of this connection",
+        permissionTitle: "Publishing requires menu authority",
+        permissionBody:
+          "Reviewing the plan is allowed, but publishing changes price and availability in the customer-facing store. Ask an administrator for the manage-menu permission.",
+        publish: "Publish the menu now",
+        publishing: "Publishing item by item…",
+        publishError: "Could not finish the publication.",
+        result: {
+          title: "Publication result",
+          published_one: "{{count}} item published",
+          published_other: "{{count}} items published",
+          failed_one: "{{count}} failure",
+          failed_other: "{{count}} failures",
+          allOk: "Every item in the plan went up to the store.",
+          hasFailures:
+            "Failed items keep their old value in the store. Reading the plan again and publishing resends only what still differs.",
+          requiresReview:
+            "Some items lack confirmation or were not sent: read the plan again before concluding anything about the store.",
+          outcome: {
+            published: "Published",
+            unchanged: "Unchanged",
+            rejected: "Refused by the partner",
+            retryable: "Temporary failure",
+            unknown: "Not confirmed",
+            skipped: "Not sent",
+          },
+          noReason: "The partner gave no reason.",
+          imageWarning: "The item went up, but the photo did not: {{reason}}",
+        },
+        notices: {
+          published_one:
+            "Publication finished: {{count}} item sent, {{failed}} failed.",
+          published_other:
+            "Publication finished: {{count}} items sent, {{failed}} failed.",
+        },
       },
       streams: {
         fiscalDocuments: "fiscal documents",
@@ -7818,6 +8657,29 @@ const enUS: TranslationResource = {
     },
   },
   reports: {
+    channels: {
+      empty: "No orders in this period.",
+      estimateNote:
+        "The iFood fee is an estimate configured on the connection — iFood does not expose the real commission through the API. The iFood fee column sums commission and online payment fee (hover for the breakdown). When iFood handles the delivery, the delivery fee stays with the partner and is not part of the house net.",
+      missingCommissionTitle_one:
+        "{{count}} iFood order without a configured commission",
+      missingCommissionTitle_other:
+        "{{count}} iFood orders without a configured commission",
+      missingCommissionBody:
+        "The channel net is incomplete. Configure the commission on the iFood connection, under Integrations.",
+      missingTotalTitle_one:
+        "{{count}} channel order arrived without a partner-reported total",
+      missingTotalTitle_other:
+        "{{count}} channel orders arrived without a partner-reported total",
+      missingTotalBody:
+        "Gross only sums orders with a reported total — the columns may not reconcile.",
+      feeBreakdown:
+        "Commission: {{commission}} · Online payment fee: {{paymentFee}}",
+      reconciledBadge_one: "{{count}} reconciled",
+      reconciledBadge_other: "{{count}} reconciled",
+      reconciledNote:
+        "Values reconciled with iFood's real financial events — no longer an estimate.",
+    },
     noPermission: "You do not have permission to view the reports.",
     printScreen: "Print screen",
     printFull: "Print full report",
@@ -7875,6 +8737,7 @@ const enUS: TranslationResource = {
       period: "Period: {{from}} to {{to}} · Issued on {{issuedAt}}",
     },
     tabs: {
+      channels: "Channels",
       overview: "Overview",
       full: "Full report",
       impact: "Impact",
@@ -7911,6 +8774,18 @@ const enUS: TranslationResource = {
       pending: "Pending",
     },
     columns: {
+      channel: "Channel",
+      share: "% of revenue",
+      cancelled: "Cancelled",
+      acceptTime: "Acceptance (median)",
+      fulfillTime: "Fulfilment (median)",
+      topProduct: "Best seller",
+      channelOrders: "Orders",
+      channelAvgTicket: "Average ticket",
+      channelGross: "Gross",
+      channelCommission: "iFood fee",
+      channelDeliveryFee: "Delivery fee",
+      channelNet: "Net",
       line: "Line",
       value: "Amount",
       reason: "Reason",
@@ -7933,6 +8808,7 @@ const enUS: TranslationResource = {
       table: "Table",
       sessions: "Sessions",
       total: "Total",
+      orders: "Orders & bill",
       totalSold: "Total sold",
       avgTicket: "Average ticket",
       avgTime: "Average time",

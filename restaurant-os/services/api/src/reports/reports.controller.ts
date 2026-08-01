@@ -66,6 +66,12 @@ export class ReportsController {
   }
 
   @RequirePermissions('report.view')
+  @Get('channels')
+  channels(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+    return this.reportsService.channels(user, query);
+  }
+
+  @RequirePermissions('report.view')
   @Get('products')
   products(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
     return this.reportsService.products(user, query);

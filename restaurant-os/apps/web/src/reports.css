@@ -1244,3 +1244,102 @@
 [data-theme="dark"] .rep-tabs :is(button, a):not(.is-active):not(:hover) {
   color: var(--ros-text-soft);
 }
+
+/* ==========================================================================
+   Canais — financeiro estimado por canal
+   --------------------------------------------------------------------------
+   O selo do iFood repete o padrao ja aceito do commerce (.order-origin-badge):
+   #ea1d2c e o UNICO literal de cor admitido — e marca do parceiro, nao token
+   do tema, e usar o accent da casa confundiria o marketplace com a operacao
+   propria. Todo o resto flipa por token nos dois temas.
+   ========================================================================== */
+.rep-origin-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.rep-origin-badge.is-ifood {
+  background: #ea1d2c;
+  color: #fff;
+}
+
+/* Aviso acionavel: ha pedido sem comissao configurada, entao o liquido do
+   canal esta incompleto — e o texto aponta o caminho (a conexao). */
+.rep-channels-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--ros-warning) 38%, var(--ros-border));
+  border-radius: var(--ros-radius-sm, 12px);
+  background: var(--ros-warning-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.rep-channels-warning > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--ros-warning);
+}
+
+.rep-channels-warning strong {
+  display: block;
+  font-size: 13px;
+}
+
+/* Nota permanente junto dos numeros: a taxa e estimativa configurada, nao
+   valor apurado — omitir isso mentiria sobre a margem. */
+.rep-channels-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ros-text-muted);
+}
+
+.rep-channels-note > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+/* Mesma auditoria AA do bloco acima: text-muted reprova no escuro. */
+[data-theme="dark"] .rep-channels-note {
+  color: var(--ros-text-soft);
+}
+
+/* Taxa iFood somada (comissao + pagamento online): o breakdown vive no title
+   da celula e o badge marca quantos pedidos ja foram conciliados com os
+   eventos financeiros reais do parceiro. Tudo por token — flipa nos dois
+   temas sem literal de cor. */
+.rep-channel-fee {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: help;
+}
+
+.rep-reconciled-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}

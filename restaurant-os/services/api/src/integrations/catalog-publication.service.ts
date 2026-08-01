@@ -1,0 +1,1709 @@
+import { createHash } from 'node:crypto';
+import {
+  BadGatewayException,
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
+import {
+  IntegrationConnectionStatus,
+  IntegrationEntityType,
+  Prisma,
+} from '@prisma/client';
+import type { JwtPayload } from '../auth/auth.types';
+import {
+  BackgroundJobLeaseLostError,
+  BackgroundJobLeaseService,
+  type BackgroundJobLeaseExecutionContext,
+} from '../background-jobs/background-job-lease.service';
+import { PrismaService } from '../database/prisma.service';
+import { AdapterRegistryService } from './adapter-registry.service';
+import type { IfoodAdapter } from './adapters/ifood.adapter';
+import {
+  buildItemUpsertPayload,
+  categoryKey,
+  planCatalogPublication,
+  type ItemPlan,
+  type LocalImageCache,
+  type LocalMenuProduct,
+  type LocalModifierGroup,
+  type PartnerCatalogSnapshot,
+  type PublicationBlocker,
+  type PublicationPlan,
+} from './catalog-publication';
+import { productNameKey } from './channel-order-materializer';
+import {
+  IntegrationAdapterError,
+  type AdapterContext,
+  type IntegrationAdapter,
+} from './contracts/integration-adapter';
+import { canonicalChecksum } from './fiscal-projection';
+import { IntegrationConnectionsService } from './integration-connections.service';
+import type { CommandOutcome } from './provider-command-journal';
+
+/**
+ * Publicacao do nosso cardapio no catalogo do parceiro.
+ *
+ * A decisao de O QUE publicar vive no modulo puro `catalog-publication`; aqui
+ * fica o que precisa de rede, banco e autoridade: ler o catalogo do parceiro,
+ * confirmar com o operador o plano exato que ele viu, executar item por item e
+ * gravar o que aconteceu.
+ *
+ * Duas regras organizam o arquivo, e as duas existem porque publicar altera
+ * preco na loja do cliente AO VIVO:
+ *
+ * 1. `preview` nao escreve NADA — nem categoria. Ler e barato e reversivel;
+ *    criar secao no parceiro nao desfaz. Um preview que criasse categoria
+ *    puniria quem so quis olhar o impacto.
+ * 2. `publish` devolve 200 com resultado POR ITEM mesmo em falha parcial. Um
+ *    4xx/5xx no meio jogaria fora o relatorio do que JA subiu e deixaria a
+ *    chave de idempotencia da requisicao em IN_PROGRESS, estado que so sai com
+ *    reconciliacao humana. Recusa de PRE-VOO (plano velho, impedimento,
+ *    publicacao concorrente, conexao inativa) continua 4xx: ali nada
+ *    aconteceu.
+ */
+
+/** Teto de chamadas de publicacao por requisicao. */
+const MAX_ITEMS_PER_PUBLICATION = 200;
+/**
+ * Orcamento de parede da requisicao.
+ *
+ * O transporte usa timeout por chamada; sem um teto agregado, um cardapio
+ * grande estouraria qualquer proxy antes de a resposta existir — e resposta que
+ * nao chega e exatamente o caso em que o operador nao sabe o que subiu.
+ */
+const PUBLICATION_DEADLINE_MS = 45_000;
+/**
+ * Itens itemizados no auditLog. A coluna e Json: um cardapio inteiro viraria
+ * uma parede que ninguem le, e o resumo agregado ja fica em `after`.
+ */
+const AUDIT_ITEM_LIMIT = 100;
+/** Erro do parceiro cabe na tela e no log; o resto e ruido. */
+const PROVIDER_ERROR_MAX_CHARS = 500;
+/** Teto do download de foto — a imagem viaja em base64 no corpo do upload. */
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+/**
+ * Teto de tempo do download de UMA foto.
+ *
+ * Sem sinal de abort, `fetch` espera os ~5 minutos de timeout padrao do undici
+ * por host que aceita TCP e nunca manda o corpo — dentro do publish isso
+ * estoura o orcamento de 45s da requisicao inteira (que so e conferido ENTRE
+ * itens) segurando a lease, e o operador recebe erro de gateway com PUTs ja
+ * aplicados no parceiro. O teto por download limita o estrago de um CDN mudo
+ * a segundos, nao minutos.
+ */
+const IMAGE_DOWNLOAD_TIMEOUT_MS = 10_000;
+
+/**
+ * Capability de publicacao de catalogo.
+ *
+ * `IntegrationAdapter` nao declara estes tres metodos porque a maioria dos
+ * provedores nao publica cardapio. Injetar o adapter do iFood direto amarraria
+ * a tela a um provider e ignoraria `adapterVersion` — o registry existe para
+ * escolher a versao certa do contrato.
+ */
+export interface CatalogPublishingAdapter {
+  fetchPartnerCatalog(
+    context: AdapterContext,
+  ): Promise<PartnerCatalogSnapshot & { catalogId: string }>;
+  createPartnerCategory(
+    context: AdapterContext,
+    input: { catalogId: string; name: string; sequence: number },
+  ): Promise<{ id: string }>;
+  publishPartnerItem(
+    context: AdapterContext,
+    payload: unknown,
+  ): Promise<CommandOutcome>;
+  /**
+   * OPCIONAL de proposito, e fora do type guard: foto e acessorio. Um provider
+   * que publica preco mas nao tem endpoint de imagem continua publicando
+   * cardapio; o pipeline de foto degrada para aviso por item em vez de
+   * derrubar a capability inteira.
+   */
+  uploadCatalogImage?(
+    context: AdapterContext,
+    input: { base64: string; contentType: string },
+  ): Promise<{ imagePath: string }>;
+}
+
+/**
+ * Prova de COMPILACAO de que o adapter do iFood satisfaz a capability.
+ *
+ * Sem ela, renomear ou mudar a assinatura de `fetchPartnerCatalog` no adapter
+ * nao quebraria build nenhum: `supportsCatalogPublication` passaria a devolver
+ * false em silencio e a tela diria "este provider nao publica cardapio" com a
+ * integracao inteira sadia. Aqui a divergencia aparece no typecheck.
+ */
+type AssertPublishesCatalog<T extends CatalogPublishingAdapter> = T;
+export type CatalogPublishingAdapterProof =
+  AssertPublishesCatalog<IfoodAdapter>;
+
+/** Fail-closed, mesmo espirito de `assertCommandSupported`. */
+export function supportsCatalogPublication(
+  adapter: IntegrationAdapter,
+): adapter is IntegrationAdapter & CatalogPublishingAdapter {
+  const candidate = adapter as Partial<CatalogPublishingAdapter>;
+  return (
+    typeof candidate.fetchPartnerCatalog === 'function' &&
+    typeof candidate.createPartnerCategory === 'function' &&
+    typeof candidate.publishPartnerItem === 'function'
+  );
+}
+
+/** Categoria que sera REALMENTE criada, ja dedupada por nome normalizado. */
+export type CategoryCreationPlan = {
+  name: string;
+  localCategoryIds: string[];
+  sequence: number;
+};
+
+export type CatalogPublicationPreview = {
+  connection: {
+    publicId: string;
+    provider: string;
+    displayName: string;
+    status: IntegrationConnectionStatus;
+    adapterVersion: number;
+  };
+  catalogId: string;
+  plan: PublicationPlan;
+  categoriesToCreate: CategoryCreationPlan[];
+  /**
+   * Assinatura da decisao. Volta no `publish` e e a terceira tranca: `confirm`
+   * prova QUEM, `reason` prova POR QUE, o fingerprint prova O QUE — que o
+   * operador confirmou aquele conjunto de precos, e nao outro que apareceu no
+   * meio.
+   */
+  planFingerprint: string;
+  readAt: string;
+  /** Motivos de CONEXAO, distintos dos impedimentos de cardapio. */
+  connectionBlockers: string[];
+  itemsOverCap: number;
+  publishable: boolean;
+};
+
+export type PublishedCategoryResult = {
+  name: string;
+  localCategoryIds: string[];
+  outcome: 'CREATED' | 'REUSED' | 'FAILED';
+  partnerCategoryId: string | null;
+  error: string | null;
+};
+
+export type PublishedItemResult = {
+  localProductId: string;
+  externalCode: string;
+  name: string;
+  categoryName: string;
+  /** O que o plano PRETENDIA fazer. */
+  action: ItemPlan['action'];
+  outcome:
+    | 'PUBLISHED'
+    | 'UNCHANGED'
+    | 'REJECTED'
+    | 'RETRYABLE'
+    | 'UNKNOWN'
+    | 'SKIPPED';
+  skipReason: 'CATEGORY_FAILED' | 'DEADLINE' | 'CAP' | 'LEASE_LOST' | null;
+  priceCents: number;
+  priceSource: ItemPlan['priceSource'];
+  priceDeltaCents: number | null;
+  status: ItemPlan['status'];
+  providerRef: string | null;
+  error: string | null;
+  /**
+   * Aviso do pipeline de foto (download/upload que falhou). NUNCA muda o
+   * `outcome`: o item publicou com o preco certo, e a foto e acessorio — o
+   * aviso existe para o operador saber que a vitrine ficou sem a imagem.
+   */
+  photoWarning: string | null;
+  /** Verdadeiro quando o vinculo local aponta para este produto ao final. */
+  mappingWritten: boolean;
+  mappingError: string | null;
+};
+
+export type CatalogPublicationResult = {
+  connectionPublicId: string;
+  catalogId: string;
+  planFingerprint: string;
+  startedAt: string;
+  finishedAt: string;
+  categories: PublishedCategoryResult[];
+  items: PublishedItemResult[];
+  /** Repassados: apontados, nunca removidos. */
+  orphans: PublicationPlan['orphans'];
+  summary: {
+    published: number;
+    unchanged: number;
+    rejected: number;
+    retryable: number;
+    unknown: number;
+    skipped: number;
+    categoriesCreated: number;
+    categoriesFailed: number;
+    mappingsWritten: number;
+  };
+  /**
+   * Verdadeiro quando o catalogo do parceiro voltou a ser a unica verdade: a
+   * tela tem de mandar reler o preview antes de qualquer conclusao.
+   */
+  requiresReview: boolean;
+};
+
+export type PublishCatalogInput = {
+  confirm: string;
+  reason: string;
+  planFingerprint: string;
+};
+
+@Injectable()
+export class CatalogPublicationService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly connections: IntegrationConnectionsService,
+    private readonly registry: AdapterRegistryService,
+    private readonly lease: BackgroundJobLeaseService,
+  ) {}
+
+  /**
+   * Pre-visualizacao. Duas leituras de rede e nenhuma escrita.
+   *
+   * Nao exige segundo fator de proposito: cobrar step-up para VER o impacto
+   * empurra o operador a publicar sem olhar.
+   */
+  async preview(
+    user: JwtPayload,
+    publicId: string,
+  ): Promise<CatalogPublicationPreview> {
+    const resolved = await this.resolve(user, publicId);
+    const derived = await this.derive(
+      { tenantId: user.tenantId, branchId: resolved.branchId },
+      resolved.connection,
+      resolved.adapter,
+      resolved.context,
+    );
+
+    const connectionBlockers = connectionPublicationBlockers(
+      resolved.connection.status,
+    );
+    const changing =
+      derived.plan.preview.itemsToCreate + derived.plan.preview.itemsToUpdate;
+
+    return {
+      connection: {
+        publicId: resolved.connection.publicId,
+        provider: resolved.connection.provider,
+        displayName: resolved.connection.displayName,
+        status: resolved.connection.status,
+        adapterVersion: resolved.connection.adapterVersion,
+      },
+      catalogId: derived.partner.catalogId,
+      plan: derived.plan,
+      categoriesToCreate: derived.categoriesToCreate,
+      planFingerprint: derived.planFingerprint,
+      readAt: new Date().toISOString(),
+      connectionBlockers,
+      itemsOverCap: Math.max(0, changing - MAX_ITEMS_PER_PUBLICATION),
+      publishable:
+        derived.plan.blockers.length === 0 &&
+        connectionBlockers.length === 0 &&
+        changing + derived.categoriesToCreate.length > 0,
+    };
+  }
+
+  async publish(
+    user: JwtPayload,
+    publicId: string,
+    input: PublishCatalogInput,
+  ): Promise<CatalogPublicationResult> {
+    // Validacoes baratas ANTES de qualquer rede: recusar depois de ter lido o
+    // catalogo do parceiro gasta cota de API para dizer o que se sabia no
+    // primeiro caractere.
+    if (input.confirm !== publicId) {
+      throw new BadRequestException(
+        'Confirme o identificador publico da conexao antes de publicar o cardapio.',
+      );
+    }
+    const reason = normalizePublicationReason(input.reason);
+    const expectedFingerprint = normalizeFingerprint(input.planFingerprint);
+
+    const resolved = await this.resolve(user, publicId);
+    assertConnectionPublishable(resolved.connection.status);
+
+    const startedAt = new Date();
+    const deadlineAt = startedAt.getTime() + PUBLICATION_DEADLINE_MS;
+
+    let leased:
+      | { acquired: false }
+      | { acquired: true; value: CatalogPublicationResult };
+    try {
+      // Exclusao por lease duravel, nao por advisory lock: publicar faz N
+      // chamadas de rede, e `pg_advisory_xact_lock` exigiria manter uma
+      // transacao aberta durante todas elas. `waitForAvailability` fica
+      // DESLIGADO — esperar so faria a segunda requisicao publicar um plano
+      // que ja envelheceu enquanto esperava.
+      leased = await this.lease.runExclusive(
+        `catalog-publication:${resolved.connection.id}`,
+        (leaseContext) =>
+          this.execute({
+            user,
+            branchId: resolved.branchId,
+            connection: resolved.connection,
+            adapter: resolved.adapter,
+            context: resolved.context,
+            reason,
+            expectedFingerprint,
+            startedAt,
+            deadlineAt,
+            leaseContext,
+          }),
+      );
+    } catch (error) {
+      if (error instanceof BackgroundJobLeaseLostError) {
+        // O relatorio ja esta no auditLog (gravado dentro da lease). Devolver
+        // 409 em vez de 500 diz a verdade: o efeito existe, a exclusividade
+        // nao, e o proximo passo e reler a pre-visualizacao.
+        throw new ConflictException({
+          code: 'CATALOG_PUBLICATION_LEASE_LOST',
+          message:
+            'A exclusividade da publicacao foi perdida; releia a pre-visualizacao antes de repetir.',
+        });
+      }
+      throw error;
+    }
+
+    if (!leased.acquired) {
+      throw new ConflictException({
+        code: 'CATALOG_PUBLICATION_IN_PROGRESS',
+        message: 'Uma publicacao desta conexao ja esta em andamento.',
+      });
+    }
+    return leased.value;
+  }
+
+  private async execute(params: {
+    user: JwtPayload;
+    branchId: string;
+    connection: {
+      id: string;
+      publicId: string;
+      provider: string;
+      adapterVersion: number;
+      executionRevision: number;
+    };
+    adapter: IntegrationAdapter & CatalogPublishingAdapter;
+    context: AdapterContext;
+    reason: string;
+    expectedFingerprint: string;
+    startedAt: Date;
+    deadlineAt: number;
+    leaseContext: BackgroundJobLeaseExecutionContext;
+  }): Promise<CatalogPublicationResult> {
+    const scope = {
+      tenantId: params.user.tenantId,
+      branchId: params.branchId,
+    };
+    // Replaneja DENTRO da lease. O plano confirmado pelo operador foi montado
+    // fora dela: entre o preview e o clique, alguem pode ter mexido no preco
+    // aqui ou no item la.
+    const derived = await this.derive(
+      scope,
+      params.connection,
+      params.adapter,
+      params.context,
+    );
+
+    if (derived.planFingerprint !== params.expectedFingerprint) {
+      throw new ConflictException({
+        code: 'CATALOG_PUBLICATION_PLAN_STALE',
+        message:
+          'O cardapio ou o catalogo do parceiro mudou; revise a pre-visualizacao.',
+      });
+    }
+    if (derived.plan.blockers.length > 0) {
+      throw new BadRequestException({
+        code: 'CATALOG_PUBLICATION_BLOCKED',
+        message: 'Corrija os impedimentos antes de publicar.',
+        blockers: derived.plan.blockers,
+      });
+    }
+
+    const { categories, categoryIdByLocal } = await this.publishCategories(
+      params.adapter,
+      params.context,
+      derived,
+      { deadlineAt: params.deadlineAt, leaseContext: params.leaseContext },
+    );
+    const { items, uploadedImages } = await this.publishItems({
+      adapter: params.adapter,
+      context: params.context,
+      plan: derived.plan,
+      categoryIdByLocal,
+      imageCacheByProduct: derived.imageCacheByProduct,
+      deadlineAt: params.deadlineAt,
+      leaseContext: params.leaseContext,
+    });
+
+    await this.linkPublishedItems({
+      ...scope,
+      connectionId: params.connection.id,
+      executionRevision: params.connection.executionRevision,
+      actorId: params.user.sub,
+      items,
+      uploadedImages,
+    });
+
+    const summary = {
+      published: items.filter((item) => item.outcome === 'PUBLISHED').length,
+      unchanged: items.filter((item) => item.outcome === 'UNCHANGED').length,
+      rejected: items.filter((item) => item.outcome === 'REJECTED').length,
+      retryable: items.filter((item) => item.outcome === 'RETRYABLE').length,
+      unknown: items.filter((item) => item.outcome === 'UNKNOWN').length,
+      skipped: items.filter((item) => item.outcome === 'SKIPPED').length,
+      categoriesCreated: categories.filter((c) => c.outcome === 'CREATED')
+        .length,
+      categoriesFailed: categories.filter((c) => c.outcome === 'FAILED').length,
+      mappingsWritten: items.filter((item) => item.mappingWritten).length,
+    };
+    const finishedAt = new Date();
+
+    // AuditLog ANTES do return, ainda dentro da lease: se o socket cair, o que
+    // aconteceu no parceiro continua legivel no banco. E a unica copia do
+    // relatorio que sobrevive a uma resposta HTTP que nunca chega.
+    //
+    // E por isso mesmo ele NAO pode derrubar a resposta: com os PUTs ja
+    // aceitos, um banco engasgado aqui transformaria "relatorio sem copia de
+    // backup" em "relatorio nenhum" — 500 generico sobre precos que mudaram ao
+    // vivo. Se a gravacao falhar, a resposta HTTP vira a unica copia.
+    try {
+      await this.writeAuditLog(params, derived, summary, items);
+    } catch {
+      // Nada a fazer alem de devolver o relatorio: qualquer throw aqui perde
+      // as duas copias.
+    }
+
+    return {
+      connectionPublicId: params.connection.publicId,
+      catalogId: derived.partner.catalogId,
+      planFingerprint: derived.planFingerprint,
+      startedAt: params.startedAt.toISOString(),
+      finishedAt: finishedAt.toISOString(),
+      categories,
+      items,
+      orphans: derived.plan.orphans,
+      summary,
+      requiresReview:
+        summary.unknown > 0 ||
+        summary.retryable > 0 ||
+        summary.skipped > 0 ||
+        // Vinculo que nao gravou significa pedido voltando SEM mapeamento — o
+        // problema que a publicacao existe para resolver.
+        items.some((item) => item.mappingError !== null),
+    };
+  }
+
+  private writeAuditLog(
+    params: {
+      user: JwtPayload;
+      branchId: string;
+      connection: {
+        id: string;
+        publicId: string;
+        provider: string;
+        adapterVersion: number;
+        executionRevision: number;
+      };
+      reason: string;
+    },
+    derived: DerivedPublication,
+    summary: CatalogPublicationResult['summary'],
+    items: PublishedItemResult[],
+  ) {
+    return this.prisma.auditLog.create({
+      data: {
+        tenantId: params.user.tenantId,
+        branchId: params.branchId,
+        userId: params.user.sub,
+        action: 'integration.catalog.published',
+        entity: 'IntegrationConnection',
+        entityId: params.connection.id,
+        before: {
+          catalogId: derived.partner.catalogId,
+          partnerCategories: derived.partner.categories.length,
+          partnerItems: derived.partner.items.length,
+        },
+        after: { ...summary, planFingerprint: derived.planFingerprint },
+        metadata: {
+          reason: params.reason,
+          publicId: params.connection.publicId,
+          provider: params.connection.provider,
+          adapterVersion: params.connection.adapterVersion,
+          executionRevision: params.connection.executionRevision,
+          items: items.slice(0, AUDIT_ITEM_LIMIT).map((item) => ({
+            localProductId: item.localProductId,
+            action: item.action,
+            outcome: item.outcome,
+            skipReason: item.skipReason,
+            priceCents: item.priceCents,
+            priceSource: item.priceSource,
+            error: item.error,
+            photoWarning: item.photoWarning,
+          })),
+          itemsOmitted: Math.max(0, items.length - AUDIT_ITEM_LIMIT),
+        },
+      },
+    });
+  }
+
+  /**
+   * Cria as categorias novas e devolve o mapa `localCategoryId -> id no
+   * parceiro`, com as reutilizadas ja preenchidas.
+   *
+   * Categoria que falha NAO derruba a publicacao: as outras secoes continuam
+   * validas. O que a falha derruba sao os itens daquela secao, e isso e tratado
+   * na ausencia da chave no mapa.
+   */
+  private async publishCategories(
+    adapter: CatalogPublishingAdapter,
+    context: AdapterContext,
+    derived: DerivedPublication,
+    guard: {
+      deadlineAt: number;
+      leaseContext: BackgroundJobLeaseExecutionContext;
+    },
+  ) {
+    const categoryIdByLocal = new Map<string, string>();
+    const categories: PublishedCategoryResult[] = [];
+
+    for (const category of derived.plan.categories) {
+      if (category.action === 'REUSE' && category.partnerCategoryId) {
+        categoryIdByLocal.set(
+          category.localCategoryId,
+          category.partnerCategoryId,
+        );
+        categories.push({
+          name: category.name,
+          localCategoryIds: [category.localCategoryId],
+          outcome: 'REUSED',
+          partnerCategoryId: category.partnerCategoryId,
+          error: null,
+        });
+      }
+    }
+
+    for (const creation of derived.categoriesToCreate) {
+      // Os MESMOS guardas do loop de itens, e aqui eles importam AINDA mais:
+      // `createPartnerCategory` e o unico POST do fluxo que nao e idempotente
+      // (o parceiro nao deduplica secao por nome). Continuar criando secao
+      // depois de perder a lease seria escrever no catalogo de dois lugares —
+      // a replica nova criaria "Bebidas" de novo e a loja ficaria com secoes
+      // duplicadas visiveis. E o teto de tempo vale pelo mesmo motivo do item:
+      // resposta que nao chega e o caso em que o operador nao sabe o que subiu.
+      if (guard.leaseContext.signal.aborted) {
+        categories.push({
+          name: creation.name,
+          localCategoryIds: [...creation.localCategoryIds],
+          outcome: 'FAILED',
+          partnerCategoryId: null,
+          error:
+            'A exclusividade da publicacao foi perdida antes de criar a secao.',
+        });
+        continue;
+      }
+      if (Date.now() > guard.deadlineAt) {
+        categories.push({
+          name: creation.name,
+          localCategoryIds: [...creation.localCategoryIds],
+          outcome: 'FAILED',
+          partnerCategoryId: null,
+          error:
+            'O orcamento de tempo da publicacao esgotou antes de criar a secao.',
+        });
+        continue;
+      }
+      try {
+        const created = await adapter.createPartnerCategory(context, {
+          catalogId: derived.partner.catalogId,
+          name: creation.name,
+          sequence: creation.sequence,
+        });
+        for (const localCategoryId of creation.localCategoryIds) {
+          categoryIdByLocal.set(localCategoryId, created.id);
+        }
+        categories.push({
+          name: creation.name,
+          localCategoryIds: [...creation.localCategoryIds],
+          outcome: 'CREATED',
+          partnerCategoryId: created.id,
+          error: null,
+        });
+      } catch (error) {
+        categories.push({
+          name: creation.name,
+          localCategoryIds: [...creation.localCategoryIds],
+          outcome: 'FAILED',
+          partnerCategoryId: null,
+          error: describeError(error),
+        });
+      }
+    }
+
+    return { categories, categoryIdByLocal };
+  }
+
+  /**
+   * Publica item por item, sequencialmente.
+   *
+   * O `PUT /items` do parceiro nao e transacional em lote e paralelizar trocaria
+   * atribuibilidade de erro por 429. Cada item do plano recebe UM resultado,
+   * inclusive `UNCHANGED` e `SKIPPED`: lista incompleta obrigaria a tela a
+   * inferir por ausencia, e inferir errado aqui e dizer "publicado" sobre item
+   * que nao subiu.
+   */
+  private async publishItems(params: {
+    adapter: CatalogPublishingAdapter;
+    context: AdapterContext;
+    plan: PublicationPlan;
+    categoryIdByLocal: Map<string, string>;
+    imageCacheByProduct: Map<string, LocalImageCache>;
+    deadlineAt: number;
+    leaseContext: BackgroundJobLeaseExecutionContext;
+  }): Promise<{
+    items: PublishedItemResult[];
+    /** Uploads confirmados nesta execucao, para gravar no cache do vinculo. */
+    uploadedImages: Map<string, LocalImageCache>;
+  }> {
+    const results: PublishedItemResult[] = [];
+    const uploadedImages = new Map<string, LocalImageCache>();
+    let calls = 0;
+
+    for (const item of params.plan.items) {
+      const base = itemResultBase(item);
+
+      if (item.action === 'UNCHANGED') {
+        // Nem e chamado: o parceiro ja tem exatamente isto. Chamar de novo
+        // gastaria cota para nao mudar nada. Vale para a foto tambem: o plano
+        // so diz UNCHANGED quando provou que a foto de la e a nossa.
+        results.push({ ...base, outcome: 'UNCHANGED' });
+        continue;
+      }
+      if (params.leaseContext.signal.aborted) {
+        // Lease perdida significa que outra replica pode estar publicando esta
+        // mesma conexao. Continuar seria escrever no catalogo de dois lugares.
+        results.push({ ...base, outcome: 'SKIPPED', skipReason: 'LEASE_LOST' });
+        continue;
+      }
+      if (calls >= MAX_ITEMS_PER_PUBLICATION) {
+        results.push({ ...base, outcome: 'SKIPPED', skipReason: 'CAP' });
+        continue;
+      }
+      if (Date.now() > params.deadlineAt) {
+        results.push({ ...base, outcome: 'SKIPPED', skipReason: 'DEADLINE' });
+        continue;
+      }
+
+      const partnerCategoryId = params.categoryIdByLocal.get(
+        item.localCategoryId,
+      );
+      if (!partnerCategoryId) {
+        // NUNCA chamar `buildItemUpsertPayload` com categoria vazia: o item
+        // subiria pendurado em secao nenhuma, visivel para o cliente e
+        // invisivel no cardapio.
+        results.push({
+          ...base,
+          outcome: 'SKIPPED',
+          skipReason: 'CATEGORY_FAILED',
+        });
+        continue;
+      }
+
+      // Foto ANTES do PUT: `imagePath` viaja no proprio payload do item. A
+      // resolucao nunca lanca — falha vira aviso, porque foto e acessorio e o
+      // preco do item nao pode ficar refem do CDN.
+      const image = await this.resolveItemImage({
+        adapter: params.adapter,
+        context: params.context,
+        item,
+        cache: params.imageCacheByProduct.get(item.localProductId) ?? null,
+      });
+
+      calls += 1;
+      const outcome = await params.adapter.publishPartnerItem(
+        params.context,
+        buildItemUpsertPayload(item, partnerCategoryId, image.imagePath),
+      );
+      if (outcome.kind === 'SUCCESS' && image.freshCache) {
+        // So cacheia foto de item ACEITO: um PUT recusado nao provou nada
+        // sobre o que a loja mostra.
+        uploadedImages.set(item.localProductId, image.freshCache);
+      }
+      results.push({
+        ...base,
+        outcome: publishedOutcome(outcome),
+        providerRef:
+          outcome.kind === 'SUCCESS' ? (outcome.providerRef ?? null) : null,
+        error:
+          outcome.kind === 'SUCCESS'
+            ? null
+            : outcome.error.slice(0, PROVIDER_ERROR_MAX_CHARS),
+        photoWarning: image.warning,
+      });
+    }
+
+    return { items: results, uploadedImages };
+  }
+
+  /**
+   * Resolve a foto que acompanha o PUT do item.
+   *
+   * O upload NAO e repetido a cada publicacao: o cache do vinculo guarda o
+   * sha256 do ultimo envio e o caminho que o parceiro devolveu. Bytes iguais
+   * reusam o caminho (o arquivo ja vive no CDN deles); bytes diferentes — ou
+   * cache ausente — sobem de novo. E por hash dos BYTES, nao pela URL: a URL
+   * local pode ser reescrita sem a imagem mudar, e a imagem pode mudar atras
+   * da mesma URL.
+   *
+   * NUNCA lanca. Qualquer falha (download, hash, upload, provider sem
+   * endpoint) degrada para `warning`, mantendo o caminho cacheado quando
+   * existe — foto antiga na vitrine e melhor que vitrine sem foto, e as duas
+   * sao melhores que um item sem preco atualizado.
+   */
+  private async resolveItemImage(params: {
+    adapter: CatalogPublishingAdapter;
+    context: AdapterContext;
+    item: ItemPlan;
+    cache: LocalImageCache | null;
+  }): Promise<{
+    imagePath: string | null;
+    warning: string | null;
+    /** Preenchido quando o cache do vinculo precisa ser (re)gravado. */
+    freshCache: LocalImageCache | null;
+  }> {
+    const { item, cache } = params;
+    if (!item.imageUrl) {
+      // Sem foto local nao ha o que subir — e nao mandamos `imagePath` nenhum,
+      // para nao apagar uma foto posta pelo portal.
+      return { imagePath: null, warning: null, freshCache: null };
+    }
+    try {
+      const downloaded = await this.downloadImage(item.imageUrl);
+      const sha256 = createHash('sha256').update(downloaded.bytes).digest('hex');
+      if (cache && cache.sha256 === sha256) {
+        // O arquivo ja esta no CDN do parceiro. Reenviar o caminho no PUT e
+        // idempotente e gratis; reenviar os BYTES gastaria upload para nada.
+        const freshCache =
+          cache.sourceUrl === item.imageUrl
+            ? null
+            : { ...cache, sourceUrl: item.imageUrl };
+        return { imagePath: cache.partnerPath, warning: null, freshCache };
+      }
+      if (!params.adapter.uploadCatalogImage) {
+        return {
+          imagePath: cache?.partnerPath ?? null,
+          warning: 'O provider nao suporta upload de imagem.',
+          freshCache: null,
+        };
+      }
+      const uploaded = await params.adapter.uploadCatalogImage(params.context, {
+        base64: downloaded.bytes.toString('base64'),
+        contentType: downloaded.contentType,
+      });
+      return {
+        imagePath: uploaded.imagePath,
+        warning: null,
+        freshCache: {
+          sourceUrl: item.imageUrl,
+          sha256,
+          partnerPath: uploaded.imagePath,
+        },
+      };
+    } catch (error) {
+      return {
+        imagePath: cache?.partnerPath ?? null,
+        warning: describeError(error),
+        freshCache: null,
+      };
+    }
+  }
+
+  /**
+   * Baixa os bytes da foto local. Metodo proprio para o teste substituir sem
+   * stubar `fetch` global.
+   *
+   * O sinal de timeout cobre a chamada INTEIRA (cabecalhos + corpo): a URL e
+   * texto livre do operador, e um host que aceita conexao e goteja bytes
+   * ficaria pendurado nos timeouts de minutos do undici — segurando a lease e
+   * o orcamento de parede da publicacao, que so e conferido entre itens.
+   */
+  private async downloadImage(
+    url: string,
+    timeoutMs: number = IMAGE_DOWNLOAD_TIMEOUT_MS,
+  ): Promise<{ bytes: Buffer; contentType: string }> {
+    const signal = AbortSignal.timeout(timeoutMs);
+    try {
+      const response = await fetch(url, { signal });
+      if (!response.ok) {
+        throw new Error(
+          `Download da imagem falhou com HTTP ${response.status}.`,
+        );
+      }
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length === 0) {
+        throw new Error('Download da imagem devolveu um arquivo vazio.');
+      }
+      if (bytes.length > MAX_IMAGE_BYTES) {
+        // Teto local defensivo: um arquivo gigante estouraria o corpo JSON do
+        // upload (a imagem viaja em base64) e seguraria a publicacao inteira.
+        throw new Error('A imagem excede o limite de 10 MB do upload.');
+      }
+      const contentType = response.headers.get('content-type');
+      return {
+        bytes,
+        contentType:
+          contentType && contentType.startsWith('image/')
+            ? contentType
+            : 'image/jpeg',
+      };
+    } catch (error) {
+      // O abort do undici vira "This operation was aborted" — frase que nao
+      // diz ao operador O QUE fazer. Traduzida aqui, ela chega ao aviso por
+      // item como um motivo acionavel (o host da foto nao respondeu a tempo).
+      if (signal.aborted) {
+        throw new Error(
+          `Download da imagem excedeu o tempo limite de ${Math.ceil(timeoutMs / 1000)}s.`,
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Garante o `IntegrationMapping` de cada item que esta publicado no parceiro.
+   *
+   * E isto que faz o pedido voltar JA mapeado: o materializador de pedido de
+   * canal so casa produto por linha viva de mapping. Sem esta etapa, publicar
+   * cardapio nao resolveria o mapeamento manual e o beneficio estrutural da
+   * feature seria falso.
+   *
+   * Vale tambem para `UNCHANGED`: item que casou por `externalCode` ESTA
+   * publicado, e a publicacao anterior pode ter sido feita antes desta etapa
+   * existir. Linha que ja aponta certo nao e reescrita — republicar um cardapio
+   * intacto abriria uma transacao por item para nao mudar nada.
+   */
+  private async linkPublishedItems(params: {
+    tenantId: string;
+    branchId: string;
+    connectionId: string;
+    executionRevision: number;
+    actorId: string;
+    items: PublishedItemResult[];
+    /** Fotos que subiram nesta execucao — o cache delas mora no vinculo. */
+    uploadedImages: Map<string, LocalImageCache>;
+  }) {
+    const linkable = params.items.filter(
+      (item) => item.outcome === 'PUBLISHED' || item.outcome === 'UNCHANGED',
+    );
+    if (linkable.length === 0) return;
+
+    let live: Array<{
+      localEntityId: string;
+      externalId: string;
+      externalNameKey: string | null;
+    }>;
+    try {
+      live = await this.prisma.integrationMapping.findMany({
+        where: {
+          tenantId: params.tenantId,
+          branchId: params.branchId,
+          connectionId: params.connectionId,
+          executionRevision: params.executionRevision,
+          externalEntityType: IntegrationEntityType.PRODUCT,
+          localEntityType: 'Product',
+          localEntityId: { in: linkable.map((item) => item.localProductId) },
+          archivedAt: null,
+        },
+        select: {
+          localEntityId: true,
+          externalId: true,
+          externalNameKey: true,
+        },
+      });
+    } catch (error) {
+      // Os PUTs no parceiro JA aconteceram. Deixar esta leitura subir jogaria
+      // fora as DUAS copias do relatorio de uma vez (a resposta HTTP e o
+      // auditLog que ainda nao foi gravado) por causa de um banco engasgado —
+      // exatamente o unico caso em que o operador ficaria sem saber o que
+      // subiu. O vinculo que faltou vira `mappingError`, que ja obriga revisao.
+      const message = describeError(error);
+      for (const item of linkable) {
+        item.mappingWritten = false;
+        item.mappingError = message;
+      }
+      return;
+    }
+    const liveByProduct = new Map(
+      live.map((mapping) => [mapping.localEntityId, mapping]),
+    );
+
+    for (const item of linkable) {
+      const nameKey = productNameKey(item.name);
+      const current = liveByProduct.get(item.localProductId);
+      const uploadedImage = params.uploadedImages.get(item.localProductId);
+      if (
+        current &&
+        current.externalId === item.localProductId &&
+        current.externalNameKey === nameKey &&
+        // Foto nova exige a escrita mesmo com o vinculo ja certo: e no
+        // metadata dele que o cache de hash vive, e pular a gravacao faria a
+        // proxima publicacao subir os mesmos bytes de novo.
+        !uploadedImage
+      ) {
+        item.mappingWritten = true;
+        continue;
+      }
+      try {
+        await this.writeMapping({
+          tenantId: params.tenantId,
+          branchId: params.branchId,
+          connectionId: params.connectionId,
+          actorId: params.actorId,
+          productId: item.localProductId,
+          nameKey,
+          image: uploadedImage ?? null,
+        });
+        item.mappingWritten = true;
+      } catch (error) {
+        // O item ESTA publicado. Derrubar a publicacao por causa do vinculo
+        // trocaria um problema pequeno (pedido que volta sem mapeamento, que a
+        // reconciliacao resolve) por um grande (relatorio perdido).
+        item.mappingWritten = false;
+        item.mappingError = describeError(error);
+      }
+    }
+  }
+
+  private writeMapping(params: {
+    tenantId: string;
+    branchId: string;
+    connectionId: string;
+    actorId: string;
+    productId: string;
+    nameKey: string;
+    image: LocalImageCache | null;
+  }) {
+    return this.prisma.$transaction(async (tx) => {
+      // `executionRevision` lido AGORA e cercado por FOR UPDATE: mapping
+      // gravado com revisao velha e invisivel para o materializador, e uma
+      // atualizacao de conexao concorrente mudaria a revisao entre a leitura e
+      // a escrita.
+      const connections = await tx.$queryRaw<
+        Array<{ executionRevision: number }>
+      >(Prisma.sql`
+        SELECT "executionRevision"
+        FROM "IntegrationConnection"
+        WHERE "id" = ${params.connectionId}
+          AND "tenantId" = ${params.tenantId}
+          AND "branchId" = ${params.branchId}
+        FOR UPDATE
+      `);
+      const executionRevision = connections[0]?.executionRevision;
+      if (executionRevision === undefined) {
+        throw new BadRequestException('Integracao nao encontrada.');
+      }
+
+      const existing = await tx.integrationMapping.findFirst({
+        where: {
+          tenantId: params.tenantId,
+          branchId: params.branchId,
+          connectionId: params.connectionId,
+          executionRevision,
+          localEntityType: 'Product',
+          localEntityId: params.productId,
+          archivedAt: null,
+        },
+        select: { id: true, externalId: true, metadata: true },
+      });
+
+      // O cache de foto SOBREVIVE a reescritas que nao envolvem foto: montar o
+      // metadata do zero apagaria o hash do ultimo upload, e a publicacao
+      // seguinte reenviaria os mesmos bytes por ter "esquecido" que ja subiu.
+      const preservedImage = readImageCache(existing?.metadata);
+      const image = params.image ?? preservedImage;
+      const metadata = {
+        strategy: 'CATALOG_PUBLICATION',
+        publishedAt: new Date().toISOString(),
+        ...(image ? { image } : {}),
+        ...(existing && existing.externalId !== params.productId
+          ? { previousExternalId: existing.externalId }
+          : {}),
+      };
+
+      if (existing) {
+        // ATUALIZA a linha existente em vez de criar uma segunda: a unicidade
+        // parcial por (connectionId, executionRevision, localEntityType,
+        // localEntityId) e um indice de migration, e um produto local responde
+        // por UM externalId. Criar a segunda daria P2002.
+        //
+        // O caso real e o codigo sorteado do sandbox: o operador mapeou a mao,
+        // e a publicacao substitui aquele codigo pelo nosso id.
+        await tx.integrationMapping.updateMany({
+          where: {
+            id: existing.id,
+            tenantId: params.tenantId,
+            branchId: params.branchId,
+            connectionId: params.connectionId,
+          },
+          data: {
+            externalEntityType: IntegrationEntityType.PRODUCT,
+            externalId: params.productId,
+            externalNameKey: params.nameKey,
+            confidence: 1,
+            createdBy: params.actorId,
+            metadata,
+          },
+        });
+        return;
+      }
+
+      await tx.integrationMapping.create({
+        data: {
+          tenantId: params.tenantId,
+          branchId: params.branchId,
+          connectionId: params.connectionId,
+          executionRevision,
+          externalEntityType: IntegrationEntityType.PRODUCT,
+          externalId: params.productId,
+          // Rede de seguranca para parceiro de codigo instavel: e a MESMA
+          // linha, achavel tambem pelo nome normalizado.
+          externalNameKey: params.nameKey,
+          localEntityType: 'Product',
+          localEntityId: params.productId,
+          confidence: 1,
+          createdBy: params.actorId,
+          metadata,
+        },
+      });
+    });
+  }
+
+  /** Conexao + adapter + contexto de execucao, com a capability provada. */
+  private async resolve(user: JwtPayload, publicId: string) {
+    const branchId = this.requireBranch(user);
+    const connection = await this.connections.findScoped(
+      user.tenantId,
+      branchId,
+      publicId,
+    );
+    const adapter = this.registry.get(
+      connection.provider,
+      connection.adapterVersion,
+    );
+    if (!supportsCatalogPublication(adapter)) {
+      throw new BadRequestException({
+        code: 'INTEGRATION_CATALOG_PUBLICATION_UNSUPPORTED',
+        message: `O provider ${connection.provider} nao publica cardapio.`,
+      });
+    }
+    // `context` ja aplica a politica de execucao (versao do adapter, modo,
+    // config do provedor). Reimplementar aqui abriria uma segunda porta.
+    const context = this.connections.context(connection);
+    return { branchId, connection, adapter, context };
+  }
+
+  /** Le parceiro + cardapio e devolve o plano com a assinatura da decisao. */
+  private async derive(
+    scope: { tenantId: string; branchId: string },
+    connection: { id: string; executionRevision: number },
+    adapter: CatalogPublishingAdapter,
+    context: AdapterContext,
+  ): Promise<DerivedPublication> {
+    let partner: PartnerCatalogSnapshot & { catalogId: string };
+    try {
+      partner = await adapter.fetchPartnerCatalog(context);
+    } catch (error) {
+      if (error instanceof IntegrationAdapterError) {
+        // `IntegrationAdapterError` e um Error puro: sem esta traducao o Nest
+        // devolveria 500 "Internal server error" e jogaria fora a mensagem
+        // acionavel do adapter ("Leitura recusada com HTTP 403", "merchantId
+        // ausente") — que e exatamente o que o operador consegue corrigir.
+        throw new BadGatewayException({
+          code: error.code,
+          message: error.message,
+          retryable: error.retryable,
+        });
+      }
+      throw error;
+    }
+    const menu = await this.loadMenu(scope, connection);
+    let pure = planCatalogPublication({ products: menu.products, partner });
+
+    // O planejador puro so prova a foto por URL + caminho — ele nao enxerga os
+    // bytes ATUAIS da URL, e `Product.imageUrl` e texto livre do operador:
+    // trocar o arquivo NO LUGAR (mesma URL) e um uso real. Sem esta
+    // verificacao, o item ficaria UNCHANGED para sempre, o preview diria "nada
+    // a publicar" e a foto velha nunca sairia da loja — exatamente o caso que
+    // o pipeline de hash existe para cobrir e que o UNCHANGED tornava
+    // inalcancavel. So os itens que ficaram UNCHANGED por causa do cache pagam
+    // o download; falha de download nao inventa UPDATE (conservador: mantem o
+    // comportamento de hoje, e o publish avisaria se a foto fosse necessaria).
+    const staleImageProducts = await this.findStaleImageCaches(
+      pure,
+      menu.imageCacheByProduct,
+    );
+    if (staleImageProducts.size > 0) {
+      const products = menu.products.map((product) =>
+        staleImageProducts.has(product.id)
+          ? { ...product, imageCache: null }
+          : product,
+      );
+      pure = planCatalogPublication({ products, partner });
+    }
+
+    // Compor sem mutar o resultado do modulo puro: os impedimentos de leitura
+    // (produto sem categoria) somam aos que o planejador encontrou.
+    const plan: PublicationPlan = {
+      ...pure,
+      blockers: [...pure.blockers, ...menu.blockers],
+    };
+    return {
+      partner,
+      plan,
+      categoriesToCreate: planCategoryCreations(plan, partner),
+      planFingerprint: publicationFingerprint(plan, partner),
+      imageCacheByProduct: menu.imageCacheByProduct,
+    };
+  }
+
+  /**
+   * Produtos cujo cache de foto mente sobre a URL: bytes atuais != sha256 do
+   * ultimo upload.
+   *
+   * So conferimos quem ficou UNCHANGED com foto e cache — e o unico caso em
+   * que a mentira do cache tem consequencia (o publish pula o item inteiro e o
+   * pipeline de hash nunca roda). Item UPDATE ja passa por `resolveItemImage`,
+   * que decide por hash de qualquer forma. O cache segue disponivel para o
+   * pipeline mesmo quando demovido do PLANO: e dele que sai o `partnerPath` de
+   * fallback quando o upload falha.
+   */
+  private async findStaleImageCaches(
+    plan: PublicationPlan,
+    imageCacheByProduct: Map<string, LocalImageCache>,
+  ): Promise<Set<string>> {
+    const stale = new Set<string>();
+    const suspects = plan.items.filter(
+      (item) =>
+        item.action === 'UNCHANGED' &&
+        item.imageUrl !== null &&
+        imageCacheByProduct.has(item.localProductId),
+    );
+    await Promise.all(
+      suspects.map(async (item) => {
+        const cache = imageCacheByProduct.get(item.localProductId);
+        if (!cache) return;
+        try {
+          const downloaded = await this.downloadImage(item.imageUrl as string);
+          const sha256 = createHash('sha256')
+            .update(downloaded.bytes)
+            .digest('hex');
+          if (sha256 !== cache.sha256) stale.add(item.localProductId);
+        } catch {
+          // Download que falha nao PROVA mudanca. Marcar UPDATE aqui faria um
+          // solucco de CDN transformar um cardapio intacto em publicacao
+          // pendente; manter o UNCHANGED e o comportamento de sempre.
+        }
+      }),
+    );
+    return stale;
+  }
+
+  /**
+   * Cardapio da filial como o planejador precisa ver.
+   *
+   * Fonte: todos os produtos ATIVOS da filial, a mesma de que o diagnostico
+   * cardapio-x-estoque usa. `MenuVersion` fica de fora nesta versao — decisao
+   * consciente: versao de cardapio e recorte de vitrine, e publicar por versao
+   * exigiria escolher qual, decisao que ainda nao existe na tela.
+   */
+  private async loadMenu(
+    scope: { tenantId: string; branchId: string },
+    connection: { id: string; executionRevision: number },
+  ) {
+    const rows = await this.prisma.product.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        isActive: true,
+      },
+      // ORDENACAO EXPLICITA E OBRIGATORIA: o fingerprint e sensivel a ordem de
+      // array. Sem isto, preview e publish gerariam assinaturas diferentes para
+      // o mesmo cardapio e toda publicacao honesta voltaria 409.
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        imageUrl: true,
+        priceCents: true,
+        isActive: true,
+        isAvailable: true,
+        categoryId: true,
+        category: { select: { id: true, name: true } },
+        channelPrices: {
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            connectionId: connection.id,
+          },
+          select: { priceCents: true },
+          take: 1,
+        },
+      },
+    });
+
+    // Complementos agora SOBEM com o item — quem decide o que sobe (opcao
+    // inativa fora, grupo obrigatorio sem opcao ativa vira impedimento) e o
+    // planejador puro. Aqui so se carrega o dado, em consultas separadas
+    // cruzadas em memoria, nunca `include`: o guard de isolamento do Prisma so
+    // inspeciona linhas de topo.
+    const links = await this.prisma.productModifierGroup.findMany({
+      where: { tenantId: scope.tenantId, branchId: scope.branchId },
+      select: { productId: true, modifierGroupId: true, sortOrder: true },
+    });
+    const groups = links.length
+      ? await this.prisma.modifierGroup.findMany({
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            isActive: true,
+          },
+          select: {
+            id: true,
+            name: true,
+            isRequired: true,
+            minSelected: true,
+            maxSelected: true,
+            isActive: true,
+          },
+        })
+      : [];
+    const modifiers = groups.length
+      ? await this.prisma.modifier.findMany({
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            modifierGroupId: { in: groups.map((group) => group.id) },
+          },
+          select: {
+            id: true,
+            modifierGroupId: true,
+            name: true,
+            priceCents: true,
+            isActive: true,
+            sortOrder: true,
+          },
+        })
+      : [];
+    const optionsByGroup = new Map<string, typeof modifiers>();
+    for (const modifier of modifiers) {
+      const bucket = optionsByGroup.get(modifier.modifierGroupId) ?? [];
+      bucket.push(modifier);
+      optionsByGroup.set(modifier.modifierGroupId, bucket);
+    }
+    const groupById = new Map(groups.map((group) => [group.id, group]));
+    const groupsByProduct = new Map<string, LocalModifierGroup[]>();
+    for (const link of links) {
+      const group = groupById.get(link.modifierGroupId);
+      // Vinculo para grupo inativo/inexistente e cardapio arquivado: nao sobe
+      // e nao trava, igual a produto inativo.
+      if (!group) continue;
+      const bucket = groupsByProduct.get(link.productId) ?? [];
+      bucket.push({
+        id: group.id,
+        name: group.name,
+        isRequired: group.isRequired,
+        minSelected: group.minSelected,
+        maxSelected: group.maxSelected,
+        isActive: group.isActive,
+        // O sortOrder que vale e o do VINCULO: e a posicao do grupo NESTE
+        // produto, que e o que o cliente ve.
+        sortOrder: link.sortOrder,
+        options: (optionsByGroup.get(group.id) ?? []).map((modifier) => ({
+          id: modifier.id,
+          name: modifier.name,
+          priceCents: modifier.priceCents,
+          isActive: modifier.isActive,
+          sortOrder: modifier.sortOrder,
+        })),
+      });
+      groupsByProduct.set(link.productId, bucket);
+    }
+
+    const imageCacheByProduct = await this.loadImageCaches(
+      scope,
+      connection,
+      rows.filter((row) => row.imageUrl).map((row) => row.id),
+    );
+
+    const products: LocalMenuProduct[] = [];
+    const blockers: PublicationBlocker[] = [];
+    for (const row of rows) {
+      if (!row.category) {
+        // `Product.categoryId` e opcional. Inventar categoria vazia faria o
+        // parceiro criar uma secao sem nome na loja do cliente; ficar de fora
+        // sem avisar esconderia produto que o operador espera ver publicado.
+        blockers.push({ code: 'MISSING_CATEGORY', name: row.name });
+        continue;
+      }
+      products.push({
+        id: row.id,
+        name: row.name,
+        description: row.description,
+        priceCents: row.priceCents,
+        isActive: row.isActive,
+        isAvailable: row.isAvailable,
+        categoryId: row.category.id,
+        categoryName: row.category.name,
+        // `??` e nao `||`: zero e preco valido (brinde, item de campanha), e
+        // `||` transformaria zero em "sem preco de canal", publicando o preco
+        // do salao no lugar de um preco que alguem decidiu.
+        channelPriceCents: row.channelPrices[0]?.priceCents ?? null,
+        modifierGroups: groupsByProduct.get(row.id) ?? [],
+        imageUrl: row.imageUrl,
+        imageCache: imageCacheByProduct.get(row.id) ?? null,
+      });
+    }
+    return { products, blockers, imageCacheByProduct };
+  }
+
+  /**
+   * Cache de foto por produto, lido do metadata do vinculo.
+   *
+   * E o que permite ao planejador dizer "a foto de la e a nossa" e ao pipeline
+   * pular o upload de bytes repetidos. So consulta quando ha produto com foto:
+   * o caso comum hoje (cardapio sem fotos) nao paga a leitura.
+   */
+  private async loadImageCaches(
+    scope: { tenantId: string; branchId: string },
+    connection: { id: string; executionRevision: number },
+    productIds: string[],
+  ): Promise<Map<string, LocalImageCache>> {
+    const caches = new Map<string, LocalImageCache>();
+    if (productIds.length === 0) return caches;
+    const mappings = await this.prisma.integrationMapping.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        connectionId: connection.id,
+        executionRevision: connection.executionRevision,
+        localEntityType: 'Product',
+        localEntityId: { in: productIds },
+        archivedAt: null,
+      },
+      select: { localEntityId: true, metadata: true },
+    });
+    for (const mapping of mappings) {
+      const image = readImageCache(mapping.metadata);
+      if (image) caches.set(mapping.localEntityId, image);
+    }
+    return caches;
+  }
+
+  private requireBranch(user: JwtPayload) {
+    if (!user.branchId) {
+      throw new BadRequestException('Usuario sem filial ativa.');
+    }
+    return user.branchId;
+  }
+}
+
+type DerivedPublication = {
+  partner: PartnerCatalogSnapshot & { catalogId: string };
+  plan: PublicationPlan;
+  categoriesToCreate: CategoryCreationPlan[];
+  planFingerprint: string;
+  /** Cache de foto por produto — consumido pelo pipeline de imagem. */
+  imageCacheByProduct: Map<string, LocalImageCache>;
+};
+
+/**
+ * Le o cache de foto do metadata do vinculo, com desconfianca: metadata e Json
+ * livre e um formato inesperado nao pode virar cache mentiroso — cache
+ * ilegivel e cache ausente, que so custa um upload idempotente a mais.
+ */
+function readImageCache(metadata: unknown): LocalImageCache | null {
+  if (!metadata || typeof metadata !== 'object') return null;
+  const image = (metadata as Record<string, unknown>).image;
+  if (!image || typeof image !== 'object') return null;
+  const candidate = image as Record<string, unknown>;
+  if (
+    typeof candidate.sourceUrl !== 'string' ||
+    typeof candidate.sha256 !== 'string' ||
+    typeof candidate.partnerPath !== 'string' ||
+    !candidate.sourceUrl ||
+    !candidate.sha256 ||
+    !candidate.partnerPath
+  ) {
+    return null;
+  }
+  return {
+    sourceUrl: candidate.sourceUrl,
+    sha256: candidate.sha256,
+    partnerPath: candidate.partnerPath,
+  };
+}
+
+/**
+ * Categorias que serao REALMENTE criadas, colapsadas por nome normalizado.
+ *
+ * `plan.categories` tem uma entrada por categoria LOCAL: duas categorias locais
+ * chamadas "Bebidas" e "BEBIDAS" produzem duas entradas CREATE com o mesmo
+ * nome, e executar isso ao pe da letra criaria duas secoes identicas na loja —
+ * o parceiro nao deduplica por nome.
+ *
+ * `sequence` comeca depois do que ja existe para a secao nova entrar no fim, em
+ * vez de disputar a primeira posicao da vitrine.
+ */
+export function planCategoryCreations(
+  plan: PublicationPlan,
+  partner: PartnerCatalogSnapshot,
+): CategoryCreationPlan[] {
+  const byKey = new Map<string, CategoryCreationPlan>();
+  for (const category of plan.categories) {
+    if (category.action !== 'CREATE') continue;
+    const key = categoryKey(category.name);
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.localCategoryIds.push(category.localCategoryId);
+      continue;
+    }
+    byKey.set(key, {
+      name: category.name,
+      localCategoryIds: [category.localCategoryId],
+      sequence: partner.categories.length + byKey.size,
+    });
+  }
+  return [...byKey.values()];
+}
+
+/**
+ * Assinatura da DECISAO, normalizada e ordenada.
+ *
+ * `stableStringify` ordena chaves mas NAO ordena arrays, e o parceiro nao
+ * promete ordem de categorias nem de itens. Usar o plano cru faria o MESMO
+ * catalogo produzir assinaturas diferentes entre o preview e o publish, e toda
+ * publicacao honesta voltaria 409 de plano velho.
+ */
+export function publicationFingerprint(
+  plan: PublicationPlan,
+  partner: Pick<PartnerCatalogSnapshot, 'items'> & { catalogId: string },
+) {
+  const partnerItemById = new Map(
+    partner.items.map((item) => [item.id, item]),
+  );
+  return canonicalChecksum({
+    catalogId: partner.catalogId,
+    categories: sortedBy(plan.categories, (c) => c.localCategoryId).map(
+      (c) => ({
+        a: c.action,
+        n: c.name,
+        p: c.partnerCategoryId,
+        l: c.localCategoryId,
+      }),
+    ),
+    items: sortedBy(plan.items, (i) => i.localProductId).map((i) => ({
+      a: i.action,
+      l: i.localProductId,
+      p: i.partnerItemId,
+      n: i.name,
+      d: i.description,
+      c: i.priceCents,
+      // O delta carrega o preco ATUAL do parceiro — e o impacto que o operador
+      // reconheceu no `swingAck`. Sem ele na assinatura, um preco alterado pelo
+      // portal do iFood entre o preview e o clique produziria a MESMA
+      // assinatura (nosso preco e a action nao mudam) e o replanejamento
+      // dentro da lease nao teria como devolver 409: a publicacao derrubaria
+      // um preco que ninguem revisou, confirmada sobre numeros de ficcao.
+      pd: i.priceDeltaCents,
+      s: i.status,
+      k: i.localCategoryId,
+      // Grupos e foto ENTRAM na assinatura: fazem parte do payload publicado.
+      // Sem eles, mexer no preco de um adicional (ou trocar a foto) entre o
+      // preview e o clique produziria a mesma assinatura e subiria sem
+      // revisao. A ordem interna ja e deterministica (o planejador ordena por
+      // sortOrder/nome/id), entao nao ha re-sort aqui.
+      g: i.optionGroups.map((group) => ({
+        l: group.localGroupId,
+        n: group.name,
+        mi: group.min,
+        ma: group.max,
+        s: group.sequence,
+        o: group.options.map((option) => ({
+          l: option.localModifierId,
+          n: option.name,
+          c: option.priceCents,
+          s: option.sequence,
+        })),
+      })),
+      // O estado dos grupos DO PARCEIRO, pelo mesmo motivo do `pd`: `g:` so
+      // carrega valores locais, entao um item que JA e UPDATE por outro motivo
+      // manteria a mesma assinatura se o portal mexesse no preco de um
+      // adicional entre o preview e o clique — e o publish sobrescreveria em
+      // silencio um preco que ninguem revisou. Em item UNCHANGED a edicao do
+      // portal ja flipava a action; esta clausula fecha a assimetria para o
+      // dinheiro dos complementos.
+      pg: partnerOptionState(partnerItemById.get(i.partnerItemId ?? '')),
+      f: i.imageUrl,
+    })),
+    orphans: sortedBy(plan.orphans, (o) => o.partnerItemId).map((o) => ({
+      i: o.partnerItemId,
+      c: o.externalCode,
+    })),
+    blockers: sortedBy(
+      plan.blockers,
+      (b) => `${b.code}|${b.name}|${b.groupName ?? ''}`,
+    ).map((b) => ({
+      c: b.code,
+      n: b.name,
+      p: b.priceCents ?? null,
+      g: b.groupName ?? null,
+    })),
+    warnings: sortedBy(plan.warnings, (w) => `${w.code}|${w.name}`).map(
+      (w) => ({ c: w.code, n: w.name }),
+    ),
+  });
+}
+
+function sortedBy<T>(values: readonly T[], pick: (value: T) => string): T[] {
+  return [...values].sort((left, right) => {
+    const l = pick(left);
+    const r = pick(right);
+    return l < r ? -1 : l > r ? 1 : 0;
+  });
+}
+
+/**
+ * Estado normalizado dos complementos do parceiro para a assinatura.
+ *
+ * `sequence` fica de FORA (a listagem do parceiro reindexa a cada leitura —
+ * inclui-la faria toda publicacao honesta voltar 409) e grupos/opcoes sao
+ * ordenados por id, porque o parceiro nao promete ordem. Campo ausente vira
+ * `null` explicito: "o adapter nao leu" e um estado, e diferenciar de lista
+ * vazia evita 409 espurio quando o adapter muda o que consegue ler.
+ */
+function partnerOptionState(
+  item: PartnerCatalogSnapshot['items'][number] | undefined,
+) {
+  if (!item || item.optionGroups === undefined) return null;
+  return sortedBy(item.optionGroups, (group) => group.id).map((group) => ({
+    i: group.id,
+    n: group.name,
+    mi: group.min,
+    ma: group.max,
+    s: group.status ?? null,
+    o:
+      group.options === undefined
+        ? null
+        : sortedBy(group.options, (option) => option.id).map((option) => ({
+            i: option.id,
+            n: option.name,
+            c: option.priceCents,
+            s: option.status ?? null,
+          })),
+  }));
+}
+
+function itemResultBase(item: ItemPlan): PublishedItemResult {
+  return {
+    localProductId: item.localProductId,
+    externalCode: item.externalCode,
+    name: item.name,
+    categoryName: item.categoryName,
+    action: item.action,
+    outcome: 'SKIPPED',
+    skipReason: null,
+    priceCents: item.priceCents,
+    priceSource: item.priceSource,
+    priceDeltaCents: item.priceDeltaCents,
+    status: item.status,
+    providerRef: null,
+    error: null,
+    photoWarning: null,
+    mappingWritten: false,
+    mappingError: null,
+  };
+}
+
+/**
+ * `RETRYABLE` e `UNKNOWN` nao colapsam.
+ *
+ * Transitorio significa que o parceiro NAO processou; desconhecido significa
+ * que pode ter processado e a resposta se perdeu. Colapsar as duas em "nao
+ * publicou" faria o operador achar que precisa mexer no preco de novo, sobre um
+ * item que talvez ja esteja com o preco novo na loja.
+ */
+function publishedOutcome(
+  outcome: CommandOutcome,
+): PublishedItemResult['outcome'] {
+  switch (outcome.kind) {
+    case 'SUCCESS':
+      return 'PUBLISHED';
+    case 'PERMANENT':
+      return 'REJECTED';
+    case 'TRANSIENT':
+      return 'RETRYABLE';
+    default:
+      return 'UNKNOWN';
+  }
+}
+
+/**
+ * `DEGRADED` PASSA de proposito: a degradacao costuma vir do polling de eventos,
+ * e travar o cardapio por um solucco de fila deixaria o restaurante sem poder
+ * corrigir preco.
+ */
+function connectionPublicationBlockers(
+  status: IntegrationConnectionStatus,
+): string[] {
+  return status === IntegrationConnectionStatus.ACTIVE ||
+    status === IntegrationConnectionStatus.DEGRADED
+    ? []
+    : ['A conexao precisa estar ativa para publicar.'];
+}
+
+function assertConnectionPublishable(status: IntegrationConnectionStatus) {
+  if (connectionPublicationBlockers(status).length === 0) return;
+  throw new ConflictException({
+    code: 'INTEGRATION_CONNECTION_INACTIVE',
+    message: 'Uma conexao pausada ou desconectada exige reativacao explicita.',
+  });
+}
+
+function normalizePublicationReason(value: string) {
+  const reason = typeof value === 'string' ? value.trim() : '';
+  if (reason.length < 12 || reason.length > 500) {
+    throw new BadRequestException(
+      'Informe uma justificativa de publicacao entre 12 e 500 caracteres.',
+    );
+  }
+  return reason;
+}
+
+function normalizeFingerprint(value: string) {
+  if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) {
+    throw new BadRequestException(
+      'Confirme a assinatura da pre-visualizacao antes de publicar o cardapio.',
+    );
+  }
+  return value;
+}
+
+/** Erro achatado para caber na tela e no log — nunca o objeto cru. */
+function describeError(error: unknown) {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : 'Falha desconhecida na publicacao.';
+  return message.slice(0, PROVIDER_ERROR_MAX_CHARS);
+}

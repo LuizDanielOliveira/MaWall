@@ -112,6 +112,20 @@ export function resolveBackgroundJobsRuntime(
   const requestedMode = config(configService, 'BACKGROUND_JOBS_MODE', 'auto');
   const requestedRole = config(configService, 'BACKGROUND_JOBS_ROLE', 'auto');
   const production = nodeEnv === 'production';
+  // INCONSISTENCIA CONHECIDA, deliberadamente nao alterada aqui.
+  //
+  // Só `REDIS_URL` conta, enquanto `BackgroundJobsService.connectionOptions()`
+  // cai para `REDIS_HOST`/`REDIS_PORT` quando a URL esta ausente. Ou seja: um
+  // ambiente com apenas `REDIS_HOST` sabe CONECTAR mas e classificado como "sem
+  // Redis" — vira modo `inline`, nenhum job e agendado, e trabalho enfileirado
+  // (sync de integracao, por exemplo) fica PENDING para sempre sem erro.
+  //
+  // Uniformizar os dois lados muda QUANDO os jobs de fundo rodam em todo
+  // ambiente que hoje depende do fallback, inclusive o de teste — onde o modo
+  // `queue` passa a exigir `REALTIME_REDIS_ADAPTER_ENABLED`. E uma decisao de
+  // operacao, nao um detalhe de refatoracao, e precisa ser tomada junto com a
+  // migracao dos ambientes. Enquanto isso, o aviso em `onModuleInit` diz
+  // explicitamente que nada sera executado.
   const redisConfigured = Boolean(
     config(configService, 'REDIS_URL', '').trim(),
   );

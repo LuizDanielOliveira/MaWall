@@ -1,0 +1,771 @@
+/**
+ * Plano de publicacao do nosso cardapio num canal externo — modulo PURO.
+ *
+ * Publicar cardapio e a operacao de integracao com maior efeito comercial
+ * direto: um preco errado publicado vende no prejuizo, e um item publicado sem
+ * querer aparece para o cliente antes de qualquer revisao. Por isso a decisao
+ * de O QUE publicar vive aqui, sem rede e sem banco, e o resultado e um plano
+ * que alguem confirma — nao uma chamada que acontece.
+ *
+ * A regra que organiza o modulo: `externalCode` recebe o NOSSO id de produto.
+ * E isso que faz o pedido voltar ja mapeado e encerra de vez o problema de
+ * codigo instavel do parceiro (ver `productNameKey` no materializador, que e a
+ * rede de seguranca para quem NAO publicou por aqui).
+ */
+
+/** Opcao de um grupo de complementos, como vive no nosso banco. */
+export type LocalModifierOption = {
+  id: string;
+  name: string;
+  /** Em centavos, como todo dinheiro interno. */
+  priceCents: number;
+  isActive: boolean;
+  sortOrder: number;
+};
+
+/**
+ * Grupo de complementos vinculado a um produto.
+ *
+ * `sortOrder` e o do VINCULO (`ProductModifierGroup`), nao o do grupo: o mesmo
+ * grupo pode aparecer em posicoes diferentes em produtos diferentes, e e a
+ * posicao no produto que o cliente ve no app.
+ */
+export type LocalModifierGroup = {
+  id: string;
+  name: string;
+  isRequired: boolean;
+  minSelected: number;
+  maxSelected: number;
+  isActive: boolean;
+  sortOrder: number;
+  options: LocalModifierOption[];
+};
+
+/**
+ * O que ja sabemos sobre a foto publicada deste produto neste canal.
+ *
+ * E o cache gravado no metadata do vinculo apos um upload bem-sucedido. Sem
+ * ele, o plano nao teria como afirmar que a foto do parceiro e a nossa — URL
+ * de CDN nao carrega o hash — e todo produto com foto viraria UPDATE eterno.
+ */
+export type LocalImageCache = {
+  /** URL local que originou o upload. */
+  sourceUrl: string;
+  /** sha256 dos bytes enviados. */
+  sha256: string;
+  /** Caminho relativo devolvido pelo upload (`<merchant>/<arquivo>`). */
+  partnerPath: string;
+};
+
+/** Produto do nosso cardapio, como o planejador precisa ver. */
+export type LocalMenuProduct = {
+  id: string;
+  name: string;
+  description: string | null;
+  /** Preco da casa, em centavos. Nunca e sobrescrito por preco de canal. */
+  priceCents: number;
+  isActive: boolean;
+  isAvailable: boolean;
+  categoryId: string;
+  categoryName: string;
+  /**
+   * Preco especifico deste canal, em centavos. Ausente = usa o preco da casa.
+   *
+   * Existe porque marketplace cobra comissao: publicar o preco do salao
+   * significa vender no canal com a margem reduzida pela taxa, e o restaurante
+   * costuma querer compensar isso no preco de la.
+   */
+  channelPriceCents?: number | null;
+  /** Grupos de complementos do produto. Ausente = produto sem complementos. */
+  modifierGroups?: LocalModifierGroup[];
+  /** Foto local do produto. Ausente/null = produto sem foto aqui. */
+  imageUrl?: string | null;
+  /** Cache da ultima foto enviada a este canal (ver `LocalImageCache`). */
+  imageCache?: LocalImageCache | null;
+};
+
+/** Grupo de complementos como o parceiro o expoe na leitura do catalogo. */
+export type PartnerOptionGroup = {
+  id: string;
+  name: string;
+  min: number;
+  max: number;
+  status?: 'AVAILABLE' | 'UNAVAILABLE';
+  /**
+   * Ausente = o adapter nao leu as opcoes. Sem elas nao ha como afirmar que o
+   * grupo esta igual, e o item vira UPDATE conservador.
+   */
+  options?: Array<{
+    id: string;
+    name: string;
+    priceCents: number;
+    status?: 'AVAILABLE' | 'UNAVAILABLE';
+  }>;
+};
+
+/** O que ja existe no catalogo do parceiro, lido antes de planejar. */
+export type PartnerCatalogSnapshot = {
+  categories: Array<{
+    id: string;
+    name: string;
+    externalCode?: string | null;
+    /**
+     * Secao pausada no portal engole os itens publicados nela: eles sobem,
+     * o relatorio diz PUBLISHED, e o cliente nao ve nada. Opcional porque nem
+     * todo adapter sabe informar — ausencia significa "nao sei", nunca "ativa".
+     */
+    status?: 'AVAILABLE' | 'UNAVAILABLE';
+  }>;
+  items: Array<{
+    id: string;
+    externalCode: string | null;
+    name: string;
+    priceCents: number;
+    status: 'AVAILABLE' | 'UNAVAILABLE';
+    categoryId: string | null;
+    /**
+     * Opcional de proposito: `null` afirma "sem descricao la"; campo AUSENTE
+     * afirma "o parceiro nao contou". Um adapter que nao le descricao nao pode
+     * fazer todo item com descricao local virar UPDATE eterno.
+     */
+    description?: string | null;
+    /**
+     * Mesma convencao da descricao: `null` afirma "sem foto la"; AUSENTE
+     * afirma "o adapter nao le foto". Quando presente, e a URL de CDN que o
+     * parceiro devolve — que TERMINA com o caminho relativo devolvido pelo
+     * upload, e e por esse sufixo que o cache local reconhece a propria foto.
+     */
+    imagePath?: string | null;
+    /**
+     * AUSENTE = o adapter nao le grupos. Lista (mesmo vazia) = leitura real.
+     * A distincao importa porque grupo e parte do payload publicado: sem saber
+     * o que esta la, "igual" seria chute.
+     */
+    optionGroups?: PartnerOptionGroup[];
+  }>;
+};
+
+/**
+ * Motivo estruturado que impede publicar.
+ *
+ * Codigo de maquina, nunca frase pronta: o texto que o operador le nasce no
+ * catalogo de traducao da tela. Uma frase montada aqui chegaria crua (e num
+ * idioma so) na unica faixa que explica como destravar a publicacao.
+ */
+export type PublicationBlocker = {
+  /**
+   * `REQUIRED_GROUP_WITHOUT_OPTIONS` substituiu `REQUIRED_MODIFIER_GROUPS`:
+   * grupo obrigatorio agora SOBE junto com o item, entao ter grupo deixou de
+   * ser impedimento. O que continua travando e grupo obrigatorio sem NENHUMA
+   * opcao ativa — publicado assim, o cliente nao consegue completar o pedido
+   * (o app exige a escolha e nao ha o que escolher).
+   */
+  code: 'INVALID_PRICE' | 'MISSING_CATEGORY' | 'REQUIRED_GROUP_WITHOUT_OPTIONS';
+  /** Nome do produto ou da secao, para o operador achar o alvo no cardapio. */
+  name: string;
+  priceCents?: number;
+  /** Grupo que causou o impedimento, quando o alvo e um grupo. */
+  groupName?: string;
+};
+
+/** Aviso que nao trava a publicacao, mas muda a decisao de quem revisa. */
+export type PublicationWarning = {
+  code: 'PARTNER_CATEGORY_PAUSED';
+  name: string;
+};
+
+export type CategoryPlan = {
+  action: 'CREATE' | 'REUSE';
+  name: string;
+  /** Preenchido quando a categoria ja existe no parceiro. */
+  partnerCategoryId: string | null;
+  localCategoryId: string;
+};
+
+/** Opcao de complemento como ela SERA publicada. */
+export type ItemOptionPlan = {
+  localModifierId: string;
+  name: string;
+  priceCents: number;
+  sequence: number;
+};
+
+/** Grupo de complementos como ele SERA publicado (so opcoes ativas). */
+export type ItemOptionGroupPlan = {
+  localGroupId: string;
+  name: string;
+  min: number;
+  max: number;
+  sequence: number;
+  options: ItemOptionPlan[];
+};
+
+export type ItemPlan = {
+  action: 'CREATE' | 'UPDATE' | 'UNCHANGED';
+  localProductId: string;
+  /** `externalCode` que sera gravado: o nosso id. */
+  externalCode: string;
+  partnerItemId: string | null;
+  name: string;
+  description: string | null;
+  priceCents: number;
+  /** De onde o preco veio — vai para a pre-visualizacao. */
+  priceSource: 'CHANNEL' | 'HOUSE';
+  status: 'AVAILABLE' | 'UNAVAILABLE';
+  localCategoryId: string;
+  categoryName: string;
+  /** Diferenca de preco em relacao ao que esta publicado hoje. */
+  priceDeltaCents: number | null;
+  /** Grupos que sobem com o item. Vazio = item simples. */
+  optionGroups: ItemOptionGroupPlan[];
+  /** Foto local que o pipeline de imagem vai subir. null = sem foto aqui. */
+  imageUrl: string | null;
+};
+
+/** Item que existe no parceiro e nao corresponde a nada nosso. */
+export type OrphanItem = {
+  partnerItemId: string;
+  name: string;
+  externalCode: string | null;
+  priceCents: number;
+};
+
+export type PublicationPlan = {
+  categories: CategoryPlan[];
+  items: ItemPlan[];
+  /**
+   * NAO sao removidos automaticamente.
+   *
+   * Apagar item do catalogo do parceiro por ausencia no nosso cardapio faria um
+   * produto legitimo desaparecer da loja no primeiro erro de mapeamento. O
+   * plano aponta; a remocao e decisao humana e separada.
+   */
+  orphans: OrphanItem[];
+  preview: {
+    categoriesToCreate: number;
+    itemsToCreate: number;
+    itemsToUpdate: number;
+    itemsUnchanged: number;
+    /** Itens que subiriam pausados por estarem indisponiveis aqui. */
+    itemsPublishedPaused: number;
+    priceIncreases: number;
+    priceDecreases: number;
+    /** Maior variacao de preco, em centavos. Ancora a revisao humana. */
+    largestPriceSwingCents: number;
+    orphans: number;
+  };
+  /** Motivos que impedem publicar. Vazio = plano executavel. */
+  blockers: PublicationBlocker[];
+  /** Avisos que nao travam, mas precisam aparecer na revisao. */
+  warnings: PublicationWarning[];
+};
+
+/**
+ * Normaliza nome de categoria para casar com o que ja existe no parceiro.
+ *
+ * Exportado porque quem EXECUTA o plano precisa deduplicar as criacoes com
+ * exatamente este normalizador: `plan.categories` tem uma entrada por categoria
+ * LOCAL, entao duas categorias locais chamadas "Bebidas" e "BEBIDAS" viram duas
+ * entradas CREATE com o mesmo nome. Um segundo normalizador que divergisse deste
+ * criaria duas secoes identicas na loja do cliente — o iFood nao deduplica por
+ * nome.
+ */
+export function categoryKey(name: string) {
+  return name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+export function planCatalogPublication(input: {
+  products: LocalMenuProduct[];
+  partner: PartnerCatalogSnapshot;
+}): PublicationPlan {
+  const blockers: PublicationBlocker[] = [];
+  const warnings: PublicationWarning[] = [];
+
+  // Produto inativo nao vai para o canal de jeito nenhum: e cardapio
+  // arquivado, e publicar ressuscitaria item que o restaurante tirou.
+  const publishable = input.products.filter((product) => product.isActive);
+
+  // Primeira ocorrencia vence, e as demais viram SOMBRA apontada como orfa.
+  // `new Map(pares)` colapsaria duplicata em silencio (o ultimo vence): a copia
+  // engolida continuaria vendendo na loja com o preco antigo sem aparecer em
+  // NENHUMA lista da revisao — nem no plano, nem nos orfaos.
+  const partnerByExternalCode = new Map<
+    string,
+    PartnerCatalogSnapshot['items'][number]
+  >();
+  const shadowedPartnerItemIds = new Set<string>();
+  for (const item of input.partner.items) {
+    if (!item.externalCode) continue;
+    if (partnerByExternalCode.has(item.externalCode)) {
+      shadowedPartnerItemIds.add(item.id);
+      continue;
+    }
+    partnerByExternalCode.set(item.externalCode, item);
+  }
+  const partnerCategoryByKey = new Map(
+    input.partner.categories.map((category) => [
+      categoryKey(category.name),
+      category,
+    ]),
+  );
+
+  // ── Categorias ───────────────────────────────────────────────────────────
+  const categories: CategoryPlan[] = [];
+  const categoryPlanByLocalId = new Map<string, CategoryPlan>();
+  for (const product of publishable) {
+    if (categoryPlanByLocalId.has(product.categoryId)) continue;
+    const existing = partnerCategoryByKey.get(categoryKey(product.categoryName));
+    const plan: CategoryPlan = {
+      action: existing ? 'REUSE' : 'CREATE',
+      name: product.categoryName,
+      partnerCategoryId: existing?.id ?? null,
+      localCategoryId: product.categoryId,
+    };
+    categories.push(plan);
+    categoryPlanByLocalId.set(product.categoryId, plan);
+    if (existing?.status === 'UNAVAILABLE') {
+      // Publicar dentro de secao pausada "da certo" (o PUT responde 2xx) e o
+      // item fica invisivel para o cliente. Sem este aviso o relatorio diria
+      // sucesso sobre um cardapio que ninguem consegue ver.
+      warnings.push({ code: 'PARTNER_CATEGORY_PAUSED', name: existing.name });
+    }
+  }
+
+  // ── Itens ────────────────────────────────────────────────────────────────
+  const items: ItemPlan[] = [];
+  for (const product of publishable) {
+    // `channelPriceCents` de 0 e um preco VALIDO (brinde, item de campanha).
+    // Testar por veracidade transformaria zero em "sem preco de canal" e
+    // publicaria o preco do salao no lugar.
+    const hasChannelPrice =
+      product.channelPriceCents !== null &&
+      product.channelPriceCents !== undefined;
+    const priceCents = hasChannelPrice
+      ? (product.channelPriceCents as number)
+      : product.priceCents;
+    const priceSource: ItemPlan['priceSource'] = hasChannelPrice
+      ? 'CHANNEL'
+      : 'HOUSE';
+
+    if (!Number.isSafeInteger(priceCents) || priceCents < 0) {
+      blockers.push({
+        code: 'INVALID_PRICE',
+        name: product.name,
+        priceCents,
+      });
+      continue;
+    }
+
+    const grouped = planItemOptionGroups(product.modifierGroups ?? []);
+    if (grouped.requiredWithoutOptions.length > 0) {
+      // Grupo obrigatorio sem opcao ativa: o item subiria exigindo uma escolha
+      // que nao existe, e o cliente nao conseguiria fechar o pedido. E o unico
+      // caso de complemento que ainda trava — grupo com opcoes agora PUBLICA.
+      for (const groupName of grouped.requiredWithoutOptions) {
+        blockers.push({
+          code: 'REQUIRED_GROUP_WITHOUT_OPTIONS',
+          name: product.name,
+          groupName,
+        });
+      }
+      continue;
+    }
+
+    // Indisponivel aqui sobe PAUSADO, nao e omitido. Omitir deixaria o item
+    // visivel no parceiro com o estado antigo — e o cliente pediria algo que
+    // acabou.
+    const status: ItemPlan['status'] = product.isAvailable
+      ? 'AVAILABLE'
+      : 'UNAVAILABLE';
+
+    const imageUrl = product.imageUrl ?? null;
+    const partnerItem = partnerByExternalCode.get(product.id);
+    if (!partnerItem) {
+      items.push({
+        action: 'CREATE',
+        localProductId: product.id,
+        externalCode: product.id,
+        partnerItemId: null,
+        name: product.name,
+        description: product.description,
+        priceCents,
+        priceSource,
+        status,
+        localCategoryId: product.categoryId,
+        categoryName: product.categoryName,
+        priceDeltaCents: null,
+        optionGroups: grouped.groups,
+        imageUrl,
+      });
+      continue;
+    }
+
+    const delta = priceCents - partnerItem.priceCents;
+    const sameName = partnerItem.name === product.name;
+    // Categoria e descricao ENTRAM na comparacao: as duas fazem parte do
+    // payload publicado. Compara-las fora deixaria o plano dizer "ja esta
+    // igual ao seu" sobre um item comprovadamente diferente — a descricao
+    // velha ficaria na loja para sempre, e um produto movido de secao criaria
+    // a secao nova VAZIA no parceiro com o item preso na antiga.
+    const categoryPlan = categoryPlanByLocalId.get(product.categoryId);
+    const sameCategory =
+      categoryPlan?.action === 'REUSE' &&
+      categoryPlan.partnerCategoryId !== null &&
+      partnerItem.categoryId === categoryPlan.partnerCategoryId;
+    // Campo AUSENTE no snapshot significa "o parceiro nao contou": comparar
+    // contra um null inventado condenaria todo item com descricao local a
+    // UPDATE eterno.
+    const sameDescription =
+      partnerItem.description === undefined ||
+      normalizedDescription(partnerItem.description) ===
+        normalizedDescription(product.description);
+    const unchanged =
+      delta === 0 &&
+      sameName &&
+      partnerItem.status === status &&
+      sameCategory &&
+      sameDescription &&
+      sameOptionGroups(partnerItem.optionGroups, grouped.groups) &&
+      samePublishedPhoto(imageUrl, product.imageCache ?? null, partnerItem);
+    items.push({
+      action: unchanged ? 'UNCHANGED' : 'UPDATE',
+      localProductId: product.id,
+      externalCode: product.id,
+      partnerItemId: partnerItem.id,
+      name: product.name,
+      description: product.description,
+      priceCents,
+      priceSource,
+      status,
+      localCategoryId: product.categoryId,
+      categoryName: product.categoryName,
+      priceDeltaCents: delta,
+      optionGroups: grouped.groups,
+      imageUrl,
+    });
+  }
+
+  // ── Orfaos ───────────────────────────────────────────────────────────────
+  const ourIds = new Set(publishable.map((product) => product.id));
+  const orphans: OrphanItem[] = input.partner.items
+    .filter(
+      (item) =>
+        !item.externalCode ||
+        !ourIds.has(item.externalCode) ||
+        // Copia SOMBRA de externalCode duplicado: o plano so atualiza a copia
+        // escolhida, entao esta continuaria vendendo com o preco antigo. Vai
+        // para os orfaos porque e ali que a revisao humana olha o que o plano
+        // nao toca.
+        shadowedPartnerItemIds.has(item.id),
+    )
+    .map((item) => ({
+      partnerItemId: item.id,
+      name: item.name,
+      externalCode: item.externalCode,
+      priceCents: item.priceCents,
+    }));
+
+  const changed = items.filter((item) => item.action !== 'UNCHANGED');
+  const deltas = changed
+    .map((item) => item.priceDeltaCents)
+    .filter((delta): delta is number => delta !== null && delta !== 0);
+
+  return {
+    categories,
+    items,
+    orphans,
+    preview: {
+      categoriesToCreate: categories.filter((c) => c.action === 'CREATE').length,
+      itemsToCreate: items.filter((i) => i.action === 'CREATE').length,
+      itemsToUpdate: items.filter((i) => i.action === 'UPDATE').length,
+      itemsUnchanged: items.filter((i) => i.action === 'UNCHANGED').length,
+      itemsPublishedPaused: changed.filter((i) => i.status === 'UNAVAILABLE')
+        .length,
+      priceIncreases: deltas.filter((delta) => delta > 0).length,
+      priceDecreases: deltas.filter((delta) => delta < 0).length,
+      largestPriceSwingCents: deltas.reduce(
+        (largest, delta) => Math.max(largest, Math.abs(delta)),
+        0,
+      ),
+      orphans: orphans.length,
+    },
+    blockers,
+    warnings,
+  };
+}
+
+/** '' e null afirmam a mesma coisa — item sem descricao. */
+function normalizedDescription(value: string | null | undefined) {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  return trimmed ? trimmed : null;
+}
+
+/**
+ * Decide quais grupos de complementos sobem com o produto.
+ *
+ * Tres regras, todas com consequencia direta na loja:
+ * - Opcao INATIVA fica de fora: ela foi tirada do cardapio aqui, e publica-la
+ *   deixaria o cliente pagar por um adicional que a cozinha nao faz mais.
+ * - Grupo inativo, ou sem NENHUMA opcao ativa, nao sobe. Se era obrigatorio,
+ *   vira impedimento (`requiredWithoutOptions`): publicado, o app exigiria uma
+ *   escolha impossivel e o pedido nunca fecharia.
+ * - `min` de grupo obrigatorio e `max(1, minSelected)`: `isRequired` com
+ *   `minSelected: 0` existe no nosso modelo, mas no parceiro `min: 0` significa
+ *   opcional — publicar assim silenciaria a obrigatoriedade.
+ *
+ * Ordenacao SEMPRE por (sortOrder, name, id): `sequence` entra no payload e no
+ * fingerprint, e uma ordem dependente do banco faria preview e publish
+ * assinarem planos diferentes para o mesmo cardapio.
+ */
+export function planItemOptionGroups(groups: LocalModifierGroup[]): {
+  groups: ItemOptionGroupPlan[];
+  /** Nomes dos grupos obrigatorios que ficaram sem opcao ativa. */
+  requiredWithoutOptions: string[];
+} {
+  const planned: ItemOptionGroupPlan[] = [];
+  const requiredWithoutOptions: string[] = [];
+
+  const ordered = sortedBySortOrder(groups);
+  for (const group of ordered) {
+    // Grupo desativado e cardapio arquivado, igual a produto inativo: nao
+    // sobe e nao trava — travar por um grupo que o restaurante REMOVEU
+    // congelaria a publicacao por uma decisao ja tomada.
+    if (!group.isActive) continue;
+    const required = group.isRequired || group.minSelected > 0;
+    const activeOptions = sortedBySortOrder(
+      group.options.filter((option) => option.isActive),
+    );
+    if (activeOptions.length === 0) {
+      if (required) requiredWithoutOptions.push(group.name);
+      continue;
+    }
+    const min = required ? Math.max(1, group.minSelected) : group.minSelected;
+    planned.push({
+      localGroupId: group.id,
+      name: group.name,
+      min,
+      // `max` nunca abaixo do `min`: um grupo "escolha no minimo 1, no maximo
+      // 0" e impossivel de completar e o parceiro recusaria ou, pior,
+      // aceitaria e travaria o pedido do cliente.
+      max: Math.max(group.maxSelected, min),
+      sequence: planned.length,
+      options: activeOptions.map((option, index) => ({
+        localModifierId: option.id,
+        name: option.name,
+        priceCents: option.priceCents,
+        sequence: index,
+      })),
+    });
+  }
+  return { groups: planned, requiredWithoutOptions };
+}
+
+function sortedBySortOrder<
+  T extends { sortOrder: number; name: string; id: string },
+>(values: readonly T[]): T[] {
+  return [...values].sort(
+    (left, right) =>
+      left.sortOrder - right.sortOrder ||
+      left.name.localeCompare(right.name) ||
+      left.id.localeCompare(right.id),
+  );
+}
+
+/**
+ * Os grupos do parceiro ja sao exatamente o que vamos publicar?
+ *
+ * Compara nome, min, max e o CONJUNTO de opcoes (nome + preco), casando por
+ * id — os ids la sao os nossos, entao id igual e a ancora certa. `sequence`
+ * fica DE FORA de proposito: provado contra a API real que a listagem
+ * (`categories?includeItems=true`) reindexa `sequence`/`index` numa ordem
+ * propria, diferente da que o `GET items/{id}` devolve para o MESMO item.
+ * Compara-la condenaria itens intactos a UPDATE eterno.
+ *
+ * Parceiro que NAO informou grupos (campo ausente): sem grupos locais, nada a
+ * publicar e nada a comparar — passa, no mesmo espirito da descricao ausente.
+ * COM grupos locais, "igual" seria chute: vira UPDATE conservador, que e
+ * idempotente porque os ids publicados sao os nossos.
+ */
+export function sameOptionGroups(
+  partnerGroups: PartnerOptionGroup[] | undefined,
+  planned: ItemOptionGroupPlan[],
+): boolean {
+  if (partnerGroups === undefined) return planned.length === 0;
+  if (partnerGroups.length !== planned.length) return false;
+  const partnerById = new Map(partnerGroups.map((group) => [group.id, group]));
+  for (const group of planned) {
+    const partner = partnerById.get(group.localGroupId);
+    if (!partner) return false;
+    if (partner.name !== group.name) return false;
+    if (partner.min !== group.min || partner.max !== group.max) return false;
+    // Grupo pausado no portal esta invisivel para o cliente; a publicacao o
+    // reativaria (status AVAILABLE), entao "igual" seria mentira.
+    if (partner.status === 'UNAVAILABLE') return false;
+    if (partner.options === undefined) return false;
+    if (partner.options.length !== group.options.length) return false;
+    const optionById = new Map(
+      partner.options.map((option) => [option.id, option]),
+    );
+    for (const option of group.options) {
+      const partnerOption = optionById.get(option.localModifierId);
+      if (!partnerOption) return false;
+      if (partnerOption.name !== option.name) return false;
+      if (partnerOption.priceCents !== option.priceCents) return false;
+      if (partnerOption.status === 'UNAVAILABLE') return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * A foto do parceiro ja e a nossa?
+ *
+ * So afirma "sim" quando consegue PROVAR: o cache do ultimo upload guarda a
+ * URL de origem e o caminho que o parceiro devolveu, e a URL de CDN da leitura
+ * termina com esse caminho. Qualquer elo faltando vira UPDATE conservador — o
+ * pipeline de foto do publish decide por hash se o upload e mesmo necessario,
+ * entao o custo do conservadorismo e um PUT idempotente, nunca um upload
+ * repetido.
+ *
+ * Sem foto local, a foto NUNCA pesa na comparacao: nao removemos do parceiro
+ * uma foto que alguem subiu pelo portal, pelo mesmo motivo que orfaos nao sao
+ * apagados — ausencia aqui nao prova erro la.
+ */
+export function samePublishedPhoto(
+  imageUrl: string | null,
+  cache: LocalImageCache | null,
+  partnerItem: { imagePath?: string | null },
+): boolean {
+  if (!imageUrl) return true;
+  const partnerPath = partnerItem.imagePath;
+  // Campo ausente = adapter nao le foto. Diferente da descricao, aqui o
+  // conservadorismo e barato (o pipeline de hash evita upload repetido) e o
+  // risco do "passa" e real: um produto com foto local ficaria sem foto na
+  // loja para sempre, com o preview dizendo "nada a publicar".
+  if (partnerPath === undefined || partnerPath === null) return false;
+  if (!cache) return false;
+  if (cache.sourceUrl !== imageUrl) return false;
+  return partnerPath === cache.partnerPath ||
+    partnerPath.endsWith(`/${cache.partnerPath}`);
+}
+
+/**
+ * Corpo do `PUT /catalog/v2.0/merchants/{merchantId}/items`.
+ *
+ * O iFood separa OFERTA de COISA: `item` e a oferta (preco, categoria, status)
+ * e `product` e a coisa (nome, descricao). Os dois sao obrigatorios na mesma
+ * chamada, e o item aponta para o produto por `productId`.
+ *
+ * O NOSSO id de produto vira o `id` do produto no iFood, e nao apenas o
+ * `externalCode`. Isso e possivel porque nossos ids ja sao UUID — que e o que a
+ * API exige — e torna a publicacao IDEMPOTENTE: republicar atualiza o mesmo
+ * produto em vez de criar um duplicado, sem precisar guardar um segundo
+ * identificador que muda quando o item e recriado.
+ *
+ * `externalCode` segue nos dois porque e o campo que volta no pedido, e e por
+ * ele que o materializador casa o item com o produto local.
+ *
+ * Complementos seguem a MESMA estrategia de identidade: `ModifierGroup.id` e
+ * `Modifier.id` (UUIDs nossos) viram `id` E `externalCode` do grupo e da
+ * opcao. Republicar atualiza o mesmo grupo em vez de duplicar, e a opcao volta
+ * no pedido ja reconhecivel. O formato e o provado contra a API real:
+ * - cada OPCAO exige uma entrada propria em `products` (`{ id, externalCode,
+ *   name }`) — a opcao e um produto no modelo do iFood;
+ * - o grupo precisa de `optionIds`; sem eles a API recusa com "Options
+ *   provided in payload but no optionGroups have optionIds";
+ * - o produto PRINCIPAL referencia os grupos por `{ id, min, max, sequence }`.
+ *
+ * `imagePath` e o caminho relativo devolvido pelo endpoint de upload; quem o
+ * resolve e o pipeline de foto do servico (download, hash, cache) — este
+ * modulo so o coloca no lugar certo do payload.
+ */
+/** Entrada de `products` no PUT: o produto principal ou uma opcao. */
+type UpsertProductEntry = {
+  id: string;
+  externalCode: string;
+  name: string;
+  description?: string;
+  imagePath?: string;
+  optionGroups?: Array<{
+    id: string;
+    min: number;
+    max: number;
+    sequence: number;
+  }>;
+};
+
+export function buildItemUpsertPayload(
+  item: ItemPlan,
+  partnerCategoryId: string,
+  imagePath: string | null = null,
+) {
+  const groups = item.optionGroups;
+  const products: UpsertProductEntry[] = [
+    {
+      id: item.localProductId,
+      externalCode: item.externalCode,
+      name: item.name,
+      ...(item.description ? { description: item.description } : {}),
+      ...(imagePath ? { imagePath } : {}),
+      ...(groups.length > 0
+        ? {
+            optionGroups: groups.map((group) => ({
+              id: group.localGroupId,
+              min: group.min,
+              max: group.max,
+              sequence: group.sequence,
+            })),
+          }
+        : {}),
+    },
+    ...groups.flatMap((group) =>
+      group.options.map((option) => ({
+        id: option.localModifierId,
+        externalCode: option.localModifierId,
+        name: option.name,
+      })),
+    ),
+  ];
+  return {
+    item: {
+      ...(item.partnerItemId ? { id: item.partnerItemId } : {}),
+      type: 'DEFAULT' as const,
+      categoryId: partnerCategoryId,
+      status: item.status,
+      // A API do iFood fala em unidade monetaria, nao em centavos. Dividir aqui
+      // e o unico lugar onde a conversao acontece.
+      price: { value: item.priceCents / 100 },
+      externalCode: item.externalCode,
+      productId: item.localProductId,
+    },
+    products,
+    optionGroups: groups.map((group) => ({
+      id: group.localGroupId,
+      name: group.name,
+      externalCode: group.localGroupId,
+      status: 'AVAILABLE' as const,
+      sequence: group.sequence,
+      min: group.min,
+      max: group.max,
+      optionIds: group.options.map((option) => option.localModifierId),
+    })),
+    options: groups.flatMap((group) =>
+      group.options.map((option) => ({
+        id: option.localModifierId,
+        groupId: group.localGroupId,
+        status: 'AVAILABLE' as const,
+        sequence: option.sequence,
+        // Mesma fronteira de dinheiro do item: centavos viram unidade
+        // monetaria SO aqui.
+        price: { value: option.priceCents / 100 },
+        externalCode: option.localModifierId,
+        productId: option.localModifierId,
+      })),
+    ),
+  };
+}

@@ -3,20 +3,29 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Optional,
 } from '@nestjs/common';
 import {
   FiscalDocumentStatus,
   FiscalDocumentType,
+  IntegrationAuthorityMode,
   IntegrationConnectionStatus,
   IntegrationEntityType,
   IntegrationRecordOperation,
   IntegrationSyncRunStatus,
+  ProviderCommandStatus,
+  ProviderCommandType,
+  KitchenTicketStatus,
+  OrderChannel,
+  OrderOrigin,
+  OrderStatus,
   Prisma,
   type IntegrationConnection,
   type IntegrationSyncRun,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { EntitlementsService } from '../commercial/entitlements.service';
 import { AdapterRegistryService } from './adapter-registry.service';
 import type {
@@ -26,8 +35,47 @@ import type {
 import { parseCanonicalRecord } from './contracts/canonical-contract';
 import {
   IntegrationAdapterError,
+  type AdapterContext,
   type IntegrationAdapter,
 } from './contracts/integration-adapter';
+import {
+  deriveCommandIdempotencyKey,
+  nextCommandState,
+  type CommandOutcome,
+} from './provider-command-journal';
+import {
+  resolveAuthority,
+  type AuthorityDecision,
+} from './integration-authority';
+import {
+  computeChannelFinance,
+  courierFromTimeline,
+  extractChannelDisputeEvents,
+  extractChannelLogisticsIdentity,
+  extractChannelPaymentContext,
+  extractChannelSchedule,
+  extractLogisticsEvents,
+  preparationStartsInFuture,
+  groupLogisticsEventsByOrder,
+  mergeLogisticsTimeline,
+  planChannelOrderMaterialization,
+  readChannelFinanceRates,
+  resolveScheduledPreparationStart,
+  type ChannelFinanceRates,
+  type ChannelOrderFinance,
+  type ChannelOrderPayload,
+  type MaterializationPlan,
+  type MissingProductMapping,
+} from './channel-order-materializer';
+import { ChannelFinanceReconciliationService } from './channel-finance-reconciliation.service';
+import { ChannelLogisticsReporterService } from './channel-logistics-reporter.service';
+import { ChannelReviewsService } from './channel-reviews.service';
+import { applyChannelDriverRequestEvents } from './channel-shipping.service';
+import {
+  autoAcceptEnabled,
+  ChannelOrderReviewService,
+} from './channel-order-review.service';
+import { ChannelScheduledOrdersService } from './channel-scheduled-orders.service';
 import {
   errorCode,
   IntegrationConnectionsService,
@@ -82,6 +130,29 @@ export class IntegrationSyncService {
     private readonly connections: IntegrationConnectionsService,
     private readonly registry: AdapterRegistryService,
     private readonly entitlements: EntitlementsService,
+    private readonly realtime: RealtimeService,
+    // Opcionais NO FIM da lista: os specs constroem o servico com cinco
+    // argumentos posicionais e continuam validos. Os dois jobs pegam carona
+    // no ciclo do scheduler de integracao (processPending) em vez de ganhar
+    // um scheduler proprio — mesmo padrao do enqueueDueConnections.
+    @Optional()
+    private readonly financeReconciliation?: ChannelFinanceReconciliationService,
+    @Optional()
+    private readonly logisticsReporter?: ChannelLogisticsReporterService,
+    // Homologacao onda 1: agendados abrem cozinha pelo relogio (tick abaixo) e
+    // o CFM de outro sistema promove o pedido local pelo MESMO pipeline do
+    // aceite humano — sem o servico injetado, os dois degradam para "espera a
+    // proxima varredura", nunca quebram a sincronizacao.
+    @Optional()
+    private readonly scheduledOrders?: ChannelScheduledOrdersService,
+    @Optional()
+    private readonly channelOrderReview?: ChannelOrderReviewService,
+    // Onda 3: o espelho das AVALIACOES da loja no parceiro. Mesmo padrao dos
+    // outros satelites — tick no fim de processPending, @Optional() aqui,
+    // try/catch isolado la. Sem ele injetado nada quebra: a tela de
+    // avaliacoes simplesmente nao recebe linhas novas.
+    @Optional()
+    private readonly channelReviews?: ChannelReviewsService,
   ) {}
 
   async start(input: StartSyncInput) {
@@ -254,6 +325,96 @@ export class IntegrationSyncService {
     });
   }
 
+  /**
+   * Enfileira uma sincronizacao para cada conexao ativa cujo intervalo venceu.
+   *
+   * POR QUE ISTO EXISTE. `processPending` so CONSOME execucoes que ja existem;
+   * ate aqui, quem as criava era o botao da tela. Isso significa que o pedido
+   * do marketplace so aparecia quando alguem clicava — e no iFood tem
+   * consequencia dupla: alem de o pedido nao chegar, a loja SAI DO AR. A
+   * documentacao do parceiro condiciona o status online a um polling em no
+   * maximo 30 segundos.
+   *
+   * O guard contra empilhamento e essencial: sem ele, um provedor lento
+   * acumularia uma execucao por ciclo e a fila cresceria sem limite enquanto a
+   * anterior ainda roda.
+   */
+  async enqueueDueConnections(nowValue = new Date()) {
+    // 30s e o teto que o iFood aceita para manter a loja online. O limite
+    // inferior evita que uma configuracao errada vire martelo no provedor.
+    const configured = Number(process.env.CHANNEL_SYNC_INTERVAL_SECONDS ?? 30);
+    const intervalSeconds = Number.isFinite(configured)
+      ? Math.min(300, Math.max(5, configured))
+      : 30;
+    const dueBefore = new Date(nowValue.getTime() - intervalSeconds * 1_000);
+
+    const connections = await this.prisma.integrationConnection.findMany({
+      where: {
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+      },
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        provider: true,
+        adapterVersion: true,
+        executionRevision: true,
+      },
+    });
+
+    let enqueued = 0;
+    for (const connection of connections) {
+      const adapter = this.registry.get(connection.provider);
+      // Sem stream nao ha o que sincronizar. Um adapter so de escrita nao deve
+      // gerar execucao vazia a cada ciclo.
+      const stream = adapter.streams[0];
+      if (!stream) continue;
+
+      const inFlight = await this.prisma.integrationSyncRun.count({
+        where: {
+          connectionId: connection.id,
+          stream,
+          status: {
+            in: [
+              IntegrationSyncRunStatus.PENDING,
+              IntegrationSyncRunStatus.RUNNING,
+            ],
+          },
+        },
+      });
+      if (inFlight > 0) continue;
+
+      const recent = await this.prisma.integrationSyncRun.findFirst({
+        where: { connectionId: connection.id, stream },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      });
+      if (recent && recent.createdAt > dueBefore) continue;
+
+      await this.prisma.integrationSyncRun.create({
+        data: {
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          connectionId: connection.id,
+          stream,
+          // Mesma convencao do disparo manual (`user:<id>`), para a auditoria
+          // distinguir o que o operador pediu do que o relogio pediu.
+          trigger: 'schedule:channel-poll',
+          adapterVersion: connection.adapterVersion,
+          executionRevision: connection.executionRevision,
+          availableAt: nowValue,
+        },
+      });
+      enqueued += 1;
+    }
+    return { enqueued, connections: connections.length };
+  }
+
   async processPending(limit = 10) {
     const take = Math.min(50, Math.max(1, limit));
     const processed: IntegrationSyncRun[] = [];
@@ -262,6 +423,38 @@ export class IntegrationSyncService {
       if (!claim) break;
       processed.push(await this.executeClaimed(claim));
     }
+
+    // Jobs satelites do canal, no MESMO ciclo do scheduler que ja chama este
+    // metodo. Cada um controla o proprio intervalo e cada um e isolado por
+    // try/catch: conciliacao financeira falhando nao pode atrasar pedido
+    // chegando, e vice-versa.
+    try {
+      await this.financeReconciliation?.reconcileDueConnections();
+    } catch {
+      /* proxima varredura tenta de novo; a estimativa segue valendo */
+    }
+    try {
+      await this.logisticsReporter?.reportRecentTransitions();
+    } catch {
+      /* o diario preserva o que ja foi enfileirado; o resto espera o ciclo */
+    }
+    try {
+      // Agendados: abre as comandas cujos `preparationStartAt` venceram.
+      // Idempotente por vinculo — repetir o tick nao duplica comanda.
+      await this.scheduledOrders?.openDuePreparations();
+    } catch {
+      /* o proximo tick reavalia; o pedido segue SENT aguardando a hora */
+    }
+    try {
+      // Avaliacoes: espelha as novas e NUNCA sobrescreve resposta ja
+      // escrita aqui. 403 (modulo Review nao habilitado no Portal) e 404
+      // (caminho REST nao confirmado) sao paredes conhecidas — o servico
+      // pula com motivo e loga uma vez, sem barulho a cada ciclo.
+      await this.channelReviews?.syncDueConnections();
+    } catch {
+      /* a proxima varredura tenta de novo; nada do pedido depende disto */
+    }
+
     return processed;
   }
 
@@ -510,10 +703,37 @@ export class IntegrationSyncService {
           records,
           nextCursor: page.nextCursor,
           watermark: page.watermark,
+          // Eventos crus da pagina (DELIVERY do iFood): precisam estar
+          // GRAVADOS no vinculo antes do ack logo abaixo — evento confirmado
+          // nao volta, e perder um ASSIGN_DRIVER aqui deixaria a linha do
+          // tempo vazia para sempre.
+          channelEvents: (page as { channelEvents?: unknown }).channelEvents,
         });
         received += records.length;
         persisted += outcome.persisted;
         deduplicated += records.length - outcome.persisted;
+
+        // Confirma DEPOIS de persistir, nunca antes. Se a gravacao falhar, o
+        // evento nao foi confirmado e volta no proximo ciclo — que e a
+        // recuperacao que o provedor oferece. Confirmar antes o perderia para
+        // sempre.
+        //
+        // A falha do ack nao derruba a sincronizacao: os dados ja estao
+        // salvos, e o unico custo de nao confirmar e reprocessar um evento que
+        // o upsert idempotente absorve.
+        if (page.acknowledgeTokens?.length && adapter.sendCommand) {
+          try {
+            await adapter.sendCommand(this.connections.context(connection), {
+              type: 'ACKNOWLEDGE_EVENTS',
+              externalId: `sync:${run.id}`,
+              idempotencyKey: `ack:${run.id}:${pageNumber}`,
+              payload: { eventIds: page.acknowledgeTokens },
+            });
+          } catch {
+            /* reprocessar e barato; perder evento nao e */
+          }
+        }
+
         nextCursor = page.nextCursor;
         if (page.nextCursor === null) break;
         if (page.nextCursor === previousCursor) {
@@ -531,7 +751,12 @@ export class IntegrationSyncService {
       }
 
       const now = new Date();
-      return this.prisma.$transaction(async (tx) => {
+      const materializedOrderIds: string[] = [];
+      const updatedOrderIds: string[] = [];
+      // Pedidos DRAFT cujo CFM chegou de fora (Gestor de Pedidos, outro
+      // sistema): a promocao roda DEPOIS do commit, pelo pipeline do aceite.
+      const partnerConfirmedOrderIds: string[] = [];
+      const result = await this.prisma.$transaction(async (tx) => {
         await assertConnectionRevision(
           tx,
           connection,
@@ -572,11 +797,12 @@ export class IntegrationSyncService {
           },
           data: { committedAt: now },
         });
-        const winningFiscal = await winningFiscalRecords(
+        const winningFiscal = await winningRecordsForEntity(
           tx,
           connection,
           run.adapterVersion,
           run.executionRevision,
+          IntegrationEntityType.FISCAL_DOCUMENT,
           stagedIdentities
             .filter(({ entityType }) => entityType === 'FISCAL_DOCUMENT')
             .map(({ externalId }) => externalId),
@@ -588,6 +814,24 @@ export class IntegrationSyncService {
           run.adapterVersion,
           run.executionRevision,
           true,
+        );
+        await linkChannelOrders(
+          tx,
+          connection,
+          await winningRecordsForEntity(
+            tx,
+            connection,
+            run.adapterVersion,
+            run.executionRevision,
+            IntegrationEntityType.ORDER,
+            stagedIdentities
+              .filter(({ entityType }) => entityType === 'ORDER')
+              .map(({ externalId }) => externalId),
+          ),
+          run.executionRevision,
+          materializedOrderIds,
+          updatedOrderIds,
+          partnerConfirmedOrderIds,
         );
         await archiveMappingsForWinningDeletes(tx, {
           connection,
@@ -651,6 +895,48 @@ export class IntegrationSyncService {
         });
         return finished;
       });
+
+      // O pedido do marketplace acabou de existir: avisa as telas abertas.
+      //
+      // Este e o passo que faz o pedido do iFood aparecer sozinho, como o do
+      // link publico. Sem ele o pedido esta gravado e correto, mas ninguem no
+      // salao fica sabendo ate alguem recarregar a pagina — com o cliente ja
+      // esperando do outro lado.
+      this.announceMaterializedOrders(connection, materializedOrderIds);
+      this.announceOrderUpdates(connection, updatedOrderIds);
+
+      // CFM vindo do parceiro (sincronizacao de status da homologacao): o
+      // pedido DRAFT local e promovido pelo MESMO pipeline do aceite humano —
+      // depois do commit, porque acceptFromPartner abre a propria transacao.
+      await this.promotePartnerConfirmed(connection, partnerConfirmedOrderIds);
+
+      // AUTO-ACEITE (onda 2): conexao com `autoAcceptOrders` ligado confirma
+      // sozinha o pedido recem-materializado, pelo MESMO pipeline do aceite
+      // humano. DEPOIS do promotePartnerConfirmed de proposito — um pedido
+      // que ja nasceu CFM no parceiro vira SENT ali e o auto-aceite desiste
+      // em silencio, sem ecoar ACCEPT_ORDER. E ANTES do drain: o comando
+      // enfileirado ja sai neste mesmo ciclo — e o SLA de 8min que esta em
+      // jogo.
+      await this.autoAcceptMaterializedOrders(connection, materializedOrderIds);
+
+      // Comandos de saida, DEPOIS do commit. Dentro da transacao, uma chamada
+      // de rede seguraria linhas do banco pelo tempo do provedor responder.
+      //
+      // Falha aqui nao invalida a sincronizacao: os dados ja estao gravados e
+      // o diario preserva o comando com sua propria politica de retentativa.
+      try {
+        await drainProviderCommands(
+          this.prisma,
+          adapter,
+          this.connections.context(connection),
+          connection,
+          new Date(),
+        );
+      } catch {
+        /* o diario reagenda; o sync ja terminou com sucesso */
+      }
+
+      return result;
     } catch (error) {
       const code = errorCode(error);
       const message = safeErrorMessage(error);
@@ -729,6 +1015,14 @@ export class IntegrationSyncService {
     verifiedAdapterVersion: number;
     verifiedExecutionRevision: number;
     verifiedWebhookSecretRevision: number;
+    /**
+     * Porta por onde o evento entrou. `PARTNER` = rota publica do parceiro,
+     * assinada com o segredo DELE; `PLATFORM` (padrao) = porta generica,
+     * assinada com o nosso segredo rotacionado. O checklist de prontidao le
+     * este campo: recibo da porta generica nao prova que a URL publica foi
+     * cadastrada no Portal do parceiro.
+     */
+    source?: 'PARTNER' | 'PLATFORM';
   }) {
     const connection = await this.connections.findScoped(
       input.tenantId,
@@ -771,6 +1065,7 @@ export class IntegrationSyncService {
       webhookSecretRevision: connection.webhookSecretRevision,
       providerEventId: eventId,
       bodyHash: checksum(input.body),
+      source: input.source ?? 'PLATFORM',
     });
     if (!claim.claimed) {
       return {
@@ -781,18 +1076,29 @@ export class IntegrationSyncService {
     }
 
     try {
-      const records = parseProviderWebhookRecords(
-        await withTimeout(
-          adapter.handleWebhook(this.connections.context(connection), {
-            providerEventId: eventId,
-            headers: input.headers,
-            body: input.body,
-          }),
-          WEBHOOK_HANDLE_TIMEOUT_MS,
-          'INTEGRATION_WEBHOOK_TIMEOUT',
-          'O parser do webhook excedeu o prazo seguro.',
-        ),
+      const parsed = await withTimeout(
+        adapter.handleWebhook(this.connections.context(connection), {
+          providerEventId: eventId,
+          headers: input.headers,
+          body: input.body,
+        }),
+        WEBHOOK_HANDLE_TIMEOUT_MS,
+        'INTEGRATION_WEBHOOK_TIMEOUT',
+        'O parser do webhook excedeu o prazo seguro.',
       );
+      // Forma rica (`{records, channelEvents}`) OU a lista antiga: adapter que
+      // nao tem eventos de canal segue devolvendo so os registros.
+      const records = parseProviderWebhookRecords(
+        Array.isArray(parsed) ? parsed : parsed.records,
+      );
+      // Eventos CRUS do webhook — o mesmo canal do polling. Sem eles, todo
+      // evento que nao e estado de pedido (HANDSHAKE_DISPUTE com prazo
+      // correndo, ASSIGN_DRIVER, REQUEST_DRIVER_SUCCESS/FAILED) era descartado
+      // em silencio e AINDA recebia 202, que o parceiro trata como
+      // confirmacao definitiva: nunca reentregava.
+      const channelEvents = Array.isArray(parsed)
+        ? undefined
+        : parsed.channelEvents;
       const allowedEntityTypes = new Set<CanonicalEntityType>(
         adapter.streamContracts.flatMap((contract) => [
           ...contract.entityTypes,
@@ -823,6 +1129,9 @@ export class IntegrationSyncService {
         records,
         nextCursor: null,
         watermark: new Date().toISOString(),
+        // GRAVADOS na mesma transacao da pagina, ANTES do 202 do controller:
+        // o parceiro nao reentrega o que ja confirmou.
+        channelEvents,
       });
       return { duplicate: false, receiptId: claim.receiptId, ...outcome };
     } catch (error) {
@@ -880,6 +1189,7 @@ export class IntegrationSyncService {
     webhookSecretRevision: number;
     providerEventId: string;
     bodyHash: string;
+    source: 'PARTNER' | 'PLATFORM';
   }): Promise<
     | { claimed: false; receiptId: string; inFlight: boolean }
     | { claimed: true; receiptId: string; leaseToken: string }
@@ -972,6 +1282,7 @@ export class IntegrationSyncService {
               webhookSecretRevision: input.webhookSecretRevision,
               providerEventId: input.providerEventId,
               bodyHash: input.bodyHash,
+              source: input.source,
               status: 'PROCESSING',
               attempts: 1,
               leaseToken,
@@ -1004,9 +1315,22 @@ export class IntegrationSyncService {
     records: CanonicalRecord[];
     nextCursor: string | null;
     watermark?: string | null;
+    /**
+     * Eventos crus do polling anexados a pagina (iFood: DELIVERY events).
+     * Aplicados ao `ChannelOrderLink` DENTRO da mesma transacao que persiste a
+     * pagina — o chamador confirma (ack) a pagina logo depois, e evento
+     * confirmado sem persistir e evento perdido para sempre.
+     */
+    channelEvents?: unknown;
   }) {
     const prepared = input.records.map((record) => prepareRecord(record));
-    return this.prisma.$transaction(async (tx) => {
+    const materializedOrderIds: string[] = [];
+    const updatedOrderIds: string[] = [];
+    const partnerConfirmedOrderIds: string[] = [];
+    const disputeAnnouncements: ChannelDisputeAnnouncement[] = [];
+    /** Entregas cujo pedido de entregador do parceiro mudou de estado. */
+    const driverRequestDeliveryIds: string[] = [];
+    const outcome = await this.prisma.$transaction(async (tx) => {
       const committedAt = input.webhookReceipt ? new Date() : null;
       await assertConnectionRevision(
         tx,
@@ -1050,11 +1374,12 @@ export class IntegrationSyncService {
         const fiscalExternalIds = prepared
           .filter(({ sanitized }) => sanitized.entityType === 'FISCAL_DOCUMENT')
           .map(({ sanitized }) => sanitized.externalId);
-        const winningFiscal = await winningFiscalRecords(
+        const winningFiscal = await winningRecordsForEntity(
           tx,
           input.connection,
           input.adapterVersion,
           input.executionRevision,
+          IntegrationEntityType.FISCAL_DOCUMENT,
           fiscalExternalIds,
         );
         await materializeFiscalRecords(
@@ -1064,6 +1389,24 @@ export class IntegrationSyncService {
           input.adapterVersion,
           input.executionRevision,
           true,
+        );
+        await linkChannelOrders(
+          tx,
+          input.connection,
+          await winningRecordsForEntity(
+            tx,
+            input.connection,
+            input.adapterVersion,
+            input.executionRevision,
+            IntegrationEntityType.ORDER,
+            prepared
+              .filter(({ sanitized }) => sanitized.entityType === 'ORDER')
+              .map(({ sanitized }) => sanitized.externalId),
+          ),
+          input.executionRevision,
+          materializedOrderIds,
+          updatedOrderIds,
+          partnerConfirmedOrderIds,
         );
         await archiveMappingsForWinningDeletes(tx, {
           connection: input.connection,
@@ -1075,6 +1418,39 @@ export class IntegrationSyncService {
           })),
         });
       }
+
+      // A ponte dos eventos DELIVERY (contrato do item (1)/(6)): o adapter os
+      // anexa a pagina porque eles nao viram registro canonico, e este e o
+      // unico momento em que ainda nao foram confirmados no parceiro. Roda nos
+      // DOIS caminhos (polling e webhook) e antes do checkpoint do lease.
+      await applyChannelLogisticsEvents(
+        tx,
+        input.connection,
+        input.channelEvents,
+        updatedOrderIds,
+      );
+
+      // HANDSHAKE_DISPUTE/HANDSHAKE_SETTLEMENT vem no MESMO lote de eventos e
+      // com o MESMO risco: o ack logo depois nao reentrega. A disputa tem
+      // PRAZO (expiresAt) — perder o evento aqui e perder a defesa por
+      // decurso, entao a gravacao acontece antes do checkpoint do lease.
+      await applyChannelDisputeEvents(
+        tx,
+        input.connection,
+        input.channelEvents,
+        disputeAnnouncements,
+      );
+
+      // Sob Demanda (onda 3): REQUEST_DRIVER_SUCCESS/FAILED vem no MESMO lote
+      // e correm o MESMO risco do ack. Sem gravar aqui, uma entrega ficaria em
+      // REQUESTED para sempre depois de o entregador ja ter sido alocado — ou
+      // o operador nunca saberia por que a corrida foi recusada.
+      await applyChannelDriverRequestEvents(
+        tx,
+        input.connection,
+        input.channelEvents,
+        driverRequestDeliveryIds,
+      );
 
       if (input.syncRunId && input.syncLeaseToken) {
         const renewed = await tx.integrationSyncRun.updateMany({
@@ -1131,6 +1507,226 @@ export class IntegrationSyncService {
       }
       return { persisted: inserted.count, received: prepared.length };
     });
+
+    // Mesmo motivo do caminho de polling: so depois do commit.
+    this.announceMaterializedOrders(input.connection, materializedOrderIds);
+    this.announceOrderUpdates(input.connection, updatedOrderIds);
+    this.announceChannelDisputes(input.connection, disputeAnnouncements);
+    this.announceDriverRequests(input.connection, driverRequestDeliveryIds);
+    await this.promotePartnerConfirmed(
+      input.connection,
+      partnerConfirmedOrderIds,
+    );
+    // Auto-aceite tambem no caminho do webhook — o pedido materializado por
+    // webhook espera a MESMA confirmacao. Aqui nao ha drain no fim: o
+    // ACCEPT_ORDER enfileirado sai no proximo ciclo do scheduler.
+    await this.autoAcceptMaterializedOrders(
+      input.connection,
+      materializedOrderIds,
+    );
+    return outcome;
+  }
+
+  /**
+   * Disputa aberta ou resolvida: as telas precisam do prazo AGORA.
+   *
+   * `channel.dispute` e o evento que o roteador do front escuta para
+   * invalidar ["channel-orders"] e ["channel-orders","disputes"]. POS-commit,
+   * como todo realtime deste servico.
+   */
+  /**
+   * Sob Demanda: a Central de Rotas precisa saber AGORA que o entregador foi
+   * alocado (ou que a corrida foi recusada). POS-commit, como todo realtime
+   * deste servico, e so com IDS no payload.
+   */
+  private announceDriverRequests(
+    connection: { tenantId: string; branchId: string },
+    deliveryOrderIds: readonly string[],
+  ) {
+    for (const deliveryOrderId of new Set(deliveryOrderIds)) {
+      try {
+        this.realtime.emitToBranch(
+          connection.tenantId,
+          connection.branchId,
+          'delivery.updated',
+          { deliveryOrderId, source: 'channel-shipping' },
+        );
+      } catch {
+        /* o refetch periodico da tela cobre a perda do aviso */
+      }
+    }
+  }
+
+  private announceChannelDisputes(
+    connection: { tenantId: string; branchId: string },
+    disputes: readonly ChannelDisputeAnnouncement[],
+  ) {
+    for (const dispute of disputes) {
+      try {
+        this.realtime.emitToBranch(
+          connection.tenantId,
+          connection.branchId,
+          'channel.dispute',
+          { disputeId: dispute.disputeId, orderId: dispute.orderId },
+        );
+      } catch {
+        /* o refetch periodico da tela cobre a perda do aviso */
+      }
+    }
+  }
+
+  /**
+   * Promove pedidos DRAFT confirmados NO PARCEIRO (CFM de outro sistema).
+   *
+   * Roda DEPOIS do commit da sincronizacao porque `acceptFromPartner` abre a
+   * propria transacao (tickets, estoque, rota). Falha de um pedido nao segura
+   * os demais nem a sincronizacao.
+   *
+   * O RETRY e a VARREDURA, nao o polling: o evento CFM ja foi confirmado
+   * (ack) na transacao da pagina e o parceiro NAO reentrega evento
+   * confirmado — contar com "o proximo polling reencontra o CFM" seria
+   * mentira. Por isso cada execucao tambem varre os vinculos cujo
+   * `externalStatus` segue CFM/CONFIRMED com o pedido local ainda DRAFT e
+   * tenta a promocao de novo (o metodo e idempotente).
+   */
+  private async promotePartnerConfirmed(
+    connection: { id: string; tenantId: string; branchId: string },
+    orderIds: readonly string[],
+  ) {
+    if (!this.channelOrderReview) return;
+    let swept: readonly string[] = [];
+    try {
+      swept = await sweepPartnerConfirmedDraftOrders(this.prisma, connection);
+    } catch {
+      /* a varredura e rede de seguranca; os ids do run corrente seguem */
+    }
+    for (const orderId of new Set([...orderIds, ...swept])) {
+      try {
+        await this.channelOrderReview.acceptFromPartner({
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          orderId,
+        });
+      } catch {
+        /* pedido ja revisado ou em disputa de corrida: o estado local vence */
+      }
+    }
+  }
+
+  /**
+   * Aceite AUTOMATICO dos pedidos recem-materializados (onda 2).
+   *
+   * POS-commit sempre — acceptAutomatic abre a propria transacao — e nunca
+   * derruba a sincronizacao: falha de um pedido (ou da leitura da config)
+   * degrada para a fila humana de aceite, que continua existindo. O gate e a
+   * config da conexao; no caminho do webhook ela nao vem no objeto e e lida
+   * aqui (uma query por lote). O metodo revalida o toggle por dentro — este
+   * check e so para nao carregar N pedidos de uma conexao com o aceite manual.
+   *
+   * O RETRY e a VARREDURA, como no `promotePartnerConfirmed`: os ids do run
+   * so existem no ciclo em que o pedido materializou, e um pod reiniciado
+   * entre o commit e este gancho deixaria o pedido DRAFT para sempre — ate o
+   * iFood cancela-lo sozinho, com penalidade. Por isso a varredura roda a
+   * cada ciclo, inclusive quando o lote esta vazio.
+   */
+  private async autoAcceptMaterializedOrders(
+    connection: {
+      id: string;
+      tenantId: string;
+      branchId: string;
+      config?: Prisma.JsonValue | null;
+    },
+    orderIds: readonly string[],
+  ) {
+    if (!this.channelOrderReview) return;
+    try {
+      const config =
+        connection.config !== undefined
+          ? connection.config
+          : ((
+              await this.prisma.integrationConnection.findFirst({
+                where: {
+                  id: connection.id,
+                  tenantId: connection.tenantId,
+                  branchId: connection.branchId,
+                },
+                select: { config: true },
+              })
+            )?.config ?? null);
+      if (!autoAcceptEnabled(config)) return;
+      let swept: readonly string[] = [];
+      try {
+        swept = await sweepAutoAcceptDraftOrders(this.prisma, connection);
+      } catch {
+        /* a varredura e rede de seguranca; os ids do run corrente seguem */
+      }
+      for (const orderId of new Set([...orderIds, ...swept])) {
+        try {
+          await this.channelOrderReview.acceptAutomatic({
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            orderId,
+          });
+        } catch {
+          /* pedido em corrida ou efeito local falhou: a fila humana cobre */
+        }
+      }
+    } catch {
+      /* config ilegivel neste instante: aceite manual continua valendo */
+    }
+  }
+
+  /**
+   * Anuncia pedidos de canal recem-criados para as telas abertas.
+   *
+   * `order.created` e o mesmo evento que o roteador de invalidacao do front ja
+   * escuta para os pedidos internos — reusar o nome faz a lista de pedidos, a
+   * cozinha e o bar se atualizarem sem nenhum codigo novo na tela.
+   */
+  private announceMaterializedOrders(
+    connection: { tenantId: string; branchId: string },
+    orderIds: readonly string[],
+  ) {
+    for (const orderId of orderIds) {
+      // Falha de socket nao pode derrubar uma sincronizacao que ja gravou: o
+      // pedido esta no banco e a tela ainda tem o polling de 5s como rede.
+      try {
+        this.realtime.emitToBranch(
+          connection.tenantId,
+          connection.branchId,
+          'order.created',
+          { orderId, source: 'channel' },
+        );
+      } catch {
+        /* o refetch periodico da tela cobre a perda do aviso */
+      }
+    }
+  }
+
+  /**
+   * Avisa as telas que a LOGISTICA de um pedido existente mudou (motoboy
+   * alocado, linha do tempo avancou). `order.updated` de proposito: o roteador
+   * de invalidacao do front ja invalida channel-orders em qualquer `order.*`,
+   * entao nenhum codigo novo de tela e necessario. POS-commit, como o
+   * `order.created` — dentro da transacao o dado ainda nao existe para
+   * ninguem.
+   */
+  private announceOrderUpdates(
+    connection: { tenantId: string; branchId: string },
+    orderIds: readonly string[],
+  ) {
+    for (const orderId of orderIds) {
+      try {
+        this.realtime.emitToBranch(
+          connection.tenantId,
+          connection.branchId,
+          'order.updated',
+          { orderId, source: 'channel' },
+        );
+      } catch {
+        /* o refetch periodico da tela cobre a perda do aviso */
+      }
+    }
   }
 }
 
@@ -1408,18 +2004,146 @@ async function stageSnapshotTombstones(
   return inserted.count;
 }
 
-type MaterializedFiscalRecord = {
+type MaterializedRecord = {
   record: CanonicalRecord;
   checksum: string;
 };
 
-async function winningFiscalRecords(
+/**
+ * Registros vencedores de UM tipo de entidade.
+ *
+ * O `entityType` entra por parametro, e nao fixo no SQL, porque o nome antigo
+ * (`winningFiscalRecords`) escondia um filtro `= 'FISCAL_DOCUMENT'` dentro da
+ * consulta enquanto a assinatura parecia generica. Quem chamasse passando ids
+ * de `ORDER` recebia lista vazia — sem erro, sem log, so nada acontecendo. Foi
+ * exatamente esse silencio que deixou 23 pedidos do iFood espelhados sem gerar
+ * um unico vinculo de canal.
+ */
+/**
+ * Lease implicito do claim IN_FLIGHT: um comando marcado ha mais que isto sem
+ * desfecho gravado e de um processo que MORREU entre o claim e a escrita
+ * (crash/deploy no meio do POST). Sem devolver a PENDING ele ficaria
+ * IN_FLIGHT para sempre — nenhum caminho o retoma — e um ACCEPT_ORDER preso
+ * assim significa o iFood cancelando por decurso um pedido que a cozinha ja
+ * produz. Reenviar e seguro: a `idempotencyKey` e estavel e o provedor
+ * deduplica por ela.
+ */
+export const PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS = 5 * 60_000;
+
+/**
+ * Envia os comandos devidos e registra o desfecho.
+ *
+ * Roda FORA da transacao de sincronizacao: uma chamada de rede dentro dela
+ * seguraria linhas do banco pelo tempo do provedor responder.
+ *
+ * Cada comando e marcado `IN_FLIGHT` antes do envio e so por quem conseguiu a
+ * transicao a partir de `PENDING` — dois processos drenando a fila nao mandam
+ * o mesmo comando duas vezes. O claim tem LEASE: IN_FLIGHT antigo demais
+ * (processo morto no meio do envio) volta a PENDING no inicio de cada drain.
+ */
+export async function drainProviderCommands(
+  prisma: PrismaService,
+  adapter: IntegrationAdapter,
+  context: AdapterContext,
+  connection: { id: string; tenantId: string },
+  now: Date,
+): Promise<void> {
+  if (!adapter.sendCommand) return;
+  const supported = adapter.supportedCommands ?? [];
+  if (supported.length === 0) return;
+
+  // REAPER do claim orfao: devolve a PENDING todo IN_FLIGHT cujo claim
+  // envelheceu alem do lease. `updatedAt` e o relogio do claim (o updateMany
+  // do claim o toca); condicionado a IN_FLIGHT, e idempotente e nunca alcanca
+  // um comando cujo desfecho ja foi gravado.
+  await prisma.providerCommandJournal.updateMany({
+    where: {
+      tenantId: connection.tenantId,
+      connectionId: connection.id,
+      status: ProviderCommandStatus.IN_FLIGHT,
+      updatedAt: {
+        lt: new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
+      },
+    },
+    data: { status: ProviderCommandStatus.PENDING },
+  });
+
+  const due = await prisma.providerCommandJournal.findMany({
+    where: {
+      tenantId: connection.tenantId,
+      connectionId: connection.id,
+      status: ProviderCommandStatus.PENDING,
+      type: { in: [...supported] },
+      OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
+    },
+    orderBy: { createdAt: 'asc' },
+    take: 20,
+  });
+
+  for (const command of due) {
+    const claimed = await prisma.providerCommandJournal.updateMany({
+      where: {
+        id: command.id,
+        tenantId: connection.tenantId,
+        status: ProviderCommandStatus.PENDING,
+      },
+      data: { status: ProviderCommandStatus.IN_FLIGHT },
+    });
+    if (claimed.count !== 1) continue;
+
+    let outcome: CommandOutcome;
+    try {
+      outcome = await adapter.sendCommand(context, {
+        type: command.type,
+        externalId: command.externalId,
+        idempotencyKey: command.idempotencyKey,
+        payload: (command.payload ?? undefined) as
+          | Record<string, unknown>
+          | undefined,
+      });
+    } catch (error) {
+      // Excecao do transporte nao diz se o provedor aplicou: `UNKNOWN`
+      // preserva a duvida ate a reconciliacao.
+      outcome = {
+        kind: 'UNKNOWN',
+        error: error instanceof Error ? error.message : 'comando falhou',
+      };
+    }
+
+    const transition = nextCommandState(
+      {
+        status: command.status,
+        attempts: command.attempts,
+        maxAttempts: command.maxAttempts,
+      },
+      outcome,
+      now,
+    );
+    await prisma.providerCommandJournal.update({
+      // Prisma aceita filtro extra alem da chave no update: o tenant literal
+      // custa nada e impede o update de alcancar diario de outro cliente.
+      where: { id: command.id, tenantId: connection.tenantId },
+      data: {
+        status: transition.status,
+        attempts: transition.attempts,
+        nextAttemptAt: transition.nextAttemptAt,
+        providerRef: transition.providerRef ?? command.providerRef,
+        lastError: transition.lastError ?? null,
+        lastErrorAt: transition.lastError ? now : command.lastErrorAt,
+        respondedAt: transition.respondedAt ?? command.respondedAt,
+      },
+    });
+  }
+}
+
+async function winningRecordsForEntity(
   tx: Prisma.TransactionClient,
   connection: { id: string; tenantId: string; branchId: string },
   adapterVersion: number,
   executionRevision: number,
+  entityType: IntegrationEntityType,
   values: string[],
-): Promise<MaterializedFiscalRecord[]> {
+): Promise<MaterializedRecord[]> {
   const externalIds = [...new Set(values)];
   if (externalIds.length === 0) return [];
   const records = await tx.$queryRaw<
@@ -1450,7 +2174,7 @@ async function winningFiscalRecords(
       AND record."adapterVersion" = ${adapterVersion}
       AND record."executionRevision" = ${executionRevision}
       AND record."committedAt" IS NOT NULL
-      AND record."entityType" = 'FISCAL_DOCUMENT'::"IntegrationEntityType"
+      AND record."entityType" = ${entityType}::"IntegrationEntityType"
       AND record."externalId" IN (${Prisma.join(externalIds)})
     ORDER BY
       record."entityType" ASC,
@@ -1543,10 +2267,1343 @@ export async function archiveMappingsForWinningDeletes(
   `);
 }
 
+/** `merchantId` do config da conexao, com o id da conexao como reserva. */
+function merchantRefFromConfig(
+  config: unknown,
+  connectionId: string,
+): string {
+  const source = (config ?? {}) as Record<string, unknown>;
+  return typeof source.merchantId === 'string' && source.merchantId.trim()
+    ? source.merchantId.trim()
+    : connectionId;
+}
+
+/**
+ * Aplica os eventos DELIVERY crus do polling (`page.channelEvents`) ao
+ * `ChannelOrderLink` — a ponte que faltava entre o adapter e o vinculo.
+ *
+ * Por que aqui, e nao no payload do pedido: os eventos DELIVERY nao sao
+ * estado de pedido (nao viram registro canonico) e o detalhe do pedido no
+ * iFood nao os carrega. O adapter os anexa a pagina, e esta funcao roda na
+ * MESMA transacao que persiste a pagina, ANTES do ack — o iFood nao reentrega
+ * evento confirmado, entao gravar depois do ack seria correr contra a perda.
+ *
+ * Evento de pedido ainda sem vinculo cria um vinculo-espelho minimo
+ * (`externalStatus: 'UNKNOWN'`): o proximo ciclo de pedido o completa. Nao
+ * criar descartaria um ASSIGN_DRIVER que chegou antes do PLC ser processado.
+ *
+ * Retorna os pedidos ja materializados cuja logistica mudou tambem via
+ * `updatedSink` (quem emite `order.updated` e o chamador, pos-commit).
+ */
+export async function applyChannelLogisticsEvents(
+  tx: Prisma.TransactionClient,
+  connection: { id: string; tenantId: string; branchId: string },
+  rawEvents: unknown,
+  updatedSink?: string[],
+) {
+  const byOrder = groupLogisticsEventsByOrder(rawEvents);
+  if (byOrder.size === 0) return 0;
+
+  const scope = await tx.integrationConnection.findUnique({
+    where: { id: connection.id, tenantId: connection.tenantId },
+    select: { config: true },
+  });
+  const merchantRef = merchantRefFromConfig(scope?.config, connection.id);
+
+  // Politica lida so quando um vinculo novo precisar nascer (lazy): o caso
+  // comum e o vinculo ja existir.
+  let authorityMode: IntegrationAuthorityMode | null = null;
+
+  let applied = 0;
+  for (const [externalId, events] of byOrder) {
+    const existing = await tx.channelOrderLink.findUnique({
+      where: {
+        connectionId_merchantRef_externalId: {
+          connectionId: connection.id,
+          merchantRef,
+          externalId,
+        },
+        tenantId: connection.tenantId,
+      },
+      select: {
+        id: true,
+        orderId: true,
+        logisticsEvents: true,
+        courierName: true,
+      },
+    });
+    const merged = mergeLogisticsTimeline(
+      existing?.logisticsEvents ?? null,
+      events,
+    );
+    const courier = courierFromTimeline(merged.timeline);
+    const courierName = courier?.name ?? null;
+    const courierChanged = courierName !== (existing?.courierName ?? null);
+    if (existing && !merged.changed && !courierChanged) continue;
+
+    const logisticsData = {
+      ...(merged.changed
+        ? {
+            logisticsEvents: merged.timeline as unknown as
+              Prisma.InputJsonValue,
+          }
+        : {}),
+      ...(courierChanged
+        ? {
+            courierName,
+            courierVehicleType: courier?.vehicleType ?? null,
+            courierPhotoUrl: courier?.photoUrl ?? null,
+          }
+        : {}),
+    };
+
+    if (existing) {
+      await tx.channelOrderLink.update({
+        where: { id: existing.id, tenantId: connection.tenantId },
+        data: logisticsData,
+      });
+      if (existing.orderId) updatedSink?.push(existing.orderId);
+    } else {
+      if (authorityMode === null) {
+        const policy = await tx.integrationAuthorityPolicy.findUnique({
+          where: {
+            connectionId_entityType: {
+              connectionId: connection.id,
+              entityType: 'ORDER',
+            },
+            tenantId: connection.tenantId,
+          },
+        });
+        authorityMode = resolveAuthority(policy).mode;
+      }
+      await tx.channelOrderLink.create({
+        data: {
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          connectionId: connection.id,
+          merchantRef,
+          externalId,
+          // O evento DELIVERY nao diz o estado do PEDIDO: 'UNKNOWN' e honesto
+          // e o proximo evento de ciclo de vida (nao confirmado) o corrige.
+          externalStatus: 'UNKNOWN',
+          authorityMode,
+          sourceChecksum: '',
+          lastSeenAt: new Date(),
+          ...logisticsData,
+        },
+      });
+    }
+    applied += 1;
+  }
+  return applied;
+}
+
+/**
+ * Status terminal do PARCEIRO -> status canonico do pedido local.
+ *
+ * So os terminais: os intermediarios (CFM/RTP/DSP) sao do fluxo de producao
+ * local e sobrescreve-los a cada polling brigaria com a cozinha.
+ */
+const TERMINAL_ORDER_STATUS: Record<string, OrderStatus> = {
+  CON: OrderStatus.DELIVERED,
+  CONCLUDED: OrderStatus.DELIVERED,
+  CAN: OrderStatus.CANCELLED,
+  CANCELLED: OrderStatus.CANCELLED,
+};
+
+/**
+ * Confirmacao vinda DO PARCEIRO (criterio de homologacao "sincronizacao de
+ * status"): quando o Gestor de Pedidos confirma, a nossa fila reflete. NAO e
+ * status terminal — a promocao do DRAFT roda pos-commit pelo pipeline do
+ * aceite (acceptFromPartner), nunca por escrita direta de status aqui.
+ */
+const PARTNER_CONFIRMED_STATUS = new Set(['CFM', 'CONFIRMED']);
+
+/**
+ * Vinculos confirmados NO PARCEIRO cujo pedido local continua DRAFT — os
+ * candidatos a promocao que uma falha transitoria (deadlock, timeout) deixou
+ * para tras. Como o CFM ack'd nunca volta no polling, e esta varredura, rodada
+ * a cada sync, que faz a promessa de retry do promotePartnerConfirmed ser
+ * verdadeira.
+ */
+/**
+ * Janela da varredura do aceite automatico. O iFood cancela sozinho, com
+ * penalidade, o pedido nao confirmado em ~8 minutos: uma hora cobre com folga
+ * qualquer restart de pod ou deadlock passageiro. Alem disso o pedido e caso
+ * para GENTE — aceitar sozinho um pedido de tres horas atras, que o cliente ja
+ * desistiu, seria pior que nao aceitar.
+ */
+export const AUTO_ACCEPT_SWEEP_WINDOW_MS = 60 * 60_000;
+
+/**
+ * Pedidos de canal JA materializados que continuam DRAFT numa conexao com
+ * aceite automatico ligado.
+ *
+ * O gancho pos-commit so recebe os ids do ciclo em que o pedido materializou;
+ * qualquer falha entre o commit e ele (restart de pod, deadlock na baixa de
+ * estoque) deixava o pedido DRAFT para sempre, porque nenhum ciclo posterior o
+ * reencontrava — e a fila humana, num cliente que ligou o aceite automatico
+ * justamente para nao ter fila humana, nao e rede de seguranca nenhuma. Esta
+ * varredura e o mesmo remendo que `sweepPartnerConfirmedDraftOrders` faz para
+ * o CFM, pela mesma razao.
+ */
+export async function sweepAutoAcceptDraftOrders(
+  prisma: Pick<PrismaService, 'channelOrderLink'>,
+  connection: { id: string; tenantId: string },
+  now = new Date(),
+): Promise<string[]> {
+  const links = await prisma.channelOrderLink.findMany({
+    where: {
+      tenantId: connection.tenantId,
+      connectionId: connection.id,
+      orderId: { not: null },
+      order: {
+        status: OrderStatus.DRAFT,
+        origin: { not: OrderOrigin.INTERNAL },
+        createdAt: {
+          gte: new Date(now.getTime() - AUTO_ACCEPT_SWEEP_WINDOW_MS),
+        },
+      },
+    },
+    select: { orderId: true },
+    // Mesmo teto defensivo da outra varredura: o que sobrar entra na proxima.
+    take: 50,
+  });
+  return links.flatMap((link) => (link.orderId ? [link.orderId] : []));
+}
+
+/**
+ * Pedidos confirmados NO PARCEIRO que ainda precisam do pipeline de aceite.
+ *
+ * DOIS casos, nao um:
+ *
+ * 1. o pedido local ainda esta DRAFT (o CFM chegou depois da materializacao) —
+ *    falta a promocao inteira; e
+ * 2. o pedido NASCEU confirmado (o lojista confirmou no app antes do nosso
+ *    polling, o detalhe veio com CFM e a materializacao o criou ja em SENT) e
+ *    por isso NUNCA passou por aceite nenhum: a comanda abriu, mas a entrega
+ *    na Central de Rotas e a baixa de estoque — que so existem dentro dos
+ *    `accept*` — nunca aconteceram. Filtrar so DRAFT deixava esse pedido de
+ *    fora para sempre.
+ *
+ * O segundo caso se reconhece pela AUSENCIA de rota (`delivery: { is: null }`)
+ * num pedido de canal ainda vivo. `acceptFromPartner` e idempotente nos dois:
+ * ele completa o que falta e nao refaz o que ja existe.
+ */
+export async function sweepPartnerConfirmedDraftOrders(
+  prisma: Pick<PrismaService, 'channelOrderLink'>,
+  connection: { id: string; tenantId: string },
+): Promise<string[]> {
+  const links = await prisma.channelOrderLink.findMany({
+    where: {
+      tenantId: connection.tenantId,
+      connectionId: connection.id,
+      externalStatus: { in: [...PARTNER_CONFIRMED_STATUS] },
+      orderId: { not: null },
+      order: {
+        origin: { not: OrderOrigin.INTERNAL },
+        OR: [
+          { status: OrderStatus.DRAFT },
+          {
+            // Nascido confirmado: vivo, de entrega e sem rota nenhuma.
+            status: {
+              in: [
+                OrderStatus.SENT,
+                OrderStatus.IN_PREPARATION,
+                OrderStatus.PARTIALLY_READY,
+                OrderStatus.READY,
+              ],
+            },
+            channel: OrderChannel.DELIVERY,
+            delivery: { is: null },
+          },
+        ],
+      },
+    },
+    select: { orderId: true },
+    // Teto defensivo: uma fila historica gigante nao pode segurar o sync —
+    // o que sobrar entra na proxima varredura.
+    take: 50,
+  });
+  return links.flatMap((link) => (link.orderId ? [link.orderId] : []));
+}
+
+/** Despacho no parceiro: reflete `dispatchedAt` na rota local, se houver. */
+const PARTNER_DISPATCHED_STATUS = new Set(['DSP', 'DISPATCHED']);
+
+/** O que o realtime de disputa precisa anunciar depois do commit. */
+export type ChannelDisputeAnnouncement = {
+  disputeId: string;
+  orderId: string | null;
+};
+
+/**
+ * Aplica os eventos HANDSHAKE (Plataforma de Negociacao) do polling.
+ *
+ * HANDSHAKE_DISPUTE abre (upsert idempotente por `disputeId`) e
+ * HANDSHAKE_SETTLEMENT resolve — inclusive disputa ja respondida: a resolucao
+ * e do parceiro, e sobrescrever o nosso status com SETTLED e exatamente o que
+ * "resolvida" significa. Reentrega do MESMO evento nao reabre nada: o upsert
+ * de disputa nunca toca `status` no update.
+ *
+ * Mesma transacao da pagina, ANTES do ack — o iFood nao reentrega evento
+ * confirmado, e uma disputa perdida aqui e derrota por decurso de prazo.
+ */
+export async function applyChannelDisputeEvents(
+  tx: Prisma.TransactionClient,
+  connection: { id: string; tenantId: string; branchId: string },
+  rawEvents: unknown,
+  announcements?: ChannelDisputeAnnouncement[],
+) {
+  const events = extractChannelDisputeEvents(rawEvents);
+  if (events.length === 0) return 0;
+
+  const scope = await tx.integrationConnection.findUnique({
+    where: { id: connection.id, tenantId: connection.tenantId },
+    select: { config: true },
+  });
+  const merchantRef = merchantRefFromConfig(scope?.config, connection.id);
+
+  let applied = 0;
+  for (const event of events) {
+    // O pedido local, quando o vinculo ja materializou: e ele que liga a
+    // disputa ao painel do pedido.
+    const link = await tx.channelOrderLink.findUnique({
+      where: {
+        connectionId_merchantRef_externalId: {
+          connectionId: connection.id,
+          merchantRef,
+          externalId: event.externalOrderId,
+        },
+        tenantId: connection.tenantId,
+      },
+      select: { orderId: true },
+    });
+    const orderId = link?.orderId ?? null;
+
+    // Leitura pela MESMA chave do indice unico (conexao + disputa), nao pelo
+    // `disputeId` sozinho: com a chave global, uma disputa do MESMO merchant
+    // ja gravada por outro tenant devolvia null aqui, o `create` abaixo
+    // estourava P2002 e derrubava a transacao da pagina inteira — o run ia a
+    // FAILED e, como nada foi confirmado, o evento voltava em todo polling.
+    const existing = await tx.channelOrderDispute.findUnique({
+      where: {
+        connectionId_disputeId: {
+          connectionId: connection.id,
+          disputeId: event.disputeId,
+        },
+        tenantId: connection.tenantId,
+      },
+      select: { id: true, status: true, resolution: true },
+    });
+
+    const evidence = {
+      orderId: event.externalOrderId,
+      at: event.at,
+      metadata: event.metadata,
+    } as unknown as Prisma.InputJsonValue;
+
+    if (event.kind === 'DISPUTE') {
+      if (existing) {
+        // Reentrega ou atualizacao da mesma disputa: refresca a evidencia e o
+        // prazo, NUNCA o status — reabrir uma disputa ja respondida apagaria
+        // a resposta do operador.
+        await tx.channelOrderDispute.update({
+          where: { id: existing.id, tenantId: connection.tenantId },
+          data: {
+            ...(event.action ? { action: event.action } : {}),
+            ...(event.scenario ? { scenario: event.scenario } : {}),
+            ...(event.expiresAt ? { expiresAt: event.expiresAt } : {}),
+            ...(orderId ? { orderId } : {}),
+            payload: evidence,
+          },
+        });
+      } else {
+        await tx.channelOrderDispute.create({
+          data: {
+            tenantId: connection.tenantId,
+            branchId: connection.branchId,
+            connectionId: connection.id,
+            orderId,
+            externalId: event.externalOrderId,
+            disputeId: event.disputeId,
+            action: event.action,
+            scenario: event.scenario,
+            expiresAt: event.expiresAt,
+            status: 'OPEN',
+            payload: evidence,
+          },
+        });
+        announcements?.push({ disputeId: event.disputeId, orderId });
+      }
+      applied += 1;
+      continue;
+    }
+
+    // SETTLEMENT. Pode chegar para disputa ja respondida (ou nunca vista, se
+    // a historia chegou fora de ordem): a resolucao do parceiro fecha o caso.
+    if (existing) {
+      const priorResolution =
+        existing.resolution &&
+        typeof existing.resolution === 'object' &&
+        !Array.isArray(existing.resolution)
+          ? (existing.resolution as Record<string, unknown>)
+          : {};
+      await tx.channelOrderDispute.update({
+        where: { id: existing.id, tenantId: connection.tenantId },
+        data: {
+          status: 'SETTLED',
+          resolution: {
+            ...priorResolution,
+            settlement: event.metadata,
+          } as unknown as Prisma.InputJsonValue,
+        },
+      });
+    } else {
+      await tx.channelOrderDispute.create({
+        data: {
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          connectionId: connection.id,
+          orderId,
+          externalId: event.externalOrderId,
+          disputeId: event.disputeId,
+          action: event.action,
+          scenario: event.scenario,
+          expiresAt: event.expiresAt,
+          status: 'SETTLED',
+          payload: evidence,
+          resolution: {
+            settlement: event.metadata,
+          } as unknown as Prisma.InputJsonValue,
+        },
+      });
+    }
+    announcements?.push({ disputeId: event.disputeId, orderId });
+    applied += 1;
+  }
+  return applied;
+}
+
+/**
+ * Registra a proveniencia de cada pedido de canal e aplica a matriz de
+ * autoridade.
+ *
+ * O espelho e incondicional: saber que o pedido X do merchant Y existe e
+ * leitura, nao efeito, e perder essa proveniencia faria o proximo polling
+ * tratar um pedido ja visto como novo. O que a matriz decide e o passo
+ * seguinte — se este pedido vira `Order` canonico com baixa de estoque,
+ * comanda e conta, ou se esses efeitos continuam do PDV externo.
+ */
+export async function linkChannelOrders(
+  tx: Prisma.TransactionClient,
+  connection: { id: string; tenantId: string; branchId: string },
+  records: MaterializedRecord[],
+  // A revisao vem do run, nunca fixa. Toda linha filha precisa bater com a
+  // revisao corrente da conexao — um valor arbitrario aqui era recusado com
+  // "child execution revision does not match connection" e derrubava a
+  // sincronizacao inteira no meio.
+  executionRevision: number,
+  // Coletor dos pedidos que ESTA transacao criou.
+  //
+  // Nao emite realtime daqui: dentro da transacao o pedido ainda nao existe
+  // para ninguem, e um rollback deixaria a tela buscando um pedido que nunca
+  // foi gravado. Quem avisa e o chamador, depois do commit.
+  materializedSink?: string[],
+  // Coletor dos pedidos JA materializados cuja logistica mudou (motoboy,
+  // linha do tempo). Mesma regra do sink acima: quem emite `order.updated` e
+  // o chamador, depois do commit.
+  updatedSink?: string[],
+  // Coletor dos pedidos DRAFT cujo CFM chegou DO PARCEIRO. A promocao nao
+  // acontece aqui dentro (gotcha: evento nao muda status em handler de
+  // evento) — o chamador roda `acceptFromPartner` DEPOIS do commit, pelo
+  // mesmo pipeline do aceite humano.
+  partnerConfirmedSink?: string[],
+) {
+  const orders = records.filter(
+    ({ record }) => record.entityType === 'ORDER',
+  );
+  // SEM retorno antecipado quando a pagina vem vazia.
+  //
+  // Depois que o ack passou a funcionar, o ciclo NORMAL nao traz pedido novo —
+  // e e exatamente esse o momento em que o operador acabou de mapear o produto
+  // que faltava e clica sincronizar de novo. Sair aqui tornava a segunda
+  // passada inalcancavel justamente quando ela era necessaria: o pedido ficava
+  // preso em espelho para sempre, com o mapeamento ja correto.
+
+  const [policy, scope] = await Promise.all([
+    tx.integrationAuthorityPolicy.findUnique({
+      where: {
+        connectionId_entityType: {
+          connectionId: connection.id,
+          entityType: 'ORDER',
+        },
+        tenantId: connection.tenantId,
+      },
+    }),
+    tx.integrationConnection.findUnique({
+      where: { id: connection.id, tenantId: connection.tenantId },
+      select: { config: true },
+    }),
+  ]);
+  const decision = resolveAuthority(policy);
+
+  // O merchant vem da conexao, nao do payload: o parceiro nao repete o proprio
+  // identificador em cada pedido, e e ele que torna o `externalId` unico.
+  const config = (scope?.config ?? {}) as Record<string, unknown>;
+  const merchantRef = merchantRefFromConfig(config, connection.id);
+
+  // Taxas configuradas da conexao, lidas UMA vez por ciclo. Sao ESTIMATIVAS
+  // (a comissao real so existe via Financial v3, que exige homologacao
+  // propria) e serao CONGELADAS por pedido: o que muda daqui para frente nao
+  // reescreve o que ja foi vendido.
+  const rates = readChannelFinanceRates(config);
+
+  // Mapeamentos de produto vigentes desta conexao. Carregados de uma vez: um
+  // SELECT por item transformaria um pedido de 20 linhas em 20 idas ao banco
+  // dentro da transacao de sincronizacao.
+  const productMappings = decision.mayMaterializeOrder
+    ? await loadProductMappings(tx, connection)
+    : new Map<string, string>();
+
+  const now = new Date();
+  let materialized = 0;
+  for (const { record, checksum } of orders) {
+    const payload = (record.payload ?? {}) as Record<string, unknown>;
+    const externalStatus =
+      typeof payload.status === 'string' && payload.status.trim()
+        ? payload.status.trim().slice(0, 191)
+        : 'UNKNOWN';
+
+    let orderId: string | null = null;
+    let materializedAt: Date | null = null;
+    let materializedNow = false;
+
+    // Vinculo atual, lido ANTES do upsert por dois motivos: decidir se o
+    // pedido ja virou venda (recriar duplicaria a venda) e saber se o
+    // financeiro ja foi congelado — congelado nao se recalcula em
+    // sincronizacao, senao mudar a comissao configurada reescreveria a margem
+    // de pedidos passados.
+    const existing = await tx.channelOrderLink.findUnique({
+      where: {
+        connectionId_merchantRef_externalId: {
+          connectionId: connection.id,
+          merchantRef,
+          externalId: record.externalId,
+        },
+        tenantId: connection.tenantId,
+      },
+      select: {
+        orderId: true,
+        materializedAt: true,
+        grossCents: true,
+        deliveryFeeCents: true,
+        commissionCents: true,
+        commissionBpsApplied: true,
+        netCents: true,
+        prepaid: true,
+        paymentFeeCents: true,
+        paymentFeeBpsApplied: true,
+        financeSource: true,
+        logisticsEvents: true,
+        courierName: true,
+        courierVehicleType: true,
+        courierPhotoUrl: true,
+      },
+    });
+
+    // Agendamento lido ANTES da materializacao: e ele que decide se a cozinha
+    // abre agora, e a mesma leitura alimenta o `homologationPatch` la embaixo.
+    const schedule =
+      record.operation === 'DELETE'
+        ? null
+        : extractChannelSchedule(payload as ChannelOrderPayload);
+    // A MESMA regra dos tres caminhos de aceite: quando o parceiro OMITE o
+    // `preparationStartDateTime` (campo opcional) num pedido
+    // `orderTiming: SCHEDULED`, a janela de entrega manda. Usar o campo cru
+    // aqui fazia `deferKitchen` virar false e a comanda abrir NA HORA para um
+    // pedido prometido para amanha — violacao literal do criterio de
+    // homologacao "nunca iniciar o preparo antes da hora".
+    const resolvedPreparationStart = resolveScheduledPreparationStart(schedule);
+
+    if (decision.mayMaterializeOrder && record.operation !== 'DELETE') {
+      // Ja materializado: NAO refaz. O polling do iFood reentrega o mesmo
+      // pedido a cada ciclo enquanto nao houver ack, e recriar produziria uma
+      // segunda venda com a mesma origem.
+      if (existing?.orderId) {
+        orderId = existing.orderId;
+        materializedAt = existing.materializedAt;
+      } else {
+        const outcome = planChannelOrderMaterialization(
+          payload as ChannelOrderPayload,
+          productMappings,
+        );
+        if (outcome.kind === 'PLANNED') {
+          orderId = await writeChannelOrder(tx, connection, {
+            plan: outcome.plan,
+            decision,
+            externalId: record.externalId,
+            merchantRef,
+            // Agendado que chega ja confirmado NAO abre cozinha antes da
+            // hora: quem abre e o tick do scheduler quando o relogio chegar.
+            // Valor RESOLVIDO (com fallback para a janela de entrega), nunca
+            // o campo cru do parceiro.
+            preparationStartAt: resolvedPreparationStart,
+          });
+          materializedAt = now;
+          materializedNow = true;
+          materializedSink?.push(orderId);
+        } else if (outcome.kind === 'MAPPING_REQUIRED') {
+          // Pendencia de PRODUTO, nao de pedido: o pedido do marketplace nasce
+          // la e nao tem par local para "mapear". O que falta e dizer qual
+          // produto daqui corresponde ao item de la.
+          await raiseProductMappingIssues(tx, connection, {
+            externalOrderId: record.externalId,
+            missing: outcome.missing,
+            executionRevision,
+          });
+        }
+        // `SKIPPED` e `UNUSABLE` seguem so como espelho, de proposito: pedido
+        // cancelado na origem ou payload inutilizavel nao deve virar venda.
+      }
+    }
+
+    // Financeiro ESTIMADO do pedido, congelado no vinculo. DELETE nao carrega
+    // payload financeiro — nao ha o que calcular sobre um pedido removido.
+    const finance: ChannelOrderFinance | null =
+      record.operation === 'DELETE'
+        ? null
+        : computeChannelFinance(payload as ChannelOrderPayload, rates);
+    // "Congelado" = qualquer coluna financeira ja preenchida. So se recalcula
+    // quando o pedido acabou de materializar (o congelamento e DESTE momento,
+    // com a configuracao DESTE momento) ou quando o vinculo nunca teve
+    // financeiro — links criados antes destas colunas existirem.
+    const financeFrozen =
+      existing != null &&
+      (existing.grossCents !== null ||
+        existing.deliveryFeeCents !== null ||
+        existing.commissionCents !== null ||
+        existing.commissionBpsApplied !== null ||
+        existing.netCents !== null ||
+        existing.prepaid !== null ||
+        existing.paymentFeeCents !== null ||
+        existing.paymentFeeBpsApplied !== null ||
+        existing.financeSource !== null);
+    // Financeiro CONCILIADO no parceiro e a verdade final: a estimativa da
+    // sincronizacao NUNCA o sobrescreve — nem quando o pedido rematerializa.
+    const partnerReconciled = existing?.financeSource === 'PARTNER';
+
+    // Logistica do payload canonico (item (1) do contrato) + linha do tempo
+    // dos eventos DELIVERY. Eventos DELIVERY NUNCA mudam o status do pedido:
+    // eles so enriquecem o vinculo — quem muda status e o ciclo PLC/CFM/....
+    const identity =
+      record.operation === 'DELETE'
+        ? null
+        : extractChannelLogisticsIdentity(payload as ChannelOrderPayload);
+    const merged = mergeLogisticsTimeline(
+      existing?.logisticsEvents ?? null,
+      record.operation === 'DELETE' ? [] : extractLogisticsEvents(payload),
+    );
+    const courier = courierFromTimeline(merged.timeline);
+    // A comparacao inclui a LIMPEZA: DELIVERY_DRIVER_DEALLOCATED sem novo
+    // ASSIGN_DRIVER produz courier null, e o vinculo precisa ZERAR os campos
+    // — manter o motoboy antigo mandaria o balcao entregar a sacola a quem
+    // nao e mais o entregador do pedido.
+    const courierName = courier?.name ?? null;
+    const courierChanged = courierName !== (existing?.courierName ?? null);
+
+    // Agendamento + exibicao obrigatoria (homologacao onda 1), congelados no
+    // vinculo como a identidade logistica: so escreve o que o payload TROUXE —
+    // campo ausente nunca apaga o que um ciclo anterior gravou. (`schedule` e
+    // lido la em cima, antes da materializacao, porque a mesma leitura decide
+    // se a cozinha abre agora.)
+    const paymentDetail =
+      record.operation === 'DELETE'
+        ? null
+        : extractChannelPaymentContext(payload as ChannelOrderPayload);
+    const homologationPatch = {
+      ...(schedule?.orderTiming ? { orderTiming: schedule.orderTiming } : {}),
+      ...(schedule?.scheduledTo ? { scheduledTo: schedule.scheduledTo } : {}),
+      // Valor RESOLVIDO, nao o campo cru: um SCHEDULED sem
+      // `preparationStartDateTime` deixava a coluna NULL, e o tick de
+      // agendados so elege vinculo com ela preenchida — o pedido ficava sem
+      // comanda para sempre e o guard de `notifyReady` liberava avisar o
+      // cliente ~24h antes do combinado.
+      ...(resolvedPreparationStart
+        ? { preparationStartAt: resolvedPreparationStart }
+        : {}),
+      ...(paymentDetail?.customerDocument
+        ? { customerDocument: paymentDetail.customerDocument }
+        : {}),
+      ...(paymentDetail?.paymentContext
+        ? {
+            paymentContext: paymentDetail.paymentContext as unknown as
+              Prisma.InputJsonValue,
+          }
+        : {}),
+      ...(paymentDetail?.benefits
+        ? {
+            benefits: paymentDetail.benefits as unknown as
+              Prisma.InputJsonValue,
+          }
+        : {}),
+    };
+
+    const logisticsPatch = {
+      ...(identity?.pickupCode ? { pickupCode: identity.pickupCode } : {}),
+      ...(identity?.customerPhoneLocalizer
+        ? { customerPhoneLocalizer: identity.customerPhoneLocalizer }
+        : {}),
+      ...(identity?.deliveredBy ? { deliveredBy: identity.deliveredBy } : {}),
+      ...(merged.changed
+        ? {
+            logisticsEvents: merged.timeline as unknown as
+              Prisma.InputJsonValue,
+          }
+        : {}),
+      ...(courierChanged
+        ? {
+            courierName,
+            courierVehicleType: courier?.vehicleType ?? null,
+            courierPhotoUrl: courier?.photoUrl ?? null,
+          }
+        : {}),
+    };
+
+    await tx.channelOrderLink.upsert({
+      where: {
+        connectionId_merchantRef_externalId: {
+          connectionId: connection.id,
+          merchantRef,
+          externalId: record.externalId,
+        },
+      },
+      // DELETE do lado do parceiro nao apaga o vinculo: a proveniencia
+      // sobrevive ao pedido, senao o proximo polling o veria como novo.
+      create: {
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        connectionId: connection.id,
+        merchantRef,
+        externalId: record.externalId,
+        externalStatus:
+          record.operation === 'DELETE' ? 'REMOVED_BY_SOURCE' : externalStatus,
+        authorityMode: decision.mode,
+        sourceChecksum: checksum,
+        lastSeenAt: now,
+        orderId,
+        materializedAt,
+        ...(finance ?? {}),
+        ...logisticsPatch,
+        ...homologationPatch,
+      },
+      update: {
+        externalStatus:
+          record.operation === 'DELETE' ? 'REMOVED_BY_SOURCE' : externalStatus,
+        authorityMode: decision.mode,
+        sourceChecksum: checksum,
+        lastSeenAt: now,
+        // `orderId` so avanca de nulo para um id. Nunca volta: perder o vinculo
+        // de um pedido ja materializado faria o ciclo seguinte cria-lo de novo.
+        ...(orderId ? { orderId, materializedAt } : {}),
+        ...(finance && !partnerReconciled && (materializedNow || !financeFrozen)
+          ? finance
+          : {}),
+        ...logisticsPatch,
+        ...homologationPatch,
+      },
+    });
+    // Status TERMINAL do parceiro refletido no pedido JA materializado.
+    //
+    // O cancelamento pelo app do cliente (CAN) e a conclusao (CON) chegam
+    // como evento DEPOIS da materializacao — e para vinculo com `orderId` a
+    // materializacao nao roda de novo. Sem este passo o pedido local ficava
+    // SENT para sempre: cozinha produzindo venda cancelada e a Central de
+    // Pedidos com pendencia fantasma.
+    const terminalStatus =
+      record.operation === 'DELETE'
+        ? undefined
+        : TERMINAL_ORDER_STATUS[externalStatus];
+    if (decision.mayMaterializeOrder && existing?.orderId && terminalStatus) {
+      const transitioned = await tx.order.updateMany({
+        where: {
+          id: existing.orderId,
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          // Terminal nao regride nem repete: pedido ja entregue ou cancelado
+          // fica como esta (idempotente por construcao).
+          status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
+        },
+        data:
+          terminalStatus === OrderStatus.CANCELLED
+            ? {
+                status: OrderStatus.CANCELLED,
+                cancelledAt: now,
+                cancelReason: 'Cancelado no canal pelo parceiro.',
+              }
+            : { status: OrderStatus.DELIVERED },
+      });
+      if (transitioned.count === 1) {
+        if (terminalStatus === OrderStatus.CANCELLED) {
+          // A cozinha para junto: comanda aberta de venda cancelada e
+          // producao que ninguem vai servir.
+          await tx.kitchenTicket.updateMany({
+            where: {
+              orderId: existing.orderId,
+              tenantId: connection.tenantId,
+              branchId: connection.branchId,
+              status: {
+                in: [
+                  KitchenTicketStatus.OPEN,
+                  KitchenTicketStatus.IN_PREPARATION,
+                  KitchenTicketStatus.READY,
+                ],
+              },
+            },
+            data: { status: KitchenTicketStatus.CANCELLED },
+          });
+        }
+        updatedSink?.push(existing.orderId);
+      }
+    }
+
+    // CFM de fora (Gestor de Pedidos, outro sistema): a fila local reflete.
+    // Aqui SO se coleta o candidato — a promocao roda pos-commit pelo
+    // pipeline do aceite (acceptFromPartner), que confere o DRAFT sozinho e
+    // absorve a corrida com o aceite humano em silencio.
+    //
+    // `existing?.orderId ?? orderId`, nunca so `existing`: `existing` e o
+    // vinculo lido ANTES do upsert, entao um pedido cujo PRIMEIRO evento
+    // visto ja e CFM (o lojista confirmou no app antes do nosso polling)
+    // nascia com orderId novo e NUNCA entrava neste coletor. Ele materializa
+    // direto em SENT — logo a varredura de DRAFT tambem nao o alcanca — e
+    // ficava para sempre sem entrega na Central de Rotas e sem baixa de
+    // estoque.
+    const confirmedOrderId = existing?.orderId ?? orderId;
+    if (
+      decision.mayMaterializeOrder &&
+      confirmedOrderId &&
+      record.operation !== 'DELETE' &&
+      PARTNER_CONFIRMED_STATUS.has(externalStatus)
+    ) {
+      partnerConfirmedSink?.push(confirmedOrderId);
+    }
+
+    // DSP no parceiro: a rota local (se houver) marca a saida. `updateMany`
+    // condicionado a `dispatchedAt` nulo — idempotente, e sem rota nada e
+    // criado: despachar nao inventa entrega que o aceite nao criou.
+    if (
+      decision.mayMaterializeOrder &&
+      existing?.orderId &&
+      record.operation !== 'DELETE' &&
+      PARTNER_DISPATCHED_STATUS.has(externalStatus)
+    ) {
+      const marked = await tx.deliveryOrder.updateMany({
+        where: {
+          orderId: existing.orderId,
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          dispatchedAt: null,
+        },
+        data: { dispatchedAt: now },
+      });
+      if (marked.count === 1) updatedSink?.push(existing.orderId);
+    }
+
+    if (orderId) materialized += 1;
+    // Logistica mudou num pedido que JA existia: as telas abertas precisam
+    // saber. Pedido recem-criado ja recebe `order.created` — avisar de novo
+    // seria eco.
+    if ((merged.changed || courierChanged) && orderId && !materializedNow) {
+      updatedSink?.push(orderId);
+    }
+  }
+
+  // SEGUNDA PASSADA: pedidos ja espelhados que continuam sem pedido canonico.
+  //
+  // Sem ela, corrigir um mapeamento nao resolve nada do que ja chegou: o
+  // evento so aparece uma vez (o ack impede a reentrega), entao o pedido que
+  // falhou por falta de produto ficaria preso em espelho para sempre e a
+  // unica saida seria o cliente refazer o pedido no marketplace.
+  //
+  // O gatilho e a proxima sincronizacao, que e exatamente quando o operador
+  // acabou de mapear o produto que faltava.
+  if (decision.mayMaterializeOrder) {
+    materialized += await materializePendingLinks(
+      tx,
+      connection,
+      { merchantRef, decision, productMappings, rates },
+      materializedSink,
+    );
+  }
+
+  return { linked: orders.length, materialized };
+}
+
+/**
+ * Tenta materializar vinculos que ficaram sem pedido canonico.
+ *
+ * Le o espelho mais recente de cada vinculo pendente em vez do payload do run,
+ * porque o motivo do vinculo estar pendente e justamente nao ter vindo neste
+ * ciclo.
+ */
+async function materializePendingLinks(
+  tx: Prisma.TransactionClient,
+  connection: { id: string; tenantId: string; branchId: string },
+  input: {
+    merchantRef: string;
+    decision: AuthorityDecision;
+    productMappings: ReadonlyMap<string, string>;
+    /** Taxas configuradas da conexao — congeladas no link ao materializar. */
+    rates: ChannelFinanceRates;
+  },
+  materializedSink?: string[],
+) {
+  const pending = await tx.channelOrderLink.findMany({
+    where: {
+      tenantId: connection.tenantId,
+      connectionId: connection.id,
+      merchantRef: input.merchantRef,
+      orderId: null,
+      // Removido na origem nao volta a ser venda.
+      externalStatus: { not: 'REMOVED_BY_SOURCE' },
+    },
+    select: { externalId: true, financeSource: true },
+    // Teto por ciclo: uma conexao com milhares de pendencias nao pode
+    // transformar uma sincronizacao rotineira numa transacao gigante.
+    take: 50,
+  });
+  if (pending.length === 0) return 0;
+
+  let materialized = 0;
+  for (const link of pending) {
+    const mirror = await tx.integrationExternalRecord.findFirst({
+      where: {
+        tenantId: connection.tenantId,
+        connectionId: connection.id,
+        entityType: IntegrationEntityType.ORDER,
+        externalId: link.externalId,
+        operation: IntegrationRecordOperation.UPSERT,
+        committedAt: { not: null },
+      },
+      orderBy: { committedAt: 'desc' },
+      select: { payload: true },
+    });
+    if (!mirror?.payload) continue;
+
+    const outcome = planChannelOrderMaterialization(
+      mirror.payload as ChannelOrderPayload,
+      input.productMappings,
+    );
+    if (outcome.kind !== 'PLANNED') continue;
+
+    const schedule = extractChannelSchedule(
+      mirror.payload as ChannelOrderPayload,
+    );
+    // Mesmo resolvedor dos tres caminhos de aceite: SCHEDULED sem
+    // `preparationStartDateTime` cai para a janela de entrega.
+    const resolvedPreparationStart = resolveScheduledPreparationStart(schedule);
+    const paymentDetail = extractChannelPaymentContext(
+      mirror.payload as ChannelOrderPayload,
+    );
+    const orderId = await writeChannelOrder(tx, connection, {
+      plan: outcome.plan,
+      decision: input.decision,
+      externalId: link.externalId,
+      merchantRef: input.merchantRef,
+      // Mesmo gate do caminho principal: agendado nao abre cozinha cedo.
+      preparationStartAt: resolvedPreparationStart,
+    });
+    await tx.channelOrderLink.update({
+      where: {
+        connectionId_merchantRef_externalId: {
+          connectionId: connection.id,
+          merchantRef: input.merchantRef,
+          externalId: link.externalId,
+        },
+        tenantId: connection.tenantId,
+      },
+      data: {
+        orderId,
+        materializedAt: new Date(),
+        // O congelamento financeiro e o da MATERIALIZACAO: o pedido so agora
+        // virou venda, entao a comissao valida e a configurada agora — nao a
+        // que existia quando o espelho chegou sem mapeamento. Excecao: link
+        // JA conciliado no parceiro (PARTNER) guarda a verdade final e a
+        // estimativa nao o toca.
+        ...(link.financeSource === 'PARTNER'
+          ? {}
+          : computeChannelFinance(
+              mirror.payload as ChannelOrderPayload,
+              input.rates,
+            )),
+        // Agendamento + exibicao obrigatoria congelados na materializacao,
+        // como no caminho principal: so o que o espelho trouxe.
+        ...(schedule.orderTiming ? { orderTiming: schedule.orderTiming } : {}),
+        ...(schedule.scheduledTo ? { scheduledTo: schedule.scheduledTo } : {}),
+        // Valor RESOLVIDO: coluna NULL num agendado deixaria o tick de
+        // agendados sem candidato e o pedido sem comanda para sempre.
+        ...(resolvedPreparationStart
+          ? { preparationStartAt: resolvedPreparationStart }
+          : {}),
+        ...(paymentDetail.customerDocument
+          ? { customerDocument: paymentDetail.customerDocument }
+          : {}),
+        ...(paymentDetail.paymentContext
+          ? {
+              paymentContext: paymentDetail.paymentContext as unknown as
+                Prisma.InputJsonValue,
+            }
+          : {}),
+        ...(paymentDetail.benefits
+          ? {
+              benefits: paymentDetail.benefits as unknown as
+                Prisma.InputJsonValue,
+            }
+          : {}),
+      },
+    });
+    materialized += 1;
+    materializedSink?.push(orderId);
+  }
+  return materialized;
+}
+
+/**
+ * Nota operacional do pedido de canal.
+ *
+ * Reune o que o entregador e o caixa precisam saber e que nao cabe em nenhum
+ * campo do `Order`: para onde vai, o que ja foi pago e quanto ainda se recebe.
+ * A ordem e deliberada — endereco primeiro, dinheiro depois — porque e a ordem
+ * em que a pessoa na operacao lê.
+ */
+export function buildChannelFulfillmentNote(
+  plan: MaterializationPlan,
+): string | null {
+  const linhas: string[] = [];
+  const { delivery } = plan;
+
+  if (delivery.addressLine) {
+    const complemento = [delivery.complement, delivery.neighborhood]
+      .filter(Boolean)
+      .join(' · ');
+    linhas.push(
+      `Entrega: ${delivery.addressLine}${complemento ? ` (${complemento})` : ''}`,
+    );
+  }
+  if (delivery.observations) linhas.push(`Obs.: ${delivery.observations}`);
+  if (delivery.deliveredBy === 'IFOOD') {
+    // Distincao operacional: nao adianta despachar entregador proprio.
+    linhas.push('Logistica do parceiro — entregador do iFood.');
+  }
+  if (delivery.feeCents !== null) {
+    linhas.push(`Taxa de entrega: ${formatCents(delivery.feeCents)}`);
+  }
+  if (delivery.pendingCents !== null) {
+    linhas.push(
+      delivery.pendingCents === 0
+        ? 'Pago no aplicativo — NAO cobrar na entrega.'
+        : `A receber na entrega: ${formatCents(delivery.pendingCents)}`,
+    );
+  }
+  if (plan.totalDivergenceCents) {
+    linhas.push(
+      `Divergencia de ${formatCents(plan.totalDivergenceCents)} entre o total do parceiro e a soma dos itens.`,
+    );
+  }
+  return linhas.length > 0 ? linhas.join('\n') : null;
+}
+
+function formatCents(cents: number): string {
+  return `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
+}
+
+/**
+ * `externalRef` do produto no parceiro -> id do produto local.
+ *
+ * Le apenas mapeamentos VIVOS (`archivedAt` nulo): um vinculo arquivado foi
+ * desfeito de proposito, e reaproveita-lo silenciosamente ligaria o pedido ao
+ * produto que alguem removeu justamente por estar errado.
+ */
+async function loadProductMappings(
+  tx: Prisma.TransactionClient,
+  connection: { id: string; tenantId: string; branchId: string },
+) {
+  const rows = await tx.integrationMapping.findMany({
+    where: {
+      connectionId: connection.id,
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      externalEntityType: IntegrationEntityType.PRODUCT,
+      localEntityType: 'Product',
+      archivedAt: null,
+    },
+    select: { externalId: true, externalNameKey: true, localEntityId: true },
+  });
+
+  // O NOME entra primeiro e o CODIGO sobrescreve. Onde os dois existem e
+  // apontam para produtos diferentes, o codigo e a decisao mais especifica.
+  const byKey = new Map<string, string>();
+  for (const row of rows) {
+    if (row.externalNameKey) byKey.set(row.externalNameKey, row.localEntityId);
+  }
+  for (const row of rows) byKey.set(row.externalId, row.localEntityId);
+  return byKey;
+}
+
+/**
+ * Abre uma pendencia por PRODUTO nao mapeado.
+ *
+ * A pendencia aponta o produto, nao o pedido: um pedido de marketplace nasce
+ * no parceiro e nao tem par local para "mapear". Resolver no nivel do produto
+ * tambem desbloqueia todos os pedidos futuros que usem o mesmo item, em vez de
+ * exigir uma decisao por pedido.
+ */
+async function raiseProductMappingIssues(
+  tx: Prisma.TransactionClient,
+  connection: { id: string; tenantId: string; branchId: string },
+  input: {
+    externalOrderId: string;
+    missing: MissingProductMapping[];
+    executionRevision: number;
+  },
+) {
+  for (const item of input.missing) {
+    const externalId = item.externalRef ?? `sem-referencia:${item.name}`;
+    // A chave e do PRODUTO, sem o pedido: dez pedidos com o mesmo item sem
+    // mapeamento devem abrir UMA pendencia, nao dez. O pedido que revelou a
+    // falta fica no corpo, como evidencia.
+    const issueKey = `PRODUCT_MAPPING_MISSING:${externalId}`;
+    await tx.integrationReconciliationIssue.upsert({
+      where: {
+        connectionId_executionRevision_issueKey: {
+          connectionId: connection.id,
+          executionRevision: input.executionRevision,
+          issueKey,
+        },
+      },
+      create: {
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        connectionId: connection.id,
+        executionRevision: input.executionRevision,
+        issueKey,
+        issueType: 'MAPPING_MISSING',
+        severity: 'WARNING',
+        entityType: IntegrationEntityType.PRODUCT,
+        externalId,
+        expected: {
+          productName: item.name,
+          // Sem referencia externa o parceiro nao expos SKU no item; mapear
+          // por nome e fragil e precisa ser decisao humana consciente.
+          mappableByReference: Boolean(item.externalRef),
+        },
+        actual: {
+          externalOrderId: input.externalOrderId,
+          quantity: item.quantity,
+        },
+      },
+      update: {
+        lastSeenAt: new Date(),
+        actual: {
+          externalOrderId: input.externalOrderId,
+          quantity: item.quantity,
+        },
+      },
+    });
+  }
+}
+
+/**
+ * Grava o pedido canonico e os efeitos que a matriz de autoridade concede.
+ *
+ * Cada efeito e verificado separadamente porque a posse e granular: um
+ * restaurante pode querer o pedido visivel na cozinha sem que o Restaurant OS
+ * assuma o faturamento, que continua no marketplace.
+ */
+async function writeChannelOrder(
+  tx: Prisma.TransactionClient,
+  connection: { id: string; tenantId: string; branchId: string },
+  input: {
+    plan: MaterializationPlan;
+    decision: AuthorityDecision;
+    externalId: string;
+    merchantRef: string;
+    /**
+     * Momento de COMECAR o preparo (pedido agendado). No futuro => a comanda
+     * NAO abre agora: o tick de channel-scheduled-orders abre na hora certa.
+     * Null/passado => comportamento imediato de sempre.
+     */
+    preparationStartAt?: Date | null;
+  },
+) {
+  const { plan, decision } = input;
+  // A estacao vem do PRODUTO local, nao do parceiro: e o cardapio daqui que
+  // sabe se um item sai da cozinha ou do bar. Uma leitura so para todos os
+  // produtos do pedido.
+  const products = await tx.product.findMany({
+    where: {
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      id: { in: [...new Set(plan.items.map((item) => item.productId))] },
+    },
+    select: { id: true, kitchenStationId: true },
+  });
+  const stationByProduct = new Map(
+    products.map((product) => [product.id, product.kitchenStationId]),
+  );
+
+  const order = await tx.order.create({
+    data: {
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+      channel: plan.order.channel,
+      // Origem COMERCIAL, separada da forma de atendimento. `originRef` guarda
+      // o identificador do parceiro: e por ele que se casa este pedido com o
+      // painel do iFood quando houver divergencia.
+      origin: OrderOrigin.IFOOD,
+      originRef: input.externalId,
+      code: plan.order.code,
+      customerName: plan.order.customerName,
+      customerPhone: plan.order.customerPhone,
+      status: plan.order.status,
+      subtotalCents: plan.order.subtotalCents,
+      totalCents: plan.order.totalCents,
+      // Autoria da integracao, nao de um operador. Atribuir a uma pessoa faria
+      // a auditoria apontar alguem que nunca tocou neste pedido.
+      createdBy: `integration:${connection.id}`,
+      sentAt: new Date(),
+      // Endereco e condicao de pagamento vao para a nota do pedido porque
+      // `Order` nao tem onde guarda-los, e `DeliveryOrder` exige coordenada
+      // nao-nula — que o parceiro nem sempre manda. Sem isto, um pedido de
+      // entrega chegaria sem dizer PARA ONDE, e a informacao existia no
+      // payload.
+      fulfillmentNote: buildChannelFulfillmentNote(plan),
+    },
+    select: { id: true },
+  });
+
+  // Itens criados SEPARADAMENTE, e nao aninhados no pedido.
+  //
+  // `OrderItem` referencia produto e pedido por chave COMPOSTA
+  // (tenantId, branchId, ...). Num create aninhado o Prisma monta o input sem
+  // os escalares de relacao e recusa `productId` ao lado de `tenantId`, o que
+  // derrubava a materializacao inteira com "Invalid tx.order.create()". Criar
+  // um a um usa o input irrestrito, onde as chaves compostas sao explicitas.
+  const createdItems: Array<{ id: string; kitchenStationId: string | null }> =
+    [];
+  for (const item of plan.items) {
+    const created = await tx.orderItem.create({
+      data: {
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        orderId: order.id,
+        productId: item.productId,
+        kitchenStationId: stationByProduct.get(item.productId) ?? null,
+        quantity: item.quantity,
+        unitPriceCents: item.unitPriceCents,
+        status: item.status,
+        notes: item.notes,
+        sentAt: new Date(),
+      },
+      select: { id: true, kitchenStationId: true },
+    });
+    createdItems.push(created);
+  }
+
+  // Comanda e confirmacao sao consequencia do ACEITE, nao da chegada. Enquanto
+  // o pedido aguarda decisao, abrir comanda mandaria a cozinha produzir algo
+  // que o restaurante ainda pode recusar, e confirmar no parceiro assumiria o
+  // compromisso sem ninguem ter olhado.
+  if (plan.awaitingAcceptance) return order.id;
+
+  // Agendado confirmado: a venda existe, o compromisso existe — a COZINHA
+  // ainda nao. Abrir comanda agora faria o prato ficar pronto horas antes da
+  // janela prometida; quem abre e o tick do scheduler na hora certa. O
+  // comando de confirmacao (abaixo) segue normal: confirmar cedo e correto,
+  // preparar cedo nao.
+  const deferKitchen = preparationStartsInFuture(
+    input.preparationStartAt ?? null,
+  );
+
+  if (decision.mayCreateKitchenTickets && !deferKitchen) {
+    // Uma comanda POR ESTACAO, como no envio manual: comanda pertence a uma
+    // estacao, e juntar bar e cozinha num ticket so faria o item aparecer na
+    // tela errada. Item sem estacao (venda pura, taxa) nao gera comanda.
+    const byStation = new Map<string, string[]>();
+    for (const item of createdItems) {
+      if (!item.kitchenStationId) continue;
+      const list = byStation.get(item.kitchenStationId) ?? [];
+      list.push(item.id);
+      byStation.set(item.kitchenStationId, list);
+    }
+
+    for (const [kitchenStationId, orderItemIds] of byStation) {
+      const ticket = await tx.kitchenTicket.create({
+        data: {
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          orderId: order.id,
+          kitchenStationId,
+          // Ja em preparo: o parceiro so entrega o pedido depois de confirmado,
+          // entao nascer OPEN faria a cozinha ver um item "novo" que na verdade
+          // ja esta rodando contra o prazo do marketplace.
+          status: KitchenTicketStatus.IN_PREPARATION,
+          startedAt: new Date(),
+        },
+        select: { id: true },
+      });
+      for (const orderItemId of orderItemIds) {
+        await tx.kitchenTicketItem.create({
+          data: { kitchenTicketId: ticket.id, orderItemId },
+        });
+      }
+    }
+  }
+
+  // CONFIRMACAO no parceiro. Enfileirada no diario dentro da MESMA transacao
+  // que criou o pedido: se a gravacao do pedido falhar, o comando desaparece
+  // junto, e nunca confirmamos no iFood um pedido que nao existe aqui.
+  //
+  // Nao e opcional — pedido que ninguem confirma o iFood cancela por decurso
+  // de prazo. Era por isso que todo pedido de teste morria sozinho.
+  if (decision.mayCommandProvider) {
+    const idempotencyKey = deriveCommandIdempotencyKey({
+      connectionId: connection.id,
+      merchantRef: input.merchantRef,
+      externalId: input.externalId,
+      type: ProviderCommandType.ACCEPT_ORDER,
+    });
+    await tx.providerCommandJournal.upsert({
+      where: {
+        connectionId_idempotencyKey: {
+          connectionId: connection.id,
+          idempotencyKey,
+        },
+      },
+      create: {
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        connectionId: connection.id,
+        merchantRef: input.merchantRef,
+        externalId: input.externalId,
+        type: ProviderCommandType.ACCEPT_ORDER,
+        idempotencyKey,
+        requestedBy: 'materializacao-de-canal',
+      },
+      // Ja existe: nao reabre. Reenfileirar confirmaria de novo um pedido que
+      // o parceiro ja aceitou.
+      update: {},
+    });
+  }
+
+  return order.id;
+}
+
 async function materializeFiscalRecords(
   tx: Prisma.TransactionClient,
   connection: { id: string; tenantId: string; branchId: string },
-  records: MaterializedFiscalRecord[],
+  records: MaterializedRecord[],
   adapterVersion: number,
   executionRevision: number,
   authoritativeSnapshot: boolean,
@@ -1604,6 +3661,9 @@ async function upsertFiscalMirror(
         connectionId: connection.id,
         externalId: record.externalId,
       },
+      // Filtro extra alem da chave: o espelho fiscal de outro tenant nunca e
+      // alcancavel, mesmo que a conexao venha de uma leitura refatorada.
+      tenantId: connection.tenantId,
     },
     select: {
       id: true,
@@ -1649,7 +3709,7 @@ async function upsertFiscalMirror(
   };
   if (existing) {
     await tx.fiscalDocumentMirror.update({
-      where: { id: existing.id },
+      where: { id: existing.id, tenantId: connection.tenantId },
       data,
     });
   } else {

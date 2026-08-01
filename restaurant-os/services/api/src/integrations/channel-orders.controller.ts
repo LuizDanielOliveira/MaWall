@@ -1,0 +1,229 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  IsIn,
+  IsObject,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+import type { JwtPayload } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionGuard } from '../auth/guards/permission.guard';
+import { ChannelOrderReviewService } from './channel-order-review.service';
+import { MenuStockService } from './menu-stock.service';
+
+export class RejectChannelOrderDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  reason!: string;
+
+  /**
+   * Codigo do CATALOGO DO PARCEIRO (GET :id/cancellation-reasons). Opcional
+   * no DTO porque nem todo canal o exige — mas quando a conexao suporta
+   * cancelamento no parceiro, o servico devolve 400 sem ele.
+   */
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  cancellationCode?: string;
+}
+
+/** Resposta de disputa da Plataforma de Negociacao. */
+export class RespondDisputeDto {
+  @IsIn(['ACCEPT', 'REJECT', 'ALTERNATIVE'])
+  kind!: 'ACCEPT' | 'REJECT' | 'ALTERNATIVE';
+
+  /**
+   * Corpo da ALTERNATIVA (REFUND com valor, ADDITIONAL_TIME com minutos) —
+   * o shape e do parceiro e passa integro para o adapter.
+   */
+  @IsOptional()
+  @IsObject()
+  body?: Record<string, unknown>;
+}
+
+/**
+ * Codigo de coleta/entrega digitado na tela. Sem comprimento fixo de
+ * proposito: o contrato do parceiro manda nao assumir tamanho.
+ */
+export class ChannelOrderCodeDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(32)
+  code!: string;
+}
+
+/**
+ * Fila de aceite dos pedidos que chegam de canais externos.
+ *
+ * Fora de `IntegrationsController` de proposito: aquele controlador inteiro
+ * exige `settings.manage`, permissao de quem configura integracoes. Quem aceita
+ * pedido e quem opera o salao, e exigir permissao de configuracao deixaria o
+ * pedido do iFood parado esperando um administrador.
+ */
+@UseGuards(JwtAuthGuard, PermissionGuard)
+@Controller('channel-orders')
+export class ChannelOrdersController {
+  constructor(
+    private readonly review: ChannelOrderReviewService,
+    private readonly menuStock: MenuStockService,
+  ) {}
+
+  /**
+   * Diagnostico cardapio x estoque.
+   *
+   * Fica neste controlador porque a pergunta que ele responde e de CANAL: o
+   * caso caro e o produto publicado no marketplace sem lastro de estoque.
+   * Exige permissao de produto E de estoque — a resposta cruza os dois, e quem
+   * so pode ver um dos lados nao deveria receber o cruzamento.
+   */
+  @Get('menu-stock-diagnosis')
+  @RequirePermissions('product.view', 'inventory.view')
+  menuStockDiagnosis(@CurrentUser() user: JwtPayload) {
+    return this.menuStock.diagnose(user);
+  }
+
+  @Get('awaiting')
+  @RequirePermissions('order.view')
+  awaiting(@CurrentUser() user: JwtPayload) {
+    return this.review.listAwaiting(user);
+  }
+
+  /** Mesma permissao de mandar para a cozinha: e exatamente o que o aceite faz. */
+  @Post(':id/accept')
+  @HttpCode(200)
+  @RequirePermissions('order.send_to_kitchen')
+  accept(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.review.accept(user, id);
+  }
+
+  @Post(':id/reject')
+  @HttpCode(200)
+  @RequirePermissions('order.item.cancel')
+  reject(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: RejectChannelOrderDto,
+  ) {
+    return this.review.reject(user, id, body.reason, body.cancellationCode);
+  }
+
+  /**
+   * Motivos de cancelamento do CATALOGO DO PARCEIRO, ao vivo — a lista
+   * exibida vem SEMPRE da API (hardcode reprova homologacao). Mesma permissao
+   * da recusa: quem ve os motivos e quem vai recusar.
+   */
+  @Get(':id/cancellation-reasons')
+  @RequirePermissions('order.item.cancel')
+  cancellationReasons(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.review.cancellationReasons(user, id);
+  }
+
+  /** Disputas ABERTAS da filial, prazo mais curto primeiro. */
+  @Get('disputes')
+  @RequirePermissions('order.view')
+  disputes(@CurrentUser() user: JwtPayload) {
+    return this.review.listDisputes(user);
+  }
+
+  /**
+   * Responde uma disputa ANTES do prazo (accept/reject/alternativa). Muda
+   * dinheiro e estado no parceiro: mesma permissao de cancelar item, nunca
+   * leitura.
+   */
+  @Post('disputes/:disputeId/respond')
+  @HttpCode(200)
+  @RequirePermissions('order.item.cancel')
+  respondDispute(
+    @CurrentUser() user: JwtPayload,
+    @Param('disputeId') disputeId: string,
+    @Body() body: RespondDisputeDto,
+  ) {
+    return this.review.respondDispute(user, disputeId, body);
+  }
+
+  /**
+   * "Avisar que esta pronto" (readyToPickup): obrigatorio em TAKEOUT,
+   * permitido em DELIVERY como aviso de coleta. 202: o comando e assincrono
+   * (diario -> parceiro -> evento RTP no polling).
+   *
+   * `order.notify_ready`, NAO `order.send_to_kitchen`. Quem sabe que o pedido
+   * ficou pronto e quem produziu, e o passe do KDS e o gatilho natural — mas
+   * `order.send_to_kitchen` e a MESMA permissao que ACEITA pedido de canal
+   * (rota acima), e a cozinha nao pode assumir o compromisso comercial da
+   * loja. Com a permissao errada aqui, o papel 'Cozinha' semeado nao
+   * conseguia disparar por caminho nenhum: o sinal obrigatorio de TAKEOUT
+   * simplesmente nao acontecia, e a sacola esperava no balcao.
+   */
+  @Post(':id/ready')
+  @HttpCode(202)
+  @RequirePermissions('order.notify_ready')
+  ready(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.review.notifyReady(user, id);
+  }
+
+  // ===== Logistica do pedido de canal ======================================
+  //
+  // Tudo sob `order.view`: quem opera o balcao precisa ver codigo de coleta e
+  // motoboy sem pedir permissao de configuracao a ninguem. Validar codigo
+  // tambem e leitura operacional — nao muda o pedido daqui.
+
+  /** Identidade logistica + linha do tempo do pedido de canal. */
+  @Get(':id/logistics')
+  @RequirePermissions('order.view')
+  logistics(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.review.logistics(user, id);
+  }
+
+  /** Confere o codigo que o entregador informa na COLETA. */
+  @Post(':id/validate-pickup-code')
+  @HttpCode(200)
+  @RequirePermissions('order.view')
+  validatePickupCode(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: ChannelOrderCodeDto,
+  ) {
+    return this.review.validatePickupCode(user, id, body.code);
+  }
+
+  /**
+   * Confirma a ENTREGA na porta (apos sucesso o parceiro conclui sozinho).
+   *
+   * NAO e leitura: o sucesso muda estado NO PARCEIRO — o iFood conclui o
+   * pedido. Por isso exige `delivery.deliver` (a MESMA permissao que confirma
+   * entrega na Central de Rotas), nunca `order.view`: um perfil
+   * somente-leitura — que nao pode nem aceitar o pedido — nao pode
+   * conclui-lo no marketplace.
+   */
+  @Post(':id/verify-delivery-code')
+  @HttpCode(200)
+  @RequirePermissions('delivery.deliver')
+  verifyDeliveryCode(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: ChannelOrderCodeDto,
+  ) {
+    return this.review.verifyDeliveryCode(user, id, body.code);
+  }
+
+  /** Posicao do entregador do parceiro (cache 30s — rate limit do iFood). */
+  @Get(':id/tracking')
+  @RequirePermissions('order.view')
+  tracking(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.review.tracking(user, id);
+  }
+}

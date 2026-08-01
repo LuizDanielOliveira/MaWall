@@ -94,7 +94,8 @@ export class OrdersService {
     const page = query.page ?? 1;
     const limit = query.limit ?? 50;
     const search = query.search?.trim();
-    const lateCutoff = new Date(Date.now() - 20 * 60 * 1000);
+    const now = new Date();
+    const lateCutoff = new Date(now.getTime() - 20 * 60 * 1000);
     const statusFilter: Prisma.OrderWhereInput = query.lateOnly
       ? {
           status: query.status
@@ -110,6 +111,19 @@ export class OrdersService {
           sentAt: {
             lte: lateCutoff,
           },
+          // AGENDADO cuja hora de preparo ainda NAO chegou nunca e atraso.
+          //
+          // O aceite grava `sentAt = agora` mesmo quando a cozinha fica
+          // adiada (aceitar e assumir o compromisso; produzir e outra
+          // decisao). Sem esta clausula, um pedido para amanha as 20h aceito
+          // as 10h aparecia em "So atrasados" as 10h20 e ficava la o dia
+          // inteiro, misturado com os atrasos de verdade — e alguem mandava a
+          // cozinha produzir.
+          OR: [
+            { channelLink: { is: null } },
+            { channelLink: { preparationStartAt: null } },
+            { channelLink: { preparationStartAt: { lte: now } } },
+          ],
         }
       : query.status
         ? { status: query.status }
@@ -118,6 +132,7 @@ export class OrdersService {
       tenantId: user.tenantId,
       branchId,
       ...statusFilter,
+      ...(query.origin ? { origin: query.origin } : {}),
       ...(query.tableSessionId ? { tableSessionId: query.tableSessionId } : {}),
       ...(query.tableId
         ? {
@@ -276,6 +291,15 @@ export class OrdersService {
         branchId,
       },
       include: {
+        // Mesmo agendamento da lista: o painel de detalhe aplica a MESMA
+        // regra de atraso, e duas fontes divergiriam.
+        channelLink: {
+          select: {
+            orderTiming: true,
+            scheduledTo: true,
+            preparationStartAt: true,
+          },
+        },
         delivery: true,
         bill: {
           include: { items: true, payments: true },
@@ -1945,6 +1969,19 @@ export class OrdersService {
     return {
       delivery: true,
       bill: true,
+      // Agendamento congelado no vinculo de canal.
+      //
+      // Sem ele a lista nao distingue um agendado das 20h de amanha de um
+      // imediato "atrasando ha 10 horas": o chip AGENDADO so existia enquanto
+      // o pedido estava na fila de aceite (que so devolve DRAFT) e sumia
+      // exatamente no instante em que o `sentAt` do aceite comecava a contar.
+      channelLink: {
+        select: {
+          orderTiming: true,
+          scheduledTo: true,
+          preparationStartAt: true,
+        },
+      },
       session: {
         include: {
           table: true,

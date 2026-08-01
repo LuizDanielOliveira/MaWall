@@ -37,12 +37,16 @@ export class DisabledFiscalEmitter implements FiscalEmitter {
     certificationState: 'UNVERIFIED',
   };
 
-  issueNfce(): Promise<FiscalEmissionResult> {
+  // `async` pelo mesmo motivo do trilho de pagamento: a interface promete
+  // `Promise<T>`, e lancar sincronamente faria o erro escapar de qualquer
+  // `.catch()` encadeado. Num trilho fiscal isso trocaria "documento recusado,
+  // trate a pendencia" por uma requisicao derrubada sem registro.
+  async issueNfce(): Promise<FiscalEmissionResult> {
     assertRegulatedRailReady(this.profile);
     throw new Error('unreachable');
   }
 
-  cancelNfce(): Promise<FiscalEmissionResult> {
+  async cancelNfce(): Promise<FiscalEmissionResult> {
     assertRegulatedRailReady(this.profile);
     throw new Error('unreachable');
   }

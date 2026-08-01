@@ -1,4 +1,11 @@
-import { CheckCircle2, CircleDashed, Loader2, Send, Undo2 } from "lucide-react";
+import {
+  BellRing,
+  CheckCircle2,
+  CircleDashed,
+  Loader2,
+  Send,
+  Undo2,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { KdsMode, KdsPassOrder } from "./kds-model";
 import type { KdsPendingAction } from "./KdsTicketCard";
@@ -13,6 +20,10 @@ export function KdsPassView({
   demo,
   pending,
   canDeliver,
+  canSignalReady,
+  signalledOrderIds,
+  signallingOrderId,
+  onSignalReady,
   onRelease,
   onUndo,
   onFocusTicket,
@@ -22,6 +33,12 @@ export function KdsPassView({
   demo: boolean;
   pending: Map<string, KdsPendingAction>;
   canDeliver: boolean;
+  /** `order.notify_ready`: dispara o readyToPickup do canal pelo passe. */
+  canSignalReady: boolean;
+  /** Pedidos cujo sinal já saiu nesta sessão — avisar duas vezes chama o cliente duas vezes. */
+  signalledOrderIds: ReadonlySet<string>;
+  signallingOrderId: string | null;
+  onSignalReady: (order: KdsPassOrder) => void;
   onRelease: (order: KdsPassOrder) => void;
   onUndo: (vm: KdsPassOrder["stations"][number]["vm"]) => void;
   onFocusTicket: (ticketId: string) => void;
@@ -118,6 +135,30 @@ export function KdsPassView({
                     <span className="kds-pass-state is-complete" role="status">
                       {t("kds.pass.complete")}
                     </span>
+                    {/* readyToPickup DO PASSE: quem produziu é quem sabe que
+                        ficou pronto. Sem este botão o sinal — obrigatório em
+                        retirada — só existia no painel de pedidos, atrás de
+                        uma permissão que a cozinha não tem. */}
+                    {order.channelReady && canSignalReady && (
+                      <button
+                        type="button"
+                        className="kds-ticket-action action-notify"
+                        disabled={
+                          demo ||
+                          signalledOrderIds.has(order.orderId) ||
+                          signallingOrderId === order.orderId
+                        }
+                        title={demo ? t("kds.card.demoDisabled") : undefined}
+                        onClick={() => onSignalReady(order)}
+                      >
+                        <BellRing size={18} aria-hidden="true" />
+                        {signalledOrderIds.has(order.orderId)
+                          ? t("kds.pass.channelReadyDone")
+                          : signallingOrderId === order.orderId
+                            ? t("kds.pass.channelReadySending")
+                            : t("kds.pass.channelReady")}
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="kds-ticket-action action-deliver"

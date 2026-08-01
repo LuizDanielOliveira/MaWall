@@ -25,6 +25,8 @@
     "check:operations-contract": "node ./scripts/check-operations-contract.mjs",
     "check:web:bundle": "node ./scripts/check-web-bundle-budget.mjs",
     "check:web:security": "node ./scripts/check-web-security-baseline.mjs",
+    "check:web:secrets": "node ./scripts/check-frontend-secret-exposure.mjs",
+    "ifood:map-sandbox": "node ./services/api/scripts/map-sandbox-channel-products.mjs",
     "check:web:a11y": "node ./scripts/check-web-accessibility-contract.mjs",
     "check:web:design": "node ./scripts/check-web-design-contract.mjs",
     "check:web:tokens": "node ./scripts/check-token-adoption.mjs",

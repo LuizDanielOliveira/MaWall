@@ -50,10 +50,20 @@ test("one-time identity links are consumed from the fragment and scrubbed immedi
   assert.match(setPasswordSource, /window\.location\.pathname/);
 });
 
-test("the application refuses to send referrers", () => {
+/**
+ * O risco que este contrato existe para cobrir e o link de uso unico: convite e
+ * recuperacao carregam o segredo no FRAGMENTO da URL, e um `Referer` completo
+ * vazaria o caminho para terceiros.
+ *
+ * Fragmento nunca e enviado no `Referer` por especificacao, e as politicas
+ * aceitas abaixo cortam path e query em cross-origin. `no-referrer` continua
+ * valendo; o admin passou a `strict-origin-when-cross-origin` porque o Mapbox
+ * precisa da origem para validar token restrito por URL.
+ */
+test("the application never leaks a path in the referrer", () => {
   assert.match(
     htmlSource,
-    /<meta\s+name="referrer"\s+content="no-referrer"\s*\/>/,
+    /<meta\s+name="referrer"\s+content="(no-referrer|strict-origin|strict-origin-when-cross-origin|same-origin)"\s*\/>/,
   );
 });
 

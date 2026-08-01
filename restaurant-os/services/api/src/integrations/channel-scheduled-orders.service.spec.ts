@@ -1,0 +1,283 @@
+import { KitchenTicketStatus } from '@prisma/client';
+import { ChannelScheduledOrdersService } from './channel-scheduled-orders.service';
+
+type AnyRecord = Record<string, any>;
+
+const DUE_LINK = {
+  id: 'link-1',
+  tenantId: 'tenant-1',
+  branchId: 'branch-1',
+  connectionId: 'conn-1',
+  orderId: 'order-1',
+  externalId: 'ext-1',
+  preparationStartAt: new Date('2026-08-01T18:20:00.000Z'),
+};
+
+/** Politica que concede comanda: o caso em que o tick produz efeito. */
+const SOR_POLICY = {
+  authorityMode: 'RESTAURANT_OS_SOR',
+  ownsOrderLifecycle: true,
+  ownsStockEffects: false,
+  ownsKitchenTickets: true,
+  ownsBilling: false,
+  ownsFiscal: false,
+};
+
+function buildHarness(options: {
+  due?: AnyRecord[];
+  policy?: AnyRecord | null;
+  existingTickets?: number;
+  order?: AnyRecord | null;
+  /** Status devolvido pelo SELECT ... FOR UPDATE; null = pedido sumiu. */
+  lockedStatus?: string | null;
+} = {}) {
+  const ticketCreates: AnyRecord[] = [];
+  const ticketItemCreates: AnyRecord[] = [];
+  const linkUpdates: AnyRecord[] = [];
+  const emitted: AnyRecord[] = [];
+  /** Ordem real das operacoes da transacao — e ela que prova o lock-primeiro. */
+  const sequence: string[] = [];
+  const tx: AnyRecord = {
+    // SELECT ... FOR UPDATE na linha do pedido: e o unico $queryRaw da tx.
+    $queryRaw: jest.fn(async () => {
+      sequence.push('lock');
+      if (options.lockedStatus === null) return [];
+      return [{ id: DUE_LINK.orderId, status: options.lockedStatus ?? 'SENT' }];
+    }),
+    kitchenTicket: {
+      count: jest.fn(async () => {
+        sequence.push('count');
+        return options.existingTickets ?? 0;
+      }),
+      create: jest.fn(async ({ data }: AnyRecord) => {
+        sequence.push('create');
+        ticketCreates.push(data);
+        return { id: `ticket-${ticketCreates.length}` };
+      }),
+    },
+    kitchenTicketItem: {
+      create: jest.fn(async ({ data }: AnyRecord) => {
+        ticketItemCreates.push(data);
+        return data;
+      }),
+    },
+    order: {
+      findFirst: jest.fn(async () =>
+        options.order === undefined
+          ? {
+              items: [
+                { id: 'item-1', kitchenStationId: 'station-kitchen' },
+                { id: 'item-2', kitchenStationId: 'station-bar' },
+                { id: 'item-3', kitchenStationId: null },
+              ],
+            }
+          : options.order,
+      ),
+    },
+    channelOrderLink: {
+      updateMany: jest.fn(async (args: AnyRecord) => {
+        linkUpdates.push(args);
+        return { count: 1 };
+      }),
+    },
+  };
+  const prisma: AnyRecord = {
+    $queryRaw: jest.fn(async () => options.due ?? [DUE_LINK]),
+    integrationAuthorityPolicy: {
+      findUnique: jest.fn(async () =>
+        options.policy === undefined ? SOR_POLICY : options.policy,
+      ),
+    },
+    channelOrderLink: {
+      updateMany: jest.fn(async (args: AnyRecord) => {
+        linkUpdates.push(args);
+        return { count: 1 };
+      }),
+    },
+    $transaction: jest.fn(async (fn: (client: AnyRecord) => Promise<unknown>) =>
+      fn(tx),
+    ),
+  };
+  const realtime: AnyRecord = {
+    emitToBranch: jest.fn((tenantId, branchId, event, data) => {
+      emitted.push({ tenantId, branchId, event, data });
+    }),
+  };
+  const service = new ChannelScheduledOrdersService(
+    prisma as never,
+    realtime as never,
+  );
+  return {
+    service,
+    prisma,
+    tx,
+    ticketCreates,
+    ticketItemCreates,
+    linkUpdates,
+    emitted,
+    sequence,
+  };
+}
+
+describe('ChannelScheduledOrdersService.openDuePreparations', () => {
+  it('abre uma comanda POR ESTACAO quando o preparo venceu, e avisa as telas', async () => {
+    const h = buildHarness();
+
+    const outcome = await h.service.openDuePreparations(
+      new Date('2026-08-01T18:21:00.000Z'),
+    );
+
+    expect(outcome).toEqual({ scanned: 1, opened: 1 });
+    // Duas estacoes => duas comandas; item sem estacao nao gera comanda.
+    expect(h.ticketCreates).toHaveLength(2);
+    for (const ticket of h.ticketCreates) {
+      expect(ticket).toMatchObject({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        orderId: 'order-1',
+        // Direto em preparo: a hora de comecar E agora.
+        status: KitchenTicketStatus.IN_PREPARATION,
+      });
+      expect(ticket.startedAt).toBeInstanceOf(Date);
+    }
+    expect(h.ticketItemCreates).toHaveLength(2);
+    // POS-commit: a cozinha e o painel atualizam sozinhos.
+    expect(h.emitted).toEqual([
+      {
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        event: 'order.updated',
+        data: { orderId: 'order-1', source: 'channel-scheduled' },
+      },
+    ]);
+    // De-eleicao NA MESMA transacao das comandas: vinculo tratado nunca mais
+    // ocupa vaga do LIMIT cross-tenant.
+    expect(h.tx.channelOrderLink.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'link-1', tenantId: 'tenant-1' },
+        data: { preparationHandledAt: expect.any(Date) },
+      }),
+    );
+  });
+
+  /**
+   * A serializacao REAL de dois ticks concorrentes (duas replicas, ou dois
+   * processPending sobrepostos): sob READ COMMITTED a comanda nao commitada
+   * do primeiro e INVISIVEL para o segundo — recontar sem lock deixava os
+   * dois criarem e a cozinha produzia o pedido em dobro. O lock na linha do
+   * pedido vem ANTES de qualquer contagem.
+   */
+  it('tranca a linha do Order (FOR UPDATE) ANTES de recontar comandas', async () => {
+    const h = buildHarness();
+
+    await h.service.openDuePreparations(new Date('2026-08-01T18:21:00.000Z'));
+
+    expect(h.sequence.slice(0, 2)).toEqual(['lock', 'count']);
+    const lockSql = String(
+      (h.tx.$queryRaw.mock.calls[0][0] as AnyRecord)?.strings?.join('?') ??
+        h.tx.$queryRaw.mock.calls[0][0],
+    );
+    expect(lockSql).toContain('FOR UPDATE');
+    expect(lockSql).toContain('"Order"');
+  });
+
+  it('a eleicao EXCLUI vinculos ja tratados (preparationHandledAt IS NULL)', async () => {
+    const h = buildHarness({ due: [] });
+
+    await h.service.openDuePreparations();
+
+    const electionSql = String(
+      (h.prisma.$queryRaw.mock.calls[0][0] as AnyRecord)?.strings?.join('?') ??
+        h.prisma.$queryRaw.mock.calls[0][0],
+    );
+    expect(electionSql).toContain('"preparationHandledAt" IS NULL');
+  });
+
+  it('IDEMPOTENTE por vinculo: pedido que ja tem comanda nao reabre (e sai da eleicao)', async () => {
+    const h = buildHarness({ existingTickets: 2 });
+
+    const outcome = await h.service.openDuePreparations();
+
+    expect(outcome.opened).toBe(0);
+    expect(h.ticketCreates).toHaveLength(0);
+    expect(h.emitted).toHaveLength(0);
+    expect(h.tx.channelOrderLink.updateMany).toHaveBeenCalled();
+  });
+
+  /**
+   * O cancelamento terminal que venceu a corrida: o lock le o status JA
+   * commitado — cozinha de venda morta nunca abre, e o vinculo sai da
+   * eleicao porque terminal nao regride.
+   */
+  it('pedido que saiu de SENT (cancelado na corrida) nao abre cozinha e e tratado', async () => {
+    const h = buildHarness({ lockedStatus: 'CANCELLED' });
+
+    const outcome = await h.service.openDuePreparations();
+
+    expect(outcome.opened).toBe(0);
+    expect(h.ticketCreates).toHaveLength(0);
+    expect(h.tx.channelOrderLink.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { preparationHandledAt: expect.any(Date) },
+      }),
+    );
+  });
+
+  it('pedido que sumiu: nada abre e nada marca', async () => {
+    const h = buildHarness({ lockedStatus: null });
+    const outcome = await h.service.openDuePreparations();
+    expect(outcome.opened).toBe(0);
+    expect(h.linkUpdates).toHaveLength(0);
+  });
+
+  /**
+   * Vinculo que NUNCA produz comanda nao pode ser reeleito por 24h: as 50
+   * vagas do tick sao da plataforma inteira, e um tenant com politica negando
+   * (ou produto sem estacao) atrasaria os agendados de TODOS os outros.
+   */
+  it('a matriz negando comanda: nada abre e o vinculo e MARCADO como tratado', async () => {
+    const h = buildHarness({
+      policy: { ...SOR_POLICY, ownsKitchenTickets: false },
+    });
+
+    const outcome = await h.service.openDuePreparations();
+
+    expect(outcome.opened).toBe(0);
+    expect(h.prisma.$transaction).not.toHaveBeenCalled();
+    expect(h.prisma.channelOrderLink.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'link-1', tenantId: 'tenant-1' },
+        data: { preparationHandledAt: expect.any(Date) },
+      }),
+    );
+  });
+
+  it('sem politica carregada, ausencia NUNCA vira permissao — e o vinculo sai da fila', async () => {
+    const h = buildHarness({ policy: null });
+    const outcome = await h.service.openDuePreparations();
+    expect(outcome.opened).toBe(0);
+    expect(h.prisma.channelOrderLink.updateMany).toHaveBeenCalled();
+  });
+
+  it('pedido sem NENHUMA estacao: nao abre e e tratado (nunca reeleito)', async () => {
+    const h = buildHarness({
+      order: { items: [{ id: 'item-1', kitchenStationId: null }] },
+    });
+
+    const outcome = await h.service.openDuePreparations();
+
+    expect(outcome.opened).toBe(0);
+    expect(h.ticketCreates).toHaveLength(0);
+    expect(h.tx.channelOrderLink.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { preparationHandledAt: expect.any(Date) },
+      }),
+    );
+  });
+
+  it('nada vencido: tick silencioso', async () => {
+    const h = buildHarness({ due: [] });
+    const outcome = await h.service.openDuePreparations();
+    expect(outcome).toEqual({ scanned: 0, opened: 0 });
+  });
+});

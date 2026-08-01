@@ -80,7 +80,19 @@ export interface TefPaymentAdapter {
   }): Promise<{ providerRefundId: string }>;
 }
 
-/** Fallback deliberado: nunca simula aprovacao de adquirente. */
+/**
+ * Fallback deliberado: nunca simula aprovacao de adquirente.
+ *
+ * Os metodos sao `async` de proposito, e nao apenas por estilo. A interface
+ * promete `Promise<T>`; lancar SINCRONAMENTE de dentro de um metodo com essa
+ * assinatura quebra todo chamador que monta cadeia em vez de usar `await`:
+ * `adapter.authorize(...).catch(handle)` nunca chega ao `.catch`, e um
+ * `Promise.all([...])` estoura antes de existir promise para rejeitar. O erro
+ * sobe onde ninguem instalou tratamento — num trilho de pagamento, isso e a
+ * diferenca entre recusar a transacao e derrubar a requisicao inteira.
+ *
+ * Com `async`, o mesmo `throw` vira rejeicao e o contrato passa a valer.
+ */
 export class DisabledTefPaymentAdapter implements TefPaymentAdapter {
   readonly provider = 'disabled';
   readonly profile: RegulatedRailProfile = {
@@ -89,12 +101,12 @@ export class DisabledTefPaymentAdapter implements TefPaymentAdapter {
     certificationState: 'UNVERIFIED',
   };
 
-  authorize(): Promise<TefAuthorization> {
+  async authorize(): Promise<TefAuthorization> {
     assertRegulatedRailReady(this.profile);
     throw new Error('unreachable');
   }
 
-  refund(): Promise<{ providerRefundId: string }> {
+  async refund(): Promise<{ providerRefundId: string }> {
     assertRegulatedRailReady(this.profile);
     throw new Error('unreachable');
   }

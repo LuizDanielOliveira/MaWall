@@ -3,6 +3,7 @@ import {
   BillStatus,
   KitchenTicketStatus,
   OrderChannel,
+  OrderOrigin,
   OrderItemStatus,
   OrderStatus,
   Prisma,
@@ -21,6 +22,15 @@ import { resolveModifiers } from './modifier-selection';
 
 export type DirectOrderInput = {
   channel: Exclude<OrderChannel, 'DINE_IN'>;
+  /**
+   * De ONDE o pedido veio, separado de como sera atendido.
+   *
+   * Ausente significa `INTERNAL`: o operador criou aqui. Quem promove um
+   * pedido de canal externo precisa dizer qual, senao o relatorio conta venda
+   * de marketplace como venda da casa — e a taxa do parceiro some da margem.
+   */
+  origin?: OrderOrigin;
+  originRef?: string;
   code?: string;
   customerName?: string;
   customerPhone?: string;
@@ -232,6 +242,8 @@ export class DirectOrderService {
           branchId,
           tableSessionId: null,
           channel: input.channel,
+          origin: input.origin ?? OrderOrigin.INTERNAL,
+          originRef: input.originRef ?? null,
           code: input.code ?? null,
           customerName: input.customerName?.trim() || null,
           customerPhone: input.customerPhone?.trim() || null,

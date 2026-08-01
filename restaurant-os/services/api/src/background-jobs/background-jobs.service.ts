@@ -212,8 +212,16 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     if (this.runtime.mode === 'inline') {
       this.observability.markNotApplicable();
+      // A mensagem diz explicitamente que NADA roda. O nome do modo sugere
+      // "executa dentro da API", mas este `return` nao agenda produtor nem
+      // worker — na pratica e igual a `off`. Quem lia o aviso antigo concluia
+      // que os jobs estavam rodando em outro lugar e ia procurar o problema
+      // longe da causa.
       this.logger.warn(
-        'Background jobs em modo inline de desenvolvimento/teste; producao bloqueia este fallback.',
+        'Background jobs NAO serao executados: modo inline (sem Redis configurado). ' +
+          'Nenhum job e agendado — projecoes, deadlines, entrega de webhook e ' +
+          'sincronizacao de integracao ficam parados. Configure REDIS_URL ou ' +
+          'REDIS_HOST para o modo passar a queue.',
       );
       return;
     }

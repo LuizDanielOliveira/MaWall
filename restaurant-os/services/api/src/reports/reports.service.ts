@@ -4,6 +4,8 @@ import {
   CashRegisterStatus,
   DeliveryStatus,
   KitchenTicketStatus,
+  OrderOrigin,
+  OrderStatus,
   PaymentMethod,
   ReservationStatus,
   StockMovementType,
@@ -31,7 +33,12 @@ export class ReportsService {
     const [bills, payments, sessions, reservations, stock, lowStock, itemsAgg] =
       await Promise.all([
         this.prisma.bill.aggregate({
-          where: { ...where, ...CLOSED_BILL, closedAt: this.between(range) },
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            ...CLOSED_BILL,
+            closedAt: this.between(range),
+          },
           _sum: {
             totalCents: true,
             subtotalCents: true,
@@ -42,17 +49,17 @@ export class ReportsService {
         }),
         this.prisma.externalPaymentRecord.groupBy({
           by: ['method'],
-          where: { ...where, createdAt: this.between(range) },
+          where: { tenantId: user.tenantId, branchId, createdAt: this.between(range) },
           _sum: { amountCents: true },
           _count: { _all: true },
         }),
         this.prisma.tableSession.findMany({
-          where: { ...where, closedAt: this.between(range) },
+          where: { tenantId: user.tenantId, branchId, closedAt: this.between(range) },
           select: { openedAt: true, closedAt: true, tableId: true },
         }),
         this.prisma.reservation.groupBy({
           by: ['status'],
-          where: { ...where, startsAt: this.between(range) },
+          where: { tenantId: user.tenantId, branchId, startsAt: this.between(range) },
           _count: { _all: true },
         }),
         this.prisma.stockMovement.groupBy({
@@ -66,7 +73,8 @@ export class ReportsService {
         this.lowStockCount(user.tenantId, branchId),
         this.prisma.orderItem.aggregate({
           where: {
-            ...where,
+            tenantId: user.tenantId,
+            branchId,
             order: {
               session: {
                 bill: { ...CLOSED_BILL, closedAt: this.between(range) },
@@ -82,7 +90,8 @@ export class ReportsService {
     const grossSalesCents = bills._sum.subtotalCents ?? 0;
     const ticketProd = await this.prisma.kitchenTicket.aggregate({
       where: {
-        ...where,
+        tenantId: user.tenantId,
+        branchId,
         createdAt: this.between(range),
         deliveredAt: { not: null },
       },
@@ -1279,6 +1288,321 @@ export class ReportsService {
     };
   }
 
+  // ---- Canais de venda ---------------------------------------------------
+
+  /**
+   * Receita, volume e ticket por ORIGEM COMERCIAL.
+   *
+   * Nao reaproveita `products()` de proposito. Aquele relatorio parte da conta
+   * FECHADA de uma sessao de mesa — e pedido de iFood e de link publico nao tem
+   * sessao nem conta. Reusar aquele caminho contaria o marketplace como zero e
+   * o dono concluiria que o canal nao vende nada.
+   *
+   * Corta pelo `createdAt` do pedido, nao pelo fechamento da conta, pelo mesmo
+   * motivo: e o unico marco temporal que os tres canais compartilham.
+   */
+  async channels(user: JwtPayload, query: ReportQueryDto) {
+    const branchId = this.getBranchId(user);
+    const range = this.resolveRange(query);
+
+    const orders = await this.prisma.order.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        createdAt: this.between(range),
+        // Cancelado nao e venda, mas e contado a parte: a taxa de recusa por
+        // canal e um numero operacional que o dono precisa ver.
+      },
+      select: {
+        id: true,
+        origin: true,
+        channel: true,
+        status: true,
+        totalCents: true,
+        subtotalCents: true,
+        createdAt: true,
+        sentAt: true,
+        // Financeiro CONGELADO do pedido de canal (ChannelOrderLink). E de la,
+        // e nao da configuracao atual, que sai a comissao: a configuracao de
+        // hoje nao pode reescrever a margem de pedidos passados. Pedido
+        // interno/link publico nao tem vinculo — e portanto nao tem comissao.
+        channelLink: {
+          select: {
+            grossCents: true,
+            deliveryFeeCents: true,
+            commissionCents: true,
+            paymentFeeCents: true,
+            netCents: true,
+            // 'PARTNER' = conciliado nos eventos financeiros reais do
+            // parceiro; qualquer outra coisa e estimativa local.
+            financeSource: true,
+          },
+        },
+        items: {
+          select: {
+            quantity: true,
+            unitPriceCents: true,
+            productId: true,
+            // `Order` nao tem marco de entrega; quem tem e o item. O pedido so
+            // esta pronto quando o ULTIMO item saiu.
+            deliveredAt: true,
+            product: { select: { name: true, costCents: true } },
+          },
+        },
+      },
+    });
+
+    type Bucket = {
+      orders: number;
+      cancelled: number;
+      revenueCents: number;
+      costCents: number;
+      items: number;
+      acceptanceMs: number[];
+      fulfillmentMs: number[];
+      products: Map<
+        string,
+        { name: string; quantity: number; revenueCents: number }
+      >;
+      channels: Map<string, number>;
+      // Financeiro dos vinculos de canal. Somas separadas das CONTAGENS de
+      // nao-null porque "soma zero de zero pedidos" e "comissao configurada em
+      // 0%" precisam sair diferentes no relatorio — o primeiro e ausencia, o
+      // segundo e um numero.
+      finance: {
+        linkedOrders: number;
+        grossCents: number;
+        grossCount: number;
+        deliveryFeeCents: number;
+        deliveryFeeCount: number;
+        commissionCents: number;
+        commissionCount: number;
+        paymentFeeCents: number;
+        paymentFeeCount: number;
+        netCents: number;
+        netCount: number;
+        ordersWithoutCommission: number;
+        ordersWithoutTotal: number;
+        reconciledOrders: number;
+      };
+    };
+    const buckets = new Map<OrderOrigin, Bucket>();
+    const bucketFor = (origin: OrderOrigin) => {
+      const found = buckets.get(origin);
+      if (found) return found;
+      const created: Bucket = {
+        orders: 0,
+        cancelled: 0,
+        revenueCents: 0,
+        costCents: 0,
+        items: 0,
+        acceptanceMs: [],
+        fulfillmentMs: [],
+        products: new Map(),
+        channels: new Map(),
+        finance: {
+          linkedOrders: 0,
+          grossCents: 0,
+          grossCount: 0,
+          deliveryFeeCents: 0,
+          deliveryFeeCount: 0,
+          commissionCents: 0,
+          commissionCount: 0,
+          paymentFeeCents: 0,
+          paymentFeeCount: 0,
+          netCents: 0,
+          netCount: 0,
+          ordersWithoutCommission: 0,
+          ordersWithoutTotal: 0,
+          reconciledOrders: 0,
+        },
+      };
+      buckets.set(origin, created);
+      return created;
+    };
+
+    for (const order of orders) {
+      const bucket = bucketFor(order.origin);
+      if (order.status === OrderStatus.CANCELLED) {
+        bucket.cancelled += 1;
+        // Segue sem somar receita: pedido cancelado nao virou dinheiro.
+        continue;
+      }
+      bucket.orders += 1;
+      bucket.revenueCents += order.totalCents ?? 0;
+      bucket.channels.set(
+        order.channel,
+        (bucket.channels.get(order.channel) ?? 0) + 1,
+      );
+
+      // Financeiro do canal: so pedidos com vinculo (marketplace). Cancelado
+      // ja saiu no `continue` acima — comissao de venda que nao aconteceu nao
+      // e custo. Null NUNCA entra na soma como zero: um pedido sem comissao
+      // configurada e contado a parte, para a tela pedir configuracao em vez
+      // de mostrar uma taxa menor que a real.
+      const link = order.channelLink;
+      if (link) {
+        const finance = bucket.finance;
+        finance.linkedOrders += 1;
+        // Bruto e taxa de entrega seguem a MESMA regra da comissao: soma so o
+        // que o payload informou, contando quantos informaram. `?? 0` aqui
+        // faria um pedido sem total entrar como R$ 0,00 no Bruto — a soma
+        // parcial passaria por bruto do canal inteiro, sem aviso, e as
+        // colunas parariam de fechar entre si (o pedido ficaria fora de
+        // comissao/liquido mas dentro do Bruto).
+        if (link.grossCents !== null) {
+          finance.grossCents += link.grossCents;
+          finance.grossCount += 1;
+        } else {
+          finance.ordersWithoutTotal += 1;
+        }
+        if (link.deliveryFeeCents !== null) {
+          finance.deliveryFeeCents += link.deliveryFeeCents;
+          finance.deliveryFeeCount += 1;
+        }
+        if (link.commissionCents !== null) {
+          finance.commissionCents += link.commissionCents;
+          finance.commissionCount += 1;
+        } else {
+          finance.ordersWithoutCommission += 1;
+        }
+        // Taxa de pagamento online: mesma disciplina — soma so o que existe.
+        // Null com prepaid desconhecido e "nao sei", ja fora das somas; NAO ha
+        // contador de aviso proprio de proposito (ordersWithoutCommission
+        // continua sendo o unico chamado para configurar taxas).
+        // `?? null` tolera vinculos lidos por selects antigos em teste.
+        const paymentFeeCents = link.paymentFeeCents ?? null;
+        if (paymentFeeCents !== null) {
+          finance.paymentFeeCents += paymentFeeCents;
+          finance.paymentFeeCount += 1;
+        }
+        if (link.netCents !== null) {
+          finance.netCents += link.netCents;
+          finance.netCount += 1;
+        }
+        // Quantos pedidos ja tem o financeiro REAL do parceiro: e o numero
+        // que separa "estimativa" de "extrato" na tela.
+        if ((link.financeSource ?? null) === 'PARTNER') {
+          finance.reconciledOrders += 1;
+        }
+      }
+
+      if (order.sentAt) {
+        bucket.acceptanceMs.push(
+          order.sentAt.getTime() - order.createdAt.getTime(),
+        );
+      }
+      // So conta o tempo de entrega quando TODOS os itens sairam: um pedido
+      // meio entregue nao esta pronto, e mediria rapido demais.
+      const deliveredTimes = order.items.map((item) =>
+        item.deliveredAt ? item.deliveredAt.getTime() : null,
+      );
+      if (deliveredTimes.length > 0 && deliveredTimes.every((at) => at !== null)) {
+        bucket.fulfillmentMs.push(
+          Math.max(...(deliveredTimes as number[])) -
+            order.createdAt.getTime(),
+        );
+      }
+
+      for (const item of order.items) {
+        bucket.items += item.quantity;
+        bucket.costCents += (item.product.costCents ?? 0) * item.quantity;
+        const line = bucket.products.get(item.productId) ?? {
+          name: item.product.name,
+          quantity: 0,
+          revenueCents: 0,
+        };
+        line.quantity += item.quantity;
+        line.revenueCents += item.unitPriceCents * item.quantity;
+        bucket.products.set(item.productId, line);
+      }
+    }
+
+    const rows = [...buckets.entries()]
+      .map(([origin, b]) => ({
+        origin,
+        orders: b.orders,
+        cancelledOrders: b.cancelled,
+        // Sobre o TOTAL que entrou pelo canal, nao sobre os concluidos: e a
+        // taxa que responde "quanto do que chega eu perco".
+        cancellationRate: percent(b.cancelled, b.orders + b.cancelled),
+        revenueCents: b.revenueCents,
+        costCents: b.costCents,
+        marginCents: b.revenueCents - b.costCents,
+        marginPercent: percent(b.revenueCents - b.costCents, b.revenueCents),
+        itemsSold: b.items,
+        averageTicketCents:
+          b.orders > 0 ? Math.round(b.revenueCents / b.orders) : 0,
+        medianAcceptanceSeconds: medianSeconds(b.acceptanceMs),
+        medianFulfillmentSeconds: medianSeconds(b.fulfillmentMs),
+        // Financeiro ESTIMADO do canal (a comissao vem da configuracao da
+        // conexao, congelada por pedido — o parceiro nao expoe a real).
+        // Null quando a origem nao tem vinculo de canal: pedido interno e de
+        // link publico nao paga comissao, e "R$ 0 de taxa" diria outra coisa.
+        finance:
+          b.finance.linkedOrders === 0
+            ? null
+            : {
+                // Soma so dos totais informados; se NENHUM pedido informou,
+                // null — "R$ 0,00 de bruto" afirmaria um canal que vendeu
+                // zero, que e mentira quando o payload so nao disse o valor.
+                grossCents:
+                  b.finance.grossCount > 0 ? b.finance.grossCents : null,
+                // Soma so dos configurados; se NENHUM pedido tem comissao,
+                // null — zero aqui esconderia a taxa, que e exatamente a
+                // reclamacao que este relatorio responde.
+                commissionCents:
+                  b.finance.commissionCount > 0
+                    ? b.finance.commissionCents
+                    : null,
+                deliveryFeeCents:
+                  b.finance.deliveryFeeCount > 0
+                    ? b.finance.deliveryFeeCents
+                    : null,
+                // Taxa de pagamento online (3,2% so em pedido prepago).
+                // Mesma regra: soma so do que existe; nenhum informado = null.
+                paymentFeeCents:
+                  b.finance.paymentFeeCount > 0
+                    ? b.finance.paymentFeeCents
+                    : null,
+                netCents: b.finance.netCount > 0 ? b.finance.netCents : null,
+                // > 0 => a tela avisa "configure a comissao da conexao".
+                ordersWithoutCommission: b.finance.ordersWithoutCommission,
+                // > 0 => o Bruto exibido e PARCIAL: pedido sem total informado
+                // fica FORA da soma, e a tela avisa em vez de fingir completo.
+                ordersWithoutTotal: b.finance.ordersWithoutTotal,
+                // Pedidos cujo financeiro veio CONCILIADO do parceiro
+                // (financeSource='PARTNER') — o resto e estimativa local.
+                reconciledOrders: b.finance.reconciledOrders,
+              },
+        byChannel: [...b.channels.entries()]
+          .map(([channel, count]) => ({ channel, orders: count }))
+          .sort((a, b2) => b2.orders - a.orders),
+        topProducts: [...b.products.entries()]
+          .map(([productId, line]) => ({ productId, ...line }))
+          .sort((a, b2) => b2.revenueCents - a.revenueCents)
+          .slice(0, 10),
+      }))
+      .sort((a, b) => b.revenueCents - a.revenueCents);
+
+    const totalRevenue = rows.reduce((sum, row) => sum + row.revenueCents, 0);
+    return {
+      period: { from: range.from, to: range.to },
+      totals: {
+        orders: rows.reduce((sum, row) => sum + row.orders, 0),
+        cancelledOrders: rows.reduce(
+          (sum, row) => sum + row.cancelledOrders,
+          0,
+        ),
+        revenueCents: totalRevenue,
+      },
+      channels: rows.map((row) => ({
+        ...row,
+        revenueSharePercent: percent(row.revenueCents, totalRevenue),
+      })),
+    };
+  }
+
   private between(range: Range) {
     return { gte: range.start, lte: range.end };
   }
@@ -1311,4 +1635,27 @@ export class ReportsService {
     }
     return user.branchId;
   }
+}
+
+/** Percentual com uma casa. Base zero devolve 0 em vez de NaN/Infinity. */
+function percent(part: number, whole: number) {
+  if (whole <= 0) return 0;
+  return Math.round((part / whole) * 1000) / 10;
+}
+
+/**
+ * Mediana, nao media.
+ *
+ * Um pedido esquecido a noite toda distorce a media de aceite e faz um canal
+ * saudavel parecer lento. A mediana descreve o dia tipico.
+ */
+function medianSeconds(values: number[]) {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  const ms =
+    sorted.length % 2 === 0
+      ? (sorted[middle - 1] + sorted[middle]) / 2
+      : sorted[middle];
+  return Math.round(ms / 1000);
 }

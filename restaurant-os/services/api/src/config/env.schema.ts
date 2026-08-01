@@ -72,6 +72,29 @@ export const envSchema = z
       .enum(['development', 'test', 'production'])
       .default('development'),
     PORT: z.coerce.number().default(3333),
+
+    // RASTREABILIDADE DE RELEASE. Precisam existir no schema porque o Zod
+    // DESCARTA chave não declarada: `validateEnv` devolve `parsed.data`, então
+    // uma variável ausente daqui simplesmente não chega ao `ConfigService`.
+    /**
+     * Commit publicado. A Railway injeta `RAILWAY_GIT_COMMIT_SHA` sozinha; o
+     * `APP_GIT_SHA` existe para quem constrói fora dela (Docker, CI próprio) e
+     * tem precedência quando os dois aparecem.
+     *
+     * Sem isto, "está no ar" e "é o release aprovado" são afirmações
+     * independentes — e foi exatamente essa distância que deixou o frontend
+     * servir cabeçalhos de uma versão que o repositório não descreve mais.
+     */
+    APP_GIT_SHA: z.string().optional(),
+    RAILWAY_GIT_COMMIT_SHA: z.string().optional(),
+    /**
+     * Instante do BUILD, em ISO-8601. Não confundir com o start do processo:
+     * um contêiner reiniciado às 3h não virou um artefato novo, e reportar o
+     * uptime como se fosse data de build produz uma evidência falsa. Ausente,
+     * o endpoint devolve `null` em vez de inventar.
+     */
+    APP_BUILD_AT: z.string().datetime().optional(),
+
     LOGIN_LOCKOUT_MAX_ATTEMPTS: z.coerce
       .number()
       .int()
@@ -129,6 +152,39 @@ export const envSchema = z
       .max(24 * 60 * 60)
       .default(3_600),
     WEBHOOKS_ENABLED: z.enum(['true', 'false']).default('false'),
+    /**
+     * Rota de entrada dos eventos do iFood
+     * (`POST /webhooks/providers/ifood/:publicId`).
+     *
+     * SEPARADA de `WEBHOOKS_ENABLED`, que governa o fan-out de SAIDA e por
+     * isso exige Kafka e o relay do outbox. Esta aqui e so entrada: depende de
+     * URL publica HTTPS registrada no Portal do parceiro e da allowlist de IP
+     * no proxy, e nada mais. Nasce `false` porque, ate isso existir, quem
+     * traz os eventos e o polling que ja roda.
+     *
+     * Precisa estar declarada: `validateEnv` devolve `parsed.data`, e chave
+     * nao declarada e DESCARTADA pelo zod — a variavel existiria no ambiente,
+     * o `ConfigService` leria `undefined`, e a rota ficaria morta em silencio.
+     */
+    IFOOD_WEBHOOK_ENABLED: z.enum(['true', 'false']).default('false'),
+    /**
+     * Quanto tempo a rota do iFood espera a INGESTAO antes de devolver 202.
+     *
+     * Existe porque o 202 e um acknowledgment definitivo: o parceiro nao
+     * reentrega evento confirmado. Responder antes de qualquer escrita durar
+     * transformaria um restart no meio da requisicao em evento que nunca
+     * existiu. Dentro deste orcamento a resposta so sai depois do recibo, e
+     * uma falha conhecida vira 5xx (o parceiro reentrega). Estourado o
+     * orcamento vale a regra do parceiro — 202 agora, ingestao seguindo
+     * destacada — porque pedido atrasado ainda e melhor que a loja marcada
+     * offline por resposta lenta.
+     */
+    IFOOD_WEBHOOK_ACK_BUDGET_MS: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(4_500)
+      .default(2_500),
     WEBHOOK_SIGNING_TOLERANCE_SECONDS: z.coerce
       .number()
       .int()
@@ -675,11 +731,20 @@ export const envSchema = z
     // ROTAS & ENTREGAS. Provedores externos, todos OPCIONAIS (degradação graciosa):
     //  - MAPBOX_TOKEN: liga o ROTEAMENTO COM TRÂNSITO AO VIVO (Mapbox driving-traffic).
     //    Ausente → cai no OSRM (rua real, fluxo livre) e o app marca "ETA estimado".
-    //    Token público grátis em mapbox.com; cole aqui e reinicie a API.
+    //    Token de SERVIDOR e SEM restrição de URL — o porquê está logo abaixo.
     //  - OSRM_URL / NOMINATIM_URL: sobrescrevem os serviços públicos (self-host).
     /**
-     * Token de SERVIDOR (`sk.*` de preferência). Compra Directions, Isochrone e
-     * Geocoding server-side. Nunca chega ao navegador.
+     * Token de SERVIDOR. Compra Directions, Isochrone e Geocoding server-side e
+     * nunca chega ao navegador — `routing-provider.publicMapboxToken` só devolve
+     * um valor que comece com `pk.`.
+     *
+     * O que decide este token não é o prefixo, é a RESTRIÇÃO. Uma chamada de
+     * servidor não manda `Referer`, então um token restrito por URL toma 403 —
+     * e o `routing-provider` engole o erro com `if (!res.ok) return null`, o que
+     * derruba a precisão sem deixar rastro no log. Prefira um `pk.*` dedicado,
+     * com os escopos públicos mínimos e sem restrição de URL; use `sk.*` apenas
+     * se alguma API escolhida exigir escopo secreto, porque a partir daí o
+     * vazamento deixa de custar o mapa e passa a custar a conta.
      */
     MAPBOX_TOKEN: z.string().optional(),
     /**

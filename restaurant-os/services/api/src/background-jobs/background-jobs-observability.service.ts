@@ -97,6 +97,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
     completedTotal: 0,
     failedTotal: 0,
     deadLetterJobs: 0,
+    deadLetterNewestAgeSeconds: null,
     schedulerLagSeconds: Object.fromEntries(
       BACKGROUND_JOB_DEFINITIONS.map((definition) => [definition.name, null]),
     ),
@@ -266,8 +267,12 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         '+inf',
         'WITHSCORES',
       );
-      const [queueSnapshots, deadLetterCounts, completedWatermarks] =
-        await Promise.all([
+      const [
+        queueSnapshots,
+        deadLetterCounts,
+        deadLetterNewest,
+        completedWatermarks,
+      ] = await Promise.all([
           Promise.all(
             queues.map(async ([queueName, queue]) => {
               const [counts, pendingJobs, completedJobs, completed, failed] =
@@ -310,6 +315,15 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
             'paused',
             'prioritized',
             'waiting-children',
+          ),
+          // Uma unica entrada, a MAIS RECENTE (`asc = false`). Custa o mesmo
+          // com 1 ou com 71 mil dead letters, e e o que distingue acumulo
+          // historico de sangramento em curso.
+          deadLetterQueue.getJobs(
+            ['wait', 'active', 'delayed', 'failed', 'paused', 'prioritized'],
+            0,
+            0,
+            false,
           ),
           this.watermarks.lastCompletedAt(durableJobNames),
         ]);
@@ -383,11 +397,39 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         requiredWorkerQueues,
         heartbeatMembers.map((member) => this.heartbeatQueueName(member)),
       );
+      const deadLetterNewestTimestamp = deadLetterNewest[0]?.timestamp;
+      const deadLetterNewestAgeSeconds = Number.isFinite(
+        deadLetterNewestTimestamp,
+      )
+        ? Math.max(0, (now - (deadLetterNewestTimestamp as number)) / 1000)
+        : null;
+
+      // JANELA DE SANGRAMENTO. `deadLetterJobs` e um contador cumulativo:
+      // usa-lo como porta binaria (`=== 0`) transformava qualquer mensagem
+      // envenenada de meses atras num 503 permanente. Em producao isso ja
+      // aconteceu — 71 mil dead letters historicos com fila corrente vazia,
+      // quatro workers de pe e lag zero, e ainda assim readiness falsa.
+      //
+      // O problema nao e cosmetico: um sinal que nunca fica verde para de ser
+      // sinal. Degradacao real (worker caido, lag subindo) fica invisivel atras
+      // do vermelho permanente, que e fadiga de alerta por construcao.
+      //
+      // O que responde "estamos sangrando AGORA" e a RECENCIA, nao a contagem.
+      // O acumulo continua publicado em `deadLetterJobs`, com alerta proprio e
+      // runbook de classificacao — ele exige trabalho humano, nao um 503.
+      const bleedingWindowSeconds = this.config.get<number>(
+        'BACKGROUND_JOBS_DEAD_LETTER_BLEEDING_WINDOW_SECONDS',
+        900,
+      );
+      const deadLetterBleeding =
+        deadLetterNewestAgeSeconds !== null &&
+        deadLetterNewestAgeSeconds <= bleedingWindowSeconds;
+
       const ready =
         requiredWorkerQueues.every((queueName) =>
           activeWorkerQueues.has(queueName),
         ) &&
-        deadLetterJobs === 0 &&
+        !deadLetterBleeding &&
         lagHealthy;
 
       this.snapshot = {
@@ -403,6 +445,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         completedTotal: sum(queueSnapshots, (item) => item.completed),
         failedTotal: sum(queueSnapshots, (item) => item.failed),
         deadLetterJobs,
+        deadLetterNewestAgeSeconds,
         schedulerLagSeconds,
         lastProbeErrorAt: this.snapshot.lastProbeErrorAt,
       };

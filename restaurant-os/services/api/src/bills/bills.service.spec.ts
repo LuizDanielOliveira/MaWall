@@ -714,6 +714,9 @@ describe('BillsService workflow guards', () => {
       id: 'payment-1',
       method: PaymentMethod.PIX_EXTERNAL,
       amountCents: 2_000,
+      // O calculo do pago abate estorno por pagamento. Lista vazia = nenhum
+      // estorno; ausente quebrava a soma em vez de somar errado.
+      reversals: [],
     };
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'cash-1' }]),
@@ -749,6 +752,10 @@ describe('BillsService workflow guards', () => {
       externalPaymentRecord: {
         create: jest.fn().mockResolvedValue(payment),
       },
+      // Conta sem divisao: o pagamento abate o total inteiro. O servico
+      // consulta a contagem de quinhoes para escolher entre abater o split e
+      // abater a conta, entao o zero aqui e o que caracteriza este cenario.
+      billSplit: { count: jest.fn().mockResolvedValue(0) },
       paymentCharge: { findFirst: jest.fn().mockResolvedValue(null) },
       idempotencyKey: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -785,14 +792,20 @@ describe('BillsService workflow guards', () => {
       'payment-happy-path-001',
     );
 
-    expect(tx.externalPaymentRecord.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        cashRegisterId: 'cash-1',
-        idempotencyKeyId: 'idempotency-command-1',
-        method: PaymentMethod.PIX_EXTERNAL,
-        amountCents: 2_000,
-      }) as unknown,
-    });
+    // `objectContaining` TAMBEM no topo: o que este teste prova e o vinculo do
+    // pagamento ao caixa aberto e a chave de idempotencia. Fixar o objeto de
+    // chamada inteiro fazia a assercao reprovar quando o servico passou a pedir
+    // um `select` — mudanca que nao toca em nada do que esta sendo verificado.
+    expect(tx.externalPaymentRecord.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          cashRegisterId: 'cash-1',
+          idempotencyKeyId: 'idempotency-command-1',
+          method: PaymentMethod.PIX_EXTERNAL,
+          amountCents: 2_000,
+        }) as unknown,
+      }),
+    );
     expect(tx.idempotencyKey.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -814,6 +827,7 @@ describe('BillsService workflow guards', () => {
       amountCents: 2_000,
       tenderedCents: 2_500,
       changeCents: 500,
+      reversals: [],
     };
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'cash-1' }]),
@@ -846,6 +860,7 @@ describe('BillsService workflow guards', () => {
         findFirst: jest.fn().mockResolvedValue({ id: 'cash-1' }),
       },
       externalPaymentRecord: { create: jest.fn().mockResolvedValue(payment) },
+      billSplit: { count: jest.fn().mockResolvedValue(0) },
       paymentCharge: { findFirst: jest.fn().mockResolvedValue(null) },
       idempotencyKey: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -886,14 +901,18 @@ describe('BillsService workflow guards', () => {
       'payment-cash-change-001',
     );
 
-    expect(tx.externalPaymentRecord.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        amountCents: 2_000,
-        idempotencyKeyId: 'idempotency-command-1',
-        tenderedCents: 2_500,
-        changeCents: 500,
-      }) as unknown,
-    });
+    // Mesma razao do teste anterior: aqui o contrato e "credita so o devido e
+    // registra o troco", nao a forma exata da chamada ao Prisma.
+    expect(tx.externalPaymentRecord.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          amountCents: 2_000,
+          idempotencyKeyId: 'idempotency-command-1',
+          tenderedCents: 2_500,
+          changeCents: 500,
+        }) as unknown,
+      }),
+    );
   });
 
   it('serializes concurrent payments and credits the bill only once', async () => {
@@ -944,12 +963,14 @@ describe('BillsService workflow guards', () => {
                 amountCents: data.amountCents,
                 tenderedCents: data.tenderedCents,
                 changeCents: data.changeCents,
+                reversals: [],
               };
               sharedPayments.push(payment);
               return Promise.resolve(payment);
             },
           ),
       },
+      billSplit: { count: jest.fn().mockResolvedValue(0) },
       paymentCharge: { findFirst: jest.fn().mockResolvedValue(null) },
       idempotencyKey: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),

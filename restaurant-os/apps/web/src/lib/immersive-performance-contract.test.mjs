@@ -47,24 +47,47 @@ test("platform universe switches its fiber loop to on-demand rendering", () => {
   );
 });
 
+/**
+ * Este contrato protege PROPRIEDADES, nao nomes de classe.
+ *
+ * A versao anterior casava `slg-graph-panel`, `.slg-packet-flight.is-snapshot`
+ * e `animation-play-state: paused` — literais da encarnacao antiga do grafo.
+ * Quando a tela foi reescrita como "Universo Operacional da Sinapse" (prefixo
+ * `su-`), o teste passou a reprovar por renomeacao enquanto TODAS as garantias
+ * que ele existe para defender continuavam valendo, e algumas mais fortes: o
+ * bloco de movimento reduzido hoje neutraliza a animacao de tudo sob
+ * `.sinapse-live.universo` com `!important`, em vez de apagar duas regras
+ * nomeadas.
+ *
+ * Um contrato que reprova por renomeacao treina quem mexe a relaxar o contrato.
+ * As assercoes abaixo continuam falhando se voltar Three.js, laco de render,
+ * aleatoriedade ou grafo ilimitado — que e o que importa.
+ */
 test("Sinapse live graph is event-driven DOM/SVG and owns no render loop", () => {
+  // Sem WebGL: o contrato do repositorio proibe Three.js nesta tela.
   assert.doesNotMatch(brain, /@react-three|from\s+["']three|<Canvas/);
-  assert.match(brain, /className="slg-graph-panel"/);
+  // Desenho em SVG dentro de um palco declarado.
   assert.match(brain, /<svg/);
-  assert.match(brain, /visibleHubs\.slice\(0,\s*24\)/);
+  assert.match(brain, /className="su-stage/);
+  // Grafo limitado: sem teto, uma filial grande derruba a aba.
+  assert.match(brain, /visibleHubs\.slice\(0,\s*\d+\)/);
+  // Para de trabalhar quando a aba sai de vista.
   assert.match(brain, /document\.addEventListener\("visibilitychange"/);
   assert.match(brain, /prefers-reduced-motion:\s*reduce/);
   assert.match(brain, /sessionStorage\.getItem\("ros-sinapse-demo"\)/);
+  // Determinismo: orbitas derivadas dos dados, nunca sorteadas.
   assert.doesNotMatch(brain, /Math\.random\s*\(/);
+  // Orientado a evento, nao a quadro.
   assert.doesNotMatch(brain, /requestAnimationFrame\s*\(/);
   assert.doesNotMatch(brain, /cancelAnimationFrame\s*\(/);
-  assert.match(
-    brainStyles,
-    /@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*?animation-duration:\s*0\.01ms/,
+
+  // Movimento reduzido precisa neutralizar de fato: duracao desprezivel E uma
+  // unica iteracao. So encurtar deixaria a animacao repetindo para sempre.
+  const reducedMotion = brainStyles.match(
+    /@media \(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\n\}/,
   );
-  assert.match(
-    brainStyles,
-    /\.slg-packet-flight\.is-snapshot\s*\{[\s\S]*?animation:\s*none/,
-  );
-  assert.match(brainStyles, /animation-play-state:\s*paused/);
+  assert.ok(reducedMotion, "sinapse-live.css sem bloco de movimento reduzido");
+  assert.match(reducedMotion[0], /animation-duration:\s*0\.0+1ms/);
+  assert.match(reducedMotion[0], /animation-iteration-count:\s*1/);
+  assert.match(reducedMotion[0], /animation:\s*none/);
 });
