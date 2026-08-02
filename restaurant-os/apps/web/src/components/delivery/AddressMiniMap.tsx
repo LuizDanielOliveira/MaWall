@@ -8,6 +8,7 @@ import {
   type MapboxMarker,
   type PolygonFeature,
 } from "../../lib/mapbox-gl-loader";
+import { deliveryPalette } from "./geo-sim";
 
 /**
  * MINIMAPA DO ENDERECO — o mapa ao lado de quem esta digitando.
@@ -309,6 +310,7 @@ function circlePolygon(
   index: number,
   maxKm: number,
 ): PolygonFeature {
+  const palette = deliveryPalette();
   const steps = 64;
   const coordinates: Array<[number, number]> = [];
   // 1 grau de latitude ~ 111,32 km; longitude encolhe com o cosseno da latitude.
@@ -326,7 +328,13 @@ function circlePolygon(
     geometry: { type: "Polygon", coordinates: [coordinates] },
     properties: {
       // O anel do raio maximo e o limite comercial: cor de aviso, nao de faixa.
-      color: radiusKm >= maxKm ? "#f97316" : "#2563eb",
+      //
+      // Vem da paleta, nao de hex fixo. O Mapbox pinta por valor concreto (nao
+      // le CSS var), entao `deliveryPalette()` resolve o token e guarda o
+      // resultado por tema — com hex cravado aqui, o minimapa ficava com a cor
+      // do tema claro tambem no escuro. Os tokens escolhidos sao exatamente os
+      // que ja tinham estes valores como fallback: --ros-attention e --ros-info.
+      color: radiusKm >= maxKm ? palette.zones[2] : palette.routeSelected,
       index,
     },
   };

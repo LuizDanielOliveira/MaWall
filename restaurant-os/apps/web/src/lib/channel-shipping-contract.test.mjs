@@ -496,7 +496,12 @@ test("registering the external order is a step of its own, never a driver", () =
   // O id do pedido no parceiro e gravado ANTES do pedido de entregador.
   const registerAt = request.indexOf("createShippingExternalOrder!");
   const persistAt = request.indexOf("externalOrderAt: new Date()");
-  const driverAt = request.indexOf("partner.adapter.requestDriver!");
+  // Sem o `!` de proposito. O `no-unnecessary-type-assertion` removeu a assercao
+  // do fonte — corretamente: existe `if (typeof partner.adapter.requestDriver
+  // !== 'function') throw` logo acima, entao o TypeScript ja estreita o tipo e o
+  // `!` era ruido. O marcador aqui e a CHAMADA, que e o que este teste afirma
+  // (ordem entre registrar, gravar o id e pedir entregador) — nao a sintaxe.
+  const driverAt = request.indexOf("await partner.adapter.requestDriver(");
   assert.ok(registerAt > -1 && persistAt > -1 && driverAt > -1);
   assert.ok(
     registerAt < persistAt && persistAt < driverAt,
