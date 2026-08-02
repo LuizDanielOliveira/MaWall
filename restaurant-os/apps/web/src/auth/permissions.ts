@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { AuthUser } from "../lib/api";
 import { useAuth } from "./auth-context";
 
@@ -35,22 +34,4 @@ export function usePermissions() {
     canAny: (permissions: string[]) => hasAnyPermission(user, permissions),
     canAll: (permissions: string[]) => hasAllPermissions(user, permissions),
   };
-}
-
-type CanProps = {
-  permission?: string;
-  anyOf?: string[];
-  allOf?: string[];
-  fallback?: ReactNode;
-  children: ReactNode;
-};
-
-/** Renderiza children apenas se o usuario tiver a(s) permissao(oes). */
-export function Can({ permission, anyOf, allOf, fallback = null, children }: CanProps) {
-  const { user } = useAuth();
-  const allowed =
-    (permission ? hasPermission(user, permission) : true) &&
-    (anyOf ? hasAnyPermission(user, anyOf) : true) &&
-    (allOf ? hasAllPermissions(user, allOf) : true);
-  return <>{allowed ? children : fallback}</>;
 }

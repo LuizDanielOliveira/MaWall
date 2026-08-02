@@ -16,7 +16,6 @@ import {
   api,
   type ChannelDriverRequest,
   type ChannelExternalOrderGap,
-  type ChannelExternalOrderRequirement,
   type ChannelShippingQuote,
   type DeliveryDto,
 } from "../../lib/api";
