@@ -288,6 +288,12 @@ export class DirectOrderService {
 
       const lines: DirectOrderLine[] = [];
       const byStation = new Map<string, string[]>();
+      /**
+       * Itens que nascem ENTREGUES: sem praca de producao, ou venda de rua.
+       * Eles pulam preparo e entrega em um unico instante, e e por isso que
+       * precisam de tratamento proprio na baixa de estoque logo abaixo.
+       */
+      const immediateItemIds: string[] = [];
 
       for (const [lineIndex, requested] of input.items.entries()) {
         const product = productById.get(requested.productId)!;
@@ -334,6 +340,7 @@ export class DirectOrderService {
           });
         }
 
+        if (!hasStation) immediateItemIds.push(item.id);
         lines.push({
           orderItemId: item.id,
           productId: product.id,
@@ -424,6 +431,37 @@ export class DirectOrderService {
         lines.map((line) => line.orderItemId),
         'ON_ORDER_SENT',
       );
+
+      /**
+       * BAIXA DE ESTOQUE DE ITEM QUE JA NASCE ENTREGUE.
+       *
+       *  so consome quando o timing configurado na
+       * filial e IGUAL ao evento passado. A venda direta disparava apenas
+       * ON_ORDER_SENT — entao, numa filial configurada em ON_ITEM_READY ou
+       * ON_ITEM_DELIVERED (que e o padrao mais comum), a venda de balcao e a
+       * venda de rua NUNCA baixavam ingrediente. O item nascia entregue e o
+       * evento de entrega nunca era disparado por ninguem: a cozinha, que
+       * normalmente dispara, nao participa dessa venda.
+       *
+       * Estes itens atravessam preparo e entrega no MESMO instante, entao os
+       * tres eventos ja aconteceram de fato. Disparar os tres e correto e nao
+       * duplica: a propria funcao ignora o evento que nao casa com a config,
+       * logo exatamente UM deles consome.
+       */
+      if (immediateItemIds.length > 0) {
+        await this.stock.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          immediateItemIds,
+          'ON_ITEM_READY',
+        );
+        await this.stock.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          immediateItemIds,
+          'ON_ITEM_DELIVERED',
+        );
+      }
 
       await this.events.appendWithin(tx, {
         tenantId: user.tenantId,
