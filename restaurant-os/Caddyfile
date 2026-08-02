@@ -62,7 +62,16 @@
 	# Mesma politica de cache do serve.mjs: o HTML de entrada nunca pode ser
 	# imutavel (o service worker do PWA precisa enxergar build novo), e o que tem
 	# hash no nome pode ser cacheado para sempre.
-	header /index.html Cache-Control "no-store"
+	#
+	# O matcher precisa ser por AUSENCIA DE EXTENSAO, nao `/index.html`: o SPA
+	# entrega o mesmo HTML em `/`, `/app/delivery` e qualquer rota funda via
+	# try_files, e o matcher roda sobre o caminho PEDIDO, nao sobre o arquivo
+	# servido. Com a regra literal, so `/index.html` recebia `no-store` e todo o
+	# resto saia sem politica nenhuma — justamente o caminho por onde um HTML
+	# velho continuaria apontando para um bundle que nao existe mais.
+	@spa path_regexp ^/[^.]*$
+	header @spa Cache-Control "no-store"
+	header *.html Cache-Control "no-store"
 	header /sw.js Cache-Control "no-cache"
 	header /assets/* Cache-Control "public, max-age=31536000, immutable"
 
