@@ -381,8 +381,20 @@ export type AuthUser = {
   status?: UserStatus;
   roles: string[];
   permissions: string[];
+  /**
+   * Recorte do produto que este usuario enxerga — NAO e autoridade.
+   *
+   * Opcional de proposito: um backend anterior a este campo simplesmente nao o
+   * manda, e `undefined` cai no comportamento de sempre (FULL). A navegacao
+   * final e a INTERSECAO desta visao com `permissions`, entao ela nunca revela
+   * secao que o RBAC ja nao liberava.
+   */
+  operationalView?: OperationalView;
   isSuperAdmin?: boolean;
 };
+
+/** FULL = o produto inteiro. STREET = quem vende na rua, sem salao nem mesa. */
+export type OperationalView = "FULL" | "STREET";
 
 export type PlatformTenant = {
   id: string;
@@ -458,6 +470,8 @@ export type AdminUser = {
   name: string;
   email: string;
   status: UserStatus;
+  /** Recorte de tela do usuario; ausente em backend antigo = FULL. */
+  operationalView?: OperationalView;
   lastLoginAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -6701,7 +6715,7 @@ export const api = {
   updateUser(
     token: string,
     id: string,
-    body: { name?: string; email?: string },
+    body: { name?: string; email?: string; operationalView?: OperationalView },
   ) {
     return apiFetch<AdminUserDetail>(`/users/${id}`, {
       method: "PATCH",

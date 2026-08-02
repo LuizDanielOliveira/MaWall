@@ -1,5 +1,9 @@
 export const DASHBOARD_SECTION_IDS = Object.freeze([
   "overview",
+  // Venda rapida: a tela de quem atende em pe, no celular, sem mesa. E a
+  // primeira secao da visao STREET e nao aparece para quem esta em FULL sem
+  // permissao de criar pedido.
+  "sell",
   "floor",
   "tables",
   "kitchen",

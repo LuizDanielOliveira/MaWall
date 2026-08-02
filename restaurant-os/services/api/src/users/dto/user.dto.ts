@@ -1,7 +1,9 @@
+import { OperationalView } from '@prisma/client';
 import {
   ArrayNotEmpty,
   IsArray,
   IsEmail,
+  IsEnum,
   IsOptional,
   IsString,
   MaxLength,
@@ -38,6 +40,20 @@ export class UpdateUserDto {
   @IsOptional()
   @IsEmail()
   email?: string;
+
+  /**
+   * Recorte do produto que este usuario enxerga. Fica no MESMO endpoint que ja
+   * edita o usuario (`PATCH /users/:id`), protegido por `user.manage` e pelo
+   * StepUpGuard — ligar ou desligar uma visao e mudanca de superficie e merece
+   * a mesma cerimonia de trocar cargo, nao um atalho sem segundo fator.
+   *
+   * `@IsEnum` fecha a porta para valor arbitrario: com `forbidNonWhitelisted`
+   * ativo no app, qualquer string fora de FULL/STREET reprova em 400 antes de
+   * chegar ao banco.
+   */
+  @IsOptional()
+  @IsEnum(OperationalView)
+  operationalView?: OperationalView;
 }
 
 export class ResetPasswordDto {

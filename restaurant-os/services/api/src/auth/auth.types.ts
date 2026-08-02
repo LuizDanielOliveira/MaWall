@@ -7,6 +7,15 @@ export type AuthUser = {
   email: string;
   name: string;
   authVersion: number;
+  /**
+   * Recorte de TELA do usuario (FULL | STREET) — nunca autoridade.
+   *
+   * Declarado aqui porque `findAuthUserById` ja devolvia o campo em runtime e
+   * ele viaja para o frontend pelos spreads `...authUser` das respostas de
+   * auth; sem estar no tipo, some do `req.authUser` e qualquer consumo futuro
+   * ficaria as cegas. Autorizacao continua sendo `permissions`, so.
+   */
+  operationalView: string;
   roles: string[];
   permissions: string[];
 };

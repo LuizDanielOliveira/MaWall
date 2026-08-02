@@ -23,6 +23,7 @@ import {
   PlugZap,
   Search as MagnifyingGlass,
   Settings,
+  ShoppingBag,
   ShieldCheck,
   Siren,
   Sparkles,
@@ -155,6 +156,9 @@ const sections: Array<{
   { id: "alerts", group: "now", icon: <Siren size={18} /> },
   { id: "delivery", group: "now", icon: <Bike size={18} /> },
   { id: "tables", group: "service", icon: <Table2 size={18} /> },
+  // Venda rapida encabeca o grupo de atendimento: na visao de rua ela e a
+  // tela inicial, e na visao completa ela so aparece para quem cria pedido.
+  { id: "sell", group: "service", icon: <ShoppingBag size={18} /> },
   { id: "orders", group: "service", icon: <ClipboardList size={18} /> },
   { id: "billing", group: "service", icon: <CreditCard size={18} /> },
   { id: "customers", group: "service", icon: <Users size={18} /> },

@@ -34,6 +34,7 @@ import {
 import { FloorSection } from "../features/floor/FloorSection";
 import { TablesSection } from "../features/operations/TablesSection";
 import { OverviewSection } from "../features/overview/OverviewSection";
+import { SellCenter } from "../components/sell/SellCenter";
 import { getOperationalProfile } from "./operational-shared";
 import { LoadingPanel } from "./LoadingPanel";
 import "../features/overview/overview-v2.css";
@@ -179,6 +180,8 @@ function warmSectionModule(section: AppSection) {
 
 // Permissions that unlock each sidebar section (any one is enough).
 const sectionPermissions: Partial<Record<AppSection, string[]>> = {
+  // Vender exige criar pedido, nao so ver: a tela existe para registrar venda.
+  sell: ["order.create"],
   floor: ["floor_map.view", "table.view"],
   tables: ["table.view"],
   kitchen: ["kitchen.queue.view"],
@@ -241,8 +244,8 @@ export function OperationalDashboard() {
           : "degraded";
   const permissions = user?.permissions ?? [];
   const operationalProfile = useMemo(
-    () => getOperationalProfile(user?.roles ?? [], permissions, t),
-    [permissions, user?.roles, t],
+    () => getOperationalProfile(user?.roles ?? [], permissions, t, user?.operationalView),
+    [permissions, user?.roles, t, user?.operationalView],
   );
   const initialRoute = useMemo(
     () => parseDashboardRoute(window.location.pathname),
@@ -862,6 +865,8 @@ export function OperationalDashboard() {
           />
         );
 
+      case "sell":
+        return <SellCenter token={token} />;
       case "orders":
         return (
           <>

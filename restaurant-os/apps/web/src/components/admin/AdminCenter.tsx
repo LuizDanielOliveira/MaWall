@@ -8,6 +8,7 @@ import {
   ShieldAlert,
   UserPlus,
   Users,
+  ShoppingBag,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -319,6 +320,27 @@ function UserDetail({
           <div className="adm-detail-actions">
             <button className="cust-ghost" onClick={() => setPwOpen((v) => !v)}>
               <KeyRound size={14} /> {t("admin.users.password")}
+            </button>
+            {/* Visao de rua: recorte de TELA, nao de autoridade. Fica junto de
+                Ativar/Desativar porque e a mesma natureza de decisao (muda o
+                que a pessoa encontra ao entrar), e usa o mesmo PATCH protegido
+                por user.manage + segundo fator. Nao mexe em cargo nem em
+                permissao: desligar devolve o produto inteiro na hora. */}
+            <button
+              className={user.operationalView === "STREET" ? "adm-danger" : "cust-ghost"}
+              onClick={() =>
+                action.mutate(() =>
+                  api.updateUser(token, user.id, {
+                    operationalView:
+                      user.operationalView === "STREET" ? "FULL" : "STREET",
+                  }),
+                )
+              }
+            >
+              <ShoppingBag size={14} />{" "}
+              {user.operationalView === "STREET"
+                ? t("admin.users.streetViewOff")
+                : t("admin.users.streetViewOn")}
             </button>
             <button
               className={user.status === "ACTIVE" ? "adm-danger" : "cust-ghost"}

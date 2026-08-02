@@ -1,5 +1,6 @@
 export const DASHBOARD_SECTION_IDS: readonly [
   "overview",
+  "sell",
   "floor",
   "tables",
   "kitchen",

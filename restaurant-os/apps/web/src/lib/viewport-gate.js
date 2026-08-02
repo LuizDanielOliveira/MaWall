@@ -27,6 +27,17 @@ export const SMALL_SCREEN_SECTIONS = Object.freeze([
   "reports",
   "customers",
   "settings",
+  // `sell` e a UNICA excecao que COMANDA operacao nesta lista, e entra por um
+  // motivo que as outras nao tem: ela foi desenhada PARA o telefone, nao
+  // adaptada para ele. As demais seções operacionais sao consoles densos —
+  // tabela, filtro, multiplas colunas — e a regra existe porque despachar
+  // operacao num console espremido gera erro caro. A venda de rua e o oposto:
+  // uma coluna, alvo grande, total fixo na base, um botao. Bloquea-la em tela
+  // pequena seria bloquear justamente o dispositivo para o qual ela existe.
+  //
+  // O limite continua valendo para orders, billing, cash, menu e inventory: o
+  // vendedor confere e ajusta essas telas no computador, e vende no celular.
+  "sell",
 ]);
 
 /**

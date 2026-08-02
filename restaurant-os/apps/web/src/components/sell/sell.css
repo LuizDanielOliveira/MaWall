@@ -1,0 +1,205 @@
+/* ==========================================================================
+   VENDER — superficie de venda rapida para quem atende EM PE, no celular.
+   Estrutural aqui; cor SO por token (--ros-*), como o resto do V2.
+   ========================================================================== */
+
+.sell-page {
+  display: flex;
+  flex-direction: column;
+  gap: .9rem;
+  /* Espaco para a barra fixa do total nao cobrir o ultimo produto. */
+  padding-block-end: 6.5rem;
+}
+
+.sell-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+}
+
+.sell-eyebrow {
+  margin: 0;
+  font-size: .68rem;
+  font-weight: 760;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+.sell-title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 780;
+  color: var(--ros-text);
+}
+
+.sell-receipt {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin: 0;
+  padding: .4rem .7rem;
+  border-radius: .7rem;
+  background: var(--ros-success-soft);
+  color: var(--ros-success);
+  font-size: .82rem;
+  font-weight: 700;
+}
+
+.sell-search {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .1rem .8rem;
+  border: 1px solid var(--ros-border);
+  border-radius: .8rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-muted);
+}
+
+.sell-search input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text);
+  /* 16px evita o zoom automatico do iOS ao focar o campo. */
+  font-size: 1rem;
+  min-block-size: 2.9rem;
+  outline: none;
+}
+
+/* Uma coluna no celular; cresce por espaco disponivel, nao por breakpoint
+   nomeado — a mesma tela serve telefone na rua e balcao com tablet. */
+.sell-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: .55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sell-product {
+  inline-size: 100%;
+  /* Alvo grande: dedo em movimento, nao mouse. */
+  min-block-size: 4.6rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: .25rem;
+  padding: .7rem .8rem;
+  border: 1px solid var(--ros-border);
+  border-radius: .85rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.sell-product:active { background: var(--ros-surface-sunken); }
+
+.sell-product-name { font-size: .88rem; font-weight: 700; }
+.sell-product-price { font-size: .84rem; color: var(--ros-text-muted); }
+
+.sell-cart {
+  border: 1px solid var(--ros-border-strong);
+  border-radius: .9rem;
+  background: var(--ros-surface-raised);
+  padding: .6rem;
+}
+
+.sell-cart ul { margin: 0; padding: 0; list-style: none; }
+
+.sell-cart li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: .6rem;
+  padding-block: .45rem;
+  border-block-end: 1px solid var(--ros-border);
+}
+
+.sell-cart li:last-child { border-block-end: 0; }
+.sell-cart-name { font-size: .88rem; font-weight: 650; color: var(--ros-text); }
+
+.sell-cart-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.sell-cart-controls button {
+  inline-size: 2.4rem;
+  block-size: 2.4rem;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--ros-border);
+  border-radius: .6rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  cursor: pointer;
+}
+
+.sell-cart-controls b { min-inline-size: 1.4rem; text-align: center; font-variant-numeric: tabular-nums; }
+.sell-cart-total { font-size: .88rem; font-weight: 720; font-variant-numeric: tabular-nums; color: var(--ros-text); }
+
+.sell-customer {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  padding-block-start: .6rem;
+}
+
+.sell-customer span { font-size: .75rem; color: var(--ros-text-muted); }
+
+.sell-customer input {
+  min-block-size: 2.8rem;
+  padding-inline: .7rem;
+  border: 1px solid var(--ros-border);
+  border-radius: .7rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 1rem;
+}
+
+/* O total nunca sai da tela: e o numero que decide a conversa com o cliente. */
+.sell-bar {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  padding: .7rem 1rem calc(.7rem + env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface-raised);
+}
+
+.sell-bar-total { display: flex; flex-direction: column; line-height: 1.15; }
+.sell-bar-total span { font-size: .72rem; color: var(--ros-text-muted); }
+.sell-bar-total b { font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--ros-text); }
+
+.sell-confirm {
+  flex: 1;
+  min-block-size: 3.1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  border: 0;
+  border-radius: .8rem;
+  background: var(--ros-brand);
+  color: var(--ros-text-inverse);
+  font-size: .95rem;
+  font-weight: 760;
+  cursor: pointer;
+}
+
+.sell-confirm:disabled { opacity: .5; cursor: not-allowed; }
+
+.sell-empty { margin: 0; padding: 1.4rem 0; color: var(--ros-text-muted); font-size: .88rem; }
+.sell-error { margin: 0; color: var(--ros-danger); font-size: .84rem; font-weight: 650; }

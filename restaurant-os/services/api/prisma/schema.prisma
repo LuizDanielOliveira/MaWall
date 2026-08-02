@@ -18,6 +18,28 @@ enum UserStatus {
   BLOCKED
 }
 
+/// Qual RECORTE do sistema o usuario enxerga — nao o que ele PODE fazer.
+///
+/// Isto e deliberadamente separado de papel e de permissao. O papel diz o cargo
+/// e a permissao diz a autoridade; a visao diz apenas quanto do produto aparece
+/// na tela. Precisa ser um eixo proprio porque o dono liga e desliga a visao em
+/// usuario JA ATIVO: amarrar ao papel obrigaria a trocar o cargo da pessoa e
+/// derrubaria as permissoes que ela ja tem.
+///
+/// INVARIANTE DE SEGURANCA: a visao so RESTRINGE. A navegacao resultante e
+/// sempre a intersecao entre as secoes da visao e as permissoes reais do
+/// usuario, entao ligar uma visao nunca pode revelar nem liberar nada que o
+/// RBAC ja nao permitisse. Quem prova isso e o teste de contrato do perfil.
+///
+/// FULL   — o produto inteiro, como sempre foi. Default de todo mundo.
+/// STREET — quem vende na rua, na feira, no quiosque: sem salao, sem mesa, sem
+///          cozinha. Estoque, relatorios, pedidos, contas, clientes, caixa,
+///          cardapio e configuracoes, com a venda rapida na frente.
+enum OperationalView {
+  FULL
+  STREET
+}
+
 enum TableStatus {
   AVAILABLE
   OCCUPIED
@@ -949,6 +971,9 @@ model User {
   email                String     @unique
   passwordHash         String
   status               UserStatus @default(ACTIVE)
+  /// Default FULL de proposito: a coluna nasce em todo usuario que ja existe
+  /// sem mudar nada para ninguem. Ligar a visao e sempre um ato explicito.
+  operationalView      OperationalView @default(FULL)
   authVersion          Int        @default(1)
   // Convites criam a identidade sem compartilhar uma senha inicial. Enquanto
   // nulo, nenhuma autenticacao por senha e aceita para essa identidade.

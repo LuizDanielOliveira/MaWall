@@ -20,6 +20,7 @@ type AuthUserRow = {
   name: string;
   authVersion: number | bigint | string;
   status: string;
+  operationalView: string;
   roles: string[] | null;
   permissions: string[] | null;
 };
@@ -99,6 +100,10 @@ export class UsersService {
         u."name",
         u."authVersion",
         u."status"::text AS "status",
+        -- Uma coluna a mais na MESMA query. Buscar a visao num segundo SELECT
+        -- custaria uma ida ao banco em cada uma das 356 rotas autenticadas, que
+        -- e exatamente o que esta query foi escrita para evitar.
+        u."operationalView"::text AS "operationalView",
         COALESCE(
           ARRAY(
             SELECT DISTINCT r."key"
@@ -141,6 +146,11 @@ export class UsersService {
       // BigInt/string em SQL bruto. O guard compara com `===` contra o número do
       // JWT, então normalizar aqui é obrigatório — sem isto toda sessão cairia.
       authVersion: Number(user.authVersion),
+      // Recorte de tela, nunca de autoridade: quem consome isto no frontend
+      // INTERSECTA as secoes da visao com estas mesmas `permissions`. A visao
+      // some da resposta como texto simples justamente para nao virar um
+      // segundo eixo de permissao por engano.
+      operationalView: user.operationalView,
       roles: user.roles ?? [],
       permissions: user.permissions ?? [],
     };
@@ -157,6 +167,7 @@ export class UsersService {
         name: true,
         email: true,
         status: true,
+        operationalView: true,
         lastLoginAt: true,
         createdAt: true,
         updatedAt: true,
@@ -183,6 +194,7 @@ export class UsersService {
         name: true,
         email: true,
         status: true,
+        operationalView: true,
         lastLoginAt: true,
         createdAt: true,
         updatedAt: true,
@@ -302,6 +314,14 @@ export class UsersService {
                 email: dto.email.trim().toLowerCase(),
                 authVersion: { increment: 1 },
               }
+            : {}),
+          // A visao muda o que o usuario ENXERGA, nunca o que ele PODE. Por
+          // isso ela nao mexe em `authVersion` (que invalida sessao) nem toca
+          // em papel/permissao: quem esta logado passa a ver o recorte novo no
+          // proximo carregamento do /auth/me, sem ser deslogado no meio de uma
+          // venda. A troca fica registrada na auditoria abaixo, como as demais.
+          ...(dto.operationalView !== undefined
+            ? { operationalView: dto.operationalView }
             : {}),
         },
       });
