@@ -94,6 +94,24 @@ export class DirectOrderService {
     const branchId = this.requireBranch(user);
     this.validateInput(input);
 
+    /**
+     * VENDA DE RUA NAO TEM FILA DE PRODUCAO.
+     *
+     * Quem vende na rua entrega no ato: o produto sai da caixa para a mao do
+     * cliente. Mandar essa venda para cozinha ou bar criaria comanda que
+     * ninguem vai puxar e deixaria o pedido eternamente EM PREPARO — numero
+     * errado no painel e no relatorio.
+     *
+     * A decisao vem do BANCO, pela visao do proprio ator, e nao de um campo do
+     * corpo da requisicao: cliente nenhum pode pedir para pular a producao de
+     * um restaurante escolhendo um booleano.
+     */
+    const actor = await this.prisma.user.findUnique({
+      where: { id: user.sub },
+      select: { operationalView: true },
+    });
+    const streetSale = actor?.operationalView === 'STREET';
+
     const productIds = [...new Set(input.items.map((item) => item.productId))];
     const products = await this.prisma.product.findMany({
       where: {
@@ -183,7 +201,7 @@ export class DirectOrderService {
       if (product.category && !product.category.isActive) {
         throw new BadRequestException(`Categoria inativa: ${product.name}.`);
       }
-      if (product.type !== ProductType.SERVICE && !product.kitchenStationId) {
+      if (!streetSale && product.type !== ProductType.SERVICE && !product.kitchenStationId) {
         throw new BadRequestException(
           `${product.name} precisa de uma praça de produção.`,
         );
@@ -233,9 +251,11 @@ export class DirectOrderService {
         return sum + unit * requested.quantity;
       }, 0);
       const totalCents = subtotalCents + Math.max(0, input.extraFeeCents ?? 0);
-      const hasProduction = input.items.some((requested) =>
-        Boolean(productById.get(requested.productId)?.kitchenStationId),
-      );
+      const hasProduction =
+        !streetSale &&
+        input.items.some((requested) =>
+          Boolean(productById.get(requested.productId)?.kitchenStationId),
+        );
       const sentAt = new Date();
 
       const order = await tx.order.create({
@@ -271,7 +291,7 @@ export class DirectOrderService {
 
       for (const [lineIndex, requested] of input.items.entries()) {
         const product = productById.get(requested.productId)!;
-        const hasStation = Boolean(product.kitchenStationId);
+        const hasStation = !streetSale && Boolean(product.kitchenStationId);
         const chosen = resolvedByLine.get(lineIndex);
         const unitPriceCents = product.priceCents + (chosen?.extraCents ?? 0);
         const item = await tx.orderItem.create({
@@ -328,7 +348,7 @@ export class DirectOrderService {
             })) ?? [],
         });
 
-        if (product.kitchenStationId) {
+        if (!streetSale && product.kitchenStationId) {
           const stationItems = byStation.get(product.kitchenStationId) ?? [];
           stationItems.push(item.id);
           byStation.set(product.kitchenStationId, stationItems);
