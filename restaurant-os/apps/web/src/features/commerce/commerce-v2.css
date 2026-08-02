@@ -2383,3 +2383,67 @@
   flex: 1;
   min-inline-size: 0;
 }
+
+/* ==========================================================================
+   PEDIDOS NO CELULAR — o caminho ate o primeiro pedido.
+   ==========================================================================
+   PROBLEMA MEDIDO. Em 430px, a tela de Pedidos empilhava, cada um ocupando a
+   largura inteira: busca, ordenacao e QUATRO selects de filtro (status, origem,
+   mesa, periodo), o botao de atualizar, o "so atrasados" e SEIS cartoes de
+   metrica em duas colunas. Somando os cartoes de topo, davam quase tres telas
+   de rolagem antes de aparecer um unico pedido — numa tela cuja razao de existir
+   e mostrar pedidos.
+
+   O conteudo nao muda: nada e escondido de quem opera. O que muda e a densidade,
+   porque num telefone o filtro e ocasional e a LISTA e o tempo todo. Filtros
+   passam a dividir a linha em dois; metricas viram tres por linha, compactas.
+   ========================================================================== */
+@media (max-width: 40rem) {
+  /* Grade explicita: a busca atravessa, os filtros pareiam. Quatro selects em
+     duas linhas no lugar de quatro linhas. */
+  .commerce-v2 :where(.orders-toolbar, .billing-toolbar) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.45rem;
+    padding: 0.55rem;
+  }
+
+  .commerce-v2 :where(.orders-search, .billing-search),
+  .commerce-v2 :where(.orders-late-toggle) {
+    grid-column: 1 / -1;
+  }
+
+  .commerce-v2 :where(.orders-toolbar, .billing-toolbar) select {
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  /* O botao de atualizar nao merece uma linha propria: ele acompanha o ultimo
+     filtro. */
+  .commerce-v2 .orders-refresh-button {
+    grid-column: auto;
+    inline-size: 100%;
+  }
+
+  /* Seis metricas em duas colunas empurravam a lista para fora da tela. Tres
+     por linha cabem porque o numero e curto e o rotulo e uma palavra. */
+  .commerce-v2 .orders-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.4rem;
+  }
+
+  .commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) {
+    min-block-size: 3.2rem;
+    padding: 0.5rem 0.55rem;
+    gap: 0.1rem;
+  }
+
+  .commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) > span:first-child {
+    font-size: 0.58rem;
+    letter-spacing: 0.04em;
+  }
+
+  .commerce-v2 :where(.orders-metric, .billing-metric, .cash-metric) strong {
+    font-size: 1.15rem;
+  }
+}
