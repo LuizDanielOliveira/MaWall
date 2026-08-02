@@ -18,11 +18,18 @@
  *   pnpm check:prod:headers
  *   PROD_WEB_URL=https://outra-origem.exemplo pnpm check:prod:headers
  *
- * Ainda NAO esta no `check:web:quality` de proposito: enquanto o servico nao
- * apontar para o manifesto, ele reprova por um motivo legitimo, e somar mais um
- * gate vermelho a um CI ja vermelho so aumentaria o ruido. Assim que a origem
- * passar, promova-o para o pipeline — o commit que fizer isso deve remover este
- * paragrafo.
+ * NAO ENTRA no `check:web:quality`, e isso e decisao de desenho, nao pendencia.
+ * CI prova a MUDANCA; esta sonda prova o DEPLOY. Sao coisas diferentes:
+ *
+ *   - o contrato (o `Caddyfile` declara os cabecalhos) e enforced no CI por
+ *     `check-web-security-baseline.mjs`, que reprova se alguem apagar um
+ *     cabecalho — provado por teste negativo;
+ *   - amarrar o CI a uma requisicao para a producao deixaria um PR vermelho
+ *     porque a producao piscou, e um PR verde nao provaria nada sobre o deploy
+ *     que ainda nem aconteceu.
+ *
+ * Use depois de publicar, ou quando desconfiar da origem. Em 02/08/2026, com o
+ * Caddyfile no ar, os 6 cabecalhos passam.
  */
 const target = process.env.PROD_WEB_URL ?? "https://restaurant-os.up.railway.app";
 
