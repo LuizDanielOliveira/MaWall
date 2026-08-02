@@ -325,10 +325,28 @@ function validateWebManifest(manifest, rootManifest) {
   // diferença) arriscaria recriar exatamente o bloqueio silencioso que custou
   // horas para achar.
   //
-  // Esta asserção é o que impede os dois arquivos de divergirem em silêncio.
+  // Ele NÃO declara `startCommand`, e isso foi APRENDIDO em produção, não
+  // escolhido: com o comando do manifesto o deploy falhou duas vezes com
+  // `corepack: command not found`. O Railpack detecta o web como site estático e
+  // entrega uma imagem que só tem Caddy — sem Node, sem corepack, sem pnpm. O
+  // `serve.mjs` não tem como executar ali. (Nas duas tentativas o healthcheck
+  // barrou a troca e o site seguiu no ar; é para isso que ele existe.)
+  //
+  // Consequência de desenho: em produção quem serve é o Caddy, então os
+  // cabeçalhos de segurança precisam vir do `Caddyfile` do repositório — não do
+  // serve.mjs, que segue sendo o servidor local e de preview.
+  //
+  // Esta asserção é o que impede os dois arquivos de divergirem em silêncio:
+  // toda chave que a raiz declara tem de valer o mesmo que no manifesto do web.
+  for (const [key, value] of Object.entries(rootManifest.deploy ?? {})) {
+    invariant(
+      JSON.stringify(deploy[key]) === JSON.stringify(value),
+      `ROOT_RAILWAY_MANIFEST_OUT_OF_SYNC_WITH_WEB:${key}`,
+    );
+  }
   invariant(
-    JSON.stringify(rootManifest.deploy) === JSON.stringify(deploy),
-    "ROOT_RAILWAY_MANIFEST_OUT_OF_SYNC_WITH_WEB",
+    rootManifest.deploy?.startCommand === undefined,
+    "ROOT_RAILWAY_MANIFEST_MUST_NOT_START_NODE_ON_STATIC_IMAGE",
   );
   invariant(
     rootManifest.build?.builder === manifest.build?.builder &&
