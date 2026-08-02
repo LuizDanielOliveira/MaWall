@@ -105,3 +105,85 @@ test("selling requires permission to create an order, not just to view", () => {
     "ver a tela de vender sem poder criar pedido seria uma tela morta",
   );
 });
+
+const usersService = await readFile(
+  new URL("../../../../services/api/src/users/users.service.ts", import.meta.url),
+  "utf8",
+);
+
+test("enabling the street view also grants the dedicated role, additively", () => {
+  // A visao recorta a TELA; o cargo da a AUTORIDADE. Sem o cargo, ligar a visao
+  // num usuario sem permissao mostraria 9 secoes e abriria 3 — portas pintadas
+  // na parede.
+  assert.match(usersService, /STREET_VENDOR_ROLE_KEY = 'street_vendor'/);
+  assert.match(
+    usersService,
+    /await this\.syncStreetVendorRole\(/,
+    "o update precisa sincronizar o cargo quando a visao muda",
+  );
+
+  const fn = usersService.slice(
+    usersService.indexOf("private async syncStreetVendorRole("),
+    usersService.indexOf("async setStatus("),
+  );
+  assert.ok(fn.length > 0, "syncStreetVendorRole precisa existir");
+
+  // ADITIVO: desligar remove SO o cargo dedicado. Um gerente que virou vendedor
+  // por uma semana nao pode perder o cargo de gerente no caminho.
+  assert.match(
+    fn,
+    /deleteMany\(\{ where: \{ userId, roleId: role\.id \} \}\)/,
+    "desligar tem de remover apenas o vinculo do cargo dedicado",
+  );
+  assert.doesNotMatch(
+    fn,
+    /userRole\.deleteMany\(\{ where: \{ userId \} \}\)/,
+    "nunca apagar todos os cargos do usuario",
+  );
+  assert.doesNotMatch(
+    fn,
+    /role\.delete\(/,
+    "o cargo nunca e apagado: outros usuarios podem esta-lo usando",
+  );
+
+  // IDEMPOTENTE: ligar duas vezes nao duplica vinculo.
+  assert.match(fn, /userRole\.findFirst\(/);
+  assert.match(fn, /if \(!existing\)/);
+});
+
+test("the street role grants the nine sections and nothing beyond", () => {
+  const list = /STREET_VENDOR_PERMISSION_KEYS = \[([^\]]*)\]/ms.exec(usersService);
+  assert.ok(list, "a lista de permissoes do cargo precisa existir");
+  const keys = [...list[1].matchAll(/'([a-z_.]+)'/g)].map((m) => m[1]);
+
+  for (const required of [
+    "order.view",
+    "order.create",
+    "product.view",
+    "inventory.view",
+    "customer.view",
+    "bill.view",
+    "cash_register.view",
+    "report.view",
+    "settings.view",
+  ]) {
+    assert.ok(keys.includes(required), `falta ${required} no cargo de rua`);
+  }
+
+  // O vendedor vende e cuida do proprio negocio — nao administra gente, nao
+  // opera salao, cozinha ou entrega.
+  for (const forbidden of [
+    "user.manage",
+    "role.manage",
+    "floor_map.view",
+    "table.view",
+    "kitchen.queue.view",
+    "bar.queue.view",
+    "delivery.view",
+  ]) {
+    assert.ok(
+      !keys.includes(forbidden),
+      `"${forbidden}" nao pode estar no cargo de vendedor de rua`,
+    );
+  }
+});

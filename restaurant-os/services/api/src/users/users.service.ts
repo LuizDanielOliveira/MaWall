@@ -38,6 +38,48 @@ import {
 import { UserAuthorizationService } from './user-authorization.service';
 
 const OWNER_ROLE_KEYS = ['owner', 'admin'];
+
+/**
+ * CARGO DEDICADO DA VISAO DE RUA.
+ *
+ * A visao recorta a TELA; quem da autoridade continua sendo o RBAC. Sem um
+ * cargo, ligar a visao num usuario sem permissao mostraria 9 secoes e abriria
+ * 3 — portas pintadas na parede. Com ele, ligar a visao passa a ser um ato
+ * completo: a pessoa ve o recorte E consegue operar dentro dele.
+ *
+ * O cargo e SOMADO aos que a pessoa ja tem, nunca substitui. Um gerente que
+ * vira vendedor de rua por uma semana nao pode perder o cargo de gerente no
+ * caminho — desligar a visao devolve o produto inteiro na hora, sem restaurar
+ * nada de lugar nenhum, porque nada foi tirado.
+ *
+ * `isSystem: true` protege contra edicao acidental na tela de cargos: quem
+ * mexer nas permissoes daqui muda o significado da visao para todo mundo.
+ */
+const STREET_VENDOR_ROLE_KEY = 'street_vendor';
+const STREET_VENDOR_ROLE_NAME = 'Vendedor de rua';
+
+/**
+ * O minimo para operar as 9 secoes da visao, e nada alem disso.
+ *
+ * Deliberadamente sem `user.manage`, `role.*`, `floor_map.*`, `table.*`,
+ * `kitchen.*`, `bar.*` e `delivery.*`: o vendedor vende, confere e ajusta o
+ * proprio negocio — nao administra gente nem opera salao.
+ *
+ * Chaves inexistentes sao IGNORADAS em vez de derrubar a operacao: o catalogo
+ * de permissoes varia entre instalacoes, e um deploy novo nao pode quebrar o
+ * liga/desliga por causa de uma chave que ainda nao existe naquele banco.
+ */
+const STREET_VENDOR_PERMISSION_KEYS = [
+  'order.view',
+  'order.create',
+  'product.view',
+  'inventory.view',
+  'customer.view',
+  'bill.view',
+  'cash_register.view',
+  'report.view',
+  'settings.view',
+];
 const LAST_ACTIVE_OWNER_LOCK_PREFIX = 'users:last-active-owner';
 
 @Injectable()
@@ -325,6 +367,14 @@ export class UsersService {
             : {}),
         },
       });
+      if (dto.operationalView !== undefined) {
+        await this.syncStreetVendorRole(
+          tx,
+          user.tenantId,
+          id,
+          dto.operationalView,
+        );
+      }
       if (dto.email !== undefined) {
         const revokedAt = new Date();
         await tx.refreshToken.deleteMany({ where: { userId: id } });
@@ -344,6 +394,74 @@ export class UsersService {
     }
     this.emit(actor, 'user.updated', { userId: id });
     return this.findOneDetail(actor.tenantId, id);
+  }
+
+  /**
+   * Mantem o cargo dedicado da visao de rua em dia com o campo `operationalView`.
+   *
+   * ADITIVO NOS DOIS SENTIDOS. Ligar ANEXA o cargo (criando-o no tenant na
+   * primeira vez); desligar DESANEXA so ele e deixa todos os outros intactos.
+   * O cargo em si nunca e apagado — outros usuarios podem esta-lo usando, e
+   * apagar levaria junto as permissoes deles.
+   *
+   * IDEMPOTENTE de proposito: ligar duas vezes nao duplica vinculo e desligar
+   * quem nunca teve o cargo nao falha. O admin clica o botao sem medo.
+   *
+   * Roda DENTRO da transacao do `update`: ou a visao e o cargo mudam juntos, ou
+   * nenhum dos dois muda. Meio caminho aqui seria a pior falha possivel — uma
+   * pessoa com a tela recortada e sem permissao para usar nada dela.
+   */
+  private async syncStreetVendorRole(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    userId: string,
+    view: string,
+  ) {
+    const role = await tx.role.findFirst({
+      where: { tenantId, key: STREET_VENDOR_ROLE_KEY },
+      select: { id: true },
+    });
+
+    if (view !== 'STREET') {
+      if (!role) return;
+      await tx.userRole.deleteMany({ where: { userId, roleId: role.id } });
+      return;
+    }
+
+    let roleId = role?.id;
+    if (!roleId) {
+      const permissions = await tx.permission.findMany({
+        where: { key: { in: STREET_VENDOR_PERMISSION_KEYS } },
+        select: { id: true },
+      });
+      const created = await tx.role.create({
+        data: {
+          tenantId,
+          key: STREET_VENDOR_ROLE_KEY,
+          name: STREET_VENDOR_ROLE_NAME,
+          description:
+            'Cargo da visao de rua: vender, conferir e ajustar o proprio negocio. Criado automaticamente ao ligar a visao.',
+          isSystem: true,
+        },
+      });
+      if (permissions.length > 0) {
+        await tx.rolePermission.createMany({
+          data: permissions.map((permission) => ({
+            roleId: created.id,
+            permissionId: permission.id,
+          })),
+        });
+      }
+      roleId = created.id;
+    }
+
+    const existing = await tx.userRole.findFirst({
+      where: { userId, roleId },
+      select: { id: true },
+    });
+    if (!existing) {
+      await tx.userRole.create({ data: { tenantId, userId, roleId } });
+    }
   }
 
   async setStatus(actor: JwtPayload, id: string, status: UserStatus) {
