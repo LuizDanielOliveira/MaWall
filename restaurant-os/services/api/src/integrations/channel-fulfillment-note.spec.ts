@@ -59,7 +59,9 @@ describe('buildChannelFulfillmentNote', () => {
       }),
     );
 
-    expect(nota?.split('\n')[0]).toBe('Entrega: Rua TESTE, 999 (Ap 12 · Centro)');
+    expect(nota?.split('\n')[0]).toBe(
+      'Entrega: Rua TESTE, 999 (Ap 12 · Centro)',
+    );
   });
 
   /**
@@ -105,9 +107,14 @@ describe('buildChannelFulfillmentNote', () => {
   });
 
   it('preserva a divergencia de total ja em reais', () => {
-    const nota = buildChannelFulfillmentNote(plan({}, {
-      totalDivergenceCents: 1_700,
-    }));
+    const nota = buildChannelFulfillmentNote(
+      plan(
+        {},
+        {
+          totalDivergenceCents: 1_700,
+        },
+      ),
+    );
 
     expect(nota).toContain('Divergencia de R$ 17,00');
   });

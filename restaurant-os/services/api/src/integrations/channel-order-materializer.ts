@@ -287,8 +287,7 @@ export function readChannelItemOptions(
     options.push({
       externalRef: text(entry.externalRef),
       name,
-      quantity:
-        Number.isSafeInteger(quantity) && quantity >= 1 ? quantity : 1,
+      quantity: Number.isSafeInteger(quantity) && quantity >= 1 ? quantity : 1,
       unitPriceCents,
       groupName: text(entry.groupName),
     });
@@ -1052,7 +1051,9 @@ export const DELIVERY_EVENT_FULLCODES = new Set([
  * ja foi tomada e auditada) — mas precisa ficar visivel na timeline, senao o
  * operador acredita que o iFood aceitou e o cliente segue esperando.
  */
-export const ORDER_TIMELINE_FULLCODES = new Set(['CANCELLATION_REQUEST_FAILED']);
+export const ORDER_TIMELINE_FULLCODES = new Set([
+  'CANCELLATION_REQUEST_FAILED',
+]);
 
 /** Entrada da linha do tempo persistida em `ChannelOrderLink.logisticsEvents`. */
 export type ChannelLogisticsEvent = {
@@ -1104,7 +1105,9 @@ function slimMetadata(value: unknown): Record<string, string> | undefined {
  * confirmado ou sem instante parseavel e descartada — inventar timestamp
  * colapsaria o dedupe (fullCode+at) e duplicaria a linha do tempo.
  */
-export function extractLogisticsEvents(payload: unknown): ChannelLogisticsEvent[] {
+export function extractLogisticsEvents(
+  payload: unknown,
+): ChannelLogisticsEvent[] {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     return [];
   }
@@ -1202,7 +1205,10 @@ export function mergeLogisticsTimeline(
           return [];
         }
         const event = entry as Record<string, unknown>;
-        if (typeof event.fullCode !== 'string' || typeof event.at !== 'string') {
+        if (
+          typeof event.fullCode !== 'string' ||
+          typeof event.at !== 'string'
+        ) {
           return [];
         }
         const metadata = slimMetadata(event.metadata);
@@ -1280,7 +1286,10 @@ export function extractChannelDisputeEvents(
     const entry = raw as Record<string, unknown>;
     const fullCode =
       typeof entry.fullCode === 'string' ? entry.fullCode.trim() : '';
-    if (fullCode !== 'HANDSHAKE_DISPUTE' && fullCode !== 'HANDSHAKE_SETTLEMENT') {
+    if (
+      fullCode !== 'HANDSHAKE_DISPUTE' &&
+      fullCode !== 'HANDSHAKE_SETTLEMENT'
+    ) {
       continue;
     }
     const externalOrderId =
@@ -1296,7 +1305,8 @@ export function extractChannelDisputeEvents(
         : {};
     // disputeId pode vir no metadata (documentado) ou no topo (tolerancia).
     const disputeId =
-      text(metadata.disputeId) ?? text((entry as { disputeId?: unknown }).disputeId);
+      text(metadata.disputeId) ??
+      text((entry as { disputeId?: unknown }).disputeId);
     if (!disputeId) continue;
     parsed.push({
       kind: fullCode === 'HANDSHAKE_DISPUTE' ? 'DISPUTE' : 'SETTLEMENT',

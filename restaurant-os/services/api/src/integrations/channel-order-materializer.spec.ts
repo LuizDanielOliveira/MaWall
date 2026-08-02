@@ -26,7 +26,9 @@ import {
 } from './channel-order-materializer';
 
 /** Taxas de teste: tudo desligado por padrao, cada teste liga o que exercita. */
-function rates(overrides: Partial<ChannelFinanceRates> = {}): ChannelFinanceRates {
+function rates(
+  overrides: Partial<ChannelFinanceRates> = {},
+): ChannelFinanceRates {
   return {
     commissionBps: null,
     commissionBpsIfoodDelivery: null,
@@ -112,7 +114,7 @@ describe('planChannelOrderMaterialization', () => {
   it('orderType ausente ou desconhecido segue DELIVERY (comportamento historico)', () => {
     for (const orderType of [undefined, null, 'DELIVERY', 'INDOOR']) {
       const result = planChannelOrderMaterialization(
-        payload({ orderType } as Partial<ChannelOrderPayload>),
+        payload({ orderType }),
         mappings,
       );
       expect(result.kind).toBe('PLANNED');
@@ -310,16 +312,32 @@ describe('planChannelOrderMaterialization', () => {
   });
 
   it('rejeita pedido sem item', () => {
-    expect(planChannelOrderMaterialization(payload({ items: [] }), mappings)).toEqual(
-      { kind: 'UNUSABLE', reason: MATERIALIZATION_REASONS.NO_ITEMS },
-    );
+    expect(
+      planChannelOrderMaterialization(payload({ items: [] }), mappings),
+    ).toEqual({ kind: 'UNUSABLE', reason: MATERIALIZATION_REASONS.NO_ITEMS });
   });
 
   it.each([
-    ['quantidade zero', { quantity: 0, unitPriceCents: 100 }, MATERIALIZATION_REASONS.INVALID_QUANTITY],
-    ['quantidade fracionaria', { quantity: 1.5, unitPriceCents: 100 }, MATERIALIZATION_REASONS.INVALID_QUANTITY],
-    ['preco ausente', { quantity: 1, unitPriceCents: null }, MATERIALIZATION_REASONS.INVALID_PRICE],
-    ['preco negativo', { quantity: 1, unitPriceCents: -100 }, MATERIALIZATION_REASONS.INVALID_PRICE],
+    [
+      'quantidade zero',
+      { quantity: 0, unitPriceCents: 100 },
+      MATERIALIZATION_REASONS.INVALID_QUANTITY,
+    ],
+    [
+      'quantidade fracionaria',
+      { quantity: 1.5, unitPriceCents: 100 },
+      MATERIALIZATION_REASONS.INVALID_QUANTITY,
+    ],
+    [
+      'preco ausente',
+      { quantity: 1, unitPriceCents: null },
+      MATERIALIZATION_REASONS.INVALID_PRICE,
+    ],
+    [
+      'preco negativo',
+      { quantity: 1, unitPriceCents: -100 },
+      MATERIALIZATION_REASONS.INVALID_PRICE,
+    ],
   ])('recusa %s em vez de normalizar para zero', (_label, item, reason) => {
     const result = planChannelOrderMaterialization(
       payload({
@@ -327,7 +345,7 @@ describe('planChannelOrderMaterialization', () => {
           {
             externalRef: 'SKU-PIZZA',
             name: 'Pizza',
-            ...(item as { quantity: number; unitPriceCents: number | null }),
+            ...item,
           },
         ],
       }),
@@ -533,7 +551,9 @@ describe('complementos do item (options)', () => {
   it('quantidade da OPCAO multiplica o preco dela', () => {
     const plan = planejado(
       pedido(
-        { options: [{ name: 'Bacon extra', quantity: 3, unitPriceCents: 250 }] },
+        {
+          options: [{ name: 'Bacon extra', quantity: 3, unitPriceCents: 250 }],
+        },
         3_250,
       ),
     );
@@ -980,7 +1000,10 @@ describe('computeChannelFinance (v2)', () => {
   });
 
   it('pedido NAO prepago: taxa de pagamento ZERO real mesmo com bps configurado', () => {
-    const finance = computeChannelFinance({ ...base, pendingCents: 10_000 }, FLEX);
+    const finance = computeChannelFinance(
+      { ...base, pendingCents: 10_000 },
+      FLEX,
+    );
     // O parceiro so cobra a taxa no pagamento pelo app.
     expect(finance.paymentFeeCents).toBe(0);
     expect(finance.paymentFeeBpsApplied).toBeNull();
@@ -1226,7 +1249,11 @@ describe('mergeLogisticsTimeline', () => {
     fullCode: string,
     at: string,
     metadata?: Record<string, string>,
-  ): ChannelLogisticsEvent => ({ fullCode, at, ...(metadata ? { metadata } : {}) });
+  ): ChannelLogisticsEvent => ({
+    fullCode,
+    at,
+    ...(metadata ? { metadata } : {}),
+  });
 
   it('append com dedupe por fullCode+at: reentrega do polling nao dobra a historia', () => {
     const first = mergeLogisticsTimeline(null, [
@@ -1274,7 +1301,10 @@ describe('courierFromTimeline', () => {
         at: '2026-07-31T12:00:00.000Z',
         metadata: { workerName: 'Joao', workerVehicleType: 'MOTORCYCLE' },
       },
-      { fullCode: 'DELIVERY_DRIVER_DEALLOCATED', at: '2026-07-31T12:05:00.000Z' },
+      {
+        fullCode: 'DELIVERY_DRIVER_DEALLOCATED',
+        at: '2026-07-31T12:05:00.000Z',
+      },
       {
         fullCode: 'ASSIGN_DRIVER',
         at: '2026-07-31T12:10:00.000Z',
@@ -1373,7 +1403,11 @@ describe('groupLogisticsEventsByOrder (ponte polling -> vinculo)', () => {
     expect(
       groupLogisticsEventsByOrder([
         { fullCode: 'ASSIGN_DRIVER', orderId: 'order-1' },
-        { fullCode: 'EVENTO_NOVO', orderId: 'order-1', createdAt: '2026-07-31T12:00:00.000Z' },
+        {
+          fullCode: 'EVENTO_NOVO',
+          orderId: 'order-1',
+          createdAt: '2026-07-31T12:00:00.000Z',
+        },
       ]).size,
     ).toBe(0);
   });
@@ -1385,15 +1419,16 @@ describe('groupLogisticsEventsByOrder (ponte polling -> vinculo)', () => {
  * =====================================================================
  */
 describe('extractChannelSchedule / preparationStartsInFuture', () => {
-
   it('le orderTiming/scheduledTo/preparationStartAt do payload canonico', () => {
     const schedule = extractChannelSchedule({
       orderTiming: 'SCHEDULED',
       scheduledTo: '2026-08-01T19:00:00.000Z',
       preparationStartAt: '2026-08-01T18:20:00.000Z',
-    } as ChannelOrderPayload);
+    });
     expect(schedule.orderTiming).toBe('SCHEDULED');
-    expect(schedule.scheduledTo?.toISOString()).toBe('2026-08-01T19:00:00.000Z');
+    expect(schedule.scheduledTo?.toISOString()).toBe(
+      '2026-08-01T19:00:00.000Z',
+    );
     expect(schedule.preparationStartAt?.toISOString()).toBe(
       '2026-08-01T18:20:00.000Z',
     );
@@ -1402,7 +1437,7 @@ describe('extractChannelSchedule / preparationStartsInFuture', () => {
   it('campo ausente ou data invalida vira null — nunca inventado', () => {
     const schedule = extractChannelSchedule({
       scheduledTo: 'nao-e-data',
-    } as ChannelOrderPayload);
+    });
     expect(schedule).toEqual({
       orderTiming: null,
       scheduledTo: null,
@@ -1415,9 +1450,9 @@ describe('extractChannelSchedule / preparationStartsInFuture', () => {
     expect(
       preparationStartsInFuture(new Date('2026-08-01T18:20:00.000Z'), now),
     ).toBe(true);
-    expect(
-      preparationStartsInFuture('2026-08-01T17:59:00.000Z', now),
-    ).toBe(false);
+    expect(preparationStartsInFuture('2026-08-01T17:59:00.000Z', now)).toBe(
+      false,
+    );
     // Null = imediato: preparo liberado, o comportamento de sempre.
     expect(preparationStartsInFuture(null, now)).toBe(false);
     expect(preparationStartsInFuture('lixo', now)).toBe(false);
@@ -1425,23 +1460,32 @@ describe('extractChannelSchedule / preparationStartsInFuture', () => {
 });
 
 describe('extractChannelPaymentContext', () => {
-
   it('le bandeira, troco, CPF/CNPJ e cupom com patrocinador', () => {
     const detail = extractChannelPaymentContext({
       customerDocument: '12345678901',
       paymentMethodsDetail: [
-        { method: 'CREDIT', brand: 'VISA', prepaid: true, changeForCents: null },
+        {
+          method: 'CREDIT',
+          brand: 'VISA',
+          prepaid: true,
+          changeForCents: null,
+        },
         { method: 'CASH', brand: null, prepaid: false, changeForCents: 5000 },
       ],
       benefits: [
         { valueCents: 500, sponsor: 'IFOOD', description: 'Cupom' },
         { valueCents: 300, sponsor: 'MERCHANT' },
       ],
-    } as ChannelOrderPayload);
+    });
     expect(detail.customerDocument).toBe('12345678901');
     expect(detail.paymentContext).toEqual({
       methods: [
-        { method: 'CREDIT', brand: 'VISA', prepaid: true, changeForCents: null },
+        {
+          method: 'CREDIT',
+          brand: 'VISA',
+          prepaid: true,
+          changeForCents: null,
+        },
         { method: 'CASH', brand: null, prepaid: false, changeForCents: 5000 },
       ],
     });
@@ -1452,7 +1496,7 @@ describe('extractChannelPaymentContext', () => {
   });
 
   it('payload sem os campos: tudo null — a tela distingue de zero', () => {
-    expect(extractChannelPaymentContext({} as ChannelOrderPayload)).toEqual({
+    expect(extractChannelPaymentContext({})).toEqual({
       customerDocument: null,
       paymentContext: null,
       benefits: null,
@@ -1461,11 +1505,9 @@ describe('extractChannelPaymentContext', () => {
 
   it('beneficio sem valor e descartado; troco invalido vira null', () => {
     const detail = extractChannelPaymentContext({
-      paymentMethodsDetail: [
-        { method: 'CASH', changeForCents: -1 },
-      ],
+      paymentMethodsDetail: [{ method: 'CASH', changeForCents: -1 }],
       benefits: [{ sponsor: 'IFOOD' }, { valueCents: 100, sponsor: 'IFOOD' }],
-    } as ChannelOrderPayload);
+    });
     expect(detail.paymentContext?.methods[0].changeForCents).toBeNull();
     expect(detail.benefits).toEqual([
       { valueCents: 100, sponsor: 'IFOOD', description: null },
@@ -1474,7 +1516,6 @@ describe('extractChannelPaymentContext', () => {
 });
 
 describe('extractChannelDisputeEvents', () => {
-
   it('le HANDSHAKE_DISPUTE com metadata integral e prazo', () => {
     const events = extractChannelDisputeEvents([
       {
@@ -1532,7 +1573,10 @@ describe('CANCELLATION_REQUEST_FAILED na linha do tempo', () => {
       },
     ]);
     expect(grouped.get('order-1')).toEqual([
-      { fullCode: 'CANCELLATION_REQUEST_FAILED', at: '2026-07-31T12:00:00.000Z' },
+      {
+        fullCode: 'CANCELLATION_REQUEST_FAILED',
+        at: '2026-07-31T12:00:00.000Z',
+      },
     ]);
   });
 });

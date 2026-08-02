@@ -82,10 +82,11 @@ export class IfoodPartnerWebhookService {
       throw new PayloadTooLargeException('Corpo do webhook excede o limite.');
     }
 
-    const connection = await this.providerWebhooks.resolveConnectionForSignature(
-      IFOOD_PROVIDER,
-      input.publicId,
-    );
+    const connection =
+      await this.providerWebhooks.resolveConnectionForSignature(
+        IFOOD_PROVIDER,
+        input.publicId,
+      );
     // Conexao inexistente, desligada ou fora de politica respondem igual a
     // assinatura errada: quem esta do lado de fora nao aprende nada sobre
     // quais publicIds existem.
@@ -176,25 +177,23 @@ export class IfoodPartnerWebhookService {
     event: { providerEventId: string; body: unknown },
     headers: Record<string, string>,
   ) {
-    const running = this.tenantContext.runWithTenant(
-      connection.tenantId,
-      () =>
-        this.sync.receiveWebhook({
-          tenantId: connection.tenantId,
-          branchId: connection.branchId,
-          publicId,
-          providerEventId: event.providerEventId,
-          headers,
-          body: event.body,
-          verifiedAdapterVersion: connection.adapterVersion,
-          verifiedExecutionRevision: connection.executionRevision,
-          verifiedWebhookSecretRevision: connection.webhookSecretRevision,
-          // Recibo carimbado com a PORTA: o checklist de prontidao precisa
-          // provar que foi o PARCEIRO que alcancou a URL publica — recibo da
-          // porta generica (assinada com o nosso segredo) nao prova nada
-          // sobre o cadastro no Portal.
-          source: 'PARTNER',
-        }),
+    const running = this.tenantContext.runWithTenant(connection.tenantId, () =>
+      this.sync.receiveWebhook({
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        publicId,
+        providerEventId: event.providerEventId,
+        headers,
+        body: event.body,
+        verifiedAdapterVersion: connection.adapterVersion,
+        verifiedExecutionRevision: connection.executionRevision,
+        verifiedWebhookSecretRevision: connection.webhookSecretRevision,
+        // Recibo carimbado com a PORTA: o checklist de prontidao precisa
+        // provar que foi o PARCEIRO que alcancou a URL publica — recibo da
+        // porta generica (assinada com o nosso segredo) nao prova nada
+        // sobre o cadastro no Portal.
+        source: 'PARTNER',
+      }),
     );
     // A rede de seguranca fica presa a promise que devolvemos: se o orcamento
     // estourar, ela continua correndo destacada e o erro ainda e registrado em

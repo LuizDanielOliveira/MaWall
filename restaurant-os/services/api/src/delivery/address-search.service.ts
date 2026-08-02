@@ -263,7 +263,8 @@ export class AddressSearchService {
     url.searchParams.set('types', 'address,street,place,locality,neighborhood');
     // O parâmetro que resolve o bug: sem ele a Mapbox ordena por relevância
     // textual global e uma rua homônima em outro estado ganha da rua ao lado.
-    if (origin) url.searchParams.set('proximity', `${origin.lng},${origin.lat}`);
+    if (origin)
+      url.searchParams.set('proximity', `${origin.lng},${origin.lat}`);
     url.searchParams.set('access_token', token);
 
     const body = await this.fetchJson(url);
@@ -464,7 +465,9 @@ export class AddressSearchService {
     address: BrazilianAddress,
   ): Promise<{ lat: number; lng: number; meters: number } | null> {
     for (const q of [
-      [address.district, address.city, address.state].filter(Boolean).join(', '),
+      [address.district, address.city, address.state]
+        .filter(Boolean)
+        .join(', '),
       [address.city, address.state].filter(Boolean).join(', '),
     ]) {
       if (!q) continue;

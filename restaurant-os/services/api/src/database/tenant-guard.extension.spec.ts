@@ -101,7 +101,9 @@ describe('tenant-guard', () => {
           model: 'Order',
           operation: 'findMany',
           args: { where: { tenantId: 'tenant-a' } },
-          query: jest.fn().mockResolvedValue([{ id: 'o1', tenantId: 'tenant-a' }]),
+          query: jest
+            .fn()
+            .mockResolvedValue([{ id: 'o1', tenantId: 'tenant-a' }]),
         }),
       );
 
@@ -202,11 +204,21 @@ describe('tenant-guard', () => {
       // a violação de uma requisição no total da outra.
       const [violacoesA, violacoesB] = await Promise.all([
         tenantContext.runWithTenant('a', async () => {
-          await guard({ model: 'User', operation: 'findMany', args: {}, query: limpa });
+          await guard({
+            model: 'User',
+            operation: 'findMany',
+            args: {},
+            query: limpa,
+          });
           return tenantContext.isolationViolations();
         }),
         tenantContext.runWithTenant('b', async () => {
-          await guard({ model: 'User', operation: 'findMany', args: {}, query: suja });
+          await guard({
+            model: 'User',
+            operation: 'findMany',
+            args: {},
+            query: suja,
+          });
           return tenantContext.isolationViolations();
         }),
       ]);

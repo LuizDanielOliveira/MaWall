@@ -106,7 +106,9 @@ describe('diagnoseMenuAgainstStock', () => {
       // saber — e a consequencia e vender o que nao pode sair.
       const result = run({
         products: [
-          product({ recipe: { items: [{ ingredientId: 'fantasma', quantity: 1 }] } }),
+          product({
+            recipe: { items: [{ ingredientId: 'fantasma', quantity: 1 }] },
+          }),
         ],
         ingredients: [],
       });
@@ -126,13 +128,23 @@ describe('diagnoseMenuAgainstStock', () => {
           }),
         ],
         ingredients: [
-          ingredient({ id: 'ing-1', name: 'Quase', currentStock: 1, minimumStock: 5 }),
-          ingredient({ id: 'ing-2', name: 'Zerado', currentStock: 0, minimumStock: 5 }),
+          ingredient({
+            id: 'ing-1',
+            name: 'Quase',
+            currentStock: 1,
+            minimumStock: 5,
+          }),
+          ingredient({
+            id: 'ing-2',
+            name: 'Zerado',
+            currentStock: 0,
+            minimumStock: 5,
+          }),
         ],
       });
-      expect(
-        result.products[0].limitingIngredients.map((i) => i.name),
-      ).toEqual(['Zerado', 'Quase']);
+      expect(result.products[0].limitingIngredients.map((i) => i.name)).toEqual(
+        ['Zerado', 'Quase'],
+      );
     });
 
     it('nao lista insumo saudavel como limitante', () => {
@@ -232,9 +244,21 @@ describe('diagnoseMenuAgainstStock', () => {
     it('ordena por quantos produtos o insumo sustenta', () => {
       const result = run({
         products: [
-          product({ id: 'p1', name: 'A', recipe: { items: [{ ingredientId: 'ing-2', quantity: 1 }] } }),
-          product({ id: 'p2', name: 'B', recipe: { items: [{ ingredientId: 'ing-2', quantity: 1 }] } }),
-          product({ id: 'p3', name: 'C', recipe: { items: [{ ingredientId: 'ing-1', quantity: 1 }] } }),
+          product({
+            id: 'p1',
+            name: 'A',
+            recipe: { items: [{ ingredientId: 'ing-2', quantity: 1 }] },
+          }),
+          product({
+            id: 'p2',
+            name: 'B',
+            recipe: { items: [{ ingredientId: 'ing-2', quantity: 1 }] },
+          }),
+          product({
+            id: 'p3',
+            name: 'C',
+            recipe: { items: [{ ingredientId: 'ing-1', quantity: 1 }] },
+          }),
         ],
         ingredients: [
           ingredient({ id: 'ing-1', name: 'Sustenta um', currentStock: 0 }),

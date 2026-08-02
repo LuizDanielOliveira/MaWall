@@ -113,7 +113,9 @@ describe('planCatalogPublication', () => {
 
   describe('preco por canal', () => {
     it('usa o preco do canal quando existe', () => {
-      const plan = run([product({ priceCents: 2500, channelPriceCents: 2990 })]);
+      const plan = run([
+        product({ priceCents: 2500, channelPriceCents: 2990 }),
+      ]);
       expect(plan.items[0].priceCents).toBe(2990);
       expect(plan.items[0].priceSource).toBe('CHANNEL');
     });
@@ -276,7 +278,11 @@ describe('planCatalogPublication', () => {
             modifierGroup({
               options: [
                 option({ id: 'opt-1', name: 'Bacon' }),
-                option({ id: 'opt-2', name: 'Costela desfiada', isActive: false }),
+                option({
+                  id: 'opt-2',
+                  name: 'Costela desfiada',
+                  isActive: false,
+                }),
               ],
             }),
           ],
@@ -344,7 +350,13 @@ describe('planCatalogPublication', () => {
       // no parceiro significa opcional — publicaria a obrigatoriedade calada.
       const { groups } = planItemOptionGroups([
         modifierGroup({ id: 'g-req', isRequired: true, minSelected: 0 }),
-        modifierGroup({ id: 'g-min2', isRequired: true, minSelected: 2, maxSelected: 2, sortOrder: 1 }),
+        modifierGroup({
+          id: 'g-min2',
+          isRequired: true,
+          minSelected: 2,
+          maxSelected: 2,
+          sortOrder: 1,
+        }),
         modifierGroup({ id: 'g-opt', minSelected: 0, sortOrder: 2 }),
       ]);
       expect(groups.map((entry) => [entry.localGroupId, entry.min])).toEqual([
@@ -377,12 +389,17 @@ describe('planCatalogPublication', () => {
           ],
         }),
       ]);
-      expect(groups.map((entry) => [entry.localGroupId, entry.sequence])).toEqual([
+      expect(
+        groups.map((entry) => [entry.localGroupId, entry.sequence]),
+      ).toEqual([
         ['g-1', 0],
         ['g-2', 1],
       ]);
       expect(
-        groups[0].options.map((entry) => [entry.localModifierId, entry.sequence]),
+        groups[0].options.map((entry) => [
+          entry.localModifierId,
+          entry.sequence,
+        ]),
       ).toEqual([
         ['o-a', 0],
         ['o-b', 1],
@@ -391,14 +408,14 @@ describe('planCatalogPublication', () => {
 
     it('grupos identicos no parceiro mantem o item UNCHANGED', () => {
       const local = product({
-        modifierGroups: [modifierGroup({ isRequired: true, minSelected: 1, maxSelected: 1 })],
+        modifierGroups: [
+          modifierGroup({ isRequired: true, minSelected: 1, maxSelected: 1 }),
+        ],
       });
       const planned = planItemOptionGroups(local.modifierGroups!).groups;
       const plan = run([local], {
         categories: partnerCategories,
-        items: [
-          { ...partnerBase, optionGroups: planned.map(partnerGroupOf) },
-        ],
+        items: [{ ...partnerBase, optionGroups: planned.map(partnerGroupOf) }],
       });
       expect(plan.items[0].action).toBe('UNCHANGED');
     });
@@ -410,7 +427,12 @@ describe('planCatalogPublication', () => {
       const local = product({
         modifierGroups: [
           modifierGroup({ id: 'g-1', name: 'Alfa', sortOrder: 0 }),
-          modifierGroup({ id: 'g-2', name: 'Beta', sortOrder: 1, options: [option({ id: 'opt-9', name: 'Ovo', priceCents: 300 })] }),
+          modifierGroup({
+            id: 'g-2',
+            name: 'Beta',
+            sortOrder: 1,
+            options: [option({ id: 'opt-9', name: 'Ovo', priceCents: 300 })],
+          }),
         ],
       });
       const planned = planItemOptionGroups(local.modifierGroups!).groups;
@@ -432,12 +454,18 @@ describe('planCatalogPublication', () => {
         'preco de opcao diferente',
         (group: ReturnType<typeof partnerGroupOf>) => ({
           ...group,
-          options: group.options.map((entry) => ({ ...entry, priceCents: 999 })),
+          options: group.options.map((entry) => ({
+            ...entry,
+            priceCents: 999,
+          })),
         }),
       ],
       [
         'nome de grupo diferente',
-        (group: ReturnType<typeof partnerGroupOf>) => ({ ...group, name: 'Outro' }),
+        (group: ReturnType<typeof partnerGroupOf>) => ({
+          ...group,
+          name: 'Outro',
+        }),
       ],
       [
         'min diferente',
@@ -456,7 +484,12 @@ describe('planCatalogPublication', () => {
           ...group,
           options: [
             ...group.options,
-            { id: 'fantasma', name: 'Fantasma', priceCents: 100, status: 'AVAILABLE' as const },
+            {
+              id: 'fantasma',
+              name: 'Fantasma',
+              priceCents: 100,
+              status: 'AVAILABLE' as const,
+            },
           ],
         }),
       ],
@@ -466,7 +499,10 @@ describe('planCatalogPublication', () => {
       const plan = run([local], {
         categories: partnerCategories,
         items: [
-          { ...partnerBase, optionGroups: planned.map(partnerGroupOf).map(mutate) },
+          {
+            ...partnerBase,
+            optionGroups: planned.map(partnerGroupOf).map(mutate),
+          },
         ],
       });
       expect(plan.items[0].action).toBe('UPDATE');
@@ -478,7 +514,9 @@ describe('planCatalogPublication', () => {
         items: [
           {
             ...partnerBase,
-            optionGroups: [partnerGroupOf(planItemOptionGroups([modifierGroup()]).groups[0])],
+            optionGroups: [
+              partnerGroupOf(planItemOptionGroups([modifierGroup()]).groups[0]),
+            ],
           },
         ],
       });
@@ -540,13 +578,10 @@ describe('planCatalogPublication', () => {
     };
 
     it('foto local sem foto no parceiro e UPDATE', () => {
-      const plan = run(
-        [product({ imageUrl: CACHE.sourceUrl })],
-        {
-          categories: partnerCategories,
-          items: [{ ...partnerBase, imagePath: null }],
-        },
-      );
+      const plan = run([product({ imageUrl: CACHE.sourceUrl })], {
+        categories: partnerCategories,
+        items: [{ ...partnerBase, imagePath: null }],
+      });
       expect(plan.items[0].action).toBe('UPDATE');
     });
 
@@ -657,9 +692,7 @@ describe('planCatalogPublication', () => {
       // para o cliente: sem o aviso, o relatorio diria sucesso sobre um
       // cardapio que ninguem ve.
       const plan = run([product()], {
-        categories: [
-          { id: 'pc-1', name: 'Porcoes', status: 'UNAVAILABLE' },
-        ],
+        categories: [{ id: 'pc-1', name: 'Porcoes', status: 'UNAVAILABLE' }],
         items: [],
       });
       expect(plan.categories[0].action).toBe('REUSE');
@@ -896,7 +929,10 @@ describe('buildItemUpsertPayload', () => {
   });
 
   it('omite descricao vazia em vez de enviar string vazia', () => {
-    const payload = buildItemUpsertPayload({ ...base, description: null }, 'pc-1');
+    const payload = buildItemUpsertPayload(
+      { ...base, description: null },
+      'pc-1',
+    );
     expect('description' in payload.products[0]).toBe(false);
   });
 
@@ -909,7 +945,10 @@ describe('buildItemUpsertPayload', () => {
   });
 
   it('centavos que nao dividem redondo nao perdem precisao no plano', () => {
-    const payload = buildItemUpsertPayload({ ...base, priceCents: 999 }, 'pc-1');
+    const payload = buildItemUpsertPayload(
+      { ...base, priceCents: 999 },
+      'pc-1',
+    );
     expect(payload.item.price.value).toBe(9.99);
   });
 
@@ -922,8 +961,18 @@ describe('buildItemUpsertPayload', () => {
         max: 1,
         sequence: 0,
         options: [
-          { localModifierId: 'opt-1', name: 'Ao ponto', priceCents: 0, sequence: 0 },
-          { localModifierId: 'opt-2', name: 'Bem passado', priceCents: 0, sequence: 1 },
+          {
+            localModifierId: 'opt-1',
+            name: 'Ao ponto',
+            priceCents: 0,
+            sequence: 0,
+          },
+          {
+            localModifierId: 'opt-2',
+            name: 'Bem passado',
+            priceCents: 0,
+            sequence: 1,
+          },
         ],
       },
       {
@@ -933,7 +982,12 @@ describe('buildItemUpsertPayload', () => {
         max: 3,
         sequence: 1,
         options: [
-          { localModifierId: 'opt-3', name: 'Bacon', priceCents: 599, sequence: 0 },
+          {
+            localModifierId: 'opt-3',
+            name: 'Bacon',
+            priceCents: 599,
+            sequence: 0,
+          },
         ],
       },
     ];
@@ -1002,7 +1056,11 @@ describe('buildItemUpsertPayload', () => {
 
   describe('foto no payload', () => {
     it('imagePath resolvido entra no produto principal', () => {
-      const payload = buildItemUpsertPayload(base, 'pc-1', 'merchant-1/foto.png');
+      const payload = buildItemUpsertPayload(
+        base,
+        'pc-1',
+        'merchant-1/foto.png',
+      );
       expect(payload.products[0].imagePath).toBe('merchant-1/foto.png');
     });
 
@@ -1080,7 +1138,10 @@ describe('describeProviderError', () => {
         code: 'BadRequest',
         message: 'FullItemDto is not valid',
         details: [
-          { field: 'ItemDto.productId', message: 'item.productId must be a UUID' },
+          {
+            field: 'ItemDto.productId',
+            message: 'item.productId must be a UUID',
+          },
         ],
       },
     };

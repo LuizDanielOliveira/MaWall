@@ -60,7 +60,12 @@ export class TenantContextService {
   /** Executa um bloco já com tenant fixo (jobs, testes). */
   runWithTenant<T>(tenantId: string, callback: () => T): T {
     return storage.run(
-      { tenantId, bypass: false, isolationViolations: 0, strictIsolation: false },
+      {
+        tenantId,
+        bypass: false,
+        isolationViolations: 0,
+        strictIsolation: false,
+      },
       callback,
     );
   }

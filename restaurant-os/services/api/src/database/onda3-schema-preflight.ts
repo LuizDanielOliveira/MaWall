@@ -347,7 +347,12 @@ export const ONDA3_REQUIRED_INDEXES = [
   ),
   // Namespace global de slug, cobrindo ativos E aposentados: e o que impede um
   // restaurante de reivindicar o endereco publico que outro abandonou.
-  index('BranchStorefrontSlug_slug_key', 'BranchStorefrontSlug', ['slug'], true),
+  index(
+    'BranchStorefrontSlug_slug_key',
+    'BranchStorefrontSlug',
+    ['slug'],
+    true,
+  ),
   index(
     'PublicOrderTicket_tenantId_branchId_clientRequestId_key',
     'PublicOrderTicket',

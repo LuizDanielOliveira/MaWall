@@ -234,9 +234,9 @@ describe('cotacao de entrega do storefront', () => {
       });
       // O token é emitido mesmo assim, carregando a recusa: é ele que faz o
       // POST /orders barrar o pedido, em vez de a tela decidir sozinha.
-      expect(
-        service.verifyQuoteToken(quoted.quoteToken, store),
-      ).toMatchObject({ withinRange: false });
+      expect(service.verifyQuoteToken(quoted.quoteToken, store)).toMatchObject({
+        withinRange: false,
+      });
     });
 
     it('sem coordenada nenhuma, nao ha entrega possivel', async () => {
@@ -292,9 +292,11 @@ describe('cotacao gasta geocoder pago', () => {
     const quotes = { quote: jest.fn() };
     const prisma = {
       branchSettings: {
-        findFirst: jest.fn().mockResolvedValue(
-          acceptsDelivery ? { publicOrderAcceptsDelivery: true } : null,
-        ),
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(
+            acceptsDelivery ? { publicOrderAcceptsDelivery: true } : null,
+          ),
       },
     };
 

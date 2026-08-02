@@ -35,7 +35,9 @@ describe('endereço brasileiro', () => {
     const fetchImpl = jest.fn();
     for (const raw of ['123', '', 'abcdefgh', '0131010012']) {
       expect(normalizePostalCode(raw)).toBeNull();
-      await expect(lookupPostalCode(raw, fetchImpl as never)).resolves.toBeNull();
+      await expect(
+        lookupPostalCode(raw, fetchImpl as never),
+      ).resolves.toBeNull();
     }
     expect(fetchImpl).not.toHaveBeenCalled();
   });

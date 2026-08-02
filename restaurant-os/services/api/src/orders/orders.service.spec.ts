@@ -838,7 +838,10 @@ describe('OrdersService workflow guards', () => {
         session: {
           status: TableSessionStatus.OPEN,
           tableId: 'table-1',
-          table: { status: TableStatus.OCCUPIED, currentSessionId: 'session-1' },
+          table: {
+            status: TableStatus.OCCUPIED,
+            currentSessionId: 'session-1',
+          },
           bill: {
             id: 'bill-1',
             status: BillStatus.OPEN,

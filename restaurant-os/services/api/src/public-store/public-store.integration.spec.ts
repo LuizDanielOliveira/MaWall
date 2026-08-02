@@ -191,8 +191,12 @@ describe('storefront publico', () => {
 
       // Mensagens idênticas: senão o endpoint vira um oráculo para varrer quais
       // restaurantes existem na plataforma e quais desligaram o link.
-      const despublicada = await resolver.resolve('loja-fechada').catch((e) => e);
-      const inexistente = await resolver.resolve('nunca-existiu').catch((e) => e);
+      const despublicada = await resolver
+        .resolve('loja-fechada')
+        .catch((e) => e);
+      const inexistente = await resolver
+        .resolve('nunca-existiu')
+        .catch((e) => e);
 
       expect(despublicada.status).toBe(404);
       expect(despublicada.message).toBe(inexistente.message);

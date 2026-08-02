@@ -61,7 +61,10 @@ describe('decideCatalogAvailabilityCommand', () => {
     // upsert do diario a descartaria em silencio.
     expect(
       decideCatalogAvailabilityCommand({
-        history: [{ type: RESUME, createdAt: NOW }, { type: PAUSE, createdAt: NOW }],
+        history: [
+          { type: RESUME, createdAt: NOW },
+          { type: PAUSE, createdAt: NOW },
+        ],
         desired: PAUSE,
         emittedOfDesired: 1,
         now: NOW,
@@ -88,7 +91,9 @@ describe('decideCatalogAvailabilityCommand', () => {
   });
 
   it('viradas FORA da janela nao contam para o freio', () => {
-    const old = new Date(NOW.getTime() - AVAILABILITY_OSCILLATION_WINDOW_MS - 1);
+    const old = new Date(
+      NOW.getTime() - AVAILABILITY_OSCILLATION_WINDOW_MS - 1,
+    );
     const history = Array.from(
       { length: AVAILABILITY_OSCILLATION_LIMIT + 4 },
       (_, index) => ({
@@ -109,11 +114,13 @@ describe('decideCatalogAvailabilityCommand', () => {
 
 type AnyRecord = Record<string, any>;
 
-function buildHarness(options: {
-  mappings?: AnyRecord[];
-  history?: AnyRecord[];
-  emitted?: number;
-} = {}) {
+function buildHarness(
+  options: {
+    mappings?: AnyRecord[];
+    history?: AnyRecord[];
+    emitted?: number;
+  } = {},
+) {
   const upserts: AnyRecord[] = [];
   const audits: AnyRecord[] = [];
   const db: AnyRecord = {
@@ -281,7 +288,9 @@ describe('ChannelAvailabilityService.propagate', () => {
     // quando fomos NOS que publicamos. Enfileirar aqui produziria
     // IFOOD_ITEM_NOT_IN_CATALOG a cada 86.
     const h = buildHarness({
-      mappings: [publishedMapping({ externalId: 'codigo-sorteado-do-parceiro' })],
+      mappings: [
+        publishedMapping({ externalId: 'codigo-sorteado-do-parceiro' }),
+      ],
     });
     const result = await h.service.propagate(
       h.db as never,
@@ -330,13 +339,25 @@ describe('ChannelAvailabilityService.propagate', () => {
     const h = buildHarness({
       mappings: [publishedMapping({ connection: { config: null } })],
     });
-    await h.service.propagate(h.db as never, SCOPE, ['produto-1'], false, CONTEXT);
+    await h.service.propagate(
+      h.db as never,
+      SCOPE,
+      ['produto-1'],
+      false,
+      CONTEXT,
+    );
     expect(h.upserts[0].create.merchantRef).toBe('conn-1');
   });
 
   it('auditoria nomeia a acao pelo sentido da virada', async () => {
     const h = buildHarness({ mappings: [publishedMapping()] });
-    await h.service.propagate(h.db as never, SCOPE, ['produto-1'], false, CONTEXT);
+    await h.service.propagate(
+      h.db as never,
+      SCOPE,
+      ['produto-1'],
+      false,
+      CONTEXT,
+    );
     expect(h.audits[0].action).toBe('channel_catalog.item_paused');
     expect(h.audits[0].entity).toBe('Product');
     expect(h.audits[0].entityId).toBe('produto-1');
@@ -345,7 +366,13 @@ describe('ChannelAvailabilityService.propagate', () => {
 
   it('so consulta conexoes vivas e vinculos nao arquivados', async () => {
     const h = buildHarness({ mappings: [publishedMapping()] });
-    await h.service.propagate(h.db as never, SCOPE, ['produto-1'], false, CONTEXT);
+    await h.service.propagate(
+      h.db as never,
+      SCOPE,
+      ['produto-1'],
+      false,
+      CONTEXT,
+    );
     const where = h.db.integrationMapping.findMany.mock.calls[0][0].where;
     expect(where.tenantId).toBe('tenant-1');
     expect(where.branchId).toBe('branch-1');

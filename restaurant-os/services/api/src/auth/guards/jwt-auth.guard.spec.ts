@@ -42,9 +42,10 @@ describe('JwtAuthGuard', () => {
     const guardedHandler = () => undefined;
     const publicHandler = () => undefined;
     class GuardedController {}
-    SetMetadata(PUBLIC_ROUTE_KEY, 'motivo revisado desta excecao publica')(
-      publicHandler as never,
-    );
+    SetMetadata(
+      PUBLIC_ROUTE_KEY,
+      'motivo revisado desta excecao publica',
+    )(publicHandler as never);
 
     const context = {
       getType: () => 'http',
@@ -162,7 +163,9 @@ describe('JwtAuthGuard', () => {
     it('libera rota marcada com @PublicRoute sem tocar no banco', async () => {
       const { guard, usersService, jwtService, publicContext } = setup();
 
-      await expect(guard.canActivate(publicContext as never)).resolves.toBe(true);
+      await expect(guard.canActivate(publicContext as never)).resolves.toBe(
+        true,
+      );
 
       expect(jwtService.verifyAsync).not.toHaveBeenCalled();
       expect(usersService.findAuthUserById).not.toHaveBeenCalled();

@@ -1,5 +1,9 @@
 import { RequestMethod } from '@nestjs/common';
-import { MODULE_METADATA, PATH_METADATA, METHOD_METADATA } from '@nestjs/common/constants';
+import {
+  MODULE_METADATA,
+  PATH_METADATA,
+  METHOD_METADATA,
+} from '@nestjs/common/constants';
 import { APP_GUARD } from '@nestjs/core';
 import { AppModule } from '../app.module';
 import { PUBLIC_ROUTE_KEY } from './decorators/public-route.decorator';
@@ -86,7 +90,9 @@ const EXPECTED_PUBLIC_ROUTES = [
 
 describe('contrato de autenticação das rotas', () => {
   const routes = collectRoutes();
-  const publicRoutes = routes.filter((route) => route.reason !== null) as PublicRoute[];
+  const publicRoutes = routes.filter(
+    (route) => route.reason !== null,
+  ) as PublicRoute[];
 
   it('registra o JwtAuthGuard como guard global', () => {
     // Sem esta linha no `AppModule`, tudo o mais neste arquivo continua verde
@@ -131,7 +137,9 @@ describe('contrato de autenticação das rotas', () => {
     const evidence =
       /assinatura|token|chave|challengeToken|refresh|isca|teto de|uso unico|re-consulta/i;
 
-    const writes = publicRoutes.filter((route) => route.route.startsWith('POST '));
+    const writes = publicRoutes.filter((route) =>
+      route.route.startsWith('POST '),
+    );
     expect(writes.length).toBeGreaterThan(0);
 
     for (const route of writes) {
@@ -166,8 +174,11 @@ function collectRoutes() {
       const methodMetadata = Reflect.getMetadata(METHOD_METADATA, handler);
       if (methodMetadata === undefined) continue;
 
-      const handlerPath = normalize(Reflect.getMetadata(PATH_METADATA, handler));
-      const verb = RequestMethod[methodMetadata as number] ?? String(methodMetadata);
+      const handlerPath = normalize(
+        Reflect.getMetadata(PATH_METADATA, handler),
+      );
+      const verb =
+        RequestMethod[methodMetadata as number] ?? String(methodMetadata);
       const path = joinPath(controllerPath, handlerPath);
 
       collected.push({
@@ -221,8 +232,8 @@ function collectControllers(root: unknown) {
 function unwrapModule(entry: unknown) {
   if (!entry) return null;
   if (typeof entry === 'function') return entry;
-  if (typeof entry === 'object' && 'module' in (entry as object)) {
-    return (entry as { module: unknown }).module;
+  if (typeof entry === 'object' && 'module' in entry) {
+    return entry.module;
   }
   return null;
 }

@@ -31,7 +31,7 @@ describe('buildDeliveryEvidence: agendada para o futuro nao entra no backlog', (
     await service.buildDeliveryEvidence('tenant-1', 'branch-1', now);
 
     const pendingCall = findMany.mock.calls.find(
-      (call) => (call[0] as AnyRecord).where.status === 'PENDING',
+      (call) => call[0].where.status === 'PENDING',
     );
     expect((pendingCall?.[0] as AnyRecord).where.OR).toEqual([
       { promisedAt: null },

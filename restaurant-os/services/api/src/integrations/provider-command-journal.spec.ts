@@ -1,7 +1,4 @@
-import {
-  ProviderCommandStatus,
-  ProviderCommandType,
-} from '@prisma/client';
+import { ProviderCommandStatus, ProviderCommandType } from '@prisma/client';
 import {
   assertCommandSupported,
   backoffMs,
@@ -13,7 +10,9 @@ import {
 
 const now = new Date('2026-07-28T12:00:00.000Z');
 
-function state(overrides: Partial<{ attempts: number; maxAttempts: number }> = {}) {
+function state(
+  overrides: Partial<{ attempts: number; maxAttempts: number }> = {},
+) {
   return {
     status: ProviderCommandStatus.IN_FLIGHT,
     attempts: 0,
@@ -167,7 +166,11 @@ describe('deriveCommandIdempotencyKey', () => {
 describe('assertCommandSupported', () => {
   it('deixa passar o que o provider declara', () => {
     expect(() =>
-      assertCommandSupported('ifood', [ProviderCommandType.ACKNOWLEDGE_EVENTS], ProviderCommandType.ACKNOWLEDGE_EVENTS),
+      assertCommandSupported(
+        'ifood',
+        [ProviderCommandType.ACKNOWLEDGE_EVENTS],
+        ProviderCommandType.ACKNOWLEDGE_EVENTS,
+      ),
     ).not.toThrow();
   });
 

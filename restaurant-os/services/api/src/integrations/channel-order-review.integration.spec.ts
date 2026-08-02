@@ -298,7 +298,11 @@ describe('channel order review (database)', () => {
 
     // Prova que a politica gravada no banco chegou a decisao — nao um mock de
     // politica, a linha real filtrada por entityType = ORDER.
-    const stock = (service as unknown as { __stock: { consumeOrderItemsAtTiming: jest.Mock } }).__stock;
+    const stock = (
+      service as unknown as {
+        __stock: { consumeOrderItemsAtTiming: jest.Mock };
+      }
+    ).__stock;
     expect(stock.consumeOrderItemsAtTiming).toHaveBeenCalledTimes(1);
     const [, , itemIds, event] = stock.consumeOrderItemsAtTiming.mock.calls[0];
     expect(itemIds).toHaveLength(2);
@@ -314,7 +318,11 @@ describe('channel order review (database)', () => {
     const service = subject();
     await service.accept(user(), orderId);
 
-    const stock = (service as unknown as { __stock: { consumeOrderItemsAtTiming: jest.Mock } }).__stock;
+    const stock = (
+      service as unknown as {
+        __stock: { consumeOrderItemsAtTiming: jest.Mock };
+      }
+    ).__stock;
     expect(stock.consumeOrderItemsAtTiming).not.toHaveBeenCalled();
     // O resto do aceite segue: o pedido e a comanda nao dependem do estoque.
     const order = await prisma.order.findUniqueOrThrow({
@@ -379,7 +387,11 @@ describe('channel order review (database)', () => {
         payload: {
           status: 'PLACED',
           deliveredBy: 'IFOOD',
-          deliveryAddress: { formatted: 'Av. Central, 1000', latitude: -23.5, longitude: -46.6 },
+          deliveryAddress: {
+            formatted: 'Av. Central, 1000',
+            latitude: -23.5,
+            longitude: -46.6,
+          },
         },
         checksum: 'chk-2',
         committedAt: new Date(),
@@ -389,8 +401,13 @@ describe('channel order review (database)', () => {
     await subject().accept(user(), orderId);
 
     // O motoboy e do iFood: rotear entregador alheio confundiria a Central.
-    expect(await prisma.deliveryOrder.findUnique({ where: { orderId } })).toBeNull();
-    const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } });
+    expect(
+      await prisma.deliveryOrder.findUnique({ where: { orderId } }),
+    ).toBeNull();
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: { status: true },
+    });
     expect(order.status).toBe(OrderStatus.SENT);
   });
 

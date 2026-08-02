@@ -85,9 +85,9 @@ describe('IntegrationAuthorityController', () => {
       );
 
     it('aceita um corpo PARCIAL: campo ausente e mesclado, nao zerado', () => {
-      expect(build({ ownsFiscal: true, reason: 'Emitimos a nota aqui.' })).toEqual(
-        [],
-      );
+      expect(
+        build({ ownsFiscal: true, reason: 'Emitimos a nota aqui.' }),
+      ).toEqual([]);
     });
 
     it('exige o motivo, sempre', () => {
@@ -114,12 +114,12 @@ describe('IntegrationAuthorityController', () => {
     });
 
     it('so aceita `keep` ou `reset` no tratamento do que veio ausente', () => {
-      expect(build({ omitted: 'reset', reason: 'Voltando ao espelho.' })).toEqual(
-        [],
-      );
-      expect(build({ omitted: 'wipe', reason: 'Voltando ao espelho.' })).toEqual(
-        ['omitted'],
-      );
+      expect(
+        build({ omitted: 'reset', reason: 'Voltando ao espelho.' }),
+      ).toEqual([]);
+      expect(
+        build({ omitted: 'wipe', reason: 'Voltando ao espelho.' }),
+      ).toEqual(['omitted']);
     });
 
     it('o interruptor e booleano — string "false" nao pode ligar estoque', () => {
@@ -136,10 +136,16 @@ describe('IntegrationAuthorityController', () => {
         }),
       ).toEqual([]);
       expect(
-        build({ reason: 'Assumindo a venda do canal.', expectedUpdatedAt: null }),
+        build({
+          reason: 'Assumindo a venda do canal.',
+          expectedUpdatedAt: null,
+        }),
       ).toEqual([]);
       expect(
-        build({ reason: 'Assumindo a venda do canal.', expectedUpdatedAt: 'ontem' }),
+        build({
+          reason: 'Assumindo a venda do canal.',
+          expectedUpdatedAt: 'ontem',
+        }),
       ).toEqual(['expectedUpdatedAt']);
     });
   });
@@ -237,7 +243,10 @@ describe('PUT /integrations/connections/:publicId/authority (HTTP real)', () => 
   it('expectedUpdatedAt null sobrevive a pipe (e uma afirmacao, nao ausencia)', async () => {
     await request(app.getHttpServer())
       .put('/integrations/connections/pub-1/authority')
-      .send({ reason: 'Li o padrao e estou decidindo agora.', expectedUpdatedAt: null })
+      .send({
+        reason: 'Li o padrao e estou decidindo agora.',
+        expectedUpdatedAt: null,
+      })
       .expect(200);
     expect(policies.save.mock.calls[0][2].expectedUpdatedAt).toBeNull();
   });

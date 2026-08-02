@@ -71,7 +71,7 @@ describe('order.notify_ready tem dono nos papeis semeados', () => {
   });
 
   it('Cozinha e Bar recebem a permissao — quem produz e quem sabe que ficou pronto', () => {
-    for (const roleKey of ["kitchen", "bar"]) {
+    for (const roleKey of ['kitchen', 'bar']) {
       const start = seed.indexOf(`key: '${roleKey}',`);
       expect(start).toBeGreaterThan(-1);
       const block = seed.slice(start, start + 900);

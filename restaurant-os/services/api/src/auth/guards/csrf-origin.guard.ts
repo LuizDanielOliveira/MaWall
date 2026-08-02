@@ -108,7 +108,9 @@ export class CsrfOriginGuard implements CanActivate {
   }
 
   private pathOf(request: CookieRequest) {
-    return request.path ?? request.originalUrl?.split('?')[0] ?? request.url ?? '';
+    return (
+      request.path ?? request.originalUrl?.split('?')[0] ?? request.url ?? ''
+    );
   }
 
   /**

@@ -19,9 +19,11 @@ describe('CashWalletService', () => {
   function createService(overrides: Record<string, unknown> = {}) {
     const prisma = {
       externalPaymentRecord: {
-        findMany: jest.fn().mockResolvedValue([
-          { id: 'pay-1', method: PaymentMethod.CASH, amountCents: 1_000 },
-        ]),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 'pay-1', method: PaymentMethod.CASH, amountCents: 1_000 },
+          ]),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       cashWalletEntry: {
@@ -41,7 +43,7 @@ describe('CashWalletService', () => {
       $transaction: jest.fn(),
       ...overrides,
     };
-    (prisma.$transaction as jest.Mock).mockImplementation(
+    prisma.$transaction.mockImplementation(
       (callback: (tx: unknown) => unknown) => callback(prisma),
     );
 
@@ -72,8 +74,8 @@ describe('CashWalletService', () => {
       const { prisma, service } = createService();
       await service.hold(user as never, ['pay-1'], 'Fora do horario');
 
-      const where = (prisma.externalPaymentRecord.findMany as jest.Mock).mock
-        .calls[0][0].where;
+      const where =
+        prisma.externalPaymentRecord.findMany.mock.calls[0][0].where;
       // Cada uma destas condições exclui um destino já decidido. Sem elas, um
       // pagamento já conferido entraria de novo e o saldo contaria em dobro.
       expect(where.cashRegisterId).toBeNull();
@@ -176,8 +178,7 @@ describe('CashWalletService', () => {
       });
       await service.settle(user as never, 'reg-1', []);
 
-      const where = (prisma.cashWalletEntry.findMany as jest.Mock).mock
-        .calls[0][0].where;
+      const where = prisma.cashWalletEntry.findMany.mock.calls[0][0].where;
       expect(where.id).toBeUndefined();
       expect(where.status).toBe('HELD');
     });
@@ -211,8 +212,7 @@ describe('CashWalletService', () => {
 
       expect(result).toEqual({ withdrawn: 1, amountCents: 2_500 });
       expect(
-        (prisma.cashWalletEntry.updateMany as jest.Mock).mock.calls[0][0].where
-          .status,
+        prisma.cashWalletEntry.updateMany.mock.calls[0][0].where.status,
       ).toBe('HELD');
     });
   });

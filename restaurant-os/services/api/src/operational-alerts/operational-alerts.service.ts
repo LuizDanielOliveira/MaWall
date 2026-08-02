@@ -279,7 +279,9 @@ export class OperationalAlertsService {
     },
   ) {
     const branchId = this.getBranchId(user);
-    const allowed = this.allowedModules(await this.userPermissions(user.tenantId, user.sub));
+    const allowed = this.allowedModules(
+      await this.userPermissions(user.tenantId, user.sub),
+    );
 
     const alerts = await this.prisma.operationalAlert.findMany({
       where: {
@@ -307,7 +309,9 @@ export class OperationalAlertsService {
 
   async summary(user: JwtPayload) {
     const branchId = this.getBranchId(user);
-    const allowed = this.allowedModules(await this.userPermissions(user.tenantId, user.sub));
+    const allowed = this.allowedModules(
+      await this.userPermissions(user.tenantId, user.sub),
+    );
     const alerts = await this.prisma.operationalAlert.findMany({
       where: { tenantId: user.tenantId, branchId, status: { in: ACTIVE } },
       select: { type: true, severity: true },
@@ -467,13 +471,9 @@ export class OperationalAlertsService {
     await this.ensureMutable(user, id);
 
     const note = dto.note.trim() || null;
-    return this.commitOperatorUpdate(
-      user,
-      id,
-      { note },
-      'alert.noted',
-      { hasNote: note !== null },
-    );
+    return this.commitOperatorUpdate(user, id, { note }, 'alert.noted', {
+      hasNote: note !== null,
+    });
   }
 
   /** Usuários ativos da filial/tenant, para o dropdown de atribuição. */
@@ -585,7 +585,9 @@ export class OperationalAlertsService {
     });
     if (!alert) throw new NotFoundException('Alerta não encontrado.');
 
-    const allowed = this.allowedModules(await this.userPermissions(user.tenantId, user.sub));
+    const allowed = this.allowedModules(
+      await this.userPermissions(user.tenantId, user.sub),
+    );
     if (!allowed.has(moduleOfType(alert.type))) {
       throw new NotFoundException('Alerta não encontrado.');
     }

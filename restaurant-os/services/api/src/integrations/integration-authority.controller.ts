@@ -1,4 +1,12 @@
-import { Body, Controller, Get, HttpCode, Param, Put, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Put,
+  UseGuards,
+} from '@nestjs/common';
 import { IntegrationAuthorityMode } from '@prisma/client';
 import {
   IsBoolean,
@@ -86,9 +94,7 @@ export class SaveIntegrationAuthorityDto {
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('integrations')
 export class IntegrationAuthorityController {
-  constructor(
-    private readonly policies: IntegrationAuthorityPolicyService,
-  ) {}
+  constructor(private readonly policies: IntegrationAuthorityPolicyService) {}
 
   /**
    * Politica atual — ou o default marcado com `isDefault: true`.

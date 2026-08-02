@@ -83,7 +83,9 @@ describe('findAuthUserById', () => {
         where: { id: fixture.userId },
         data: { status },
       });
-      await expect(service.findAuthUserById(fixture.userId)).resolves.toBeNull();
+      await expect(
+        service.findAuthUserById(fixture.userId),
+      ).resolves.toBeNull();
     }
   });
 
@@ -109,9 +111,9 @@ describe('findAuthUserById', () => {
       data: { authVersion: { increment: 1 } },
     });
 
-    await expect(service.findAuthUserById(fixture.userId)).resolves.toMatchObject(
-      { authVersion: 2 },
-    );
+    await expect(
+      service.findAuthUserById(fixture.userId),
+    ).resolves.toMatchObject({ authVersion: 2 });
   });
 
   it('custa UM statement, não cinco', async () => {
@@ -119,7 +121,9 @@ describe('findAuthUserById', () => {
     tenantIds.add(fixture.tenantId);
 
     const { client, counter } = countingClient(prisma);
-    const authUser = await usersService(client).findAuthUserById(fixture.userId);
+    const authUser = await usersService(client).findAuthUserById(
+      fixture.userId,
+    );
 
     // Sanidade: contar não pode alterar o resultado.
     expect(authUser?.id).toBe(fixture.userId);
@@ -203,7 +207,12 @@ async function seed(
 
     // `table.view` pertence aos DOIS cargos: prova a deduplicação.
     const permissions = [
-      { id: randomUUID(), key: `table.view`, name: 'Ver mesas', module: 'floor' },
+      {
+        id: randomUUID(),
+        key: `table.view`,
+        name: 'Ver mesas',
+        module: 'floor',
+      },
       {
         id: randomUUID(),
         key: `order.create`,
@@ -253,7 +262,9 @@ async function seed(
 function usersService(prisma: PrismaService) {
   return new UsersService(
     prisma,
-    { create: jest.fn().mockResolvedValue(undefined) } as unknown as AuditLogService,
+    {
+      create: jest.fn().mockResolvedValue(undefined),
+    } as unknown as AuditLogService,
     {
       disconnectUser: jest.fn(),
       emitToBranch: jest.fn(),

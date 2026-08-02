@@ -255,7 +255,6 @@ export function estimateMeters(
 ): number {
   const fromAccuracy =
     ACCURACY_METERS[String(accuracy).toLowerCase()] ?? CENTROID_METERS;
-  const floor =
-    CONFIDENCE_FLOOR_METERS[String(confidence).toLowerCase()] ?? 0;
+  const floor = CONFIDENCE_FLOOR_METERS[String(confidence).toLowerCase()] ?? 0;
   return Math.max(fromAccuracy, floor);
 }

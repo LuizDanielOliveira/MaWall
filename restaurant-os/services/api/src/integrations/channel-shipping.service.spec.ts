@@ -1111,7 +1111,12 @@ describe('ChannelShippingService.externalOrder', () => {
     const result = await h.service.externalOrder(USER, 'delivery-1');
 
     expect(result.items).toEqual([
-      { name: 'X-Salada', quantity: 2, unitPriceCents: null, externalCode: null },
+      {
+        name: 'X-Salada',
+        quantity: 2,
+        unitPriceCents: null,
+        externalCode: null,
+      },
     ]);
     expect(result.missing).toContain('ITEM_PRICE');
   });

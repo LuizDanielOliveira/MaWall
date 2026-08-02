@@ -118,7 +118,8 @@ export type IfoodShippingCapable = {
 export type PartnerUnavailable = { unavailable: true; reason: string };
 
 export type PartnerQuoteInput =
-  { orderId: string } | { latitude: number; longitude: number };
+  | { orderId: string }
+  | { latitude: number; longitude: number };
 
 export type PartnerQuote = {
   quoteId: string;
@@ -224,7 +225,11 @@ export type PartnerSafeDelivery = {
 
 /** QUOTED -> REQUESTED -> ASSIGNED | FAILED | CANCELLED. */
 export type DriverRequestStatus =
-  'QUOTED' | 'REQUESTED' | 'ASSIGNED' | 'FAILED' | 'CANCELLED';
+  | 'QUOTED'
+  | 'REQUESTED'
+  | 'ASSIGNED'
+  | 'FAILED'
+  | 'CANCELLED';
 
 export const DRIVER_REQUEST_STATUSES: readonly DriverRequestStatus[] = [
   'QUOTED',
@@ -381,7 +386,8 @@ export type ExternalOrderRequirement = {
 };
 
 export type QuoteResult =
-  (PartnerQuote & { requestId: string }) | PartnerUnavailable;
+  | (PartnerQuote & { requestId: string })
+  | PartnerUnavailable;
 
 /**
  * O estado que a Central de Rotas le.
@@ -395,7 +401,8 @@ export type QuoteResult =
  * perigosa".
  */
 export type DriverRequestStateResult =
-  (DriverRequestView & { safeDeliveryScore: number | null }) | null;
+  | (DriverRequestView & { safeDeliveryScore: number | null })
+  | null;
 
 @Injectable()
 export class ChannelShippingService {
@@ -770,7 +777,7 @@ export class ChannelShippingService {
           metadata: { connectionId: partner.connectionId },
         });
       }
-      await partner.adapter.requestDriver!(
+      await partner.adapter.requestDriver(
         partner.context,
         externalOrderId,
         row.quoteId,

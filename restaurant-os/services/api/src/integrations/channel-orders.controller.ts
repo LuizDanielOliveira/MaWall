@@ -128,7 +128,10 @@ export class ChannelOrdersController {
    */
   @Get(':id/cancellation-reasons')
   @RequirePermissions('order.item.cancel')
-  cancellationReasons(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+  cancellationReasons(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
     return this.review.cancellationReasons(user, id);
   }
 

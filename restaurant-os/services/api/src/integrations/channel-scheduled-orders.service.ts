@@ -138,7 +138,9 @@ export class ChannelScheduledOrdersService {
         // commit do primeiro e reconta as comandas JA visiveis — e (b) o
         // cancelamento terminal do sync, cujo `updateMany` no mesmo pedido
         // espera aqui e so cancela comandas depois que as nossas existem.
-        const locked = await tx.$queryRaw<Array<{ id: string; status: string }>>(
+        const locked = await tx.$queryRaw<
+          Array<{ id: string; status: string }>
+        >(
           Prisma.sql`
             SELECT "id", "status"
             FROM "Order"

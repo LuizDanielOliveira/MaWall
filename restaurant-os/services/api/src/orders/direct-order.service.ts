@@ -203,7 +203,9 @@ export class DirectOrderService {
        */
       const resolution = resolveModifiers({
         productName: product.name,
-        groups: product.modifierGroups.map(({ modifierGroup }) => modifierGroup),
+        groups: product.modifierGroups.map(
+          ({ modifierGroup }) => modifierGroup,
+        ),
         options: modifiersByProduct.get(product.id) ?? [],
         selections: requested.modifiers ?? [],
       });

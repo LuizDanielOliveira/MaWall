@@ -1006,7 +1006,10 @@ export class ChannelOrderReviewService {
       branchId,
       link.connectionId,
     );
-    if (!partner || typeof partner.adapter.fetchCancellationReasons !== 'function') {
+    if (
+      !partner ||
+      typeof partner.adapter.fetchCancellationReasons !== 'function'
+    ) {
       return [];
     }
     try {
@@ -1300,7 +1303,7 @@ export class ChannelOrderReviewService {
           resolution: {
             ...prior,
             unconfirmed: { reason, at: new Date().toISOString() },
-          } as unknown as Prisma.InputJsonValue,
+          },
         },
       });
     } catch {
@@ -1599,8 +1602,7 @@ export class ChannelOrderReviewService {
     if (order.channelLink.deliveredBy === 'IFOOD') {
       throw new ConflictException({
         code: 'CHANNEL_DISPATCH_PARTNER_LOGISTICS',
-        message:
-          'A entrega e do parceiro: quem despacha e ele, nao a loja.',
+        message: 'A entrega e do parceiro: quem despacha e ele, nao a loja.',
       });
     }
     if (order.status === OrderStatus.DRAFT) {
@@ -1843,7 +1845,10 @@ export class ChannelOrderReviewService {
       branchId,
       link.connectionId,
     );
-    if (!partner || typeof partner.adapter.fetchDeliveryTracking !== 'function') {
+    if (
+      !partner ||
+      typeof partner.adapter.fetchDeliveryTracking !== 'function'
+    ) {
       value = { unavailable: true, reason: 'PROVIDER_ERROR' };
     } else {
       try {
@@ -1960,7 +1965,10 @@ export class ChannelOrderReviewService {
     tenantId: string,
     branchId: string,
     connectionId: string,
-  ): Promise<{ adapter: IfoodLogisticsCapable; context: AdapterContext } | null> {
+  ): Promise<{
+    adapter: IfoodLogisticsCapable;
+    context: AdapterContext;
+  } | null> {
     if (!this.connections || !this.registry) return null;
     const connection = await this.prisma.integrationConnection.findFirst({
       where: { id: connectionId, tenantId, branchId },

@@ -109,7 +109,17 @@ function buildHarness(
     connections as never,
     audit as never,
   );
-  return { service, prisma, tx, connections, audit, audits, updates, creates, locks };
+  return {
+    service,
+    prisma,
+    tx,
+    connections,
+    audit,
+    audits,
+    updates,
+    creates,
+    locks,
+  };
 }
 
 /**
@@ -287,7 +297,7 @@ describe('IntegrationAuthorityPolicyService.save', () => {
 
     const failure = await h.service
       .save(USER as never, 'pub-1', {
-        authorityMode: 'RESTAURANT_OS_SOR' as never,
+        authorityMode: 'RESTAURANT_OS_SOR',
         ownsOrderLifecycle: false,
         ownsStockEffects: true,
         reason: 'Quero apenas a baixa de estoque do iFood.',
@@ -310,7 +320,7 @@ describe('IntegrationAuthorityPolicyService.save', () => {
 
     const failure = await h.service
       .save(USER as never, 'pub-1', {
-        authorityMode: 'RESTAURANT_OS_SOR' as never,
+        authorityMode: 'RESTAURANT_OS_SOR',
         ownsOrderLifecycle: false,
         ownsStockEffects: true,
         ownsKitchenTickets: true,
@@ -340,7 +350,7 @@ describe('IntegrationAuthorityPolicyService.save', () => {
 
     await expect(
       h.service.save(USER as never, 'pub-1', {
-        authorityMode: 'CONTROL_PLANE_READ' as never,
+        authorityMode: 'CONTROL_PLANE_READ',
         ownsOrderLifecycle: false,
         ownsFiscal: true,
         reason: 'Deixando preparado para quando virarmos a chave.',
@@ -410,7 +420,7 @@ describe('IntegrationAuthorityPolicyService.save', () => {
 
     await h.service.save(USER as never, 'pub-1', {
       omitted: 'reset',
-      authorityMode: 'ASSISTED_WRITE' as never,
+      authorityMode: 'ASSISTED_WRITE',
       reason: 'Operamos o iFood daqui, mas quem fatura e o PDV.',
     });
 
@@ -496,9 +506,7 @@ describe('IntegrationAuthorityPolicyService.save', () => {
     await h.service.save(USER as never, 'pub-1', grantAll);
     expect(h.tx.$queryRaw).toHaveBeenCalledTimes(1);
     expect(h.locks[0]).toContain('integration-authority:conn-1:ORDER');
-    expect(
-      h.tx.$queryRaw.mock.invocationCallOrder[0],
-    ).toBeLessThan(
+    expect(h.tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       h.tx.integrationAuthorityPolicy.findUnique.mock.invocationCallOrder[0],
     );
   });
@@ -563,7 +571,7 @@ describe('assertAuthorityCoherent', () => {
   it('deixa passar a combinacao coerente', () => {
     expect(() =>
       assertAuthorityCoherent({
-        authorityMode: 'RESTAURANT_OS_SOR' as never,
+        authorityMode: 'RESTAURANT_OS_SOR',
         ownsOrderLifecycle: true,
         ownsStockEffects: true,
         ownsKitchenTickets: true,
@@ -576,7 +584,7 @@ describe('assertAuthorityCoherent', () => {
   it('deixa passar o espelho puro', () => {
     expect(() =>
       assertAuthorityCoherent({
-        authorityMode: 'CONTROL_PLANE_READ' as never,
+        authorityMode: 'CONTROL_PLANE_READ',
         ownsOrderLifecycle: false,
         ownsStockEffects: false,
         ownsKitchenTickets: false,

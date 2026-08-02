@@ -107,7 +107,9 @@ describe('reconciledNetCents', () => {
     };
     expect(reconciledNetCents({ ...base, deliveredBy: 'IFOOD' })).toBe(7_341);
     // Entrega propria: a taxa de entrega e receita da casa, nao desconto.
-    expect(reconciledNetCents({ ...base, deliveredBy: 'MERCHANT' })).toBe(8_141);
+    expect(reconciledNetCents({ ...base, deliveredBy: 'MERCHANT' })).toBe(
+      8_141,
+    );
     expect(reconciledNetCents({ ...base, deliveredBy: null })).toBe(8_141);
   });
 

@@ -104,7 +104,9 @@ export type MenuStockDiagnosis = {
  * para avisar antes do zero, e chamar de OK um insumo que chegou nele
  * desperdicaria o unico aviso que a operacao tem.
  */
-function classifyIngredient(ingredient: IngredientInput): 'OK' | 'AT_RISK' | 'OUT' {
+function classifyIngredient(
+  ingredient: IngredientInput,
+): 'OK' | 'AT_RISK' | 'OUT' {
   if (ingredient.currentStock <= 0) return 'OUT';
   if (ingredient.currentStock <= ingredient.minimumStock) return 'AT_RISK';
   return 'OK';
@@ -222,7 +224,8 @@ export function diagnoseMenuAgainstStock(input: {
     }))
     // Quem sustenta mais produto primeiro: e a compra que destrava mais venda.
     .sort(
-      (a, b) => b.supports.length - a.supports.length || a.name.localeCompare(b.name),
+      (a, b) =>
+        b.supports.length - a.supports.length || a.name.localeCompare(b.name),
     );
 
   // Pior primeiro, e dentro do mesmo grau o publicado antes do que só vende

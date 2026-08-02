@@ -15,7 +15,11 @@ const PAULISTA_NOMINATIM = [
 ];
 
 function ok(body: unknown) {
-  return { ok: true, status: 200, json: () => Promise.resolve(body) } as Response;
+  return {
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve(body),
+  } as Response;
 }
 function fail(status: number) {
   return { ok: false, status, json: () => Promise.resolve({}) } as Response;
@@ -38,7 +42,7 @@ describe('geocoding do delivery', () => {
   });
 
   function withFetch(impl: jest.Mock) {
-    global.fetch = impl as unknown as typeof fetch;
+    global.fetch = impl;
     return new GeocodingProvider();
   }
 
@@ -91,11 +95,13 @@ describe('geocoding do delivery', () => {
     process.env.NOMINATIM_URL = 'https://geo.interno.mawall.app';
     const fetchMock = jest.fn().mockResolvedValue(ok(PAULISTA_NOMINATIM));
     // A URL e lida no construtor.
-    global.fetch = fetchMock as unknown as typeof fetch;
+    global.fetch = fetchMock;
     const provider = new GeocodingProvider();
 
     await provider.geocode('Avenida Paulista 1578');
-    expect(String(fetchMock.mock.calls[0][0])).toContain('geo.interno.mawall.app');
+    expect(String(fetchMock.mock.calls[0][0])).toContain(
+      'geo.interno.mawall.app',
+    );
 
     delete process.env.NOMINATIM_URL;
   });
@@ -107,7 +113,10 @@ describe('geocoding do delivery', () => {
 
     await provider.geocode('Avenida Paulista 1578');
 
-    const headers = fetchMock.mock.calls[0][1]?.headers as Record<string, string>;
+    const headers = fetchMock.mock.calls[0][1]?.headers as Record<
+      string,
+      string
+    >;
     expect(headers['User-Agent']).toMatch(/RestaurantOS/);
   });
 

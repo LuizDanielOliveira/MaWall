@@ -23,14 +23,16 @@ const SOR_POLICY = {
   ownsFiscal: false,
 };
 
-function buildHarness(options: {
-  due?: AnyRecord[];
-  policy?: AnyRecord | null;
-  existingTickets?: number;
-  order?: AnyRecord | null;
-  /** Status devolvido pelo SELECT ... FOR UPDATE; null = pedido sumiu. */
-  lockedStatus?: string | null;
-} = {}) {
+function buildHarness(
+  options: {
+    due?: AnyRecord[];
+    policy?: AnyRecord | null;
+    existingTickets?: number;
+    order?: AnyRecord | null;
+    /** Status devolvido pelo SELECT ... FOR UPDATE; null = pedido sumiu. */
+    lockedStatus?: string | null;
+  } = {},
+) {
   const ticketCreates: AnyRecord[] = [];
   const ticketItemCreates: AnyRecord[] = [];
   const linkUpdates: AnyRecord[] = [];

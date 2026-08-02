@@ -3,10 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { GeocodePrecisionSource } from '@prisma/client';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
-import {
-  feeForDistance,
-  normalizeConfig,
-} from '../delivery/delivery-zones';
+import { feeForDistance, normalizeConfig } from '../delivery/delivery-zones';
 import { RoutingProvider } from '../delivery/routing-provider';
 import {
   haversineMeters,

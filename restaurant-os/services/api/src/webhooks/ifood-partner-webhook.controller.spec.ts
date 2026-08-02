@@ -14,7 +14,7 @@ describe('fronteira de headers do webhook do iFood', () => {
       'x-ifood-signature': 'assinatura',
       'x-ifood-event-type': 'PLACED',
       'content-type': 'application/json',
-    } as unknown as Request['headers']);
+    });
 
     // A assinatura NAO atravessa: o que nao chega no adapter nao vaza no log
     // dele.

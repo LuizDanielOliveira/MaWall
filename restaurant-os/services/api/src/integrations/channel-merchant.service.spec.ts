@@ -149,7 +149,7 @@ describe('ChannelMerchantService', () => {
       await h.service.status(USER, 'public-1');
       // Mesmo publicId, outro tenant: o cache em memoria e do processo
       // inteiro, e uma chave sem tenantId vazaria o estado da loja alheia.
-      await h.service.status({ ...USER, tenantId: 'tenant-2' } as any, 'public-1');
+      await h.service.status({ ...USER, tenantId: 'tenant-2' }, 'public-1');
       // Mesmo tenant, outra conexao (outra loja no iFood).
       h.connections.findScoped.mockResolvedValueOnce({
         ...CONNECTION,
@@ -238,7 +238,7 @@ describe('ChannelMerchantService', () => {
       const fetchMerchantStatus = jest.fn(async () => RAW_STATUS);
       const h = buildHarness({ fetchMerchantStatus });
       await expect(
-        h.service.status({ ...USER, branchId: null } as any, 'public-1'),
+        h.service.status({ ...USER, branchId: null }, 'public-1'),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(fetchMerchantStatus).not.toHaveBeenCalled();
       expect(h.connections.findScoped).not.toHaveBeenCalled();
@@ -264,7 +264,13 @@ describe('ChannelMerchantService', () => {
       const h = buildHarness({
         listInterruptions: jest.fn(async () => [
           // Plano (pausa aplicada pelo parceiro: penalidade automatica).
-          { id: 'i-1', description: 'Penalidade', start: 'a', end: 'b', reopenable: false },
+          {
+            id: 'i-1',
+            description: 'Penalidade',
+            start: 'a',
+            end: 'b',
+            reopenable: false,
+          },
           // Aninhado, como o objeto que a sonda viu no /status.
           {
             id: 'i-2',
@@ -278,7 +284,10 @@ describe('ChannelMerchantService', () => {
           { id: 'i-3', description: 'Sem info', start: 'a', end: 'b' },
         ]),
       });
-      const list = (await h.service.listInterruptions(USER, 'public-1')) as any[];
+      const list = (await h.service.listInterruptions(
+        USER,
+        'public-1',
+      )) as any[];
       expect(list.map((pause) => pause.reopenable)).toEqual([
         false,
         true,
@@ -309,7 +318,10 @@ describe('ChannelMerchantService', () => {
       // A sonda mediu pausas encerradas as 20:42 e 20:52 UTC ainda na lista
       // as 22:27 UTC. Sem o filtro, o painel afirmava "loja pausada" (com
       // botao "Reabrir agora") enquanto a loja vendia normalmente.
-      const list = (await h.service.listInterruptions(USER, 'public-1')) as any[];
+      const list = (await h.service.listInterruptions(
+        USER,
+        'public-1',
+      )) as any[];
       expect(list.map((pause) => pause.id)).toEqual(['viva']);
     });
 
@@ -506,7 +518,12 @@ describe('ChannelMerchantService', () => {
       const fetchOpeningHours = jest.fn(async () => ({
         storeId: 'merchant-1',
         shifts: [
-          { id: 'shift-1', dayOfWeek: 'MONDAY', start: '00:00:00', duration: 1439 },
+          {
+            id: 'shift-1',
+            dayOfWeek: 'MONDAY',
+            start: '00:00:00',
+            duration: 1439,
+          },
         ],
       }));
       const h = buildHarness({ fetchOpeningHours });
@@ -736,7 +753,9 @@ describe('assertWeekConsistent (validacao da semana inteira)', () => {
     // A mensagem nomeia os DOIS dias: sem isso o operador apaga turnos ate
     // "passar" — e cada turno apagado fecha a loja naquele dia.
     expect(String((caught!.getResponse() as any).message)).toContain('FRIDAY');
-    expect(String((caught!.getResponse() as any).message)).toContain('SATURDAY');
+    expect(String((caught!.getResponse() as any).message)).toContain(
+      'SATURDAY',
+    );
   });
 
   it('turno que atravessa a meia-noite e ACEITO quando o dia seguinte comeca depois', () => {

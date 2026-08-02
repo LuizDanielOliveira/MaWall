@@ -112,14 +112,15 @@ function buildPrisma(state: {
       // `answer()` le o estado de envio da avaliacao antes de decidir entre
       // 409 e reenvio: sem este duplo o servico quebraria com TypeError, que
       // e um jeito de o teste passar sem provar nada.
-      findFirst: jest.fn(async ({ where }: AnyRecord) =>
-        commands.find(
-          (row) =>
-            (where.connectionId === undefined ||
-              row.connectionId === where.connectionId) &&
-            (where.externalId === undefined ||
-              row.externalId === where.externalId),
-        ) ?? null,
+      findFirst: jest.fn(
+        async ({ where }: AnyRecord) =>
+          commands.find(
+            (row) =>
+              (where.connectionId === undefined ||
+                row.connectionId === where.connectionId) &&
+              (where.externalId === undefined ||
+                row.externalId === where.externalId),
+          ) ?? null,
       ),
       upsert: jest.fn(async (args: AnyRecord) => {
         calls.journal.push(args);

@@ -258,8 +258,8 @@ describe('StockService', () => {
       await service.consumeOrderItems(tx as never, user as never, ['item-1']);
 
       expect(channelAvailability.propagate).toHaveBeenCalledTimes(1);
-      const [db, scope, productIds, available, context] =
-        channelAvailability.propagate.mock.calls[0] as unknown[];
+      const [db, scope, productIds, available, context] = channelAvailability
+        .propagate.mock.calls[0] as unknown[];
       // Na MESMA transacao da baixa: se a baixa der rollback, a pausa some
       // junto e nunca pausamos no iFood um produto que continuou disponivel.
       expect(db).toBe(tx);

@@ -787,7 +787,9 @@ export class CatalogPublicationService {
     }
     try {
       const downloaded = await this.downloadImage(item.imageUrl);
-      const sha256 = createHash('sha256').update(downloaded.bytes).digest('hex');
+      const sha256 = createHash('sha256')
+        .update(downloaded.bytes)
+        .digest('hex');
       if (cache && cache.sha256 === sha256) {
         // O arquivo ja esta no CDN do parceiro. Reenviar o caminho no PUT e
         // idempotente e gratis; reenviar os BYTES gastaria upload para nada.
@@ -1497,9 +1499,7 @@ export function publicationFingerprint(
   plan: PublicationPlan,
   partner: Pick<PartnerCatalogSnapshot, 'items'> & { catalogId: string },
 ) {
-  const partnerItemById = new Map(
-    partner.items.map((item) => [item.id, item]),
-  );
+  const partnerItemById = new Map(partner.items.map((item) => [item.id, item]));
   return canonicalChecksum({
     catalogId: partner.catalogId,
     categories: sortedBy(plan.categories, (c) => c.localCategoryId).map(

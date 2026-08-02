@@ -34,9 +34,7 @@ type IfoodMerchantCapable = {
       validations: Array<{ id: string; state: string; message?: string }>;
     }>
   >;
-  listInterruptions?: (
-    context: AdapterContext,
-  ) => Promise<
+  listInterruptions?: (context: AdapterContext) => Promise<
     Array<{
       id: string;
       description: string | null;
@@ -106,7 +104,9 @@ export interface MerchantOperationState {
  * conexao. O shape aqui e o dos tipos `MerchantStatus[] | MerchantUnavailable`
  * declarados em apps/web/src/lib/api.ts: os dois lados sao um contrato so.
  */
-export type MerchantStatusResult = MerchantOperationState[] | MerchantUnavailable;
+export type MerchantStatusResult =
+  | MerchantOperationState[]
+  | MerchantUnavailable;
 
 export interface MerchantInterruption {
   id: string;
@@ -333,7 +333,10 @@ export class ChannelMerchantService {
       });
     }
 
-    const { branchId, connection, partner } = await this.partner(user, publicId);
+    const { branchId, connection, partner } = await this.partner(
+      user,
+      publicId,
+    );
     if (!partner || typeof partner.adapter.createInterruption !== 'function') {
       throw merchantUnavailableError();
     }
@@ -394,7 +397,10 @@ export class ChannelMerchantService {
         message: 'Identificador de pausa invalido.',
       });
     }
-    const { branchId, connection, partner } = await this.partner(user, publicId);
+    const { branchId, connection, partner } = await this.partner(
+      user,
+      publicId,
+    );
     if (!partner || typeof partner.adapter.deleteInterruption !== 'function') {
       throw merchantUnavailableError();
     }
@@ -481,7 +487,10 @@ export class ChannelMerchantService {
           'Uma semana sem nenhum turno fecharia a loja nos sete dias; para fechar agora use "Pausar loja".',
       });
     }
-    const { branchId, connection, partner } = await this.partner(user, publicId);
+    const { branchId, connection, partner } = await this.partner(
+      user,
+      publicId,
+    );
     if (!partner || typeof partner.adapter.putOpeningHours !== 'function') {
       throw merchantUnavailableError();
     }
@@ -493,7 +502,9 @@ export class ChannelMerchantService {
       null;
     if (typeof partner.adapter.fetchOpeningHours === 'function') {
       try {
-        const current = await partner.adapter.fetchOpeningHours(partner.context);
+        const current = await partner.adapter.fetchOpeningHours(
+          partner.context,
+        );
         before = {
           ...(typeof current?.storeId === 'string'
             ? { storeId: current.storeId }
@@ -591,9 +602,12 @@ export function assertWeekConsistent(
     throw shiftError('Numero de turnos alem do razoavel para uma semana.');
   }
   const shifts = value.map((entry) => {
-    const dayOfWeek = typeof entry?.dayOfWeek === 'string' ? entry.dayOfWeek : '';
+    const dayOfWeek =
+      typeof entry?.dayOfWeek === 'string' ? entry.dayOfWeek : '';
     if (!(WEEK_DAYS as readonly string[]).includes(dayOfWeek)) {
-      throw shiftError(`Dia da semana invalido: ${String(dayOfWeek) || '(vazio)'}.`);
+      throw shiftError(
+        `Dia da semana invalido: ${String(dayOfWeek) || '(vazio)'}.`,
+      );
     }
     const start = typeof entry?.start === 'string' ? entry.start : '';
     if (!SHIFT_START_RE.test(start)) {
@@ -701,7 +715,7 @@ function merchantUnavailableError() {
 function merchantWriteError(error: unknown) {
   const code =
     error && typeof error === 'object' && 'code' in error
-      ? String((error as { code: unknown }).code).slice(0, 120)
+      ? String(error.code).slice(0, 120)
       : null;
   if (code === 'IFOOD_INTERRUPTION_OVERLAP') {
     return new ConflictException({
@@ -720,7 +734,7 @@ function merchantWriteError(error: unknown) {
 
 function reasonOf(error: unknown): string {
   if (error && typeof error === 'object' && 'code' in error) {
-    const code = String((error as { code: unknown }).code).slice(0, 120);
+    const code = String(error.code).slice(0, 120);
     if (code) return code;
   }
   return 'PROVIDER_ERROR';

@@ -41,7 +41,11 @@ function feature(overrides: Record<string, unknown> = {}) {
 }
 
 function ok(body: unknown) {
-  return { ok: true, status: 200, json: async () => body } as unknown as Response;
+  return {
+    ok: true,
+    status: 200,
+    json: async () => body,
+  } as unknown as Response;
 }
 
 describe('AddressSearchService', () => {
@@ -53,7 +57,7 @@ describe('AddressSearchService', () => {
     process.env.MAPBOX_TOKEN = 'sk.servidor';
     service = new AddressSearchService();
     fetchMock = jest.fn().mockResolvedValue(ok({ features: [feature()] }));
-    global.fetch = fetchMock as unknown as typeof fetch;
+    global.fetch = fetchMock;
     resetPostalCodeCache();
   });
 
@@ -84,9 +88,9 @@ describe('AddressSearchService', () => {
 
     // Antes, um texto sem sentido virava uma cidade a 75 km porque o caminho
     // antigo aceitava qualquer primeiro resultado. Vazio é a resposta honesta.
-    await expect(service.search('zzzqqq nao existe 999', ORIGIN)).resolves.toEqual(
-      [],
-    );
+    await expect(
+      service.search('zzzqqq nao existe 999', ORIGIN),
+    ).resolves.toEqual([]);
   });
 
   it('nao chama o provedor com consulta curta demais para significar algo', async () => {
@@ -144,7 +148,9 @@ describe('AddressSearchService', () => {
       fetchMock.mockResolvedValue(
         ok({
           features: [
-            feature({ match_code: { street: 'unmatched', address_number: 'matched' } }),
+            feature({
+              match_code: { street: 'unmatched', address_number: 'matched' },
+            }),
           ],
         }),
       );
@@ -157,7 +163,9 @@ describe('AddressSearchService', () => {
       fetchMock.mockResolvedValue(
         ok({
           features: [
-            feature({ match_code: { street: 'matched', address_number: 'unmatched' } }),
+            feature({
+              match_code: { street: 'matched', address_number: 'unmatched' },
+            }),
           ],
         }),
       );
@@ -233,8 +241,10 @@ describe('degradacao sem token pago', () => {
       }
       // Nominatim estruturado nao acha a via; a area acha.
       if (url.includes('street=')) return ok([]);
-      return ok([{ lat: '-23.9673', lon: '-46.4018', display_name: 'Vila Margarida' }]);
-    }) as unknown as typeof fetch;
+      return ok([
+        { lat: '-23.9673', lon: '-46.4018', display_name: 'Vila Margarida' },
+      ]);
+    });
 
     const service = new AddressSearchService();
     const [candidate] = await service.search(
@@ -254,8 +264,14 @@ describe('degradacao sem token pago', () => {
 
   it('cai no Nominatim em texto livre em vez de devolver lista vazia', async () => {
     global.fetch = jest.fn(async () =>
-      ok([{ lat: '-23.55', lon: '-46.63', display_name: 'Avenida Paulista, São Paulo' }]),
-    ) as unknown as typeof fetch;
+      ok([
+        {
+          lat: '-23.55',
+          lon: '-46.63',
+          display_name: 'Avenida Paulista, São Paulo',
+        },
+      ]),
+    );
 
     const service = new AddressSearchService();
     const candidates = await service.search('Avenida Paulista', {
@@ -271,9 +287,13 @@ describe('degradacao sem token pago', () => {
 describe('recorte de CEP e numero na frase', () => {
   it('acha o CEP no fim da linha colada pelo operador', () => {
     expect(
-      extractPostalCode('R. Caimaioré, 160 - Vila Margarida, São Vicente - SP, 11330-703'),
+      extractPostalCode(
+        'R. Caimaioré, 160 - Vila Margarida, São Vicente - SP, 11330-703',
+      ),
     ).toBe('11330703');
-    expect(extractNumber('R. Caimaioré, 160 - Vila Margarida, SP, 11330-703')).toBe('160');
+    expect(
+      extractNumber('R. Caimaioré, 160 - Vila Margarida, SP, 11330-703'),
+    ).toBe('160');
   });
 
   it('nao confunde telefone com CEP', () => {

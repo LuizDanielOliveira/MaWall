@@ -23,13 +23,15 @@ const CONNECTION = {
   updatedAt: new Date(),
 };
 
-function service(options: {
-  connections?: unknown[];
-  products?: Array<{ id: string }>;
-  mappings?: Array<{ localEntityId: string; metadata: unknown }>;
-  adapter?: Record<string, unknown>;
-  enabled?: boolean;
-} = {}) {
+function service(
+  options: {
+    connections?: unknown[];
+    products?: Array<{ id: string }>;
+    mappings?: Array<{ localEntityId: string; metadata: unknown }>;
+    adapter?: Record<string, unknown>;
+    enabled?: boolean;
+  } = {},
+) {
   const calls: Array<{ model: string; op: string; args: unknown }> = [];
   const record = (model: string, op: string, result: unknown) =>
     jest.fn((args: unknown) => {
@@ -46,7 +48,11 @@ function service(options: {
       ),
     },
     integrationMapping: {
-      count: record('integrationMapping', 'count', options.mappings?.length ?? 1),
+      count: record(
+        'integrationMapping',
+        'count',
+        options.mappings?.length ?? 1,
+      ),
       findMany: record(
         'integrationMapping',
         'findMany',
@@ -54,7 +60,11 @@ function service(options: {
       ),
     },
     product: {
-      findMany: record('product', 'findMany', options.products ?? [{ id: 'p1' }]),
+      findMany: record(
+        'product',
+        'findMany',
+        options.products ?? [{ id: 'p1' }],
+      ),
     },
     channelOrderLink: { count: record('channelOrderLink', 'count', 0) },
     channelOrderDispute: { count: record('channelOrderDispute', 'count', 0) },
@@ -114,9 +124,9 @@ describe('retrato de prontidao', () => {
     );
     expect(receiptCalls).toHaveLength(2);
     for (const call of receiptCalls) {
-      expect((call.args as { where: Record<string, unknown> }).where).toMatchObject(
-        { source: 'PARTNER' },
-      );
+      expect(
+        (call.args as { where: Record<string, unknown> }).where,
+      ).toMatchObject({ source: 'PARTNER' });
     }
   });
 
@@ -133,8 +143,9 @@ describe('retrato de prontidao', () => {
 
     const result = await instance.readiness(USER);
 
-    expect(result.items.find((item) => item.key === 'connection_active')).
-      toMatchObject({ status: 'BLOCKED' });
+    expect(
+      result.items.find((item) => item.key === 'connection_active'),
+    ).toMatchObject({ status: 'BLOCKED' });
     expect(result.totalCount).toBeGreaterThan(0);
   });
 
@@ -225,7 +236,9 @@ describe('data da ultima publicacao', () => {
   it('so aceita vinculo marcado como publicacao', () => {
     expect(
       latestPublishedAt([
-        { metadata: { strategy: 'MANUAL', publishedAt: '2026-07-30T00:00:00Z' } },
+        {
+          metadata: { strategy: 'MANUAL', publishedAt: '2026-07-30T00:00:00Z' },
+        },
       ]),
     ).toBeNull();
   });

@@ -358,7 +358,9 @@ describe('applyChannelLogisticsEvents', () => {
   it('evento antes do vinculo existir cria o vinculo-espelho minimo', async () => {
     const h = channelTx({ link: null, policy: null });
 
-    await applyChannelLogisticsEvents(h.tx as never, CONNECTION, [ASSIGN_EVENT]);
+    await applyChannelLogisticsEvents(h.tx as never, CONNECTION, [
+      ASSIGN_EVENT,
+    ]);
 
     expect(h.linkCreates).toHaveLength(1);
     const { data } = h.linkCreates[0];
@@ -417,8 +419,8 @@ describe('persistPage liga page.channelEvents ao vinculo (antes do ack)', () => 
       },
     };
     const prisma: AnyRecord = {
-      $transaction: jest.fn(async (fn: (client: AnyRecord) => Promise<unknown>) =>
-        fn(tx),
+      $transaction: jest.fn(
+        async (fn: (client: AnyRecord) => Promise<unknown>) => fn(tx),
       ),
     };
     const emitted: AnyRecord[] = [];
@@ -452,7 +454,8 @@ describe('persistPage liga page.channelEvents ao vinculo (antes do ack)', () => 
     expect(h.linkUpdates[0].data.courierName).toBe('Maria Entregadora');
     expect(
       emitted.some(
-        (call) => call.event === 'order.updated' && call.data.orderId === 'order-1',
+        (call) =>
+          call.event === 'order.updated' && call.data.orderId === 'order-1',
       ),
     ).toBe(true);
   });
@@ -659,9 +662,16 @@ describe('linkChannelOrders — CFM do parceiro e DSP (homologacao onda 1)', () 
           preparationStartAt: '2026-08-01T18:20:00.000Z',
           customerDocument: '12345678901',
           paymentMethodsDetail: [
-            { method: 'CREDIT', brand: 'VISA', prepaid: true, changeForCents: null },
+            {
+              method: 'CREDIT',
+              brand: 'VISA',
+              prepaid: true,
+              changeForCents: null,
+            },
           ],
-          benefits: [{ valueCents: 500, sponsor: 'IFOOD', description: 'Cupom' }],
+          benefits: [
+            { valueCents: 500, sponsor: 'IFOOD', description: 'Cupom' },
+          ],
         }),
       ] as never,
       1,
@@ -675,7 +685,12 @@ describe('linkChannelOrders — CFM do parceiro e DSP (homologacao onda 1)', () 
       expect(side.customerDocument).toBe('12345678901');
       expect(side.paymentContext).toEqual({
         methods: [
-          { method: 'CREDIT', brand: 'VISA', prepaid: true, changeForCents: null },
+          {
+            method: 'CREDIT',
+            brand: 'VISA',
+            prepaid: true,
+            changeForCents: null,
+          },
         ],
       });
       expect(side.benefits).toEqual([
@@ -708,7 +723,11 @@ describe('linkChannelOrders — CFM do parceiro e DSP (homologacao onda 1)', () 
     const h = channelTx({
       link: null,
       productMappings: [
-        { externalId: 'SKU-1', externalNameKey: null, localEntityId: 'product-1' },
+        {
+          externalId: 'SKU-1',
+          externalNameKey: null,
+          localEntityId: 'product-1',
+        },
       ],
     });
 
@@ -744,7 +763,11 @@ describe('linkChannelOrders — CFM do parceiro e DSP (homologacao onda 1)', () 
     const h = channelTx({
       link: null,
       productMappings: [
-        { externalId: 'SKU-1', externalNameKey: null, localEntityId: 'product-1' },
+        {
+          externalId: 'SKU-1',
+          externalNameKey: null,
+          localEntityId: 'product-1',
+        },
       ],
     });
 
@@ -1005,7 +1028,8 @@ describe('applyChannelDisputeEvents (Plataforma de Negociacao)', () => {
 
   it('HANDSHAKE_DISPUTE abre a disputa OPEN ligada ao pedido local e anuncia', async () => {
     const h = channelTx();
-    const announcements: Array<{ disputeId: string; orderId: string | null }> = [];
+    const announcements: Array<{ disputeId: string; orderId: string | null }> =
+      [];
 
     const applied = await applyChannelDisputeEvents(
       h.tx as never,
@@ -1032,7 +1056,9 @@ describe('applyChannelDisputeEvents (Plataforma de Negociacao)', () => {
     // Metadata integral preservado como evidencia.
     expect(created.payload.metadata.disputeId).toBe('disp-1');
     // Quem emite 'channel.dispute' e o chamador, POS-commit.
-    expect(announcements).toEqual([{ disputeId: 'disp-1', orderId: 'order-1' }]);
+    expect(announcements).toEqual([
+      { disputeId: 'disp-1', orderId: 'order-1' },
+    ]);
   });
 
   it('reentrega da MESMA disputa nao reabre nem reanuncia (status intocado)', async () => {
@@ -1221,10 +1247,10 @@ describe('drainProviderCommands: lease do claim IN_FLIGHT', () => {
     });
     // E roda antes da eleicao dos devidos: o comando requeuado ja e elegivel
     // NESTE drain, nao so no proximo.
-    const requeueOrder = h.prisma.providerCommandJournal.updateMany.mock
-      .invocationCallOrder[0];
-    const electionOrder = h.prisma.providerCommandJournal.findMany.mock
-      .invocationCallOrder[0];
+    const requeueOrder =
+      h.prisma.providerCommandJournal.updateMany.mock.invocationCallOrder[0];
+    const electionOrder =
+      h.prisma.providerCommandJournal.findMany.mock.invocationCallOrder[0];
     expect(requeueOrder).toBeLessThan(electionOrder);
   });
 
@@ -1338,11 +1364,13 @@ describe('autoAcceptMaterializedOrders (gancho pos-commit do aceite automatico)'
     branchId: 'branch-1',
   };
 
-  function subject(options: {
-    acceptAutomatic?: jest.Mock;
-    findFirst?: jest.Mock;
-    findManyLinks?: jest.Mock;
-  } = {}) {
+  function subject(
+    options: {
+      acceptAutomatic?: jest.Mock;
+      findFirst?: jest.Mock;
+      findManyLinks?: jest.Mock;
+    } = {},
+  ) {
     const acceptAutomatic =
       options.acceptAutomatic ?? jest.fn(async () => null);
     const findFirst =
@@ -1555,7 +1583,9 @@ describe('onda 3: espelho de avaliacoes e Sob Demanda no ciclo do scheduler', ()
     await expect(service.processPending(1)).resolves.toEqual([]);
     // O agendado roda ANTES do de avaliacoes: provar que ele aconteceu mostra
     // que a excecao ficou contida no proprio try/catch.
-    expect(service.scheduledOrders.openDuePreparations).toHaveBeenCalledTimes(1);
+    expect(service.scheduledOrders.openDuePreparations).toHaveBeenCalledTimes(
+      1,
+    );
   });
 
   it('sem o servico injetado o ciclo segue (dependencia @Optional())', async () => {

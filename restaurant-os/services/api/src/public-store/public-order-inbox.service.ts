@@ -4,7 +4,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { OrderChannel, OrderOrigin, PublicOrderTicketStatus } from '@prisma/client';
+import {
+  OrderChannel,
+  OrderOrigin,
+  PublicOrderTicketStatus,
+} from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
@@ -159,7 +163,8 @@ export class PublicOrderInboxService {
         origin: OrderOrigin.PUBLIC_LINK,
         customerName: ticket.customerName,
         customerPhone: ticket.customerPhone,
-        fulfillmentNote: ticket.addressLabel ?? ticket.customerNote ?? undefined,
+        fulfillmentNote:
+          ticket.addressLabel ?? ticket.customerNote ?? undefined,
         // A taxa vira uma linha "Taxa de entrega" na conta. Sem ela o `Bill`
         // nasceria com o valor da comida e o caixa fecharia com diferença
         // exatamente do tamanho das entregas do dia.

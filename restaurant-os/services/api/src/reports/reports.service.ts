@@ -49,17 +49,29 @@ export class ReportsService {
         }),
         this.prisma.externalPaymentRecord.groupBy({
           by: ['method'],
-          where: { tenantId: user.tenantId, branchId, createdAt: this.between(range) },
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            createdAt: this.between(range),
+          },
           _sum: { amountCents: true },
           _count: { _all: true },
         }),
         this.prisma.tableSession.findMany({
-          where: { tenantId: user.tenantId, branchId, closedAt: this.between(range) },
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            closedAt: this.between(range),
+          },
           select: { openedAt: true, closedAt: true, tableId: true },
         }),
         this.prisma.reservation.groupBy({
           by: ['status'],
-          where: { tenantId: user.tenantId, branchId, startsAt: this.between(range) },
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            startsAt: this.between(range),
+          },
           _count: { _all: true },
         }),
         this.prisma.stockMovement.groupBy({
@@ -1497,10 +1509,12 @@ export class ReportsService {
       const deliveredTimes = order.items.map((item) =>
         item.deliveredAt ? item.deliveredAt.getTime() : null,
       );
-      if (deliveredTimes.length > 0 && deliveredTimes.every((at) => at !== null)) {
+      if (
+        deliveredTimes.length > 0 &&
+        deliveredTimes.every((at) => at !== null)
+      ) {
         bucket.fulfillmentMs.push(
-          Math.max(...(deliveredTimes as number[])) -
-            order.createdAt.getTime(),
+          Math.max(...deliveredTimes) - order.createdAt.getTime(),
         );
       }
 

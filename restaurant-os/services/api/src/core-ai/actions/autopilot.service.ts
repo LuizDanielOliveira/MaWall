@@ -221,8 +221,8 @@ export class AutopilotService {
           action: 'ai.autopilot.config',
           entity: 'Autopilot',
           entityId: key,
-          before: config as Prisma.InputJsonValue,
-          after: next as Prisma.InputJsonValue,
+          before: config,
+          after: next,
           metadata: { actionKey: key, enabled },
         });
       },
@@ -265,8 +265,8 @@ export class AutopilotService {
           action: 'ai.autopilot.emergency_stop',
           entity: 'Autopilot',
           entityId: branchId,
-          before: before as Prisma.InputJsonValue,
-          after: after as Prisma.InputJsonValue,
+          before: before,
+          after: after,
           metadata: {
             disabledActionKeys: disabledKeys,
             disabledCount: disabledKeys.length,
@@ -306,8 +306,8 @@ export class AutopilotService {
           action: 'ai.autopilot.emergency_stop.release',
           entity: 'Autopilot',
           entityId: branchId,
-          before: before as Prisma.InputJsonValue,
-          after: after as Prisma.InputJsonValue,
+          before: before,
+          after: after,
           metadata: { actionsRestored: 0 },
         });
       },
@@ -426,7 +426,7 @@ export class AutopilotService {
         type: 'GENERAL',
         title: AUTOPILOT_CONFIG_TITLE,
         summary,
-        data: config as Prisma.InputJsonValue,
+        data: config,
         createdAt: now,
       },
       create: {
@@ -436,7 +436,7 @@ export class AutopilotService {
         type: 'GENERAL',
         title: AUTOPILOT_CONFIG_TITLE,
         summary,
-        data: config as Prisma.InputJsonValue,
+        data: config,
         createdAt: now,
       },
     });

@@ -107,7 +107,9 @@ export class PrismaService
     );
     const connectionOptions = [
       target.schema ? `-c search_path=${target.schema}` : null,
-      statementTimeoutMs > 0 ? `-c statement_timeout=${statementTimeoutMs}` : null,
+      statementTimeoutMs > 0
+        ? `-c statement_timeout=${statementTimeoutMs}`
+        : null,
     ]
       .filter(Boolean)
       .join(' ');

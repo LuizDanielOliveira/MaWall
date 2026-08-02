@@ -143,7 +143,8 @@ export class BackgroundJobProcessor {
       // precisam rodar mesmo que a varredura de conexoes tropece.
       let enqueued = 0;
       try {
-        enqueued = (await this.integrationSync.enqueueDueConnections()).enqueued;
+        enqueued = (await this.integrationSync.enqueueDueConnections())
+          .enqueued;
       } catch {
         /* o proximo ciclo tenta de novo; o que ja esta na fila segue */
       }

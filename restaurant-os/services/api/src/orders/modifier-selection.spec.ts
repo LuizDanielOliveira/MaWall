@@ -79,7 +79,11 @@ describe('resolveModifiers', () => {
       extraCents: 800,
       modifiers: [
         expect.objectContaining({ name: 'Mal passado', priceCents: 0 }),
-        expect.objectContaining({ name: 'Bacon', priceCents: 400, quantity: 2 }),
+        expect.objectContaining({
+          name: 'Bacon',
+          priceCents: 400,
+          quantity: 2,
+        }),
       ],
     });
   });
@@ -180,20 +184,20 @@ describe('resolveModifiers', () => {
 
 describe('describeRule', () => {
   it('traduz min/max para a frase que o cliente le', () => {
-    expect(describeRule({ minSelected: 1, maxSelected: 1, isRequired: true })).toBe(
-      'Escolha 1',
-    );
-    expect(describeRule({ minSelected: 0, maxSelected: 3, isRequired: false })).toBe(
-      'Escolha até 3',
-    );
-    expect(describeRule({ minSelected: 1, maxSelected: 2, isRequired: true })).toBe(
-      'Escolha de 1 a 2',
-    );
-    expect(describeRule({ minSelected: 0, maxSelected: 0, isRequired: false })).toBe(
-      'Opcional',
-    );
-    expect(describeRule({ minSelected: 2, maxSelected: 2, isRequired: true })).toBe(
-      'Escolha 2',
-    );
+    expect(
+      describeRule({ minSelected: 1, maxSelected: 1, isRequired: true }),
+    ).toBe('Escolha 1');
+    expect(
+      describeRule({ minSelected: 0, maxSelected: 3, isRequired: false }),
+    ).toBe('Escolha até 3');
+    expect(
+      describeRule({ minSelected: 1, maxSelected: 2, isRequired: true }),
+    ).toBe('Escolha de 1 a 2');
+    expect(
+      describeRule({ minSelected: 0, maxSelected: 0, isRequired: false }),
+    ).toBe('Opcional');
+    expect(
+      describeRule({ minSelected: 2, maxSelected: 2, isRequired: true }),
+    ).toBe('Escolha 2');
   });
 });

@@ -395,7 +395,8 @@ export class ChannelFinanceReconciliationService {
       // disponivel.
       const commissionCents = summary.commissionCents ?? link.commissionCents;
       const paymentFeeCents = summary.paymentFeeCents ?? link.paymentFeeCents;
-      const deliveryFeeCents = summary.deliveryFeeCents ?? link.deliveryFeeCents;
+      const deliveryFeeCents =
+        summary.deliveryFeeCents ?? link.deliveryFeeCents;
       const next = {
         commissionCents,
         paymentFeeCents,
@@ -436,7 +437,7 @@ export class ChannelFinanceReconciliationService {
 
 function reconciliationErrorCode(error: unknown): string {
   if (error && typeof error === 'object' && 'code' in error) {
-    return String((error as { code: unknown }).code).slice(0, 120);
+    return String(error.code).slice(0, 120);
   }
   return 'CHANNEL_FINANCE_RECONCILE_FAILED';
 }

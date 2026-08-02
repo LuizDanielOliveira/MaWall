@@ -374,7 +374,8 @@ export const IFOOD_EXTERNAL_ORDER_EVIDENCE = {
   neighborhood: '400: "Neighborhood is a required field"',
   city: '400: "City is a required field"',
   state: '400: "State is a required field"',
-  country: '400: "Country is a required field" / "Field Country length must be 2."',
+  country:
+    '400: "Country is a required field" / "Field Country length must be 2."',
   complement:
     '400: "Unmarshal type error: expected=string, got=object, field=delivery.deliveryAddress.complement"',
   quoteId:
@@ -1650,7 +1651,7 @@ export class IfoodAdapter implements IntegrationAdapter {
     }
 
     const eventIds = Array.isArray(command.payload?.eventIds)
-      ? (command.payload!.eventIds as unknown[]).filter(
+      ? (command.payload.eventIds as unknown[]).filter(
           (value): value is string => typeof value === 'string' && !!value,
         )
       : [];
@@ -2955,7 +2956,7 @@ export class IfoodAdapter implements IntegrationAdapter {
         : (range.size ?? list.length),
       hasNextPage: body.hasNextPage === true,
       financialEvents: list.map((entry) => {
-        const event = (entry ?? {}) as Record<string, unknown>;
+        const event = entry ?? {};
         const amount = (event.amount ?? {}) as Record<string, unknown>;
         const billing = (event.billing ?? {}) as Record<string, unknown>;
         const reference = (event.reference ?? {}) as Record<string, unknown>;
@@ -3576,11 +3577,7 @@ export class IfoodAdapter implements IntegrationAdapter {
       }
     };
 
-    walk(
-      item.options ?? item.customizations ?? item.subItems,
-      null,
-      1,
-    );
+    walk(item.options ?? item.customizations ?? item.subItems, null, 1);
     return flat;
   }
 
@@ -4378,9 +4375,13 @@ export function buildShippingExternalOrderPayload(
   };
 
   const source = (input ?? {}) as Partial<ShippingExternalOrderInput>;
-  const reference = source.reference ?? ({} as { deliveryOrderId?: string; code?: string });
-  const customer = source.customer ?? ({} as ShippingExternalOrderInput['customer']);
-  const phone = customer.phone ?? ({} as { countryCode?: string; areaCode?: string; number?: string });
+  const reference =
+    source.reference ?? ({} as { deliveryOrderId?: string; code?: string });
+  const customer =
+    source.customer ?? ({} as ShippingExternalOrderInput['customer']);
+  const phone =
+    customer.phone ??
+    ({} as { countryCode?: string; areaCode?: string; number?: string });
   const address =
     source.delivery?.address ??
     ({} as ShippingExternalOrderInput['delivery']['address']);
@@ -4397,8 +4398,14 @@ export function buildShippingExternalOrderPayload(
   const customerName = require_(nullableText(customer.name), 'customer.name');
   const phoneParts = require_(normalizePhoneParts(phone), 'customer.phone');
 
-  const streetName = require_(nullableText(address.street), 'delivery.address.street');
-  const streetNumber = require_(nullableText(address.number), 'delivery.address.number');
+  const streetName = require_(
+    nullableText(address.street),
+    'delivery.address.street',
+  );
+  const streetNumber = require_(
+    nullableText(address.number),
+    'delivery.address.number',
+  );
   // `Neighborhood is a required field` — o parceiro EXIGE bairro, e a entrega
   // daqui permite bairro nulo. Recusar local e a unica saida honesta: inventar
   // um bairro mandaria o entregador para a rua certa do bairro errado.
@@ -4441,7 +4448,7 @@ export function buildShippingExternalOrderPayload(
   // `Field Items min length is 1.`
   if (rawItems.length === 0) missing.push('items');
   const items = rawItems.map((entry, index) => {
-    const item = (entry ?? {}) as ShippingExternalOrderItem;
+    const item = entry ?? {};
     const name = require_(nullableText(item.name), `items[${index}].name`);
     // `Quantity is a required field` veio de `quantity: 0` (zero e ausencia
     // para o parceiro) e `Field Quantity must be greater than 0.` de `-1`.

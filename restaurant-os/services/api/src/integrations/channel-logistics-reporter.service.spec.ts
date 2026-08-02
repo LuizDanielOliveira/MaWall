@@ -51,7 +51,10 @@ describe('dueTransitions', () => {
       ),
     ).toEqual([ProviderCommandType.REPORT_DISPATCHED]);
     expect(
-      dueTransitions({ assignedAt: null, dispatchedAt: null, arrivedAt: null }, since),
+      dueTransitions(
+        { assignedAt: null, dispatchedAt: null, arrivedAt: null },
+        since,
+      ),
     ).toEqual([]);
   });
 });
@@ -159,7 +162,11 @@ describe('ChannelLogisticsReporterService', () => {
 
   it('entrega sem courier vinculado reporta com defaults honestos', async () => {
     const h = buildHarness([
-      deliveryRow({ courierName: null, courierPhone: null, courierVehicle: null }),
+      deliveryRow({
+        courierName: null,
+        courierPhone: null,
+        courierVehicle: null,
+      }),
     ]);
     await h.service.reportRecentTransitions(NOW);
     expect(h.upserts[0].create.payload).toEqual({

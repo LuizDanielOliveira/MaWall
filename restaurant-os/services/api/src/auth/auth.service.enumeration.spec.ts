@@ -17,9 +17,7 @@ import { AuthService } from './auth.service';
 describe('AuthService login enumeration', () => {
   const ACTIVE_PASSWORD = 'senha-correta-do-usuario';
 
-  function setup(overrides: {
-    findByEmail: jest.Mock;
-  }) {
+  function setup(overrides: { findByEmail: jest.Mock }) {
     const usersService = {
       findByEmail: overrides.findByEmail,
       findAuthUserById: jest.fn().mockResolvedValue(null),
@@ -48,7 +46,12 @@ describe('AuthService login enumeration', () => {
     const startedAt = process.hrtime.bigint();
     let message = '(nenhuma excecao)';
     try {
-      await service.login('alvo@example.invalid', 'senha-tentada', false, '::1');
+      await service.login(
+        'alvo@example.invalid',
+        'senha-tentada',
+        false,
+        '::1',
+      );
     } catch (error) {
       expect(error).toBeInstanceOf(UnauthorizedException);
       message = (error as UnauthorizedException).message;

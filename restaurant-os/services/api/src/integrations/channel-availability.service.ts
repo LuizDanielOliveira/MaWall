@@ -238,7 +238,11 @@ export class ChannelAvailabilityService {
 
     for (const mapping of mappings) {
       const productId = mapping.localEntityId;
-      const base = { productId, connectionId: mapping.connectionId, type: desired };
+      const base = {
+        productId,
+        connectionId: mapping.connectionId,
+        type: desired,
+      };
 
       // O comando carrega o NOSSO id de produto, porque e ele que a publicacao
       // gravou como `externalCode` no item do parceiro (e e por `externalCode`
@@ -322,7 +326,7 @@ export class ChannelAvailabilityService {
           externalId: productId,
           type: desired,
           idempotencyKey,
-          payload: { reason: context.reason } as Prisma.InputJsonValue,
+          payload: { reason: context.reason },
           requestedBy: context.requestedBy,
         },
         // Corrida entre dois caminhos que decidiram a mesma virada: quem chegou

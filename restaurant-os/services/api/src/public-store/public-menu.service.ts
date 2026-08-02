@@ -212,8 +212,7 @@ export class PublicMenuService {
        */
       const unsellable = productGroups.some(
         (group) =>
-          group.required &&
-          !group.options.some((option) => option.available),
+          group.required && !group.options.some((option) => option.available),
       );
       // Produto SEM categoria vai para uma seção final, nunca some. O sistema
       // trata categoria como organização, não como requisito de venda — a tela

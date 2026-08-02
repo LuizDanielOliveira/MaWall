@@ -1047,7 +1047,7 @@ export class BillsService {
             tenantId: user.tenantId,
             branchId,
             billId: bill.id,
-            mode: dto.mode as BillSplitMode,
+            mode: dto.mode,
             name: plan.name,
             totalCents: plan.totalCents,
             items: {
@@ -1304,8 +1304,7 @@ export class BillsService {
             'Não há caixa aberto. Abra o caixa ou registre o pagamento na carteira, informando o motivo.',
         });
       }
-      walletReason =
-        destination.kind === 'WALLET' ? destination.reason : null;
+      walletReason = destination.kind === 'WALLET' ? destination.reason : null;
 
       const remainingCents =
         recalculatedBefore.totalCents - recalculatedBefore.paidCents;

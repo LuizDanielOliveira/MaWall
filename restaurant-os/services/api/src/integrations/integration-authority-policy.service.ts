@@ -241,11 +241,9 @@ export class IntegrationAuthorityPolicyService {
 
       const next: AuthorityPolicyInput = {
         authorityMode: input.authorityMode ?? base.authorityMode,
-        ownsOrderLifecycle:
-          input.ownsOrderLifecycle ?? base.ownsOrderLifecycle,
+        ownsOrderLifecycle: input.ownsOrderLifecycle ?? base.ownsOrderLifecycle,
         ownsStockEffects: input.ownsStockEffects ?? base.ownsStockEffects,
-        ownsKitchenTickets:
-          input.ownsKitchenTickets ?? base.ownsKitchenTickets,
+        ownsKitchenTickets: input.ownsKitchenTickets ?? base.ownsKitchenTickets,
         ownsBilling: input.ownsBilling ?? base.ownsBilling,
         ownsFiscal: input.ownsFiscal ?? base.ownsFiscal,
       };
@@ -301,7 +299,10 @@ export class IntegrationAuthorityPolicyService {
       },
     });
 
-    return this.toView(after, await this.decidedByName(tenantId, after.decidedBy));
+    return this.toView(
+      after,
+      await this.decidedByName(tenantId, after.decidedBy),
+    );
   }
 
   /** Conexao escopada ao tenant/filial do token — 400 quando nao existe. */
@@ -322,7 +323,10 @@ export class IntegrationAuthorityPolicyService {
    * Usuario removido devolve `null` — e a decisao continua valendo: apagar o
    * autor nunca pode apagar a decisao.
    */
-  private async decidedByName(tenantId: string, userId: string | null | undefined) {
+  private async decidedByName(
+    tenantId: string,
+    userId: string | null | undefined,
+  ) {
     if (!userId) return null;
     const found = await this.prisma.user.findFirst({
       where: { id: userId, tenantId },
@@ -420,7 +424,7 @@ const ORPHAN_LABELS: Record<AuthorityEffectFlag, string> = {
 
 function describeOrphans(orphans: AuthorityEffectFlag[]): string {
   const labels = orphans.map((flag) => ORPHAN_LABELS[flag]);
-  if (labels.length === 1) return labels[0] as string;
+  if (labels.length === 1) return labels[0];
   return `${labels.slice(0, -1).join(', ')} e ${labels[labels.length - 1]}`;
 }
 

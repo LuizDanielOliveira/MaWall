@@ -229,9 +229,9 @@ export class IntegrationProductionReadinessService {
   }
 }
 
-export function pickConnection<
-  T extends { status: string; updatedAt: Date },
->(connections: T[]): T | null {
+export function pickConnection<T extends { status: string; updatedAt: Date }>(
+  connections: T[],
+): T | null {
   if (connections.length === 0) return null;
   return [...connections].sort((left, right) => {
     const rank =
@@ -282,7 +282,10 @@ export function countUnmapped(
   mappings: Array<{ localEntityId: string }>,
 ): number | null {
   // Estourou o teto: a resposta honesta e "nao sei", nunca 0.
-  if (products.length > MAPPING_SCAN_CAP || mappings.length > MAPPING_SCAN_CAP) {
+  if (
+    products.length > MAPPING_SCAN_CAP ||
+    mappings.length > MAPPING_SCAN_CAP
+  ) {
     return null;
   }
   const mapped = new Set(mappings.map((mapping) => mapping.localEntityId));

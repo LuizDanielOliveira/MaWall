@@ -136,9 +136,9 @@ describe('resolveAuthority', () => {
       IntegrationAuthorityMode.RESTAURANT_OS_SOR,
     ];
     for (const authorityMode of modes) {
-      expect(resolveAuthority({ ...owningEverything, authorityMode }).mayMirror).toBe(
-        true,
-      );
+      expect(
+        resolveAuthority({ ...owningEverything, authorityMode }).mayMirror,
+      ).toBe(true);
     }
     expect(resolveAuthority(null).mayMirror).toBe(true);
   });
@@ -218,9 +218,9 @@ describe('authorityEffectsWithoutOrderOwnership', () => {
 
   it('e a MESMA regra que a decisao de runtime usa', () => {
     const orphan: AuthorityPolicyInput = { ...nothing, ownsBilling: true };
-    expect(authorityEffectsWithoutOrderOwnership(orphan).length).toBeGreaterThan(
-      0,
-    );
+    expect(
+      authorityEffectsWithoutOrderOwnership(orphan).length,
+    ).toBeGreaterThan(0);
     expect(resolveAuthority(orphan).reason).toBe(AUTHORITY_REASONS.INCOHERENT);
   });
 });
@@ -240,7 +240,9 @@ describe('DEFAULT_AUTHORITY_POLICY', () => {
     expect(explicit.mayMirror).toBe(absent.mayMirror);
     expect(explicit.mayMaterializeOrder).toBe(absent.mayMaterializeOrder);
     expect(explicit.mayApplyStockEffects).toBe(absent.mayApplyStockEffects);
-    expect(explicit.mayCreateKitchenTickets).toBe(absent.mayCreateKitchenTickets);
+    expect(explicit.mayCreateKitchenTickets).toBe(
+      absent.mayCreateKitchenTickets,
+    );
     expect(explicit.mayCreateBilling).toBe(absent.mayCreateBilling);
     expect(explicit.mayIssueFiscal).toBe(absent.mayIssueFiscal);
     expect(explicit.mayCommandProvider).toBe(absent.mayCommandProvider);
@@ -251,9 +253,9 @@ describe('DEFAULT_AUTHORITY_POLICY', () => {
   });
 
   it('e o modo espelho puro: nenhum efeito local, nenhum comando', () => {
-    expect(producesLocalEffects(resolveAuthority(DEFAULT_AUTHORITY_POLICY))).toBe(
-      false,
-    );
+    expect(
+      producesLocalEffects(resolveAuthority(DEFAULT_AUTHORITY_POLICY)),
+    ).toBe(false);
     expect(DEFAULT_AUTHORITY_POLICY.ownsOrderLifecycle).toBe(false);
     for (const flag of AUTHORITY_EFFECT_FLAGS) {
       expect(DEFAULT_AUTHORITY_POLICY[flag]).toBe(false);

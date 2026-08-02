@@ -23,15 +23,17 @@ const CONNECTION = {
 
 type Harness = ReturnType<typeof harness>;
 
-function harness(options: {
-  connection?: unknown;
-  verify?: (...args: unknown[]) => boolean | Promise<boolean>;
-  adapterHasVerifier?: boolean;
-  receiveWebhook?: jest.Mock;
-  enabled?: boolean;
-  /** Orcamento de espera do ack. Curto nos testes para nao somar segundos. */
-  ackBudgetMs?: number;
-} = {}) {
+function harness(
+  options: {
+    connection?: unknown;
+    verify?: (...args: unknown[]) => boolean | Promise<boolean>;
+    adapterHasVerifier?: boolean;
+    receiveWebhook?: jest.Mock;
+    enabled?: boolean;
+    /** Orcamento de espera do ack. Curto nos testes para nao somar segundos. */
+    ackBudgetMs?: number;
+  } = {},
+) {
   const receiveWebhook =
     options.receiveWebhook ?? jest.fn().mockResolvedValue({ duplicate: false });
   const verify = jest.fn(options.verify ?? (() => true));
@@ -52,7 +54,9 @@ function harness(options: {
     { get: () => adapter } as never,
     { context: (connection: unknown) => ({ connection }) } as never,
     { receiveWebhook } as never,
-    { runWithTenant: (_tenantId: string, run: () => unknown) => run() } as never,
+    {
+      runWithTenant: (_tenantId: string, run: () => unknown) => run(),
+    } as never,
     {
       resolveConnectionForSignature: jest
         .fn()
@@ -292,10 +296,9 @@ describe('webhook do iFood', () => {
       ),
     ).resolves.toEqual({ received: true, events: 2 });
 
-    expect(test.receiveWebhook.mock.calls.map(([call]) => call.providerEventId)).toEqual([
-      'evt-1',
-      'evt-2',
-    ]);
+    expect(
+      test.receiveWebhook.mock.calls.map(([call]) => call.providerEventId),
+    ).toEqual(['evt-1', 'evt-2']);
     // Cada chamada leva o EVENTO, nao o lote: o parser do adapter recebe
     // sempre a mesma forma.
     expect(test.receiveWebhook.mock.calls[0][0].body).toEqual({ id: 'evt-1' });

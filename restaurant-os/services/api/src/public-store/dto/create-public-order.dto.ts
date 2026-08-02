@@ -95,8 +95,8 @@ export class CreatePublicOrderDto {
    * `TAKEAWAY` fixo, o que fazia todo pedido de entrega virar retirada em
    * silencio, mesmo com a entrega ligada na filial.
    */
-  @IsIn(["PICKUP", "DELIVERY"])
-  fulfillment!: "PICKUP" | "DELIVERY";
+  @IsIn(['PICKUP', 'DELIVERY'])
+  fulfillment!: 'PICKUP' | 'DELIVERY';
 
   /**
    * A cotacao de entrega, assinada e congelada por `POST /quote`.

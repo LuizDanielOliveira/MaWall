@@ -260,7 +260,9 @@ export class StorefrontAdminService {
       ...(input.prepMinutesMax !== undefined
         ? { publicStorePrepMinutesMax: input.prepMinutesMax }
         : {}),
-      ...(input.notice !== undefined ? { publicStoreNotice: input.notice } : {}),
+      ...(input.notice !== undefined
+        ? { publicStoreNotice: input.notice }
+        : {}),
     };
 
     if (Object.keys(settingsPatch).length > 0) {

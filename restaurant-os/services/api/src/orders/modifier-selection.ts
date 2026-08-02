@@ -130,7 +130,9 @@ export function resolveModifiers(input: {
     // `isRequired` e `minSelected > 0` dizem a mesma coisa por caminhos
     // diferentes no cadastro. Tratar só um dos dois deixava passar produto que
     // o admin considerava obrigatório.
-    const min = group.isRequired ? Math.max(1, group.minSelected) : group.minSelected;
+    const min = group.isRequired
+      ? Math.max(1, group.minSelected)
+      : group.minSelected;
 
     if (chosen < min) {
       return { ok: false, error: describeMissing(group, min, chosen) };
@@ -183,7 +185,9 @@ export function describeRule(group: {
   maxSelected: number;
   isRequired: boolean;
 }): string {
-  const min = group.isRequired ? Math.max(1, group.minSelected) : group.minSelected;
+  const min = group.isRequired
+    ? Math.max(1, group.minSelected)
+    : group.minSelected;
   const max = group.maxSelected;
 
   if (min === 0 && max <= 0) return 'Opcional';

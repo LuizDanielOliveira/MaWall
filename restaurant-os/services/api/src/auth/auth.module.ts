@@ -25,7 +25,11 @@ import { IdentityActionService } from './identity-action.service';
     // qualquer token assinado com JWT_ACCESS_SECRET por outro processo que
     // compartilhe o segredo (worker, script, staging) vale como sessao.
     JwtModule.register({
-      signOptions: { algorithm: JWT_ALGORITHM, issuer: JWT_ISSUER, audience: JWT_AUDIENCE },
+      signOptions: {
+        algorithm: JWT_ALGORITHM,
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      },
       verifyOptions: {
         algorithms: [JWT_ALGORITHM],
         issuer: JWT_ISSUER,

@@ -273,60 +273,60 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         deadLetterNewest,
         completedWatermarks,
       ] = await Promise.all([
-          Promise.all(
-            queues.map(async ([queueName, queue]) => {
-              const [counts, pendingJobs, completedJobs, completed, failed] =
-                await Promise.all([
-                  queue.getJobCounts(
-                    'wait',
-                    'active',
-                    'delayed',
-                    'prioritized',
-                    'paused',
-                    'waiting-children',
-                    'completed',
-                    'failed',
-                  ),
-                  queue.getJobs(
-                    ['wait', 'active', 'delayed', 'prioritized'],
-                    0,
-                    99,
-                    true,
-                  ),
-                  queue.getJobs(['completed'], 0, 199, false),
-                  queue.getMetrics('completed', 0, 0),
-                  queue.getMetrics('failed', 0, 0),
-                ]);
-              return {
-                queueName,
-                counts,
-                pendingJobs,
-                completedJobs,
-                completed: completed.meta.count,
-                failed: failed.meta.count,
-              };
-            }),
-          ),
-          deadLetterQueue.getJobCounts(
-            'wait',
-            'active',
-            'delayed',
-            'failed',
-            'paused',
-            'prioritized',
-            'waiting-children',
-          ),
-          // Uma unica entrada, a MAIS RECENTE (`asc = false`). Custa o mesmo
-          // com 1 ou com 71 mil dead letters, e e o que distingue acumulo
-          // historico de sangramento em curso.
-          deadLetterQueue.getJobs(
-            ['wait', 'active', 'delayed', 'failed', 'paused', 'prioritized'],
-            0,
-            0,
-            false,
-          ),
-          this.watermarks.lastCompletedAt(durableJobNames),
-        ]);
+        Promise.all(
+          queues.map(async ([queueName, queue]) => {
+            const [counts, pendingJobs, completedJobs, completed, failed] =
+              await Promise.all([
+                queue.getJobCounts(
+                  'wait',
+                  'active',
+                  'delayed',
+                  'prioritized',
+                  'paused',
+                  'waiting-children',
+                  'completed',
+                  'failed',
+                ),
+                queue.getJobs(
+                  ['wait', 'active', 'delayed', 'prioritized'],
+                  0,
+                  99,
+                  true,
+                ),
+                queue.getJobs(['completed'], 0, 199, false),
+                queue.getMetrics('completed', 0, 0),
+                queue.getMetrics('failed', 0, 0),
+              ]);
+            return {
+              queueName,
+              counts,
+              pendingJobs,
+              completedJobs,
+              completed: completed.meta.count,
+              failed: failed.meta.count,
+            };
+          }),
+        ),
+        deadLetterQueue.getJobCounts(
+          'wait',
+          'active',
+          'delayed',
+          'failed',
+          'paused',
+          'prioritized',
+          'waiting-children',
+        ),
+        // Uma unica entrada, a MAIS RECENTE (`asc = false`). Custa o mesmo
+        // com 1 ou com 71 mil dead letters, e e o que distingue acumulo
+        // historico de sangramento em curso.
+        deadLetterQueue.getJobs(
+          ['wait', 'active', 'delayed', 'failed', 'paused', 'prioritized'],
+          0,
+          0,
+          false,
+        ),
+        this.watermarks.lastCompletedAt(durableJobNames),
+      ]);
 
       const queueDepth = {
         waiting: sum(queueSnapshots, (item) => item.counts.wait ?? 0),
@@ -401,7 +401,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
       const deadLetterNewestAgeSeconds = Number.isFinite(
         deadLetterNewestTimestamp,
       )
-        ? Math.max(0, (now - (deadLetterNewestTimestamp as number)) / 1000)
+        ? Math.max(0, (now - deadLetterNewestTimestamp) / 1000)
         : null;
 
       // JANELA DE SANGRAMENTO. `deadLetterJobs` e um contador cumulativo:

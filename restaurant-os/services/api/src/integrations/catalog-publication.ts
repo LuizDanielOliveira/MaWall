@@ -319,7 +319,9 @@ export function planCatalogPublication(input: {
   const categoryPlanByLocalId = new Map<string, CategoryPlan>();
   for (const product of publishable) {
     if (categoryPlanByLocalId.has(product.categoryId)) continue;
-    const existing = partnerCategoryByKey.get(categoryKey(product.categoryName));
+    const existing = partnerCategoryByKey.get(
+      categoryKey(product.categoryName),
+    );
     const plan: CategoryPlan = {
       action: existing ? 'REUSE' : 'CREATE',
       name: product.categoryName,
@@ -480,7 +482,8 @@ export function planCatalogPublication(input: {
     items,
     orphans,
     preview: {
-      categoriesToCreate: categories.filter((c) => c.action === 'CREATE').length,
+      categoriesToCreate: categories.filter((c) => c.action === 'CREATE')
+        .length,
       itemsToCreate: items.filter((i) => i.action === 'CREATE').length,
       itemsToUpdate: items.filter((i) => i.action === 'UPDATE').length,
       itemsUnchanged: items.filter((i) => i.action === 'UNCHANGED').length,
@@ -650,8 +653,10 @@ export function samePublishedPhoto(
   if (partnerPath === undefined || partnerPath === null) return false;
   if (!cache) return false;
   if (cache.sourceUrl !== imageUrl) return false;
-  return partnerPath === cache.partnerPath ||
-    partnerPath.endsWith(`/${cache.partnerPath}`);
+  return (
+    partnerPath === cache.partnerPath ||
+    partnerPath.endsWith(`/${cache.partnerPath}`)
+  );
 }
 
 /**

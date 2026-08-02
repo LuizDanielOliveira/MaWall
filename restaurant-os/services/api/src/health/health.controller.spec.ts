@@ -144,9 +144,9 @@ describe('HealthController', () => {
     it('some em producao quando METRICS_TOKEN nao esta configurado', async () => {
       const { controller, outbox } = controllerWith({ NODE_ENV: 'production' });
 
-      await expect(controller.outboxOperations(undefined)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(
+        controller.outboxOperations(undefined),
+      ).rejects.toBeInstanceOf(NotFoundException);
       // Falha fechada ANTES de tocar o banco.
       expect(outbox.refreshNow).not.toHaveBeenCalled();
     });
@@ -177,10 +177,9 @@ describe('HealthController', () => {
 
     it('permanece aberta em desenvolvimento sem token', async () => {
       const { controller } = controllerWith({ NODE_ENV: 'development' });
-      await expect(controller.outboxOperations(undefined)).resolves.toHaveProperty(
-        'status',
-        'ok',
-      );
+      await expect(
+        controller.outboxOperations(undefined),
+      ).resolves.toHaveProperty('status', 'ok');
     });
   });
 

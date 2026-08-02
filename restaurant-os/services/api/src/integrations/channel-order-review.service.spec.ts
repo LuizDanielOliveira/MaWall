@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { OrderOrigin, OrderStatus, ProviderCommandType } from '@prisma/client';
 import {
   autoAcceptEnabled,
@@ -160,7 +164,9 @@ function buildHarness(
     }),
   };
 
-  const stock: AnyRecord = { consumeOrderItemsAtTiming: jest.fn(async () => []) };
+  const stock: AnyRecord = {
+    consumeOrderItemsAtTiming: jest.fn(async () => []),
+  };
   const addressSearch: AnyRecord = { search: jest.fn(async () => []) };
   const service = options.adapter
     ? new ChannelOrderReviewService(
@@ -169,7 +175,9 @@ function buildHarness(
         audit as any,
         stock as any,
         addressSearch as any,
-        { context: jest.fn(() => ({ connectionId: 'conn-1', config: {} })) } as any,
+        {
+          context: jest.fn(() => ({ connectionId: 'conn-1', config: {} })),
+        } as any,
         { get: jest.fn(() => options.adapter) } as any,
       )
     : new ChannelOrderReviewService(
@@ -206,9 +214,24 @@ function channelOrder(overrides: AnyRecord = {}) {
     originRef: 'ext-1',
     channelLink: LINK,
     items: [
-      { id: 'item-1', kitchenStationId: 'station-kitchen', quantity: 1, product: { name: 'Prato' } },
-      { id: 'item-2', kitchenStationId: 'station-kitchen', quantity: 2, product: { name: 'Prato' } },
-      { id: 'item-3', kitchenStationId: 'station-bar', quantity: 1, product: { name: 'Bebida' } },
+      {
+        id: 'item-1',
+        kitchenStationId: 'station-kitchen',
+        quantity: 1,
+        product: { name: 'Prato' },
+      },
+      {
+        id: 'item-2',
+        kitchenStationId: 'station-kitchen',
+        quantity: 2,
+        product: { name: 'Prato' },
+      },
+      {
+        id: 'item-3',
+        kitchenStationId: 'station-bar',
+        quantity: 1,
+        product: { name: 'Bebida' },
+      },
     ],
     ...overrides,
   };
@@ -321,7 +344,7 @@ describe('ChannelOrderReviewService', () => {
     it('exige filial ativa', async () => {
       const h = buildHarness(channelOrder());
       await expect(
-        h.service.accept({ ...USER, branchId: null } as any, 'order-1'),
+        h.service.accept({ ...USER, branchId: null }, 'order-1'),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -426,7 +449,9 @@ describe('baixa de estoque no aceite', () => {
 
   it('NAO baixa quando a matriz nao concede estoque', async () => {
     const h = buildHarness(
-      channelOrder({ channelLink: { ...LINK, ...policy({ ownsStockEffects: false }) } }),
+      channelOrder({
+        channelLink: { ...LINK, ...policy({ ownsStockEffects: false }) },
+      }),
     );
     await h.service.accept(USER, 'order-1');
     // O marketplace segue dono do estoque: baixar aqui contaria a venda duas
@@ -586,9 +611,7 @@ describe('pedido de canal que NASCEU confirmado (acceptFromPartner fora do DRAFT
   });
 
   it('pedido CANCELADO nao ganha rota nenhuma', async () => {
-    const h = buildHarness(
-      bornConfirmed({ status: OrderStatus.CANCELLED }),
-    );
+    const h = buildHarness(bornConfirmed({ status: OrderStatus.CANCELLED }));
     h.prisma.integrationExternalRecord.findFirst.mockResolvedValue(MIRROR);
 
     await h.service.acceptFromPartner({
@@ -715,7 +738,10 @@ describe('rota de entrega no aceite', () => {
       'Rua Teste, 123, Centro',
       null,
     );
-    expect(h.deliveries[0]).toMatchObject({ latitude: -23.5, longitude: -46.6 });
+    expect(h.deliveries[0]).toMatchObject({
+      latitude: -23.5,
+      longitude: -46.6,
+    });
   });
 
   it('geocodificacao sem resultado NAO derruba o aceite', async () => {
@@ -772,10 +798,7 @@ describe('rota de entrega no aceite', () => {
  * do cliente e operacao da ENTREGA PROPRIA, nunca da logistica do parceiro.
  */
 describe('logistica do canal (tracking e confirmacao de entrega)', () => {
-  function logisticsHarness(options: {
-    link: AnyRecord;
-    adapter?: AnyRecord;
-  }) {
+  function logisticsHarness(options: { link: AnyRecord; adapter?: AnyRecord }) {
     const prisma: AnyRecord = {
       channelOrderLink: { findFirst: jest.fn(async () => options.link) },
       integrationConnection: {
@@ -905,7 +928,11 @@ describe('logistica do canal (tracking e confirmacao de entrega)', () => {
  * =====================================================================
  */
 describe('acceptFromPartner (CFM vindo do parceiro)', () => {
-  const SCOPE = { tenantId: 'tenant-1', branchId: 'branch-1', orderId: 'order-1' };
+  const SCOPE = {
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+    orderId: 'order-1',
+  };
 
   it('promove o DRAFT pelo pipeline do aceite SEM devolver ACCEPT_ORDER', async () => {
     const h = buildHarness(channelOrder());
@@ -984,7 +1011,9 @@ describe('pedido AGENDADO: aceitar nao abre cozinha antes da hora', () => {
 
   it('accept humano com preparationStartAt FUTURO grava SENT sem comanda', async () => {
     const futuro = new Date(Date.now() + 60 * 60_000);
-    const h = buildHarness(channelOrder({ channelLink: scheduledLink(futuro) }));
+    const h = buildHarness(
+      channelOrder({ channelLink: scheduledLink(futuro) }),
+    );
 
     await h.service.accept(USER, 'order-1');
 
@@ -1144,7 +1173,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
     const originalEmit = h.emitted;
     h.service['realtime'].emitToBranch = jest.fn((...args: unknown[]) => {
       sequence.push('realtime');
-      originalEmit.push(args as never);
+      originalEmit.push(args);
     });
 
     const outcome = await h.service.respondDispute(USER, 'disp-1', {
@@ -1287,12 +1316,20 @@ describe('disputas (Plataforma de Negociacao)', () => {
 
     await h.service.respondDispute(USER, 'disp-1', {
       kind: 'ALTERNATIVE',
-      body: { alternativeId: 'alt-7', type: 'REFUND', amount: { value: '12.00' } },
+      body: {
+        alternativeId: 'alt-7',
+        type: 'REFUND',
+        amount: { value: '12.00' },
+      },
     });
 
     expect(respondDispute).toHaveBeenCalledWith(expect.anything(), 'disp-1', {
       kind: 'ALTERNATIVE',
-      body: { alternativeId: 'alt-7', type: 'REFUND', amount: { value: '12.00' } },
+      body: {
+        alternativeId: 'alt-7',
+        type: 'REFUND',
+        amount: { value: '12.00' },
+      },
     });
   });
 
@@ -1388,9 +1425,7 @@ describe('disputas (Plataforma de Negociacao)', () => {
     });
     // O claim NAO volta: nada de `respondedBy: null` em lugar nenhum.
     expect(
-      h.disputeUpdates.some(
-        (update) => update.data.respondedBy === null,
-      ),
+      h.disputeUpdates.some((update) => update.data.respondedBy === null),
     ).toBe(false);
     // E o motivo fica gravado na evidencia, com a disputa ainda OPEN.
     const noted = h.disputeUpdates.at(-1);
@@ -1447,9 +1482,7 @@ describe('readyToPickup (avisar que esta pronto)', () => {
       enqueued: true,
     });
     expect(h.commands).toHaveLength(1);
-    expect(h.commands[0].create.type).toBe(
-      ProviderCommandType.READY_TO_PICKUP,
-    );
+    expect(h.commands[0].create.type).toBe(ProviderCommandType.READY_TO_PICKUP);
     expect(h.audits[0].action).toBe('channel_order.ready_to_pickup');
   });
 
@@ -1624,7 +1657,13 @@ describe('fila de aceite (listAwaiting) com agendamento', () => {
         },
       },
       // Link publico: sem vinculo — ausencia NUNCA vira chip.
-      { id: 'order-2', code: 'P-2', createdAt: new Date(), items: [], channelLink: null },
+      {
+        id: 'order-2',
+        code: 'P-2',
+        createdAt: new Date(),
+        items: [],
+        channelLink: null,
+      },
     ]);
 
     const rows: any[] = await h.service.listAwaiting(USER);
@@ -1642,7 +1681,11 @@ describe('fila de aceite (listAwaiting) com agendamento', () => {
     // linha a resposta nunca carregaria os campos e o chip seria codigo morto.
     const select = h.prisma.order.findMany.mock.calls[0][0].select;
     expect(select.channelLink).toEqual({
-      select: { orderTiming: true, scheduledTo: true, preparationStartAt: true },
+      select: {
+        orderTiming: true,
+        scheduledTo: true,
+        preparationStartAt: true,
+      },
     });
   });
 });
@@ -1730,7 +1773,11 @@ describe('recusa quando o adapter NAO suporta REQUEST_CANCELLATION', () => {
  * um alarme falso por pedido.
  */
 describe('acceptAutomatic (aceite automatico da conexao)', () => {
-  const SCOPE = { tenantId: 'tenant-1', branchId: 'branch-1', orderId: 'order-1' };
+  const SCOPE = {
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+    orderId: 'order-1',
+  };
 
   const autoLink = (overrides: AnyRecord = {}) => ({
     ...LINK,
@@ -1993,12 +2040,14 @@ describe('acceptAutomatic (aceite automatico da conexao)', () => {
 
 describe('autoAcceptEnabled (leitura do toggle da conexao)', () => {
   it('somente o booleano true liga o automatismo', () => {
-    expect(autoAcceptEnabled({ autoAcceptOrders: true } as never)).toBe(true);
-    expect(autoAcceptEnabled({ autoAcceptOrders: false } as never)).toBe(false);
-    expect(autoAcceptEnabled({ autoAcceptOrders: 'true' } as never)).toBe(false);
-    expect(autoAcceptEnabled({ autoAcceptOrders: 1 } as never)).toBe(false);
-    expect(autoAcceptEnabled({ merchantId: 'merchant-1' } as never)).toBe(false);
+    expect(autoAcceptEnabled({ autoAcceptOrders: true })).toBe(true);
+    expect(autoAcceptEnabled({ autoAcceptOrders: false })).toBe(false);
+    expect(autoAcceptEnabled({ autoAcceptOrders: 'true' })).toBe(false);
+    expect(autoAcceptEnabled({ autoAcceptOrders: 1 })).toBe(false);
+    expect(autoAcceptEnabled({ merchantId: 'merchant-1' })).toBe(false);
     expect(autoAcceptEnabled(null)).toBe(false);
-    expect(autoAcceptEnabled([{ autoAcceptOrders: true }] as never)).toBe(false);
+    expect(autoAcceptEnabled([{ autoAcceptOrders: true }] as never)).toBe(
+      false,
+    );
   });
 });

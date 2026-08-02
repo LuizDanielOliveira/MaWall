@@ -2294,10 +2294,7 @@ export async function archiveMappingsForWinningDeletes(
 }
 
 /** `merchantId` do config da conexao, com o id da conexao como reserva. */
-function merchantRefFromConfig(
-  config: unknown,
-  connectionId: string,
-): string {
+function merchantRefFromConfig(config: unknown, connectionId: string): string {
   const source = (config ?? {}) as Record<string, unknown>;
   return typeof source.merchantId === 'string' && source.merchantId.trim()
     ? source.merchantId.trim()
@@ -2370,8 +2367,8 @@ export async function applyChannelLogisticsEvents(
     const logisticsData = {
       ...(merged.changed
         ? {
-            logisticsEvents: merged.timeline as unknown as
-              Prisma.InputJsonValue,
+            logisticsEvents:
+              merged.timeline as unknown as Prisma.InputJsonValue,
           }
         : {}),
       ...(courierChanged
@@ -2746,9 +2743,7 @@ export async function linkChannelOrders(
   // mesmo pipeline do aceite humano.
   partnerConfirmedSink?: string[],
 ) {
-  const orders = records.filter(
-    ({ record }) => record.entityType === 'ORDER',
-  );
+  const orders = records.filter(({ record }) => record.entityType === 'ORDER');
   // SEM retorno antecipado quando a pagina vem vazia.
   //
   // Depois que o ack passou a funcionar, o ciclo NORMAL nao traz pedido novo —
@@ -2795,7 +2790,7 @@ export async function linkChannelOrders(
   const now = new Date();
   let materialized = 0;
   for (const { record, checksum } of orders) {
-    const payload = (record.payload ?? {}) as Record<string, unknown>;
+    const payload = record.payload ?? {};
     const externalStatus =
       typeof payload.status === 'string' && payload.status.trim()
         ? payload.status.trim().slice(0, 191)
@@ -2841,9 +2836,7 @@ export async function linkChannelOrders(
     // Agendamento lido ANTES da materializacao: e ele que decide se a cozinha
     // abre agora, e a mesma leitura alimenta o `homologationPatch` la embaixo.
     const schedule =
-      record.operation === 'DELETE'
-        ? null
-        : extractChannelSchedule(payload as ChannelOrderPayload);
+      record.operation === 'DELETE' ? null : extractChannelSchedule(payload);
     // A MESMA regra dos tres caminhos de aceite: quando o parceiro OMITE o
     // `preparationStartDateTime` (campo opcional) num pedido
     // `orderTiming: SCHEDULED`, a janela de entrega manda. Usar o campo cru
@@ -2861,7 +2854,7 @@ export async function linkChannelOrders(
         materializedAt = existing.materializedAt;
       } else {
         const outcome = planChannelOrderMaterialization(
-          payload as ChannelOrderPayload,
+          payload,
           productMappings,
         );
         if (outcome.kind === 'PLANNED') {
@@ -2899,7 +2892,7 @@ export async function linkChannelOrders(
     const finance: ChannelOrderFinance | null =
       record.operation === 'DELETE'
         ? null
-        : computeChannelFinance(payload as ChannelOrderPayload, rates);
+        : computeChannelFinance(payload, rates);
     // "Congelado" = qualquer coluna financeira ja preenchida. So se recalcula
     // quando o pedido acabou de materializar (o congelamento e DESTE momento,
     // com a configuracao DESTE momento) ou quando o vinculo nunca teve
@@ -2925,7 +2918,7 @@ export async function linkChannelOrders(
     const identity =
       record.operation === 'DELETE'
         ? null
-        : extractChannelLogisticsIdentity(payload as ChannelOrderPayload);
+        : extractChannelLogisticsIdentity(payload);
     const merged = mergeLogisticsTimeline(
       existing?.logisticsEvents ?? null,
       record.operation === 'DELETE' ? [] : extractLogisticsEvents(payload),
@@ -2946,7 +2939,7 @@ export async function linkChannelOrders(
     const paymentDetail =
       record.operation === 'DELETE'
         ? null
-        : extractChannelPaymentContext(payload as ChannelOrderPayload);
+        : extractChannelPaymentContext(payload);
     const homologationPatch = {
       ...(schedule?.orderTiming ? { orderTiming: schedule.orderTiming } : {}),
       ...(schedule?.scheduledTo ? { scheduledTo: schedule.scheduledTo } : {}),
@@ -2963,14 +2956,14 @@ export async function linkChannelOrders(
         : {}),
       ...(paymentDetail?.paymentContext
         ? {
-            paymentContext: paymentDetail.paymentContext as unknown as
-              Prisma.InputJsonValue,
+            paymentContext:
+              paymentDetail.paymentContext as unknown as Prisma.InputJsonValue,
           }
         : {}),
       ...(paymentDetail?.benefits
         ? {
-            benefits: paymentDetail.benefits as unknown as
-              Prisma.InputJsonValue,
+            benefits:
+              paymentDetail.benefits as unknown as Prisma.InputJsonValue,
           }
         : {}),
     };
@@ -2983,8 +2976,8 @@ export async function linkChannelOrders(
       ...(identity?.deliveredBy ? { deliveredBy: identity.deliveredBy } : {}),
       ...(merged.changed
         ? {
-            logisticsEvents: merged.timeline as unknown as
-              Prisma.InputJsonValue,
+            logisticsEvents:
+              merged.timeline as unknown as Prisma.InputJsonValue,
           }
         : {}),
       ...(courierChanged
@@ -3277,14 +3270,12 @@ async function materializePendingLinks(
           : {}),
         ...(paymentDetail.paymentContext
           ? {
-              paymentContext: paymentDetail.paymentContext as unknown as
-                Prisma.InputJsonValue,
+              paymentContext: paymentDetail.paymentContext,
             }
           : {}),
         ...(paymentDetail.benefits
           ? {
-              benefits: paymentDetail.benefits as unknown as
-                Prisma.InputJsonValue,
+              benefits: paymentDetail.benefits,
             }
           : {}),
       },

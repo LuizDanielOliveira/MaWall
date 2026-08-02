@@ -444,10 +444,9 @@ describe('CatalogPublicationService', () => {
         min: 1,
         max: 1,
       });
-      expect(groups[0].options.map((entry: AnyRecord) => entry.localModifierId)).toEqual([
-        'mod-1',
-        'mod-2',
-      ]);
+      expect(
+        groups[0].options.map((entry: AnyRecord) => entry.localModifierId),
+      ).toEqual(['mod-1', 'mod-2']);
     });
 
     it('grupo obrigatorio SEM opcao ativa e o novo impedimento', async () => {
@@ -891,7 +890,7 @@ describe('CatalogPublicationService', () => {
       expect(h.adapter.createPartnerCategory).toHaveBeenCalledTimes(1);
       expect(h.adapter.publishPartnerItem).toHaveBeenCalledTimes(2);
       const categoryIds = h.adapter.publishPartnerItem.mock.calls.map(
-        (call: AnyRecord[]) => (call[1] as AnyRecord).item.categoryId,
+        (call: AnyRecord[]) => call[1].item.categoryId,
       );
       expect(categoryIds).toEqual(['if-new-bebidas', 'if-new-bebidas']);
       expect(result.summary.published).toBe(2);
@@ -1303,7 +1302,12 @@ describe('CatalogPublicationService', () => {
         modifierGroups: [modifierGroupRow()],
         modifiers: [
           modifierRow(),
-          modifierRow({ id: 'mod-2', name: 'Bacon', priceCents: 500, sortOrder: 1 }),
+          modifierRow({
+            id: 'mod-2',
+            name: 'Bacon',
+            priceCents: 500,
+            sortOrder: 1,
+          }),
         ],
       });
       const preview = await h.service.preview(USER, PUBLIC_ID);
@@ -1657,16 +1661,14 @@ describe('CatalogPublicationService', () => {
       // o orcamento de 45s da publicacao so e conferido entre itens. O sinal
       // de timeout limita o estrago a segundos.
       const h = buildHarness();
-      const fetchSpy = jest
-        .spyOn(globalThis, 'fetch')
-        .mockImplementation(
-          (_url, init) =>
-            new Promise<Response>((_resolve, reject) => {
-              init?.signal?.addEventListener('abort', () =>
-                reject(init.signal?.reason as Error),
-              );
-            }),
-        );
+      const fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(init.signal?.reason as Error),
+            );
+          }),
+      );
       const target = h.service as unknown as {
         downloadImage: (
           url: string,

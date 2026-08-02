@@ -296,7 +296,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         cursor: null,
         limit: 50,
       });
-      return page.records[0]?.payload as Record<string, unknown>;
+      return page.records[0]?.payload;
     }
 
     it('carrega cliente, endereco, pagamento e taxa', async () => {
@@ -1857,7 +1857,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         '/assignDriver': [{ status: 202 }],
       });
 
-      const outcome = await adapter.sendCommand!(context, {
+      const outcome = await adapter.sendCommand(context, {
         type: commandType('REPORT_DRIVER_ASSIGNED'),
         externalId: 'order-1',
         idempotencyKey: 'k1',
@@ -1895,7 +1895,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         [`/${action}`]: [{ status: 202 }],
       });
 
-      const outcome = await adapter.sendCommand!(context, {
+      const outcome = await adapter.sendCommand(context, {
         type: commandType(type),
         externalId: 'order-1',
         idempotencyKey: 'k1',
@@ -1927,7 +1927,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         ],
       });
 
-      const outcome = await adapter.sendCommand!(context, {
+      const outcome = await adapter.sendCommand(context, {
         type: commandType('REPORT_DRIVER_ASSIGNED'),
         externalId: 'order-1',
         idempotencyKey: 'k1',
@@ -1944,7 +1944,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         '/goingToDestination': [{ status: 503 }],
       });
       await expect(
-        unstable.adapter.sendCommand!(context, {
+        unstable.adapter.sendCommand(context, {
           type: commandType('REPORT_DISPATCHED'),
           externalId: 'order-1',
           idempotencyKey: 'k1',
@@ -1953,7 +1953,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
 
       const offline = buildAdapter({ '/oauth/token': [TOKEN_OK] });
       await expect(
-        offline.adapter.sendCommand!(context, {
+        offline.adapter.sendCommand(context, {
           type: commandType('REPORT_ARRIVED_AT_DESTINATION'),
           externalId: 'order-1',
           idempotencyKey: 'k1',
@@ -3770,7 +3770,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         ],
       });
 
-      const result = await adapter.handleWebhook!(context, {
+      const result = await adapter.handleWebhook(context, {
         providerEventId: 'evt-9',
         headers: {},
         // O corpo do webhook NAO carrega o pedido: materializar a partir do
@@ -3785,9 +3785,9 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         externalId: 'order-9',
       });
       expect(result.records[0].payload.status).toBe('CONFIRMED');
-      expect(
-        calls.some((call) => call.url.includes('/orders/order-9')),
-      ).toBe(true);
+      expect(calls.some((call) => call.url.includes('/orders/order-9'))).toBe(
+        true,
+      );
     });
 
     it('evento que NAO e estado de pedido nao vira registro — mas VIAJA em channelEvents', async () => {
@@ -3804,7 +3804,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         { id: 'evt-3', code: 'PLC' },
         'nao e objeto',
       ]) {
-        const result = await adapter.handleWebhook!(context, {
+        const result = await adapter.handleWebhook(context, {
           providerEventId: 'evt',
           headers: {},
           body,
@@ -3817,7 +3817,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       // O evento de DISPUTA chega com o metadata INTEGRAL — e dele que sai o
       // prazo. Filtrar campos aqui deixaria a disputa sem `expiresAt`, e
       // disputa sem prazo expira com penalidade.
-      const dispute = await adapter.handleWebhook!(context, {
+      const dispute = await adapter.handleWebhook(context, {
         providerEventId: 'evt-d',
         headers: {},
         body: {
@@ -4004,9 +4004,10 @@ describe('Onda 3 — registro de pedido externo (Sob Demanda)', () => {
 
   describe('builder PURO', () => {
     it('monta exatamente os campos que o parceiro cobrou, com o nesting dele', () => {
-      const body = buildShippingExternalOrderPayload(
-        entrada(),
-      ) as Record<string, any>;
+      const body = buildShippingExternalOrderPayload(entrada()) as Record<
+        string,
+        any
+      >;
       // `Delivery is a required field` -> `MerchantFee` + `DeliveryAddress`.
       expect(body.delivery.merchantFee).toBe(7.5);
       expect(body.delivery.quoteId).toBe(
@@ -4140,12 +4141,14 @@ describe('Onda 3 — registro de pedido externo (Sob Demanda)', () => {
     it('id do item e UUID DETERMINISTICO — retentativa manda o corpo identico', () => {
       // `ID must be a valid UUID`. A entrega daqui guarda `[{name, qty}]`, sem
       // id: sortear um a cada tentativa faria a segunda parecer outro pedido.
-      const primeiro = buildShippingExternalOrderPayload(
-        entrada(),
-      ) as Record<string, any>;
-      const segundo = buildShippingExternalOrderPayload(
-        entrada(),
-      ) as Record<string, any>;
+      const primeiro = buildShippingExternalOrderPayload(entrada()) as Record<
+        string,
+        any
+      >;
+      const segundo = buildShippingExternalOrderPayload(entrada()) as Record<
+        string,
+        any
+      >;
       expect(primeiro.items[0].id).toBe(segundo.items[0].id);
       expect(primeiro.items[0].id).toMatch(UUID);
       // Entrega diferente, id diferente.
@@ -4180,9 +4183,10 @@ describe('Onda 3 — registro de pedido externo (Sob Demanda)', () => {
     it('displayId cabe nos 4 caracteres que o parceiro aceita', () => {
       // `Field DisplayID max length is 4` — medido com o nosso "#D-1042"
       // inteiro. O fim e o que distingue uma entrega da outra.
-      const body = buildShippingExternalOrderPayload(
-        entrada(),
-      ) as Record<string, any>;
+      const body = buildShippingExternalOrderPayload(entrada()) as Record<
+        string,
+        any
+      >;
       expect(body.displayId).toBe('1042');
       const semCodigo = buildShippingExternalOrderPayload({
         ...entrada(),
@@ -4208,9 +4212,10 @@ describe('Onda 3 — registro de pedido externo (Sob Demanda)', () => {
       // `formattedAddress`, `total`, `delivery.orderAmount` e
       // `delivery.deliveryFee` foram testados na sonda e IGNORADOS pelo
       // parceiro. Mandar chave que ele nao le e inventar contrato.
-      const body = buildShippingExternalOrderPayload(
-        entrada(),
-      ) as Record<string, any>;
+      const body = buildShippingExternalOrderPayload(entrada()) as Record<
+        string,
+        any
+      >;
       expect(JSON.stringify(body)).not.toContain('formatted');
       expect('total' in body).toBe(false);
       expect('orderAmount' in body.delivery).toBe(false);
