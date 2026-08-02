@@ -1,0 +1,85 @@
+# Servidor de PRODUCAO do SPA.
+#
+# POR QUE ESTE ARQUIVO EXISTE. O Railpack detecta apps/web como site estatico e
+# entrega uma imagem que so tem Caddy — sem Node, sem corepack, sem pnpm. Duas
+# tentativas de fazer o `apps/web/serve.mjs` subir la falharam com
+# `corepack: command not found`. Ou seja: em producao quem serve e o Caddy, e e
+# aqui que os cabecalhos de seguranca precisam morar.
+#
+# O template padrao do Railpack nao emite X-Frame-Options, HSTS,
+# Permissions-Policy nem CSP `frame-ancestors`. Medido em 01/08/2026, a origem
+# de producao respondia com UM unico cabecalho de seguranca (`nosniff`). Com
+# cookies `SameSite=None` — frontend e API em dominios diferentes — a ausencia de
+# protecao contra enquadramento era explorável por UI redress. E o achado B2 da
+# auditoria. O Railpack usa o Caddyfile do projeto NO LUGAR do template dele,
+# entao este arquivo fecha o buraco sem depender de configuracao no painel.
+#
+# O `apps/web/serve.mjs` continua existindo e continua sendo o servidor local e
+# de preview; os dois precisam emitir o MESMO conjunto de cabecalhos, e o gate
+# `check-web-security-baseline` afirma isso nos dois arquivos.
+{
+	admin off
+	persist_config off
+	auto_https off
+
+	log {
+		format json
+	}
+
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+:{$PORT:80} {
+	log {
+		format json
+	}
+
+	respond /health 200
+
+	header {
+		# Enquadramento e a lacuna que os cookies SameSite=None tornam explorável.
+		X-Frame-Options "DENY"
+		# `frame-ancestors` e IGNORADO quando entregue por <meta>, entao a CSP do
+		# build nao cobre clickjacking de jeito nenhum — so o cabecalho cobre.
+		# Aqui vai SOMENTE esta diretiva: a CSP estrita completa vem do <meta> do
+		# index.html, e duas CSPs se somam por INTERSECAO. Declarar uma politica
+		# completa aqui arriscaria estreitar ou afrouxar a outra sem querer.
+		Content-Security-Policy "frame-ancestors 'none'"
+		X-Content-Type-Options "nosniff"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# Entrega apenas a ORIGEM em requisicao cross-origin e nada em rebaixamento
+		# para HTTP. Precisa ser esta variante: o Mapbox valida token restrito por
+		# URL lendo o `Referer`, entao `no-referrer` quebraria o mapa.
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		-Server
+	}
+
+	# Mesma politica de cache do serve.mjs: o HTML de entrada nunca pode ser
+	# imutavel (o service worker do PWA precisa enxergar build novo), e o que tem
+	# hash no nome pode ser cacheado para sempre.
+	header /index.html Cache-Control "no-store"
+	header /sw.js Cache-Control "no-cache"
+	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+
+	# Caminho RELATIVO de proposito: o Caddy resolve contra o diretorio de
+	# trabalho do app, entao isto continua valendo se a imagem mudar o prefixo.
+	root * apps/web/dist
+
+	file_server {
+		hide .git
+		hide .env*
+	}
+
+	encode {
+		gzip
+		zstd
+	}
+
+	# SPA: qualquer rota desconhecida cai no index.html.
+	try_files {path} {path}.html {path}/index.html /index.html
+}

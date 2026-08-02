@@ -67,6 +67,25 @@ for (const [header, value] of requiredHeaders) {
   }
 }
 
+// QUEM SERVE EM PRODUCAO E O CADDY, nao o serve.mjs. O Railpack detecta o web
+// como site estatico e entrega uma imagem sem Node — duas tentativas de subir o
+// serve.mjs la falharam com `corepack: command not found`. O `Caddyfile` da raiz
+// substitui o template do Railpack e e ele que emite os cabecalhos na origem
+// publicada. Verificar so o serve.mjs deixaria de novo o gate verde com a
+// producao descoberta, que foi exatamente como o achado B2 sobreviveu.
+const caddyfile = readFileSync(join(process.cwd(), "Caddyfile"), "utf8");
+for (const [header, value] of requiredHeaders) {
+  const declared = new RegExp(`^\\s*${header}\\s+"([^"]*)"`, "m").exec(caddyfile);
+  if (!declared) fail(`Caddyfile (servidor de producao) does not declare ${header}.`);
+  if (!value.test(declared[1])) {
+    fail(`Caddyfile declares ${header} as "${declared[1]}", which does not satisfy ${value}.`);
+  }
+}
+// O SPA precisa cair no index.html, senao rota funda vira 404 no F5.
+if (!/try_files\s+.*\/index\.html/.test(caddyfile)) {
+  fail("Caddyfile does not fall back to /index.html; deep links would 404 on reload.");
+}
+
 const webManifest = JSON.parse(
   readFileSync(join(process.cwd(), "deploy", "railway", "web", "railway.json"), "utf8"),
 );
