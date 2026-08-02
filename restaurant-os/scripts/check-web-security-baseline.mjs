@@ -76,8 +76,18 @@ if (!/serve\.mjs|web@?\s*start|--filter @restaurant-os\/web start/.test(webManif
   );
 }
 
+// ATENCAO AO ESCOPO DESTA MENSAGEM. Ela ja afirmou "origin security headers
+// served in production", e isso era FALSO: em 01/08/2026 a producao respondia
+// apenas com `x-content-type-options`, sem X-Frame-Options, HSTS,
+// Referrer-Policy, Permissions-Policy nem CSP `frame-ancestors`. O servico web
+// no Railway estava sem `railwayConfigFile`, ignorava o startCommand deste
+// manifesto e subia pelo Railpack estatico com Caddy — o `serve.mjs` nunca
+// rodava. O gate passava porque le ARQUIVO, e arquivo nao prova deploy.
+//
+// Este gate prova o CONTRATO (o que o repo promete). Quem prova a REALIDADE e
+// `scripts/check-production-headers.mjs`, que mede a origem publicada.
 console.log(
-  "PASS web security baseline: strict script CSP, navigation directives, no inline JS, no source maps, and origin security headers served in production.",
+  "PASS web security baseline (contrato do repo): CSP de script estrita, diretivas de navegacao, sem JS inline, sem source map e servidor endurecido declarado. Isto NAO prova o deploy — rode `pnpm check:prod:headers` para medir a origem publicada.",
 );
 
 function walk(directory) {
