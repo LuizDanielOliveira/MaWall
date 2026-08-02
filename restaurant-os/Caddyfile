@@ -69,9 +69,13 @@
 	# servido. Com a regra literal, so `/index.html` recebia `no-store` e todo o
 	# resto saia sem politica nenhuma — justamente o caminho por onde um HTML
 	# velho continuaria apontando para um bundle que nao existe mais.
-	@spa path_regexp ^/[^.]*$
+	# Um regexp so, cobrindo os dois casos: caminho sem extensao (`/`,
+	# `/app/delivery`) e `.html` explicito. Nao dividir em duas linhas com
+	# `header *.html`: matcher inline do Caddy so aceita `*`, caminho iniciado
+	# por `/` ou `@nome` — `*.html` passa no parse e nao casa nada, que e o pior
+	# resultado possivel (regra presente no arquivo e ausente no efeito).
+	@spa path_regexp ^/([^.]*|.*\.html)$
 	header @spa Cache-Control "no-store"
-	header *.html Cache-Control "no-store"
 	header /sw.js Cache-Control "no-cache"
 	header /assets/* Cache-Control "public, max-age=31536000, immutable"
 
