@@ -57,7 +57,15 @@ const testedPages = [
   { path: "/app/orders", readySelector: ".commerce-v2--orders" },
   { path: "/app/billing", readySelector: ".commerce-v2--billing" },
   { path: "/app/cash", readySelector: ".commerce-v2--cash" },
-  { path: "/app/menu", readySelector: ".menu-center" },
+  // `.menu-center` morreu no refactor do "menu workspace" (commit 4b2dff0a,
+  // 27/07/2026): a raiz virou `<section className="mw">` em
+  // components/menu/MenuCenter.tsx. A classe antiga sobreviveu so como CSS morto
+  // em design-system/v2/design-100.css, entao o gate ficava esperando para
+  // sempre um elemento que nenhum componente aplica e estourava
+  // WEB_READY_SELECTOR_TIMEOUT — com a PAGINA renderizando normalmente. Isso
+  // deixou `browser` e `browser:dark` vermelhos, e como o Railway so deploya com
+  // check suite verde, um seletor obsoleto virou bloqueio de deploy.
+  { path: "/app/menu", readySelector: ".mw" },
   { path: "/app/inventory", readySelector: ".inventory-center" },
   // `consultation` marca as seções que a trava de viewport permite abaixo de
   // ADMIN_MIN_WIDTH (apps/web/src/lib/viewport-gate.js). Elas continuam sendo
