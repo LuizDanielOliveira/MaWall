@@ -54,9 +54,15 @@ const testedPages = [
   { path: "/app/bar", readySelector: ".kds-page-stack .kds-controlbar" },
   { path: "/app/alerts", readySelector: ".alerts-tower" },
   { path: "/app/delivery", readySelector: ".rd-page" },
-  { path: "/app/orders", readySelector: ".commerce-v2--orders" },
-  { path: "/app/billing", readySelector: ".commerce-v2--billing" },
-  { path: "/app/cash", readySelector: ".commerce-v2--cash" },
+  // Seletor DISJUNTO do estado de acesso negado. As tres telas renderizam
+  // `commerce-v2--<area>` TANTO no conteudo real quanto no cartao de bloqueio
+  // (OrdersCenter.tsx:514 vs :522, BillingCenter.tsx:175 vs :183,
+  // CashCenter.tsx:477 vs :486). Com o seletor generico, perder uma permissao
+  // no fixture deixava o gate VERDE auditando um aviso de acesso negado —
+  // falso-verde. Menu, estoque e KDS ja usavam classes disjuntas.
+  { path: "/app/orders", readySelector: ".orders-center" },
+  { path: "/app/billing", readySelector: ".billing-center" },
+  { path: "/app/cash", readySelector: ".cash-center" },
   // `.menu-center` morreu no refactor do "menu workspace" (commit 4b2dff0a,
   // 27/07/2026): a raiz virou `<section className="mw">` em
   // components/menu/MenuCenter.tsx. A classe antiga sobreviveu so como CSS morto
@@ -65,7 +71,7 @@ const testedPages = [
   // WEB_READY_SELECTOR_TIMEOUT — com a PAGINA renderizando normalmente. Isso
   // deixou `browser` e `browser:dark` vermelhos, e como o Railway so deploya com
   // check suite verde, um seletor obsoleto virou bloqueio de deploy.
-  { path: "/app/menu", readySelector: ".mw" },
+  { path: "/app/menu", readySelector: "section.mw" },
   { path: "/app/inventory", readySelector: ".inventory-center" },
   // `consultation` marca as seções que a trava de viewport permite abaixo de
   // ADMIN_MIN_WIDTH (apps/web/src/lib/viewport-gate.js). Elas continuam sendo
@@ -488,7 +494,36 @@ async function auditPage({
     }
     await cdp.send("Page.navigate", { url: `${previewUrl}${path}` });
     await waitForDocument(cdp, 12_000);
-    await waitForSelector(cdp, readySelector, 12_000);
+    // UM SELETOR PODRE NAO PODE APAGAR A MATRIZ INTEIRA.
+    //
+    // `waitForSelector` lanca no estouro e este bloco so tinha `finally`. Logo,
+    // a PRIMEIRA rota cujo seletor de prontidao ficasse obsoleto matava a run e
+    // as ~25 rotas seguintes deixavam de ser auditadas — sem ninguem saber, e
+    // pior: com o gate reprovando por uma unica linha estatica em vez de por um
+    // defeito de renderizacao. Ja aconteceu TRES vezes
+    // (`.production-page-stack .production-board`, `.alr-page`, `.menu-center`),
+    // e no ultimo caso virou bloqueio de DEPLOY, porque o Railway so publica com
+    // check suite verde.
+    //
+    // Daqui em diante o estouro e falha DESTA rota. As outras continuam sendo
+    // provadas e o relatorio mostra o que segue coberto. So o timeout de
+    // seletor e capturado; qualquer outro erro continua subindo.
+    try {
+      await waitForSelector(cdp, readySelector, 12_000);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.startsWith("WEB_READY_SELECTOR_TIMEOUT")) throw error;
+      return {
+        path,
+        readySelector,
+        viewport: viewport.name,
+        finalUrl: `${previewUrl}${path}`,
+        performance: null,
+        visual: null,
+        interaction: { pathname: path, checks: [], failures: [] },
+        failures: [message],
+      };
+    }
     await evaluate(cdp, installDeterministicVisualMode);
     await delay(250);
 
