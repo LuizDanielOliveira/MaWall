@@ -15,6 +15,33 @@ const COMPOSE_DATABASE = Object.freeze({
 });
 const options = new Set(process.argv.slice(2));
 
+/**
+ * Chaves AES-256 que o ambiente local precisa ter para os fluxos que selam
+ * segredo funcionarem.
+ *
+ * `SECRETS_MASTER_KEY` entrou aqui depois de custar uma sessao de depuracao: sem
+ * ela, registrar credencial de integracao devolve `503 Referencia de segredo
+ * indisponivel ou invalida`, que nao diz qual variavel falta. O `.env.example`
+ * documentava, o bootstrap nao gerava, e o erro aparecia so no meio do wizard.
+ *
+ * FICA AQUI EM CIMA de proposito: o bloco `try` abaixo chama
+ * `ensureDevelopmentMfaKey()` no topo do arquivo. Funcao e hoisted, `const` nao
+ * — com a lista declarada depois, a primeira execucao morria em "Cannot access
+ * 'DEVELOPMENT_AES_KEYS' before initialization" e o bootstrap local nao subia.
+ */
+const DEVELOPMENT_AES_KEYS = [
+  {
+    name: "MFA_ENCRYPTION_KEY",
+    versionName: "MFA_ENCRYPTION_KEY_VERSION",
+    label: "Chave MFA",
+  },
+  {
+    name: "SECRETS_MASTER_KEY",
+    versionName: "SECRETS_MASTER_KEY_VERSION",
+    label: "Chave mestra de segredos",
+  },
+];
+
 if (options.has("--help") || options.has("-h")) {
   printHelp();
   process.exit(0);
@@ -83,28 +110,6 @@ try {
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));
 }
-
-/**
- * Chaves AES-256 que o ambiente local precisa ter para os fluxos que selam
- * segredo funcionarem.
- *
- * `SECRETS_MASTER_KEY` entrou aqui depois de custar uma sessao de depuracao: sem
- * ela, registrar credencial de integracao devolve `503 Referencia de segredo
- * indisponivel ou invalida`, que nao diz qual variavel falta. O `.env.example`
- * documentava, o bootstrap nao gerava, e o erro aparecia so no meio do wizard.
- */
-const DEVELOPMENT_AES_KEYS = [
-  {
-    name: "MFA_ENCRYPTION_KEY",
-    versionName: "MFA_ENCRYPTION_KEY_VERSION",
-    label: "Chave MFA",
-  },
-  {
-    name: "SECRETS_MASTER_KEY",
-    versionName: "SECRETS_MASTER_KEY_VERSION",
-    label: "Chave mestra de segredos",
-  },
-];
 
 async function ensureDevelopmentMfaKey() {
   for (const key of DEVELOPMENT_AES_KEYS) {

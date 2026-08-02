@@ -636,8 +636,22 @@
   display: none;
 }
 
-.rd-mbx-host,
-.rd-mbx-canvas {
+/*
+ * ESPECIFICIDADE PROPOSITAL — nao simplifique para `.rd-mbx-canvas`.
+ *
+ * O GL JS carimba a classe `mapboxgl-map` NESTE mesmo elemento, e o
+ * `mapbox-gl.css` (injetado por <link> em runtime, portanto DEPOIS da folha do
+ * app) declara `.mapboxgl-map { position: relative; overflow: hidden }` com
+ * especificidade identica a `.rd-mbx-canvas`. Empate resolve por ordem: o
+ * Mapbox vencia, o container virava `relative` sem altura e COLAPSAVA para 0px.
+ * Como ele tambem carrega `overflow: hidden`, o canvas — que e filho absoluto —
+ * era recortado por inteiro: mapa carregado, tiles baixados, rAF rodando, e
+ * nada na tela. Medido: host 1030x780, container 1030x0, canvas 1030x300.
+ *
+ * `.rd-map` na frente sobe para (0,2,0) e ganha independentemente da ordem.
+ */
+.rd-map .rd-mbx-host,
+.rd-map .rd-mbx-canvas {
   position: absolute;
   inset: 0;
 }

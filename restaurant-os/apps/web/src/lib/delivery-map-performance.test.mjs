@@ -131,3 +131,30 @@ test("mapbox maps follow their container size instead of freezing at creation", 
     assert.match(source, /resizeObserver[?]?\.disconnect\(\)/, `${name} must disconnect the observer on unmount`);
   }
 });
+
+test("map container beats the mapbox stylesheet in the cascade", async () => {
+  // POR QUE ISTO EXISTE. Reproduzido localmente em 01/08/2026: o container do
+  // mapa media 1030x0 dentro de um host de 1030x780, e como ele carrega
+  // `overflow: hidden` o canvas (filho absoluto, 1030x300) era recortado por
+  // inteiro. Mapa carregado, tiles baixados, rAF rodando, tela vazia, console
+  // limpo — o pior tipo de bug.
+  //
+  // Causa: o GL JS carimba `mapboxgl-map` no MESMO elemento que leva
+  // `rd-mbx-canvas`, e o mapbox-gl.css (injetado por <link> em runtime, depois
+  // da folha do app) declara `.mapboxgl-map { position: relative }` com a
+  // MESMA especificidade. Empate resolve por ordem e o Mapbox ganhava.
+  const css = await readFile(
+    new URL("../components/delivery/delivery-v2.css", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    css,
+    /\.rd-map\s+\.rd-mbx-canvas\s*\{[^}]*position:\s*absolute/,
+    "o container do mapa precisa de seletor mais especifico que .mapboxgl-map",
+  );
+  assert.doesNotMatch(
+    css,
+    /^\s*\.rd-mbx-canvas\s*[,{]/m,
+    "seletor cru .rd-mbx-canvas empata com .mapboxgl-map e perde por ordem de carga",
+  );
+});
