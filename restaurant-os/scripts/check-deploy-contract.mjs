@@ -21,6 +21,7 @@ const [
   rootPackage,
   apiPackage,
   ciWorkflow,
+  rootManifest,
 ] = await Promise.all([
   readJson("deploy/railway/web/railway.json"),
   readJson("deploy/railway/api/railway.json"),
@@ -37,6 +38,7 @@ const [
   readJson("package.json"),
   readJson("services/api/package.json"),
   readText("../.github/workflows/ci.yml"),
+  readJson("railway.json"),
 ]);
 const workflowFiles = (await readdir(workflowsDirectory))
   .filter((name) => /\.ya?ml$/i.test(name))
@@ -51,7 +53,7 @@ const workflows = await Promise.all(
 const apiPreDeploy = command(apiManifest.deploy?.preDeployCommand);
 const apiStart = command(apiManifest.deploy?.startCommand);
 
-validateWebManifest(webManifest);
+validateWebManifest(webManifest, rootManifest);
 
 for (const [name, manifest, sourcePattern] of [
   ["api", apiManifest, "/restaurant-os/services/api/**"],
@@ -254,7 +256,7 @@ console.log(
   "Railway deploy contract passed: web/API manifests, migration owner, lane workers, TLS/SASL Kafka broker, consumer and readiness gates",
 );
 
-function validateWebManifest(manifest) {
+function validateWebManifest(manifest, rootManifest) {
   const deploy = manifest.deploy ?? {};
   invariant(
     manifest.build?.builder === "RAILPACK" &&
@@ -300,6 +302,42 @@ function validateWebManifest(manifest) {
       deploy.overlapSeconds === 30 &&
       deploy.drainingSeconds === 30,
     "WEB_LIFECYCLE_CONTRACT_INVALID",
+  );
+
+  // POR QUE EXISTE UM `railway.json` NA RAIZ DE restaurant-os/.
+  //
+  // O serviço web do Railway está com `railwayConfigFile` VAZIO — foi assim que
+  // ele passou a ignorar este manifesto, subir pelo Railpack estático com Caddy
+  // e nunca executar o `serve.mjs`. Resultado medido em 01/08/2026: a origem de
+  // produção respondia sem X-Frame-Options, HSTS, Referrer-Policy,
+  // Permissions-Policy e CSP `frame-ancestors` — o achado B2 da auditoria, vivo,
+  // enquanto o gate de segurança dava verde por ler só arquivo.
+  //
+  // Quando o campo está vazio, o Railway procura `railway.json` na RAIZ do
+  // diretório do serviço (`/restaurant-os`). O arquivo da raiz é essa ponte: ele
+  // entrega o `startCommand` e o healthcheck sem depender de ninguém lembrar de
+  // configurar o painel. Só o serviço web o enxerga — todos os outros serviços
+  // do repo apontam para um caminho explícito, e Postgres/Redis vêm de imagem.
+  //
+  // Ele NÃO declara `watchPatterns` de propósito: hoje o serviço tem a lista
+  // vazia, o que significa "deploya em todo push". Introduzir padrões que não
+  // dá para verificar agora (o CI vermelho já bloqueia tudo e mascararia a
+  // diferença) arriscaria recriar exatamente o bloqueio silencioso que custou
+  // horas para achar.
+  //
+  // Esta asserção é o que impede os dois arquivos de divergirem em silêncio.
+  invariant(
+    JSON.stringify(rootManifest.deploy) === JSON.stringify(deploy),
+    "ROOT_RAILWAY_MANIFEST_OUT_OF_SYNC_WITH_WEB",
+  );
+  invariant(
+    rootManifest.build?.builder === manifest.build?.builder &&
+      rootManifest.build?.buildCommand === manifest.build?.buildCommand,
+    "ROOT_RAILWAY_BUILD_OUT_OF_SYNC_WITH_WEB",
+  );
+  invariant(
+    rootManifest.build?.watchPatterns === undefined,
+    "ROOT_RAILWAY_MANIFEST_MUST_NOT_NARROW_WATCH_PATTERNS",
   );
 }
 
