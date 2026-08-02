@@ -74,6 +74,10 @@ const mapboxSource = await readFile(
   new URL("../components/delivery/MapboxDeliveryMap.tsx", import.meta.url),
   "utf8",
 );
+const miniMapSource = await readFile(
+  new URL("../components/delivery/AddressMiniMap.tsx", import.meta.url),
+  "utf8",
+);
 
 test("mapbox vehicle animation is paint-only: no geometry rewrite, no DOM query per frame", () => {
   // A linha percorrida anima trocando so a paint property line-trim-offset.
@@ -109,4 +113,21 @@ test("mapbox engine offers functional map kinds and purges dead layers on style 
   assert.match(handler, /applyMapKindConfig/);
   // O marcador cacheia o elemento do veiculo (setBearing), nunca o busca por frame.
   assert.match(mapboxSource, /let vehicleEl = content\.querySelector<HTMLElement>\("\.rd-veh"\)/);
+});
+
+test("mapbox maps follow their container size instead of freezing at creation", () => {
+  // POR QUE ISTO EXISTE. Medido na producao (01/08/2026): canvas de 704x300
+  // dentro de um host de 704x764. O GL JS mede o container UMA vez, na criacao;
+  // quando a casca cresce depois (grid assentando, painel lateral, modal
+  // abrindo, DevTools), o canvas congela e o resto da area fica sem mapa —
+  // no tema escuro isso le exatamente como "o mapa nao carregou".
+  // Reproduzido em Chrome headless: sem observer o canvas fica em 704x300
+  // quando o host vai para 764; com observer acompanha.
+  for (const [name, source] of [
+    ["MapboxDeliveryMap", mapboxSource],
+    ["AddressMiniMap", miniMapSource],
+  ]) {
+    assert.match(source, /new ResizeObserver\(\(\) => \w+\.resize\(\)\)/, `${name} must observe its container`);
+    assert.match(source, /resizeObserver[?]?\.disconnect\(\)/, `${name} must disconnect the observer on unmount`);
+  }
 });

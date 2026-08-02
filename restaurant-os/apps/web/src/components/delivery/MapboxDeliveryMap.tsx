@@ -428,8 +428,22 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
         lastZonesSignature.current = "";
         setStyleReady(true);
       });
+      /**
+       * O GL JS mede o container UMA vez, na criacao. Quando o mapa nasce antes
+       * da casca ter a altura final (grid da pagina assentando, painel lateral
+       * entrando, troca de breakpoint, DevTools abrindo), o canvas congela no
+       * tamanho antigo: medido em producao, canvas de 704x300 dentro de um host
+       * de 704x764. O que sobra nao e mapa nenhum — e o fundo da casca, que no
+       * tema escuro le como "o mapa nao carregou".
+       *
+       * O ResizeObserver dispara tambem na primeira observacao, entao ele ja
+       * corrige o tamanho inicial errado sem precisar de um resize manual.
+       */
+      const resizeObserver = new ResizeObserver(() => created.resize());
+      resizeObserver.observe(canvas);
       setMap(created);
       return () => {
+        resizeObserver.disconnect();
         setMap(null);
         setStyleReady(false);
         for (const [, entry] of mountedVehicles) removeVehicleEntry(created, entry);

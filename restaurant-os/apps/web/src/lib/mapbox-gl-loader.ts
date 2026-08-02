@@ -94,6 +94,12 @@ export interface MapboxMap {
   off(type: string, listener: (event?: unknown) => void): MapboxMap;
   once(type: string, listener: (event?: unknown) => void): MapboxMap;
   remove(): void;
+  /**
+   * Reajusta o canvas ao tamanho ATUAL do container. O GL JS dimensiona o
+   * canvas no momento da criacao; se a casca crescer depois, ele nao segue
+   * sozinho de forma confiavel e o mapa fica desenhando num retangulo menor.
+   */
+  resize(): void;
   addSource(id: string, source: GeoJsonSourceSpec): void;
   getSource(id: string): MapboxGeoJSONSource | undefined;
   removeSource(id: string): void;

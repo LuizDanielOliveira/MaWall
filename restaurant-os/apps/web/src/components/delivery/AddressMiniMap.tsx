@@ -119,6 +119,10 @@ function GlMiniMap({
     const host = hostRef.current;
     if (!host) return;
     let disposed = false;
+    // Mesmo motivo do MapboxDeliveryMap: o GL JS mede o container so na criacao.
+    // Aqui o mapa nasce dentro de um modal que ainda esta abrindo, entao a casca
+    // muda de tamanho DEPOIS — sem isto o canvas congela no tamanho da animacao.
+    let resizeObserver: ResizeObserver | null = null;
 
     void loadMapboxGl(token)
       .then((gl) => {
@@ -141,6 +145,8 @@ function GlMiniMap({
           logoPosition: "bottom-left",
         });
         mapRef.current = map;
+        resizeObserver = new ResizeObserver(() => map.resize());
+        resizeObserver.observe(host);
 
         map.on("style.load", () => {
           if (disposed) return;
@@ -182,6 +188,7 @@ function GlMiniMap({
 
     return () => {
       disposed = true;
+      resizeObserver?.disconnect();
       readyRef.current = false;
       markerRef.current?.remove();
       originMarkerRef.current?.remove();
