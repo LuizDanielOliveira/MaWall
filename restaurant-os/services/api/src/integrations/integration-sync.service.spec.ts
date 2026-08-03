@@ -3,6 +3,7 @@ import {
   applyChannelDisputeEvents,
   applyChannelLogisticsEvents,
   assertRunOwned,
+  type ChannelDisputeAnnouncement,
   drainProviderCommands,
   incomingFiscalVersionWins,
   IntegrationSyncService,
@@ -58,7 +59,9 @@ describe('IntegrationSyncService primitives', () => {
       renewRunLease(
         {
           integrationSyncRun: {
-            updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+            updateMany: jest.fn<Promise<{ count: number }>, unknown[]>(() =>
+              Promise.resolve({ count: 0 }),
+            ),
           },
         } as never,
         'run-1',
@@ -70,13 +73,15 @@ describe('IntegrationSyncService primitives', () => {
     await expect(
       assertRunOwned(
         {
-          $queryRaw: jest.fn().mockResolvedValue([
-            {
-              status: 'RUNNING',
-              leaseToken: 'stale-lease',
-              leaseUntil: new Date(Date.now() - 1),
-            },
-          ]),
+          $queryRaw: jest.fn<Promise<Args[]>, unknown[]>(() =>
+            Promise.resolve([
+              {
+                status: 'RUNNING',
+                leaseToken: 'stale-lease',
+                leaseUntil: new Date(Date.now() - 1),
+              },
+            ]),
+          ),
         } as never,
         'run-1',
         'stale-lease',
@@ -125,7 +130,35 @@ describe('IntegrationSyncService primitives', () => {
   });
 });
 
-type AnyRecord = Record<string, any>;
+/**
+ * ===================================================================
+ * Dublês TIPADOS.
+ * ===================================================================
+ *
+ * O atalho antigo era `Record<string, any>` em todo dublê de Prisma. Com ele,
+ * `h.linkUpdates[0].data.courierName` compilava mesmo depois de o campo mudar
+ * de nome — o teste continuava verde medindo `undefined === undefined` num
+ * caminho que a producao ja tinha quebrado. Aqui cada sink declara a FORMA que
+ * o teste le (`where`/`data`/`create`/`update` como mapas de `unknown`), o que
+ * mantem a assercao intacta e devolve o aviso de compilacao quando a chamada
+ * muda de formato.
+ *
+ * `unknown` no valor e proposital: `expect(...)` aceita `unknown` sem
+ * afrouxar nada, e leitura ANINHADA passa por `asRecord`, que falha alto se o
+ * campo deixou de ser objeto em vez de silenciar num `undefined`.
+ */
+type Args = Record<string, unknown>;
+type UpdateArgs = { where: Args; data: Args };
+type CreateArgs = { data: Args };
+type UpsertArgs = { where: Args; create: Args; update: Args };
+type FindArgs = { where?: Args; select?: Args };
+
+function asRecord(value: unknown): Args {
+  if (typeof value !== 'object' || value === null) {
+    throw new Error(`esperava um objeto, veio ${String(value)}`);
+  }
+  return value as Args;
+}
 
 const CONNECTION = {
   id: 'conn-1',
@@ -133,8 +166,17 @@ const CONNECTION = {
   branchId: 'branch-1',
 };
 
+type PolicyRow = {
+  authorityMode: string;
+  ownsOrderLifecycle: boolean;
+  ownsStockEffects: boolean;
+  ownsKitchenTickets: boolean;
+  ownsBilling: boolean;
+  ownsFiscal: boolean;
+};
+
 /** Politica que CONCEDE o ciclo do pedido: o caso em que efeitos locais existem. */
-const SOR_POLICY_ROW = {
+const SOR_POLICY_ROW: PolicyRow = {
   authorityMode: 'RESTAURANT_OS_SOR',
   ownsOrderLifecycle: true,
   ownsStockEffects: false,
@@ -143,7 +185,33 @@ const SOR_POLICY_ROW = {
   ownsFiscal: false,
 };
 
-function existingLink(overrides: AnyRecord = {}): AnyRecord {
+type LinkRow = {
+  id: string;
+  orderId: string | null;
+  materializedAt: Date | null;
+  grossCents: number;
+  deliveryFeeCents: number | null;
+  commissionCents: number | null;
+  commissionBpsApplied: number | null;
+  netCents: number | null;
+  prepaid: boolean;
+  paymentFeeCents: number | null;
+  paymentFeeBpsApplied: number | null;
+  financeSource: string;
+  logisticsEvents: unknown;
+  courierName: string | null;
+  courierVehicleType: string | null;
+  courierPhotoUrl: string | null;
+};
+
+type DisputeRow = { id: string; status: string; resolution: unknown };
+type ProductMappingRow = {
+  externalId: string;
+  externalNameKey: string | null;
+  localEntityId: string;
+};
+
+function existingLink(overrides: Partial<LinkRow> = {}): LinkRow {
   return {
     id: 'link-1',
     orderId: 'order-1',
@@ -167,110 +235,126 @@ function existingLink(overrides: AnyRecord = {}): AnyRecord {
 
 function channelTx(
   options: {
-    link?: AnyRecord | null;
-    policy?: AnyRecord | null;
-    dispute?: AnyRecord | null;
-    productMappings?: AnyRecord[];
+    link?: LinkRow | null;
+    policy?: PolicyRow | null;
+    dispute?: DisputeRow | null;
+    productMappings?: ProductMappingRow[];
   } = {},
 ) {
-  const upserts: AnyRecord[] = [];
-  const linkUpdates: AnyRecord[] = [];
-  const linkCreates: AnyRecord[] = [];
-  const orderUpdates: AnyRecord[] = [];
-  const ticketUpdates: AnyRecord[] = [];
-  const deliveryUpdates: AnyRecord[] = [];
-  const disputeCreates: AnyRecord[] = [];
-  const disputeUpdates: AnyRecord[] = [];
-  const orderCreates: AnyRecord[] = [];
-  const ticketCreates: AnyRecord[] = [];
-  const commandUpserts: AnyRecord[] = [];
-  const tx: AnyRecord = {
+  const upserts: UpsertArgs[] = [];
+  const linkUpdates: UpdateArgs[] = [];
+  const linkCreates: CreateArgs[] = [];
+  const orderUpdates: UpdateArgs[] = [];
+  const ticketUpdates: UpdateArgs[] = [];
+  const deliveryUpdates: UpdateArgs[] = [];
+  const disputeCreates: CreateArgs[] = [];
+  const disputeUpdates: UpdateArgs[] = [];
+  const orderCreates: CreateArgs[] = [];
+  const ticketCreates: CreateArgs[] = [];
+  const commandUpserts: UpsertArgs[] = [];
+  const tx = {
     integrationAuthorityPolicy: {
-      findUnique: jest.fn(async () =>
-        options.policy === undefined ? SOR_POLICY_ROW : options.policy,
+      findUnique: jest.fn<Promise<PolicyRow | null>, [FindArgs]>(() =>
+        Promise.resolve(
+          options.policy === undefined ? SOR_POLICY_ROW : options.policy,
+        ),
       ),
     },
     integrationConnection: {
-      findUnique: jest.fn(async () => ({
-        config: { merchantId: 'merchant-1' },
-      })),
+      findUnique: jest.fn<Promise<{ config: Args }>, [FindArgs]>(() =>
+        Promise.resolve({ config: { merchantId: 'merchant-1' } }),
+      ),
     },
     integrationMapping: {
-      findMany: jest.fn(async () => options.productMappings ?? []),
+      findMany: jest.fn<Promise<ProductMappingRow[]>, [FindArgs]>(() =>
+        Promise.resolve(options.productMappings ?? []),
+      ),
     },
     channelOrderLink: {
-      findUnique: jest.fn(async () =>
-        options.link === undefined ? existingLink() : options.link,
+      findUnique: jest.fn<Promise<LinkRow | null>, [FindArgs]>(() =>
+        Promise.resolve(
+          options.link === undefined ? existingLink() : options.link,
+        ),
       ),
-      upsert: jest.fn(async (args: AnyRecord) => {
+      upsert: jest.fn((args: UpsertArgs) => {
         upserts.push(args);
-        return args;
+        return Promise.resolve(args);
       }),
-      update: jest.fn(async (args: AnyRecord) => {
+      update: jest.fn((args: UpdateArgs) => {
         linkUpdates.push(args);
-        return args;
+        return Promise.resolve(args);
       }),
-      create: jest.fn(async (args: AnyRecord) => {
+      create: jest.fn((args: CreateArgs) => {
         linkCreates.push(args);
-        return args;
+        return Promise.resolve(args);
       }),
-      findMany: jest.fn(async () => []),
+      findMany: jest.fn<Promise<LinkRow[]>, [FindArgs]>(() =>
+        Promise.resolve([]),
+      ),
     },
     order: {
-      updateMany: jest.fn(async (args: AnyRecord) => {
+      updateMany: jest.fn((args: UpdateArgs) => {
         orderUpdates.push(args);
-        return { count: 1 };
+        return Promise.resolve({ count: 1 });
       }),
-      create: jest.fn(async (args: AnyRecord) => {
+      create: jest.fn((args: CreateArgs) => {
         orderCreates.push(args);
-        return { id: `order-new-${orderCreates.length}` };
+        return Promise.resolve({ id: `order-new-${orderCreates.length}` });
       }),
     },
     orderItem: {
-      create: jest.fn(async (args: AnyRecord) => ({
-        id: `item-${Math.random().toString(36).slice(2, 8)}`,
-        kitchenStationId: args.data.kitchenStationId ?? null,
-      })),
+      create: jest.fn((args: CreateArgs) =>
+        Promise.resolve({
+          id: `item-${Math.random().toString(36).slice(2, 8)}`,
+          kitchenStationId:
+            (args.data.kitchenStationId as string | null | undefined) ?? null,
+        }),
+      ),
     },
     product: {
-      findMany: jest.fn(async () => [
-        { id: 'product-1', kitchenStationId: 'station-1' },
-      ]),
+      findMany: jest.fn<
+        Promise<Array<{ id: string; kitchenStationId: string | null }>>,
+        [FindArgs]
+      >(() =>
+        Promise.resolve([{ id: 'product-1', kitchenStationId: 'station-1' }]),
+      ),
     },
     kitchenTicket: {
-      updateMany: jest.fn(async (args: AnyRecord) => {
+      updateMany: jest.fn((args: UpdateArgs) => {
         ticketUpdates.push(args);
-        return { count: 2 };
+        return Promise.resolve({ count: 2 });
       }),
-      create: jest.fn(async (args: AnyRecord) => {
+      create: jest.fn((args: CreateArgs) => {
         ticketCreates.push(args);
-        return { id: `ticket-${ticketCreates.length}` };
+        return Promise.resolve({ id: `ticket-${ticketCreates.length}` });
       }),
     },
-    kitchenTicketItem: { create: jest.fn(async (args: AnyRecord) => args) },
+    kitchenTicketItem: {
+      create: jest.fn((args: CreateArgs) => Promise.resolve(args)),
+    },
     providerCommandJournal: {
-      upsert: jest.fn(async (args: AnyRecord) => {
+      upsert: jest.fn((args: UpsertArgs) => {
         commandUpserts.push(args);
-        return args;
+        return Promise.resolve(args);
       }),
     },
     deliveryOrder: {
-      updateMany: jest.fn(async (args: AnyRecord) => {
+      updateMany: jest.fn((args: UpdateArgs) => {
         deliveryUpdates.push(args);
-        return { count: 1 };
+        return Promise.resolve({ count: 1 });
       }),
     },
     channelOrderDispute: {
-      findUnique: jest.fn(async () =>
-        options.dispute === undefined ? null : options.dispute,
+      findUnique: jest.fn<Promise<DisputeRow | null>, [FindArgs]>(() =>
+        Promise.resolve(options.dispute === undefined ? null : options.dispute),
       ),
-      create: jest.fn(async (args: AnyRecord) => {
+      create: jest.fn((args: CreateArgs) => {
         disputeCreates.push(args);
-        return args.data;
+        return Promise.resolve(args.data);
       }),
-      update: jest.fn(async (args: AnyRecord) => {
+      update: jest.fn((args: UpdateArgs) => {
         disputeUpdates.push(args);
-        return args;
+        return Promise.resolve(args);
       }),
     },
   };
@@ -290,7 +374,7 @@ function channelTx(
   };
 }
 
-function orderRecord(payload: AnyRecord) {
+function orderRecord(payload: Args) {
   return {
     record: {
       entityType: 'ORDER',
@@ -302,6 +386,61 @@ function orderRecord(payload: AnyRecord) {
     },
     checksum: 'sum-1',
   };
+}
+
+/** O que o teste le de `RealtimeService.emitToBranch`. */
+type EmittedEvent = {
+  tenantId: string;
+  branchId: string | null | undefined;
+  event: string;
+  data: unknown;
+};
+
+function realtimeDouble() {
+  const emitted: EmittedEvent[] = [];
+  const emitToBranch = jest.fn<
+    void,
+    [string, string | null | undefined, string, unknown]
+  >((tenantId, branchId, event, data) => {
+    emitted.push({ tenantId, branchId, event, data });
+  });
+  return { emitted, realtime: { emitToBranch } };
+}
+
+/** Chaves de um evento emitido, para assercao sem `any` no meio do caminho. */
+function emittedField(
+  emitted: EmittedEvent[],
+  event: string,
+  field: string,
+): unknown[] {
+  return emitted
+    .filter((entry) => entry.event === event)
+    .map((entry) => asRecord(entry.data)[field]);
+}
+
+/**
+ * `persistPage` e `promotePartnerConfirmed`/`autoAcceptMaterializedOrders` sao
+ * privados. O teste os alcanca por um contrato local EXPLICITO em vez de por
+ * `any`: assim a chamada continua checada e uma mudanca de formato aparece
+ * aqui, e nao so em producao.
+ */
+type PersistPageInput = {
+  connection: { id: string; tenantId: string; branchId: string };
+  adapterVersion: number;
+  executionRevision: number;
+  syncRunId: string | null;
+  stream: string;
+  records: unknown[];
+  nextCursor: string | null;
+  channelEvents?: unknown;
+};
+
+type SyncPrivates = {
+  persistPage(input: PersistPageInput): Promise<unknown>;
+};
+
+function privates(service: IntegrationSyncService): SyncPrivates {
+  return service as unknown as SyncPrivates;
 }
 
 const ASSIGN_EVENT = {
@@ -404,31 +543,30 @@ describe('applyChannelLogisticsEvents', () => {
 describe('persistPage liga page.channelEvents ao vinculo (antes do ack)', () => {
   it('os eventos DELIVERY da pagina chegam ao ChannelOrderLink e emitem order.updated', async () => {
     const h = channelTx();
-    const tx: AnyRecord = {
+    const tx = {
       ...h.tx,
-      $queryRaw: jest.fn(async () => [
-        {
-          status: 'ACTIVE',
-          adapterVersion: 1,
-          executionRevision: 1,
-          webhookSecretRevision: 1,
-        },
-      ]),
+      $queryRaw: jest.fn<Promise<Args[]>, unknown[]>(() =>
+        Promise.resolve([
+          {
+            status: 'ACTIVE',
+            adapterVersion: 1,
+            executionRevision: 1,
+            webhookSecretRevision: 1,
+          },
+        ]),
+      ),
       integrationExternalRecord: {
-        createMany: jest.fn(async () => ({ count: 0 })),
+        createMany: jest.fn<Promise<{ count: number }>, unknown[]>(() =>
+          Promise.resolve({ count: 0 }),
+        ),
       },
     };
-    const prisma: AnyRecord = {
-      $transaction: jest.fn(
-        async (fn: (client: AnyRecord) => Promise<unknown>) => fn(tx),
+    const prisma = {
+      $transaction: jest.fn((fn: (client: typeof tx) => Promise<unknown>) =>
+        fn(tx),
       ),
     };
-    const emitted: AnyRecord[] = [];
-    const realtime: AnyRecord = {
-      emitToBranch: jest.fn((tenantId, branchId, event, data) => {
-        emitted.push({ tenantId, branchId, event, data });
-      }),
-    };
+    const { emitted, realtime } = realtimeDouble();
     const service = new IntegrationSyncService(
       prisma as never,
       {} as never,
@@ -437,7 +575,7 @@ describe('persistPage liga page.channelEvents ao vinculo (antes do ack)', () => 
       realtime as never,
     );
 
-    await (service as AnyRecord).persistPage({
+    await privates(service).persistPage({
       connection: CONNECTION,
       adapterVersion: 1,
       executionRevision: 1,
@@ -452,12 +590,9 @@ describe('persistPage liga page.channelEvents ao vinculo (antes do ack)', () => 
     // iFood sem que nada os tivesse gravado — timeline vazia para sempre.
     expect(h.linkUpdates).toHaveLength(1);
     expect(h.linkUpdates[0].data.courierName).toBe('Maria Entregadora');
-    expect(
-      emitted.some(
-        (call) =>
-          call.event === 'order.updated' && call.data.orderId === 'order-1',
-      ),
-    ).toBe(true);
+    expect(emittedField(emitted, 'order.updated', 'orderId')).toContain(
+      'order-1',
+    );
   });
 });
 
@@ -812,8 +947,46 @@ describe('receiveWebhook leva os eventos CRUS para a mesma transacao da pagina',
    * aparecia com a frente do webhook LIGADA, que e o modo que ela existe
    * para habilitar.
    */
-  function webhookService(handleWebhook: jest.Mock) {
-    const connection = {
+  type WebhookAdapter = {
+    contractVersion: number;
+    streamContracts: Array<{ stream: string; entityTypes: string[] }>;
+    handleWebhook: jest.Mock<Promise<unknown>, unknown[]>;
+  };
+
+  type ConnectionScope = {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    provider: string;
+    adapterVersion: number;
+    executionRevision: number;
+    webhookSecretRevision: number;
+    status: string;
+  };
+
+  type WebhookHarness = Pick<IntegrationSyncService, 'receiveWebhook'> & {
+    connections: {
+      findScoped: jest.Mock<Promise<ConnectionScope>, unknown[]>;
+      assertConnectionSecretScope: jest.Mock<void, unknown[]>;
+      assertConnectionExecutionPolicy: jest.Mock<void, unknown[]>;
+      context: jest.Mock<{ connectionId: string }, unknown[]>;
+    };
+    registry: { get: jest.Mock<WebhookAdapter, unknown[]> };
+    assertEntitled: jest.Mock<Promise<undefined>, unknown[]>;
+    claimWebhook: jest.Mock<
+      Promise<{ claimed: boolean; receiptId: string; leaseToken: string }>,
+      unknown[]
+    >;
+    persistPage: jest.Mock<
+      Promise<{ persisted: number; received: number }>,
+      [PersistPageInput]
+    >;
+  };
+
+  function webhookService(
+    handleWebhook: jest.Mock<Promise<unknown>, unknown[]>,
+  ) {
+    const connection: ConnectionScope = {
       ...CONNECTION,
       provider: 'ifood',
       adapterVersion: 1,
@@ -821,29 +994,40 @@ describe('receiveWebhook leva os eventos CRUS para a mesma transacao da pagina',
       webhookSecretRevision: 1,
       status: 'ACTIVE',
     };
-    const service: Record<string, any> = Object.create(
+    const service = Object.create(
       IntegrationSyncService.prototype,
-    );
+    ) as WebhookHarness;
     service.connections = {
-      findScoped: jest.fn(async () => connection),
-      assertConnectionSecretScope: jest.fn(),
-      assertConnectionExecutionPolicy: jest.fn(),
-      context: jest.fn(() => ({ connectionId: connection.id })),
+      findScoped: jest.fn<Promise<ConnectionScope>, unknown[]>(() =>
+        Promise.resolve(connection),
+      ),
+      assertConnectionSecretScope: jest.fn<void, unknown[]>(),
+      assertConnectionExecutionPolicy: jest.fn<void, unknown[]>(),
+      context: jest.fn<{ connectionId: string }, unknown[]>(() => ({
+        connectionId: connection.id,
+      })),
     };
     service.registry = {
-      get: jest.fn(() => ({
+      get: jest.fn<WebhookAdapter, unknown[]>(() => ({
         contractVersion: 1,
         streamContracts: [{ stream: 'orders', entityTypes: ['ORDER'] }],
         handleWebhook,
       })),
     };
-    service.assertEntitled = jest.fn(async () => undefined);
-    service.claimWebhook = jest.fn(async () => ({
-      claimed: true,
-      receiptId: 'receipt-1',
-      leaseToken: 'lease-1',
-    }));
-    service.persistPage = jest.fn(async () => ({ persisted: 0, received: 0 }));
+    service.assertEntitled = jest.fn<Promise<undefined>, unknown[]>(() =>
+      Promise.resolve(undefined),
+    );
+    service.claimWebhook = jest.fn(() =>
+      Promise.resolve({
+        claimed: true,
+        receiptId: 'receipt-1',
+        leaseToken: 'lease-1',
+      }),
+    );
+    service.persistPage = jest.fn<
+      Promise<{ persisted: number; received: number }>,
+      [PersistPageInput]
+    >(() => Promise.resolve({ persisted: 0, received: 0 }));
     return { service, connection };
   }
 
@@ -867,10 +1051,9 @@ describe('receiveWebhook leva os eventos CRUS para a mesma transacao da pagina',
       createdAt: '2026-08-01T19:00:00.000Z',
       metadata: { disputeId: 'd-9f3a', expiresAt: '2026-08-01T19:20:00.000Z' },
     };
-    const handleWebhook = jest.fn(async () => ({
-      records: [],
-      channelEvents: [disputeEvent],
-    }));
+    const handleWebhook = jest.fn<Promise<unknown>, unknown[]>(() =>
+      Promise.resolve({ records: [], channelEvents: [disputeEvent] }),
+    );
     const { service } = webhookService(handleWebhook);
 
     await service.receiveWebhook(input);
@@ -885,7 +1068,9 @@ describe('receiveWebhook leva os eventos CRUS para a mesma transacao da pagina',
   });
 
   it('adapter antigo (devolve so a lista) continua funcionando', async () => {
-    const handleWebhook = jest.fn(async () => []);
+    const handleWebhook = jest.fn<Promise<unknown>, unknown[]>(() =>
+      Promise.resolve([]),
+    );
     const { service } = webhookService(handleWebhook);
 
     await service.receiveWebhook(input);
@@ -959,7 +1144,7 @@ describe('agendado SEM preparationStartDateTime na materializacao', () => {
   const amanha = () =>
     new Date(Date.now() + 26 * 60 * 60 * 1_000).toISOString();
 
-  function scheduledPayload() {
+  function scheduledPayload(): Args {
     return {
       status: 'CONFIRMED',
       displayId: '#77',
@@ -1005,7 +1190,7 @@ describe('agendado SEM preparationStartDateTime na materializacao', () => {
     // E o vinculo guarda a hora RESOLVIDA — com NULL ali, o tick nunca
     // elegeria o pedido e ele ficaria sem comanda para sempre, com o botao
     // "Avisar que esta pronto" liberado ~24h antes do combinado.
-    const patch = h.upserts[0]?.update ?? {};
+    const patch: Args = h.upserts[0]?.update ?? {};
     expect(patch.preparationStartAt).toBeInstanceOf(Date);
     expect(patch.orderTiming).toBe('SCHEDULED');
   });
@@ -1028,8 +1213,7 @@ describe('applyChannelDisputeEvents (Plataforma de Negociacao)', () => {
 
   it('HANDSHAKE_DISPUTE abre a disputa OPEN ligada ao pedido local e anuncia', async () => {
     const h = channelTx();
-    const announcements: Array<{ disputeId: string; orderId: string | null }> =
-      [];
+    const announcements: ChannelDisputeAnnouncement[] = [];
 
     const applied = await applyChannelDisputeEvents(
       h.tx as never,
@@ -1054,7 +1238,9 @@ describe('applyChannelDisputeEvents (Plataforma de Negociacao)', () => {
     });
     expect(created.expiresAt).toBeInstanceOf(Date);
     // Metadata integral preservado como evidencia.
-    expect(created.payload.metadata.disputeId).toBe('disp-1');
+    expect(asRecord(asRecord(created.payload).metadata).disputeId).toBe(
+      'disp-1',
+    );
     // Quem emite 'channel.dispute' e o chamador, POS-commit.
     expect(announcements).toEqual([
       { disputeId: 'disp-1', orderId: 'order-1' },
@@ -1065,13 +1251,13 @@ describe('applyChannelDisputeEvents (Plataforma de Negociacao)', () => {
     const h = channelTx({
       dispute: { id: 'row-1', status: 'ACCEPTED', resolution: null },
     });
-    const announcements: AnyRecord[] = [];
+    const announcements: ChannelDisputeAnnouncement[] = [];
 
     await applyChannelDisputeEvents(
       h.tx as never,
       CONNECTION,
       [DISPUTE_EVENT],
-      announcements as never,
+      announcements,
     );
 
     expect(h.disputeCreates).toHaveLength(0);
@@ -1089,7 +1275,7 @@ describe('applyChannelDisputeEvents (Plataforma de Negociacao)', () => {
         resolution: { response: { kind: 'ACCEPT' } },
       },
     });
-    const announcements: AnyRecord[] = [];
+    const announcements: ChannelDisputeAnnouncement[] = [];
 
     await applyChannelDisputeEvents(
       h.tx as never,
@@ -1101,7 +1287,7 @@ describe('applyChannelDisputeEvents (Plataforma de Negociacao)', () => {
           metadata: { disputeId: 'disp-1', status: 'SETTLED_OK' },
         },
       ],
-      announcements as never,
+      announcements,
     );
 
     expect(h.disputeUpdates).toHaveLength(1);
@@ -1109,8 +1295,9 @@ describe('applyChannelDisputeEvents (Plataforma de Negociacao)', () => {
     expect(where).toEqual({ id: 'row-1', tenantId: 'tenant-1' });
     expect(data.status).toBe('SETTLED');
     // Settlement de disputa JA respondida: a resposta fica, a resolucao entra.
-    expect(data.resolution.response).toEqual({ kind: 'ACCEPT' });
-    expect(data.resolution.settlement).toEqual({
+    const resolution = asRecord(data.resolution);
+    expect(resolution.response).toEqual({ kind: 'ACCEPT' });
+    expect(resolution.settlement).toEqual({
       disputeId: 'disp-1',
       status: 'SETTLED_OK',
     });
@@ -1203,20 +1390,24 @@ describe('drainProviderCommands: lease do claim IN_FLIGHT', () => {
   const CONN = { id: 'conn-1', tenantId: 'tenant-1' };
 
   function drainHarness() {
-    const requeues: Record<string, any>[] = [];
+    const requeues: UpdateArgs[] = [];
     const prisma = {
       providerCommandJournal: {
-        updateMany: jest.fn(async (args: Record<string, any>) => {
+        updateMany: jest.fn((args: UpdateArgs) => {
           requeues.push(args);
-          return { count: 1 };
+          return Promise.resolve({ count: 1 });
         }),
-        findMany: jest.fn(async () => []),
-        update: jest.fn(async () => ({})),
+        findMany: jest.fn<Promise<Args[]>, [FindArgs]>(() =>
+          Promise.resolve([]),
+        ),
+        update: jest.fn<Promise<Args>, [UpdateArgs]>(() => Promise.resolve({})),
       },
     };
     const adapter = {
       supportedCommands: ['ACCEPT_ORDER'],
-      sendCommand: jest.fn(async () => ({ kind: 'SUCCESS' as const })),
+      sendCommand: jest.fn<Promise<{ kind: string }>, unknown[]>(() =>
+        Promise.resolve({ kind: 'SUCCESS' }),
+      ),
     };
     return { prisma, adapter, requeues };
   }
@@ -1258,7 +1449,10 @@ describe('drainProviderCommands: lease do claim IN_FLIGHT', () => {
     const h = drainHarness();
     await drainProviderCommands(
       h.prisma as never,
-      { supportedCommands: [], sendCommand: jest.fn() } as never,
+      {
+        supportedCommands: [],
+        sendCommand: jest.fn<Promise<{ kind: string }>, unknown[]>(),
+      } as never,
       {} as never,
       CONN,
       new Date(),
@@ -1268,18 +1462,248 @@ describe('drainProviderCommands: lease do claim IN_FLIGHT', () => {
 });
 
 /**
+ * O escoamento NAO pode depender de a sincronizacao dar certo. O unico
+ * chamador do drain vivia no fim do caminho de sucesso: com o provedor
+ * instavel — exatamente quando ha comando esperando — nada saia, e o comando
+ * nunca tentado ficava PENDING com attempts=0, invisivel a qualquer contagem
+ * de falha, ate o iFood cancelar o pedido por decurso.
+ */
+describe('drainDueConnections: escoamento desacoplado do sucesso do sync', () => {
+  type ConnectionRow = {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    provider: string;
+    adapterVersion: number;
+    mode: string;
+    secretRef: string | null;
+    config: unknown;
+  };
+
+  type AdapterDouble = {
+    supportedCommands: string[];
+    sendCommand: jest.Mock<Promise<{ kind: string }>, unknown[]>;
+  };
+
+  type DrainPrisma = {
+    integrationConnection: {
+      findMany: jest.Mock<Promise<ConnectionRow[]>, [FindArgs]>;
+    };
+    providerCommandJournal: {
+      updateMany: jest.Mock<Promise<{ count: number }>, [UpdateArgs]>;
+      findMany: jest.Mock<Promise<Args[]>, [FindArgs]>;
+      update: jest.Mock<Promise<Args>, [UpdateArgs]>;
+    };
+  };
+
+  type DrainHarness = Pick<IntegrationSyncService, 'drainDueConnections'> & {
+    prisma: DrainPrisma;
+    entitlements: { resolveMany: jest.Mock<Promise<unknown[]>, unknown[]> };
+    connections: {
+      assertConnectionSecretScope: jest.Mock<void, unknown[]>;
+      context: jest.Mock<Args, unknown[]>;
+    };
+    registry: { get: jest.Mock<AdapterDouble, [string]> };
+  };
+
+  const CONNECTION_TEMPLATE = {
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+    adapterVersion: 1,
+    mode: 'READ_ONLY',
+    secretRef: null,
+    config: null,
+  };
+
+  function adapterDouble(): AdapterDouble {
+    return {
+      supportedCommands: ['ACCEPT_ORDER'],
+      sendCommand: jest.fn<Promise<{ kind: string }>, unknown[]>(),
+    };
+  }
+
+  function harness(connections: ConnectionRow[]) {
+    // O reaper de IN_FLIGHT e a PRIMEIRA escrita de `drainProviderCommands`:
+    // contar as chamadas dele conta as conexoes efetivamente drenadas.
+    const reaped: UpdateArgs[] = [];
+    const prisma: DrainPrisma = {
+      integrationConnection: {
+        findMany: jest.fn<Promise<ConnectionRow[]>, [FindArgs]>(() =>
+          Promise.resolve(connections),
+        ),
+      },
+      providerCommandJournal: {
+        updateMany: jest.fn((args: UpdateArgs) => {
+          reaped.push(args);
+          return Promise.resolve({ count: 0 });
+        }),
+        findMany: jest.fn<Promise<Args[]>, [FindArgs]>(() =>
+          Promise.resolve([]),
+        ),
+        update: jest.fn<Promise<Args>, [UpdateArgs]>(() => Promise.resolve({})),
+      },
+    };
+    const service = Object.create(
+      IntegrationSyncService.prototype,
+    ) as DrainHarness;
+    service.prisma = prisma;
+    service.entitlements = {
+      resolveMany: jest.fn<Promise<unknown[]>, unknown[]>(() =>
+        Promise.resolve([]),
+      ),
+    };
+    service.connections = {
+      assertConnectionSecretScope: jest.fn<void, unknown[]>(),
+      context: jest.fn<Args, unknown[]>(() => ({})),
+    };
+    service.registry = {
+      get: jest.fn<AdapterDouble, [string]>(() => adapterDouble()),
+    };
+    return { service, prisma, reaped };
+  }
+
+  it('drena toda conexao viva e isola a que explode', async () => {
+    const h = harness([
+      { ...CONNECTION_TEMPLATE, id: 'conn-1', provider: 'ifood' },
+      { ...CONNECTION_TEMPLATE, id: 'conn-2', provider: 'provedor-sumido' },
+      { ...CONNECTION_TEMPLATE, id: 'conn-3', provider: 'ifood' },
+    ]);
+    h.service.registry.get = jest.fn<AdapterDouble, [string]>(
+      (provider: string) => {
+        if (provider === 'provedor-sumido') throw new Error('adapter ausente');
+        return adapterDouble();
+      },
+    );
+
+    await expect(h.service.drainDueConnections(new Date())).resolves.toEqual({
+      drained: 2,
+      connections: 3,
+    });
+    // A terceira so e drenada porque a segunda ficou contida no proprio
+    // try/catch: parceiro de uma filial fora do ar nao pode travar as outras.
+    expect(h.reaped.map((call) => call.where.connectionId)).toEqual([
+      'conn-1',
+      'conn-3',
+    ]);
+  });
+
+  it('elege as mesmas conexoes do polling: PAUSED e DISCONNECTED ficam de fora', async () => {
+    const h = harness([]);
+
+    await h.service.drainDueConnections(new Date());
+
+    expect(h.prisma.integrationConnection.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { status: { in: ['ACTIVE', 'DEGRADED'] } },
+      }),
+    );
+  });
+
+  it('roda no ciclo mesmo quando a execucao do sync termina em falha', async () => {
+    const service = Object.create(
+      IntegrationSyncService.prototype,
+    ) as ProcessPendingHarness;
+    // O harness pula o construtor, entao o relogio da varredura vem a mao.
+    service.lastCommandDrainSweepMs = 0;
+    service.claimNextRun = jest
+      .fn<Promise<ClaimedRun | null>, unknown[]>()
+      .mockResolvedValueOnce({ run: { id: 'run-1' } })
+      .mockResolvedValue(null);
+    service.executeClaimed = jest.fn<Promise<{ status: string }>, unknown[]>(
+      () => Promise.resolve({ status: 'FAILED' }),
+    );
+    service.drainDueConnections = jest.fn<Promise<DrainOutcome>, unknown[]>(
+      () => Promise.resolve({ drained: 1, connections: 1 }),
+    );
+
+    await expect(service.processPending(2)).resolves.toEqual([
+      { status: 'FAILED' },
+    ]);
+
+    expect(service.drainDueConnections).toHaveBeenCalledTimes(1);
+  });
+
+  it('tem intervalo proprio: o job roda a cada segundo, a varredura nao', async () => {
+    const service = Object.create(
+      IntegrationSyncService.prototype,
+    ) as ProcessPendingHarness;
+    service.lastCommandDrainSweepMs = 0;
+    service.claimNextRun = jest.fn<Promise<ClaimedRun | null>, unknown[]>(() =>
+      Promise.resolve(null),
+    );
+    service.drainDueConnections = jest.fn<Promise<DrainOutcome>, unknown[]>(
+      () => Promise.resolve({ drained: 0, connections: 0 }),
+    );
+
+    await service.processPending(1);
+    await service.processPending(1);
+
+    // Varrer TODA conexao viva a cada tick dobraria o custo de banco do ciclo
+    // para adiantar segundos num SLA de oito minutos.
+    expect(service.drainDueConnections).toHaveBeenCalledTimes(1);
+  });
+
+  it('drain quebrado nao derruba o ciclo', async () => {
+    const service = Object.create(
+      IntegrationSyncService.prototype,
+    ) as ProcessPendingHarness;
+    service.lastCommandDrainSweepMs = 0;
+    service.claimNextRun = jest.fn<Promise<ClaimedRun | null>, unknown[]>(() =>
+      Promise.resolve(null),
+    );
+    service.drainDueConnections = jest.fn<Promise<DrainOutcome>, unknown[]>(
+      () => Promise.reject(new Error('banco fora')),
+    );
+
+    await expect(service.processPending(1)).resolves.toEqual([]);
+  });
+});
+
+type ClaimedRun = { run: { id: string } };
+type DrainOutcome = { drained: number; connections: number };
+
+type ProcessPendingHarness = Pick<IntegrationSyncService, 'processPending'> & {
+  lastCommandDrainSweepMs: number;
+  claimNextRun: jest.Mock<Promise<ClaimedRun | null>, unknown[]>;
+  executeClaimed?: jest.Mock<Promise<{ status: string }>, unknown[]>;
+  drainDueConnections: jest.Mock<Promise<DrainOutcome>, unknown[]>;
+};
+
+/**
  * O CFM ack'd NUNCA volta no polling (o iFood nao reentrega evento
  * confirmado): se a promocao falhar depois do commit da pagina, so a
  * VARREDURA reencontra o pedido — sem ela, o docblock prometia um retry que
  * nao existia e o pedido ficava DRAFT com o parceiro ja confirmado.
  */
 describe('promotePartnerConfirmed: varredura dos CFM deixados para tras', () => {
+  type AcceptInput = { tenantId: string; branchId: string; orderId: string };
+  type LinkOrderRow = { orderId: string | null };
+
+  type PromoteHarness = {
+    prisma: {
+      channelOrderLink: {
+        findMany: jest.Mock<Promise<LinkOrderRow[]>, [FindArgs]>;
+      };
+    };
+    channelOrderReview: {
+      acceptFromPartner: jest.Mock<Promise<null>, [AcceptInput]>;
+    };
+    promotePartnerConfirmed(
+      connection: { id: string; tenantId: string; branchId: string },
+      orderIds: readonly string[],
+    ): Promise<void>;
+  };
+
   it('promove tambem os links ainda CFM com pedido DRAFT, alem dos ids do run', async () => {
-    const acceptFromPartner = jest.fn(async () => null);
-    const findMany = jest.fn(async () => [{ orderId: 'order-esquecido' }]);
-    const service: Record<string, any> = Object.create(
-      IntegrationSyncService.prototype,
+    const acceptFromPartner = jest.fn<Promise<null>, [AcceptInput]>(() =>
+      Promise.resolve(null),
     );
+    const findMany = jest.fn<Promise<LinkOrderRow[]>, [FindArgs]>(() =>
+      Promise.resolve([{ orderId: 'order-esquecido' }]),
+    );
+    const service = Object.create(
+      IntegrationSyncService.prototype,
+    ) as PromoteHarness;
     service.prisma = { channelOrderLink: { findMany } };
     service.channelOrderReview = { acceptFromPartner };
 
@@ -1316,22 +1740,22 @@ describe('promotePartnerConfirmed: varredura dos CFM deixados para tras', () => 
         }),
       }),
     );
-    const promoted = acceptFromPartner.mock.calls.map(
-      (call) => (call as Record<string, any>[])[0].orderId,
-    );
+    const promoted = acceptFromPartner.mock.calls.map(([call]) => call.orderId);
     expect(promoted.sort()).toEqual(['order-do-run', 'order-esquecido']);
   });
 
   it('varredura fora do ar nao derruba a promocao dos ids do run', async () => {
-    const acceptFromPartner = jest.fn(async () => null);
-    const service: Record<string, any> = Object.create(
-      IntegrationSyncService.prototype,
+    const acceptFromPartner = jest.fn<Promise<null>, [AcceptInput]>(() =>
+      Promise.resolve(null),
     );
+    const service = Object.create(
+      IntegrationSyncService.prototype,
+    ) as PromoteHarness;
     service.prisma = {
       channelOrderLink: {
-        findMany: jest.fn(async () => {
-          throw new Error('db indisponivel');
-        }),
+        findMany: jest.fn<Promise<LinkOrderRow[]>, [FindArgs]>(() =>
+          Promise.reject(new Error('db indisponivel')),
+        ),
       },
     };
     service.channelOrderReview = { acceptFromPartner };
@@ -1358,28 +1782,51 @@ describe('promotePartnerConfirmed: varredura dos CFM deixados para tras', () => 
  * quem chamou.
  */
 describe('autoAcceptMaterializedOrders (gancho pos-commit do aceite automatico)', () => {
-  const CONNECTION = {
-    id: 'conn-1',
-    tenantId: 'tenant-1',
-    branchId: 'branch-1',
+  type AcceptInput = { tenantId: string; branchId: string; orderId: string };
+  type LinkOrderRow = { orderId: string | null };
+  type ConnectionConfig = { id: string; tenantId: string; branchId: string } & {
+    config?: unknown;
+  };
+
+  type AutoAcceptHarness = {
+    prisma: {
+      integrationConnection: {
+        findFirst: jest.Mock<Promise<{ config: unknown } | null>, [FindArgs]>;
+      };
+      channelOrderLink: {
+        findMany: jest.Mock<Promise<LinkOrderRow[]>, [FindArgs]>;
+      };
+    };
+    channelOrderReview: {
+      acceptAutomatic: jest.Mock<Promise<null>, [AcceptInput]>;
+    };
+    autoAcceptMaterializedOrders(
+      connection: ConnectionConfig,
+      orderIds: readonly string[],
+    ): Promise<void>;
   };
 
   function subject(
     options: {
-      acceptAutomatic?: jest.Mock;
-      findFirst?: jest.Mock;
-      findManyLinks?: jest.Mock;
+      acceptAutomatic?: jest.Mock<Promise<null>, [AcceptInput]>;
+      findFirst?: jest.Mock<Promise<{ config: unknown } | null>, [FindArgs]>;
+      findManyLinks?: jest.Mock<Promise<LinkOrderRow[]>, [FindArgs]>;
     } = {},
   ) {
     const acceptAutomatic =
-      options.acceptAutomatic ?? jest.fn(async () => null);
+      options.acceptAutomatic ??
+      jest.fn<Promise<null>, [AcceptInput]>(() => Promise.resolve(null));
     const findFirst =
       options.findFirst ??
-      jest.fn(async () => ({ config: { autoAcceptOrders: true } }));
-    const findManyLinks = options.findManyLinks ?? jest.fn(async () => []);
-    const service: Record<string, any> = Object.create(
+      jest.fn<Promise<{ config: unknown } | null>, [FindArgs]>(() =>
+        Promise.resolve({ config: { autoAcceptOrders: true } }),
+      );
+    const findManyLinks =
+      options.findManyLinks ??
+      jest.fn<Promise<LinkOrderRow[]>, [FindArgs]>(() => Promise.resolve([]));
+    const service = Object.create(
       IntegrationSyncService.prototype,
-    );
+    ) as AutoAcceptHarness;
     service.prisma = {
       integrationConnection: { findFirst },
       channelOrderLink: { findMany: findManyLinks },
@@ -1396,7 +1843,7 @@ describe('autoAcceptMaterializedOrders (gancho pos-commit do aceite automatico)'
       ['order-1', 'order-2'],
     );
 
-    expect(acceptAutomatic.mock.calls.map((call) => call[0].orderId)).toEqual([
+    expect(acceptAutomatic.mock.calls.map(([call]) => call.orderId)).toEqual([
       'order-1',
       'order-2',
     ]);
@@ -1443,10 +1890,11 @@ describe('autoAcceptMaterializedOrders (gancho pos-commit do aceite automatico)'
   });
 
   it('falha de um pedido nao interrompe os outros nem propaga excecao', async () => {
-    const acceptAutomatic = jest.fn(async (input: Record<string, any>) => {
-      if (input.orderId === 'order-1') throw new Error('efeito local falhou');
-      return null;
-    });
+    const acceptAutomatic = jest.fn<Promise<null>, [AcceptInput]>((input) =>
+      input.orderId === 'order-1'
+        ? Promise.reject(new Error('efeito local falhou'))
+        : Promise.resolve(null),
+    );
     const { service } = subject({ acceptAutomatic });
 
     await expect(
@@ -1458,16 +1906,16 @@ describe('autoAcceptMaterializedOrders (gancho pos-commit do aceite automatico)'
 
     // O segundo pedido nao pode pagar pelo erro do primeiro — e a sincronizacao
     // inteira (paginas, cursores, ack) nao pode cair por causa de nenhum deles.
-    expect(acceptAutomatic.mock.calls.map((call) => call[0].orderId)).toEqual([
+    expect(acceptAutomatic.mock.calls.map(([call]) => call.orderId)).toEqual([
       'order-1',
       'order-2',
     ]);
   });
 
   it('config ilegivel neste instante degrada para o aceite manual, sem derrubar o sync', async () => {
-    const findFirst = jest.fn(async () => {
-      throw new Error('db indisponivel');
-    });
+    const findFirst = jest.fn<Promise<{ config: unknown } | null>, [FindArgs]>(
+      () => Promise.reject(new Error('db indisponivel')),
+    );
     const { service, acceptAutomatic } = subject({ findFirst });
 
     await expect(
@@ -1481,10 +1929,9 @@ describe('autoAcceptMaterializedOrders (gancho pos-commit do aceite automatico)'
     // reiniciado (ou um deadlock na baixa de estoque) nos milissegundos
     // seguintes ao commit deixava o pedido DRAFT para sempre — e oito minutos
     // depois o iFood o cancela sozinho, com penalidade para a loja.
-    const findManyLinks = jest.fn(async () => [
-      { orderId: 'order-perdido' },
-      { orderId: null },
-    ]);
+    const findManyLinks = jest.fn<Promise<LinkOrderRow[]>, [FindArgs]>(() =>
+      Promise.resolve([{ orderId: 'order-perdido' }, { orderId: null }]),
+    );
     const { service, acceptAutomatic } = subject({ findManyLinks });
 
     await service.autoAcceptMaterializedOrders(
@@ -1508,7 +1955,9 @@ describe('autoAcceptMaterializedOrders (gancho pos-commit do aceite automatico)'
   });
 
   it('a varredura nao repete o pedido que ja veio no lote', async () => {
-    const findManyLinks = jest.fn(async () => [{ orderId: 'order-1' }]);
+    const findManyLinks = jest.fn<Promise<LinkOrderRow[]>, [FindArgs]>(() =>
+      Promise.resolve([{ orderId: 'order-1' }]),
+    );
     const { service, acceptAutomatic } = subject({ findManyLinks });
 
     await service.autoAcceptMaterializedOrders(
@@ -1520,9 +1969,9 @@ describe('autoAcceptMaterializedOrders (gancho pos-commit do aceite automatico)'
   });
 
   it('varredura quebrada nao impede o aceite dos pedidos do run', async () => {
-    const findManyLinks = jest.fn(async () => {
-      throw new Error('db indisponivel');
-    });
+    const findManyLinks = jest.fn<Promise<LinkOrderRow[]>, [FindArgs]>(() =>
+      Promise.reject(new Error('db indisponivel')),
+    );
     const { service, acceptAutomatic } = subject({ findManyLinks });
 
     await expect(
@@ -1548,17 +1997,40 @@ describe('autoAcceptMaterializedOrders (gancho pos-commit do aceite automatico)'
 });
 
 describe('onda 3: espelho de avaliacoes e Sob Demanda no ciclo do scheduler', () => {
-  function ticker(overrides: Record<string, any> = {}) {
-    const service: Record<string, any> = Object.create(
+  type JobMock = jest.Mock<Promise<void>, unknown[]>;
+
+  type TickerHarness = Pick<IntegrationSyncService, 'processPending'> & {
+    lastCommandDrainSweepMs?: number;
+    claimNextRun: jest.Mock<Promise<null>, unknown[]>;
+    financeReconciliation: { reconcileDueConnections: JobMock };
+    logisticsReporter: { reportRecentTransitions: JobMock };
+    scheduledOrders: { openDuePreparations: JobMock };
+    channelReviews: { syncDueConnections: JobMock };
+    orderProgress?: {
+      startPreparationForProducingOrders: JobMock;
+      dispatchDepartedOrders: JobMock;
+    };
+  };
+
+  type TickerOverrides = Partial<Omit<TickerHarness, 'processPending'>>;
+
+  function jobMock(): JobMock {
+    return jest.fn<Promise<void>, unknown[]>(() => Promise.resolve());
+  }
+
+  function ticker(overrides: TickerOverrides = {}): TickerHarness {
+    const service = Object.create(
       IntegrationSyncService.prototype,
-    );
+    ) as TickerHarness;
     // `processPending` so consome execucoes existentes; sem nenhuma, ele cai
     // direto nos jobs satelites — que e o que este bloco mede.
-    service.claimNextRun = jest.fn(async () => null);
-    service.financeReconciliation = { reconcileDueConnections: jest.fn() };
-    service.logisticsReporter = { reportRecentTransitions: jest.fn() };
-    service.scheduledOrders = { openDuePreparations: jest.fn() };
-    service.channelReviews = { syncDueConnections: jest.fn() };
+    service.claimNextRun = jest.fn<Promise<null>, unknown[]>(() =>
+      Promise.resolve(null),
+    );
+    service.financeReconciliation = { reconcileDueConnections: jobMock() };
+    service.logisticsReporter = { reportRecentTransitions: jobMock() };
+    service.scheduledOrders = { openDuePreparations: jobMock() };
+    service.channelReviews = { syncDueConnections: jobMock() };
     Object.assign(service, overrides);
     return service;
   }
@@ -1574,9 +2046,9 @@ describe('onda 3: espelho de avaliacoes e Sob Demanda no ciclo do scheduler', ()
   it('avaliacao quebrada nao derruba o ciclo nem os outros satelites', async () => {
     const service = ticker({
       channelReviews: {
-        syncDueConnections: jest.fn(async () => {
-          throw new Error('parceiro fora do ar');
-        }),
+        syncDueConnections: jest.fn<Promise<void>, unknown[]>(() =>
+          Promise.reject(new Error('parceiro fora do ar')),
+        ),
       },
     });
 
@@ -1604,11 +2076,15 @@ describe('onda 3: espelho de avaliacoes e Sob Demanda no ciclo do scheduler', ()
     const ordem: string[] = [];
     const service = ticker({
       orderProgress: {
-        startPreparationForProducingOrders: jest.fn(async () => {
-          ordem.push('preparo');
-        }),
-        dispatchDepartedOrders: jest.fn(async () => {
+        startPreparationForProducingOrders: jest.fn<Promise<void>, unknown[]>(
+          () => {
+            ordem.push('preparo');
+            return Promise.resolve();
+          },
+        ),
+        dispatchDepartedOrders: jest.fn<Promise<void>, unknown[]>(() => {
           ordem.push('despacho');
+          return Promise.resolve();
         }),
       },
     });
@@ -1622,69 +2098,80 @@ describe('onda 3: espelho de avaliacoes e Sob Demanda no ciclo do scheduler', ()
   });
 
   it('varredura de progresso quebrada nao derruba o ciclo', async () => {
+    const dispatchDepartedOrders = jobMock();
     const service = ticker({
       orderProgress: {
-        startPreparationForProducingOrders: jest.fn(async () => {
-          throw new Error('banco fora');
-        }),
-        dispatchDepartedOrders: jest.fn(),
+        startPreparationForProducingOrders: jest.fn<Promise<void>, unknown[]>(
+          () => Promise.reject(new Error('banco fora')),
+        ),
+        dispatchDepartedOrders,
       },
     });
 
     await expect(service.processPending(1)).resolves.toEqual([]);
-    expect(service.orderProgress.dispatchDepartedOrders).toHaveBeenCalledTimes(
-      1,
-    );
+    expect(dispatchDepartedOrders).toHaveBeenCalledTimes(1);
   });
 
   it('REQUEST_DRIVER_SUCCESS da pagina vira ASSIGNED e emite delivery.updated', async () => {
-    const driverUpdates: AnyRecord[] = [];
-    const tx: AnyRecord = {
-      $queryRaw: jest.fn(async () => [
-        {
-          status: 'ACTIVE',
-          adapterVersion: 1,
-          executionRevision: 1,
-          webhookSecretRevision: 1,
-        },
-      ]),
+    const driverUpdates: UpdateArgs[] = [];
+    const tx = {
+      $queryRaw: jest.fn<Promise<Args[]>, unknown[]>(() =>
+        Promise.resolve([
+          {
+            status: 'ACTIVE',
+            adapterVersion: 1,
+            executionRevision: 1,
+            webhookSecretRevision: 1,
+          },
+        ]),
+      ),
       integrationExternalRecord: {
-        createMany: jest.fn(async () => ({ count: 0 })),
+        createMany: jest.fn<Promise<{ count: number }>, unknown[]>(() =>
+          Promise.resolve({ count: 0 }),
+        ),
       },
       integrationConnection: {
-        findUnique: jest.fn(async () => ({
-          config: { merchantId: 'merchant-1' },
-        })),
+        findUnique: jest.fn<Promise<{ config: Args }>, [FindArgs]>(() =>
+          Promise.resolve({ config: { merchantId: 'merchant-1' } }),
+        ),
       },
       channelOrderLink: {
-        findUnique: jest.fn(async () => null),
-        create: jest.fn(async (args: AnyRecord) => args),
-        findMany: jest.fn(async () => []),
+        findUnique: jest.fn<Promise<LinkRow | null>, [FindArgs]>(() =>
+          Promise.resolve(null),
+        ),
+        create: jest.fn((args: CreateArgs) => Promise.resolve(args)),
+        findMany: jest.fn<Promise<LinkRow[]>, [FindArgs]>(() =>
+          Promise.resolve([]),
+        ),
       },
-      integrationAuthorityPolicy: { findUnique: jest.fn(async () => null) },
+      integrationAuthorityPolicy: {
+        findUnique: jest.fn<Promise<PolicyRow | null>, [FindArgs]>(() =>
+          Promise.resolve(null),
+        ),
+      },
       channelOrderDispute: {
-        findUnique: jest.fn(async () => null),
-        create: jest.fn(async (args: AnyRecord) => args),
+        findUnique: jest.fn<Promise<DisputeRow | null>, [FindArgs]>(() =>
+          Promise.resolve(null),
+        ),
+        create: jest.fn((args: CreateArgs) => Promise.resolve(args)),
       },
       channelDriverRequest: {
-        updateMany: jest.fn(async (args: AnyRecord) => {
+        updateMany: jest.fn((args: UpdateArgs) => {
           driverUpdates.push(args);
-          return { count: 1 };
+          return Promise.resolve({ count: 1 });
         }),
-        findMany: jest.fn(async () => [{ deliveryOrderId: 'delivery-1' }]),
+        findMany: jest.fn<
+          Promise<Array<{ deliveryOrderId: string }>>,
+          [FindArgs]
+        >(() => Promise.resolve([{ deliveryOrderId: 'delivery-1' }])),
       },
     };
-    const prisma: AnyRecord = {
-      $transaction: jest.fn(
-        async (fn: (client: AnyRecord) => Promise<unknown>) => fn(tx),
+    const prisma = {
+      $transaction: jest.fn((fn: (client: typeof tx) => Promise<unknown>) =>
+        fn(tx),
       ),
     };
-    const emitted: AnyRecord[] = [];
-    const realtime: AnyRecord = {
-      emitToBranch: jest.fn((tenantId, branchId, event, data) => {
-        emitted.push({ tenantId, branchId, event, data });
-      }),
-    };
+    const { emitted, realtime } = realtimeDouble();
     const service = new IntegrationSyncService(
       prisma as never,
       {} as never,
@@ -1693,7 +2180,7 @@ describe('onda 3: espelho de avaliacoes e Sob Demanda no ciclo do scheduler', ()
       realtime as never,
     );
 
-    await (service as AnyRecord).persistPage({
+    await privates(service).persistPage({
       connection: CONNECTION,
       adapterVersion: 1,
       executionRevision: 1,
@@ -1716,11 +2203,7 @@ describe('onda 3: espelho de avaliacoes e Sob Demanda no ciclo do scheduler', ()
     });
     expect(driverUpdates[0].data.status).toBe('ASSIGNED');
     expect(
-      emitted.some(
-        (call) =>
-          call.event === 'delivery.updated' &&
-          call.data.deliveryOrderId === 'delivery-1',
-      ),
-    ).toBe(true);
+      emittedField(emitted, 'delivery.updated', 'deliveryOrderId'),
+    ).toContain('delivery-1');
   });
 });

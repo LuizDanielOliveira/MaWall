@@ -88,6 +88,8 @@ services:
     volumes:
       - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager_data:/alertmanager
+    secrets:
+      - alert_webhook_url
     tmpfs:
       - /tmp:size=16m,mode=1777
     networks:
@@ -249,3 +251,9 @@ secrets:
     file: ${METRICS_TOKEN_FILE:-./secrets/metrics-token.dev}
   grafana_admin_password:
     file: ${GRAFANA_ADMIN_PASSWORD_FILE:-./secrets/grafana-admin-password.dev}
+  # Destino do alerta. O arquivo `.dev` e um placeholder que aponta para lugar
+  # nenhum de proposito: um ambiente compartilhado que esquecer de apontar
+  # ALERT_WEBHOOK_URL_FILE para o destino real fica com falha de entrega no log,
+  # nao com a ilusao de que o plantao esta coberto.
+  alert_webhook_url:
+    file: ${ALERT_WEBHOOK_URL_FILE:-./secrets/alert-webhook-url.dev}

@@ -2,8 +2,10 @@
 
 **Estado:** baseline operacional não produtivo. Esta pilha existe para provar
 traces, métricas, alertas e resposta a incidentes antes do piloto. Ela não é uma
-arquitetura de produção: usa armazenamento local, uma única réplica e um receiver
-de alertas nulo. Não exponha nenhuma porta desta composição à Internet.
+arquitetura de produção: usa armazenamento local e uma única réplica, e o destino
+do alerta é um placeholder até alguém preenchê-lo (veja
+[Do alerta até uma pessoa](#do-alerta-até-uma-pessoa)). Não exponha nenhuma porta
+desta composição à Internet.
 
 ## O que a pilha entrega
 
@@ -11,7 +13,7 @@ O fluxo implementado é:
 
 ```text
 API/worker -- OTLP/HTTP --> OpenTelemetry Collector --> Tempo
-API /metrics -- Bearer --> Prometheus --> Alertmanager (receiver local nulo)
+API /metrics -- Bearer --> Prometheus --> Alertmanager --> webhook do plantão
 /api/health/ready --> Blackbox Exporter --> Prometheus
 Prometheus + Tempo --> Grafana
 ```
@@ -46,7 +48,7 @@ técnicos permitidos, nunca PII.
 
 ## Segredos e pré-requisitos
 
-É necessário Docker com Compose e a API escutando em `127.0.0.1:3333`. Os dois
+É necessário Docker com Compose e a API escutando em `127.0.0.1:3333`. Os três
 arquivos em `deploy/observability/secrets/*.dev` são valores conhecidos para uso
 individual e local; não são segredos reais e nunca devem ser reutilizados em
 homologação, piloto ou produção.
@@ -57,6 +59,7 @@ ACLs e informe os caminhos antes de executar o Compose:
 ```powershell
 $env:METRICS_TOKEN_FILE = "C:\secrets\mawall\metrics-token"
 $env:GRAFANA_ADMIN_PASSWORD_FILE = "C:\secrets\mawall\grafana-admin-password"
+$env:ALERT_WEBHOOK_URL_FILE = "C:\secrets\mawall\alert-webhook-url"
 ```
 
 O conteúdo, depois de removidas quebras de linha nas extremidades, do arquivo
@@ -64,6 +67,15 @@ apontado por `METRICS_TOKEN_FILE` deve ser exatamente igual à variável
 `METRICS_TOKEN` da API. Rotação exige atualizar os dois lados e reiniciar os
 processos de forma coordenada. Nunca copie o valor para documentação, log,
 screenshot, ticket ou chat.
+
+`METRICS_TOKEN` não protege só as métricas: o mesmo segredo governa
+`/api/metrics`, `/api/health/version` e `/api/health/operations/outbox`. Em
+produção as três falham **fechadas com 404** quando ele falta — para quem coleta,
+indistinguível de "rota não existe", e o alvo aparece `DOWN` sem indicar que a
+causa é credencial. Por isso o preflight de deploy
+(`pnpm --filter api deploy:preflight:api`) reprova o perfil `api` com o código
+`METRICS_TOKEN_REQUIRED` quando o token está ausente ou vale menos de 32
+caracteres depois do `trim` — que é como as duas guardas leem o valor.
 
 Defina `GRAFANA_ADMIN_PASSWORD_FILE` **antes da primeira subida**. O Grafana usa
 esse valor para criar o administrador, mas o banco persiste em `grafana_data`;
@@ -109,8 +121,9 @@ endpoint OTLP sem TLS só é aceito para esta rede local quando
 
 O dashboard provisionado **MaWall Restaurant OS — Operations** mostra readiness,
 volume/erros/latência HTTP, dependências, workers, filas, DLQ, snapshot/heartbeat,
-entrega do Collector e traces recentes. O Alertmanager local recebe alertas, mas
-o receiver `null-local` não envia mensagens externas.
+entrega do Collector e traces recentes. O Alertmanager local recebe os alertas e
+tenta entregá-los no webhook do plantão; com o placeholder `.dev` a entrega falha
+e o erro aparece no log do container — nunca em silêncio.
 
 ## Validação estática e de regras
 
@@ -179,6 +192,83 @@ volumes ou filas para tornar o painel verde.
 - `docker compose down` preserva os volumes; `down -v` apaga a telemetria local e
   só deve ser usado quando o descarte for intencional e não houver incidente.
 - A pilha é single-node e não fornece HA, backup, SSO, TLS, tenancy ou SLA.
+
+## Do alerta até uma pessoa
+
+Um alerta que dispara e não sai do Alertmanager não avisa ninguém. Às 20h de um
+sábado, com a API fora e o restaurante cheio, o healthcheck da Railway reinicia o
+container até esgotar `restartPolicyMaxRetries=3` e depois para — sem nenhuma
+mensagem para um humano. Ter healthcheck não é ter alerta.
+
+O caminho já está inteiro no repositório: as 18 regras existem, o runbook existe,
+o `promtool` testa cada uma no CI e o receiver do Alertmanager lê o destino de um
+arquivo. Faltam **três valores**, e nenhum deles é código:
+
+| #   | Valor                           | Onde entra                                                                                                             | Depende de quem                                                |
+| --- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| 1   | `METRICS_TOKEN`, 32+ caracteres | variáveis do serviço da API na Railway **e** arquivo apontado por `METRICS_TOKEN_FILE`; os dois lados exatamente iguais | **já feito** — ver nota abaixo                                 |
+| 2   | Host público da API             | bloco `PRODUCAO` comentado em `deploy/observability/prometheus/prometheus.yml`, nos dois jobs                           | **já preenchido**                                              |
+| 3   | URL do destino de alerta        | arquivo apontado por `ALERT_WEBHOOK_URL_FILE`, lido por `url_file` em `alertmanager.yml`                                | **decisão do dono**: exige escolher o provedor e criar a conta |
+
+> **Estado verificado em 03/08/2026.** O serviço da API na Railway é o
+> **`intelligent-charm`** (`intelligent-charm-production-277c.up.railway.app`) —
+> **não** o `MaWall`, que serve o frontend. Confundir os dois faz a variável ser
+> publicada no lugar errado e o sintoma continuar igual. Medido no ar:
+> `/api/health/version` responde **404 sem token e 200 com token**, e
+> `/api/metrics` responde **200**. Ou seja: os itens 1 e 2 estão resolvidos, e o
+> `METRICS_TOKEN` já está publicado no serviço certo. Sobra o item 3 — e sobra a
+> parte maior, que a tabela não mostra: **não existe Prometheus nem Alertmanager
+> coletando produção**. A pilha deste repositório é local, presa a `127.0.0.1`.
+
+##### Caminho recomendado para o item 3: Grafana Cloud (plano grátis)
+
+Escolhido porque resolve as DUAS metades com uma conta só — ele hospeda o
+Prometheus (recebe por `remote_write`) e o Alertmanager (notifica). Um webhook de
+Telegram ou Discord resolveria só a segunda metade, e sem coleta não há o que
+alertar.
+
+O que o dono faz, uma vez:
+
+1. criar a conta em `grafana.com` e uma stack (o plano grátis basta para este
+   volume);
+2. na stack, abrir **Connections → Prometheus → Send metrics**. A tela mostra
+   três coisas: a **URL de push** (termina em `/api/prom/push`), o **usuário**
+   (um número) e um **token** que ela gera na hora;
+3. gravar cada um no arquivo de secret correspondente do compose — nunca no YAML,
+   que o gate de higiene de segredo reprova;
+4. descomentar o bloco `PRODUCAO` de `prometheus.yml` e subir a pilha;
+5. em **Alerting → Contact points**, apontar para o canal de plantão (e-mail,
+   Telegram, app do celular) e colar a URL de webhook resultante no arquivo do
+   `ALERT_WEBHOOK_URL_FILE`.
+
+Enquanto o passo 5 não acontecer, o placeholder aponta para um endereço que não
+existe **de propósito**: a entrega falha alto no log do Alertmanager em vez de
+sumir em silêncio. É a diferença entre "ninguém foi avisado" e "ninguém percebeu
+que ninguém foi avisado".
+
+O `remote_write` comentado no mesmo bloco não é um quarto valor: seu endpoint e
+suas credenciais chegam junto com a conta do item 3, se o provedor escolhido
+também receber métricas. Se o provedor só notificar, basta o item 3.
+
+Ordem de execução, porque uma etapa depende da anterior — e a primeira é
+**bloqueante**: o preflight roda no `preDeploy` e no `startCommand` do serviço
+`api` (`deploy/railway/api/railway.json`), então, a partir desta versão, um
+deploy sem `METRICS_TOKEN` **não sobe**. Publique a variável antes de promover o
+release; caso contrário o gate criado para acabar com o silêncio vira ele mesmo
+uma indisponibilidade.
+
+1. gerar o `METRICS_TOKEN`, publicá-lo na Railway e **forçar redeploy** —
+   variável trocada sem redeploy continua valendo o valor do contêiner antigo;
+2. confirmar, com o token no header, que `/api/health/version` responde `200` com
+   um `commit` preenchido. Um `404` aqui significa token ausente ou divergente,
+   nunca rota inexistente;
+3. preencher o arquivo do item 3 e reiniciar o Alertmanager;
+4. disparar um alerta de verdade (pare um worker) e confirmar que a mensagem
+   chegou **em um telefone**, junto com o `resolved` depois da recuperação. Sem
+   este passo, o que existe é um receiver silencioso trocado por outro.
+
+Enquanto o item 3 não estiver preenchido, escreva no runbook de plantão que a
+detecção é humana: não existe notificação automática.
 
 ## Gate para homologação compartilhada e produção
 

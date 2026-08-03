@@ -70,6 +70,8 @@ import {
 import {
   deadLetterData,
   deadLetterDataFromFailedJob,
+  deadLetterGroupJobIds,
+  deadLetterIdFor,
   deadLetterJobId,
 } from './dead-letter';
 import { BackgroundJobsObservabilityService } from './background-jobs-observability.service';
@@ -79,9 +81,23 @@ const FAILED_JOB_RECONCILIATION_INTERVAL_MS = 60_000;
 const FAILED_JOB_RECONCILIATION_PAGE_SIZE = 100;
 const FAILED_JOB_RECONCILIATION_MAX_PAGES = 5;
 const FAILED_JOB_RETENTION_SECONDS = 7 * 24 * 60 * 60;
+const FAILED_JOB_RETENTION_COUNT = 5_000;
+/**
+ * Teto do que a reconciliacao pode materializar: acima do total de falhas que
+ * as filas de origem conseguem reter, a DLQ deixa de ser superficie de
+ * trabalho e vira acumulo que ninguem consegue ler.
+ */
+const DEAD_LETTER_RECONCILIATION_CAPACITY =
+  FAILED_JOB_RETENTION_COUNT * allBackgroundSourceQueueNames().length;
 const REDRIVE_TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1_000;
 const DEAD_LETTER_SCAN_PAGE_SIZE = 100;
-const DEAD_LETTER_SCAN_MAX_PAGES = 50;
+/**
+ * Orcamento da varredura da fila de falhas. O ID do job fonte e um sha256
+ * truncado — unidirecional —, entao o grupo so pode ser achado varrendo. O
+ * limite e de TEMPO porque um teto de paginas coincidia com a retencao de
+ * falhas e derrubava justamente a fila cheia, que e quando se precisa dele.
+ */
+const SOURCE_FAILURE_SCAN_BUDGET_MS = 15_000;
 const DEAD_LETTER_RESOLUTION_LOCK_TTL_MS = 120_000;
 const DEAD_LETTER_RESOLUTION_LOCK_RENEW_MS = 20_000;
 const DEAD_LETTER_STATES = [
@@ -195,6 +211,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     number
   >();
   private failedJobReconciliationOffset = 0;
+  private deadLetterReconciliationPaused = false;
   private closing = false;
   private lastErrorLogAt = 0;
 
@@ -722,6 +739,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
           await this.removeSourceFailures(
             queue,
             this.identityFromResolution(existing),
+            summary.sourceFailures,
           );
           await lock.assertOwned();
           const completedRepair = await this.resolutions.completeRepair({
@@ -767,6 +785,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         const removedSourceCount = await this.removeSourceFailures(
           queue,
           this.identityFromResolution(existing),
+          summary.sourceFailures,
         );
         await lock.assertOwned();
         const completed = await this.resolutions.complete({
@@ -890,28 +909,24 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     queue: NonNullable<BackgroundJobsService['deadLetterQueue']>,
     identity: DeadLetterGroupIdentity,
   ): Promise<DeadLetterQueueJob[]> {
-    const matches: DeadLetterQueueJob[] = [];
-    for (let page = 0; page < DEAD_LETTER_SCAN_MAX_PAGES; page += 1) {
-      const start = page * DEAD_LETTER_SCAN_PAGE_SIZE;
-      const jobs = await queue.getJobs(
-        [...DEAD_LETTER_STATES],
-        start,
-        start + DEAD_LETTER_SCAN_PAGE_SIZE - 1,
-        true,
-      );
-      for (const job of jobs) {
-        if (!this.isDeadLetterData(job.data)) continue;
-        if (this.identityFromData(job.data).groupKey !== identity.groupKey) {
-          continue;
-        }
-        await this.assertDeadLetterAvailable(job);
-        matches.push(job);
-      }
-      if (jobs.length < DEAD_LETTER_SCAN_PAGE_SIZE) return matches;
-    }
-    throw new ConflictException(
-      'DLQ excede o limite seguro de resolucao; operacao interrompida',
+    // O grupo e derivado, nao varrido: dado o identity, os IDs possiveis sao
+    // um por nome de job conhecido mais `unknown`. Varrer custava O(fila) e,
+    // acima do teto de paginas, respondia 409 para QUALQUER envelope — com a
+    // DLQ de producao a resolucao inteira ficava inalcancavel.
+    const candidates = await Promise.all(
+      deadLetterGroupJobIds(identity).map((id) => queue.getJob(id)),
     );
+    const matches: DeadLetterQueueJob[] = [];
+    for (const job of candidates) {
+      if (!job) continue;
+      if (!this.isDeadLetterData(job.data)) continue;
+      if (this.identityFromData(job.data).groupKey !== identity.groupKey) {
+        continue;
+      }
+      await this.assertDeadLetterAvailable(job);
+      matches.push(job);
+    }
+    return matches;
   }
 
   private async loadSourceFailures(
@@ -919,8 +934,9 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     identity: DeadLetterGroupIdentity,
   ): Promise<SourceQueueJob[]> {
     const matches: SourceQueueJob[] = [];
-    for (let page = 0; page < DEAD_LETTER_SCAN_MAX_PAGES; page += 1) {
-      const start = page * DEAD_LETTER_SCAN_PAGE_SIZE;
+    const deadline = Date.now() + SOURCE_FAILURE_SCAN_BUDGET_MS;
+    let start = 0;
+    for (;;) {
       const jobs = await queue.getJobs(
         ['failed'],
         start,
@@ -928,7 +944,10 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         true,
       );
       for (const job of jobs) {
-        if ((await job.getState()) !== 'failed') continue;
+        // `getJobs(['failed'])` ja veio do zset de falhas. Reconferir estado
+        // por job varrido custava uma ida ao Redis para cada falha da fila; o
+        // estado so precisa valer no instante da remocao, e e la que ele e
+        // reconferido.
         const data = deadLetterDataFromFailedJob(
           job,
           undefined,
@@ -939,7 +958,8 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         }
       }
       if (jobs.length < DEAD_LETTER_SCAN_PAGE_SIZE) break;
-      if (page === DEAD_LETTER_SCAN_MAX_PAGES - 1) {
+      start += jobs.length;
+      if (Date.now() >= deadline) {
         throw new ConflictException(
           'Fila de falhas excede o limite seguro de resolucao',
         );
@@ -1041,7 +1061,10 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         observed: false,
       });
     }
-    const legacyUnknownId = `dlq-unknown-${identity.sourceJobRef}-${identity.attempts}`;
+    // Montar o ID a mao esquecia o prefixo de fila e produzia um ID que nao
+    // existe para filas de lane: o fence cercava uma chave, a DLQ guardava
+    // outra. A derivacao aqui e a MESMA usada na enumeracao do grupo.
+    const legacyUnknownId = deadLetterIdFor(identity, 'unknown');
     if (!items.has(legacyUnknownId)) {
       putItem({
         deadLetterId: legacyUnknownId,
@@ -1293,8 +1316,13 @@ return count
   private async removeSourceFailures(
     queue: NonNullable<BackgroundJobsService['producerQueue']>,
     identity: DeadLetterGroupIdentity,
+    loaded?: readonly SourceQueueJob[],
   ): Promise<number> {
-    const jobs = await this.loadSourceFailures(queue, identity);
+    // O grupo ja foi materializado para montar o preview; varrer de novo
+    // pagaria o custo duas vezes e ainda seria menos correto: cada `remove`
+    // faz LREM e desloca a janela negativa do LRANGE, entao varrer e remover
+    // no mesmo caminho pula falhas que ainda nao foram visitadas.
+    const jobs = loaded ?? (await this.loadSourceFailures(queue, identity));
     let removed = 0;
     for (const job of jobs) {
       if ((await job.getState()) !== 'failed') continue;
@@ -1721,22 +1749,50 @@ return 0
     const deadLetterQueue = this.deadLetterQueue;
     if (this.closing || !deadLetterQueue) return;
 
+    // RETENCAO. A reconciliacao e a unica fonte capaz de reidratar a fila
+    // inteira: ela recria um envelope para CADA job em `failed` e, depois de
+    // uma drenagem, repovoaria a DLQ em um minuto. Acima do teto ela para de
+    // escrever ate o operador drenar. O caminho vivo continua registrando toda
+    // falha final — e ele que sustenta `deadLetterNewestAgeSeconds`, o sinal
+    // de sangramento do readiness, que silenciar seria trocar acumulo por
+    // cegueira.
+    const deadLetterDepth = await deadLetterQueue.count();
+    let budget = DEAD_LETTER_RECONCILIATION_CAPACITY - deadLetterDepth;
+    // A transicao e o que interessa: repetir o aviso a cada 60s enquanto a DLQ
+    // nao for drenada viraria ruido, e ruido constante deixa de ser sinal.
+    if (budget <= 0 !== this.deadLetterReconciliationPaused) {
+      this.deadLetterReconciliationPaused = budget <= 0;
+      this.logger.warn(
+        JSON.stringify({
+          event: this.deadLetterReconciliationPaused
+            ? 'background_job_dead_letter_reconciliation_paused'
+            : 'background_job_dead_letter_reconciliation_resumed',
+          deadLetterJobs: deadLetterDepth,
+          capacity: DEAD_LETTER_RECONCILIATION_CAPACITY,
+        }),
+      );
+    }
+    if (budget <= 0) return;
+
     const sources = this.reconciliationQueues();
     for (const [sourceQueueName, sourceQueue] of sources) {
-      if (this.closing) return;
-      await this.reconcileFinalFailedJobsForQueue(
+      if (this.closing || budget <= 0) return;
+      budget -= await this.reconcileFinalFailedJobsForQueue(
         sourceQueueName,
         sourceQueue,
         deadLetterQueue,
+        budget,
       );
     }
   }
 
+  /** Retorna quantos envelopes foram materializados nesta passada. */
   private async reconcileFinalFailedJobsForQueue(
     sourceQueueName: BackgroundSourceQueueName,
     sourceQueue: MainQueue,
     deadLetterQueue: NonNullable<BackgroundJobsService['deadLetterQueue']>,
-  ): Promise<void> {
+    budget: number,
+  ): Promise<number> {
     const client = backgroundJobsRedisOps(await deadLetterQueue.client);
     let offset =
       sourceQueueName === BACKGROUND_QUEUE_NAME
@@ -1758,6 +1814,7 @@ return 0
       scanned += jobs.length;
 
       for (const job of jobs) {
+        if (reconciled >= budget) break;
         if ((await job.getState()) !== 'failed') continue;
 
         const data = deadLetterDataFromFailedJob(
@@ -1788,6 +1845,10 @@ return 0
         reconciled += 1;
       }
 
+      // Orcamento estourado no meio da pagina: sair sem avancar o cursor, para
+      // que o restante dela seja retomado quando houver espaco na DLQ.
+      if (reconciled >= budget) break;
+
       if (jobs.length < FAILED_JOB_RECONCILIATION_PAGE_SIZE) {
         offset = 0;
         this.setFailedJobReconciliationOffset(sourceQueueName, 0);
@@ -1812,6 +1873,7 @@ return 0
         }),
       );
     }
+    return reconciled;
   }
 
   private ensureFailedJobsQueue(
@@ -1986,7 +2048,10 @@ return 0
         delay: this.config.get<number>('BACKGROUND_JOBS_BACKOFF_MS', 1_000),
       },
       removeOnComplete: { age: 60 * 60, count: 1_000 },
-      removeOnFail: { age: FAILED_JOB_RETENTION_SECONDS, count: 5_000 },
+      removeOnFail: {
+        age: FAILED_JOB_RETENTION_SECONDS,
+        count: FAILED_JOB_RETENTION_COUNT,
+      },
     };
   }
 

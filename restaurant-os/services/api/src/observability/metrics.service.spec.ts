@@ -1,4 +1,12 @@
+import { ProviderCommandType } from '@prisma/client';
 import { MetricsService } from './metrics.service';
+
+/** Todo tipo de comando presente: a serie zerada tambem e evidencia. */
+function emptyCommands<T>(value: T): Record<ProviderCommandType, T> {
+  const result = {} as Record<ProviderCommandType, T>;
+  for (const type of Object.values(ProviderCommandType)) result[type] = value;
+  return result;
+}
 
 function workerLanes() {
   return {
@@ -303,5 +311,81 @@ describe('MetricsService', () => {
       'restaurant_os_inbox_deliveries_total{consumer="invalid",outcome="failed"} 1',
     );
     expect(output).not.toContain('NaN');
+  });
+
+  /**
+   * As series de integracao existem para acabar com um silencio: o comando que
+   * nunca foi TENTADO nao entra em contagem de falha nenhuma. Por isso elas
+   * saem SEMPRE, inclusive zeradas — sem isso o alerta nao conseguiria separar
+   * "nenhum problema" de "a metrica sumiu".
+   */
+  it('expoe o estado das integracoes de canal, inclusive zerado', () => {
+    const metrics = new MetricsService();
+    metrics.observeIntegrations({
+      observedAtMs: Date.now(),
+      maxSnapshotAgeSeconds: 90,
+      probeReady: true,
+      connections: {
+        DRAFT: 0,
+        ACTIVE: 2,
+        DEGRADED: 1,
+        PAUSED: 0,
+        DISCONNECTED: 0,
+      },
+      oldestSuccessfulSyncAgeSeconds: 41.5,
+      pendingCommands: emptyCommands(0),
+      oldestDueCommandAgeSeconds: {
+        ...emptyCommands<number | null>(null),
+        ACCEPT_ORDER: 320,
+      },
+    });
+
+    const output = metrics.renderPrometheus();
+    expect(output).toContain('restaurant_os_integration_probe_ready 1');
+    expect(output).toContain(
+      'restaurant_os_integration_connections{status="DEGRADED"} 1',
+    );
+    expect(output).toContain(
+      'restaurant_os_integration_oldest_successful_sync_age_seconds 41.500',
+    );
+    expect(output).toContain(
+      'restaurant_os_integration_oldest_due_command_age_seconds{type="ACCEPT_ORDER"} 320.000',
+    );
+    // -1 e o sentinela de "nada devido"; a serie continua existindo.
+    expect(output).toContain(
+      'restaurant_os_integration_oldest_due_command_age_seconds{type="ACKNOWLEDGE_EVENTS"} -1.000',
+    );
+    expect(output).toContain(
+      'restaurant_os_integration_pending_commands{type="ACCEPT_ORDER"} 0',
+    );
+    expect(output).not.toContain('tenant_id');
+  });
+
+  it('sonda cega derruba o probe_ready sem apagar as series', () => {
+    const metrics = new MetricsService();
+    metrics.observeIntegrations({
+      observedAtMs: Date.now(),
+      maxSnapshotAgeSeconds: 90,
+      probeReady: false,
+      connections: {
+        DRAFT: 0,
+        ACTIVE: 0,
+        DEGRADED: 0,
+        PAUSED: 0,
+        DISCONNECTED: 0,
+      },
+      oldestSuccessfulSyncAgeSeconds: null,
+      pendingCommands: emptyCommands(0),
+      oldestDueCommandAgeSeconds: emptyCommands<number | null>(null),
+    });
+
+    const output = metrics.renderPrometheus();
+    expect(output).toContain('restaurant_os_integration_probe_ready 0');
+    expect(output).toContain(
+      'restaurant_os_integration_oldest_successful_sync_age_seconds -1.000',
+    );
+    expect(output).toContain(
+      'restaurant_os_integration_connections{status="ACTIVE"} 0',
+    );
   });
 });

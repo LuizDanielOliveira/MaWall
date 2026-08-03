@@ -453,6 +453,25 @@ gravar e ainda usa o mesmo ID no `add`, fechando a corrida entre workers sem
 duplicar envelopes. Assim, crash do processo ou falha transitória do listener
 é recuperável sem scan ilimitado.
 
+O reconciler tem teto de retenção. Ele é a única fonte capaz de reidratar a fila
+inteira — recria um envelope para **cada** job em `failed` e, logo depois de uma
+drenagem, repovoaria a DLQ em um minuto. Quando a profundidade da DLQ atinge
+20.000 envelopes (5.000 falhas retidas × 4 filas de origem), o reconciler para de
+escrever e emite `background_job_dead_letter_reconciliation_paused` com a
+profundidade medida. Nada é apagado: a falha fonte continua em `failed` por sete
+dias e o envelope é materializado assim que o operador drenar a DLQ abaixo do
+teto. O caminho vivo — o listener `failed` — **nunca** é bloqueado, porque é ele
+que sustenta `deadLetterNewestAgeSeconds`, o sinal de sangramento do readiness;
+silenciá-lo trocaria acúmulo por cegueira.
+
+Localizar o grupo de um envelope não varre a fila. O ID é derivado da identidade
+(`sourceQueue`, `sourceJobRef`, `attempts`) para cada nome possível de job mais
+`unknown`, e o grupo é lido por ID. O custo é constante e independe do tamanho da
+DLQ. A varredura anterior tinha teto de 50 páginas de 100: acima de 5.000
+envelopes, preview, redrive e discard respondiam `409 DLQ excede o limite seguro
+de resolução` para **qualquer** envelope, sempre — a resolução inteira ficava
+inalcançável exatamente no cenário em que ela é necessária.
+
 O envelope v1 é aceito somente na fronteira de compatibilidade. Ele não é
 emitido por schedulers novos e não autoriza inventar identidade ou instante
 lógico ausente. Para v2, `schedulerId`, ID canônico e `scheduledAt` precisam
@@ -584,6 +603,184 @@ Um tombstone legado `v1` já prova que houve redrive: ele nunca autoriza novo
 enqueue. Tanto o preflight quanto o fence atômico recusam esse caso antes do
 efeito; o rollout mantém os dois kill switches desligados até não existir
 réplica antiga.
+
+### Drenagem em lote de acervo histórico
+
+Procedimento para quando a DLQ acumulou dezenas de milhares de envelopes e não
+dá para tratar grupo a grupo pela tela. Ele **não** introduz um caminho novo de
+escrita: cada grupo continua sendo resolvido por `redrive` ou `discard`, com
+lock, fence, tombstone, journal e auditoria. O que muda é só a preparação.
+
+**Regra que não se negocia:** nunca apague chaves BullMQ com `DEL`, `LTRIM`,
+`LREM` ou `FLUSHDB`. Isso destrói a única prova de que trabalho real foi
+descartado e ainda não resolve nada — o reconciler recria os envelopes em 60
+segundos a partir das falhas que continuam na fila de origem, porque só o fence
+grava o tombstone que impede a recriação.
+
+#### 1. Diagnóstico sem tocar em nenhum hash
+
+O ID do envelope codifica a causa estrutural:
+
+```
+dlq-{queueRef}{sourceJobName}-{sourceJobRef}-{attempts}
+```
+
+`queueRef` é vazio para `background-v1` e, para as filas de lane, são os 10
+primeiros hex do SHA-256 do nome da fila, seguidos de `-`:
+
+| Fila de origem            | Prefixo no ID |
+| ------------------------- | ------------- |
+| `background-v1`           | (nenhum)      |
+| `background-critical-v1`  | `dbe99ca6f4-` |
+| `background-outbound-v1`  | `74f71fcb3a-` |
+| `background-analytics-v1` | `267fd4b4ed-` |
+
+Sem worker consumindo a DLQ, todos os envelopes ficam em `wait`, que é uma LIST
+Redis. Uma única leitura devolve os IDs inteiros — nenhum `HGETALL`, nenhum
+`SCAN`, nenhuma leitura de payload:
+
+```bash
+# proxy TCP do Redis de produção; leitura pura, nada de escrita.
+# --raw garante um ID por linha, sem numeração nem aspas.
+redis-cli --raw LRANGE restaurant-os:background-dead-letter-v1:wait 0 -1 \
+  > dlq-ids.txt
+```
+
+Agrupe por job e por número de tentativas direto no texto:
+
+```bash
+# quantos envelopes por (fila, job, tentativas)
+sed -E 's/^dlq-(([0-9a-f]{10})-)?(.+)-[0-9a-f]{24}-([0-9]+)$/\2|\3|\4/' \
+  dlq-ids.txt | sort | uniq -c | sort -rn
+```
+
+Isso responde em segundos "qual job explodiu, em qual fila e quantas vezes". O
+motivo textual **não** existe no envelope por design; o que existe é
+`errorType` + `errorFingerprint`. Para chegar ao motivo:
+
+1. amostre ~200 IDs e leia o preview autoritativo
+   (`GET /api/platform/background-jobs/dead-letter/:id/preview`), agrupando por
+   `(errorType, errorFingerprint)`;
+2. cruze os fingerprints dominantes com os logs `background_job_exhausted` e
+   `background_job_dead_lettered` do período, que carregam o mesmo fingerprint e
+   permitem recuperar a mensagem sanitizada;
+3. envelopes vindos do reconciler têm `errorType=ReconciledFailure` — esse valor
+   não distingue causa, só origem. Para eles, use o fingerprint.
+
+#### 2. Classificação antes de qualquer decisão
+
+Para cada grupo do inventário, decida **uma** das duas saídas e registre a
+evidência que sustenta a decisão:
+
+- **redrive** — a causa foi corrigida, o efeito ainda é necessário e o job é
+  comprovadamente idempotente. Jobs temporais exigem `scheduledAt` canônico;
+- **discard** — a entrada é artefato comprovado e qualquer replay seria
+  incorreto. Escolha a categoria: `DEPLOYMENT_VERSION_SKEW`, `OBSOLETE_JOB`,
+  `INVALID_LEGACY_ENVELOPE` ou `OPERATOR_CONFIRMED_NO_REPLAY`.
+
+Grupo sem decisão justificada **não** entra no lote. Na dúvida entre reprocessar
+e descartar, o efeito colateral manda: estoque, webhook e fiscal podem ser
+reexecutados por um redrive indevido.
+
+##### Inventário do acervo de 03/08/2026 — 71.347 envelopes
+
+Diagnóstico rodado contra a produção (leitura pura, um `LRANGE`), com o resultado
+cruzado contra o banco. **Todos os 71.347 estão com as 5 tentativas esgotadas** e
+se dividem em três tarefas:
+
+| Tarefa de origem           | Envelopes |     % | Fila                     |
+| -------------------------- | --------: | ----: | ------------------------ |
+| `outbox-relay`             |    45.506 | 63,8% | `background-outbound-v1` |
+| `projection-catch-up`      |    22.754 | 31,9% | `background-critical-v1` |
+| `operational-load-capture` |     3.087 |  4,3% | `background-analytics-v1` |
+
+**Nenhuma toca em venda, estoque, webhook de parceiro ou fiscal.** O medo que
+justifica a regra do parágrafo acima — replay indevido com efeito colateral — não
+se aplica a este acervo. E o número não é "trabalho perdido": cada envelope é uma
+EXECUÇÃO AGENDADA que falhou, não um evento de negócio. Um job que roda a cada
+poucos segundos produz dezenas de milhares de envelopes em poucos dias de
+infraestrutura fora.
+
+Três medidas independentes mostram que o trabalho que esses jobs fazem **já está
+em dia**, ou seja, um redrive não recuperaria nada:
+
+1. **Outbox íntegro.** `OutboxEvent` tem 532 linhas, **todas `PUBLISHED`**, da
+   mais antiga (19/06) à mais recente (02/08). Zero `PENDING`, zero `FAILED`.
+2. **Projeções em dia.** O último evento do event store é o `globalSequence` 532;
+   `bill_state` está em 531 e as demais só ficam atrás em tipos de evento que não
+   consomem.
+3. **A fila parou de crescer.** Duas leituras separadas por vários minutos
+   devolveram exatamente 71.347. As falhas cessaram; isto é acervo, não incidente
+   em curso.
+
+**Decisão:** `discard` para os três grupos, categoria
+`OPERATOR_CONFIRMED_NO_REPLAY`, com esta seção como evidência. Redrive está
+descartado não por risco, mas por inutilidade — as execuções agendadas correntes
+já fizeram o trabalho.
+
+**Pré-requisito de sequência:** a produção precisa estar rodando a correção do
+R6 (busca do grupo por derivação de ID). Antes dela, `preview`/`discard`
+respondem 409 para qualquer envelope, porque a varredura tem teto de 5.000 contra
+uma fila de 71 mil. Deployar primeiro, drenar depois.
+
+#### 3. Execução
+
+1. congele a causa: confirme que API e todos os workers rodam a mesma versão e
+   que não há falhas novas chegando (`deadLetterNewestAgeSeconds` estável);
+2. habilite o kill switch necessário **somente na API** e só pelo tempo da
+   janela: `BACKGROUND_JOBS_DISCARD_ENABLED=true` e/ou
+   `BACKGROUND_JOBS_REDRIVE_ENABLED=true`;
+3. as rotas administrativas têm `@Throttle` de 5 requisições por minuto, exigem
+   superadmin recarregado do banco, CSRF e step-up MFA. Um lote de milhares de
+   grupos **não cabe** em um laço de `curl`: a janela precisa ser executada em
+   blocos, respeitando o rate limit, com preview novo imediatamente antes de
+   cada confirmação;
+4. para cada grupo: preview → conferir `groupKey` e `scopeRevision` → confirmar
+   com `DISCARD:<id>` ou `REDRIVE:<id>` e motivo auditável. Um `409` de escopo
+   significa que a DLQ mudou desde o preview: refaça o preview, não force;
+5. `alreadyResolved=true` é resultado esperado em retry — o comando é
+   idempotente por grupo e não duplica efeito;
+6. ao fim de cada bloco, confirme a queda da profundidade e a ausência de erro
+   de infraestrutura; ao fim da janela, volte **os dois** kill switches para
+   `false` e confirme no deploy ativo.
+
+#### 4. Relatório obrigatório da janela
+
+A janela só se encerra com o relatório abaixo anexado ao incidente. Ele é
+reconstruível a partir do journal `BackgroundDeadLetterResolution` — não dependa
+de memória nem do estado do Redis:
+
+- inventário inicial: total de envelopes, total de grupos e a quebra por
+  `(fila, job, tentativas)` do passo 1;
+- **reprocessados**: quantidade de grupos e de envelopes com `outcome=REDRIVE`,
+  por job, com o motivo registrado e a evidência de que a causa foi corrigida;
+- **descartados**: quantidade de grupos e de envelopes com `outcome=DISCARD`,
+  por job **e por categoria**, com o motivo registrado;
+- falhas fonte removidas, separadas das dos envelopes;
+- grupos deixados intencionalmente na fila, com a razão de não terem sido
+  decididos;
+- divergências: `409` de escopo, `alreadyResolved`, reparos
+  (`background_job.resolution_repaired`) e qualquer POST com resultado
+  desconhecido — para estes, siga primeiro a recuperação abaixo;
+- estado final: profundidade da DLQ, `deadLetterNewestAgeSeconds`,
+  `activeWorkers`, lag, health operacional e confirmação dos kill switches em
+  `false`.
+
+Consulta de leitura que fecha o relatório sem expor motivo, ator ou payload:
+
+```sql
+SELECT outcome,
+       category,
+       "sourceJobName",
+       COUNT(*)                        AS grupos,
+       SUM("removedDeadLetterCount")   AS envelopes_removidos,
+       SUM("removedSourceCount")       AS falhas_fonte_removidas
+  FROM "BackgroundDeadLetterResolution"
+ WHERE "completedAt" >= $1
+   AND "completedAt" <  $2
+ GROUP BY 1, 2, 3
+ ORDER BY 1, 2, 3;
+```
 
 ### Recuperação de resolução terminal interrompida
 
@@ -1001,3 +1198,12 @@ Alertas mínimos recomendados:
   observados em homologação.
 - O ID atual do evento de integração é o ID da linha do outbox; replay histórico
   requer uma identidade estável antes de poder reutilizar a garantia da Inbox.
+- O teto de 20.000 envelopes limita o reconciler, não o caminho vivo: uma falha
+  final real sempre gera envelope, porque suprimi-la apagaria o sinal de
+  sangramento do readiness. Logo a DLQ ainda cresce na taxa de falha real e
+  drenar continua sendo trabalho humano — não existe expiração automática, e a
+  remoção de envelope só acontece por `redrive` ou `discard` auditados.
+- Não há worker consumindo `background-dead-letter-v1`. Enquanto isso for
+  verdade, `removeOnComplete`/`removeOnFail` não teriam efeito sobre a DLQ:
+  todos os envelopes ficam em `wait` e nenhuma política de retenção do BullMQ é
+  avaliada para eles.

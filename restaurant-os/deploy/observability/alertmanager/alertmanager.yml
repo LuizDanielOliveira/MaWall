@@ -2,7 +2,7 @@ global:
   resolve_timeout: 5m
 
 route:
-  receiver: null-local
+  receiver: plantao-webhook
   group_by:
     - alertname
     - severity
@@ -10,7 +10,24 @@ route:
   group_interval: 5m
   repeat_interval: 4h
 
-# Receiver intencionalmente sem integrações externas. Homologação deve trocar
-# esta rota por um canal autenticado e exercitar firing + resolved.
 receivers:
+  # O destino real mora em ARQUIVO, nunca aqui: `url_file` e lido no envio, entao
+  # rotacionar o webhook nao exige rebuild nem commit — e colar a URL literal
+  # reprovaria o gate de higiene de segredo, que varre deploy/observability.
+  #
+  # Enquanto ninguem preencher o arquivo apontado por ALERT_WEBHOOK_URL_FILE, o
+  # placeholder aponta para 127.0.0.1:5001, que nao existe dentro do container.
+  # A entrega falha ALTO no log do Alertmanager em vez de sumir: e a diferenca
+  # entre "ninguem foi avisado" e "ninguem percebeu que ninguem foi avisado".
+  - name: plantao-webhook
+    webhook_configs:
+      # `resolved` tambem: sem ele o plantao e acordado e nunca informado de que
+      # o incidente terminou — e a proxima ocorrencia vira ruido ignorado.
+      - send_resolved: true
+        url_file: /run/secrets/alert_webhook_url
+        max_alerts: 20
+
+  # Receiver sem integracao, para a maquina que deliberadamente nao deve
+  # notificar ninguem (revisao de regra, demo). Apontar `route.receiver` para ca
+  # e uma decisao explicita e reversivel; deixou de ser o default.
   - name: null-local

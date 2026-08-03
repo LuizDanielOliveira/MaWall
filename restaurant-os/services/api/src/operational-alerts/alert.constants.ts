@@ -27,6 +27,13 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   RESERVATION_NO_SHOW_SUGGESTED: 'RESERVATIONS',
   WAITLIST_WAITING_TOO_LONG: 'WAITLIST',
   CASH_REGISTER_DIFFERENCE: 'CASH',
+  // Canal (iFood e afins) em 'SYSTEM' de proposito. Nao e onde eles doem
+  // menos — e que criar um modulo novo quebraria o front: `MODULE_IMPACT` e um
+  // Record exaustivo de `AlertModule`, duplicado no cliente. 'SYSTEM' cai no
+  // default de `targetFor` e fica visivel a todo usuario autenticado, que e o
+  // certo aqui: pedido do marketplace expirando nao e assunto de um cargo so.
+  CHANNEL_INTEGRATION_DEGRADED: 'SYSTEM',
+  CHANNEL_COMMAND_STUCK: 'SYSTEM',
 };
 
 /** Permissões que liberam ver alertas de cada módulo (qualquer uma basta). */

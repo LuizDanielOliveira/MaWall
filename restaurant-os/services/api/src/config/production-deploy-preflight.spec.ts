@@ -22,6 +22,9 @@ describe('production deploy preflight', () => {
     // rate limit num bucket global e o isolamento de tenant sem bloqueio.
     TRUST_PROXY: '1',
     TENANT_GUARD_MODE: 'enforce',
+    // Sem este segredo a producao nao publica metrica nem versao do release, e
+    // falha com 404: para quem coleta, indistinguivel de rota inexistente.
+    METRICS_TOKEN: 'm'.repeat(32),
   };
 
   it('accepts a complete API production contract', () => {
@@ -101,6 +104,70 @@ describe('production deploy preflight', () => {
         name: 'TENANT_GUARD_MODE',
       });
     }
+  });
+
+  it('recusa uma API de producao sem METRICS_TOKEN', () => {
+    // Ausente, vazio e so-espaco chegam pelo mesmo lugar para o operador: as
+    // guardas fazem trim antes de comparar, entao os tres significam "sem
+    // segredo" e apagam /api/metrics, /api/health/version e o outbox de uma vez.
+    for (const value of [undefined, '', '   ']) {
+      const environment: Record<string, unknown> = { ...base };
+      if (value === undefined) delete environment.METRICS_TOKEN;
+      else environment.METRICS_TOKEN = value;
+
+      const result = checkProductionDeploy(environment, 'api');
+      expect(result.ok).toBe(false);
+      expect(result.issues).toContainEqual({
+        code: 'METRICS_TOKEN_REQUIRED',
+        name: 'METRICS_TOKEN',
+      });
+    }
+  });
+
+  it('recusa METRICS_TOKEN abaixo de 32 caracteres, inclusive depois do trim', () => {
+    // 31 caracteres nem chega a dar erro de autenticacao: quebra a validacao do
+    // env no boot. Ja o segundo caso passa pelo schema com 32 caracteres brutos
+    // e so encolhe no trim que o runtime aplica — o 404 seria silencioso.
+    for (const value of ['a'.repeat(31), `${'a'.repeat(31)} `]) {
+      const result = checkProductionDeploy(
+        { ...base, METRICS_TOKEN: value },
+        'api',
+      );
+
+      expect(result.issues).toContainEqual({
+        code: 'METRICS_TOKEN_REQUIRED',
+        name: 'METRICS_TOKEN',
+      });
+      expect(JSON.stringify(result)).not.toContain(value.trim());
+    }
+  });
+
+  it('nao exige METRICS_TOKEN de processos que nao expoem /metrics', () => {
+    // O servidor do worker publica apenas live/ready; nenhuma linha dele le o
+    // segredo. Exigi-lo ali seria pedir variavel que ninguem consome — mas um
+    // valor curto continua invalido, porque derruba a validacao do env no boot.
+    const worker: Record<string, unknown> = {
+      ...base,
+      BACKGROUND_JOBS_ROLE: 'worker',
+      BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+      BACKGROUND_JOBS_WORKER_LANES: 'critical',
+      WORKER_HEALTH_ENABLED: 'true',
+    };
+    delete worker.METRICS_TOKEN;
+
+    expect(checkProductionDeploy(worker, 'worker').issues).not.toContainEqual({
+      code: 'METRICS_TOKEN_REQUIRED',
+      name: 'METRICS_TOKEN',
+    });
+    expect(
+      checkProductionDeploy(
+        { ...worker, METRICS_TOKEN: 'a'.repeat(31) },
+        'worker',
+      ).issues,
+    ).toContainEqual({
+      code: 'METRICS_TOKEN_REQUIRED',
+      name: 'METRICS_TOKEN',
+    });
   });
 
   it('requires the secret master key only when the Nuvem Fiscal profile is enabled', () => {

@@ -180,8 +180,18 @@ tambem falha se o banco ja contiver uma conexao `nuvem-fiscal` em `ACTIVE` ou
 de decifrar seu secret handle. Nao consulte nem copie `secretRef` no diagnostico.
 
 Configure na API, conforme o dominio real, `CORS_ORIGIN`, `FRONTEND_URL`,
-cookies e `TRUST_PROXY`. `METRICS_TOKEN` deve ter pelo menos 32 caracteres se
-metricas estiverem expostas. Kafka continua opt-in no codigo; sem brokers, o
+cookies e `TRUST_PROXY`.
+
+> **ANTES DO PROXIMO DEPLOY DA API: `METRICS_TOKEN` virou obrigatorio.**
+> O preflight passou a reprovar com `METRICS_TOKEN_REQUIRED` quando o segredo
+> falta ou tem menos de 32 caracteres uteis, e ele roda tanto no `preDeploy`
+> quanto no `startCommand` — **sem a variavel a API nao sobe**. A regra existe
+> porque o estado anterior era pior e silencioso: sem o segredo, `/api/metrics`,
+> `/api/health/version` e `/api/health/operations/outbox` respondiam 404 e o
+> deploy subia com observabilidade zerada sem nenhum sinal. Gere o segredo e
+> grave na variavel do servico **api** ANTES de promover esta versao; worker e
+> consumer nao precisam (nao expoem essas rotas). Variavel trocada sem redeploy
+> continua valendo a do container velho — force o redeploy. Kafka continua opt-in no codigo; sem brokers, o
 outbox permanece persistido e o publisher externo nao liga. A promocao completa
 da Onda 3, porem, exige broker, topics/DLQ provisionados e o servico consumer
 saudavel.

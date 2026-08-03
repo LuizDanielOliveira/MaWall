@@ -7,6 +7,7 @@ import {
 import {
   deadLetterData,
   deadLetterDataFromFailedJob,
+  deadLetterGroupJobIds,
   deadLetterJobId,
 } from './dead-letter';
 
@@ -115,5 +116,29 @@ describe('dead-letter metadata', () => {
 
     expect(critical.sourceQueue).toBe(BACKGROUND_LANE_QUEUE_NAMES.critical);
     expect(deadLetterJobId(critical)).not.toBe(deadLetterJobId(analytics));
+  });
+
+  it('enumera todo envelope possivel do grupo a partir da identidade', () => {
+    const identity = {
+      sourceQueue: BACKGROUND_LANE_QUEUE_NAMES.critical,
+      sourceJobRef: '0123456789abcdef01234567',
+      attempts: 5,
+    };
+    const ids = deadLetterGroupJobIds(identity);
+
+    expect(new Set(ids).size).toBe(Object.values(BackgroundJobName).length + 1);
+    expect(ids).toContain(
+      deadLetterJobId({ ...identity, sourceJobName: 'unknown' }),
+    );
+    expect(ids).toContain(
+      deadLetterJobId({
+        ...identity,
+        sourceJobName: BackgroundJobName.DeadlineScan,
+      }),
+    );
+    // Cada ID carrega o prefixo da fila: sem ele o grupo de uma lane e cercado
+    // numa chave que a DLQ nunca escreveu.
+    expect(ids.every((id) => id.startsWith('dlq-'))).toBe(true);
+    expect(ids).not.toContain(`dlq-unknown-${identity.sourceJobRef}-5`);
   });
 });

@@ -190,6 +190,68 @@ groups:
           description: The isolation counter stopped being scraped; a violation would now be invisible.
           runbook: docs/resposta-a-incidentes.md#mawalltenantisolationmetricmissing
 
+  - name: mawall-channel-integrations
+    interval: 30s
+    rules:
+      # O comando que NUNCA foi tentado nao aparece em contagem de falha: ele
+      # fica PENDING com attempts=0 e nextAttemptAt nulo. So a idade do comando
+      # ja devido denuncia o escoamento parado. O limiar de 240s fica abaixo
+      # dos 8 minutos que o iFood da para confirmar um pedido.
+      #
+      # A lista de tipos e deliberada: sao os comandos que carregam o SLA do
+      # pedido. Deixar de fora os de baixa urgencia evita acordar alguem por um
+      # comando que o adapter da conexao nem declara suportar — esse fica
+      # PENDING para sempre por desenho, nao por incidente.
+      - alert: MaWallIntegrationCommandBacklogOld
+        expr: max(restaurant_os_integration_oldest_due_command_age_seconds{type=~"ACCEPT_ORDER|ACKNOWLEDGE_EVENTS|START_PREPARATION|READY_FOR_PICKUP|READY_TO_PICKUP|DISPATCH_ORDER|CONCLUDE_ORDER|REQUEST_CANCELLATION"}) > 240
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall is not delivering commands to the delivery marketplace
+          description: An outbound command has been due and unsent for more than four minutes; marketplace orders are silently expiring.
+          runbook: docs/resposta-a-incidentes.md#mawallintegrationcommandbacklogold
+
+      # O parceiro condiciona a LOJA ONLINE a um polling de no maximo 30s. Cinco
+      # minutos sem sincronizacao bem-sucedida significa, na pratica, loja fora
+      # do ar — e nenhum pedido novo chegando.
+      - alert: MaWallIntegrationPollingStale
+        expr: max(restaurant_os_integration_oldest_successful_sync_age_seconds) > 300
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall stopped polling a live marketplace connection
+          description: A live channel connection has had no successful sync for more than five minutes; the storefront is likely offline for the marketplace.
+          runbook: docs/resposta-a-incidentes.md#mawallintegrationpollingstale
+
+      # DEGRADED nao e sinal binario de parceiro fora do ar (um guard de pagina
+      # tambem degrada), por isso o `for:` longo e a severidade menor. O sintoma
+      # caro e o backlog acima; este aqui e o aviso de que ninguem consegue sair
+      # de DEGRADED sozinho — so um Testar conexao ou um sync bem-sucedido.
+      - alert: MaWallIntegrationConnectionDegraded
+        expr: max(restaurant_os_integration_connections{status="DEGRADED"}) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: MaWall has a degraded marketplace connection
+          description: A channel connection has stayed degraded for fifteen minutes and will not recover without a successful connection test or sync.
+          runbook: docs/resposta-a-incidentes.md#mawallintegrationconnectiondegraded
+
+      # A serie e emitida sempre, inclusive zerada. Se ela sumir ou a sonda
+      # cegar, voltamos exatamente ao silencio que este grupo existe para
+      # acabar: pedido parando de chegar sem ninguem descobrir.
+      - alert: MaWallIntegrationProbeNotReady
+        expr: (max(restaurant_os_integration_probe_ready) or vector(0)) < 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: MaWall channel integration probe is blind
+          description: The database probe behind the channel integration metrics is failing or absent; a stalled marketplace would now be invisible.
+          runbook: docs/resposta-a-incidentes.md#mawallintegrationprobenotready
+
   - name: mawall-telemetry-delivery
     interval: 30s
     rules:
