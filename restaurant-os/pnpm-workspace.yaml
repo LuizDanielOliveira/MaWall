@@ -51,13 +51,6 @@ overrides:
   postcss: ^8.5.18
   # GHSA-5qjj-4xww-7phc — chega via @prisma/client > prisma > @prisma/dev.
   valibot: ^1.4.2
-  # GHSA-gvwx-54wh-qm9j e vizinhos — recursao sem controle em caminho longo,
-  # DoS por estouro de pilha que nao da para capturar. Chega por `@railway/cli`,
-  # que e ferramenta de deploy e nao vai para bundle nenhum; mesmo assim conta,
-  # porque o audit olha o grafo TRAVADO e dependencia de desenvolvimento roda na
-  # maquina de quem builda. Oito advisories em serie na linha 7.x: o teto
-  # 7.5.21 fecha todos de uma vez.
-  tar: 7.5.21
   # GHSA-8j4g-w8fx-2239 — chega pelo socket.io-client do app do garcom.
   socket.io-parser: 4.2.7
   ws: 8.21.0
