@@ -8,7 +8,12 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type Bill, type PaymentMethod } from "../../lib/api";
+import {
+  api,
+  type Bill,
+  type BillSplit,
+  type PaymentMethod,
+} from "../../lib/api";
 import { Skeleton, SkeletonText } from "../../ui/components";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { PrintButton } from "../documents/PrintButton";
@@ -33,6 +38,21 @@ import {
 } from "./billing.utils";
 
 type Confirmation = "close-bill" | "close-session" | null;
+
+/** Quanto o quinhao ainda deve, ja descontando estornos dos seus pagamentos. */
+function splitRemainingCents(split: BillSplit): number {
+  const paid = (split.payments ?? []).reduce(
+    (total, payment) =>
+      total +
+      payment.amountCents -
+      (payment.reversals ?? []).reduce(
+        (reversed, reversal) => reversed + reversal.amountCents,
+        0,
+      ),
+    0,
+  );
+  return Math.max(0, split.totalCents - paid);
+}
 
 export function BillDetailPanel({
   bill,
@@ -129,24 +149,28 @@ export function BillDetailPanel({
   }
 
   const remaining = getRemainingCents(bill);
-  const selectedSplit = bill.splits?.find(
-    (split) => split.id === selectedSplitId,
-  );
-  const selectedSplitPaid = (selectedSplit?.payments ?? []).reduce(
-    (total, payment) =>
-      total +
-      payment.amountCents -
-      (payment.reversals ?? []).reduce(
-        (reversed, reversal) => reversed + reversal.amountCents,
-        0,
-      ),
+  const splits = bill.splits ?? [];
+  const selectedSplit = splits.find((split) => split.id === selectedSplitId);
+  // A divisao particiona o total que a conta tinha QUANDO foi dividida. Se a
+  // mesa retomou o consumo depois disso, sobra um saldo que nao pertence a
+  // quinhao nenhum — e o backend passa a aceita-lo SEM billSplitId. Sem esta
+  // conta a Central de Faturamento continuava desabilitando o formulario e
+  // pedindo um quinhao inexistente, deixando a conta impagavel por aqui.
+  const unallocatedRemaining = Math.max(
     0,
+    remaining -
+      splits.reduce((total, split) => total + splitRemainingCents(split), 0),
   );
-  const needsSplitSelection = (bill.splits?.length ?? 0) > 0 && !selectedSplit;
+  const needsSplitSelection =
+    splits.length > 0 && !selectedSplit && unallocatedRemaining <= 0;
+  // Teto do alvo: nenhum quinhao pode cobrar mais do que a conta ainda deve. Um
+  // desconto aplicado DEPOIS da divisao encolhe a conta sem encolher os
+  // quinhoes; sem o Math.min o formulario ja nasceria com um valor que o
+  // servidor recusa, e o operador so descobriria pelo erro.
   const paymentRemaining = selectedSplit
-    ? Math.max(0, selectedSplit.totalCents - selectedSplitPaid)
-    : needsSplitSelection
-      ? 0
+    ? Math.min(splitRemainingCents(selectedSplit), remaining)
+    : splits.length > 0
+      ? unallocatedRemaining
       : remaining;
   const requestedAt = getPaymentRequestedAt(bill);
   const tableId = bill.session?.table?.id ?? bill.session?.tableId;
@@ -289,7 +313,7 @@ export function BillDetailPanel({
         <>
           <BillSplitPanel
             items={bill.items ?? []}
-            splits={bill.splits ?? []}
+            splits={splits}
             disabled={!permissions.canSplit}
             busy={busyAction === "split-bill"}
             selectedId={selectedSplitId}

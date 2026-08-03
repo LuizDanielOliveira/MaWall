@@ -177,10 +177,28 @@ export function PaymentPanel({
   const selectedSplit =
     openSplits.find((split) => split.id === targetSplitId) ??
     (splits.length > 0 ? (openSplits[0] ?? null) : null);
-  const wholeBillLocked = splits.length > 0 && !selectedSplit;
+  // A divisao cobre so o consumo que existia quando ela foi feita. Se a mesa
+  // retomou o consumo depois de dividir, sobra um saldo que nao pertence a
+  // quinhao nenhum — e o backend passa a aceita-lo SEM billSplitId. Sem esta
+  // conta o botao continuava desabilitado pedindo "selecione um quinhao" que
+  // nao existe, e a mesa ficava presa na tela mesmo com a API destravada.
+  const unallocatedRemaining = Math.max(
+    0,
+    billRemaining -
+      splits.reduce((total, split) => total + splitRemainingCents(split), 0),
+  );
+  const wholeBillLocked =
+    splits.length > 0 && !selectedSplit && unallocatedRemaining <= 0;
+  // Teto do alvo: nenhum quinhao pode cobrar mais do que a CONTA ainda deve.
+  // Um desconto (ou item cancelado) aplicado DEPOIS da divisao encolhe a conta
+  // sem encolher os quinhoes; sem este Math.min a tela ofereceria os R$ 20 do
+  // quinhao numa conta que so deve R$ 10, e o operador so descobriria pela
+  // recusa do servidor — que aplica exatamente o mesmo teto.
   const targetRemaining = selectedSplit
-    ? splitRemainingCents(selectedSplit)
-    : billRemaining;
+    ? Math.min(splitRemainingCents(selectedSplit), billRemaining)
+    : splits.length > 0
+      ? unallocatedRemaining
+      : billRemaining;
 
   const evenShare =
     targetRemaining > 0

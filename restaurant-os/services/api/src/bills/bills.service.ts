@@ -8,7 +8,6 @@ import {
 } from '@nestjs/common';
 import {
   BillStatus,
-  BillSplitMode,
   IdempotencyKeyStatus,
   KitchenTicketStatus,
   OrderStatus,
@@ -902,6 +901,19 @@ export class BillsService {
         branchId,
       );
 
+      // O desconto encolhe a CONTA; as partes sao um snapshot do total de
+      // quando a mesa dividiu. Sem repropagar, cada quinhao continua cobrando o
+      // valor antigo e o desconto acaba caindo inteiro sobre quem paga por
+      // ultimo — quando nao vira cobranca a maior.
+      await this.reproportionSplits(
+        tx,
+        user.tenantId,
+        branchId,
+        bill.id,
+        recalculated.totalCents,
+        dto.discountCents - current.discountCents,
+      );
+
       if (current.tableSessionId) {
         await tx.tableSessionEvent.create({
           data: {
@@ -1327,14 +1339,23 @@ export class BillsService {
             'A parte selecionada nao pertence a esta conta.',
           );
         }
+        // Mesma definicao de "recebido" que `recalculateBill` usa para
+        // paidCents: pendencia Pix nao e dinheiro no caixa. Sem alinhar, as
+        // duas contas do mesmo fato divergiam e um quinhao podia ser dado como
+        // quitado por uma cobranca que ninguem pagou.
         const splitPaidCents = split.payments.reduce(
           (total, payment) =>
-            total +
-            payment.amountCents -
-            payment.reversals.reduce(
-              (reversed, reversal) => reversed + reversal.amountCents,
-              0,
-            ),
+            payment.method === PaymentMethod.PENDING
+              ? total
+              : total +
+                Math.max(
+                  0,
+                  payment.amountCents -
+                    payment.reversals.reduce(
+                      (reversed, reversal) => reversed + reversal.amountCents,
+                      0,
+                    ),
+                ),
           0,
         );
         splitRemainingCents = Math.max(0, split.totalCents - splitPaidCents);
@@ -1343,16 +1364,74 @@ export class BillsService {
           where: { tenantId: user.tenantId, branchId, billId: bill.id },
         })) > 0
       ) {
-        throw new BadRequestException(
-          'Selecione uma parte da divisao para registrar o pagamento.',
+        // A divisao e a particao de um SNAPSHOT do total: as partes cobrem o
+        // que a conta devia QUANDO foi dividida. Se a mesa volta a consumir
+        // (`resume`) ou recebe pedido novo, o total cresce e o excedente nao
+        // pertence a quinhao nenhum — e `split()` ja se trancou no primeiro
+        // pagamento (linha 983). Exigir um quinhao para esse excedente e o que
+        // deixava a conta impagavel e a mesa presa em WAITING_PAYMENT.
+        // Enquanto as partes cobrirem a conta inteira, a exigencia continua.
+        const allocated = await tx.billSplit.aggregate({
+          where: { tenantId: user.tenantId, branchId, billId: bill.id },
+          _sum: { totalCents: true },
+        });
+        const unallocatedCents = Math.max(
+          0,
+          recalculatedBefore.totalCents - (allocated._sum.totalCents ?? 0),
+        );
+        // O saldo fora das partes tambem tem de DESCONTAR o que ja foi pago
+        // sem quinhao, senao ele seria um balde estatico e o mesmo excedente
+        // poderia ser cobrado quantas vezes o operador registrasse.
+        const unallocatedPayments = await tx.externalPaymentRecord.findMany({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            billId: bill.id,
+            billSplitId: null,
+            // Mesma regra de `paidCents` (recalculateBill): pendencia Pix nao
+            // e dinheiro recebido.
+            method: { not: PaymentMethod.PENDING },
+          },
+          select: {
+            amountCents: true,
+            reversals: { select: { amountCents: true } },
+          },
+        });
+        const unallocatedPaidCents = unallocatedPayments.reduce(
+          (total, payment) =>
+            total +
+            Math.max(
+              0,
+              payment.amountCents -
+                payment.reversals.reduce(
+                  (reversed, reversal) => reversed + reversal.amountCents,
+                  0,
+                ),
+            ),
+          0,
+        );
+        splitRemainingCents = Math.max(
+          0,
+          unallocatedCents - unallocatedPaidCents,
         );
       }
 
-      const targetRemainingCents = splitRemainingCents ?? remainingCents;
+      // Nenhum alvo pode cobrar mais do que a CONTA ainda deve. Na conta sadia
+      // soma(partes) == total e este teto nunca morde; quando a divisao ficou
+      // MAIOR que a conta (desconto ou item cancelado depois de dividir) ele e
+      // a unica coisa entre o cliente e uma cobranca a maior.
+      const targetRemainingCents = Math.min(
+        splitRemainingCents ?? remainingCents,
+        remainingCents,
+      );
 
       if (targetRemainingCents <= 0) {
         throw new BadRequestException(
-          dto.billSplitId ? 'Esta parte ja esta paga' : 'Conta ja esta paga',
+          remainingCents <= 0
+            ? 'Conta ja esta paga'
+            : dto.billSplitId
+              ? 'Esta parte ja esta paga'
+              : 'Selecione uma parte da divisao para registrar o pagamento.',
         );
       }
 
@@ -2192,6 +2271,108 @@ export class BillsService {
       },
       data: { isPaid: paidCents >= split.totalCents },
     });
+  }
+
+  /**
+   * Reajusta as partes quando o total da conta muda DEPOIS da divisao.
+   *
+   * A divisao e a particao de um snapshot: `split()` se tranca no primeiro
+   * pagamento, entao ninguem mais redivide. O que sobra e manter o invariante
+   * "soma das partes == porcao dividida da conta" por fora.
+   *
+   * Duas regras governam o ajuste, e as duas existem por causa de dinheiro:
+   *
+   * 1. O ajuste vale sobre o DELTA (o desconto), nao sobre o total. Consumo que
+   *    entrou depois da divisao nao pertence a quinhao nenhum — ele fica como
+   *    saldo nao alocado, cobravel sem parte (ver `registerPaymentInternal`).
+   *    Espalhar esse consumo pelas partes cobraria a sobremesa de um na conta
+   *    de todos.
+   * 2. O que ja foi RECEBIDO e piso. Nenhuma parte encolhe abaixo do que ela
+   *    ja pagou: reduzir isso seria prometer um troco que ninguem devolveu. Se
+   *    o desconto exigir esse troco, ele e recusado com a saida explicita —
+   *    estornar o pagamento primeiro.
+   */
+  private async reproportionSplits(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    billId: string,
+    billTotalCents: number,
+    reductionCents: number,
+  ) {
+    if (reductionCents === 0) return;
+
+    const splits = await tx.billSplit.findMany({
+      where: { tenantId, branchId, billId },
+      include: { payments: { include: { reversals: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (splits.length === 0) return;
+
+    const paidPerSplit = splits.map((split) =>
+      split.payments.reduce(
+        (total, payment) =>
+          // Piso e dinheiro RECEBIDO. Pendencia Pix nao entra: ela subiria o
+          // piso e o desconto seria recusado por causa de um pagamento que
+          // ninguem fez. Mesma definicao que `recalculateBill` usa.
+          payment.method === PaymentMethod.PENDING
+            ? total
+            : total +
+              Math.max(
+                0,
+                payment.amountCents -
+                  payment.reversals.reduce(
+                    (reversed, reversal) => reversed + reversal.amountCents,
+                    0,
+                  ),
+              ),
+        0,
+      ),
+    );
+    const paidTotalCents = paidPerSplit.reduce(
+      (total, paid) => total + paid,
+      0,
+    );
+    const allocatedCents = splits.reduce(
+      (total, split) => total + split.totalCents,
+      0,
+    );
+    const targetCents = Math.min(
+      billTotalCents,
+      Math.max(0, allocatedCents - reductionCents),
+    );
+
+    if (targetCents < paidTotalCents) {
+      throw new BadRequestException(
+        'O desconto deixaria as partes abaixo do que ja foi recebido. Estorne o pagamento da parte antes de aplicar este desconto.',
+      );
+    }
+
+    const remainingPerSplit = splits.map((split, index) =>
+      Math.max(0, split.totalCents - paidPerSplit[index]),
+    );
+    // Todas as partes quitadas e ainda sobra saldo: nao ha quinhao aberto para
+    // receber a diferenca. Ela vira saldo nao alocado em vez de reabrir uma
+    // parte que o cliente ja pagou e foi embora.
+    if (remainingPerSplit.every((remaining) => remaining === 0)) return;
+
+    const owedCents = targetCents - paidTotalCents;
+    const shares =
+      owedCents > 0
+        ? this.allocateCents(owedCents, remainingPerSplit)
+        : remainingPerSplit.map(() => 0);
+
+    for (const [index, split] of splits.entries()) {
+      const nextTotalCents = paidPerSplit[index] + shares[index];
+      if (nextTotalCents === split.totalCents) continue;
+      await tx.billSplit.update({
+        where: {
+          tenantId_branchId_id: { tenantId, branchId, id: split.id },
+        },
+        data: { totalCents: nextTotalCents },
+      });
+      await this.recalculateSplitPaymentState(tx, tenantId, branchId, split.id);
+    }
   }
 
   private buildSplitPlans(

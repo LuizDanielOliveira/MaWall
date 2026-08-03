@@ -6,6 +6,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { PaymentMethod } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { BillsService } from '../bills/bills.service';
 import { PrismaService } from '../database/prisma.service';
@@ -88,7 +89,8 @@ export class PaymentChargesService {
         );
       }
 
-      let dueCents = Math.max(0, bill.totalCents - bill.paidCents);
+      const billRemainingCents = Math.max(0, bill.totalCents - bill.paidCents);
+      let dueCents = billRemainingCents;
       if (input.billSplitId) {
         const split = await tx.billSplit.findFirst({
           where: {
@@ -120,10 +122,63 @@ export class PaymentChargesService {
           where: { tenantId: user.tenantId, branchId, billId },
         })) > 0
       ) {
-        throw new BadRequestException(
-          'Selecione uma parte da divisao para gerar o Pix.',
+        // Mesma regra do bills.registerPayment: as partes cobrem o SNAPSHOT do
+        // total no momento da divisao. Consumo retomado depois disso vira saldo
+        // sem dono, que `split()` nao consegue mais rateiar (ele se tranca no
+        // primeiro pagamento). Exigir um quinhao para esse excedente deixava a
+        // conta impagavel tambem pelo Pix — a porta paralela tem de aceitar o
+        // mesmo que o registro manual aceita, senao o QR mente sobre a regra.
+        const allocated = await tx.billSplit.aggregate({
+          where: { tenantId: user.tenantId, branchId, billId },
+          _sum: { totalCents: true },
+        });
+        const unallocatedCents = Math.max(
+          0,
+          bill.totalCents - (allocated._sum.totalCents ?? 0),
         );
+        // O saldo fora das partes desconta o que ja foi pago sem quinhao, senao
+        // ele seria um balde estatico e o mesmo excedente renderia um QR novo a
+        // cada clique.
+        const unallocatedPayments = await tx.externalPaymentRecord.findMany({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            billId,
+            billSplitId: null,
+            // Mesma regra de `paidCents`: pendencia nao e dinheiro recebido.
+            method: { not: PaymentMethod.PENDING },
+          },
+          select: {
+            amountCents: true,
+            reversals: { select: { amountCents: true } },
+          },
+        });
+        const unallocatedPaidCents = unallocatedPayments.reduce(
+          (total, payment) =>
+            total +
+            Math.max(
+              0,
+              payment.amountCents -
+                payment.reversals.reduce(
+                  (reversed, reversal) => reversed + reversal.amountCents,
+                  0,
+                ),
+            ),
+          0,
+        );
+        dueCents = Math.max(0, unallocatedCents - unallocatedPaidCents);
+        if (dueCents <= 0) {
+          throw new BadRequestException(
+            'Selecione uma parte da divisao para gerar o Pix.',
+          );
+        }
       }
+      // Nenhum alvo cobra mais do que a CONTA ainda deve. Na conta sadia
+      // soma(partes) == total e o teto nunca morde; com desconto aplicado
+      // depois da divisao o quinhao fica MAIOR que o saldo, e sem este Math.min
+      // o Pix emitiria um QR a maior — dinheiro que entra de verdade no
+      // provedor e que o dominio depois recusa em `registerPayment`.
+      dueCents = Math.min(dueCents, billRemainingCents);
       if (input.amountCents > dueCents) {
         throw new BadRequestException(
           `Cobranca (${input.amountCents}) maior que o saldo devido (${dueCents}).`,
