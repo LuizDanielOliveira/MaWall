@@ -8,6 +8,7 @@ import {
   IntegrationMode,
   IntegrationRecordOperation,
   OnboardingRunStatus,
+  OnboardingStepStatus,
   SubscriptionStatus,
   UserStatus,
 } from '@prisma/client';
@@ -279,7 +280,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     ).toBe(true);
   });
 
-  it('executa onboarding real, valida evidencia, isola run de outro tenant e conclui somente quando pronto', async () => {
+  it('executa onboarding real, recusa carimbo do cliente, isola run de outro tenant e trava go-live sem emissor fiscal homologado', async () => {
     const token = await tokenFor(MANAGER);
     const started = await request(app.getHttpServer())
       .post('/api/onboarding/start')
@@ -296,39 +297,154 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     const requiredKeys = steps
       .filter((step) => step.required === true)
       .map((step) => requireString(step.key, 'onboarding step key'));
-    expect(requiredKeys).toHaveLength(6);
 
+    // Lista LITERAL, e nao `STANDARD_ONBOARDING_STEPS` importado do produto:
+    // um contrato que le a mesma constante que valida nao consegue reprovar
+    // nada. Mudar o blueprint tem que obrigar a revisar esta linha — foi
+    // exatamente o que faltou quando `payments_setup` e `fiscal_setup` viraram
+    // obrigatorios e este spec continuou pedindo 6 etapas.
+    expect(requiredKeys).toEqual([
+      'business_profile',
+      'branch_operations',
+      'catalog',
+      'team_access',
+      'payments_setup',
+      'fiscal_setup',
+      'impact_baseline',
+      'go_live_review',
+    ]);
+
+    // O cliente NAO carimba conclusao. Quem conclui uma etapa e o verificador
+    // de sistema, que le fatos do proprio banco; a UI enviando `COMPLETED`
+    // (com ou sem evidencia bem formada) e recusada em conflito.
     await request(app.getHttpServer())
       .post(`/api/onboarding/${runId}/steps/${requiredKeys[0]}`)
       .set('Authorization', `Bearer ${token}`)
       .send({ status: 'COMPLETED' })
-      .expect(400);
+      .expect(409);
+    await request(app.getHttpServer())
+      .post(`/api/onboarding/${runId}/steps/${requiredKeys[0]}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        status: 'COMPLETED',
+        evidence: {
+          kind: 'EXTERNAL_REFERENCE',
+          capturedAt: new Date().toISOString(),
+          summary: 'Carimbo fabricado pela UI.',
+          reference: 'onda3-http-e2e',
+        },
+      })
+      .expect(409);
 
+    // Etapa obrigatoria tambem nao pode ser ignorada.
+    await request(app.getHttpServer())
+      .post(`/api/onboarding/${runId}/steps/${requiredKeys[0]}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ status: 'SKIPPED' })
+      .expect(409);
+
+    // Isolamento: nem a atualizacao nem o verificador enxergam o run do outro
+    // tenant, mesmo com o id correto em maos.
     await request(app.getHttpServer())
       .post(`/api/onboarding/${TENANT_B_RUN_ID}/steps/business_profile`)
       .set('Authorization', `Bearer ${token}`)
       .send({ status: 'IN_PROGRESS' })
       .expect(400);
+    await request(app.getHttpServer())
+      .post(`/api/onboarding/${TENANT_B_RUN_ID}/steps/business_profile/verify`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({})
+      .expect(400);
 
-    for (const key of requiredKeys) {
-      await request(app.getHttpServer())
-        .post(`/api/onboarding/${runId}/steps/${key}`)
-        .set('Authorization', `Bearer ${token}`)
-        .send({
-          status: 'COMPLETED',
-          evidence: { source: 'onda3-http-e2e', reference: key },
-        })
-        .expect(201);
-    }
-
-    const completed = await request(app.getHttpServer())
-      .post(`/api/onboarding/${runId}/complete`)
+    // Sem os fatos no sistema o verificador BLOQUEIA em vez de concluir, e o
+    // run inteiro cai para BLOCKED.
+    const blocked = await request(app.getHttpServer())
+      .post(`/api/onboarding/${runId}/steps/catalog/verify`)
       .set('Authorization', `Bearer ${token}`)
       .send({})
       .expect(201);
-    expect(requireRecord(jsonBody(completed), 'completed run').status).toBe(
-      OnboardingRunStatus.COMPLETED,
+    expect(stepOf(blocked, 'catalog')).toMatchObject({
+      status: OnboardingStepStatus.BLOCKED,
+      completedAt: null,
+    });
+    expect(
+      requireString(
+        stepOf(blocked, 'catalog').blockedReason,
+        'catalog blocked reason',
+      ),
+    ).toContain('categoria');
+    expect(requireRecord(jsonBody(blocked), 'blocked run').status).toBe(
+      OnboardingRunStatus.BLOCKED,
     );
+
+    await request(app.getHttpServer())
+      .post(`/api/onboarding/${runId}/complete`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({})
+      .expect(409);
+
+    await seedGoLiveFacts();
+
+    // Com os fatos reais, o mesmo verificador conclui — sem nenhuma evidencia
+    // vinda do cliente.
+    for (const key of requiredKeys) {
+      if (key === 'fiscal_setup' || key === 'go_live_review') continue;
+      const verified = await request(app.getHttpServer())
+        .post(`/api/onboarding/${runId}/steps/${key}/verify`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({})
+        .expect(201);
+      expect({ key, ...stepOf(verified, key) }).toMatchObject({
+        key,
+        status: OnboardingStepStatus.COMPLETED,
+        blockedReason: null,
+      });
+      expect(
+        requireRecord(stepOf(verified, key).evidence, `${key} evidence`).kind,
+      ).toBe('SYSTEM_VERIFICATION');
+    }
+
+    // PAREDE DE PRODUTO, nao defeito: `fiscalVerification` recusa go-live
+    // enquanto nao houver emissor NFC-e homologado ligado ao fechamento. Nao
+    // existe dado de teste que faca esta etapa passar, e e assim de proposito.
+    const fiscal = await request(app.getHttpServer())
+      .post(`/api/onboarding/${runId}/steps/fiscal_setup/verify`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({})
+      .expect(201);
+    expect(stepOf(fiscal, 'fiscal_setup')).toMatchObject({
+      status: OnboardingStepStatus.BLOCKED,
+      completedAt: null,
+    });
+    expect(
+      requireString(
+        stepOf(fiscal, 'fiscal_setup').blockedReason,
+        'fiscal blocked reason',
+      ),
+    ).toContain('NFC-e');
+
+    const goLive = await request(app.getHttpServer())
+      .post(`/api/onboarding/${runId}/steps/go_live_review/verify`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({})
+      .expect(201);
+    expect(stepOf(goLive, 'go_live_review')).toMatchObject({
+      status: OnboardingStepStatus.BLOCKED,
+    });
+    expect(
+      requireString(
+        stepOf(goLive, 'go_live_review').blockedReason,
+        'go-live blocked reason',
+      ),
+    ).toContain('fiscal_setup');
+
+    // Fail-closed no encerramento: o run nao conclui com etapa obrigatoria
+    // bloqueada, por mais que todas as outras tenham evidencia de sistema.
+    await request(app.getHttpServer())
+      .post(`/api/onboarding/${runId}/complete`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({})
+      .expect(409);
 
     const current = await request(app.getHttpServer())
       .get('/api/onboarding/current')
@@ -336,7 +452,20 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
       .expect(200);
     const currentBody = requireRecord(jsonBody(current), 'current onboarding');
     expect(currentBody.id).toBe(runId);
-    expect(currentBody.status).toBe(OnboardingRunStatus.COMPLETED);
+    expect(currentBody.status).toBe(OnboardingRunStatus.BLOCKED);
+    expect(
+      requireArray(currentBody.steps, 'current onboarding steps')
+        .map((entry) => requireRecord(entry, 'current onboarding step'))
+        .filter((step) => step.status === OnboardingStepStatus.COMPLETED)
+        .map((step) => step.key),
+    ).toEqual([
+      'business_profile',
+      'branch_operations',
+      'catalog',
+      'team_access',
+      'payments_setup',
+      'impact_baseline',
+    ]);
   });
 
   it('fecha sync, assessment, replay integral e nova reconciliacao da integracao com tenant e step-up', async () => {
@@ -1616,6 +1745,57 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     });
   }
 
+  /**
+   * Os fatos que os verificadores de sistema do onboarding leem. Cada escrita
+   * aqui existe para destravar UMA verificacao especifica — nada de seed
+   * generico: se um verificador mudar de exigencia, o teste tem que quebrar
+   * apontando para a linha que deixou de ser suficiente.
+   */
+  async function seedGoLiveFacts() {
+    // `branch_operations` + `payments_setup`: politicas da filial salvas.
+    await prisma.branchSettings.upsert({
+      where: {
+        tenantId_branchId: { tenantId: TENANT_A_ID, branchId: BRANCH_A_ID },
+      },
+      update: {},
+      create: { tenantId: TENANT_A_ID, branchId: BRANCH_A_ID },
+    });
+    // `branch_operations`: mapa do salao salvo.
+    await prisma.floorMap.create({
+      data: {
+        tenantId: TENANT_A_ID,
+        branchId: BRANCH_A_ID,
+        name: 'Salao HTTP E2E',
+        isActive: true,
+        data: { areas: [], objects: [] },
+      },
+    });
+    // `catalog`: ao menos uma categoria e um produto vendavel.
+    const category = await prisma.category.create({
+      data: {
+        tenantId: TENANT_A_ID,
+        branchId: BRANCH_A_ID,
+        name: 'Categoria HTTP E2E',
+      },
+    });
+    await prisma.product.create({
+      data: {
+        tenantId: TENANT_A_ID,
+        branchId: BRANCH_A_ID,
+        categoryId: category.id,
+        name: 'Produto do onboarding',
+        priceCents: 2_500,
+        isActive: true,
+      },
+    });
+    // `team_access`: usuario ATIVO, com senha configurada e cargo associado.
+    // O seed do describe ja da o cargo ao MANAGER; falta a senha configurada.
+    await prisma.user.update({
+      where: { id: MANAGER_ID },
+      data: { passwordConfiguredAt: new Date() },
+    });
+  }
+
   async function currentSubscriptionId(tenantId: string) {
     const subscription = await prisma.tenantSubscription.findFirstOrThrow({
       where: {
@@ -1691,6 +1871,16 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
 function jsonBody(response: Response): unknown {
   const parsed: unknown = JSON.parse(response.text);
   return parsed;
+}
+
+/** Uma etapa nomeada dentro da resposta de um run de onboarding. */
+function stepOf(response: Response, key: string): Record<string, unknown> {
+  const body = requireRecord(jsonBody(response), 'onboarding run');
+  const step = requireArray(body.steps, 'onboarding steps')
+    .map((entry) => requireRecord(entry, 'onboarding step'))
+    .find((entry) => entry.key === key);
+  if (!step) throw new Error(`Etapa ${key} ausente na resposta do onboarding`);
+  return step;
 }
 
 function requireRecord(value: unknown, label: string): Record<string, unknown> {

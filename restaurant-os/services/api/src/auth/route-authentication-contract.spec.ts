@@ -8,6 +8,14 @@ import { APP_GUARD } from '@nestjs/core';
 import { AppModule } from '../app.module';
 import { PUBLIC_ROUTE_KEY } from './decorators/public-route.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from './jwt.constants';
+
+/**
+ * Token interno do `@nestjs/jwt` (`JWT_MODULE_OPTIONS`). É uma string simples e
+ * não é reexportada pela raiz do pacote; declará-la aqui evita depender de um
+ * caminho `dist/` privado, e o teste falha alto se o valor mudar de versão.
+ */
+const JWT_MODULE_OPTIONS_TOKEN = 'JWT_MODULE_OPTIONS';
 
 /**
  * O `JwtAuthGuard` é `APP_GUARD`: toda rota nasce FECHADA. Abrir exige
@@ -108,6 +116,36 @@ describe('contrato de autenticação das rotas', () => {
     expect(globalGuards).toContain(JwtAuthGuard.name);
   });
 
+  it('registra o JwtModule uma única vez, com algoritmo, emissor e audiência pinados', () => {
+    // O guard global acima só vale o que vale o JwtService que ele injeta.
+    //
+    // Um segundo `JwtModule.register({})` em qualquer módulo cria outro
+    // JwtService — sem `algorithms`, sem `issuer`, sem `audience` — e, por ser
+    // import do próprio módulo, ele VENCE o global do `AuthModule` para tudo
+    // que é instanciado ali, inclusive o `JwtAuthGuard` daquelas rotas.
+    // `app.get(JwtService)` passa a devolver o instrumento sem trava.
+    //
+    // Isso não é hipotético: `users`, `branches` e `tenants` carregavam esse
+    // registro morto (nenhum provider deles injeta JwtService), e por causa
+    // dele as duas suítes e2e de banco assinavam tokens sem `aud` — tokens que
+    // a própria API recusava com 401. O CI ficou vermelho meses por isto.
+    const registrations = collectJwtModuleOptions();
+
+    expect(registrations).toHaveLength(1);
+    expect(registrations[0]).toMatchObject({
+      signOptions: {
+        algorithm: JWT_ALGORITHM,
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      },
+      verifyOptions: {
+        algorithms: [JWT_ALGORITHM],
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      },
+    });
+  });
+
   it('encontra o grafo de rotas do AppModule', () => {
     // Sanidade: se a travessia quebrar (mudança no Nest, módulo dinâmico novo),
     // o teste passaria vazio e daria falsa segurança. Este número é um piso,
@@ -193,6 +231,53 @@ function collectRoutes() {
   }
 
   return collected;
+}
+
+/**
+ * Todas as opções passadas a `JwtModule.register*` alcançáveis pelo grafo de
+ * `imports` do `AppModule` — uma entrada por REGISTRO, não por módulo, que é
+ * exatamente o que precisa ser contado aqui.
+ */
+function collectJwtModuleOptions() {
+  const options: unknown[] = [];
+  const visited = new Set<unknown>();
+  const queue: unknown[] = [AppModule];
+
+  while (queue.length > 0) {
+    const entry = queue.shift();
+    const moduleClass = unwrapModule(entry);
+    if (!moduleClass) continue;
+
+    // A leitura do registro vem ANTES do corte por `visited`: todas as
+    // instâncias dinâmicas do JwtModule desembrulham para a MESMA classe, e
+    // cortar antes esconderia justamente o registro duplicado que procuramos.
+    if ((moduleClass as { name?: string }).name === 'JwtModule') {
+      const providers = (entry as { providers?: unknown[] }).providers ?? [];
+      for (const provider of providers) {
+        if (
+          provider &&
+          typeof provider === 'object' &&
+          (provider as { provide?: unknown }).provide ===
+            JWT_MODULE_OPTIONS_TOKEN
+        ) {
+          options.push((provider as { useValue?: unknown }).useValue);
+        }
+      }
+    }
+
+    if (visited.has(moduleClass)) continue;
+    visited.add(moduleClass);
+
+    const imports: unknown = Reflect.getMetadata(
+      MODULE_METADATA.IMPORTS,
+      moduleClass,
+    );
+    if (Array.isArray(imports)) {
+      queue.push(...(imports as unknown[]));
+    }
+  }
+
+  return options;
 }
 
 /** Percorre `imports` recursivamente, tolerando módulos dinâmicos e ciclos. */
