@@ -59074,7 +59074,7 @@
       }
     },
     "tablet-landscape:/app/floor": {
-      "signatureSha256": "d0540d127a05dd39a1ce4b4e53baf5163ce7dd2de57d8a8f8fb5544618c6ac0b",
+      "signatureSha256": "718fb2fb42f663858825af920ddbc047621c2d32ca2fca367db6bb86e1ddbef7",
       "contract": {
         "path": "/app/floor",
         "viewport": "tablet-landscape",
@@ -59111,7 +59111,7 @@
               "x": 96,
               "y": 104,
               "width": 888,
-              "height": 784
+              "height": 712
             },
             "backgroundColor": "rgb(23, 23, 25)",
             "color": "rgb(245, 241, 235)",
@@ -59128,7 +59128,7 @@
               "x": 72,
               "y": 0,
               "width": 940,
-              "height": 912
+              "height": 840
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -59196,7 +59196,7 @@
               "x": 96,
               "y": 172,
               "width": 888,
-              "height": 716
+              "height": 644
             },
             "backgroundColor": "oklab(0.215503 0.00417818 -0.00158926)",
             "color": "rgb(245, 241, 235)",
@@ -59548,7 +59548,7 @@
               "x": 100,
               "y": 172,
               "width": 888,
-              "height": 716
+              "height": 644
             },
             "backgroundColor": "oklab(0.215503 0.00417818 -0.00158926)",
             "color": "rgb(245, 241, 235)",
@@ -59565,10 +59565,10 @@
               "status-available"
             ],
             "rect4": {
-              "x": 172,
-              "y": 260,
-              "width": 104,
-              "height": 108
+              "x": 208,
+              "y": 252,
+              "width": 92,
+              "height": 96
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -59581,7 +59581,7 @@
             "classes": [],
             "rect4": {
               "x": 864,
-              "y": 840,
+              "y": 768,
               "width": 32,
               "height": 32
             },
@@ -59596,7 +59596,7 @@
             "classes": [],
             "rect4": {
               "x": 900,
-              "y": 840,
+              "y": 768,
               "width": 32,
               "height": 32
             },
@@ -59613,7 +59613,7 @@
             ],
             "rect4": {
               "x": 936,
-              "y": 840,
+              "y": 768,
               "width": 32,
               "height": 32
             },

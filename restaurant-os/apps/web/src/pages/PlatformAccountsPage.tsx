@@ -29,6 +29,7 @@ import {
 } from "../components/platform/PlatformTenantPanels";
 import { api, ApiError } from "../lib/api";
 import { config } from "../lib/config";
+import { isQualityAuditMode } from "../realtime/quality-audit-mode";
 import { clearSessionQueryCache } from "../lib/session-query-isolation";
 import {
   PLATFORM_TENANT_TABS,
@@ -336,6 +337,9 @@ export function PlatformAccountsPage() {
   // --- socket dedicado: recebe `platform.activity` (sala platform, super-admin) ---
   useEffect(() => {
     if (!isSuper) return;
+    // Mesma costura do RealtimeProvider: este socket e independente daquele e
+    // reconectaria sozinho durante a auditoria, mexendo no indicador `live`.
+    if (isQualityAuditMode()) return;
     const socket: Socket = io(config.realtimeUrl, {
       withCredentials: true,
       transports: ["websocket"],
