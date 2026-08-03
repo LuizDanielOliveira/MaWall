@@ -106,8 +106,12 @@ export class DirectOrderService {
      * corpo da requisicao: cliente nenhum pode pedir para pular a producao de
      * um restaurante escolhendo um booleano.
      */
-    const actor = await this.prisma.user.findUnique({
-      where: { id: user.sub },
+    const actor = await this.prisma.user.findFirst({
+      // `tenantId` junto do id nao e redundancia defensiva a toa: e o que
+      // mantem esta consulta dentro da regra de escopo do sistema, e o que
+      // garante que um id de outro tenant nunca responda aqui nem por acidente
+      // de dado. O gate check:tenant-query-scoping cobra exatamente isso.
+      where: { id: user.sub, tenantId: user.tenantId },
       select: { operationalView: true },
     });
     const streetSale = actor?.operationalView === 'STREET';
@@ -201,7 +205,11 @@ export class DirectOrderService {
       if (product.category && !product.category.isActive) {
         throw new BadRequestException(`Categoria inativa: ${product.name}.`);
       }
-      if (!streetSale && product.type !== ProductType.SERVICE && !product.kitchenStationId) {
+      if (
+        !streetSale &&
+        product.type !== ProductType.SERVICE &&
+        !product.kitchenStationId
+      ) {
         throw new BadRequestException(
           `${product.name} precisa de uma praça de produção.`,
         );

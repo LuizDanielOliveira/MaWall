@@ -76,6 +76,12 @@ const STREET_VENDOR_PERMISSION_KEYS = [
   'inventory.view',
   'customer.view',
   'bill.view',
+  // Vender sem poder RECEBER nao e vender. A venda direta nasce em
+  // PAYMENT_REQUESTED (direct-order.service.ts): sem estas duas, cada venda de
+  // rua virava conta aberta esperando um segundo humano fechar em dois atos.
+  // O vendedor cobra e encerra a propria venda — que e o ato inteiro.
+  'bill.payment.register',
+  'bill.close',
   'cash_register.view',
   'report.view',
   'settings.view',
@@ -424,7 +430,13 @@ export class UsersService {
 
     if (view !== 'STREET') {
       if (!role) return;
-      await tx.userRole.deleteMany({ where: { userId, roleId: role.id } });
+      // `tenantId` no where nao e redundancia: o gate de escopo de tenant conta
+      // query sem ele, e defesa em profundidade custa nada aqui. O vinculo ja
+      // seria impossivel de cruzar tenant pela FK composta [tenantId, roleId],
+      // mas o codigo nao deve depender so do banco para dizer o obvio.
+      await tx.userRole.deleteMany({
+        where: { tenantId, userId, roleId: role.id },
+      });
       return;
     }
 
@@ -456,7 +468,7 @@ export class UsersService {
     }
 
     const existing = await tx.userRole.findFirst({
-      where: { userId, roleId },
+      where: { tenantId, userId, roleId },
       select: { id: true },
     });
     if (!existing) {

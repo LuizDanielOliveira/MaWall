@@ -203,3 +203,38 @@
 
 .sell-empty { margin: 0; padding: 1.4rem 0; color: var(--ros-text-muted); font-size: .88rem; }
 .sell-error { margin: 0; color: var(--ros-danger); font-size: .84rem; font-weight: 650; }
+
+/* ==========================================================================
+   A BARRA DE VENDA NAO PODE FICAR EMBAIXO DA NAVEGACAO.
+   ==========================================================================
+   DEFEITO MEDIDO, e era fatal para a feature. `.sell-bar` era
+   `position: fixed; inset-block-end: 0; z-index: 4`. A barra de navegacao do
+   shell (`.ros-bottom-bar`, operations-shell-v2.css:2444) e
+   `position: fixed; bottom: 0; z-index: 60` e aparece em telas ate 700px.
+
+   Mesmo canto, mesma camada, e a navegacao ganhava por 56 pontos de z-index.
+   No celular — o aparelho para o qual esta tela existe — o botao "Registrar
+   venda" ficava COBERTO. Tocar nele trocava de secao, e como o carrinho vive em
+   useState, a troca APAGAVA a venda em andamento. Vender era impossivel.
+
+   A correcao nao e subir o z-index e sobrepor a navegacao (isso trocaria um
+   bloqueio por outro: o vendedor perderia o acesso as outras secoes). A barra
+   sobe para DESCANSAR EM CIMA da navegacao, e o respiro do fim da pagina cresce
+   para os dois somados — assim o ultimo produto da lista continua alcancavel.
+
+   O mesmo breakpoint de 700px do shell, de proposito: se um dia ele mudar, os
+   dois precisam mudar juntos, e o comentario diz onde.
+   ========================================================================== */
+@media (max-width: 700px) {
+  .sell-bar {
+    inset-block-end: calc(64px + env(safe-area-inset-bottom, 0px));
+    /* Abaixo da navegacao (60) de proposito: se por algum motivo se tocarem,
+       quem tem de vencer e a navegacao, nunca a barra de venda. */
+    z-index: 50;
+    padding-block-end: 0.7rem;
+  }
+
+  .sell-page {
+    padding-block-end: calc(11rem + env(safe-area-inset-bottom, 0px));
+  }
+}
