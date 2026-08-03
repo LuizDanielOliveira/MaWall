@@ -379,6 +379,38 @@ describe('BillsService divided bill vs. bill total', () => {
     expect(untouched.totalCents).toBe(FIRST_ROUND_CENTS);
     expect(sumSplits(untouched)).toBe(FIRST_ROUND_CENTS);
   });
+
+  /**
+   * O caminho INDIVISO, que e o do dia a dia. A regra "o que ja foi recebido e
+   * piso" nasceu dentro de `reproportionSplits`, que retorna cedo quando nao ha
+   * partes — entao a conta comum ficava de fora e o desconto podia deixar o
+   * total ABAIXO do que ja entrou no caixa, sem troco e sem estorno.
+   */
+  it('recusa o desconto que deixaria a conta comum abaixo do que ja foi recebido', async () => {
+    const fixture = await seedOccupiedTable(prismaControl);
+    tenantIds.add(fixture.tenantId);
+    const user = actor(fixture.tenantId, fixture.branchId);
+
+    await service.requestPayment(user, fixture.billId, {});
+    await service.registerPayment(
+      user,
+      fixture.billId,
+      { method: PaymentMethod.CASH, amountCents: 3_900 },
+      `pay-most-${randomUUID()}`,
+    );
+
+    await expect(
+      service.applyDiscount(user, fixture.billId, {
+        discountCents: 800,
+        note: 'Desconto depois de quase tudo pago',
+      }),
+    ).rejects.toThrow('abaixo do que ja foi recebido');
+
+    const untouched = await service.findOne(user, fixture.billId);
+    expect(untouched.discountCents).toBe(0);
+    expect(untouched.totalCents).toBe(FIRST_ROUND_CENTS);
+    expect(untouched.paidCents).toBe(3_900);
+  });
 });
 
 function sumSplits(bill: { splits: Array<{ totalCents: number }> }) {

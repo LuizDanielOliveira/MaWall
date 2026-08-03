@@ -318,8 +318,114 @@ export interface DiscardDeadLetterRequest {
   deadLetterJobId: string;
   confirmation: string;
   expectedGroupKey: string;
-  expectedScopeRevision: string;
+  /**
+   * Revisao do escopo aprovada no preview. `null` existe apenas para itens de
+   * lote, onde o operador nao aprovou o retrato de um grupo isolado e sim a
+   * tarefa de origem inteira; nesse caso a expectativa verificada e a
+   * identidade declarada no lote. A rota de grupo unico continua exigindo o
+   * sha256 do preview.
+   */
+  expectedScopeRevision: string | null;
   reason: string;
   category: DeadLetterDiscardCategory;
   actor: RedriveActor;
+}
+
+/**
+ * Teto de grupos por requisicao de lote. Com throttle de 5 requisicoes por
+ * minuto, este teto e o que define a vazao maxima da drenagem (5 x teto por
+ * minuto). Ele existe para manter uma requisicao com custo previsivel: cada
+ * grupo ainda paga lock, journal, fence e remocao proprios.
+ */
+export const DEAD_LETTER_BATCH_MAX_GROUPS = 200;
+
+/** Grupos resolvidos em paralelo dentro de um lote. */
+export const DEAD_LETTER_BATCH_CONCURRENCY = 4;
+
+export interface DeadLetterBatchRequestBase {
+  /** Tarefa de origem aprovada para o lote inteiro. */
+  sourceJobName: BackgroundJobName | 'unknown';
+  /** Restringe o lote a uma fila de origem quando informado. */
+  sourceQueue?: BackgroundSourceQueueName | null;
+  /** Restringe o lote a um numero exato de tentativas quando informado. */
+  attempts?: number | null;
+  /** Selecao explicita; quando ausente, o lote filtra pela tarefa de origem. */
+  deadLetterJobIds?: readonly string[] | null;
+  limit: number;
+  confirmation: string;
+  reason: string;
+  actor: RedriveActor;
+}
+
+export type RedriveBatchRequest = DeadLetterBatchRequestBase;
+
+export interface DiscardDeadLetterBatchRequest extends DeadLetterBatchRequestBase {
+  category: DeadLetterDiscardCategory;
+}
+
+export type DeadLetterBatchItemStatus =
+  | 'RESOLVED'
+  | 'ALREADY_RESOLVED'
+  | 'FAILED';
+
+export interface DeadLetterBatchItemReport {
+  deadLetterJobId: string;
+  groupKey: string | null;
+  sourceJobName: string;
+  sourceQueue: string | null;
+  attempts: number | null;
+  status: DeadLetterBatchItemStatus;
+  resolutionId: string | null;
+  redriveJobId: string | null;
+  resolvedEnvelopeCount: number;
+  removedDeadLetterCount: number;
+  removedSourceCount: number;
+  failureType: string | null;
+  failureStatus: number | null;
+  failureReason: string | null;
+}
+
+export interface DeadLetterBatchJobTotals {
+  groups: number;
+  resolved: number;
+  alreadyResolved: number;
+  failed: number;
+  resolvedEnvelopeCount: number;
+  removedDeadLetterCount: number;
+  removedSourceCount: number;
+}
+
+/**
+ * Relatorio exigido pelo runbook: quantos grupos foram reprocessados, quantos
+ * descartados, por categoria, e quais falharam com que motivo. Ele e emitido
+ * pela propria rota para que a janela nao dependa de memoria do operador.
+ */
+export interface DeadLetterBatchReport {
+  outcome: 'REDRIVE' | 'DISCARD';
+  sourceJobName: string;
+  sourceQueue: string | null;
+  attempts: number | null;
+  category: DeadLetterDiscardCategory | null;
+  limit: number;
+  selection: {
+    mode: 'filter' | 'identities';
+    scannedEnvelopes: number;
+    selectedGroups: number;
+    /** Atingiu o teto: sobraram grupos para a proxima requisicao. */
+    truncatedByLimit: boolean;
+    /** A varredura chegou ao fim da DLQ. */
+    scanExhausted: boolean;
+    /** A varredura parou por orcamento de tempo, nao por fim de fila. */
+    scanBudgetExhausted: boolean;
+    /** Identidades recusadas antes de qualquer escrita, com o motivo. */
+    rejected: Array<{ deadLetterJobId: string; reason: string }>;
+  };
+  totals: DeadLetterBatchJobTotals;
+  /** Grupos concluidos por categoria de descarte. */
+  byCategory: Record<string, number>;
+  byJob: Record<string, DeadLetterBatchJobTotals>;
+  /** Motivo textual -> quantidade de grupos que falharam por ele. */
+  failures: Record<string, number>;
+  items: DeadLetterBatchItemReport[];
+  completedAt: string;
 }

@@ -1,6 +1,7 @@
 import {
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
@@ -57,17 +58,26 @@ import {
   BACKGROUND_QUEUE_NAME,
   BackgroundJobLane,
   BackgroundJobName,
+  DEAD_LETTER_BATCH_CONCURRENCY,
+  DEAD_LETTER_BATCH_MAX_GROUPS,
   type BackgroundJobData,
   type BackgroundJobsConnectionState,
   type BackgroundJobsStatus,
   type BackgroundSourceQueueName,
+  type DeadLetterBatchItemReport,
+  type DeadLetterBatchJobTotals,
+  type DeadLetterBatchReport,
+  type DeadLetterBatchRequestBase,
   type DeadLetterJobData,
   DeadLetterDiscardCategory,
+  type DiscardDeadLetterBatchRequest,
   type DiscardDeadLetterRequest,
+  type RedriveBatchRequest,
   type RedriveRequest,
   isBackgroundJobSlotBased,
 } from './background-jobs.types';
 import {
+  DEAD_LETTER_SOURCE_JOB_NAMES,
   deadLetterData,
   deadLetterDataFromFailedJob,
   deadLetterGroupJobIds,
@@ -98,6 +108,13 @@ const DEAD_LETTER_SCAN_PAGE_SIZE = 100;
  * falhas e derrubava justamente a fila cheia, que e quando se precisa dele.
  */
 const SOURCE_FAILURE_SCAN_BUDGET_MS = 15_000;
+/**
+ * Orcamento da SELECAO do lote na DLQ. Estourar o orcamento nao e erro: a
+ * requisicao devolve os grupos ja selecionados e diz que a varredura parou por
+ * tempo. Falhar aqui deixaria a fila grande — exatamente o caso que o lote
+ * existe para resolver — sem nenhuma saida.
+ */
+const DEAD_LETTER_BATCH_SELECTION_BUDGET_MS = 10_000;
 const DEAD_LETTER_RESOLUTION_LOCK_TTL_MS = 120_000;
 const DEAD_LETTER_RESOLUTION_LOCK_RENEW_MS = 20_000;
 const DEAD_LETTER_STATES = [
@@ -150,15 +167,67 @@ interface DeadLetterGroupSummary extends DeadLetterGroupIdentity {
   }>;
 }
 
-type DeadLetterResolutionOperation =
+/**
+ * Identidade que o operador aprovou para um lote inteiro. Ela substitui o
+ * retrato por grupo (`scopeRevision`) que a rota unitaria exige: no lote nao
+ * existe preview humano por grupo, e sim uma tarefa de origem decidida no
+ * inventario. Cada grupo continua sendo conferido contra esta declaracao
+ * DENTRO do lock, antes de qualquer escrita.
+ */
+interface DeadLetterBatchScope {
+  sourceJobName: BackgroundJobName | 'unknown';
+  sourceQueue: BackgroundSourceQueueName | null;
+  attempts: number | null;
+}
+
+interface DeadLetterResolutionOperationExtras {
+  /** Presente somente quando a chamada veio de uma rota de lote. */
+  batch?: DeadLetterBatchScope;
+  /**
+   * Falhas fonte ja indexadas por grupo para o lote inteiro. Sem ele, cada
+   * grupo varreria a lista de falhas da fila de origem por conta propria e um
+   * lote de 200 grupos pagaria 200 varreduras completas.
+   */
+  sourceFailureIndex?: ReadonlyMap<string, SourceQueueJob[]>;
+}
+
+type DeadLetterResolutionOperation = DeadLetterResolutionOperationExtras &
+  (
+    | {
+        outcome: typeof BackgroundDeadLetterResolutionOutcome.REDRIVE;
+        request: RedriveRequest;
+      }
+    | {
+        outcome: typeof BackgroundDeadLetterResolutionOutcome.DISCARD;
+        request: DiscardDeadLetterRequest;
+      }
+  );
+
+type DeadLetterBatchOperation =
   | {
       outcome: typeof BackgroundDeadLetterResolutionOutcome.REDRIVE;
-      request: RedriveRequest;
+      request: RedriveBatchRequest;
     }
   | {
       outcome: typeof BackgroundDeadLetterResolutionOutcome.DISCARD;
-      request: DiscardDeadLetterRequest;
+      request: DiscardDeadLetterBatchRequest;
     };
+
+interface DeadLetterBatchEntry {
+  deadLetterJobId: string;
+  identity: DeadLetterGroupIdentity;
+  sourceJobName: BackgroundJobName | 'unknown';
+}
+
+interface DeadLetterBatchSelection {
+  mode: 'filter' | 'identities';
+  entries: DeadLetterBatchEntry[];
+  rejected: Array<{ deadLetterJobId: string; reason: string }>;
+  scannedEnvelopes: number;
+  truncatedByLimit: boolean;
+  scanExhausted: boolean;
+  scanBudgetExhausted: boolean;
+}
 
 interface DeadLetterResolutionLock {
   key: string;
@@ -527,12 +596,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
 
   async redriveDeadLetter(input: RedriveRequest) {
     this.assertOperationalQueue();
-    if (
-      this.config.get<string>('BACKGROUND_JOBS_REDRIVE_ENABLED', 'false') !==
-      'true'
-    ) {
-      throw new ForbiddenException('Redrive manual desabilitado');
-    }
+    this.assertResolutionEnabled(BackgroundDeadLetterResolutionOutcome.REDRIVE);
     this.validateResolutionRequest(input, 'REDRIVE');
     return this.resolveDeadLetter({
       outcome: BackgroundDeadLetterResolutionOutcome.REDRIVE,
@@ -542,20 +606,68 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
 
   async discardDeadLetter(input: DiscardDeadLetterRequest) {
     this.assertOperationalQueue();
-    if (
-      this.config.get<string>('BACKGROUND_JOBS_DISCARD_ENABLED', 'false') !==
-      'true'
-    ) {
-      throw new ForbiddenException('Descarte manual desabilitado');
-    }
+    this.assertResolutionEnabled(BackgroundDeadLetterResolutionOutcome.DISCARD);
     this.validateResolutionRequest(input, 'DISCARD');
-    if (!Object.values(DeadLetterDiscardCategory).includes(input.category)) {
-      throw new ForbiddenException('Categoria de descarte invalida');
-    }
+    this.assertDiscardCategory(input.category);
     return this.resolveDeadLetter({
       outcome: BackgroundDeadLetterResolutionOutcome.DISCARD,
       request: input,
     });
+  }
+
+  /**
+   * Reprocessa N grupos numa unica requisicao autenticada. Nao existe caminho
+   * de escrita novo: cada grupo passa pelo mesmo `resolveDeadLetter`, com lock,
+   * fence, tombstone, journal e auditoria proprios.
+   */
+  async redriveDeadLetterBatch(
+    input: RedriveBatchRequest,
+  ): Promise<DeadLetterBatchReport> {
+    this.assertOperationalQueue();
+    this.assertResolutionEnabled(BackgroundDeadLetterResolutionOutcome.REDRIVE);
+    return this.resolveDeadLetterBatch({
+      outcome: BackgroundDeadLetterResolutionOutcome.REDRIVE,
+      request: input,
+    });
+  }
+
+  /** Descarta N grupos numa unica requisicao autenticada. Ver o redrive acima. */
+  async discardDeadLetterBatch(
+    input: DiscardDeadLetterBatchRequest,
+  ): Promise<DeadLetterBatchReport> {
+    this.assertOperationalQueue();
+    this.assertResolutionEnabled(BackgroundDeadLetterResolutionOutcome.DISCARD);
+    this.assertDiscardCategory(input.category);
+    return this.resolveDeadLetterBatch({
+      outcome: BackgroundDeadLetterResolutionOutcome.DISCARD,
+      request: input,
+    });
+  }
+
+  /**
+   * Os kill switches valem para o lote exatamente como valem para o grupo
+   * unico: a quantidade por requisicao muda, a autorizacao nao.
+   */
+  private assertResolutionEnabled(
+    outcome: BackgroundDeadLetterResolutionOutcome,
+  ): void {
+    const redrive = outcome === BackgroundDeadLetterResolutionOutcome.REDRIVE;
+    const key = redrive
+      ? 'BACKGROUND_JOBS_REDRIVE_ENABLED'
+      : 'BACKGROUND_JOBS_DISCARD_ENABLED';
+    if (this.config.get<string>(key, 'false') !== 'true') {
+      throw new ForbiddenException(
+        redrive
+          ? 'Redrive manual desabilitado'
+          : 'Descarte manual desabilitado',
+      );
+    }
+  }
+
+  private assertDiscardCategory(category: DeadLetterDiscardCategory): void {
+    if (!Object.values(DeadLetterDiscardCategory).includes(category)) {
+      throw new ForbiddenException('Categoria de descarte invalida');
+    }
   }
 
   private async resolveDeadLetter(operation: DeadLetterResolutionOperation) {
@@ -597,7 +709,11 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         ) {
           throw new NotFoundException('Dead letter nao encontrada');
         }
-        const sourceFailures = await this.loadSourceFailures(queue, identity);
+        const sourceFailures = await this.resolveSourceFailures(
+          operation,
+          queue,
+          identity,
+        );
         const summary = this.summarizeDeadLetterGroup(
           identity,
           deadLetters,
@@ -605,16 +721,24 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
           existing,
         );
         const scopeRevision = this.deadLetterGroupScopeRevision(summary);
+        if (operation.batch) {
+          this.assertBatchScopeExpectation(operation.batch, summary);
+        }
         if (
           operation.outcome === BackgroundDeadLetterResolutionOutcome.DISCARD
         ) {
           this.assertDiscardScopeExpectation(
             operation.request,
             summary.groupKey,
-            existing &&
-              existing.status !== BackgroundDeadLetterResolutionStatus.REQUESTED
-              ? existing.scopeRevision
-              : scopeRevision,
+            // O lote nao carrega retrato aprovado por grupo; a expectativa
+            // verificada e a identidade declarada, ja conferida acima.
+            operation.batch
+              ? null
+              : existing &&
+                  existing.status !==
+                    BackgroundDeadLetterResolutionStatus.REQUESTED
+                ? existing.scopeRevision
+                : scopeRevision,
           );
         }
         if (existing) this.assertResolutionIdentity(existing, summary);
@@ -810,6 +934,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
   private validateResolutionRequest(
     input: RedriveRequest | DiscardDeadLetterRequest,
     action: 'REDRIVE' | 'DISCARD',
+    batch = false,
   ): void {
     const deadLetterId = this.validatedDeadLetterId(input.deadLetterJobId);
     if (input.confirmation !== `${action}:${deadLetterId}`) {
@@ -819,7 +944,26 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
           : 'Confirmacao de descarte invalida',
       );
     }
-    const reason = input.reason.trim();
+    this.assertResolutionReason(input.reason, action);
+    if (
+      action === 'DISCARD' &&
+      (!('expectedGroupKey' in input) ||
+        !/^[a-f0-9]{64}$/.test(input.expectedGroupKey) ||
+        // Fora do lote o retrato aprovado e obrigatorio; dentro dele a
+        // ausencia e explicita e a identidade declarada faz o papel.
+        (batch
+          ? input.expectedScopeRevision !== null
+          : !/^[a-f0-9]{64}$/.test(input.expectedScopeRevision ?? '')))
+    ) {
+      throw new ForbiddenException('Preview de descarte invalido');
+    }
+  }
+
+  private assertResolutionReason(
+    value: string,
+    action: 'REDRIVE' | 'DISCARD',
+  ): void {
+    const reason = value.trim();
     if (
       reason.length < 8 ||
       reason.length > 200 ||
@@ -830,14 +974,6 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
           ? 'Motivo de redrive invalido'
           : 'Motivo de descarte invalido',
       );
-    }
-    if (
-      action === 'DISCARD' &&
-      (!('expectedGroupKey' in input) ||
-        !/^[a-f0-9]{64}$/.test(input.expectedGroupKey) ||
-        !/^[a-f0-9]{64}$/.test(input.expectedScopeRevision))
-    ) {
-      throw new ForbiddenException('Preview de descarte invalido');
     }
   }
 
@@ -934,6 +1070,25 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     identity: DeadLetterGroupIdentity,
   ): Promise<SourceQueueJob[]> {
     const matches: SourceQueueJob[] = [];
+    await this.scanSourceFailures(queue, identity.sourceQueue, (job, data) => {
+      if (this.identityFromData(data).groupKey === identity.groupKey) {
+        matches.push(job);
+      }
+    });
+    this.assertSingleSourceFailure(matches);
+    return matches;
+  }
+
+  /**
+   * Varredura unica da lista de falhas, compartilhada pela busca de um grupo e
+   * pela indexacao de um lote. O ID do job fonte e um sha256 truncado, entao
+   * nao ha lookup: so varredura.
+   */
+  private async scanSourceFailures(
+    queue: NonNullable<BackgroundJobsService['producerQueue']>,
+    sourceQueue: BackgroundSourceQueueName,
+    visit: (job: SourceQueueJob, data: DeadLetterJobData) => void,
+  ): Promise<void> {
     const deadline = Date.now() + SOURCE_FAILURE_SCAN_BUDGET_MS;
     let start = 0;
     for (;;) {
@@ -948,14 +1103,7 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         // por job varrido custava uma ida ao Redis para cada falha da fila; o
         // estado so precisa valer no instante da remocao, e e la que ele e
         // reconferido.
-        const data = deadLetterDataFromFailedJob(
-          job,
-          undefined,
-          identity.sourceQueue,
-        );
-        if (this.identityFromData(data).groupKey === identity.groupKey) {
-          matches.push(job);
-        }
+        visit(job, deadLetterDataFromFailedJob(job, undefined, sourceQueue));
       }
       if (jobs.length < DEAD_LETTER_SCAN_PAGE_SIZE) break;
       start += jobs.length;
@@ -965,13 +1113,52 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         );
       }
     }
+  }
+
+  private assertSingleSourceFailure(matches: readonly SourceQueueJob[]): void {
     const sourceIds = new Set(matches.map((job) => String(job.id)));
     if (sourceIds.size > 1) {
       throw new ConflictException(
         'Colisao defensiva na identidade sanitizada do job fonte',
       );
     }
-    return matches;
+  }
+
+  /**
+   * Um lote paga UMA varredura por fila de origem, nao uma por grupo. O indice
+   * e montado antes dos locks: uma falha que chegue depois dele nao e removida
+   * agora, mas o tombstone terminal ja gravado faz o reconciliador remove-la na
+   * proxima passada, entao a divergencia se fecha sozinha em 60 segundos.
+   */
+  private async indexBatchSourceFailures(
+    entries: readonly DeadLetterBatchEntry[],
+  ): Promise<Map<string, SourceQueueJob[]>> {
+    const index = new Map<string, SourceQueueJob[]>();
+    const sourceQueues = new Set(
+      entries.map((entry) => entry.identity.sourceQueue),
+    );
+    for (const sourceQueue of sourceQueues) {
+      const queue = this.sourceQueue(sourceQueue);
+      await this.scanSourceFailures(queue, sourceQueue, (job, data) => {
+        const groupKey = this.identityFromData(data).groupKey;
+        const bucket = index.get(groupKey);
+        if (bucket) bucket.push(job);
+        else index.set(groupKey, [job]);
+      });
+    }
+    return index;
+  }
+
+  private async resolveSourceFailures(
+    operation: DeadLetterResolutionOperation,
+    queue: NonNullable<BackgroundJobsService['producerQueue']>,
+    identity: DeadLetterGroupIdentity,
+  ): Promise<SourceQueueJob[]> {
+    const index = operation.sourceFailureIndex;
+    if (!index) return this.loadSourceFailures(queue, identity);
+    const matches = index.get(identity.groupKey) ?? [];
+    this.assertSingleSourceFailure(matches);
+    return [...matches];
   }
 
   private summarizeDeadLetterGroup(
@@ -1129,14 +1316,46 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
   private assertDiscardScopeExpectation(
     request: DiscardDeadLetterRequest,
     groupKey: string,
-    currentScopeRevision: string,
+    currentScopeRevision: string | null,
   ): void {
     if (
       request.expectedGroupKey !== groupKey ||
-      request.expectedScopeRevision !== currentScopeRevision
+      // `null` so chega pelo lote, onde nao existe retrato aprovado por grupo.
+      // O grupo continua sendo cercado pelo groupKey selecionado.
+      (currentScopeRevision !== null &&
+        request.expectedScopeRevision !== currentScopeRevision)
     ) {
       throw new ConflictException(
         'O escopo da DLQ mudou; atualize o preview antes de confirmar',
+      );
+    }
+  }
+
+  /**
+   * O que o operador aprovou no lote foi uma TAREFA DE ORIGEM, nao um retrato
+   * de grupo. Este e o contrato equivalente: dentro do lock, antes de journal,
+   * fence ou remocao, o grupo tem de ser exatamente da tarefa declarada.
+   */
+  private assertBatchScopeExpectation(
+    scope: DeadLetterBatchScope,
+    summary: DeadLetterGroupSummary,
+  ): void {
+    if (summary.sourceJobName !== scope.sourceJobName) {
+      throw new ConflictException(
+        'O grupo nao pertence a tarefa de origem declarada no lote',
+      );
+    }
+    if (
+      scope.sourceQueue !== null &&
+      summary.sourceQueue !== scope.sourceQueue
+    ) {
+      throw new ConflictException(
+        'O grupo nao pertence a fila de origem declarada no lote',
+      );
+    }
+    if (scope.attempts !== null && summary.attempts !== scope.attempts) {
+      throw new ConflictException(
+        'O grupo nao tem o numero de tentativas declarado no lote',
       );
     }
   }
@@ -1554,6 +1773,10 @@ return 0
         sourceJobName: resolution.sourceJobName,
         redriveJobId: resolution.redriveJobId,
         resolvedEnvelopeCount,
+        // O runbook exige envelopes e falhas fonte separados tambem no
+        // reprocessamento, nao so no descarte.
+        removedDeadLetterCount: resolution.removedDeadLetterCount,
+        removedSourceCount: resolution.removedSourceCount,
         queuedAt: completedAt,
       };
     }
@@ -1566,6 +1789,492 @@ return 0
       removedDeadLetterCount: resolution.removedDeadLetterCount,
       removedSourceCount: resolution.removedSourceCount,
       completedAt,
+    };
+  }
+
+  private async resolveDeadLetterBatch(
+    operation: DeadLetterBatchOperation,
+  ): Promise<DeadLetterBatchReport> {
+    const deadLetterQueue = this.deadLetterQueue;
+    if (!deadLetterQueue) {
+      throw new ServiceUnavailableException('Filas indisponiveis');
+    }
+    const action =
+      operation.outcome === BackgroundDeadLetterResolutionOutcome.REDRIVE
+        ? 'REDRIVE'
+        : 'DISCARD';
+    const { scope, limit } = this.validateBatchRequest(
+      operation.request,
+      action,
+    );
+    const selection = await this.selectDeadLetterBatchGroups(
+      deadLetterQueue,
+      operation.request,
+      scope,
+      limit,
+    );
+    const sourceFailureIndex = await this.indexBatchSourceFailures(
+      selection.entries,
+    );
+    const items = await this.runDeadLetterBatch(selection.entries, (entry) =>
+      this.resolveBatchEntry(operation, scope, sourceFailureIndex, entry),
+    );
+    return this.buildBatchReport(operation, scope, limit, selection, items);
+  }
+
+  private validateBatchRequest(
+    request: DeadLetterBatchRequestBase,
+    action: 'REDRIVE' | 'DISCARD',
+  ): { scope: DeadLetterBatchScope; limit: number } {
+    // A confirmacao amarra o operador a TAREFA que ele decidiu no inventario.
+    // Ela nao pode ser o ID de um envelope: em lote o conjunto exato e
+    // dinamico, e digitar 200 IDs nao e confirmacao, e cerimonia.
+    if (request.confirmation !== `${action}-BATCH:${request.sourceJobName}`) {
+      throw new ForbiddenException('Confirmacao de lote invalida');
+    }
+    this.assertResolutionReason(request.reason, action);
+    if (!DEAD_LETTER_SOURCE_JOB_NAMES.includes(request.sourceJobName)) {
+      throw new ForbiddenException('Tarefa de origem invalida no lote');
+    }
+    if (action === 'REDRIVE' && request.sourceJobName === 'unknown') {
+      throw new ForbiddenException('Job desconhecido nao pode ser refeito');
+    }
+    const limit = request.limit;
+    if (
+      !Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      limit > DEAD_LETTER_BATCH_MAX_GROUPS
+    ) {
+      throw new ForbiddenException(
+        `Limite do lote fora do teto de ${DEAD_LETTER_BATCH_MAX_GROUPS} grupos`,
+      );
+    }
+    const sourceQueue = request.sourceQueue ?? null;
+    if (sourceQueue !== null && !isBackgroundSourceQueueName(sourceQueue)) {
+      throw new ForbiddenException('Fila de origem invalida no lote');
+    }
+    const attempts = request.attempts ?? null;
+    if (
+      attempts !== null &&
+      (!Number.isSafeInteger(attempts) || attempts < 0 || attempts > 1_000)
+    ) {
+      throw new ForbiddenException('Tentativas invalidas no lote');
+    }
+    const identities = request.deadLetterJobIds ?? null;
+    if (
+      identities !== null &&
+      (identities.length === 0 ||
+        identities.length > DEAD_LETTER_BATCH_MAX_GROUPS)
+    ) {
+      throw new ForbiddenException(
+        `Lista de identidades fora do teto de ${DEAD_LETTER_BATCH_MAX_GROUPS} itens`,
+      );
+    }
+    return {
+      scope: { sourceJobName: request.sourceJobName, sourceQueue, attempts },
+      limit,
+    };
+  }
+
+  /**
+   * Seleciona ate `limit` GRUPOS distintos. Envelopes do mesmo grupo colapsam
+   * numa decisao so — e assim que o par legado v1/v2 sempre foi resolvido, e
+   * repetir o grupo no lote so geraria `alreadyResolved` redundante.
+   */
+  private async selectDeadLetterBatchGroups(
+    queue: NonNullable<BackgroundJobsService['deadLetterQueue']>,
+    request: DeadLetterBatchRequestBase,
+    scope: DeadLetterBatchScope,
+    limit: number,
+  ): Promise<DeadLetterBatchSelection> {
+    const entries = new Map<string, DeadLetterBatchEntry>();
+    const rejected: Array<{ deadLetterJobId: string; reason: string }> = [];
+    const identities = request.deadLetterJobIds ?? null;
+
+    if (identities) {
+      let truncatedByLimit = false;
+      const seen = new Set<string>();
+      for (const raw of identities) {
+        if (entries.size >= limit) {
+          truncatedByLimit = true;
+          break;
+        }
+        const candidate = typeof raw === 'string' ? raw.trim() : '';
+        if (!/^dlq-[A-Za-z0-9_-]{10,180}$/.test(candidate)) {
+          rejected.push({
+            deadLetterJobId: candidate.slice(0, 200),
+            reason: 'Identidade fora do formato da DLQ',
+          });
+          continue;
+        }
+        if (seen.has(candidate)) continue;
+        seen.add(candidate);
+        const entry = await this.batchEntryForIdentity(queue, candidate);
+        if (!entry) {
+          rejected.push({
+            deadLetterJobId: candidate,
+            reason: 'Dead letter nao encontrada',
+          });
+          continue;
+        }
+        if (!this.matchesBatchScope(entry, scope)) {
+          rejected.push({
+            deadLetterJobId: candidate,
+            reason: 'Envelope fora do escopo declarado no lote',
+          });
+          continue;
+        }
+        if (!entries.has(entry.identity.groupKey)) {
+          entries.set(entry.identity.groupKey, entry);
+        }
+      }
+      return {
+        mode: 'identities',
+        entries: [...entries.values()],
+        rejected,
+        scannedEnvelopes: identities.length,
+        truncatedByLimit,
+        scanExhausted: true,
+        scanBudgetExhausted: false,
+      };
+    }
+
+    const deadline = Date.now() + DEAD_LETTER_BATCH_SELECTION_BUDGET_MS;
+    let start = 0;
+    let scannedEnvelopes = 0;
+    let truncatedByLimit = false;
+    let scanExhausted = false;
+    let scanBudgetExhausted = false;
+    for (;;) {
+      const jobs = await queue.getJobs(
+        [...DEAD_LETTER_STATES],
+        start,
+        start + DEAD_LETTER_SCAN_PAGE_SIZE - 1,
+        true,
+      );
+      scannedEnvelopes += jobs.length;
+      for (const job of jobs) {
+        if (entries.size >= limit) {
+          truncatedByLimit = true;
+          break;
+        }
+        if (!job.id || !this.isDeadLetterData(job.data)) continue;
+        const entry: DeadLetterBatchEntry = {
+          deadLetterJobId: String(job.id),
+          identity: this.identityFromData(job.data),
+          sourceJobName: job.data.sourceJobName,
+        };
+        if (!this.matchesBatchScope(entry, scope)) continue;
+        if (entries.has(entry.identity.groupKey)) continue;
+        entries.set(entry.identity.groupKey, entry);
+      }
+      if (truncatedByLimit) break;
+      if (jobs.length < DEAD_LETTER_SCAN_PAGE_SIZE) {
+        scanExhausted = true;
+        break;
+      }
+      start += jobs.length;
+      if (Date.now() >= deadline) {
+        scanBudgetExhausted = true;
+        break;
+      }
+    }
+
+    return {
+      mode: 'filter',
+      entries: [...entries.values()],
+      rejected,
+      scannedEnvelopes,
+      truncatedByLimit,
+      scanExhausted,
+      scanBudgetExhausted,
+    };
+  }
+
+  private async batchEntryForIdentity(
+    queue: NonNullable<BackgroundJobsService['deadLetterQueue']>,
+    deadLetterJobId: string,
+  ): Promise<DeadLetterBatchEntry | null> {
+    const job = await queue.getJob(deadLetterJobId);
+    if (job && this.isDeadLetterData(job.data)) {
+      return {
+        deadLetterJobId,
+        identity: this.identityFromData(job.data),
+        sourceJobName: job.data.sourceJobName,
+      };
+    }
+    // O envelope pode ter sumido porque ESTE lote ja rodou. O journal ainda
+    // responde por ele, e reexecutar precisa devolver `alreadyResolved` em vez
+    // de "nao encontrada" — e o que torna o comando repetivel sem medo.
+    const existing = await this.resolutions.findByDeadLetterId(deadLetterJobId);
+    if (!existing) return null;
+    const sourceJobName = existing.sourceJobName;
+    return {
+      deadLetterJobId,
+      identity: this.identityFromResolution(existing),
+      sourceJobName: DEAD_LETTER_SOURCE_JOB_NAMES.includes(
+        sourceJobName as BackgroundJobName,
+      )
+        ? (sourceJobName as BackgroundJobName)
+        : 'unknown',
+    };
+  }
+
+  private matchesBatchScope(
+    entry: DeadLetterBatchEntry,
+    scope: DeadLetterBatchScope,
+  ): boolean {
+    return (
+      entry.sourceJobName === scope.sourceJobName &&
+      (scope.sourceQueue === null ||
+        entry.identity.sourceQueue === scope.sourceQueue) &&
+      (scope.attempts === null || entry.identity.attempts === scope.attempts)
+    );
+  }
+
+  /**
+   * Concorrencia fixa e pequena: cada grupo abre lock, journal e fence
+   * proprios, e disparar a selecao inteira de uma vez trocaria o gargalo do
+   * throttle por um gargalo de Redis e Postgres.
+   */
+  private async runDeadLetterBatch(
+    entries: readonly DeadLetterBatchEntry[],
+    run: (entry: DeadLetterBatchEntry) => Promise<DeadLetterBatchItemReport>,
+  ): Promise<DeadLetterBatchItemReport[]> {
+    const results = new Array<DeadLetterBatchItemReport>(entries.length);
+    let cursor = 0;
+    const lanes = Math.max(
+      Math.min(DEAD_LETTER_BATCH_CONCURRENCY, entries.length),
+      0,
+    );
+    await Promise.all(
+      Array.from({ length: lanes }, async () => {
+        for (;;) {
+          const index = cursor;
+          cursor += 1;
+          const entry = entries[index];
+          if (!entry) return;
+          results[index] = await run(entry);
+        }
+      }),
+    );
+    return results;
+  }
+
+  /**
+   * Isolamento por grupo: um grupo que falha vira uma linha do relatorio, nao
+   * o fim do lote. Sem isso, um unico 409 de escopo no meio de 200 grupos
+   * devolveria a fila inteira ao operador sem dizer o que ja foi feito.
+   */
+  private async resolveBatchEntry(
+    operation: DeadLetterBatchOperation,
+    scope: DeadLetterBatchScope,
+    sourceFailureIndex: ReadonlyMap<string, SourceQueueJob[]>,
+    entry: DeadLetterBatchEntry,
+  ): Promise<DeadLetterBatchItemReport> {
+    const identified = {
+      deadLetterJobId: entry.deadLetterJobId,
+      groupKey: entry.identity.groupKey,
+      sourceJobName: entry.sourceJobName,
+      sourceQueue: entry.identity.sourceQueue,
+      attempts: entry.identity.attempts,
+    };
+    try {
+      const result = await this.resolveBatchItemGroup(
+        operation,
+        scope,
+        sourceFailureIndex,
+        entry,
+      );
+      return {
+        ...identified,
+        status: result.alreadyResolved ? 'ALREADY_RESOLVED' : 'RESOLVED',
+        resolutionId: result.resolutionId,
+        redriveJobId:
+          'redriveJobId' in result ? (result.redriveJobId ?? null) : null,
+        resolvedEnvelopeCount: result.resolvedEnvelopeCount,
+        removedDeadLetterCount: result.removedDeadLetterCount,
+        removedSourceCount: result.removedSourceCount,
+        failureType: null,
+        failureStatus: null,
+        failureReason: null,
+      };
+    } catch (error) {
+      return {
+        ...identified,
+        status: 'FAILED',
+        resolutionId: null,
+        redriveJobId: null,
+        resolvedEnvelopeCount: 0,
+        removedDeadLetterCount: 0,
+        removedSourceCount: 0,
+        ...this.batchFailure(error),
+      };
+    }
+  }
+
+  private async resolveBatchItemGroup(
+    operation: DeadLetterBatchOperation,
+    batch: DeadLetterBatchScope,
+    sourceFailureIndex: ReadonlyMap<string, SourceQueueJob[]>,
+    entry: DeadLetterBatchEntry,
+  ) {
+    if (operation.outcome === BackgroundDeadLetterResolutionOutcome.DISCARD) {
+      const request: DiscardDeadLetterRequest = {
+        deadLetterJobId: entry.deadLetterJobId,
+        confirmation: `DISCARD:${entry.deadLetterJobId}`,
+        expectedGroupKey: entry.identity.groupKey,
+        expectedScopeRevision: null,
+        reason: operation.request.reason,
+        category: operation.request.category,
+        actor: operation.request.actor,
+      };
+      this.validateResolutionRequest(request, 'DISCARD', true);
+      return this.resolveDeadLetter({
+        outcome: BackgroundDeadLetterResolutionOutcome.DISCARD,
+        request,
+        batch,
+        sourceFailureIndex,
+      });
+    }
+    const request: RedriveRequest = {
+      deadLetterJobId: entry.deadLetterJobId,
+      confirmation: `REDRIVE:${entry.deadLetterJobId}`,
+      reason: operation.request.reason,
+      actor: operation.request.actor,
+    };
+    this.validateResolutionRequest(request, 'REDRIVE', true);
+    return this.resolveDeadLetter({
+      outcome: BackgroundDeadLetterResolutionOutcome.REDRIVE,
+      request,
+      batch,
+      sourceFailureIndex,
+    });
+  }
+
+  /** Motivo legivel e limitado; nunca payload, stack nem dado de tenant. */
+  private batchFailure(error: unknown): {
+    failureType: string;
+    failureStatus: number | null;
+    failureReason: string;
+  } {
+    const descriptor = safeErrorDescriptor(error);
+    const opaque = `Falha nao classificada (fingerprint ${descriptor.errorFingerprint.slice(0, 16)})`;
+    if (!(error instanceof HttpException)) {
+      return {
+        failureType: descriptor.errorType,
+        failureStatus: null,
+        failureReason: opaque,
+      };
+    }
+    const response: unknown = error.getResponse();
+    const message =
+      typeof response === 'string'
+        ? response
+        : (response as { message?: unknown } | null)?.message;
+    const usable =
+      typeof message === 'string' &&
+      message.length > 0 &&
+      message.length <= 200 &&
+      !this.hasControlCharacter(message);
+    return {
+      failureType: descriptor.errorType,
+      failureStatus: error.getStatus(),
+      failureReason: usable ? message : opaque,
+    };
+  }
+
+  private buildBatchReport(
+    operation: DeadLetterBatchOperation,
+    scope: DeadLetterBatchScope,
+    limit: number,
+    selection: DeadLetterBatchSelection,
+    items: DeadLetterBatchItemReport[],
+  ): DeadLetterBatchReport {
+    const category =
+      operation.outcome === BackgroundDeadLetterResolutionOutcome.DISCARD
+        ? operation.request.category
+        : null;
+    const totals = this.emptyBatchTotals();
+    const byJob: Record<string, DeadLetterBatchJobTotals> = {};
+    const byCategory: Record<string, number> = {};
+    const failures: Record<string, number> = {};
+
+    for (const item of items) {
+      const job = (byJob[item.sourceJobName] ??= this.emptyBatchTotals());
+      for (const bucket of [totals, job]) {
+        bucket.groups += 1;
+        bucket.resolvedEnvelopeCount += item.resolvedEnvelopeCount;
+        bucket.removedDeadLetterCount += item.removedDeadLetterCount;
+        bucket.removedSourceCount += item.removedSourceCount;
+        if (item.status === 'RESOLVED') bucket.resolved += 1;
+        else if (item.status === 'ALREADY_RESOLVED')
+          bucket.alreadyResolved += 1;
+        else bucket.failed += 1;
+      }
+      if (item.status === 'FAILED') {
+        const reason = item.failureReason ?? 'Falha nao classificada';
+        failures[reason] = (failures[reason] ?? 0) + 1;
+      } else if (category) {
+        byCategory[category] = (byCategory[category] ?? 0) + 1;
+      }
+    }
+
+    const report: DeadLetterBatchReport = {
+      outcome:
+        operation.outcome === BackgroundDeadLetterResolutionOutcome.REDRIVE
+          ? 'REDRIVE'
+          : 'DISCARD',
+      sourceJobName: scope.sourceJobName,
+      sourceQueue: scope.sourceQueue,
+      attempts: scope.attempts,
+      category,
+      limit,
+      selection: {
+        mode: selection.mode,
+        scannedEnvelopes: selection.scannedEnvelopes,
+        selectedGroups: selection.entries.length,
+        truncatedByLimit: selection.truncatedByLimit,
+        scanExhausted: selection.scanExhausted,
+        scanBudgetExhausted: selection.scanBudgetExhausted,
+        rejected: selection.rejected,
+      },
+      totals,
+      byCategory,
+      byJob,
+      failures,
+      items,
+      completedAt: new Date().toISOString(),
+    };
+
+    this.logger.warn(
+      JSON.stringify({
+        event: 'background_job_dead_letter_batch_resolved',
+        outcome: report.outcome,
+        job: report.sourceJobName,
+        category,
+        selectionMode: report.selection.mode,
+        selectedGroups: report.selection.selectedGroups,
+        resolved: totals.resolved,
+        alreadyResolved: totals.alreadyResolved,
+        failed: totals.failed,
+        removedDeadLetterCount: totals.removedDeadLetterCount,
+        removedSourceCount: totals.removedSourceCount,
+        truncatedByLimit: report.selection.truncatedByLimit,
+      }),
+    );
+    return report;
+  }
+
+  private emptyBatchTotals(): DeadLetterBatchJobTotals {
+    return {
+      groups: 0,
+      resolved: 0,
+      alreadyResolved: 0,
+      failed: 0,
+      resolvedEnvelopeCount: 0,
+      removedDeadLetterCount: 0,
+      removedSourceCount: 0,
     };
   }
 

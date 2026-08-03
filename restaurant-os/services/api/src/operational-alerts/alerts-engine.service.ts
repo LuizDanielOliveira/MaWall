@@ -846,7 +846,13 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
   ) {
     const connections = await this.prisma.integrationConnection.findMany({
       where: {
-        ...ctx,
+        // tenantId/branchId LITERAIS, nao `...ctx`. O gate de escopo de tenant
+        // le o TEXTO dos argumentos e nao enxerga spread — com o espalhamento a
+        // consulta contava como "sem escopo" e derrubava o primeiro job do CI,
+        // que roda antes do build. Escrever os dois nao e redundancia: e o que
+        // deixa a catraca conseguir provar o que ja era verdade.
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
         status: {
           in: [
             IntegrationConnectionStatus.ACTIVE,
@@ -882,7 +888,9 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       const backlog = await this.prisma.providerCommandJournal.groupBy({
         by: ['connectionId'],
         where: {
-          ...ctx,
+          // Mesma razao da consulta acima: literais para o gate enxergar.
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
           connectionId: { in: connections.map((item) => item.id) },
           // PENDING e JA DEVIDO. Um comando em backoff de retentativa nao esta
           // parado — esta esperando a hora — e alertar sobre ele transformaria

@@ -901,6 +901,24 @@ export class BillsService {
         branchId,
       );
 
+      // O QUE JA FOI RECEBIDO E PISO — para QUALQUER conta, dividida ou nao.
+      //
+      // Esta guarda ja existia, mas morava dentro de `reproportionSplits`, que
+      // retorna cedo quando a conta nao tem partes. Ou seja: ela protegia o
+      // caminho raro e deixava passar o comum. Sem ela aqui, pagar 3900 de uma
+      // conta de 4000 e depois dar 800 de desconto fechava a conta em PAID com
+      // total 3200 e pago 3900 — 7 reais a mais na gaveta, sem troco, sem
+      // estorno e sem nada na auditoria dizendo que houve sobra.
+      //
+      // Recusar e nao "ajustar sozinho" porque devolver dinheiro e um ato com
+      // dono, valor e motivo: quem precisa reduzir abaixo do recebido tem de
+      // estornar antes, e o estorno ja e lancamento compensatorio auditado.
+      if (recalculated.totalCents < recalculated.paidCents) {
+        throw new BadRequestException(
+          'O desconto deixaria a conta abaixo do que ja foi recebido. Estorne o pagamento antes de aplicar este desconto.',
+        );
+      }
+
       // O desconto encolhe a CONTA; as partes sao um snapshot do total de
       // quando a mesa dividiu. Sem repropagar, cada quinhao continua cobrando o
       // valor antigo e o desconto acaba caindo inteiro sobre quem paga por

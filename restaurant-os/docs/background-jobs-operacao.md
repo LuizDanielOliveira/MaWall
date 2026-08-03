@@ -731,24 +731,122 @@ uma fila de 71 mil. Deployar primeiro, drenar depois.
    janela: `BACKGROUND_JOBS_DISCARD_ENABLED=true` e/ou
    `BACKGROUND_JOBS_REDRIVE_ENABLED=true`;
 3. as rotas administrativas têm `@Throttle` de 5 requisições por minuto, exigem
-   superadmin recarregado do banco, CSRF e step-up MFA. Um lote de milhares de
-   grupos **não cabe** em um laço de `curl`: a janela precisa ser executada em
-   blocos, respeitando o rate limit, com preview novo imediatamente antes de
-   cada confirmação;
-4. para cada grupo: preview → conferir `groupKey` e `scopeRevision` → confirmar
-   com `DISCARD:<id>` ou `REDRIVE:<id>` e motivo auditável. Um `409` de escopo
-   significa que a DLQ mudou desde o preview: refaça o preview, não force;
+   superadmin recarregado do banco, CSRF e step-up MFA. Um acervo de dezenas de
+   milhares de grupos **não cabe** em um laço de `curl` grupo a grupo: 71.347
+   decisões nesse ritmo levariam 9,9 dias e milhares de step-ups. Use as rotas
+   de lote da seção 3.1; o throttle passa a limitar **lotes**, não grupos;
+4. para cada grupo tratado isoladamente pela tela: preview → conferir `groupKey`
+   e `scopeRevision` → confirmar com `DISCARD:<id>` ou `REDRIVE:<id>` e motivo
+   auditável. Um `409` de escopo significa que a DLQ mudou desde o preview:
+   refaça o preview, não force;
 5. `alreadyResolved=true` é resultado esperado em retry — o comando é
    idempotente por grupo e não duplica efeito;
 6. ao fim de cada bloco, confirme a queda da profundidade e a ausência de erro
    de infraestrutura; ao fim da janela, volte **os dois** kill switches para
    `false` e confirme no deploy ativo.
 
+#### 3.1 Rotas de lote
+
+```
+POST /api/platform/background-jobs/dead-letter/discard-batch
+POST /api/platform/background-jobs/dead-letter/redrive-batch
+```
+
+Mesmos guards da rota unitária (`SuperAdminGuard` + `StepUpGuard` + CSRF) e o
+mesmo `@Throttle` de 5 por minuto. **Não existe caminho de escrita novo:** o
+lote chama, grupo a grupo, exatamente o `resolveDeadLetter` da rota unitária —
+lock Redis por grupo, fence com token, tombstone de 30 dias, journal com CAS e
+`AuditLog`. O que muda é a quantidade por requisição.
+
+```json
+{
+  "sourceJobName": "outbox.relay",
+  "sourceQueue": "background-outbound-v1",
+  "attempts": 5,
+  "limit": 200,
+  "confirmation": "DISCARD-BATCH:outbox.relay",
+  "reason": "Acervo historico: outbox 100% publicado, projecoes em dia",
+  "category": "OPERATOR_CONFIRMED_NO_REPLAY"
+}
+```
+
+- a confirmação amarra o operador à **tarefa de origem** decidida no inventário
+  (`DISCARD-BATCH:<job>` / `REDRIVE-BATCH:<job>`), e não ao ID de um envelope —
+  em lote o conjunto exato é dinâmico por construção;
+- `sourceQueue` e `attempts` são opcionais e estreitam o filtro. Dentro do lock,
+  antes de qualquer escrita, cada grupo é conferido contra essa declaração; um
+  grupo de outra tarefa é recusado com `409` **sem derrubar o lote**;
+- `deadLetterJobIds` (opcional) troca o filtro por uma lista explícita de até
+  200 identidades, ainda restrita à tarefa declarada;
+- `limit` tem teto de **200 grupos por requisição**. Com o throttle, o teto de
+  vazão é 1.000 grupos/minuto — o acervo de 71.347 cabe em ~72 minutos;
+- envelopes do mesmo grupo (o par legado `unknown`/v1 e o v2 reconciliado)
+  colapsam em uma decisão só, como sempre;
+- a resolução é concorrente com no máximo 4 grupos em voo;
+- reexecutar o mesmo lote **não** resolve duas vezes: o journal responde
+  `alreadyResolved=true` por grupo. Depois de um lote bem-sucedido, repetir o
+  mesmo filtro simplesmente não seleciona mais nada;
+- os kill switches continuam valendo: com `BACKGROUND_JOBS_DISCARD_ENABLED` ou
+  `BACKGROUND_JOBS_REDRIVE_ENABLED` em `false`, o lote é recusado antes de ler
+  Redis ou journal;
+- `selection.truncatedByLimit=true` significa que sobraram grupos: repita a
+  requisição. `scanBudgetExhausted=true` significa que a varredura da DLQ parou
+  por tempo, não por fim de fila — também é caso de repetir.
+
+#### 3.2 Custo de varredura, e por que o lote não o multiplica
+
+Localizar as falhas fonte de um grupo exige varrer a lista `failed` da fila de
+origem, porque `sourceJobRef` é um SHA-256 truncado e não tem volta. Um lote
+paga **uma** varredura por fila de origem e a compartilha entre todos os grupos
+da requisição; sem isso, 200 grupos custariam 200 varreduras completas.
+
+O índice é montado antes dos locks. Uma falha que chegue depois dele não é
+removida naquele lote — e não precisa ser: o tombstone terminal já foi gravado,
+então o reconciliador a remove na passada seguinte, em até 60 segundos. A mesma
+janela de corrida já existia na rota unitária; o lote só a alarga do
+milissegundo para a duração da requisição, e ela continua se fechando sozinha.
+
 #### 4. Relatório obrigatório da janela
 
 A janela só se encerra com o relatório abaixo anexado ao incidente. Ele é
 reconstruível a partir do journal `BackgroundDeadLetterResolution` — não dependa
-de memória nem do estado do Redis:
+de memória nem do estado do Redis.
+
+Cada resposta de lote **já devolve o seu pedaço desse relatório**, e ele é o que
+deve ser anexado bloco a bloco:
+
+```json
+{
+  "outcome": "DISCARD",
+  "sourceJobName": "outbox.relay",
+  "category": "OPERATOR_CONFIRMED_NO_REPLAY",
+  "selection": {
+    "mode": "filter",
+    "scannedEnvelopes": 400,
+    "selectedGroups": 200,
+    "truncatedByLimit": true,
+    "scanExhausted": false,
+    "scanBudgetExhausted": false,
+    "rejected": []
+  },
+  "totals": {
+    "groups": 200,
+    "resolved": 198,
+    "alreadyResolved": 1,
+    "failed": 1,
+    "resolvedEnvelopeCount": 214,
+    "removedDeadLetterCount": 214,
+    "removedSourceCount": 200
+  },
+  "byCategory": { "OPERATOR_CONFIRMED_NO_REPLAY": 199 },
+  "byJob": { "outbox.relay": { "groups": 200, "resolved": 198, "...": 0 } },
+  "failures": { "O escopo da DLQ mudou; atualize o preview antes de confirmar": 1 },
+  "items": ["<uma linha por grupo, com resolutionId e motivo da falha>"]
+}
+```
+
+O log estruturado `background_job_dead_letter_batch_resolved` guarda o mesmo
+resumo, sem motivo, ator nem payload. Conteúdo exigido no fechamento:
 
 - inventário inicial: total de envelopes, total de grupos e a quebra por
   `(fila, job, tentativas)` do passo 1;
