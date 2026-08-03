@@ -12,6 +12,7 @@
     "table-session-state\\.projection\\.spec\\.ts$",
     "order-state\\.projection\\.spec\\.ts$"
   ],
+  "setupFiles": ["<rootDir>/../test/unit-env.ts"],
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"
   },
