@@ -311,3 +311,141 @@ O conjunto está pronto quando, **simultaneamente**:
 5. a DLQ está em zero, com relatório (R6);
 6. o guard de tenant está em `enforce` há pelo menos alguns dias sem violação
    nova (R7).
+
+---
+
+# ANEXO — Diagnóstico cirúrgico dos furos de dinheiro (R2, R3, R5)
+
+> Produzido por 11 agentes, **reproduzido contra Postgres real** em schema
+> descartável, vermelho antes / verde depois. Os números abaixo foram **medidos**,
+> não estimados. Este anexo substitui as seções R2, R3 e R5 acima onde divergir.
+
+## A raiz comum de R2 e R3
+
+`BillSplit` é a partição de um **snapshot** de `bill.totalCents`.
+`buildSplitPlans` aloca sobre o total do instante da divisão
+(`bills.service.ts:2228` e `:2296-2301`, via `allocateCents` `:2312-2339` — soma
+exata, a matemática está certa). **Nada revisita esse número depois.**
+
+O único `billSplit.deleteMany` está em `:1041`, dentro de `split()`, que se
+autotranca no primeiro pagamento (`:983-987`). Logo, quando o total muda, a
+invariante `soma(partes) == totalCents` quebra e **não há como reconstruir**.
+
+## R3 — SOBRE-COLETA: já tira dinheiro do cliente hoje
+
+`applyDiscount` escreve em `:891-896` sem olhar para splits.
+
+Medido no banco **antes** do patch: conta 4000 -> split EQUAL 2 `[2000, 2000]` ->
+desconto de 1000 -> `totalCents` 3000 e `soma(partes)` 4000. Pagar as duas partes
+**passa em todos os guards**, porque `targetRemainingCents` (`:1351`) era o
+restante *da parte*, nunca o restante *da conta*: `2000 > 2000` é falso em
+`:1360-1367`. Sem bloqueio, sem troco (`changeCents` = 0 em `:1387-1390`).
+
+**Resultado: `totalCents` 3000, `paidCents` 4000, status PAID, `close()` aceita.
+Dez reais a mais na gaveta, sem troco e sem alerta.**
+
+## R2 — a trava, com a sequência exata
+
+1. Conta OPEN de 40 reais -> `request-payment` (guard `:449-451`) -> PAYMENT_REQUESTED
+2. `PUT /bills/:id/splits` EQUAL 2 -> S1=2000, S2=2000 (invariante OK)
+3. Pagar S1 -> PARTIALLY_PAID, `S1.isPaid = true` (`:2189-2193`)
+4. `resume()` (`:650`) — **o guard `:664-670` só barra CANCELLED e CLOSED.
+   Aceita PARTIALLY_PAID e até PAID.** Nenhum `billSplit` é tocado.
+   Um clique na UI: `TableOperationModal.tsx:327-331` e `:2185-2193`
+5. Rodada 2 (+15 reais) -> total 5500, pago 2000, soma(partes) 4000 -> **invariante quebrada**
+6. **Quatro portas fechadas:** sem quinhão -> 400 (`:1341-1349`); com S1 -> "já
+   paga" (`:1353-1357`); redividir -> bloqueado para sempre (`:983-987`, e
+   `reversePayment` não apaga o `ExternalPaymentRecord`, então `payments.length`
+   nunca volta a zero); fechar -> exige PAID (`:1891-1899`)
+7. Encerrar sessão exige conta CLOSED. **Mesa presa em WAITING_PAYMENT para
+   sempre, com 15 reais que o sistema se recusa a receber.**
+
+**Variante pior, sem pagamento parcial:** todos pagam, conta vira PAID,
+`resume()` aceita PAID -> 100% do consumo novo fica impagável. É o caso comum
+"rachamos, pagamos, aí pedimos a saideira".
+
+**Segundo caminho — mata a opção "proibir `resume()`":** com
+`allowNewOrdersAfterBillRequested = true` (`schema.prisma:872`),
+`orders.service.ts:1949-1965` aceita pedido novo em conta PARTIALLY_PAID e
+`:2165-2193` cresce o total sem tocar em split. **O mesmo beco nasce sem
+nenhuma chamada a `resume()`.**
+
+## A correção escolhida para R2+R3
+
+> A divisão passa a governar **apenas o valor que ela cobre**, e nenhum alvo pode
+> cobrar mais do que a conta ainda deve.
+
+**Duas edições, ambas dentro de `registerPaymentInternal`.** Zero migração, zero
+endpoint novo, zero linha em `buildSplitPlans`, nenhum `billSplit` apagado.
+
+### Por que as alternativas foram descartadas
+
+- **Apagar splits não pagos no `resume()`** — não resolve: o `count()` de `:1341`
+  continua maior que zero por causa do quinhão já pago. E pior:
+  `ExternalPaymentRecord.billSplit` é `onDelete: Restrict` (`schema.prisma:2099`)
+  — apagar parte com dinheiro **estoura P2003**.
+- **Recusar `resume()`** — proíbe operação legítima, não repara nenhuma conta já
+  presa, e **não fecha o segundo caminho** (`orders.service.ts:1949`).
+- **Redividir preservando o pago** — exige mexer em `buildSplitPlans` (2197-2310),
+  nos guards `:983-987` e `:1013-1039`, no `isPaid` `:2189-2193` e na UI. E ainda
+  precisa do conceito de resíduo de qualquer jeito — ou seja, vira a opção
+  escolhida **mais** um redesenho.
+
+## R5 — inventário completo dos 6 escritores
+
+Todos em `inventory/stock.service.ts`, todos leia-modifica-escreve com
+**constante no SET**:
+
+| # | método | lê | escreve |
+|---|---|---|---|
+| 1 | `manualIn` | :139 | :150-153 (recalcula `averageCostCents` em :141-149 sobre leitura velha) |
+| 2 | `manualOut` | :193 | :200-203 |
+| 3 | `adjust` | :243 | :244-247 — **SET absoluto, nem é expressável como incremento** |
+| 4 | `createWaste` | :291 | :310-313 |
+| 5 | `consumeOrderItems` | :408 | :410-413 |
+| 6 | `receivePurchaseItem` | :564 | :571-574 (idem custo médio, :565-570) |
+
+Cinco leem por `getIngredient` (`:731-750`, um `findFirst` puro).
+`consumeOrderItems` é o único que não passa por lá — lê de carona no include da
+receita. Não há outro escritor: `ingredients.service.ts:231-243` omite
+`currentStock` de propósito.
+
+`grep -rn "increment|decrement" src/inventory/` -> **zero**.
+`grep -rn "FOR UPDATE" src/` -> nenhuma sobre `Ingredient`.
+Client construído só com `{ adapter }` (`prisma.service.ts:135-137`), sem
+`isolationLevel` -> tudo em **READ COMMITTED**.
+
+### O índice único NÃO segura nada aqui
+
+`@@unique([ingredientId, type, referenceType, referenceId])` só impede o **mesmo**
+`referenceId`. Duas vendas concorrentes são dois `orderItem` distintos.
+
+**Pior:** nos caminhos manuais o código grava `referenceType: 'MANUAL_ADJUSTMENT'`
+e **nunca seta `referenceId`** (`:166-168`, `:216-218`, `:260-262`) — e no
+Postgres NULLs são distintos entre si. **O índice é inerte para entrada, saída e
+ajuste manual.**
+
+### A corrida, medida
+
+Ingrediente com 10 kg; item A consome 2, item B consome 3:
+
+```
+t0  T1 le :408 -> 10        t1  T2 le :408 -> 10
+t2  T1 calcula 8, UPDATE SET currentStock = 8   (pega o lock)
+t3  T2 calcula 7, UPDATE SET currentStock = 7   (bloqueia)
+t4  T1 grava movimento -2, COMMIT, solta o lock
+t5  T2 desbloqueia. O SET e a CONSTANTE 7, nao "currentStock - 3":
+    nao ha nada a reavaliar. Escreve 7.
+```
+
+**Saldo final medido: 8. O correto é 5.** Os dois movimentos existem e estão
+certos — **só o saldo mente**. Nenhum unique viola, nenhum alerta dispara.
+
+Chamadores que passam `tx` do próprio fluxo: `kitchen.service.ts:322/439/596`,
+`orders.service.ts:1342`, `bills.service.ts:1966`,
+`direct-order.service.ts:436/460/466`,
+`channel-order-review.service.ts:345/567/776/2105`.
+
+> **O output completo dos agentes, com o corpo dos patches e dos testes, está em**
+> `tasks/w8gpugcft.output` da sessão de 02/08/2026. Se ele não estiver acessível,
+> este anexo tem informação suficiente para refazer o diagnóstico do zero.
