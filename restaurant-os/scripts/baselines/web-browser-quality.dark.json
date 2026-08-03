@@ -11602,7 +11602,7 @@
       }
     },
     "compact:/app/settings": {
-      "signatureSha256": "9a7fa422bc0c876e9ec561e0c4f5f7fcfd22d3e42492152dc513433834c8bde9",
+      "signatureSha256": "1481ee18e9e6904d573e39e22473ff3c74ea8b760e3bee51db6de5399643e308",
       "contract": {
         "path": "/app/settings",
         "viewport": "compact",
@@ -12327,7 +12327,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 520,
+              "x": 516,
               "y": 428,
               "width": 64,
               "height": 32
@@ -12374,7 +12374,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 520,
+              "x": 516,
               "y": 464,
               "width": 64,
               "height": 32
@@ -31600,7 +31600,7 @@
       }
     },
     "desktop:/waiter/orders": {
-      "signatureSha256": "2da6dc49787c4211f49f34203dee5bb18eedb704a3262ad8ce940ebbee5e61ee",
+      "signatureSha256": "ee97cceebdf4063a85a8c76ea8596add04bb1f3ed032ffdf9e727e1f67a61292",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "desktop",
@@ -31830,7 +31830,7 @@
               "wt-chip"
             ],
             "rect4": {
-              "x": 708,
+              "x": 704,
               "y": 168,
               "width": 104,
               "height": 44
@@ -33123,7 +33123,7 @@
       }
     },
     "mobile:/app/floor": {
-      "signatureSha256": "58758818b90e89f3f55abf29fac4e3c2bb70891426eb27fadb5672c5920742cc",
+      "signatureSha256": "6e977978694e0c7c15f0f840ab12551e3a400fdb0b2ff38f4d390270b04e7cde",
       "contract": {
         "path": "/app/floor",
         "viewport": "mobile",
@@ -33170,8 +33170,8 @@
             "rect4": {
               "x": 20,
               "y": 20,
-              "width": 168,
-              "height": 36
+              "width": 196,
+              "height": 32
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -33186,7 +33186,7 @@
             ],
             "rect4": {
               "x": 20,
-              "y": 460,
+              "y": 496,
               "width": 352,
               "height": 236
             },
@@ -33203,9 +33203,9 @@
             ],
             "rect4": {
               "x": 20,
-              "y": 796,
+              "y": 800,
               "width": 352,
-              "height": 16
+              "height": 12
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgba(245, 241, 235, 0.66)",
@@ -33220,9 +33220,9 @@
             ],
             "rect4": {
               "x": 20,
-              "y": 76,
+              "y": 72,
               "width": 352,
-              "height": 704
+              "height": 712
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(245, 241, 235)",
@@ -33237,9 +33237,9 @@
             ],
             "rect4": {
               "x": 20,
-              "y": 376,
+              "y": 396,
               "width": 352,
-              "height": 64
+              "height": 76
             },
             "backgroundColor": "rgb(198, 56, 23)",
             "color": "rgb(255, 255, 255)",
@@ -33252,7 +33252,7 @@
             "classes": [],
             "rect4": {
               "x": 20,
-              "y": 484,
+              "y": 516,
               "width": 352,
               "height": 48
             },
@@ -33267,7 +33267,7 @@
             "classes": [],
             "rect4": {
               "x": 20,
-              "y": 540,
+              "y": 572,
               "width": 352,
               "height": 48
             },
@@ -33282,7 +33282,7 @@
             "classes": [],
             "rect4": {
               "x": 20,
-              "y": 596,
+              "y": 628,
               "width": 352,
               "height": 48
             },
@@ -33297,7 +33297,7 @@
             "classes": [],
             "rect4": {
               "x": 20,
-              "y": 652,
+              "y": 680,
               "width": 352,
               "height": 48
             },
@@ -34098,7 +34098,7 @@
       }
     },
     "mobile:/app/settings": {
-      "signatureSha256": "7289b374f0b6ba0896531f1450ac1e6690811acb32b29e4bed2e1ec83ebe06af",
+      "signatureSha256": "511d5c4ed21baee9c11ac01bcf4113d142788fba709f0636d9778a6f7ee627f9",
       "contract": {
         "path": "/app/settings",
         "viewport": "mobile",
@@ -34554,7 +34554,7 @@
               "dloc-save"
             ],
             "rect4": {
-              "x": 220,
+              "x": 224,
               "y": 684,
               "width": 136,
               "height": 40
@@ -34599,7 +34599,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 184,
+              "x": 180,
               "y": 820,
               "width": 64,
               "height": 32
@@ -34646,7 +34646,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 184,
+              "x": 180,
               "y": 860,
               "width": 64,
               "height": 32
@@ -34693,7 +34693,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 184,
+              "x": 180,
               "y": 896,
               "width": 64,
               "height": 32
@@ -37827,7 +37827,7 @@
       }
     },
     "mobile:/waiter/tables/quality-waiter-table-6/checkout": {
-      "signatureSha256": "cc10488aaa76bb2e49b33f106d1dde2d37505c58fb20313a0cc2afe53999d3b0",
+      "signatureSha256": "e9fea19326fcb32853711081fc43e0ed406129fe5837c7968df4b8e4e9b35aa6",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-6/checkout",
         "viewport": "mobile",
@@ -37910,7 +37910,7 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 828,
+              "y": 824,
               "width": 412,
               "height": 64
             },
@@ -38057,7 +38057,7 @@
             "rect4": {
               "x": 64,
               "y": 408,
-              "width": 320,
+              "width": 316,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -38130,7 +38130,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 280,
+              "x": 276,
               "y": 584,
               "width": 120,
               "height": 52
@@ -38269,7 +38269,7 @@
             "rect4": {
               "x": 12,
               "y": 832,
-              "width": 196,
+              "width": 192,
               "height": 60
             },
             "backgroundColor": "color(srgb 1 0.419608 0.290196 / 0.1)",
@@ -38284,9 +38284,9 @@
               "wt-tab"
             ],
             "rect4": {
-              "x": 208,
+              "x": 204,
               "y": 832,
-              "width": 196,
+              "width": 192,
               "height": 60
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -53494,7 +53494,7 @@
       }
     },
     "short:/waiter/orders": {
-      "signatureSha256": "3081543e32d7e1f1c70d3fd44c152a52cbb057237de6cd762b4f07d2f0ea9461",
+      "signatureSha256": "f6b6c2af4f9f97716afceb0edacb73f0621d4824bd6460efa5443d42c53291e9",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "short",
@@ -53724,7 +53724,7 @@
               "wt-chip"
             ],
             "rect4": {
-              "x": 628,
+              "x": 624,
               "y": 168,
               "width": 104,
               "height": 44
@@ -66158,7 +66158,7 @@
       }
     },
     "tablet-landscape:/app/settings": {
-      "signatureSha256": "b23389c4539d35c03234670664de0b33950d58b662f7854e0b726207ac7a3dc9",
+      "signatureSha256": "196166a52c2c588138acb5003d7ec2ee65da278c86a2a73818293ae0bb18e655",
       "contract": {
         "path": "/app/settings",
         "viewport": "tablet-landscape",
@@ -66883,7 +66883,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 504,
+              "x": 500,
               "y": 416,
               "width": 64,
               "height": 32
@@ -66930,7 +66930,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 504,
+              "x": 500,
               "y": 456,
               "width": 64,
               "height": 32
@@ -69757,7 +69757,7 @@
       }
     },
     "tablet-landscape:/waiter/orders": {
-      "signatureSha256": "fe55f4a35263682595d44d32e7a57541bf64aa4df711a478561fc3d49e4bca7b",
+      "signatureSha256": "b6445e735f4a6ecdeeebc97aec9311ef7ca887d940cf8fcbf341309da27e1aaf",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "tablet-landscape",
@@ -69987,7 +69987,7 @@
               "wt-chip"
             ],
             "rect4": {
-              "x": 500,
+              "x": 496,
               "y": 168,
               "width": 104,
               "height": 44
@@ -82420,7 +82420,7 @@
       }
     },
     "tablet-portrait:/app/settings": {
-      "signatureSha256": "e86884c27002f90d277a422ae1008f895b9f3e92021decc286d0d2300347d3b7",
+      "signatureSha256": "1e70f89ae3266ab37fa49bdba3837980b19ba235c8249511a218d6417cb22bda",
       "contract": {
         "path": "/app/settings",
         "viewport": "tablet-portrait",
@@ -83145,7 +83145,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 256,
+              "x": 252,
               "y": 612,
               "width": 64,
               "height": 32
@@ -83192,7 +83192,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 256,
+              "x": 252,
               "y": 648,
               "width": 64,
               "height": 32
@@ -85060,7 +85060,7 @@
       }
     },
     "tablet-portrait:/platform": {
-      "signatureSha256": "3541ccb84ec13d2fa1f7dc944d411dbc5752c2172af2f4f7d1a9bc0e806a073e",
+      "signatureSha256": "7b5a75aa129e7f242cc7123f2fd46b39d3d525ddcbcce2020dc2452604501972",
       "contract": {
         "path": "/platform",
         "viewport": "tablet-portrait",
@@ -85279,7 +85279,7 @@
             "rect4": {
               "x": 48,
               "y": 1596,
-              "width": 160,
+              "width": 164,
               "height": 24
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -85292,9 +85292,9 @@
             "id": "platform-branch-name",
             "classes": [],
             "rect4": {
-              "x": 248,
+              "x": 252,
               "y": 1596,
-              "width": 160,
+              "width": 164,
               "height": 24
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -85309,7 +85309,7 @@
             "rect4": {
               "x": 48,
               "y": 1676,
-              "width": 160,
+              "width": 164,
               "height": 24
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -85322,9 +85322,9 @@
             "id": "platform-owner-email",
             "classes": [],
             "rect4": {
-              "x": 248,
+              "x": 252,
               "y": 1676,
-              "width": 160,
+              "width": 164,
               "height": 24
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -85336,7 +85336,7 @@
       }
     },
     "tablet-portrait:/platform/tenants/quality-tenant/plan": {
-      "signatureSha256": "0058fe0457644e4ba1847f233865f083361e603609b955750a85d0be3be6d6f9",
+      "signatureSha256": "a34d314d82c9f5c78d3f7dcc95244a77016362382f2b26af9935aee6c773f42c",
       "contract": {
         "path": "/platform/tenants/quality-tenant/plan",
         "viewport": "tablet-portrait",
@@ -85760,7 +85760,7 @@
             "rect4": {
               "x": 48,
               "y": 1596,
-              "width": 160,
+              "width": 164,
               "height": 24
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -85773,9 +85773,9 @@
             "id": "platform-branch-name",
             "classes": [],
             "rect4": {
-              "x": 248,
+              "x": 252,
               "y": 1596,
-              "width": 160,
+              "width": 164,
               "height": 24
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -85790,7 +85790,7 @@
             "rect4": {
               "x": 48,
               "y": 1676,
-              "width": 160,
+              "width": 164,
               "height": 24
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -85803,9 +85803,9 @@
             "id": "platform-owner-email",
             "classes": [],
             "rect4": {
-              "x": 248,
+              "x": 252,
               "y": 1676,
-              "width": 160,
+              "width": 164,
               "height": 24
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -86002,7 +86002,7 @@
       }
     },
     "tablet-portrait:/waiter/orders": {
-      "signatureSha256": "edb985ed713f289bb71aa30f04a54306390264d1cb71a1aed5f4cbb7d2283ed2",
+      "signatureSha256": "fc6d7c8a14b704d1e9615c09060964fcfb2e2a88f2bac0bb5c1fd27eed5016ad",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "tablet-portrait",
@@ -86232,7 +86232,7 @@
               "wt-chip"
             ],
             "rect4": {
-              "x": 372,
+              "x": 368,
               "y": 168,
               "width": 104,
               "height": 44
@@ -89202,7 +89202,7 @@
       }
     },
     "waiter-360:/waiter/tables/quality-waiter-table-6/checkout": {
-      "signatureSha256": "5b02c9b665abc4366728c2e2f0e20390f8b92e9f21cf30f232d01452b393d0b5",
+      "signatureSha256": "663ef52b13a2f5759bbf14842ca1c57a35f50512adf48f31930b817aae26186d",
       "contract": {
         "path": "/waiter/tables/quality-waiter-table-6/checkout",
         "viewport": "waiter-360",
@@ -89285,7 +89285,7 @@
             ],
             "rect4": {
               "x": 0,
-              "y": 852,
+              "y": 848,
               "width": 412,
               "height": 64
             },
@@ -89432,7 +89432,7 @@
             "rect4": {
               "x": 64,
               "y": 404,
-              "width": 320,
+              "width": 316,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -89505,7 +89505,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 280,
+              "x": 276,
               "y": 580,
               "width": 120,
               "height": 52
@@ -89644,7 +89644,7 @@
             "rect4": {
               "x": 12,
               "y": 856,
-              "width": 196,
+              "width": 192,
               "height": 60
             },
             "backgroundColor": "color(srgb 1 0.419608 0.290196 / 0.1)",
@@ -89659,9 +89659,9 @@
               "wt-tab"
             ],
             "rect4": {
-              "x": 208,
+              "x": 204,
               "y": 856,
-              "width": 196,
+              "width": 192,
               "height": 60
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -92173,7 +92173,7 @@
       }
     },
     "wide:/app/ai": {
-      "signatureSha256": "3e86e293c3f6fb04a43317dd3c409c82f408d7aedd3b4c751a91ba44246fff64",
+      "signatureSha256": "a15a9a2f4d7f650e4e662c464d39cc7db35eb14286afe8ff0429605f6215e801",
       "contract": {
         "path": "/app/ai",
         "viewport": "wide",
@@ -92816,7 +92816,7 @@
             "rect4": {
               "x": 144,
               "y": 524,
-              "width": 256,
+              "width": 260,
               "height": 36
             },
             "backgroundColor": "color(srgb 0.488063 0.255224 0.212701 / 0.288565)",
@@ -92844,7 +92844,7 @@
             "id": "syn-tab-memory",
             "classes": [],
             "rect4": {
-              "x": 680,
+              "x": 684,
               "y": 524,
               "width": 272,
               "height": 36
@@ -93705,7 +93705,7 @@
       }
     },
     "wide:/app/bar": {
-      "signatureSha256": "826cef4c10ca66f0899c1a2b8803a46f2670cb8a416a425fe10cd1c7622a5b06",
+      "signatureSha256": "b3e036e10e5785c0c63f596b93f6455af9c626fbf3f4be2f980382b562842980",
       "contract": {
         "path": "/app/bar",
         "viewport": "wide",
@@ -94279,7 +94279,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 1244,
+              "x": 1240,
               "y": 128,
               "width": 144,
               "height": 36
@@ -98480,7 +98480,7 @@
       }
     },
     "wide:/app/kitchen": {
-      "signatureSha256": "b8ed61dd294beba90d91850d8416154f351c42b605ed91d52df2071f9486f1e0",
+      "signatureSha256": "b2ec87dfa6f72ff02240b183236cacde4c8e82eccd5100afa4bc509c05c54ea1",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "wide",
@@ -99054,7 +99054,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 1244,
+              "x": 1240,
               "y": 128,
               "width": 144,
               "height": 36
@@ -103770,7 +103770,7 @@
       }
     },
     "wide:/app/settings": {
-      "signatureSha256": "71cacf7f0a655600543808d6e600c6f2506c40aced217ab54eabd87b8f5b9ce4",
+      "signatureSha256": "461b2af7451ac9e6323b7c3fc219ed372ab70354f174912cae065142c03d024a",
       "contract": {
         "path": "/app/settings",
         "viewport": "wide",
@@ -104495,7 +104495,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 524,
+              "x": 520,
               "y": 432,
               "width": 64,
               "height": 32
@@ -104542,7 +104542,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 524,
+              "x": 520,
               "y": 468,
               "width": 64,
               "height": 32
@@ -107369,7 +107369,7 @@
       }
     },
     "wide:/waiter/orders": {
-      "signatureSha256": "fe98fb649db1136a23f6d5ed7add0d7024bfc1b9fa86094849cce6dacaf35d3d",
+      "signatureSha256": "67aff7ff5a68aa27d37f45b4fbbb760e523bb29bbafdc97ad97756cfc26d8168",
       "contract": {
         "path": "/waiter/orders",
         "viewport": "wide",
@@ -107599,7 +107599,7 @@
               "wt-chip"
             ],
             "rect4": {
-              "x": 948,
+              "x": 944,
               "y": 168,
               "width": 104,
               "height": 44

@@ -35,6 +35,7 @@
     "check:web:browser:update": "node ./scripts/check-web-browser-quality.mjs --update-baseline",
     "check:web:browser:dark": "node ./scripts/check-web-browser-quality.mjs --theme=dark",
     "check:web:browser:dark:update": "node ./scripts/check-web-browser-quality.mjs --theme=dark --update-baseline",
+    "check:web:browser:rebaseline": "bash ./scripts/record-browser-baseline.sh",
     "check:web:quality": "node ./scripts/check-web-quality.mjs",
     "check:web:quality:bail": "node ./scripts/check-web-quality.mjs --bail",
     "observability:config": "docker compose --file ./deploy/observability/compose.yml config --quiet",
