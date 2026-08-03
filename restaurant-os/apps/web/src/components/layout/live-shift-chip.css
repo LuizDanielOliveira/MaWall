@@ -17,8 +17,15 @@
   align-items: center;
   gap: 10px;
   height: 44px;
-  min-width: 150px;
-  max-width: 184px;
+  /*
+   * Largura FIXA, nao um intervalo. O rotulo muda sozinho conforme a conexao
+   * ("Sincronizado" -> "Sincronizando" -> "Offline") e, com min/max, o selo
+   * encolhia de 184 para 152px e empurrava 32px de tudo o que vem depois dele
+   * na barra. Quem esta olhando a tela ve o topo dancar sem ter tocado em nada.
+   * O rotulo ja trunca com reticencias (.lsc-state), entao fixar nao esconde
+   * informacao — so para de contaminar o layout dos vizinhos.
+   */
+  width: 184px;
   padding: 0 14px;
   background: var(--ros-surface);
   border: 1px solid var(--ros-border);
@@ -411,8 +418,10 @@
     display: none;
   }
 
+  /* Sem a linha do turno cabe menos, mas a largura continua FIXA pelo mesmo
+     motivo do caso largo: selo que encolhe empurra a barra inteira. */
   .lsc-chip {
-    min-width: 0;
+    width: 150px;
   }
 }
 

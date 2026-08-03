@@ -97,6 +97,12 @@ type WorkboxManifestEntry = {
  * Mantem no precache apenas o shell publico e o grafo estatico do garcom.
  * Assim, uma instalacao nova ainda abre `/waiter` sem rede, enquanto as telas
  * administrativas continuam sendo baixadas e cacheadas somente quando usadas.
+ *
+ * O catalogo pt-BR e nucleo + partes por rota. As DUAS entradas que o garcom
+ * precisa (o nucleo e a parte `waiter`) tem de estar listadas explicitamente: o
+ * caminhador abaixo so segue import RELATIVO ESTATICO lido do texto do bundle,
+ * e as partes entram por import() dinamico. Esquecer a parte deixa o app do
+ * garcom abrir offline mostrando chave crua — e nenhum gate acusa isso.
  */
 function criticalOfflineManifest(manifest: WorkboxManifestEntry[]) {
   const entries = new Map(manifest.map((entry) => [entry.url, entry]));
@@ -104,7 +110,7 @@ function criticalOfflineManifest(manifest: WorkboxManifestEntry[]) {
   const pending = manifest
     .map((entry) => entry.url)
     .filter((url) =>
-      /^(?:index\.html|registerSW\.js|theme-boot\.js|assets\/index-[^/]+\.(?:js|css)|assets\/pt-BR-[^/]+\.js|assets\/WaiterApp-[^/]+\.(?:js|css))$/.test(
+      /^(?:index\.html|registerSW\.js|theme-boot\.js|assets\/index-[^/]+\.(?:js|css)|assets\/pt-BR-[^/]+\.js|assets\/pt-BR\.waiter-[^/]+\.js|assets\/WaiterApp-[^/]+\.(?:js|css))$/.test(
         url,
       ),
     );

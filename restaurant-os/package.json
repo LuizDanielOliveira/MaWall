@@ -66,6 +66,7 @@
     "format": "prettier --write .",
     "check:web:i18n": "node ./scripts/check-i18n-adoption.mjs",
     "check:web:i18n:update": "node ./scripts/check-i18n-adoption.mjs --update-baseline",
+    "check:web:i18n:rebaseline": "node ./scripts/check-i18n-adoption.mjs --update-baseline --allow-regression",
     "check:public-store-isolation": "node scripts/check-public-store-isolation.mjs",
     "check:prod:headers": "node ./scripts/check-production-headers.mjs"
   },

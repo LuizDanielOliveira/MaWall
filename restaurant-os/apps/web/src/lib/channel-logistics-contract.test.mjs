@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 
 /**
  * Contrato da LOGISTICA DE CANAL na interface (iFood v2).
@@ -27,8 +28,8 @@ const read = (relative) =>
 const apiSource = read("./api.ts");
 const detailPanel = read("../components/orders/OrderDetailPanel.tsx");
 const ordersCss = read("../features/commerce/commerce-v2.css");
-const ptBR = read("../i18n/locales/pt-BR.ts");
-const enUS = read("../i18n/locales/en-US.ts");
+const ptBR = readCatalogSource("pt-BR");
+const enUS = readCatalogSource("en-US");
 
 test("api.ts declares the four channel logistics routes exactly as the backend serves them", () => {
   assert.match(

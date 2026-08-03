@@ -53,12 +53,28 @@ export function acquireBodyScrollLock() {
   };
 }
 
+/**
+ * Um `<details>` fechado NAO some do layout como `display:none`: o Chromium
+ * guarda o conteudo em `::details-content` com `content-visibility:hidden`, que
+ * preserva a GEOMETRIA (`getClientRects()` devolve um retangulo, `click()`
+ * ainda dispara) mas RECUSA foco. Filtrar so por retangulo coloca botoes
+ * infocaveis na armadilha de Tab: `focus()` vira no-op silencioso e o operador
+ * aperta Tab dentro do dialogo para cair no `<body>`.
+ */
+function isInsideCollapsedDetails(element: HTMLElement): boolean {
+  const collapsed = element.closest("details:not([open])");
+  if (!collapsed) return false;
+  // O proprio <summary> continua focavel — ele e o gatilho que reabre o painel.
+  return !collapsed.querySelector(":scope > summary")?.contains(element);
+}
+
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(
     container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
   ).filter(
     (element) =>
       !element.closest("[hidden], [inert], [aria-hidden='true']") &&
+      !isInsideCollapsedDetails(element) &&
       element.getClientRects().length > 0,
   );
 }
@@ -82,8 +98,15 @@ export function useDialogLifecycle<T extends HTMLElement>(
   // inside the dialog. Capturing it in the passive effect is too late: by then
   // the browser may already have moved focus to the first form field.
   if (active && !wasActiveRef.current) {
+    // `document.activeElement` cai no `<body>` sempre que nada esta focado (por
+    // exemplo: o gatilho recusou foco, ou o painel que continha o ultimo
+    // elemento focado acabou de ser desmontado). Guardar o `<body>` como se
+    // fosse o lancador e o que faz o retorno "funcionar" sem levar ninguem a
+    // lugar nenhum: `body.focus()` e no-op. Tratamos isso como AUSENCIA de
+    // lancador para que a cadeia de fallback assuma.
     const activeElement =
-      document.activeElement instanceof HTMLElement
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
         ? document.activeElement
         : null;
     restoreFocusRef.current = activeElement;
@@ -172,10 +195,23 @@ export function useDialogLifecycle<T extends HTMLElement>(
       if (dialogIndex >= 0) activeDialogs.splice(dialogIndex, 1);
       dialogRestoreTargets.delete(dialog);
       unlockBodyScroll();
+      // `focus()` nao avisa quando falha: se o alvo estiver num trecho que o
+      // navegador se recusa a focar (details fechado, `inert`, `hidden`) a
+      // chamada simplesmente nao faz nada e o foco fica onde a remocao do
+      // dialogo o deixou — no `<body>`. Por isso cada tentativa e CONFERIDA, e
+      // a ultima instancia e o dialogo que continua aberto por baixo: fechar a
+      // previa de um documento nunca pode custar o lugar de quem esta com a
+      // conta na mao.
+      const landed = (candidate: HTMLElement | null) =>
+        Boolean(candidate?.contains(document.activeElement));
       if (previouslyFocused?.isConnected) {
         previouslyFocused.focus({ preventScroll: true });
-      } else if (fallbackFocus?.isConnected) {
+      }
+      if (!landed(previouslyFocused) && fallbackFocus?.isConnected) {
         fallbackFocus.focus({ preventScroll: true });
+      }
+      if (!landed(previouslyFocused) && !landed(fallbackFocus)) {
+        activeDialogs[activeDialogs.length - 1]?.focus({ preventScroll: true });
       }
     };
   }, [active, dialogRef]);

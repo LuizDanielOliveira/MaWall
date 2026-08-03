@@ -8057,6 +8057,9 @@ export type StorefrontConfig = {
   retiredSlugs: string[];
   logoUrl: string | null;
   autoAccept: boolean;
+  /** Modalidades aceitas hoje. A entrega vem desligada; a retirada, ligada. */
+  acceptsDelivery: boolean;
+  acceptsPickup: boolean;
   minOrderCents: number;
   prepMinutesMin: number;
   prepMinutesMax: number;
@@ -8066,6 +8069,8 @@ export type StorefrontConfig = {
 export type StorefrontConfigInput = {
   enabled: boolean;
   autoAccept: boolean;
+  acceptsDelivery: boolean;
+  acceptsPickup: boolean;
   minOrderCents: number;
   prepMinutesMin: number;
   prepMinutesMax: number;

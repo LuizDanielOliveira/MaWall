@@ -152,8 +152,11 @@ export function WaiterShell() {
         </div>
 
         <div className="wt-header-actions">
+          {/* Volatil como o aviso la embaixo: o selo troca de estado sozinho
+              (`is-syncing` <-> `is-degraded`) sem ninguem tocar em nada. */}
           <button
             type="button"
+            data-visual-volatile="true"
             className={`wt-connection-control wt-offline-badge is-${connectivityState}`}
             onClick={retryConnection}
             disabled={
@@ -302,8 +305,12 @@ function ConnectionNotice({
               : t("waiter.shell.syncingBody");
 
   return (
+    // Volatil pelo mesmo motivo do selo do shell: o estado de conexao troca
+    // sozinho, e com ele o texto, o tom e o botao de repetir. Marcar aqui tira
+    // esta faixa da evidencia de regressao visual sem tirar nada da tela.
     <div
       className={`wt-connection-notice is-${state}`}
+      data-visual-volatile="true"
       role={state === "failed" || state === "conflict" ? "alert" : "status"}
     >
       {state === "offline" ? (

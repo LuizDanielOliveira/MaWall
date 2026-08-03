@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 
 /**
  * Contrato da tela de publicacao de cardapio.
@@ -28,8 +29,8 @@ const rules = read("./catalog-publication-ui.js");
 const apiClient = read("./api.ts");
 const formatters = read("../ui/formatters.ts");
 const styles = read("../components/integrations/integrations.css");
-const ptBr = read("../i18n/locales/pt-BR.ts");
-const enUs = read("../i18n/locales/en-US.ts");
+const ptBr = readCatalogSource("pt-BR");
+const enUs = readCatalogSource("en-US");
 // As DUAS metades do contrato: este arquivo ja passou verde com o cliente
 // chamando rota que nao existia e mandando corpo que o DTO recusava, porque so
 // lia o fonte do cliente. Ler o servidor e o que faz o desalinhamento aparecer

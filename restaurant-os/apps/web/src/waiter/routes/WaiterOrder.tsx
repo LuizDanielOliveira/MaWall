@@ -614,7 +614,7 @@ export function WaiterOrder() {
           >
             <ArrowLeft size={20} />
           </button>
-          <strong>{t("waiter.order.title")}</strong>
+          <h1>{t("waiter.order.title")}</h1>
         </div>
         <div className="wt-empty">{t("waiter.order.openFirst")}</div>
       </div>
@@ -632,7 +632,7 @@ export function WaiterOrder() {
           >
             <ArrowLeft size={20} />
           </button>
-          <strong>{t("waiter.order.header", { code: table?.code })}</strong>
+          <h1>{t("waiter.order.header", { code: table?.code })}</h1>
         </div>
 
         <div className="wt-search">
@@ -699,7 +699,14 @@ export function WaiterOrder() {
         <div className="wt-empty">{t("waiter.order.loadingMenu")}</div>
       )}
 
-      {draftOrder && (
+      {/*
+        O painel do rascunho aparece assim que a tela abre, e nao so quando o
+        pedido chega da rede: ele fica ACIMA do cardapio, entao nascer depois
+        empurrava a lista inteira de produtos para baixo com o dedo do garcom ja
+        a caminho do botao. E deslocamento de layout nao pedido — o que o
+        orcamento de CLS mede.
+      */}
+      {(draftOrder || detailLoading) && (
         <section className="wt-panel wt-cart-panel">
           <div className="wt-section-title">
             <strong>{t("waiter.order.draftTitle")}</strong>

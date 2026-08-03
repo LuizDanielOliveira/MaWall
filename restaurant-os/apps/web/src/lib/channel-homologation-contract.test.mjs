@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 
 /**
  * Contrato da ONDA 1 de homologacao iFood na interface (cancelamento com
@@ -33,8 +34,8 @@ const ordersCenter = read("../components/orders/OrdersCenter.tsx");
 const orderCard = read("../components/orders/OrderCard.tsx");
 const ordersCss = read("../features/commerce/commerce-v2.css");
 const realtimeRouter = read("../realtime/realtime-query-router.ts");
-const ptBR = read("../i18n/locales/pt-BR.ts");
-const enUS = read("../i18n/locales/en-US.ts");
+const ptBR = readCatalogSource("pt-BR");
+const enUS = readCatalogSource("en-US");
 
 test("api.ts declares the five homologation routes exactly as the backend serves them", () => {
   assert.match(

@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, ExternalLink, Link2, TriangleAlert } from "lucide-react";
-import { api, type StorefrontConfig } from "../../lib/api";
+import {
+  api,
+  type StorefrontConfig,
+  type StorefrontConfigInput,
+} from "../../lib/api";
 import "./storefront-panel.css";
 
 type Props = {
@@ -68,7 +72,9 @@ export function StorefrontPanel({ token, canManage }: Props) {
   });
 
   const update = useMutation({
-    mutationFn: (patch: Partial<StorefrontConfig>) =>
+    // O que ENTRA no PUT, nao o que sai do GET: `slug` e `retiredSlugs` sao de
+    // leitura, e o backend rejeita corpo com campo desconhecido.
+    mutationFn: (patch: Partial<StorefrontConfigInput>) =>
       api.storefront.update(token as string, patch),
     onSuccess: () => {
       setFailure(null);
@@ -192,6 +198,34 @@ export function StorefrontPanel({ token, canManage }: Props) {
           checked={data.enabled}
           disabled={!canManage || !data.slug}
           onChange={(enabled) => update.mutate({ enabled })}
+        />
+
+        {/* As duas modalidades decidem o que o cliente ve na primeira tela do
+            link. Elas moram no banco desde o comeco, mas nao tinham como ser
+            mudadas: a loja nascia so com retirada e a entrega inteira ficava
+            inalcancavel. */}
+        <Toggle
+          label="Aceitar retirada"
+          hint={
+            data.acceptsPickup
+              ? "O cliente pode escolher buscar o pedido na loja."
+              : "Ninguem consegue pedir para buscar na loja; sobra apenas a entrega."
+          }
+          checked={data.acceptsPickup}
+          disabled={!canManage}
+          onChange={(acceptsPickup) => update.mutate({ acceptsPickup })}
+        />
+
+        <Toggle
+          label="Aceitar entrega"
+          hint={
+            data.acceptsDelivery
+              ? "O cliente informa o endereco, o sistema calcula a taxa e o pedido nasce como entrega."
+              : "O link nao oferece entrega. Marque antes onde a filial fica, em Entregas, ou a taxa sai zerada."
+          }
+          checked={data.acceptsDelivery}
+          disabled={!canManage}
+          onChange={(acceptsDelivery) => update.mutate({ acceptsDelivery })}
         />
 
         <Toggle

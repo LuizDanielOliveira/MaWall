@@ -5,6 +5,7 @@ import { RecoveryCodesPage } from "../auth/RecoveryCodesPage";
 import { SetPasswordPage } from "../auth/SetPasswordPage";
 import { RestaurantBootScreen } from "../components/boot/RestaurantBootScreen";
 import { SmallScreenGate } from "../components/layout/SmallScreenGate";
+import { withLocalePart } from "../i18n";
 import { useViewportAccess } from "../lib/use-viewport-access";
 import { isWaiterOnly } from "../waiter/waiter-data";
 
@@ -13,15 +14,22 @@ const OperationalDashboard = lazy(() =>
     default: module.OperationalDashboard,
   })),
 );
-const PlatformAccountsPage = lazy(() =>
-  import("../pages/PlatformAccountsPage").then((module) => ({
-    default: module.PlatformAccountsPage,
-  })),
+// O catalogo de traducao e nucleo + partes: `withLocalePart` faz a parte da
+// rota chegar junto com o chunk da rota, entao a tela nunca monta com chave
+// crua e ninguem baixa o texto de uma tela que nunca abriu.
+const PlatformAccountsPage = lazy(
+  withLocalePart("platform", () =>
+    import("../pages/PlatformAccountsPage").then((module) => ({
+      default: module.PlatformAccountsPage,
+    })),
+  ),
 );
-const WaiterApp = lazy(() =>
-  import("../waiter/WaiterApp").then((module) => ({
-    default: module.WaiterApp,
-  })),
+const WaiterApp = lazy(
+  withLocalePart("waiter", () =>
+    import("../waiter/WaiterApp").then((module) => ({
+      default: module.WaiterApp,
+    })),
+  ),
 );
 const KdsKioskPage = lazy(() =>
   import("../kds/KdsKioskPage").then((module) => ({

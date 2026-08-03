@@ -15,6 +15,111 @@
 
 ---
 
+## Estado da execução — 03/08/2026
+
+> Esta seção é o que mudou desde que o plano foi escrito. Onde ela contradiz o
+> corpo do documento, **ela vence**: o corpo descreve o achado original, e três
+> desses achados não sobreviveram à verificação no código.
+
+### Antes de promover para produção — duas paredes de deploy
+
+1. **`METRICS_TOKEN` virou obrigatório na API.** O preflight passou a reprovar
+   com `METRICS_TOKEN_REQUIRED`, e ele roda no `preDeploy` **e** no
+   `startCommand`: sem a variável, **a API não sobe**. O estado anterior era
+   pior e mudo — três rotas de observabilidade respondiam 404 e o deploy subia
+   feliz.
+
+   Não é token de terceiro: **não há onde pegá-lo**. É um segredo que o dono
+   inventa, compartilhado entre a API e quem raspa as métricas. Gere com
+   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+   e grave em Railway → projeto → ambiente `production` → serviço **MaWall**
+   (o da API, `restaurant-os.up.railway.app`) → *Variables* → `METRICS_TOKEN`.
+   Sem aspas e sem espaço na ponta: o preflight mede o tamanho **depois do
+   trim**, então um espaço sobrando faz 32 virar 31. Só nesse serviço — os
+   workers e o consumer não expõem `/metrics` nem `/health/version`, e exigir
+   a variável neles seria pedir algo que nenhum processo lá dentro lê. Force o
+   redeploy: variável trocada sem redeploy continua valendo a do container
+   velho.
+2. **O destino do alerta ainda é um placeholder.** O Alertmanager já não roteia
+   para o receiver nulo, mas a URL vem de `ALERT_WEBHOOK_URL_FILE` e o arquivo
+   aponta para lugar nenhum de propósito (falha alto no log em vez de fingir
+   cobertura). Escolher o provedor e escrever a URL é decisão do dono.
+
+### O que o plano afirmava e a verificação REFUTOU
+
+- **R5 (estoque) já estava corrigido.** O consumo por venda usa `decrement`
+  atômico (`stock.service.ts:415-418`) e os outros cinco caminhos já travam a
+  linha com `lockIngredientForUpdate` (`getIngredient`, `stock.service.ts:750`).
+  O `grep` do plano (`increment|decrement` = zero) estava errado. A suíte
+  `stock-concurrency.integration.spec.ts` já provava três caminhos; ganhou mais
+  dois casos e cobre os seis.
+- **R4: `/health/version` já existe** e é testada (`health.controller.ts:93-120`).
+  O 404 era sintoma do `METRICS_TOKEN` ausente, que governa três rotas de uma
+  vez. Criá-la de novo geraria rota duplicada.
+- **R7: virar o `enforce` não fecha a dívida do baseline.** Ausência de
+  `tenantId` nunca lança, em modo nenhum. Ver a seção R7, reescrita.
+
+### Estado por item
+
+| Item | Estado | Prova |
+|---|---|---|
+| R2 conta dividida retomada | **fechado** | 6/6 em `bill-split-resume.integration.spec.ts` contra Postgres real; 3 dos 4 casos originais falham sem a correção |
+| R3 desconto pós-divisão | **fechado** | o desconto repropaga para as partes (soma das partes == total), com o recebido como piso e recusa explícita quando exigiria troco |
+| R5 estoque | **já estava** | 5/5 em `stock-concurrency.integration.spec.ts` |
+| R6 DLQ indrenável | **código fechado** | busca do grupo virou O(1) por derivação de ID; teste com 5.100 envelopes falha antes e passa depois. **Parede:** drenar a fila real exige aval do dono |
+| R7 guard de tenant | **preparado** | quebra legítima corrigida em `users.service.ts`; roteiro de virada documentado. **Parede:** janela de observação de dias + variável em produção |
+| R9 storefront de entrega | **fechado** | `publicOrderAcceptsDelivery` e `...Pickup` ganharam escrita ponta a ponta; `/quote` 409↔200 coberto |
+| R10 iFood silencioso | em execução | — |
+| R11 índice de `tokenHash` | **fechado** | Index Scan (custo 8,43) vs Seq Scan (558) com 20k linhas; índice único e válido no catálogo; duplicata rejeitada |
+| R12 contraste do garçom | **fechado** | zero falhas de contraste nos dois temas, com rodada de controle contra o HEAD |
+| R4 observabilidade | **código fechado** | preflight reprova sem token; promtool de 11/18 para 18/18 regras. **Paredes:** as duas acima |
+| R8 gates do CI | em execução | bundle e i18n verdes; navegador em curso |
+
+### R8 — o que ficou, e por quê
+
+Os quatro gates vermelhos viraram dois verdes e dois quase. **bundle** e **i18n**
+estão fechados: o catálogo pt-BR saiu de 85,52 para 54,12 KiB gz (en-US, de 80,54
+para 50,81) partindo-se em núcleo + partes por rota, e a baseline de i18n voltou a
+ser honesta. Os **quatro defeitos reais de UI** que o gate de navegador acusava
+foram corrigidos e provados, mais dois que apareceram no caminho (CLS do carrinho
+do garçom e o selo de conexão que empurrava a barra).
+
+O que sobra é **instabilidade entre execuções**, não vermelho: rodadas idênticas,
+mesmo build, mesma baseline, devolvem 1 ou 2 divergências — e divergências
+DIFERENTES a cada vez. Já foi 187; hoje é 1 ou 2 em ~7.000 asserções por rodada.
+
+**Causa, medida:** `RealtimeProvider` cria o socket com
+`reconnectionAttempts: Infinity` e `reconnectionDelay: 300`. No ambiente do gate
+não existe servidor de realtime, então o transporte entra em ciclo permanente de
+tentar → falhar → tentar, e toda superfície que reflete conexão muda de estado
+enquanto o gate fotografa. Isso **não é defeito do app** — reconectar para sempre
+é o certo para um tablet que perde wifi — e não se resolve dublando `WebSocket`
+pelo gate: qualquer dublê parcial só muda a frequência do piscar, porque o
+`timeout: 10_000` do próprio socket.io continua disparando.
+
+**O que já foi feito por esse caminho:** o gate ganhou o conceito de superfície
+volátil também na GEOMETRIA (antes ele só descontava o volume de texto), e o selo
+de turno passou a ter largura fixa nos três breakpoints — ele oscilava entre 184 e
+152px conforme o rótulo da conexão, empurrando 32px de tudo à direita. Esse era um
+defeito visível de verdade: a barra do topo dava um pulo sem ninguém tocar em nada.
+
+**O que falta, e é decisão de projeto:** uma costura de auditoria no
+`RealtimeProvider` — pular o transporte quando o gate sinalizar, do mesmo jeito
+que o tema já é fixado por `localStorage`. São poucas linhas, mas criam um caminho
+de código que desliga o realtime, e isso merece decisão consciente em vez de ser
+enfiado no fim de uma sessão. Sem isso, o gate de navegador continua reprovando
+por sorteio — o que é **pior que vermelho**, porque ensina quem mexe a rodar de
+novo até passar.
+
+### Achado colateral que ninguém pediu
+
+`prisma migrate diff` acusa divergência **pré-existente** entre `schema.prisma`
+e as migrations: um índice de `Order` em `(tenantId, branchId, origin, createdAt)`
+que existe no banco e não no schema, e o FK de `ProductChannelPrice` com nome
+antigo. Não foi tocado aqui — é item próprio.
+
+---
+
 ## Como usar este documento
 
 1. Faça **um item por vez**, com commit próprio e mensagem que explique a CAUSA.
@@ -223,18 +328,108 @@
 
 ## R7 — O guard de tenant está em modo `log` na produção
 
-**Gravidade:** ALTA (rede de segurança desligada)
+**Gravidade:** ALTA (rede de segurança desligada) · **diagnóstico revisado em 02/08**
 
-- **Evidência:** `tenant-guard.extension.ts:110` — default
+- **Evidência:** `src/database/tenant-guard.extension.ts:110` — default
   `production ? 'log' : 'enforce'`. As linhas 210-221 mostram que, fora de
-  enforce, ele conta, loga e **o resultado SEGUE**. Existe teste fixando esse
-  comportamento, esperando `resolves.toEqual([linha-do-outro-tenant])`.
+  enforce, ele conta, loga e **o resultado SEGUE**.
 - **Não é vazamento ativo:** as camadas de cima (FK composta, gate AST, idioma
   load-then-write) previnem. É a **última** rede que está desligada.
-- **Correção:** migrar para `enforce` **com janela de observação** — o próprio
-  código registra isso em `production-deploy-preflight.ts:206-211`. Ligue o log
-  primeiro, colete violações reais por alguns dias, corrija-as, só então enforce.
-- **Cuidado:** virar a chave direto pode derrubar rota legítima que hoje passa.
+
+### O que a versão anterior desta seção afirmava e é FALSO
+
+Três correções, todas verificadas contra o código:
+
+1. **"Enforce faz os 367 acessos sem escopo lançarem" — não faz.** Ausência de
+   `tenantId` é tolerada em **todos** os modos (`tenant-guard.extension.ts:229-249`,
+   fixado em `tenant-guard.extension.spec.ts:313-326`). Só lança contradição
+   explícita (`kind=args`) ou linha de outro tenant efetivamente devolvida
+   (`kind=result`). Os 367 da catraca AST são **dívida de forma**, não de
+   comportamento — o número não mede o risco da virada.
+2. **"Ligue o log primeiro" — já está ligado**, e produção não pode cair no
+   default por esquecimento: `production-deploy-preflight.ts:232-238` **exige
+   `TENANT_GUARD_MODE` declarado** e roda no `preDeploy` e no `startCommand`.
+   O que falta não é ligar o log, é **olhar a métrica**.
+3. **A superfície pública anônima já roda estrita.** `public-store.guard.ts:72-73`
+   chama `bindTenant` + `enforceStrictIsolation`, e `strictIsolation` lança mesmo
+   com o guard global em `log`. Enforce **não muda nada** para o storefront.
+
+### O risco residual verdadeiro (maior que o modo)
+
+O guard é **cego** em superfícies inteiras, e enforce não acende nenhuma delas:
+
+- **Partner API:** `partner-api-key.guard.ts` nunca chama `bindTenant`; sem
+  contexto o guard retorna cedo e fica **inerte, não em log**.
+- **WebSocket:** `realtime.gateway.ts:291,369` consulta fora do `AsyncLocalStorage`.
+- **121 call sites** de `$queryRaw`/`$executeRaw` não passam pela extensão.
+- **`select` que omite `tenantId` cega o check de resultado** (a linha 244 exige
+  `typeof row.tenantId === 'string'`). Consequência perversa: "consertar" uma
+  query trocando por `select: { id: true }` **silencia o guard** em vez de
+  resolver.
+- **O check de resultado roda DEPOIS da query.** Fora de `$transaction`
+  interativa, o UPDATE já foi commitado quando a exceção sobe: enforce impede a
+  **resposta**, não a escrita.
+- **`off` passa no preflight** e nem instala a extensão (`prisma.service.ts:149`).
+  Quem "resolver" um incidente de 500 pondo `off` deixa o sistema pior que hoje
+  **e o deploy aprova**.
+
+### Quebra legítima conhecida — corrigida (02/08)
+
+`users.service.ts` checava e-mail duplicado com `findUnique({ where: { email } })`.
+`User.email` é `@unique` **global**, então a linha devolvida podia ser de outro
+tenant: em enforce, cadastrar usuário com e-mail já usado por outro cliente
+viraria erro de isolamento em vez de `409`. Trocado por `count` nos dois pontos
+(`create` e `update`) — responde a existência sem materializar a linha. `count`
+e não `select` estreito: o `select` esconderia a linha **e a violação junto**.
+Coberto por `src/users/users-email-collision.spec.ts`, que exercita o serviço
+através do guard real em `enforce`.
+
+Varredura dos demais candidatos: `bills.service.ts:2157` e `orders.service.ts:2147`
+são precedidos de `lockBillForUpdate(tx, tenantId, branchId, …)`, que falha
+fechado; `cash-registers.service.ts:278` vem depois de `getCashRegister` +
+`lockCashRegisterForUpdate`; `payment-charges.service.ts:260` usa a chave
+composta `tenantId_branchId_id`. **Nenhum deles quebra em enforce.** Dos modelos
+tenant-scoped com `@unique` global de campo único, os alcançáveis por entrada de
+visitante (`BranchStorefrontSlug.slug`, `PublicOrderTicket.trackingTokenHash`)
+já rodam sob `strictIsolation`.
+
+### Roteiro da virada (nesta ordem)
+
+1. **Descobrir o valor real em produção.** O repositório não prova que é `log`:
+   `railway variables --service <api> | grep TENANT_GUARD_MODE`. Se vier `off`,
+   isso é **mais grave** que o R7 descrito e vira prioridade. Se vier `enforce`,
+   o R7 já está fechado.
+2. **Abrir a janela de observação.** Nada a codar: a métrica
+   `restaurant_os_tenant_guard_violations_total` já é emitida
+   (`metrics.service.ts:379-392`) e `MaWallTenantIsolationViolation` já alerta
+   (`alerts.yml:172-183`). Confirmar que o scrape do `/metrics` está ativo —
+   `MaWallTenantIsolationMetricMissing` prova o contrário. Coletar por dias e
+   **separar `kind=args` (bug de código) de `kind=result` (exposição de dados)**.
+   Ressalva: `MAX_VIOLATION_SERIES = 512` faz a métrica **subestimar** numa
+   avalanche, e o contador é monotônico por processo (zera no restart).
+3. **Corrigir as violações reais** que a janela mostrar.
+4. **Decidir o desfecho HTTP** (abaixo) — antes de ligar, não depois.
+5. **Só então trocar a variável na Railway** para `enforce`. Nenhum teste precisa
+   mudar. **Não mexa no default de `tenant-guard.extension.ts:110`:** ele não
+   muda produção (a variável é obrigatória pelo preflight), mas muda dev/test e
+   quebra `tenant-guard.extension.spec.ts:120-124` e
+   `production-deploy-preflight.spec.ts:78-104`.
+
+### Decisão pendente do dono — desfecho HTTP
+
+`TenantIsolationViolationError` **não tem exception filter** (o único do projeto
+é `partner-problem-details.filter.ts`, escopado à Partner API). Em enforce ele
+vira **500 genérico**. Isso é um acidente, não uma decisão. Duas saídas:
+
+- **Filter mapeando para 404**, sem vazar `model`/`operation` — falha fechado com
+  dignidade, e um vazamento vira "não existe" para quem sondar. Custo: some o
+  sintoma gritante, e um bug interno passa a parecer 404 normal.
+- **Deixar 500** — grita, aparece em alerta de erro, ninguém confunde com regra
+  de negócio. Custo: usuário legítimo vê erro feio se sobrar violação.
+
+**Recomendação:** o filter para 404, mas **só junto com a virada** e com log
+`error` preservando `model`/`operation` no servidor. O filter muda o
+comportamento de erro do sistema inteiro, então não foi criado nesta entrega.
 
 ---
 

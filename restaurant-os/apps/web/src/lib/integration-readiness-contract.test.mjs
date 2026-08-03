@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 
 /**
  * Contrato da PRONTIDAO PARA PRODUCAO e do SLOT DO WIDGET na interface.
@@ -30,8 +31,8 @@ const panel = read("../components/integrations/IntegrationReadinessPanel.tsx");
 const widget = read("../components/integrations/ChannelWidgetSlot.tsx");
 const center = read("../components/integrations/IntegrationCenter.tsx");
 const css = read("../components/integrations/integrations.css");
-const ptBR = read("../i18n/locales/pt-BR.ts");
-const enUS = read("../i18n/locales/en-US.ts");
+const ptBR = readCatalogSource("pt-BR");
+const enUS = readCatalogSource("en-US");
 
 /** Chaves de item que a tela traduz; o backend manda a mesma `key`. */
 /**

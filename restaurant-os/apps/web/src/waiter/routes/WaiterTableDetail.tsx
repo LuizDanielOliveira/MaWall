@@ -1525,7 +1525,7 @@ function BackBar({
       >
         <ArrowLeft size={20} />
       </button>
-      <strong>{title}</strong>
+      <h1>{title}</h1>
       {badge}
     </div>
   );

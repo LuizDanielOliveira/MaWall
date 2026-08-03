@@ -23,6 +23,20 @@ export class UpdateStorefrontDto {
   @IsBoolean()
   autoAccept?: boolean;
 
+  /**
+   * As duas modalidades da loja. Existiam no banco desde o começo e nunca
+   * tiveram caminho de escrita: a entrega nasce desligada, então o link público
+   * inteiro — cotação, endereço, taxa, corrida — era código inalcançável, e a
+   * retirada nasce ligada sem que o dono conseguisse desligá-la.
+   */
+  @IsOptional()
+  @IsBoolean()
+  acceptsDelivery?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  acceptsPickup?: boolean;
+
   @IsOptional()
   @IsInt()
   @Min(0)

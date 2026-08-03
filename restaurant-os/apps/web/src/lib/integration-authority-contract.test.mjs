@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 
 /**
  * Contrato do bloco "Quem manda em que" — a matriz de autoridade da conexao.
@@ -36,8 +37,8 @@ const read = (relative) =>
 const apiSource = read("./api.ts");
 const center = read("../components/integrations/IntegrationCenter.tsx");
 const css = read("../components/integrations/integrations.css");
-const ptBR = read("../i18n/locales/pt-BR.ts");
-const enUS = read("../i18n/locales/en-US.ts");
+const ptBR = readCatalogSource("pt-BR");
+const enUS = readCatalogSource("en-US");
 
 const API = "../../../../services/api/src/integrations/";
 const authorityModule = read(`${API}integration-authority.ts`);
