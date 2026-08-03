@@ -12,6 +12,7 @@ import type { Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
 import i18n from "../i18n";
 import { config } from "../lib/config";
+import { isQualityAuditMode } from "./quality-audit-mode";
 import {
   invalidateOperationalQueries,
   resyncOperationalQueries,
@@ -127,6 +128,15 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     };
 
     const initializeSocket = async () => {
+      // Auditoria de regressao visual: sem servidor de realtime, o transporte
+      // ficaria tentando reconectar a cada 300ms e o estado da conexao mudaria
+      // debaixo da foto. Ver `quality-audit-mode.ts` para o porque de a chave
+      // existir e por que ela e inofensiva fora do gate.
+      if (isQualityAuditMode()) {
+        setStatus("idle");
+        setTransport(null);
+        return undefined;
+      }
       try {
         // O transporte nao pertence ao shell publico. Ele so e baixado depois
         // de a sessao existir, mantendo login e recuperacao leves.

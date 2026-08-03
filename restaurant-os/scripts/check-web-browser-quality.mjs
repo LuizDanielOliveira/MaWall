@@ -480,8 +480,19 @@ async function auditPage({
     });
     // Determinismo: o default do app é "system", e o headless herda o tema do
     // SO da máquina. O gate SEMPRE pina o tema auditado via localStorage.
+    //
+    // A segunda chave desliga o transporte de tempo real. `fetch` é dublado por
+    // inteiro aqui embaixo, mas o WebSocket não é — e sem servidor de realtime o
+    // socket.io reconecta a cada 300ms para sempre (que é o comportamento certo
+    // para um tablet que perde wifi). Cada tentativa muda o estado da conexão, e
+    // cada mudança mexe no rótulo, na largura do selo e na contagem dos chips:
+    // duas rodadas idênticas devolviam listas de falhas DIFERENTES. Ver
+    // apps/web/src/realtime/quality-audit-mode.ts.
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-      source: `try { localStorage.setItem("ros-theme", ${JSON.stringify(requestedTheme)}); } catch {}`,
+      source: `try {
+        localStorage.setItem("ros-theme", ${JSON.stringify(requestedTheme)});
+        sessionStorage.setItem("ros-quality-audit", "realtime-off");
+      } catch {}`,
     });
     if (path === "/login") {
       await cdp.send("Page.addScriptToEvaluateOnNewDocument", {

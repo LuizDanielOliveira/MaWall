@@ -17936,7 +17936,7 @@
       }
     },
     "desktop:/app/bar": {
-      "signatureSha256": "ae680412e747e9906e58c90005278a10bc39b4b381be9cd5531a77eb242ba3d5",
+      "signatureSha256": "0944d2273234cd101da927894c1b7a413755c3fc336ae96dab0a366a0dc2386b",
       "contract": {
         "path": "/app/bar",
         "viewport": "desktop",
@@ -17951,7 +17951,7 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 736,
+        "stableVisibleTextLengthBand": 704,
         "visibleInteractiveCount": 34,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
@@ -18413,7 +18413,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 200,
+              "x": 232,
               "y": 168,
               "width": 136,
               "height": 36
@@ -18430,7 +18430,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 340,
+              "x": 376,
               "y": 168,
               "width": 76,
               "height": 36
@@ -18447,7 +18447,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 428,
+              "x": 460,
               "y": 168,
               "width": 64,
               "height": 28
@@ -18462,7 +18462,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 496,
+              "x": 528,
               "y": 168,
               "width": 84,
               "height": 28
@@ -18477,7 +18477,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 584,
+              "x": 616,
               "y": 168,
               "width": 68,
               "height": 28
@@ -18492,7 +18492,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 652,
+              "x": 688,
               "y": 168,
               "width": 68,
               "height": 28
@@ -18510,7 +18510,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 732,
+              "x": 764,
               "y": 168,
               "width": 144,
               "height": 36

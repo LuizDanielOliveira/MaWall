@@ -649,13 +649,13 @@ export function CerebroImersivo({
         </div>
 
         <div className="su-header-actions">
-          {/* A demonstração é o único caminho para ver o universo com turno
-              fechado ou sem sinal, então o controle nasce junto com o cabeçalho:
-              nada de revelá-lo depois de uma animação ou de uma seleção. Quem
+          {/* A demonstracao e o unico caminho para ver o universo com turno
+              fechado ou sem sinal, entao o controle nasce junto com o cabecalho:
+              nada de revela-lo depois de uma animacao ou de uma selecao. Quem
               usa movimento reduzido (e a auditoria de navegador, que zera a
-              duração das animações) nunca veria um controle que só aparece no
-              fim de um efeito. `data-sinapse-demo` é o contrato do papel —
-              sobrevive a re-skin, ao contrário da classe de estilo. */}
+              duracao das animacoes) nunca veria um controle que so aparece no
+              fim de um efeito. `data-sinapse-demo` e o contrato do papel —
+              sobrevive a re-skin, ao contrario da classe de estilo. */}
           <button
             type="button"
             className={`su-button su-demo-button ${demo ? "is-active" : ""}`}
@@ -841,14 +841,14 @@ export function CerebroImersivo({
           />
         )}
 
-        {/* A gaveta pertence ao PALCO, não à tela inteira. Pendurada no root
-            (position: fixed), o `top: 0` dela caía sobre a faixa do cabeçalho:
-            no instante em que a demonstração ligava — ela mesma abre a gaveta —
-            o botão que acabara de ser clicado, o reenquadrar e o fechar ficavam
+        {/* A gaveta pertence ao PALCO, nao a tela inteira. Pendurada no root
+            (position: fixed), o `top: 0` dela caia sobre a faixa do cabecalho:
+            no instante em que a demonstracao ligava — ela mesma abre a gaveta —
+            o botao que acabara de ser clicado, o reenquadrar e o fechar ficavam
             debaixo da gaveta e paravam de receber ponteiro. Dentro de
-            .su-stage-wrap (position: relative) o mesmo inset passa a valer só
-            sobre o palco, que é o recorte que
-            `has-drawer .su-viewport { right: … }` já pressupõe. */}
+            .su-stage-wrap (position: relative) o mesmo inset passa a valer so
+            sobre o palco, que e o recorte que
+            `has-drawer .su-viewport { right: … }` ja pressupoe. */}
         <Drawer
           open={drawerOpen}
           tab={drawerTab}
