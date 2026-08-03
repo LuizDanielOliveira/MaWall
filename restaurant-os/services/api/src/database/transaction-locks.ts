@@ -62,6 +62,32 @@ export async function lockCashRegisterForUpdate(
 }
 
 /**
+ * O saldo de um ingrediente e lido, somado em memoria e reescrito por VALOR
+ * ABSOLUTO nos caminhos manuais (entrada, saida, ajuste, perda) e no
+ * recebimento de compra. Sem esta trava duas transacoes leem o mesmo saldo e a
+ * segunda escrita apaga a primeira: os DOIS movimentos ficam no razao (o unique
+ * de StockMovement garante que nao ha duplicata) e so o saldo mente. Trava a
+ * LINHA do ingrediente — nunca a tabela, nunca a filial.
+ */
+export async function lockIngredientForUpdate(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  branchId: string,
+  ingredientId: string,
+) {
+  const rows = await tx.$queryRaw<LockedRow[]>(Prisma.sql`
+    SELECT "id"
+    FROM "Ingredient"
+    WHERE "id" = ${ingredientId}
+      AND "tenantId" = ${tenantId}
+      AND "branchId" = ${branchId}
+    FOR UPDATE
+  `);
+
+  return rows[0] ?? null;
+}
+
+/**
  * A payment takes a share lock on the currently open register. Closing the
  * register requires an update lock, so it cannot race past a payment
  * that is about to link itself to that register.

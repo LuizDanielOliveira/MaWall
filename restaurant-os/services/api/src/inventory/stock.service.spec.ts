@@ -97,9 +97,12 @@ describe('StockService', () => {
       'item-1',
     ]);
 
+    // Incremento atomico: o saldo novo e calculado pelo Postgres sobre a linha
+    // travada pelo UPDATE, nao por uma constante vinda de leitura que pode ter
+    // envelhecido (lost update).
     expect(tx.ingredient.update).toHaveBeenCalledWith({
       where: { id: 'ingredient-1' },
-      data: { currentStock: new Prisma.Decimal(9.7) },
+      data: { currentStock: { decrement: new Prisma.Decimal(0.3) } },
     });
     expect(tx.stockMovement.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -330,6 +333,8 @@ describe('StockService', () => {
       createdAt: new Date(),
     };
     const tx = {
+      // getIngredient tranca a linha antes de ler (FOR UPDATE).
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'ingredient-1' }]),
       ingredient: {
         findFirst: jest.fn().mockResolvedValue(ingredient),
         update: jest.fn().mockResolvedValue(updatedIngredient),

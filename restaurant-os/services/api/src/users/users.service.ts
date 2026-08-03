@@ -286,8 +286,18 @@ export class UsersService {
   async create(actor: JwtPayload, dto: CreateUserDto) {
     const email = dto.email.trim().toLowerCase();
     await this.authorization.assertCanUseEmail(actor, email);
-    const existing = await this.prisma.user.findUnique({ where: { email } });
-    if (existing) {
+    // `User.email` e unique GLOBAL, entao a colisao que este check existe para
+    // detectar e com QUALQUER tenant — por isso o `where` nao leva tenantId.
+    // A consequencia de ler a LINHA aqui e que ela pode pertencer a outro
+    // cliente, e o guard de isolamento (database/tenant-guard.extension.ts)
+    // classifica linha alheia devolvida como violacao kind=result: em modo
+    // `enforce` este 409 legitimo viraria erro de isolamento. `count` responde
+    // exatamente a pergunta do check (o e-mail ja existe?) sem materializar a
+    // linha — nao ha dado alheio para vazar nem para o guard barrar. Estreitar
+    // com `select` tambem esconderia a linha, mas esconderia junto a violacao:
+    // cegaria o guard em vez de dispensa-lo.
+    const emailTaken = await this.prisma.user.count({ where: { email } });
+    if (emailTaken > 0) {
       throw new ConflictException('Já existe um usuário com este email.');
     }
     await this.assertRolesInTenant(actor.tenantId, dto.roleIds);
@@ -345,11 +355,14 @@ export class UsersService {
     if (dto.email) {
       const email = dto.email.trim().toLowerCase();
       await this.authorization.assertCanUseEmail(actor, email);
-      const clash = await this.prisma.user.findFirst({
+      // Mesma colisao global do `create`, mesma forma. O `select: { id: true }`
+      // que estava aqui tambem nao devolvia tenantId, mas por OMISSAO: o guard
+      // so reconhece violacao de resultado quando a linha traz `tenantId`, entao
+      // aquela forma apagava o alerta e mantinha o acesso a linha alheia.
+      const clashes = await this.prisma.user.count({
         where: { email, id: { not: id } },
-        select: { id: true },
       });
-      if (clash)
+      if (clashes > 0)
         throw new ConflictException('Já existe um usuário com este email.');
     }
     const updated = await this.prisma.$transaction(async (tx) => {
