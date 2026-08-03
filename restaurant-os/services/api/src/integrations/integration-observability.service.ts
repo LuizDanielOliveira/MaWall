@@ -1,0 +1,222 @@
+import {
+  Injectable,
+  Logger,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  IntegrationConnectionStatus,
+  Prisma,
+  ProviderCommandType,
+} from '@prisma/client';
+import { resolveBackgroundJobsRuntime } from '../config/runtime-flags';
+import { PrismaService } from '../database/prisma.service';
+import {
+  MetricsService,
+  type IntegrationMetricSnapshot,
+} from '../observability/metrics.service';
+
+/**
+ * Intervalo e tolerancia sao constantes, nao variaveis de ambiente: a sonda
+ * nao tem operacao configuravel (nao ha o que ajustar por instalacao) e cada
+ * chave nova exigiria entrada no schema de env sob pena de virar leitura
+ * morta — o ConfigService so enxerga o objeto validado.
+ */
+const INTEGRATION_PROBE_INTERVAL_MS = 30_000;
+const INTEGRATION_SNAPSHOT_MAX_AGE_SECONDS = 90;
+
+function emptyByStatus(): Record<IntegrationConnectionStatus, number> {
+  const result = {} as Record<IntegrationConnectionStatus, number>;
+  for (const status of Object.values(IntegrationConnectionStatus)) {
+    result[status] = 0;
+  }
+  return result;
+}
+
+function emptyByCommandType<T>(value: T): Record<ProviderCommandType, T> {
+  const result = {} as Record<ProviderCommandType, T>;
+  for (const type of Object.values(ProviderCommandType)) {
+    result[type] = value;
+  }
+  return result;
+}
+
+function emptySnapshot(): IntegrationMetricSnapshot {
+  return {
+    observedAtMs: null,
+    maxSnapshotAgeSeconds: INTEGRATION_SNAPSHOT_MAX_AGE_SECONDS,
+    probeReady: false,
+    connections: emptyByStatus(),
+    oldestSuccessfulSyncAgeSeconds: null,
+    pendingCommands: emptyByCommandType(0),
+    oldestDueCommandAgeSeconds: emptyByCommandType<number | null>(null),
+  };
+}
+
+/**
+ * Sonda que traduz o estado das integracoes de canal em metrica.
+ *
+ * POR QUE E SONDA NO BANCO, e nao contador incrementado no envio. O job de
+ * sincronizacao roda no worker da lane Outbound (`dist/worker`), enquanto o
+ * `/metrics` e servido pela API: um contador tocado durante o `sendCommand`
+ * viveria na memoria do processo errado e nunca apareceria no scrape. Por
+ * isso o early-return quando o papel e `worker` — o mesmo de
+ * `OutboxObservabilityService`.
+ *
+ * O QUE ELA PROVA. Um comando que nunca chegou a ser TENTADO nao e um comando
+ * que falhou: ele fica PENDING com `attempts=0` e `nextAttemptAt=null`, fora
+ * de qualquer contagem de FAILED ou de tentativas esgotadas. A unica evidencia
+ * possivel e a IDADE do comando ja devido e ainda nao enviado — e e ela que
+ * denuncia o iFood parando de receber pedido em silencio.
+ */
+@Injectable()
+export class IntegrationObservabilityService
+  implements OnModuleInit, OnModuleDestroy
+{
+  private readonly logger = new Logger(IntegrationObservabilityService.name);
+  private timer: NodeJS.Timeout | null = null;
+  private refreshPromise: Promise<void> | null = null;
+  private enabled = false;
+  private snapshot: IntegrationMetricSnapshot = emptySnapshot();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly metrics: MetricsService,
+  ) {}
+
+  onModuleInit() {
+    if (resolveBackgroundJobsRuntime(this.config).role === 'worker') return;
+    this.enabled = true;
+    // Publica as series ZERADAS ja no boot. Sem isto, uma instalacao sem
+    // integracao nenhuma nao emitiria serie alguma e o alerta nao conseguiria
+    // separar "nada a reportar" de "a metrica sumiu".
+    this.metrics.observeIntegrations(this.snapshot);
+    this.timer = setInterval(
+      () => this.requestRefresh(),
+      INTEGRATION_PROBE_INTERVAL_MS,
+    );
+    this.timer.unref?.();
+    this.requestRefresh();
+  }
+
+  async onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    if (this.refreshPromise) await this.refreshPromise;
+  }
+
+  async refreshNow() {
+    if (!this.enabled) return;
+    if (!this.refreshPromise) {
+      const operation = this.refresh().finally(() => {
+        if (this.refreshPromise === operation) this.refreshPromise = null;
+      });
+      this.refreshPromise = operation;
+    }
+    await this.refreshPromise;
+  }
+
+  private requestRefresh() {
+    void this.refreshNow();
+  }
+
+  private async refresh() {
+    if (!this.enabled) return;
+    try {
+      const [connectionRows, [syncRow], commandRows] = await Promise.all([
+        this.prisma.$queryRaw<ConnectionRow[]>(Prisma.sql`
+          SELECT "status"::text AS "status", COUNT(*)::bigint AS "total"
+          FROM "IntegrationConnection"
+          GROUP BY "status"
+        `),
+        // Conexao viva que NUNCA sincronizou e o pior caso, nao o caso neutro:
+        // sem o COALESCE ela sairia do MIN por ser NULL e a serie mostraria
+        // saude. Medir desde a criacao mantem a conexao recem-ligada com idade
+        // pequena e faz a que nunca funcionou envelhecer.
+        this.prisma.$queryRaw<OldestSyncRow[]>(Prisma.sql`
+          SELECT EXTRACT(EPOCH FROM (
+            CURRENT_TIMESTAMP - MIN(COALESCE("lastSuccessfulSyncAt", "createdAt"))
+          ))::double precision AS "ageSeconds"
+          FROM "IntegrationConnection"
+          WHERE "status" IN ('ACTIVE', 'DEGRADED')
+        `),
+        // A idade e medida a partir de quando o comando ficou DEVIDO
+        // (`nextAttemptAt`, ou a criacao quando imediato) e nao da criacao
+        // pura: um comando em backoff legitimo de retentativa continua velho
+        // por definicao, e medi-lo pela criacao produziria alerta a toa toda
+        // vez que o provedor devolvesse um erro transitorio.
+        this.prisma.$queryRaw<CommandRow[]>(Prisma.sql`
+          SELECT
+            "type"::text AS "type",
+            COUNT(*)::bigint AS "total",
+            EXTRACT(EPOCH FROM (
+              CURRENT_TIMESTAMP - MIN(COALESCE("nextAttemptAt", "createdAt")) FILTER (
+                WHERE "nextAttemptAt" IS NULL OR "nextAttemptAt" <= CURRENT_TIMESTAMP
+              )
+            ))::double precision AS "oldestDueAgeSeconds"
+          FROM "ProviderCommandJournal"
+          WHERE "status" = 'PENDING'
+          GROUP BY "type"
+        `),
+      ]);
+
+      const connections = emptyByStatus();
+      for (const row of connectionRows) {
+        if (row.status in connections) {
+          connections[row.status as IntegrationConnectionStatus] = Number(
+            row.total,
+          );
+        }
+      }
+
+      const pendingCommands = emptyByCommandType(0);
+      const oldestDueCommandAgeSeconds = emptyByCommandType<number | null>(
+        null,
+      );
+      for (const row of commandRows) {
+        if (!(row.type in pendingCommands)) continue;
+        const type = row.type as ProviderCommandType;
+        pendingCommands[type] = Number(row.total);
+        oldestDueCommandAgeSeconds[type] =
+          row.oldestDueAgeSeconds === null
+            ? null
+            : Math.max(0, Number(row.oldestDueAgeSeconds));
+      }
+
+      this.snapshot = {
+        ...this.snapshot,
+        observedAtMs: Date.now(),
+        probeReady: true,
+        connections,
+        oldestSuccessfulSyncAgeSeconds:
+          syncRow?.ageSeconds === null || syncRow?.ageSeconds === undefined
+            ? null
+            : Math.max(0, Number(syncRow.ageSeconds)),
+        pendingCommands,
+        oldestDueCommandAgeSeconds,
+      };
+    } catch {
+      // Sonda cega precisa DIZER que esta cega: mantendo o snapshot anterior
+      // com `probeReady: false`, o alerta de metrica ausente acorda alguem em
+      // vez de o painel congelar no ultimo numero bom.
+      this.snapshot = {
+        ...this.snapshot,
+        observedAtMs: Date.now(),
+        probeReady: false,
+      };
+      this.logger.warn('integration_observability_probe_failed');
+    }
+
+    this.metrics.observeIntegrations(this.snapshot);
+  }
+}
+
+type ConnectionRow = { status: string; total: bigint };
+type OldestSyncRow = { ageSeconds: number | null };
+type CommandRow = {
+  type: string;
+  total: bigint;
+  oldestDueAgeSeconds: number | null;
+};

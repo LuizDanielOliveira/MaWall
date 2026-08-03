@@ -17,6 +17,8 @@ import { PublicMenuService } from './public-menu.service';
 import { PublicOrderInboxService } from './public-order-inbox.service';
 import { PublicOrderService } from './public-order.service';
 import { PublicStoreResolverService } from './public-store-resolver.service';
+import { PublicStoreController } from './public-store.controller';
+import { StorefrontAdminService } from './storefront-admin.service';
 
 jest.setTimeout(45_000);
 
@@ -37,6 +39,7 @@ describe('storefront publico', () => {
   let orders: PublicOrderService;
   let quotes: DeliveryQuoteService;
   let inbox: PublicOrderInboxService;
+  let storefront: StorefrontAdminService;
   const tenantIds = new Set<string>();
 
   /**
@@ -95,6 +98,12 @@ describe('storefront publico', () => {
       audit,
     );
     inbox = new PublicOrderInboxService(prisma, directOrders, realtime, audit);
+
+    // O lado do DONO. Entra aqui porque `publicOrderAcceptsDelivery` só existe
+    // de verdade se alguém conseguir ligá-lo pela tela: enquanto os testes
+    // gravavam a coluna direto no banco, o único caminho de escrita da entrega
+    // ficava sem prova nenhuma.
+    storefront = new StorefrontAdminService(prisma, audit, resolver);
   });
 
   afterEach(async () => {
@@ -193,10 +202,10 @@ describe('storefront publico', () => {
       // restaurantes existem na plataforma e quais desligaram o link.
       const despublicada = await resolver
         .resolve('loja-fechada')
-        .catch((e) => e);
+        .catch((error: unknown) => error as HttpException);
       const inexistente = await resolver
         .resolve('nunca-existiu')
-        .catch((e) => e);
+        .catch((error: unknown) => error as HttpException);
 
       expect(despublicada.status).toBe(404);
       expect(despublicada.message).toBe(inexistente.message);
@@ -508,14 +517,16 @@ describe('storefront publico', () => {
      * cotação por acidente — cada teste de entrega pede a sua.
      */
     describe('entrega', () => {
+      /**
+       * Liga a entrega COMO O DONO LIGA: pela tela de Entregas (origem e
+       * faixas, que são de lá) e depois pelo toggle do storefront, que passa
+       * pelo serviço. Gravar a coluna direto era o que deixava o caminho de
+       * escrita — o único que existe — sem cobertura.
+       */
       async function enableDelivery(
         a: Awaited<ReturnType<typeof seedStore>>,
         origin = { latitude: -23.5613, longitude: -46.6565 },
       ) {
-        await prisma.branchSettings.updateMany({
-          where: { tenantId: a.tenantId, branchId: a.branchId },
-          data: { publicOrderAcceptsDelivery: true },
-        });
         await prisma.branch.update({
           where: { id: a.branchId },
           data: {
@@ -531,21 +542,34 @@ describe('storefront publico', () => {
             },
           },
         });
+
+        return tenantContext.runWithTenant(a.tenantId, async () =>
+          storefront.update(manager(a), { acceptsDelivery: true }),
+        );
       }
 
-      /** Cotação como o cliente faria: com pino confirmado, sem geocoder. */
-      function quoteFor(a: Awaited<ReturnType<typeof seedStore>>) {
-        return quotes.quote(
-          {
-            tenantId: a.tenantId,
-            branchId: a.branchId,
-            name: 'Loja',
-            slug: a.slug,
-            logoUrl: null,
-            timezone: 'America/Sao_Paulo',
-            currency: 'BRL',
-          },
-          {
+      /** A loja como o guard a entrega ao controller depois de resolver o slug. */
+      function resolvedStore(a: Awaited<ReturnType<typeof seedStore>>) {
+        return {
+          tenantId: a.tenantId,
+          branchId: a.branchId,
+          name: 'Loja',
+          slug: a.slug,
+          logoUrl: null,
+          timezone: 'America/Sao_Paulo',
+          currency: 'BRL',
+        };
+      }
+
+      /**
+       * A ROTA de cotação, com o geocoder dublê. A recusa que interessa aqui
+       * acontece antes dele — é justamente esse o desenho: uma loja que não
+       * entrega não paga a conta da Mapbox. O resto é real, inclusive a linha
+       * de settings que o serviço acabou de gravar.
+       */
+      function quoteRoute(a: Awaited<ReturnType<typeof seedStore>>) {
+        const geocoding = {
+          resolve: jest.fn(async () => ({
             address: {
               postalCode: '01310100',
               street: 'Avenida Paulista',
@@ -553,18 +577,249 @@ describe('storefront publico', () => {
               city: 'Sao Paulo',
               state: 'SP',
             },
-            number: '1578',
-            complement: 'apto 91',
-            reference: 'portao verde',
             coordinate: {
               latitude: -23.5551,
               longitude: -46.6521,
               source: GeocodePrecisionSource.PIN_CONFIRMED,
               meters: 10,
             },
-          },
+          })),
+        };
+
+        const controller = new PublicStoreController(
+          menu,
+          orders,
+          geocoding as never,
+          quotes,
+          prisma,
         );
+
+        return controller.quote(resolvedStore(a), {
+          postalCode: '01310100',
+          number: '1578',
+        });
       }
+
+      /** Cotação como o cliente faria: com pino confirmado, sem geocoder. */
+      function quoteFor(a: Awaited<ReturnType<typeof seedStore>>) {
+        return quotes.quote(resolvedStore(a), {
+          address: {
+            postalCode: '01310100',
+            street: 'Avenida Paulista',
+            district: 'Bela Vista',
+            city: 'Sao Paulo',
+            state: 'SP',
+          },
+          number: '1578',
+          complement: 'apto 91',
+          reference: 'portao verde',
+          coordinate: {
+            latitude: -23.5551,
+            longitude: -46.6521,
+            source: GeocodePrecisionSource.PIN_CONFIRMED,
+            meters: 10,
+          },
+        });
+      }
+
+      /**
+       * O interruptor. Antes dele, `publicOrderAcceptsDelivery` nascia `false`
+       * e NENHUMA linha do sistema o escrevia: a cotação, o token, o mapa e a
+       * corrida existiam sem que nenhuma loja pudesse chegar até eles. Estes
+       * testes provam o caminho de escrita e as três recusas que ele carrega.
+       */
+      describe('ligar e desligar pela tela do dono', () => {
+        it('a cotacao recusa enquanto a entrega esta desligada', async () => {
+          const a = await seedStore(prisma, 'loja-cota-fechada', 'Item');
+          tenantIds.add(a.tenantId);
+
+          const recusa = await quoteRoute(a).catch(
+            (error: unknown) => error as HttpException,
+          );
+
+          // 409 e não 400: a sacola do cliente está certa, quem não aceita
+          // entrega é a loja.
+          expect(recusa.getStatus()).toBe(409);
+          expect(recusa.message).toContain('nao esta entregando');
+        });
+
+        it('a mesma cotacao passa depois que o dono liga a entrega', async () => {
+          const a = await seedStore(prisma, 'loja-cota-aberta', 'Item');
+          tenantIds.add(a.tenantId);
+          await enableDelivery(a);
+
+          // O par do teste acima, e a prova de ponta a ponta do R9: a única
+          // diferença entre o 409 e este 200 é a escrita que passou a existir.
+          const cotado = await quoteRoute(a);
+          expect(cotado.delivery).toMatchObject({
+            distanceMeters: 2_000,
+            feeCents: 500,
+            withinRange: true,
+          });
+        });
+
+        it('o toggle aparece ligado na propria tela depois de salvar', async () => {
+          const a = await seedStore(prisma, 'loja-toggle', 'Item');
+          tenantIds.add(a.tenantId);
+          await enableDelivery(a);
+
+          // Sem o campo no `get()` o toggle nasceria desligado a cada abertura
+          // da tela, e o dono ligaria a entrega para sempre.
+          await expect(
+            tenantContext.runWithTenant(a.tenantId, async () =>
+              storefront.get(manager(a)),
+            ),
+          ).resolves.toMatchObject({
+            acceptsDelivery: true,
+            acceptsPickup: true,
+          });
+        });
+
+        it('recusa ligar entrega sem a filial ter coordenada', async () => {
+          const a = await seedStore(prisma, 'loja-sem-pino', 'Item');
+          tenantIds.add(a.tenantId);
+
+          // Sem origem o `DeliveryQuoteService` devolve taxa estimada de R$ 0 e
+          // nunca chega a avaliar o raio: a loja passaria a entregar de graça
+          // para qualquer CEP do país.
+          const recusa = await tenantContext
+            .runWithTenant(a.tenantId, async () =>
+              storefront.update(manager(a), { acceptsDelivery: true }),
+            )
+            .catch((error: unknown) => error as HttpException);
+
+          expect(recusa.getStatus()).toBe(400);
+          expect(recusa.message).toContain('Marque no mapa onde a filial fica');
+
+          await expect(
+            prisma.branchSettings.findFirst({
+              where: { tenantId: a.tenantId, branchId: a.branchId },
+              select: { publicOrderAcceptsDelivery: true },
+            }),
+          ).resolves.toEqual({ publicOrderAcceptsDelivery: false });
+        });
+
+        it('recusa ligar entrega com o aceite automatico ja ligado', async () => {
+          const a = await seedStore(prisma, 'loja-auto-antes', 'Item');
+          tenantIds.add(a.tenantId);
+          await prisma.branch.update({
+            where: { id: a.branchId },
+            data: { latitude: -23.5613, longitude: -46.6565 },
+          });
+          await tenantContext.runWithTenant(a.tenantId, async () =>
+            storefront.update(manager(a), { autoAccept: true }),
+          );
+
+          // A guarda antiga só olhava o outro sentido (ligar autoaceite com
+          // entrega ligada), e por isso era inalcançável: a entrega nunca
+          // ligava.
+          const recusa = await tenantContext
+            .runWithTenant(a.tenantId, async () =>
+              storefront.update(manager(a), { acceptsDelivery: true }),
+            )
+            .catch((error: unknown) => error as HttpException);
+
+          expect(recusa.getStatus()).toBe(400);
+          expect(recusa.message).toContain('Aceite automatico e entrega');
+        });
+
+        it('recusa aceite automatico e entrega no MESMO corpo', async () => {
+          const a = await seedStore(prisma, 'loja-auto-junto', 'Item');
+          tenantIds.add(a.tenantId);
+          await prisma.branch.update({
+            where: { id: a.branchId },
+            data: { latitude: -23.5613, longitude: -46.6565 },
+          });
+
+          // O furo que uma guarda lendo o BANCO deixaria passar: no instante da
+          // checagem nenhum dos dois está ligado, e o PUT ligaria os dois de uma
+          // vez — trote anônimo despachando comida E entregador sem humano
+          // nenhum no caminho.
+          const recusa = await tenantContext
+            .runWithTenant(a.tenantId, async () =>
+              storefront.update(manager(a), {
+                autoAccept: true,
+                acceptsDelivery: true,
+              }),
+            )
+            .catch((error: unknown) => error as HttpException);
+
+          expect(recusa.getStatus()).toBe(400);
+
+          await expect(
+            prisma.branchSettings.findFirst({
+              where: { tenantId: a.tenantId, branchId: a.branchId },
+              select: {
+                publicOrderAutoAccept: true,
+                publicOrderAcceptsDelivery: true,
+              },
+            }),
+          ).resolves.toEqual({
+            publicOrderAutoAccept: false,
+            publicOrderAcceptsDelivery: false,
+          });
+        });
+
+        it('desliga a retirada quando a loja passa a so entregar', async () => {
+          const a = await seedStore(prisma, 'loja-so-entrega', 'Item');
+          tenantIds.add(a.tenantId);
+          await enableDelivery(a);
+
+          await tenantContext.runWithTenant(a.tenantId, async () =>
+            storefront.update(manager(a), { acceptsPickup: false }),
+          );
+
+          // `publicOrderAcceptsPickup` nasce `true` e também não tinha escrita.
+          // Ligar só a entrega criaria o estado inverso e igualmente preso: uma
+          // loja que só entrega e não tem como voltar.
+          await expect(place(a, { fulfillment: 'PICKUP' })).rejects.toThrow(
+            'nao esta aceitando retirada',
+          );
+        });
+
+        it('grava na filial que ainda nao tem linha de configuracao', async () => {
+          const a = await seedStore(prisma, 'loja-sem-settings', 'Item');
+          tenantIds.add(a.tenantId);
+          await prisma.branchSettings.deleteMany({
+            where: { tenantId: a.tenantId, branchId: a.branchId },
+          });
+          await prisma.branch.update({
+            where: { id: a.branchId },
+            data: { latitude: -23.5613, longitude: -46.6565 },
+          });
+
+          await tenantContext.runWithTenant(a.tenantId, async () =>
+            storefront.update(manager(a), { acceptsDelivery: true }),
+          );
+
+          // A linha de settings nasce sob demanda, em outro serviço. Com
+          // `updateMany` o toggle de uma filial recém-criada não gravava nada,
+          // não reclamava, e voltava sozinho ao recarregar a tela.
+          await expect(
+            prisma.branchSettings.findFirst({
+              where: { tenantId: a.tenantId, branchId: a.branchId },
+              select: { publicOrderAcceptsDelivery: true },
+            }),
+          ).resolves.toEqual({ publicOrderAcceptsDelivery: true });
+        });
+
+        it('recusa desligar as duas modalidades de uma vez', async () => {
+          const a = await seedStore(prisma, 'loja-sem-modo', 'Item');
+          tenantIds.add(a.tenantId);
+
+          // Com as duas desligadas o link continua no ar: o cliente monta a
+          // sacola inteira e só leva a recusa no envio. Quem quer parar de
+          // receber pedido despublica o link.
+          const recusa = await tenantContext
+            .runWithTenant(a.tenantId, async () =>
+              storefront.update(manager(a), { acceptsPickup: false }),
+            )
+            .catch((error: unknown) => error as HttpException);
+
+          expect(recusa.getStatus()).toBe(400);
+          expect(recusa.message).toContain('retirada ou entrega');
+        });
+      });
 
       it('grava DELIVERY quando a loja entrega — o canal nao e mais fixo', async () => {
         const a = await seedStore(prisma, 'loja-entrega', 'Item');
@@ -599,7 +854,7 @@ describe('storefront publico', () => {
           (error: unknown) => error as HttpException,
         );
 
-        expect(String(recusa)).toContain('Confirme o endereco');
+        expect(recusa.message).toContain('Confirme o endereco');
 
         // O CÓDIGO é contrato de tela, não detalhe. O 400 deste endpoint já quer
         // dizer "a sacola está errada" (item esgotado, abaixo do mínimo), e o
@@ -849,6 +1104,16 @@ describe('storefront publico', () => {
     });
   });
 });
+
+/** O dono na tela de Configurações: `branch.manage` sobre a própria filial. */
+function manager(a: { tenantId: string; branchId: string }): JwtPayload {
+  return {
+    sub: randomUUID(),
+    tenantId: a.tenantId,
+    branchId: a.branchId,
+    email: 'dono@loja.tld',
+  };
+}
 
 async function seedStore(
   prisma: PrismaService,

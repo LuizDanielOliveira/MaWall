@@ -311,6 +311,65 @@ Causa mais comum: `/api/metrics` deixou de ser coletado. Em produção o endpoin
 falha fechado (404) quando `METRICS_TOKEN` não está definido — confirme a
 variável antes de investigar o Prometheus.
 
+### MaWallIntegrationCommandBacklogOld
+
+**Trate como SEV1 em horário de operação.** Existe comando de saída (aceite,
+ack, preparo, despacho) **devido e não enviado** há mais de quatro minutos. O
+iFood dá cerca de oito minutos para confirmar um pedido: passado esse prazo ele
+cancela sozinho, com o cliente esperando e a cozinha eventualmente já
+produzindo.
+
+Este alerta detecta o que nenhum outro detecta: o comando que **nunca foi
+tentado**. Ele fica `PENDING` com `attempts = 0`, então não aparece em contagem
+de falha, de tentativa esgotada nem de dead-letter.
+
+Ordem de trabalho:
+
+1. Confirme se o worker da lane `outbound` está vivo (`MaWallWorkerLaneMissing`
+   e `restaurant_os_background_jobs_worker_lane_active`). Sem ele, nada drena.
+2. Veja `restaurant_os_integration_pending_commands` por tipo para separar
+   "um pedido travado" de "a fila inteira parada".
+3. Cheque `MaWallIntegrationPollingStale` e o estado das conexões: uma conexão
+   `DEGRADED` continua drenando, mas uma credencial expirada faz todo envio
+   falhar.
+4. Não apague nem reenfileire linha do diário à mão: a `idempotencyKey` é o que
+   impede pedido aceito duas vezes no parceiro.
+
+### MaWallIntegrationPollingStale
+
+**Trate como SEV1 em horário de operação.** Uma conexão viva está há mais de
+cinco minutos sem sincronização bem-sucedida. O parceiro condiciona o status
+**loja online** a um polling de no máximo trinta segundos, então na prática a
+loja saiu do ar e nenhum pedido novo está entrando.
+
+Verifique, nesta ordem: worker da lane `outbound`, credencial/segredo da
+conexão, e o `lastErrorCode` da conexão na tela de Integrações. Nunca "resolva"
+pausando a conexão — conexão pausada não volta a sincronizar sozinha e a loja
+permanece offline.
+
+### MaWallIntegrationConnectionDegraded
+
+Trate como SEV2. `DEGRADED` não significa parceiro fora do ar: um guard de
+paginação ou um cursor travado também degradam a conexão com o provedor
+perfeitamente vivo. O ponto do alerta é que **ninguém sai de `DEGRADED`
+sozinho** — a API não aceita transição manual para `ACTIVE`.
+
+As duas únicas saídas são um **Testar conexão** com sucesso na tela de
+Integrações ou uma sincronização bem-sucedida. Se o backlog de comandos também
+estiver alto, trate primeiro o `MaWallIntegrationCommandBacklogOld`.
+
+### MaWallIntegrationProbeNotReady
+
+Trate como SEV2, e como **SEV1 se houver outro incidente aberto**. A sonda que
+lê o banco e publica o estado das integrações falhou ou sumiu do scrape — ou
+seja, voltamos ao silêncio que este grupo de alertas existe para acabar: o
+marketplace pode parar de entregar pedido sem ninguém descobrir.
+
+As séries são emitidas sempre, inclusive zeradas. Causas mais comuns:
+`/api/metrics` deixou de ser coletado (confirme `METRICS_TOKEN` antes de
+investigar o Prometheus) ou o processo da API está sem acesso ao PostgreSQL —
+neste caso `MaWallDatabaseNotReady` também estará ativo.
+
 ## Incidentes de segurança, LGPD e IA
 
 Para possível incidente de dados, siga também

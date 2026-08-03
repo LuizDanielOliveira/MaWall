@@ -74,6 +74,7 @@ function build(jobs: Job<BackgroundJobData, BackgroundJobResult>[] = []) {
     client: Promise.resolve(redis),
     getJob: jest.fn().mockResolvedValue(null),
     add: jest.fn().mockResolvedValue({}),
+    count: jest.fn().mockResolvedValue(0),
   };
   const internals = service as unknown as ReconciliationInternals;
   internals.failedJobsQueue = sourceQueue;
@@ -208,6 +209,32 @@ describe('BackgroundJobsService failed-job reconciliation', () => {
     expect(recreatedRemove).toHaveBeenCalledTimes(1);
     expect(sourceRemove).toHaveBeenCalledTimes(1);
     expect(redis.get).toHaveBeenCalledTimes(3);
+  });
+
+  it('para de reidratar a DLQ acima do teto de retencao, sem apagar nada', async () => {
+    const source = failedJob();
+    const { internals, sourceQueue, deadLetterQueue } = build([source]);
+    // 5.000 falhas retidas x 4 filas de origem: acima disso a reconciliacao
+    // repovoaria qualquer drenagem antes de o operador terminar o lote.
+    deadLetterQueue.count.mockResolvedValue(20_000);
+
+    await internals.reconcileFinalFailedJobs();
+
+    expect(sourceQueue.getJobs).not.toHaveBeenCalled();
+    expect(deadLetterQueue.add).not.toHaveBeenCalled();
+  });
+
+  it('o caminho vivo continua gravando a DLQ acima do teto de retencao', async () => {
+    const source = failedJob();
+    const { internals, deadLetterQueue } = build();
+    deadLetterQueue.count.mockResolvedValue(20_000);
+
+    internals.onJobFailed(source, new TypeError('terminal failure'));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    // Suprimir a falha viva apagaria `deadLetterNewestAgeSeconds`, que e o
+    // sinal de sangramento do readiness: o teto vale so para a reconciliacao.
+    expect(deadLetterQueue.add).toHaveBeenCalledTimes(1);
   });
 
   it('o listener final nao grava DLQ quando o tombstone ja existe', async () => {

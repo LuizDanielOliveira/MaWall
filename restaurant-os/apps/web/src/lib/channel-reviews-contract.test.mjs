@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 
 /**
  * Contrato das AVALIACOES DE CANAL na interface (modulo Review do iFood).
@@ -32,8 +33,8 @@ const panel = read("../components/integrations/ChannelReviewsPanel.tsx");
 const center = read("../components/integrations/IntegrationCenter.tsx");
 const css = read("../components/integrations/integrations.css");
 const realtimeRouter = read("../realtime/realtime-query-router.ts");
-const ptBR = read("../i18n/locales/pt-BR.ts");
-const enUS = read("../i18n/locales/en-US.ts");
+const ptBR = readCatalogSource("pt-BR");
+const enUS = readCatalogSource("en-US");
 
 test("api.ts declares the two review routes exactly as the backend serves them", () => {
   assert.match(

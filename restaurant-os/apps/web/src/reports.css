@@ -971,7 +971,12 @@
 .rep-live.is-on {
   border-color: color-mix(in srgb, var(--ros-success) 40%, var(--ros-border));
   background: var(--ros-success-soft);
-  color: var(--ros-success);
+  /*
+   * Tinta FORTE, nao a de marca: `--ros-success` sobre `--ros-success-soft` da
+   * 4,37:1 e reprova o AA por uma casa decimal. O par correto para texto sobre
+   * o fundo suave e o -strong, como ja fazem os cartoes da Sinapse.
+   */
+  color: var(--ros-success-strong);
 }
 
 .rep-live.is-on > svg:first-child {

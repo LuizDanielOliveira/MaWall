@@ -15,6 +15,13 @@ function buildService(overrides: {
   registerRejects?: boolean;
   enabled?: boolean;
   activeCharge?: Record<string, unknown> | null;
+  split?: Record<string, unknown>;
+  splitCount?: number;
+  allocatedCents?: number;
+  unallocatedPayments?: Array<{
+    amountCents: number;
+    reversals: Array<{ amountCents: number }>;
+  }>;
 }) {
   const chargeRow = {
     id: 'ch-1',
@@ -42,12 +49,22 @@ function buildService(overrides: {
       ),
     },
     billSplit: {
-      findFirst: jest.fn().mockResolvedValue({
-        id: 'split-1',
-        totalCents: 5000,
-        payments: [],
+      findFirst: jest.fn().mockResolvedValue(
+        overrides.split ?? {
+          id: 'split-1',
+          totalCents: 5000,
+          payments: [],
+        },
+      ),
+      count: jest.fn().mockResolvedValue(overrides.splitCount ?? 0),
+      aggregate: jest.fn().mockResolvedValue({
+        _sum: { totalCents: overrides.allocatedCents ?? 0 },
       }),
-      count: jest.fn().mockResolvedValue(0),
+    },
+    externalPaymentRecord: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue(overrides.unallocatedPayments ?? []),
     },
     paymentCharge: {
       create: jest.fn().mockResolvedValue(chargeRow),
@@ -134,6 +151,105 @@ describe('M3 — cobranças Pix integradas (PagSeguro)', () => {
     await expect(
       service.createPixCharge(USER, 'bill-1', { amountCents: 5000 }),
     ).rejects.toThrow('saldo devido');
+  });
+
+  it('conta dividida que voltou a consumir gera Pix do saldo sem quinhão', async () => {
+    // 5500 de total com 4000 rateados em quinhões e 2000 já pagos: os 1500 que
+    // entraram DEPOIS da divisão não pertencem a quinhão nenhum, e é
+    // exatamente esse saldo que o registro manual passou a aceitar.
+    const { service, prisma, pagseguro } = buildService({
+      bill: {
+        id: 'bill-1',
+        status: 'PARTIALLY_PAID',
+        totalCents: 5500,
+        paidCents: 2000,
+      },
+      splitCount: 2,
+      allocatedCents: 4000,
+    });
+
+    await service.createPixCharge(USER, 'bill-1', { amountCents: 1500 });
+
+    expect(pagseguro.createPixCharge).toHaveBeenCalledWith(
+      expect.objectContaining({ amountCents: 1500 }),
+    );
+    expect(prisma.externalPaymentRecord.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          billSplitId: null,
+          method: { not: 'PENDING' },
+        }) as unknown,
+      }),
+    );
+  });
+
+  it('saldo sem quinhão acima do não alocado é recusado', async () => {
+    const { service, pagseguro } = buildService({
+      bill: {
+        id: 'bill-1',
+        status: 'PARTIALLY_PAID',
+        totalCents: 5500,
+        paidCents: 2000,
+      },
+      splitCount: 2,
+      allocatedCents: 4000,
+    });
+
+    await expect(
+      service.createPixCharge(USER, 'bill-1', { amountCents: 1600 }),
+    ).rejects.toThrow('saldo devido (1500)');
+    expect(pagseguro.createPixCharge).not.toHaveBeenCalled();
+  });
+
+  it('saldo sem quinhão já pago volta a exigir a escolha da parte', async () => {
+    const { service, pagseguro } = buildService({
+      bill: {
+        id: 'bill-1',
+        status: 'PARTIALLY_PAID',
+        totalCents: 5500,
+        paidCents: 3500,
+      },
+      splitCount: 2,
+      allocatedCents: 4000,
+      unallocatedPayments: [{ amountCents: 1500, reversals: [] }],
+    });
+
+    await expect(
+      service.createPixCharge(USER, 'bill-1', { amountCents: 500 }),
+    ).rejects.toThrow('Selecione uma parte da divisao');
+    expect(pagseguro.createPixCharge).not.toHaveBeenCalled();
+  });
+
+  it('quinhão maior que a conta com desconto não gera QR a maior', async () => {
+    // Desconto aplicado DEPOIS da divisão: o quinhão continua com 3000, mas a
+    // conta só deve 2000. Sem o teto o QR sairia com 2500 — dinheiro que entra
+    // de verdade no provedor e que o domínio depois recusa.
+    const { service, pagseguro } = buildService({
+      bill: {
+        id: 'bill-1',
+        status: 'PAYMENT_REQUESTED',
+        totalCents: 2000,
+        paidCents: 0,
+      },
+      split: { id: 'split-1', totalCents: 3000, payments: [] },
+      splitCount: 2,
+    });
+
+    await expect(
+      service.createPixCharge(USER, 'bill-1', {
+        amountCents: 2500,
+        billSplitId: 'split-1',
+      }),
+    ).rejects.toThrow('saldo devido (2000)');
+    expect(pagseguro.createPixCharge).not.toHaveBeenCalled();
+
+    await service.createPixCharge(USER, 'bill-1', {
+      amountCents: 2000,
+      billSplitId: 'split-1',
+    });
+    expect(pagseguro.createPixCharge).toHaveBeenCalledWith(
+      expect.objectContaining({ amountCents: 2000 }),
+    );
   });
 
   it('sem token configurado o recurso está desligado com erro claro', async () => {

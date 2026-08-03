@@ -36,6 +36,16 @@ describe('AlertsEngineService queue semantics', () => {
     reservationCounts: number[];
     waitlistCounts?: number[];
     auditFailures?: number;
+    channelConnections?: Array<{
+      id: string;
+      displayName: string;
+      status: string;
+    }>;
+    channelBacklog?: Array<{
+      connectionId: string;
+      _min: { createdAt: Date | null };
+      _count: { _all: number };
+    }>;
   }) {
     const databaseNow = new Date('2026-07-13T11:59:00.000Z');
     let watermark: Watermark | null = null;
@@ -212,6 +222,12 @@ describe('AlertsEngineService queue semantics', () => {
               ]
             : [],
         ),
+      },
+      integrationConnection: {
+        findMany: jest.fn().mockResolvedValue(options.channelConnections ?? []),
+      },
+      providerCommandJournal: {
+        groupBy: jest.fn().mockResolvedValue(options.channelBacklog ?? []),
       },
       backgroundJobWatermark,
       backgroundJobLease,
@@ -399,5 +415,86 @@ describe('AlertsEngineService queue semantics', () => {
     expect(serialized).not.toContain('Maria');
     expect(serialized).not.toContain('99999-0000');
     expect(serialized).not.toContain('branch-a');
+  });
+
+  /**
+   * O marketplace parando de receber pedido nao produz UM erro de tela: o
+   * comando fica no diario, o pedido expira no aplicativo e o salao so
+   * descobre no fechamento. Este bloco e a unica coisa que faz o lojista ver.
+   */
+  describe('canal de venda', () => {
+    it('avisa a conexao degradada com a UNICA saida que existe', async () => {
+      const { service, alerts } = build({
+        reservationCounts: [],
+        channelConnections: [
+          { id: 'conn-1', displayName: 'iFood Centro', status: 'DEGRADED' },
+        ],
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      const alert = alerts.createOrUpdate.mock.calls
+        .map(([input]: [{ type: string }]) => input)
+        .find(
+          (input: { type: string }) =>
+            input.type === 'CHANNEL_INTEGRATION_DEGRADED',
+        );
+      expect(alert).toMatchObject({
+        severity: 'WARNING',
+        entity: 'IntegrationConnection',
+        entityId: 'conn-1',
+      });
+      // Nao existe transicao manual de volta para ativa: mandar "reative a
+      // conexao" seria mandar o lojista fazer o que a API recusa.
+      expect(alert.message).toContain('Testar conexão');
+    });
+
+    it('grita quando o comando ja devido nao sai, e cala quando acabou de nascer', async () => {
+      const dueSince = new Date(scheduledAt.getTime() - 6 * 60_000);
+      const { service, alerts } = build({
+        reservationCounts: [],
+        channelConnections: [
+          { id: 'conn-1', displayName: 'iFood Centro', status: 'ACTIVE' },
+          { id: 'conn-2', displayName: 'iFood Zona Sul', status: 'ACTIVE' },
+        ],
+        channelBacklog: [
+          {
+            connectionId: 'conn-1',
+            _min: { createdAt: dueSince },
+            _count: { _all: 3 },
+          },
+          {
+            connectionId: 'conn-2',
+            _min: { createdAt: new Date(scheduledAt.getTime() - 30_000) },
+            _count: { _all: 1 },
+          },
+        ],
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      const stuck = alerts.createOrUpdate.mock.calls
+        .map(([input]: [{ type: string }]) => input)
+        .filter(
+          (input: { type: string }) => input.type === 'CHANNEL_COMMAND_STUCK',
+        );
+      expect(stuck).toHaveLength(1);
+      expect(stuck[0]).toMatchObject({
+        severity: 'CRITICAL',
+        entityId: 'conn-1',
+        metadata: { pending: 3, waitingMin: 6 },
+      });
+      // A conexao ACTIVE sem backlog velho nao pode virar alerta: DEGRADED e
+      // backlog sao sintomas independentes, e confundi-los tornaria o alerta
+      // ruidoso justamente onde ele precisa ser cru.
+      expect(
+        alerts.createOrUpdate.mock.calls
+          .map(([input]: [{ type: string }]) => input)
+          .some(
+            (input: { type: string }) =>
+              input.type === 'CHANNEL_INTEGRATION_DEGRADED',
+          ),
+      ).toBe(false);
+    });
   });
 });

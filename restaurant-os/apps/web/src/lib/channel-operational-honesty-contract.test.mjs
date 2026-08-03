@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 
 /**
  * CONTRATO DA HONESTIDADE OPERACIONAL DO CANAL.
@@ -48,8 +49,8 @@ const kdsPass = read("../kds/KdsPassView.tsx");
 const kdsApi = read("../kds/kds-api.ts");
 const kdsModel = read("../kds/kds-model.ts");
 const apiSource = read("./api.ts");
-const ptBR = read("../i18n/locales/pt-BR.ts");
-const enUS = read("../i18n/locales/en-US.ts");
+const ptBR = readCatalogSource("pt-BR");
+const enUS = readCatalogSource("en-US");
 
 /** Compara ignorando fim de linha e indentacao no fim das linhas. */
 const has = (source, needle) =>

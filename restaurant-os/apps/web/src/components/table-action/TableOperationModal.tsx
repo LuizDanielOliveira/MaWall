@@ -2014,7 +2014,18 @@ export function TableOperationModal({
                   )}
 
                   {bill?.id && billStatus !== "CANCELLED" && (
-                    <details className="salon-docs-panel">
+                    /*
+                      `open` por padrao nao e preferencia estetica. O conteudo de
+                      um details FECHADO continua medivel e clicavel no Chromium
+                      (content-visibility:hidden preserva a geometria), mas o
+                      navegador RECUSA foco nele. Colapsado, "Pre-conta" era um
+                      botao que responde ao clique e nunca recebe foco: quem
+                      abre a previa pelo teclado nao tem para onde voltar ao
+                      fechar, e o foco cai no body no meio de fechar a conta.
+                      Alem disso a pre-conta e a acao mais usada da aba —
+                      esconde-la custava um clique por mesa.
+                    */
+                    <details className="salon-docs-panel" open>
                       <summary>
                         <FileText size={15} />
                         {t("tableOp.docs.title", "Documentos")}

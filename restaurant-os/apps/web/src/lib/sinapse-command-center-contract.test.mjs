@@ -114,6 +114,24 @@ test("operational universe keeps snapshots static outside an explicit demo", () 
   assert.match(liveStyles, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
+/**
+ * A auditoria de navegador (scripts/check-web-browser-quality.mjs) abre o
+ * universo, conta os modos, clica na demonstracao e fecha. Ela ja ficou meses
+ * ancorada em rotulo e classe de estilo ("abrir grafo operacional",
+ * `.slg-modebar`) — nomes de uma encarnacao que nunca existiu aqui — e por isso
+ * reprovava seis vezes por tabela vazia, sem defeito de produto algum.
+ *
+ * Estes hooks sao o CONTRATO DE PAPEL da tela. Renomear o visual e livre;
+ * remover o papel quebra a auditoria, e este teste falha em milissegundos em vez
+ * de so no Chromium do CI.
+ */
+test("operational universe declares the role hooks the browser audit anchors on", () => {
+  assert.match(dashboard, /data-sinapse-open-live/);
+  assert.match(liveGraph, /data-sinapse-modes/);
+  assert.match(liveGraph, /data-sinapse-demo/);
+  assert.match(liveGraph, /data-sinapse-close/);
+});
+
 test("operational universe renames the experience and keeps honest orbits", () => {
   assert.match(liveGraph, /Universo operacional da Sinapse/);
   assert.match(liveGraph, /Pergunte ao universo/);

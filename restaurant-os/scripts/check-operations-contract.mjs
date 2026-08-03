@@ -41,6 +41,10 @@ const requiredAlerts = [
   "MaWallHttpLatencyP95High",
   "MaWallHttpErrorRateHigh",
   "MaWallTelemetryTargetMissing",
+  "MaWallIntegrationCommandBacklogOld",
+  "MaWallIntegrationPollingStale",
+  "MaWallIntegrationConnectionDegraded",
+  "MaWallIntegrationProbeNotReady",
 ];
 
 const failures = [];
@@ -448,6 +452,13 @@ function checkAlertTests(tests) {
     "MaWallOutboxDeadLetterPresent",
     "MaWallOutboxStaleProcessing",
     "MaWallOutboxBacklogOld",
+    // O pedido do marketplace parando de chegar e o unico modo de falha que
+    // custa dinheiro sem produzir um unico erro: exigir teste promtool aqui
+    // impede que a regra volte a nascer sem prova de que dispara.
+    "MaWallIntegrationCommandBacklogOld",
+    "MaWallIntegrationPollingStale",
+    "MaWallIntegrationConnectionDegraded",
+    "MaWallIntegrationProbeNotReady",
   ]) {
     invariant(
       new RegExp(`alertname:\\s*["']?${name}["']?`).test(tests),

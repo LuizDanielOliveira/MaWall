@@ -16,6 +16,7 @@ import {
   type NavBadge,
 } from "../components/layout/AppShell";
 import type { LiveConnectionState } from "../components/layout/LiveShiftChip";
+import { withLocalePart } from "../i18n";
 import {
   api,
   type KitchenTicket,
@@ -72,14 +73,19 @@ const SettingsCenter = lazy(() =>
     ({ SettingsCenter }) => ({ default: SettingsCenter }),
   ),
 );
-const ReportsCenter = lazy(() =>
-  import("../components/reports/ReportsCenter").then(({ ReportsCenter }) => ({
-    default: ReportsCenter,
-  })),
+// Ver `withLocalePart`: a parte do catalogo viaja com o chunk da rota.
+const ReportsCenter = lazy(
+  withLocalePart("reports", () =>
+    import("../components/reports/ReportsCenter").then(({ ReportsCenter }) => ({
+      default: ReportsCenter,
+    })),
+  ),
 );
-const IntegrationCenter = lazy(() =>
-  import("../components/integrations/IntegrationCenter").then(
-    ({ IntegrationCenter }) => ({ default: IntegrationCenter }),
+const IntegrationCenter = lazy(
+  withLocalePart("integrations", () =>
+    import("../components/integrations/IntegrationCenter").then(
+      ({ IntegrationCenter }) => ({ default: IntegrationCenter }),
+    ),
   ),
 );
 const OnboardingChecklist = lazy(() =>
@@ -110,10 +116,12 @@ const OrdersCenter = lazy(() =>
     default: OrdersCenter,
   })),
 );
-const BrainCenter = lazy(() =>
-  import("../components/brain/BrainCenter").then(({ BrainCenter }) => ({
-    default: BrainCenter,
-  })),
+const BrainCenter = lazy(
+  withLocalePart("brain", () =>
+    import("../components/brain/BrainCenter").then(({ BrainCenter }) => ({
+      default: BrainCenter,
+    })),
+  ),
 );
 const RoutesDeliveries = lazy(() =>
   import("../components/delivery/RoutesDeliveries").then(
@@ -138,11 +146,17 @@ const sectionModuleLoaders: Partial<
   inventory: () => import("../components/inventory/InventoryCenter"),
   customers: () => import("../components/customers/CustomersCenter"),
   reservations: () => import("../components/reservations/ReservationsCenter"),
-  ai: () => import("../components/brain/BrainCenter"),
+  // Estes tres tem parte propria de catalogo: o prefetch precisa trazer o texto
+  // junto, senao a rota abre instantanea e o texto chega depois.
+  ai: withLocalePart("brain", () => import("../components/brain/BrainCenter")),
   delivery: () => import("../components/delivery/RoutesDeliveries"),
   alerts: () => import("../components/alerts/AlertsCenter"),
-  reports: () => import("../components/reports/ReportsCenter"),
-  integrations: () => import("../components/integrations/IntegrationCenter"),
+  reports: withLocalePart("reports", () =>
+    import("../components/reports/ReportsCenter"),
+  ),
+  integrations: withLocalePart("integrations", () =>
+    import("../components/integrations/IntegrationCenter"),
+  ),
   onboarding: () => import("../components/onboarding/OnboardingChecklist"),
   settings: () => import("../components/settings/SettingsCenter"),
 };

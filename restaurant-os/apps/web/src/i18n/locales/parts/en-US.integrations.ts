@@ -1,0 +1,1037 @@
+import type { IntegrationsResource } from "./pt-BR.integrations";
+
+/** English (US) — mesma arvore de chaves de pt-BR.integrations. */
+const enUSIntegrations: IntegrationsResource = {
+  integrations: {
+    center: {
+      reviews: {
+        title: "Store reviews",
+        subtitle: "Read and answer iFood reviews without leaving this screen.",
+        filtersAria: "Review filters",
+        filter: {
+          unanswered: "Unanswered",
+          answered: "Answered",
+          all: "All",
+        },
+        minRatingLabel: "Minimum rating",
+        minRatingAny: "Any rating",
+        minRatingOption: "{{rating}} stars or more",
+        summaryUnavailable:
+          "iFood did not return the summary right now — the list below is still valid.",
+        summaryUnavailableMirrorDown:
+          "iFood did not return the summary right now — and the list below is not being updated either.",
+        mirrorDown:
+          "Reviews are not being mirrored ({{reason}}), so this list does not prove there is nothing pending. Check the iFood app until the review module is enabled in the portal.",
+        averageUnknown: "No average",
+        countLabel: "{{total}} reviews",
+        countUnknown: "Total not reported",
+        distributionUnavailable:
+          "The partner did not return the rating distribution.",
+        ratingAria: "Rating {{rating}} out of 5",
+        ratingMissing: "No rating",
+        anonymous: "Unnamed customer",
+        noOrder: "No linked order",
+        noComment: "The customer rated without writing a comment.",
+        answerLabel: "Your answer",
+        answerTextMissing: "Answer sent (the partner did not return the text).",
+        answerCta: "Answer",
+        answerFieldLabel: "Answer on behalf of the store",
+        answerPlaceholder:
+          "e.g. Thanks for the feedback! We already tightened our prep time.",
+        counter: "{{used}}/{{max}} characters (minimum {{min}})",
+        send: "Send answer",
+        sending: "Sending…",
+        queued:
+          "Answer saved and queued for iFood. Publishing there is asynchronous.",
+        answerError: "Could not save the answer right now.",
+        answerLength:
+          "iFood accepts answers between {{min}} and {{max}} characters. Adjust the text and send again.",
+        delivery: {
+          PENDING: "Queued for iFood",
+          IN_FLIGHT: "Sending to iFood…",
+          SENT: "Published on iFood",
+          REJECTED: "iFood refused this answer — send it again",
+          FAILED: "Sending to iFood failed — send it again",
+          ABANDONED: "Sending gave up after several attempts — send it again",
+          PARTNER: "Answered in the iFood app",
+        },
+        alreadyAnswered:
+          "This review already has an answer sent — reload to see it.",
+        answerLocked: "Answering a review requires the settings permission.",
+        loading: "Loading reviews…",
+        loadError: "Could not load the reviews.",
+        empty: "No reviews under this filter.",
+        emptyUnanswered:
+          "No review is waiting for an answer. Nothing pending with the customer.",
+        previous: "Previous",
+        next: "Next",
+        pageOf: "Page {{page}} of {{pages}} · {{total}} reviews",
+      },
+      readiness: {
+        title: "Production readiness",
+        subtitle: "What is still missing to serve real customers on iFood.",
+        score: "{{ready}} of {{total}} ready",
+        loading: "Checking each item…",
+        loadError: "Could not build the checklist right now.",
+        empty: "No readiness item for this account.",
+        status: {
+          READY: "Ready",
+          BLOCKED: "Blocked",
+          ACTION_REQUIRED: "Action required",
+          UNKNOWN: "Not verifiable",
+        },
+        owner: {
+          SYSTEM: "System",
+          MERCHANT: "You",
+        },
+        items: {
+          connection_active: {
+            title: "Connection active and syncing",
+            detail:
+              "The connection must be active with a sync in the last 5 minutes. If it stalled, test the connection and run a sync on this screen.",
+          },
+          polling_recent: {
+            title: "Recent event intake",
+            detail:
+              "The last event read must be under 5 minutes old. If it stalled, check the integration scheduler and this connection credentials.",
+          },
+          catalog_published: {
+            title: "Menu published on iFood",
+            detail:
+              "Publish the menu in the publication panel on this screen. Without it the customer sees neither price nor availability.",
+          },
+          products_unmapped: {
+            title: "Products without mapping",
+            detail:
+              "Every product sold on the channel needs a mapping. Clear the pending ones in the divergence list on this screen.",
+          },
+          commission_configured: {
+            title: "Commission configured",
+            detail:
+              "Enter your contract commission in the channel fees panel. Without it the financial report estimates the wrong number.",
+          },
+          finance_reconciliation: {
+            title: "Financial reconciliation by the partner",
+            detail:
+              "Depends on iFood Financial homologation (company tax id plus form). Until then reconciliation uses the contract estimate.",
+          },
+          cancellation_reasons: {
+            title: "Cancellation reasons reachable",
+            detail:
+              "The dynamic reason list must answer. Without it there is no way to reject an order at the partner.",
+          },
+          disputes_pending: {
+            title: "No open disputes",
+            detail:
+              "Answer the Negotiation Platform disputes before the deadline. After it expires iFood decides alone.",
+          },
+          homologation_order: {
+            title: "Order module homologation",
+            detail:
+              "In the Partner Portal run the self-service homologation: confirm, cancel, dispatch and conclude. Requires a company account and allows one attempt every 4 hours.",
+          },
+          homologation_logistics: {
+            title: "Logistics module homologation",
+            detail:
+              "Schedule the 45 to 60 minute remote-access session in the Portal. Delivery code verification is mandatory; failing costs a 15 day wait.",
+          },
+          homologation_financial: {
+            title: "Financial module homologation",
+            detail:
+              "Submit the Financial homologation form with the store company tax id in the Partner Portal.",
+          },
+          client_secret_rotation: {
+            title: "clientSecret rotation",
+            detail:
+              "Rotate the clientSecret in the Developer Portal and update this connection credential right after.",
+          },
+          webhook_public_url: {
+            title: "Public webhook URL",
+            detail:
+              "iFood requires public HTTPS and allowlisted IPs. Register the URL in the Developer Portal; from here we cannot confirm the registration.",
+          },
+          widget_configured: {
+            title: "Widget configured",
+            detail:
+              "Configure the Widget in the Developer Portal to embed chat, notifications and tracking on this screen.",
+          },
+        },
+      },
+      widget: {
+        title: "iFood Widget",
+        subtitle: "Customer chat, notifications and tracking, embedded.",
+        frameTitle: "iFood Widget",
+        openExternal: "Open in a new tab",
+        notConfigured: "No widget configured for this connection.",
+        invalidUrl:
+          "The widget URL is not HTTPS — the browser would block it, so nothing was loaded.",
+        portalStep:
+          "The Widget is configured in the iFood Developer Portal. Once configured there, the URL shows up here and the panel embeds it by itself.",
+        urlLabel: "Widget URL",
+        urlPlaceholder: "https://…",
+        urlHint:
+          "Paste the URL generated in the Developer Portal. Only HTTPS embeds. Leave it blank to turn the widget off for this connection.",
+        save: "Save URL",
+        saving: "Saving…",
+        saved: "Widget URL saved.",
+        saveError: "Could not save the widget URL.",
+        urlInvalid:
+          "The URL must start with https:// — the browser would block anything else inside the panel.",
+      },
+      webhookUrl: {
+        title: "iFood webhook URL",
+        subtitle:
+          "Register this address in the developer portal to receive events in real time.",
+        copy: "Copy",
+        copied: "Copied",
+        hint: "The URL is not a secret: every event is authenticated by a signature made with this connection's clientSecret.",
+      },
+      authority: {
+        title: "Who owns what",
+        subtitle: "What an order from this channel is allowed to do in here.",
+        loading: "Reading the configuration…",
+        loadError: "Could not read who owns what on this connection.",
+        retry: "Try again",
+        default: {
+          badge: "Default: mirror mode",
+          body: "Nobody has decided anything here yet. Until then the channel order only SHOWS UP: it opens no kitchen ticket, deducts no stock, hits no register and issues no invoice. Nothing happens until you turn it on below.",
+        },
+        decidedBy: "Decided by {{who}} on {{when}}",
+        decidedByUnknown: "someone no longer in the system",
+        mode: {
+          label: "Who owns the sale on this channel",
+          mirror: {
+            title: "Mirror only",
+            body: "The order shows up so you can follow it, and nothing else happens. This is the default, and it is the right call when another system already bills that order.",
+          },
+          assisted: {
+            title: "Operate the channel from here",
+            body: "You accept, dispatch and cancel from Restaurant OS, but stock, billing and invoicing stay with the other system.",
+          },
+          owner: {
+            title: "The sale is ours",
+            body: "The channel order becomes a real sale here. Only in this mode do the items below take effect.",
+          },
+        },
+        capabilities: {
+          title: "What happens when the order arrives",
+          order: {
+            title: "Open the order here",
+            body: "The channel order becomes a restaurant order. Without it, none of the items below have anything to attach to.",
+          },
+          kitchen: {
+            title: "Open a kitchen ticket when the order arrives",
+            body: "Kitchen and bar get the order on the production screens.",
+          },
+          stock: {
+            title: "Deduct stock",
+            body: "Every sale takes the ingredients out. Only turn this on if the other system is NOT deducting too — a double deduction does not undo itself.",
+          },
+          billing: {
+            title: "Post the bill to the register",
+            body: "The sale joins the register close and the revenue reports here.",
+          },
+          fiscal: {
+            title: "Issue the tax invoice",
+            body: "The tax document is issued from here. A duplicate invoice means work with your accountant and the tax authority.",
+          },
+        },
+        incoherent:
+          "{{fields}} only makes sense once an order exists. Turn “{{gate}}” on, or turn those items off, to be able to save.",
+        inertInMode:
+          "These items are stored but take no effect in this mode — only under “{{mode}}”.",
+        effects: {
+          title: "What happens today",
+          order: "Open the order here",
+          kitchen: "Open a kitchen ticket",
+          stock: "Deduct stock",
+          billing: "Post the bill to the register",
+          fiscal: "Issue the tax invoice",
+          command: "Accept, dispatch and cancel on the channel",
+          on: "Yes",
+          off: "No",
+          pending:
+            "This summary reflects what is saved. It changes after you save.",
+        },
+        reason: {
+          label: "Why this decision",
+          placeholder:
+            "E.g.: the old POS is gone; iFood orders are billed from here now.",
+          tooShort:
+            "Write the reason (at least 8 characters) — it stays in the audit trail.",
+        },
+        stale:
+          "Someone changed this configuration while you were editing. Reload so you do not undo their decision.",
+        reload: "Reload",
+        save: "Save who owns what",
+        saving: "Saving…",
+        saved: "Authority matrix saved.",
+      },
+      merchant: {
+        title: "Store on iFood",
+        subtitle: "Store state, pause and hours — without opening the partner portal.",
+        brand: "iFood",
+        statusAria: "iFood store state by operation",
+        statusEmpty: "iFood returned no operation for this store.",
+        loading: "Checking with iFood…",
+        unavailable: "Could not reach iFood right now.",
+        unavailableWithReason: "Could not reach iFood: {{reason}}",
+        state: {
+          ok: "Open",
+          warning: "Attention",
+          closed: "Closed",
+          error: "Error",
+          unavailable: "Unavailable",
+        },
+        operation: {
+          delivery: "Delivery",
+          takeout: "Takeout",
+          indoor: "Dine-in",
+        },
+        validation: {
+          isConnected: "System connected to iFood",
+          openingHours: "Within opening hours",
+          catalogEnabled: "Menu published and active",
+          deliveryArea: "Delivery area configured",
+          unavailabilities: "No active pause",
+          radiusRestriction: "No radius restriction",
+          payoutBlocked: "Payout released",
+          termsServiceViolation: "No terms-of-service violation",
+        },
+        days: {
+          monday: "Monday",
+          tuesday: "Tuesday",
+          wednesday: "Wednesday",
+          thursday: "Thursday",
+          friday: "Friday",
+          saturday: "Saturday",
+          sunday: "Sunday",
+        },
+        pause: {
+          notReopenable: "Pause applied by iFood — only the partner portal can reopen it.",
+          activeNow: "Store paused right now, until {{end}}.",
+          alreadyGone:
+            "That pause no longer existed on iFood — the store was not paused.",
+          reasonPlaceholder: "e.g. kitchen backed up",
+          title: "Pause the store",
+          cta: "Pause",
+          presetLabel: "For how long",
+          preset30: "30 minutes",
+          preset60: "1 hour",
+          preset120: "2 hours",
+          preset240: "4 hours",
+          reasonLabel: "Reason (customers do not see it)",
+          confirm: "Pause now",
+          pausing: "Pausing…",
+          paused: "Store paused on iFood.",
+          overlap:
+            "A pause already covers this window. Reopen the current one before creating another.",
+          none: "No active pause.",
+          listFailed:
+            "Could not read the pauses right now — the store MAY be paused. Try again before concluding it is selling.",
+          noReason: "Pause with no reason given",
+          window: "From {{start}} to {{end}}",
+          reopen: "Reopen now",
+          reopening: "Reopening…",
+          reopened: "Store reopened on iFood.",
+          listUnavailable: "Could not list pauses right now.",
+        },
+        hours: {
+          removeShift: "Remove shift",
+          invalidError:
+            "Invalid shift on {{day}}: check the start (HH:MM) and the duration (1 to 1440 minutes).",
+          overlapError:
+            "The shifts on {{day}} overlap; adjust the start or the duration.",
+          staleWarning:
+            "The hours changed on iFood after this screen read them. Reload before saving: saving now would close the days you cannot see.",
+          staleError:
+            "Nothing was saved: the hours changed on iFood mid-edit. Reload and redo the change.",
+          reload: "Reload hours",
+          title: "Opening hours",
+          closedWarning:
+            "A day with no shift is CLOSED on iFood. Saving sends the whole week.",
+          closedDay: "Closed",
+          addShift: "Add shift",
+          start: "Start",
+          duration: "Duration (min)",
+          save: "Save hours",
+          saving: "Saving…",
+          saved: "Hours updated on iFood.",
+        },
+        autoAccept: {
+          title: "Automatic acceptance",
+          body:
+            "iFood cancels an unconfirmed order after 8 minutes, with a penalty for the store. With automatic acceptance the order goes straight to production — only turn it on when menu and stock are up to date.",
+          on: "On",
+          off: "Off",
+          enabled: "Automatic acceptance on.",
+          disabled: "Automatic acceptance off.",
+        },
+      },
+      title: "Integrations and data quality",
+      headActionsAria: "Integration actions",
+      connectionsNavAria: "Configured connections",
+      shadowMode: "Shadow mode · read only",
+      refresh: "Refresh",
+      newConnection: "New connection",
+      backgroundRefresh:
+        "Refreshing in the background; the last reading remains visible.",
+      requiresPermission: "Integrations require settings.manage.",
+      loading: "Loading integrations and data quality…",
+      loadError: "Could not load the integration gateway.",
+      retry: "Try again",
+      cancel: "Cancel",
+      auditReason: "Auditable justification",
+      kpis: {
+        aria: "Data health summary",
+        connections: "Connections",
+        mirroredRecords: "Mirrored records",
+        noPending: "No pending issues",
+        openIssues: "Open issues",
+      },
+      notices: {
+        created: "{{name}} created in shadow mode.",
+        testDone: "Test completed by the backend: {{code}}.",
+        syncQueued: "Sync safely queued. Follow the run on the timeline.",
+        syncResult:
+          "Sync {{status}}: {{persisted}} record(s) confirmed, {{discarded}} discarded, {{deduplicated}} deduplicated.",
+        reconcilePassed:
+          "Reconciliation passed: {{coverage}}% ({{reconciled}}/{{total}}), above the 95% target.",
+        reconcileBlocked:
+          "Reconciliation blocked: {{coverage}}% coverage; {{missing}} missing and {{drifted}} drifted.",
+        replayQueued:
+          "Full replay {{id}} queued on adapter v{{version}}; cursor reset with audit trail.",
+        disconnected: "Connection disconnected.",
+        resumePrepared: "Resume prepared. Test the connection before syncing.",
+        paused: "Connection paused.",
+        mappingSaved: "Mapping saved and reconciled: {{coverage}}% coverage.",
+      },
+      errors: {
+        operationFailed: "The operation could not be completed.",
+      },
+      empty: {
+        title: "No connection configured",
+        body: "Start with the fixture to validate the flow without committing productive capacity.",
+        cta: "Set up the first connection",
+      },
+      detail: {
+        shadowReadOnly: "shadow, read only",
+        readOnly: "read only",
+        defaultReadiness: "Capability declared by the adapter.",
+      },
+      actions: {
+        testing: "Testing…",
+        testBeforeActivate: "Test before activating",
+        validationRequired: "Validation required",
+        validationRequiredBody:
+          "Sync and replay will be unlocked after a successful test.",
+        testConnection: "Test connection",
+        syncing: "Syncing…",
+        sync: "Sync {{stream}}",
+        fullReplay: "Full replay",
+        pausedLock: "Connection paused",
+        disconnectedLock: "Connection disconnected",
+        lockBody:
+          "Testing and syncing are blocked. Resuming requires a new configuration.",
+        prepareResume: "Prepare resume",
+        reconcile: "Reconcile",
+        pause: "Pause",
+        disconnectConfirm:
+          "Disconnect this integration? Resuming requires a new configuration.",
+        disconnect: "Disconnect",
+      },
+      replay: {
+        title: "Reset the cursor and re-read the source",
+        body: "Replay is idempotent, preserves history and requires step-up MFA. Explain why this re-read is necessary.",
+        preparing: "Preparing replay…",
+        confirm: "Confirm replay",
+      },
+      commission: {
+        title: "Channel fees",
+        body:
+          "Estimate used by the channels report — iFood does not expose the real commission through the API. Applies to upcoming orders: already recorded orders keep the commission from their time.",
+        label: "Commission — own delivery (%)",
+        unset:
+          "No commission configured: iFood orders come in without a fee estimate and the channels report warns about it.",
+        save: "Save commission",
+        saving: "Saving…",
+        saved:
+          "Channel commission saved: {{percent}}%. Applies to upcoming orders.",
+        ifoodDeliveryLabel: "Commission — iFood delivery (%)",
+        paymentFeeLabel: "Online payment fee (%)",
+        paymentFeeHint:
+          "Charged only when the order was paid through the app (3.2% on the official plans). Orders paid on delivery do not pay this fee.",
+        presetLabel: "iFood contract plan",
+        presets: {
+          basic: "Basic plan — 12% (own delivery)",
+          delivery: "Delivery plan — 23% (iFood delivery)",
+          flex: "Flex delivery plan — 12% own / 23% iFood",
+          custom: "Custom (contract values)",
+        },
+        portalWarning:
+          "Presets are the published official plans — fees vary by contract, region and category. The value that counts is the one in your contract on the Partner Portal.",
+        saveFees: "Save fees",
+        feesSaved: "Channel fees saved. They apply to upcoming orders.",
+      },
+      wizard: {
+        step: "Step {{step}} of 3",
+        // The title cannot promise shadow mode: the mode belongs to the
+        // adapter, and iFood runs READ_ONLY. Promising shadow to someone
+        // connecting a read-only provider claims nothing is really read.
+        title: "New integration connection",
+        closeAria: "Close configuration",
+        defaultDescription: "Adapter registered by the backend.",
+        noAdapters: "No adapter registered by the backend.",
+        connectionName: "Connection name",
+        externalRef: "Optional external reference",
+        externalRefPlaceholder: "Account/establishment at the provider",
+        sourceRefLabel: "Server-managed sourceRef",
+        sourceRefHint:
+          "There is no browser upload. Without CSV_SOURCE_LOADER on the backend, the test will fail closed.",
+        sandboxSecret: "Sandbox credential",
+        secretHint:
+          "Sent once over TLS to generate a scoped:v* handle. The text is cleared from the wizard memory after the attempt and never enters the config.",
+        clientId: "Sandbox client ID",
+        documentIds: "Optional NFC-e IDs",
+        documentIdsPlaceholder: "One Nuvem Fiscal generated ID per line",
+        ifoodMerchantId: "iFood merchant ID",
+        ifoodMerchantIdHint:
+          "The store identifier in the Merchant API. Without it the order polling does not know which store to read.",
+        ifoodClientId: "Application client ID",
+        ifoodSecret: "Application client secret",
+        ifoodCommission: "Channel commission (%)",
+        ifoodCommissionHint:
+          "Estimate used in the reports (0 to 50%, comma or dot accepted). iFood does not expose the real commission through the API. Optional — it can be configured later on the connection.",
+        ifoodCommissionInvalid:
+          "Enter a percentage between 0 and 50 — for example 12.5.",
+        review: {
+          provider: "Provider",
+          mode: "Mode",
+          environment: "Environment",
+          credential: "Credential",
+          sealed: "will be sealed on the server",
+          notRequired: "not required",
+          missing: "required — not provided yet",
+          commissionUnset: "not configured — the channels report will warn",
+          aside:
+            "The server registers the credential with step-up MFA, returns a handle scoped to the tenant, branch and provider, and only that handle goes to the connection.",
+        },
+        back: "Back",
+        continue: "Continue",
+        creating: "Creating…",
+        create: "Create connection",
+      },
+      providers: {
+        fixture: {
+          title: "Fixture BR-POS",
+          badge: "Validation",
+          description:
+            "Deterministic dataset to prove the pipeline without connecting a real POS.",
+          readiness:
+            "Available for test environments; never represents production.",
+        },
+        csv: {
+          title: "CSV BR-POS",
+          badge: "Contract ready",
+          description: "Shadow import from a server-managed file reference.",
+          readiness: "The secure CSV loader must be configured on the backend.",
+        },
+        nuvemFiscal: {
+          title: "Nuvem Fiscal",
+          badge: "Sandbox-ready",
+          description:
+            "Read-only mirror of NFC-e documents in the Nuvem Fiscal sandbox.",
+          readiness:
+            "Requires a sealed, scoped credential on the server; it does not replace issuance or fiscal obligations.",
+        },
+        ifood: {
+          title: "iFood",
+          badge: "Read-only",
+          description:
+            "Mirror of marketplace orders through the Merchant API. It does not accept, dispatch or cancel orders on iFood.",
+          readiness:
+            "Requires an iFood Developer application credential and an approved merchant; without them the connection stays a draft.",
+        },
+      },
+      health: {
+        title: "Data health",
+        canonical: "canonical reading",
+        noSample: "no sample",
+        records: "records",
+        issues: "pending issues",
+        lastSync: "last sync",
+        yes: "Yes",
+        no: "No",
+        staleReading: "stale reading",
+        reconciliation: "reconciliation",
+        reconciliationStatus: {
+          passed: "Passed",
+          blocked: "Blocked",
+          stale: "Stale",
+          notEvaluated: "Not evaluated",
+        },
+        overallCoverage: "Overall coverage {{coverage}}%",
+        fiscalCoverage: " · fiscal {{coverage}}%",
+        noFiscalSample: " · no fiscal sample",
+        baselineComplete: " · baseline complete",
+        baselineIncomplete: " · baseline incomplete",
+        noSuccessfulSync: "No successful sync has been recorded.",
+      },
+      timeline: {
+        title: "Sync timeline",
+        subtitle: "Last 50 persisted runs",
+        loading: "Loading runs…",
+        reload: "Reload timeline",
+        empty: "No run recorded.",
+        counters:
+          "{{persisted}} confirmed · {{discarded}} discarded · {{deduplicated}} deduplicated · {{tombstoned}} tombstones · {{rejected}} rejected",
+      },
+      issues: {
+        productEvidence: "{{quantity}}x · order {{order}}",
+        noReferenceWarning: "The partner sent no code for this item: the link applies to this name only.",
+        title: "Reconciliation",
+        subtitle: "Real mapping issues",
+        exactMatches_one: "{{count}} exact match",
+        exactMatches_other: "{{count}} exact matches",
+        batchHint:
+          "Unique SKU and order code; the batch is recalculated on the server before commit.",
+        confirmPublicId: "Confirm the public ID",
+        batchError:
+          "The batch changed or a target was taken. Refresh and review.",
+        applying: "Applying…",
+        applyMatches_one: "Apply {{count}} match",
+        applyMatches_other: "Apply {{count}} matches",
+        loading: "Loading issues…",
+        reload: "Reload issues",
+        allClearTitle: "No open issues",
+        allClearBody: "Run reconcile after every relevant sync.",
+        entityFallback: "entity",
+        noExternalId: "no ID",
+        seenAt: "seen {{date}}",
+        map: "Map",
+        searchTarget: "Search for a target in this branch",
+        searchPlaceholder: "Name, code or ID",
+        localTarget: "Local target",
+        loadingOption: "Loading…",
+        selectTarget: "Select a target",
+        confirmExternalId: "Confirm the external ID",
+        targetsError: "Could not list targets.",
+        mapError: "Could not save the mapping.",
+        mappingProgress: "Mapping and reconciling…",
+        confirmMapping: "Confirm mapping",
+      },
+      publication: {
+        confirmSourceLabel: "This connection's id (copy from here):",
+        confirmCopy: "Copy",
+        confirmCopied: "Copied",
+        confirmMismatch:
+          "The typed value does not match the id above — use the Copy button instead of typing.",
+        title: "Publish the menu to the partner",
+        subtitle: "Mandatory review: this is the only operation here that writes to the store",
+        brandLabel: "iFood",
+        intro:
+          "Nothing is sent before you review the plan item by item. Reading the partner catalog is a live call and only happens when you ask for it.",
+        lockedTitle: "Publishing is unavailable on this connection",
+        lockedBody:
+          "A paused or disconnected connection does not write to the store. Resume the connection before publishing.",
+        review: "Review the menu before publishing",
+        reviewAgain: "Read the catalog again",
+        reviewing: "Reading the partner catalog…",
+        reloadPlan: "Try reading again",
+        planError: "Could not read the partner catalog.",
+        emptyPlan:
+          "No active product to publish. Activate the products in the menu first.",
+        readAt: "Plan read at {{time}}",
+        expiredTitle: "This plan expired",
+        expiredBody:
+          "The reading is over {{minutes}} minutes old and the partner catalog may have changed since. Read it again before publishing: the numbers on screen no longer hold.",
+        staleTitle: "The catalog changed during the review",
+        staleBody:
+          "The partner catalog changed after your reading, so the plan you confirmed no longer describes the store. Read it again and review the numbers.",
+        nothingTitle: "The partner menu already matches yours",
+        nothingBody_one:
+          "{{count}} published item matches the menu here. There is nothing to send.",
+        nothingBody_other:
+          "{{count}} published items match the menu here. There is nothing to send.",
+        preview: {
+          aria: "Summary of what would be published",
+          categoriesToCreate_one: "category to create",
+          categoriesToCreate_other: "categories to create",
+          itemsToCreate_one: "item to create",
+          itemsToCreate_other: "items to create",
+          itemsToUpdate_one: "item to update",
+          itemsToUpdate_other: "items to update",
+          itemsUnchanged: "unchanged",
+          itemsPublishedPaused_one: "goes up paused",
+          itemsPublishedPaused_other: "go up paused",
+          priceIncreases_one: "price going up",
+          priceIncreases_other: "prices going up",
+          priceDecreases_one: "price going down",
+          priceDecreases_other: "prices going down",
+          largestSwing: "largest swing",
+        },
+        blockers: {
+          title: "Publishing is blocked",
+          body: "Fix the items below in the menu and read the plan again.",
+          invalidPrice: "Invalid price to publish: {{name}}.",
+          missingCategory:
+            "A product without a category cannot be published: {{name}}.",
+          requiredGroupEmpty:
+            "{{name}}: the required group “{{groupName}}” has no active option — the customer could not complete the order. Reactivate one of its options in the menu (or make the group optional) and read the plan again.",
+        },
+        housePrice: {
+          title_one: "{{count}} item with no channel price",
+          title_other: "{{count}} items with no channel price",
+          body:
+            "They would go up with the dining-room price. The marketplace withholds a commission on every sale, so the counter price sells there with the margin cut by the fee.",
+          acknowledge:
+            "I understand I am publishing dining-room prices to a channel that charges a commission.",
+          fixInMenu: "Set a channel price in the menu",
+        },
+        priceRisk: {
+          title: "Largest price swing: {{amount}}",
+          body:
+            "A price going down is a loss you do not get back: the store sells cheaper until someone notices. Check the swing column before confirming.",
+          acknowledge: "I reviewed the price swings in the list.",
+        },
+        paused: {
+          title_one: "{{count}} item would go up paused",
+          title_other: "{{count}} items would go up paused",
+          body:
+            "An item unavailable here goes up as unavailable there: it stays visible at the partner without taking orders, instead of vanishing from the menu.",
+        },
+        partnerPaused: {
+          title_one: "{{count}} target section is paused at the partner",
+          title_other: "{{count}} target sections are paused at the partner",
+          body:
+            "The partner hides the items of a paused section: they would go up invisible to customers until someone reactivates the section in the portal.",
+        },
+        overCap: {
+          title_one: "{{count}} item will be left out of this publication",
+          title_other: "{{count}} items will be left out of this publication",
+          body:
+            "The write to the partner is capped per publication: only the first {{limit}} items go up now. The rest will come back as “Not sent” — publish, read the plan again, and publish what is left.",
+        },
+        items: {
+          title: "Item by item",
+          aria: "Items in the publication plan",
+          showUnchanged_one: "Show {{count}} unchanged item",
+          showUnchanged_other: "Show {{count}} unchanged items",
+          hideUnchanged_one: "Hide {{count}} unchanged item",
+          hideUnchanged_other: "Hide {{count}} unchanged items",
+          colProduct: "Product",
+          colAction: "Action",
+          colPublished: "Published today",
+          colNew: "Will become",
+          colDelta: "Swing",
+          colStatus: "State",
+          action: {
+            create: "Create",
+            update: "Update",
+            unchanged: "Unchanged",
+          },
+          source: {
+            channel: "Channel price",
+            house: "Dining-room price",
+          },
+          statusAvailable: "Available",
+          statusPaused: "Goes up paused",
+          newCategoryBadge: "new category",
+          absent: "not there yet",
+          groupsBadge_one: "{{count}} group",
+          groupsBadge_other: "{{count}} groups",
+          optionsBadge_one: "{{count}} option",
+          optionsBadge_other: "{{count}} options",
+          photoBadge: "photo goes up too",
+        },
+        orphans: {
+          title: "Only at the partner",
+          body_one: "{{count}} item is published there and is not in your menu.",
+          body_other: "{{count}} items are published there and are not in your menu.",
+          keepNotice:
+            "Nothing will be deleted. Publishing removes no item from the store: if one of these should stop selling, pause it in the partner portal.",
+        },
+        confirmPublicId: "Confirm the public ID of this connection",
+        permissionTitle: "Publishing requires menu authority",
+        permissionBody:
+          "Reviewing the plan is allowed, but publishing changes price and availability in the customer-facing store. Ask an administrator for the manage-menu permission.",
+        publish: "Publish the menu now",
+        publishing: "Publishing item by item…",
+        publishError: "Could not finish the publication.",
+        result: {
+          title: "Publication result",
+          published_one: "{{count}} item published",
+          published_other: "{{count}} items published",
+          failed_one: "{{count}} failure",
+          failed_other: "{{count}} failures",
+          allOk: "Every item in the plan went up to the store.",
+          hasFailures:
+            "Failed items keep their old value in the store. Reading the plan again and publishing resends only what still differs.",
+          requiresReview:
+            "Some items lack confirmation or were not sent: read the plan again before concluding anything about the store.",
+          outcome: {
+            published: "Published",
+            unchanged: "Unchanged",
+            rejected: "Refused by the partner",
+            retryable: "Temporary failure",
+            unknown: "Not confirmed",
+            skipped: "Not sent",
+          },
+          noReason: "The partner gave no reason.",
+          imageWarning: "The item went up, but the photo did not: {{reason}}",
+        },
+        notices: {
+          published_one:
+            "Publication finished: {{count}} item sent, {{failed}} failed.",
+          published_other:
+            "Publication finished: {{count}} items sent, {{failed}} failed.",
+        },
+      },
+      streams: {
+        fiscalDocuments: "fiscal documents",
+        products: "products",
+      },
+      status: {
+        draft: "Draft",
+        active: "Active",
+        degraded: "Degraded",
+        paused: "Paused",
+        disconnected: "Disconnected",
+      },
+    },
+    partners: {
+      title: "Applications and credentials",
+      subtitle:
+        "Explicit control per tenant or branch. Keys are shown once and never enter the interface cache.",
+      refreshing: "Refreshing…",
+      refresh: "Refresh",
+      newCredential: "New credential",
+      newApplication: "New application",
+      stale: "Refreshing applications; the last reading remains visible.",
+      cancel: "Cancel",
+      wholeTenant: "Whole tenant",
+      loading: "Loading partner applications…",
+      loadError: "Could not load the applications.",
+      retry: "Try again",
+      emptyTitle: "No partner application",
+      emptyBody:
+        "Create the first application to issue a key and unlock webhook registration.",
+      credentialCount_one: "{{count}} credential",
+      credentialCount_other: "{{count}} credentials",
+      noDescription: "No description.",
+      credentialEmpty: "No credential issued.",
+      scopesAria: "Scopes",
+      expires: "Expires",
+      noExpiry: "No expiry",
+      lastUse: "Last use",
+      never: "Never",
+      revoking: "Revoking…",
+      createdFooter: "Created on {{date}} · ID {{id}}",
+      scopeLegend: "Minimum read scopes",
+      specificBranch: "Specific branch",
+      errors: {
+        nameAndScope: "Provide a name and at least one read scope.",
+        selectAppNameScope:
+          "Select an application, provide the name and at least one scope.",
+        createApplication: "The partner application could not be created.",
+        createCredential: "The credential could not be issued.",
+        revokeCredential: "The credential could not be revoked.",
+      },
+      notices: {
+        applicationCreated:
+          "Application created and initial key issued. Store the key before closing.",
+        credentialCreated:
+          "Additional credential issued. Store the key before closing.",
+        credentialRevoked: "Credential {{name}} revoked.",
+      },
+      revoke: {
+        lastKeyWarning:
+          "This is the last active key and the integration will lose access immediately.",
+        confirm:
+          "Revoke {{name}} ({{prefix}}) from {{application}}?{{warning}} This action cannot be undone.",
+        action: "Revoke",
+      },
+      createForm: {
+        title: "New partner application",
+        stepUpHint: "The security step-up will be requested automatically.",
+        nameLabel: "Application name",
+        initialKeyName: "Initial key name",
+        descriptionLabel: "Optional description",
+        orgScope: "Organizational scope",
+        branchesUnavailable:
+          "Branches unavailable; only the whole tenant can be chosen.",
+        creating: "Creating…",
+        createAndIssue: "Create and issue key",
+      },
+      credentialForm: {
+        title: "Additional credential",
+        hint: "Use separate keys per consumer to allow selective rotation and revocation.",
+        application: "Application",
+        select: "Select",
+        credentialName: "Credential name",
+        issuing: "Issuing…",
+        issueKey: "Issue key",
+      },
+      scopes: {
+        branches: "Branches",
+        products: "Products",
+        orders: "Orders",
+        payments: "Payments",
+      },
+      environment: {
+        label: "Environment",
+        live: "Live",
+        test: "Test",
+        prodOnlyLive: "This environment issues live keys only.",
+        testIsolated: "Test stays isolated from the live environment.",
+        expiryLabel: "Optional expiry",
+      },
+      credentialState: {
+        active: "Active",
+        expired: "Expired",
+        revoked: "Revoked",
+      },
+      status: {
+        active: "Active",
+        suspended: "Suspended",
+        revoked: "Revoked",
+      },
+    },
+    webhooks: {
+      endpointsNavAria: "Webhook endpoints",
+      title: "Deliveries and signing",
+      subtitle:
+        "Operational metadata, controlled replay and ephemeral secrets. The payload is never displayed.",
+      loading: "Loading endpoints and deliveries…",
+      loadError: "The webhook portal could not be loaded.",
+      retry: "Try again",
+      cancel: "Cancel",
+      refreshing: "Refreshing…",
+      refresh: "Refresh",
+      newEndpoint: "New endpoint",
+      stale: "Refreshing endpoints; the last reading remains visible.",
+      partnersUnavailable:
+        "Partner applications unavailable; creating an endpoint is blocked, but existing operation remains accessible.",
+      createPartnerFirst:
+        "Create a partner application in the section above before registering a webhook.",
+      emptyTitle: "No endpoint registered",
+      emptyBody:
+        "Link an active partner application and start with strictly public events.",
+      endpointMeta: "{{events}} events · {{deliveries}} deliveries",
+      errors: {
+        selectActiveApplication: "Select an active partner application.",
+        invalidUrl:
+          "Provide a public HTTPS URL without credentials, query, fragment or alternative port, and at least one public event.",
+        createFailed: "The endpoint could not be created.",
+        statusFailed: "The endpoint status could not be changed.",
+        rotateFailed: "The signing secret could not be rotated.",
+        replayFailed: "The delivery could not be re-queued.",
+      },
+      notices: {
+        endpointCreated: "Endpoint created. Store the signing secret now.",
+        statusChanged: "Endpoint {{status}}.",
+        rotated: "Secret rotated. Update the consumer within the grace period.",
+        replayQueued: "Delivery re-queued with attempts reset.",
+      },
+      confirms: {
+        disable:
+          "Disable {{url}}? No new delivery will be sent until an explicit reactivation.",
+        activate: "Activate {{url}}?",
+        pause: "Pause {{url}}?",
+        rotate:
+          "Rotate the secret of {{url}}? The current key will remain valid only during the grace period informed by the server.",
+        replay:
+          "Re-queue {{eventType}} ({{id}})? The destination may receive the event again.",
+      },
+      createForm: {
+        title: "New HTTPS endpoint",
+        hint: "The secret will appear a single time after the step-up MFA.",
+        partnerApplication: "Partner application",
+        select: "Select",
+        branchSuffix: "branch",
+        tenantSuffix: "tenant",
+        urlLabel: "HTTPS destination URL",
+        urlPlaceholder: "https://partner.example.com/webhooks/restaurant-os",
+        descriptionLabel: "Optional description",
+        eventsLegend: "Public events",
+        creating: "Creating…",
+        createAndIssue: "Create and issue secret",
+      },
+      detail: {
+        keyLabel: "Key {{id}}",
+        noDescription: "No description.",
+        actionsAria: "Endpoint actions",
+        pause: "Pause",
+        activate: "Activate",
+        disable: "Disable",
+        rotateSecret: "Rotate secret",
+      },
+      facts: {
+        consecutiveFailures: "Consecutive failures",
+        scope: "Scope",
+        branch: "Branch",
+        tenant: "Tenant",
+        updated: "Updated",
+        subscriptions: "Subscriptions",
+      },
+      journal: {
+        title: "Latest deliveries",
+        stateFilter: "State",
+        all: "All",
+        loading: "Loading delivery metadata…",
+        loadError: "Could not load the journal.",
+        empty: "No delivery in this filter.",
+        attempts: "Attempts",
+        errorLabel: "Error",
+        replaying: "Re-queuing…",
+        replay: "Replay",
+        footer:
+          "Allowlisted metadata only. The event body is neither requested nor rendered.",
+      },
+      deliveryStatus: {
+        pending: "Pending",
+        processing: "Processing",
+        delivered: "Delivered",
+        failed: "Failed",
+        deadLetter: "Dead letter",
+      },
+      endpointStatus: {
+        active: "Active",
+        paused: "Paused",
+        disabled: "Disabled",
+      },
+      events: {
+        orderCreated: "Order created",
+        orderSent: "Order sent",
+        orderCancelled: "Order cancelled",
+        billPaymentRegistered: "Payment registered",
+        billClosed: "Bill closed",
+        tableSessionOpened: "Table opened",
+        tableSessionClosed: "Table closed",
+      },
+      secret: {
+        copied: "Value copied to the clipboard.",
+        copyBlocked:
+          "The browser blocked the copy. Select the value manually before closing.",
+        onceKicker: "Shown once",
+        credentialCreatedTitle: "Partner API key created",
+        rotatedTitle: "Signing secret rotated",
+        createdTitle: "Signing secret created",
+        keepPrefix: "Store this value now for",
+        keepSuffix: ". After closing, it cannot be recovered.",
+        copiedButton: "Copied",
+        copyButton: "Copy securely",
+        signingKey: "Signing key",
+        keyPrefix: "Key prefix",
+        previousKey: "Previous key",
+        previousGrace: "Previous key grace period",
+        graceUntil: "until {{date}}",
+        acknowledge:
+          "I confirm I stored this value in a secure vault and I understand it will be discarded.",
+        finish: "Finish and clear from screen",
+      },
+    },
+  },
+};
+
+export default enUSIntegrations;

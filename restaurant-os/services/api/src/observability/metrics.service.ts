@@ -1,4 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import {
+  IntegrationConnectionStatus,
+  ProviderCommandType,
+} from '@prisma/client';
 import type { BackgroundWorkerLane } from '../background-jobs/background-jobs.types';
 import { readTenantGuardViolations } from '../database/tenant-guard.extension';
 
@@ -12,6 +16,15 @@ const WORKER_LANES: readonly BackgroundWorkerLane[] = [
   'outbound',
   'analytics',
 ];
+/**
+ * Derivados do enum do schema e ordenados: o conjunto de rotulos precisa ser
+ * exaustivo (toda serie sai sempre, inclusive zerada) e estavel entre scrapes.
+ * Ler do enum evita que um tipo novo de comando nasca invisivel ao alerta.
+ */
+const INTEGRATION_CONNECTION_STATUSES = Object.values(
+  IntegrationConnectionStatus,
+).sort();
+const PROVIDER_COMMAND_TYPES = Object.values(ProviderCommandType).sort();
 
 type HttpObservation = {
   method: string;
@@ -84,6 +97,30 @@ export type OutboxMetricSnapshot = {
   oldestUnpublishedAgeSeconds: number | null;
   staleProcessingEvents: number;
   quarantinedPublishers: number;
+};
+
+/**
+ * Estado das integracoes de canal medido por SONDA NO BANCO.
+ *
+ * Nada aqui pode ser contador em memoria: o job de sincronizacao roda no
+ * worker da lane Outbound e o `/metrics` e servido pela API, entao um
+ * contador incrementado durante o envio nunca apareceria no scrape.
+ *
+ * `oldestDueCommandAgeSeconds` e a serie que prova o R10 (o iFood parar de
+ * receber pedido em silencio): um comando que NUNCA foi tentado fica PENDING
+ * com `attempts=0`, invisivel a qualquer contagem de FAILED. So a idade do
+ * comando ja DEVIDO e nao enviado denuncia o escoamento parado.
+ */
+export type IntegrationMetricSnapshot = {
+  observedAtMs: number | null;
+  maxSnapshotAgeSeconds: number;
+  probeReady: boolean;
+  connections: Record<IntegrationConnectionStatus, number>;
+  /** Entre conexoes vivas; `null` quando nao ha nenhuma. */
+  oldestSuccessfulSyncAgeSeconds: number | null;
+  pendingCommands: Record<ProviderCommandType, number>;
+  /** Por tipo; `null` quando nao ha comando devido daquele tipo. */
+  oldestDueCommandAgeSeconds: Record<ProviderCommandType, number | null>;
 };
 
 export type OutboxReadinessReason =
@@ -201,6 +238,7 @@ export class MetricsService {
   private readonly inboxConsumers = new Set<string>();
   private backgroundJobs: BackgroundJobsMetricSnapshot | null = null;
   private outbox: OutboxMetricSnapshot | null = null;
+  private integrations: IntegrationMetricSnapshot | null = null;
   private inFlight = 0;
 
   requestStarted() {
@@ -258,6 +296,15 @@ export class MetricsService {
     this.outbox = {
       ...snapshot,
       events: { ...snapshot.events },
+    };
+  }
+
+  observeIntegrations(snapshot: IntegrationMetricSnapshot) {
+    this.integrations = {
+      ...snapshot,
+      connections: { ...snapshot.connections },
+      pendingCommands: { ...snapshot.pendingCommands },
+      oldestDueCommandAgeSeconds: { ...snapshot.oldestDueCommandAgeSeconds },
     };
   }
 
@@ -394,9 +441,69 @@ export class MetricsService {
 
     this.renderBackgroundJobs(lines);
     this.renderOutbox(lines);
+    this.renderIntegrations(lines);
     this.renderInbox(lines);
 
     return `${lines.join('\n')}\n`;
+  }
+
+  private renderIntegrations(lines: string[]) {
+    const snapshot = this.integrations;
+    if (!snapshot) return;
+
+    const observedAtMs = snapshot.observedAtMs;
+    const hasObservation =
+      observedAtMs !== null && Number.isFinite(observedAtMs);
+    const snapshotAgeSeconds = hasObservation
+      ? Math.max(0, (Date.now() - observedAtMs) / 1000)
+      : -1;
+
+    lines.push(
+      '# HELP restaurant_os_integration_probe_ready A ultima sonda de integracoes leu o banco e ainda esta fresca.',
+      '# TYPE restaurant_os_integration_probe_ready gauge',
+      `restaurant_os_integration_probe_ready ${
+        snapshot.probeReady &&
+        hasObservation &&
+        snapshotAgeSeconds <= snapshot.maxSnapshotAgeSeconds
+          ? 1
+          : 0
+      }`,
+      '# HELP restaurant_os_integration_snapshot_age_seconds Idade da ultima sonda de integracoes; -1 significa nunca observada.',
+      '# TYPE restaurant_os_integration_snapshot_age_seconds gauge',
+      `restaurant_os_integration_snapshot_age_seconds ${snapshotAgeSeconds.toFixed(3)}`,
+      '# HELP restaurant_os_integration_connections Conexoes de canal por estado.',
+      '# TYPE restaurant_os_integration_connections gauge',
+    );
+    for (const status of INTEGRATION_CONNECTION_STATUSES) {
+      lines.push(
+        `restaurant_os_integration_connections${labelSet({ status })} ${snapshot.connections[status] ?? 0}`,
+      );
+    }
+
+    lines.push(
+      '# HELP restaurant_os_integration_oldest_successful_sync_age_seconds Idade da sincronizacao bem-sucedida mais antiga entre as conexoes vivas; -1 significa nenhuma conexao viva.',
+      '# TYPE restaurant_os_integration_oldest_successful_sync_age_seconds gauge',
+      `restaurant_os_integration_oldest_successful_sync_age_seconds ${(snapshot.oldestSuccessfulSyncAgeSeconds ?? -1).toFixed(3)}`,
+      '# HELP restaurant_os_integration_pending_commands Comandos de saida aguardando envio ao provedor, por tipo.',
+      '# TYPE restaurant_os_integration_pending_commands gauge',
+    );
+    for (const type of PROVIDER_COMMAND_TYPES) {
+      lines.push(
+        `restaurant_os_integration_pending_commands${labelSet({ type })} ${snapshot.pendingCommands[type] ?? 0}`,
+      );
+    }
+
+    lines.push(
+      '# HELP restaurant_os_integration_oldest_due_command_age_seconds Idade do comando ja devido e ainda nao enviado, por tipo; -1 significa nada devido.',
+      '# TYPE restaurant_os_integration_oldest_due_command_age_seconds gauge',
+    );
+    for (const type of PROVIDER_COMMAND_TYPES) {
+      lines.push(
+        `restaurant_os_integration_oldest_due_command_age_seconds${labelSet({ type })} ${(
+          snapshot.oldestDueCommandAgeSeconds[type] ?? -1
+        ).toFixed(3)}`,
+      );
+    }
   }
 
   private renderInbox(lines: string[]) {

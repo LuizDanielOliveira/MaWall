@@ -1095,7 +1095,13 @@ model RolePermission {
 model RefreshToken {
   id        String    @id @default(uuid())
   userId    String
-  tokenHash String
+  // Toda renovacao de sessao entra por aqui: `refresh()` procura o token pelo
+  // hash, sem saber de quem ele e. Sem indice isso era Seq Scan na tabela
+  // inteira — e a rotacao MARCA em vez de apagar, entao cada linha vive ate
+  // expirar. Unico, como nas irmas MfaLoginChallenge e AccountActionToken: o
+  // token cru e 48 bytes aleatorios, dois hashes iguais so podem ser o mesmo
+  // token.
+  tokenHash String    @unique
   expiresAt DateTime
   revokedAt DateTime?
   createdAt DateTime  @default(now())

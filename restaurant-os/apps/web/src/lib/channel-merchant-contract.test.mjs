@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 
 /**
  * Contrato do painel "Loja no iFood" (modulo Merchant) e da impressao
@@ -37,8 +38,8 @@ const ordersCenter = read("../components/orders/OrdersCenter.tsx");
 const autoPrint = read("./channel-auto-print.js");
 const productionCard = read("../components/production/ProductionTicketCard.tsx");
 const printButton = read("../components/documents/PrintButton.tsx");
-const ptBR = read("../i18n/locales/pt-BR.ts");
-const enUS = read("../i18n/locales/en-US.ts");
+const ptBR = readCatalogSource("pt-BR");
+const enUS = readCatalogSource("en-US");
 
 test("api.ts declares the six merchant routes exactly as the backend serves them", () => {
   const base = String.raw`\/integrations\/connections\/\$\{encodeURIComponent\(publicId\)\}\/merchant`;

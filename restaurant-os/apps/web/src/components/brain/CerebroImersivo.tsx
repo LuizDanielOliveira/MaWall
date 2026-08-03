@@ -649,9 +649,17 @@ export function CerebroImersivo({
         </div>
 
         <div className="su-header-actions">
+          {/* A demonstração é o único caminho para ver o universo com turno
+              fechado ou sem sinal, então o controle nasce junto com o cabeçalho:
+              nada de revelá-lo depois de uma animação ou de uma seleção. Quem
+              usa movimento reduzido (e a auditoria de navegador, que zera a
+              duração das animações) nunca veria um controle que só aparece no
+              fim de um efeito. `data-sinapse-demo` é o contrato do papel —
+              sobrevive a re-skin, ao contrário da classe de estilo. */}
           <button
             type="button"
             className={`su-button su-demo-button ${demo ? "is-active" : ""}`}
+            data-sinapse-demo
             onClick={toggleDemo}
             aria-pressed={demo}
           >
@@ -670,6 +678,7 @@ export function CerebroImersivo({
           <button
             type="button"
             className="su-icon-button"
+            data-sinapse-close
             onClick={onExit}
             aria-label="Fechar universo"
           >
@@ -690,7 +699,12 @@ export function CerebroImersivo({
         </div>
       )}
 
-      <nav className="su-lensbar" role="tablist" aria-label="Lentes do universo">
+      <nav
+        className="su-lensbar"
+        data-sinapse-modes
+        role="tablist"
+        aria-label="Lentes do universo"
+      >
         {LENSES.map((item, index) => (
           <button
             key={item.key}
@@ -826,6 +840,39 @@ export function CerebroImersivo({
             onScenario={changeScenario}
           />
         )}
+
+        {/* A gaveta pertence ao PALCO, não à tela inteira. Pendurada no root
+            (position: fixed), o `top: 0` dela caía sobre a faixa do cabeçalho:
+            no instante em que a demonstração ligava — ela mesma abre a gaveta —
+            o botão que acabara de ser clicado, o reenquadrar e o fechar ficavam
+            debaixo da gaveta e paravam de receber ponteiro. Dentro de
+            .su-stage-wrap (position: relative) o mesmo inset passa a valer só
+            sobre o palco, que é o recorte que
+            `has-drawer .su-viewport { right: … }` já pressupõe. */}
+        <Drawer
+          open={drawerOpen}
+          tab={drawerTab}
+          onTab={setDrawerTab}
+          onClose={closeDrawer}
+          demo={demo}
+          scenario={demo ? activeScenario : null}
+          step={demo ? activeStep : null}
+          stageIndex={demoStageIndex}
+          domain={selected}
+          hub={selectedHub}
+          regionName={
+            selectedHub
+              ? (regionByKey.get(selectedHub.region)?.name ?? selectedHub.region)
+              : selected
+                ? (selected.regionKey
+                    ? (regionByKey.get(selected.regionKey)?.name ?? selected.label)
+                    : selected.label)
+                : null
+          }
+          intel={intel}
+          council={council}
+          thoughts={thoughts}
+        />
       </main>
 
       {!demo && <PipelineRibbon council={council} selected={selected} />}
@@ -840,31 +887,6 @@ export function CerebroImersivo({
           setAnswer(null);
         }}
         inputRef={commandRef}
-      />
-
-      <Drawer
-        open={drawerOpen}
-        tab={drawerTab}
-        onTab={setDrawerTab}
-        onClose={closeDrawer}
-        demo={demo}
-        scenario={demo ? activeScenario : null}
-        step={demo ? activeStep : null}
-        stageIndex={demoStageIndex}
-        domain={selected}
-        hub={selectedHub}
-        regionName={
-          selectedHub
-            ? (regionByKey.get(selectedHub.region)?.name ?? selectedHub.region)
-            : selected
-              ? (selected.regionKey
-                  ? (regionByKey.get(selected.regionKey)?.name ?? selected.label)
-                  : selected.label)
-              : null
-        }
-        intel={intel}
-        council={council}
-        thoughts={thoughts}
       />
     </div>
   );

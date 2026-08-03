@@ -19,6 +19,8 @@ export type StorefrontConfig = {
   retiredSlugs: string[];
   logoUrl: string | null;
   autoAccept: boolean;
+  acceptsDelivery: boolean;
+  acceptsPickup: boolean;
   minOrderCents: number;
   prepMinutesMin: number;
   prepMinutesMax: number;
@@ -60,6 +62,8 @@ export class StorefrontAdminService {
       where: { tenantId: user.tenantId, branchId },
       select: {
         publicOrderAutoAccept: true,
+        publicOrderAcceptsDelivery: true,
+        publicOrderAcceptsPickup: true,
         publicOrderMinTotalCents: true,
         publicStorePrepMinutesMin: true,
         publicStorePrepMinutesMax: true,
@@ -77,6 +81,11 @@ export class StorefrontAdminService {
         .map((item) => item.slug),
       logoUrl: branch.publicStoreLogoUrl,
       autoAccept: settings?.publicOrderAutoAccept ?? false,
+      // Os mesmos padrões do schema: sem linha de settings, a entrega nasce
+      // desligada e a retirada ligada. Repeti-los aqui evita que a tela mostre
+      // o contrário do que o storefront público responde ao cliente.
+      acceptsDelivery: settings?.publicOrderAcceptsDelivery ?? false,
+      acceptsPickup: settings?.publicOrderAcceptsPickup ?? true,
       minOrderCents: settings?.publicOrderMinTotalCents ?? 0,
       prepMinutesMin: settings?.publicStorePrepMinutesMin ?? 20,
       prepMinutesMax: settings?.publicStorePrepMinutesMax ?? 40,
@@ -181,6 +190,8 @@ export class StorefrontAdminService {
     input: {
       enabled?: boolean;
       autoAccept?: boolean;
+      acceptsDelivery?: boolean;
+      acceptsPickup?: boolean;
       minOrderCents?: number;
       prepMinutesMin?: number;
       prepMinutesMax?: number;
@@ -207,18 +218,64 @@ export class StorefrontAdminService {
       }
     }
 
-    if (input.autoAccept === true) {
-      // Autoaceite + entrega é a única combinação em que um trote anônimo
-      // despacha comida E entregador sem nenhum humano no caminho. Na retirada
-      // o pior caso é comida parada no balcão; na entrega, alguém sai de moto
-      // para um endereço onde não tem ninguém.
+    if (
+      input.autoAccept !== undefined ||
+      input.acceptsDelivery !== undefined ||
+      input.acceptsPickup !== undefined
+    ) {
+      // As três opções se contradizem entre si, então o que vale é o estado
+      // RESULTANTE — o que fica no banco DEPOIS deste PUT. Comparar o payload
+      // com o estado anterior deixava passar `{autoAccept: true,
+      // acceptsDelivery: true}` no mesmo corpo: nenhum dos dois estava ligado
+      // ainda quando a checagem rodava.
       const settings = await this.prisma.branchSettings.findFirst({
         where: { tenantId: user.tenantId, branchId },
-        select: { publicOrderAcceptsDelivery: true },
+        select: {
+          publicOrderAutoAccept: true,
+          publicOrderAcceptsDelivery: true,
+          publicOrderAcceptsPickup: true,
+        },
       });
-      if (settings?.publicOrderAcceptsDelivery) {
+
+      const autoAccept =
+        input.autoAccept ?? settings?.publicOrderAutoAccept ?? false;
+      const acceptsDelivery =
+        input.acceptsDelivery ?? settings?.publicOrderAcceptsDelivery ?? false;
+      const acceptsPickup =
+        input.acceptsPickup ?? settings?.publicOrderAcceptsPickup ?? true;
+
+      if (autoAccept && acceptsDelivery) {
+        // Autoaceite + entrega é a única combinação em que um trote anônimo
+        // despacha comida E entregador sem nenhum humano no caminho. Na
+        // retirada o pior caso é comida parada no balcão; na entrega, alguém
+        // sai de moto para um endereço onde não tem ninguém.
         throw new BadRequestException(
-          'Aceite automatico nao pode ser ligado junto com entrega: desligue a entrega ou mantenha a conferencia humana',
+          'Aceite automatico e entrega nao podem ficar ligados juntos: escolha um dos dois ou mantenha a conferencia humana',
+        );
+      }
+
+      if (!acceptsDelivery && !acceptsPickup) {
+        // Sem nenhuma modalidade a loja continua no ar, o cliente monta a
+        // sacola inteira e leva a recusa só no envio. Quem quer parar de
+        // receber pedido despublica o link, que é uma porta fechada honesta.
+        throw new BadRequestException(
+          'A loja precisa aceitar retirada ou entrega: para parar de receber pedidos, despublique o link',
+        );
+      }
+    }
+
+    if (input.acceptsDelivery === true) {
+      // Sem a coordenada da filial o `DeliveryQuoteService` não tem origem para
+      // medir: ele cai em taxa estimada de R$ 0 e nenhuma faixa de distância
+      // chega a ser avaliada. Ligar entrega assim é publicar frete grátis e sem
+      // limite de raio para qualquer CEP do país.
+      const branch = await this.prisma.branch.findFirst({
+        where: { tenantId: user.tenantId, id: branchId },
+        select: { latitude: true, longitude: true },
+      });
+      if (branch?.latitude == null || branch.longitude == null) {
+        throw new BadRequestException(
+          'Marque no mapa onde a filial fica, em Entregas, antes de ligar a entrega: sem a origem a taxa sai zerada e sem limite de distancia',
         );
       }
     }
@@ -251,6 +308,12 @@ export class StorefrontAdminService {
       ...(input.autoAccept !== undefined
         ? { publicOrderAutoAccept: input.autoAccept }
         : {}),
+      ...(input.acceptsDelivery !== undefined
+        ? { publicOrderAcceptsDelivery: input.acceptsDelivery }
+        : {}),
+      ...(input.acceptsPickup !== undefined
+        ? { publicOrderAcceptsPickup: input.acceptsPickup }
+        : {}),
       ...(input.minOrderCents !== undefined
         ? { publicOrderMinTotalCents: input.minOrderCents }
         : {}),
@@ -266,9 +329,16 @@ export class StorefrontAdminService {
     };
 
     if (Object.keys(settingsPatch).length > 0) {
-      await this.prisma.branchSettings.updateMany({
-        where: { tenantId: user.tenantId, branchId },
-        data: settingsPatch,
+      // `upsert` e não `updateMany`: a linha de configuração da filial nasce
+      // sob demanda (`SettingsService.ensureBranchSettings`), então uma filial
+      // recém-criada pode não ter nenhuma. Com `updateMany` o toggle não
+      // gravava nada, não dava erro, e voltava sozinho ao recarregar a tela.
+      // Os campos ausentes no `create` caem nos padrões do schema — os mesmos
+      // que o `ensureBranchSettings` usaria.
+      await this.prisma.branchSettings.upsert({
+        where: { tenantId_branchId: { tenantId: user.tenantId, branchId } },
+        create: { tenantId: user.tenantId, branchId, ...settingsPatch },
+        update: settingsPatch,
       });
     }
 

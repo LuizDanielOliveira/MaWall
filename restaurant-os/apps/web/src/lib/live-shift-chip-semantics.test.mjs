@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 
 const [chipSource, stylesSource, ptBrSource, enUsSource] = await Promise.all([
   readFile(
@@ -11,8 +12,8 @@ const [chipSource, stylesSource, ptBrSource, enUsSource] = await Promise.all([
     new URL("../components/layout/live-shift-chip.css", import.meta.url),
     "utf8",
   ),
-  readFile(new URL("../i18n/locales/pt-BR.ts", import.meta.url), "utf8"),
-  readFile(new URL("../i18n/locales/en-US.ts", import.meta.url), "utf8"),
+  Promise.resolve(readCatalogSource("pt-BR")),
+  Promise.resolve(readCatalogSource("en-US")),
 ]);
 
 test("live chip keeps sync and shift as independent states", () => {

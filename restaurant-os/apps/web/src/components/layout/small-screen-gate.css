@@ -43,6 +43,11 @@
 [data-theme="dark"] .ros-screen-gate {
   --gate-canvas: #171719;
   --gate-ink: #f5f1eb;
+  /* Fixado pelo mesmo motivo que o resto desta paleta: este aviso monta fora do
+     escopo dos tokens, entao `--ros-brand-strong` nao resolve e o valor caia no
+     fallback do tema CLARO (#a93017) — vermelho escuro sobre canvas preto, 2,66:1.
+     Quem abre o painel no celular a noite mal lia o proprio aviso. */
+  --gate-accent-text: #ff6b4a;
   --gate-muted: rgb(245 241 235 / 66%);
   --gate-grid-ink: rgb(245 241 235 / 8%);
   --gate-ghost: rgb(255 107 74 / 5%);

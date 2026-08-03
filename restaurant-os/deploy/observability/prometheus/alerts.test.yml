@@ -238,3 +238,355 @@ tests:
               summary: MaWall tenant isolation metric is missing
               description: The isolation counter stopped being scraped; a violation would now be invisible.
               runbook: docs/resposta-a-incidentes.md#mawalltenantisolationmetricmissing
+
+  - name: unhealthy database, collector, worker and snapshot signals raise their alerts
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_dependency_ready{dependency="database"}'
+        values: "0x6"
+      - series: 'up{job="otel-collector"}'
+        values: "0x6"
+      - series: restaurant_os_background_jobs_workers_active
+        values: "0x6"
+      - series: restaurant_os_background_jobs_snapshot_age_seconds
+        values: "45x6"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MaWallDatabaseNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall database readiness is failing
+              description: The API reports PostgreSQL unavailable or has stopped publishing its database readiness metric.
+              runbook: docs/resposta-a-incidentes.md#mawalldatabasenotready
+      - eval_time: 3m
+        alertname: MaWallTelemetryTargetMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: OpenTelemetry Collector metrics target is unavailable
+              description: Prometheus cannot scrape the Collector; trace delivery cannot be trusted until it recovers.
+              runbook: docs/resposta-a-incidentes.md#mawalltelemetrytargetmissing
+      - eval_time: 2m
+        alertname: MaWallWorkerMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: No active MaWall background worker was observed
+              description: The distributed heartbeat registry has reported no active worker for one minute.
+              runbook: docs/resposta-a-incidentes.md#mawallworkermissing
+      - eval_time: 3m
+        alertname: MaWallJobsSnapshotStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: MaWall background jobs snapshot is stale
+              description: The BullMQ operational snapshot is missing or older than thirty seconds.
+              runbook: docs/resposta-a-incidentes.md#mawalljobssnapshotstale
+
+  # O modo de falha caro nao e a serie em zero: e a serie que PARA DE EXISTIR.
+  # Sem o ramo de ausencia, um processo morto some do grafico e o alerta fica
+  # eternamente sem dados para avaliar — silencio indistinguivel de saude.
+  - name: dependency series that vanish alert exactly like unhealthy ones
+    interval: 1m
+    input_series:
+      - series: 'up{job="restaurant-os-api"}'
+        values: "1x6"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MaWallDatabaseNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall database readiness is failing
+              description: The API reports PostgreSQL unavailable or has stopped publishing its database readiness metric.
+              runbook: docs/resposta-a-incidentes.md#mawalldatabasenotready
+      - eval_time: 3m
+        alertname: MaWallTelemetryTargetMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: OpenTelemetry Collector metrics target is unavailable
+              description: Prometheus cannot scrape the Collector; trace delivery cannot be trusted until it recovers.
+              runbook: docs/resposta-a-incidentes.md#mawalltelemetrytargetmissing
+      - eval_time: 2m
+        alertname: MaWallWorkerMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: No active MaWall background worker was observed
+              description: The distributed heartbeat registry has reported no active worker for one minute.
+              runbook: docs/resposta-a-incidentes.md#mawallworkermissing
+      - eval_time: 3m
+        alertname: MaWallJobsSnapshotStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: MaWall background jobs snapshot is stale
+              description: The BullMQ operational snapshot is missing or older than thirty seconds.
+              runbook: docs/resposta-a-incidentes.md#mawalljobssnapshotstale
+
+  - name: healthy database, collector, worker and snapshot signals stay quiet
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_dependency_ready{dependency="database"}'
+        values: "1x6"
+      - series: 'up{job="otel-collector"}'
+        values: "1x6"
+      - series: restaurant_os_background_jobs_workers_active
+        values: "3x6"
+      - series: restaurant_os_background_jobs_snapshot_age_seconds
+        values: "5x6"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MaWallDatabaseNotReady
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: MaWallTelemetryTargetMissing
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: MaWallWorkerMissing
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: MaWallJobsSnapshotStale
+        exp_alerts: []
+
+  # Buckets cumulativos: 90 das 100 requisicoes por minuto terminam em ate 1s e
+  # 10 caem em (1s, 2.5s]. O p95 cai dentro do bucket alto e a interpolacao da
+  # 1.75s. Sem series por bucket nao existe teste honesto de histogram_quantile.
+  - name: slow operational routes raise the p95 latency alert
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_http_request_duration_seconds_bucket{method="POST",route="/orders",status_code="201",le="0.25"}'
+        values: "0x20"
+      - series: 'restaurant_os_http_request_duration_seconds_bucket{method="POST",route="/orders",status_code="201",le="1"}'
+        values: "0+90x20"
+      - series: 'restaurant_os_http_request_duration_seconds_bucket{method="POST",route="/orders",status_code="201",le="2.5"}'
+        values: "0+100x20"
+      - series: 'restaurant_os_http_request_duration_seconds_bucket{method="POST",route="/orders",status_code="201",le="+Inf"}'
+        values: "0+100x20"
+    alert_rule_test:
+      # A janela de 15 minutos existe para nao acordar ninguem por um pico de
+      # deploy; antes dela o alerta esta pendente, nao disparado.
+      - eval_time: 10m
+        alertname: MaWallHttpLatencyP95High
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: MaWallHttpLatencyP95High
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: MaWall API p95 latency is above one second
+              description: Operational HTTP latency has exceeded the initial pilot threshold for fifteen minutes.
+              runbook: docs/resposta-a-incidentes.md#mawallhttplatencyp95high
+
+  # A sonda de readiness e lenta por natureza e roda a cada 15s. Se ela entrasse
+  # na conta, o SLO de latencia mediria o monitoramento, nao o restaurante.
+  - name: probe routes never contaminate the p95 latency alert
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_http_request_duration_seconds_bucket{method="GET",route="/orders/:id",status_code="200",le="0.25"}'
+        values: "0+100x20"
+      - series: 'restaurant_os_http_request_duration_seconds_bucket{method="GET",route="/orders/:id",status_code="200",le="1"}'
+        values: "0+100x20"
+      - series: 'restaurant_os_http_request_duration_seconds_bucket{method="GET",route="/orders/:id",status_code="200",le="2.5"}'
+        values: "0+100x20"
+      - series: 'restaurant_os_http_request_duration_seconds_bucket{method="GET",route="/orders/:id",status_code="200",le="+Inf"}'
+        values: "0+100x20"
+      - series: 'restaurant_os_http_request_duration_seconds_bucket{method="GET",route="/health/ready",status_code="200",le="0.25"}'
+        values: "0x20"
+      - series: 'restaurant_os_http_request_duration_seconds_bucket{method="GET",route="/health/ready",status_code="200",le="1"}'
+        values: "0x20"
+      - series: 'restaurant_os_http_request_duration_seconds_bucket{method="GET",route="/health/ready",status_code="200",le="2.5"}'
+        values: "0x20"
+      - series: 'restaurant_os_http_request_duration_seconds_bucket{method="GET",route="/health/ready",status_code="200",le="+Inf"}'
+        values: "0+40x20"
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: MaWallHttpLatencyP95High
+        exp_alerts: []
+
+  - name: sustained 5xx on operational routes raises the error rate alert
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_http_requests_total{method="POST",route="/orders",status_code="500"}'
+        values: "0+3x15"
+      - series: 'restaurant_os_http_requests_total{method="POST",route="/orders",status_code="201"}'
+        values: "0+97x15"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: MaWallHttpErrorRateHigh
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: MaWallHttpErrorRateHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: MaWall API 5xx rate is above two percent
+              description: The non-probe HTTP error ratio has exceeded two percent for ten minutes.
+              runbook: docs/resposta-a-incidentes.md#mawallhttperrorratehigh
+
+  # Madrugada sem movimento: o denominador vai a zero. O `clamp_min` mantem a
+  # razao em 0 em vez de produzir NaN, e o 503 da sonda fica de fora da conta —
+  # senao o restaurante fechado dispararia alerta todo dia.
+  - name: idle traffic and failing probes keep the error rate alert quiet
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_http_requests_total{method="POST",route="/orders",status_code="500"}'
+        values: "0x12"
+      - series: 'restaurant_os_http_requests_total{method="GET",route="/health/ready",status_code="503"}'
+        values: "0+50x12"
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: MaWallHttpErrorRateHigh
+        exp_alerts: []
+
+  - name: the collector losing spans raises its delivery alert
+    interval: 1m
+    input_series:
+      - series: 'otelcol_exporter_send_failed_spans{exporter="otlp/tempo"}'
+        values: "0+12x10"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: MaWallCollectorExportFailures
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: OpenTelemetry Collector cannot deliver spans
+              description: The Collector has reported sustained trace export failures for five minutes.
+              runbook: docs/resposta-a-incidentes.md#mawallcollectorexportfailures
+
+  - name: a collector that delivers every span stays quiet
+    interval: 1m
+    input_series:
+      - series: 'otelcol_exporter_send_failed_spans{exporter="otlp/tempo"}'
+        values: "0x10"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: MaWallCollectorExportFailures
+        exp_alerts: []
+
+  # O caso caro do R10: o comando esta DEVIDO e ninguem o mandou. Ele nao conta
+  # como falha em lugar nenhum — attempts continua em zero — entao so a idade
+  # acusa. Os 240s ficam abaixo dos 8 minutos que o parceiro da para confirmar.
+  - name: an outbound command that nobody sent pages before the marketplace SLA
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_integration_oldest_due_command_age_seconds{type="ACCEPT_ORDER"}'
+        values: "300x6"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MaWallIntegrationCommandBacklogOld
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: MaWallIntegrationCommandBacklogOld
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall is not delivering commands to the delivery marketplace
+              description: An outbound command has been due and unsent for more than four minutes; marketplace orders are silently expiring.
+              runbook: docs/resposta-a-incidentes.md#mawallintegrationcommandbacklogold
+
+  # Um comando cujo adapter nao declara suporte fica PENDING para sempre por
+  # desenho. Se ele entrasse na regra, o alerta gritaria eternamente e seria
+  # silenciado — perdendo junto o sinal do pedido de verdade.
+  - name: a low urgency command that never drains does not page
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_integration_oldest_due_command_age_seconds{type="ANSWER_REVIEW"}'
+        values: "9000x8"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: MaWallIntegrationCommandBacklogOld
+        exp_alerts: []
+
+  - name: a live connection that stopped polling takes the store offline
+    interval: 1m
+    input_series:
+      - series: restaurant_os_integration_oldest_successful_sync_age_seconds
+        values: "600x8"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: MaWallIntegrationPollingStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall stopped polling a live marketplace connection
+              description: A live channel connection has had no successful sync for more than five minutes; the storefront is likely offline for the marketplace.
+              runbook: docs/resposta-a-incidentes.md#mawallintegrationpollingstale
+
+  - name: a connection stuck in degraded eventually asks for a connection test
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_integration_connections{status="DEGRADED"}'
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MaWallIntegrationConnectionDegraded
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: MaWallIntegrationConnectionDegraded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: MaWall has a degraded marketplace connection
+              description: A channel connection has stayed degraded for fifteen minutes and will not recover without a successful connection test or sync.
+              runbook: docs/resposta-a-incidentes.md#mawallintegrationconnectiondegraded
+
+  # -1 e o sentinela de "nao ha o que medir": instalacao sem canal nenhum, ou
+  # diario vazio. Emitir a serie zerada em vez de omiti-la e o que permite
+  # separar "tudo em ordem" de "a sonda morreu".
+  - name: an installation without pending commands stays quiet
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_integration_oldest_due_command_age_seconds{type="ACCEPT_ORDER"}'
+        values: "-1x20"
+      - series: restaurant_os_integration_oldest_successful_sync_age_seconds
+        values: "-1x20"
+      - series: 'restaurant_os_integration_connections{status="DEGRADED"}'
+        values: "0x20"
+      - series: restaurant_os_integration_probe_ready
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: MaWallIntegrationCommandBacklogOld
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: MaWallIntegrationPollingStale
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: MaWallIntegrationConnectionDegraded
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: MaWallIntegrationProbeNotReady
+        exp_alerts: []
+
+  - name: losing the channel integration probe is itself an alert
+    interval: 1m
+    input_series:
+      - series: up
+        values: "1x14"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: MaWallIntegrationProbeNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: MaWall channel integration probe is blind
+              description: The database probe behind the channel integration metrics is failing or absent; a stalled marketplace would now be invisible.
+              runbook: docs/resposta-a-incidentes.md#mawallintegrationprobenotready

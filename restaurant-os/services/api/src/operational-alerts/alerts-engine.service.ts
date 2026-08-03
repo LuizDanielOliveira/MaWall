@@ -8,8 +8,10 @@ import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import {
   AlertSeverity,
+  IntegrationConnectionStatus,
   KitchenTicketStatus,
   Prisma,
+  ProviderCommandStatus,
   ReservationStatus,
   TableSessionStatus,
   TableStatus,
@@ -36,6 +38,12 @@ import {
  * eternamente com minutos absurdos.
  */
 const STALE_OPERATIONAL_MIN = 6 * 60;
+/**
+ * O iFood da cerca de 8 minutos para o restaurante confirmar um pedido antes
+ * de cancelar sozinho. Avisar em 4 deixa metade da janela para alguem agir —
+ * mais cedo seria ruido de um ciclo de rede, mais tarde seria luto.
+ */
+const CHANNEL_COMMAND_STUCK_MIN = 4;
 const ALERTS_ENGINE_BOOT_DELAY_MS = 8_000;
 const MAX_ALERTS_ENGINE_BACKOFF_MS = 10 * 60_000;
 
@@ -244,6 +252,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.checkLowStock(ctx, settings, claim);
           await this.checkReservations(ctx, settings, now, claim);
           await this.checkWaitlist(ctx, settings, now, claim);
+          await this.checkChannelIntegration(ctx, now, claim);
           await this.completeBranchScan(claim);
           result.checked += 1;
         } catch (error) {
@@ -813,6 +822,106 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     }
     await this.resolveStaleAlerts(claim, ['OUT_OF_STOCK'], out);
     await this.resolveStaleAlerts(claim, ['LOW_STOCK'], low);
+  }
+
+  // ---- Canais de venda (iFood e afins) -----------------------------------
+
+  /**
+   * O que o lojista ve quando o marketplace para de receber pedido.
+   *
+   * Existe porque esse e o unico modo de falha caro que nao produz erro
+   * nenhum na tela: o comando de aceite fica no diario esperando envio, o
+   * pedido some do app do cliente por decurso e o salao so descobre quando o
+   * faturamento do dia nao fecha.
+   *
+   * Duas condicoes distintas de proposito. A conexao DEGRADED e um AVISO — ela
+   * continua drenando comandos, e um guard de paginacao degrada a conexao com
+   * o parceiro perfeitamente vivo. O comando parado e o INCIDENTE: e o que
+   * significa pedido expirando agora.
+   */
+  private async checkChannelIntegration(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    const connections = await this.prisma.integrationConnection.findMany({
+      where: {
+        ...ctx,
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+      },
+      select: { id: true, displayName: true, status: true },
+    });
+
+    const degraded: string[] = [];
+    for (const connection of connections) {
+      if (connection.status !== IntegrationConnectionStatus.DEGRADED) continue;
+      degraded.push(connection.id);
+      await this.upsertAlert(claim, {
+        ...ctx,
+        type: 'CHANNEL_INTEGRATION_DEGRADED',
+        severity: AlertSeverity.WARNING,
+        title: 'Integração de canal instável',
+        // A instrucao e literal porque nao ha outra saida: a API nao aceita
+        // transicao manual de volta para ativa. So um teste com sucesso ou uma
+        // sincronizacao bem-sucedida tiram a conexao deste estado.
+        message: `${connection.displayName} está com a conexão degradada. Abra Integrações e clique em Testar conexão.`,
+        entity: 'IntegrationConnection',
+        entityId: connection.id,
+      });
+    }
+
+    const stuck: string[] = [];
+    if (connections.length > 0) {
+      // Um groupBy por conexao em vez de uma consulta por conexao: a varredura
+      // roda por filial a cada minuto e o diario cresce com o movimento.
+      const backlog = await this.prisma.providerCommandJournal.groupBy({
+        by: ['connectionId'],
+        where: {
+          ...ctx,
+          connectionId: { in: connections.map((item) => item.id) },
+          // PENDING e JA DEVIDO. Um comando em backoff de retentativa nao esta
+          // parado — esta esperando a hora — e alertar sobre ele transformaria
+          // toda instabilidade passageira do provedor em alarme.
+          status: ProviderCommandStatus.PENDING,
+          OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
+        },
+        _min: { createdAt: true },
+        _count: { _all: true },
+      });
+
+      const nameById = new Map(
+        connections.map((item) => [item.id, item.displayName]),
+      );
+      for (const group of backlog) {
+        const oldest = group._min.createdAt;
+        if (!oldest) continue;
+        const waitingMin = minutesSince(oldest, now);
+        if (waitingMin < CHANNEL_COMMAND_STUCK_MIN) continue;
+        stuck.push(group.connectionId);
+        await this.upsertAlert(claim, {
+          ...ctx,
+          type: 'CHANNEL_COMMAND_STUCK',
+          severity: AlertSeverity.CRITICAL,
+          title: 'Canal não está recebendo as confirmações',
+          message: `${nameById.get(group.connectionId) ?? 'Canal de venda'}: ${group._count._all} confirmação(ões) aguardando envio há ${formatElapsed(waitingMin)}. O pedido pode ser cancelado pelo aplicativo.`,
+          entity: 'IntegrationConnection',
+          entityId: group.connectionId,
+          metadata: { pending: group._count._all, waitingMin },
+        });
+      }
+    }
+
+    await this.resolveStaleAlerts(
+      claim,
+      ['CHANNEL_INTEGRATION_DEGRADED'],
+      degraded,
+    );
+    await this.resolveStaleAlerts(claim, ['CHANNEL_COMMAND_STUCK'], stuck);
   }
 
   // ---- Reservas ----------------------------------------------------------

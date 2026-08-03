@@ -225,8 +225,13 @@ export function LiveShiftChip(props: {
     if (restoreFocus) triggerRef.current?.focus({ preventScroll: true });
   }
 
+  // `data-visual-volatile` porque este pedaco E volatil: o rotulo de conexao
+  // muda sozinho ("Sincronizando" -> "Offline") e leva a largura do selo junto,
+  // empurrando o resto da barra. A auditoria de regressao visual precisa saber
+  // disso, senao ela cobra uma geometria que ninguem controla — e reprova rotas
+  // que ninguem alterou, diferente a cada execucao.
   return (
-    <div className="lsc-root" ref={rootRef}>
+    <div className="lsc-root" ref={rootRef} data-visual-volatile="true">
       <button
         type="button"
         ref={triggerRef}

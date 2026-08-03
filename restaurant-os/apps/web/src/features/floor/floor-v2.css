@@ -5153,21 +5153,40 @@
 
 /* Localizador sob demanda: modal curto, orientado a teclado. */
 .salon-locator-backdrop {
+  /* O recuo do backdrop e o teto do modal PRECISAM sair da mesma conta. O modal
+     é ancorado no topo (place-items: start), então tudo que o padding gasta em
+     cima é altura que ele não tem embaixo. Enquanto o teto descontava um valor
+     próprio da janela, telas baixas quebravam: em 640px de altura o recuo comia
+     14vh (89px) e o teto ainda permitia 592px — o modal terminava 41px abaixo
+     da dobra, com o rodapé de atalhos fora da tela e sem como rolar até ele. */
+  --salon-locator-inset-top: min(14vh, 120px);
+  --salon-locator-inset-bottom: 24px;
   position: fixed;
   z-index: 1800;
   inset: 0;
   display: grid;
   place-items: start center;
-  padding: min(14vh, 120px) 16px 24px;
+  padding: var(--salon-locator-inset-top) 16px var(--salon-locator-inset-bottom);
   background: color-mix(in oklab, var(--ros-canvas) 40%, transparent);
   backdrop-filter: blur(5px);
 }
 
 .salon-locator {
   display: grid;
+  /* Cabeçalho, campo e rodapé são fixos; a lista é a única faixa elástica, para
+     que o aperto de altura vire rolagem nos resultados em vez de rodapé cortado.
+     Com altura automática o `1fr` sobra em cima do conteúdo, então o modal só
+     encolhe quando o teto abaixo de fato morde. */
+  grid-template-rows: auto auto minmax(76px, 1fr) auto;
   gap: 10px;
   width: min(620px, 100%);
-  max-height: min(660px, calc(100dvh - 48px));
+  max-height: min(
+    660px,
+    calc(
+      100dvh - var(--salon-locator-inset-top) -
+        var(--salon-locator-inset-bottom)
+    )
+  );
   padding: 12px;
   overflow: hidden;
   border: 1px solid var(--map-border, var(--ros-border-strong));
@@ -5451,12 +5470,24 @@
   }
 
   .salon-locator-backdrop {
+    /* Folha de baixo: recuo uniforme, declarado nas mesmas variáveis para o teto
+       continuar descontando o recuo real e não o do layout de mesa. */
+    --salon-locator-inset-top: 12px;
+    --salon-locator-inset-bottom: 12px;
     place-items: end center;
-    padding: 12px;
+    padding: var(--salon-locator-inset-top) 12px
+      var(--salon-locator-inset-bottom);
   }
 
   .salon-locator {
-    max-height: min(78dvh, 640px);
+    max-height: min(
+      78dvh,
+      640px,
+      calc(
+        100dvh - var(--salon-locator-inset-top) -
+          var(--salon-locator-inset-bottom)
+      )
+    );
     border-radius: 18px;
   }
 

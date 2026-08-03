@@ -810,9 +810,13 @@ export function BrainDashboard(props: BrainDashboardProps) {
           >
             {t("brain.sinapse.ask", "Perguntar à Sinapse")}
           </Button>
+          {/* Única porta para o universo (o grafo vivo). O rótulo é copy e já
+              mudou de nome uma vez; `data-sinapse-open-live` é o que a auditoria
+              de navegador segura, para não voltar a clicar num texto morto. */}
           <Button
             variant="primary"
             icon={<Activity size={15} />}
+            data-sinapse-open-live
             onClick={onEnterCerebro}
             disabled={immersiveLoading}
             aria-busy={immersiveLoading}

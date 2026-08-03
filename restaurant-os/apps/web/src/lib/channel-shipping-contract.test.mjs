@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 import {
   extractCity,
   extractPostalCode,
@@ -55,8 +56,8 @@ const shippingController = read(
 const routes = read("../components/delivery/RoutesDeliveries.tsx");
 const css = read("../components/delivery/delivery-v2.css");
 const realtimeRouter = read("../realtime/realtime-query-router.ts");
-const ptBR = read("../i18n/locales/pt-BR.ts");
-const enUS = read("../i18n/locales/en-US.ts");
+const ptBR = readCatalogSource("pt-BR");
+const enUS = readCatalogSource("en-US");
 
 test("api.ts declares the six shipping routes with the right verbs", () => {
   assert.match(

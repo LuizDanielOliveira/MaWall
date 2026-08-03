@@ -12,12 +12,14 @@ import { CsvBrPosAdapter } from './adapters/csv-br-pos.adapter';
 import { FixtureBrPosAdapter } from './adapters/fixture-br-pos.adapter';
 import { IfoodAdapter } from './adapters/ifood.adapter';
 import { NuvemFiscalAdapter } from './adapters/nuvem-fiscal.adapter';
+import { CircuitBreakerHttpTransport } from './adapters/circuit-breaker-http.transport';
 import { FetchHttpTransport } from './adapters/fetch-http.transport';
 import {
   INTEGRATION_HTTP_TRANSPORT,
   INTEGRATION_SECRET_RESOLVER,
 } from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
+import { IntegrationObservabilityService } from './integration-observability.service';
 import { IntegrationReconciliationService } from './integration-reconciliation.service';
 import { IntegrationSyncService } from './integration-sync.service';
 import { DeliveryModule } from '../delivery/delivery.module';
@@ -139,13 +141,22 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     ChannelAvailabilityService,
     IntegrationSyncService,
     IntegrationReconciliationService,
+    // Sonda de metrica das integracoes. Roda no processo da API (early-return
+    // no worker) porque e la que o /metrics e servido: contador incrementado
+    // no worker de sincronizacao nunca chegaria ao scrape.
+    IntegrationObservabilityService,
     {
       provide: INTEGRATION_SECRET_RESOLVER,
       useExisting: SecretResolverService,
     },
     {
       provide: INTEGRATION_HTTP_TRANSPORT,
-      useClass: FetchHttpTransport,
+      // Decorator, nao substituto: o disjuntor so decide SE a chamada sai, e o
+      // transporte real continua sendo o mesmo. Uma instancia por processo de
+      // proposito — o estado do circuito precisa ser compartilhado por todos
+      // os adapters que falam com o mesmo host.
+      useFactory: () =>
+        new CircuitBreakerHttpTransport(new FetchHttpTransport()),
     },
   ],
   exports: [

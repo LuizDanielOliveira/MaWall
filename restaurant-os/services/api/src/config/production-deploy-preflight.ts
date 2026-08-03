@@ -103,6 +103,14 @@ export function checkProductionDeploy(
         );
         continue;
       }
+      // O schema so sabe dizer "muito curto" (1..31 caracteres), e um token
+      // curto nem chega a dar erro de autenticacao: derruba a validacao do env
+      // no boot do processo. Ausente e curto tem a MESMA correcao — gerar um
+      // segredo de 32+ caracteres —, entao o operador recebe um unico codigo.
+      if (name === 'METRICS_TOKEN') {
+        addIssue(issues, 'METRICS_TOKEN_REQUIRED', 'METRICS_TOKEN');
+        continue;
+      }
       addIssue(issues, 'ENV_SCHEMA_INVALID', name);
     }
 
@@ -115,6 +123,7 @@ export function checkProductionDeploy(
   // `parsed.data` nao consegue provar que o operador os declarou.
   checkProxyAndIsolation(environment, profile, issues);
   checkRedis(parsed.data, issues);
+  checkObservability(parsed.data, profile, issues);
   checkKafkaAndOutbox(parsed.data, issues);
   checkKafkaConsumer(environment, profile, issues);
   checkPausedAutonomy(parsed.data, issues);
@@ -365,6 +374,35 @@ function checkRedis(env: Env, issues: ProductionDeployIssue[]) {
   }
   if (!isRemoteRedisUrl(redisUrl)) {
     addIssue(issues, 'REDIS_URL_NOT_REMOTE', 'REDIS_URL');
+  }
+}
+
+/**
+ * Sem `METRICS_TOKEN` em producao, TRES rotas somem de uma vez — `/api/metrics`,
+ * `/api/health/version` e `/api/health/operations/outbox` — porque as duas
+ * guardas (`metrics.controller.ts` e `health.controller.ts`) falham fechado
+ * quando o segredo esta ausente. E falham com 404, nao com 401: para quem
+ * coleta, o alvo fica indistinguivel de "rota nao implementada", e o deploy
+ * sobe com observabilidade zerada sem nenhum sinal de que a causa e credencial.
+ * O preflight passava feliz nesse estado — e por isso o token nunca foi criado.
+ *
+ * O comprimento e medido DEPOIS do trim porque e assim que as duas guardas leem
+ * o valor: um segredo de 32 caracteres com espaco na ponta vale 31 na
+ * comparacao real, e uma quebra de linha colada na variavel da plataforma vira
+ * um 404 silencioso em vez de erro de configuracao.
+ *
+ * So a API: worker e consumer nao expoem `/metrics` nem `/health/version`
+ * (`worker-health.ts` serve apenas live/ready), entao exigir o segredo neles
+ * seria pedir uma variavel que nenhum processo la dentro le.
+ */
+function checkObservability(
+  env: Env,
+  profile: ProductionDeployProfile,
+  issues: ProductionDeployIssue[],
+) {
+  if (profile !== 'api') return;
+  if ((env.METRICS_TOKEN?.trim() ?? '').length < 32) {
+    addIssue(issues, 'METRICS_TOKEN_REQUIRED', 'METRICS_TOKEN');
   }
 }
 

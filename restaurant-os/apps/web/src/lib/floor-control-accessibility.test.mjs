@@ -53,6 +53,128 @@ test("floor locator owns its shortcuts without opening the global palette", () =
   assert.match(view, /stopImmediatePropagation\(\)/);
 });
 
+/*
+ * O localizador é ancorado numa BORDA do backdrop, então o recuo daquela borda e
+ * o teto do modal disputam a mesma altura de janela: se as duas contas saírem de
+ * fontes diferentes, elas se somam e o modal termina fora da dobra. O gate de
+ * navegador flagra isso só no viewport "short" (1280x640); aqui a aritmética é
+ * refeita para toda altura que o gate emula, para a regressão aparecer sem
+ * precisar subir o Chromium.
+ */
+const GATE_VIEWPORT_HEIGHTS = [640, 768, 800, 844, 900, 920, 932, 1024];
+
+function splitTopLevel(input, separator) {
+  const parts = [];
+  let depth = 0;
+  let current = "";
+  for (const char of input) {
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (char === separator && depth === 0) {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  parts.push(current);
+  return parts;
+}
+
+// Avaliador estreito de propósito: entende só o que estas regras usam e explode
+// em qualquer outra construção, para uma reescrita não passar despercebida.
+function evaluateCssLength(expression, viewportHeight, variables) {
+  const input = expression.trim();
+  const functional = /^(min|max|calc)\(([\s\S]*)\)$/.exec(input);
+  if (functional) {
+    const [, name, body] = functional;
+    if (name === "calc") {
+      const terms = splitTopLevel(body, "-").map((term) =>
+        evaluateCssLength(term, viewportHeight, variables),
+      );
+      return terms.slice(1).reduce((total, term) => total - term, terms[0]);
+    }
+    const operands = splitTopLevel(body, ",").map((operand) =>
+      evaluateCssLength(operand, viewportHeight, variables),
+    );
+    return name === "min" ? Math.min(...operands) : Math.max(...operands);
+  }
+  const variable = /^var\((--[a-z0-9-]+)\)$/.exec(input);
+  if (variable) {
+    const declared = variables[variable[1]];
+    assert.ok(declared, `variável CSS não declarada: ${variable[1]}`);
+    return evaluateCssLength(declared, viewportHeight, variables);
+  }
+  const literal = /^(\d+(?:\.\d+)?)(px|vh|dvh)$/.exec(input);
+  assert.ok(literal, `expressão CSS não suportada pelo contrato: ${input}`);
+  const value = Number(literal[1]);
+  return literal[2] === "px" ? value : (value / 100) * viewportHeight;
+}
+
+function ruleBlocks(selector) {
+  return [
+    ...stylesheet.matchAll(
+      new RegExp(`(?:^|\\n)\\s*${selector}\\s*\\{([^}]*)\\}`, "g"),
+    ),
+  ].map((match) => match[1]);
+}
+
+function declaration(block, property) {
+  const match = new RegExp(`(?:^|\\n)\\s*${property}:\\s*([^;]+);`).exec(block);
+  assert.ok(match, `declaração ausente: ${property}`);
+  return match[1];
+}
+
+test("floor locator fits every gate viewport height, anchor plus ceiling", () => {
+  const [backdrop, mobileBackdrop] = ruleBlocks("\\.salon-locator-backdrop");
+  const [modal, mobileModal] = ruleBlocks("\\.salon-locator");
+  assert.ok(backdrop && mobileBackdrop && modal && mobileModal);
+
+  // O recuo precisa ser CONSUMIDO das variáveis, senão padding e teto voltam a
+  // divergir sem que este contrato perceba.
+  assert.match(
+    declaration(backdrop, "padding"),
+    /var\(--salon-locator-inset-top\)[\s\S]*var\(--salon-locator-inset-bottom\)/,
+  );
+  assert.match(declaration(backdrop, "place-items"), /start center/);
+  assert.match(declaration(mobileBackdrop, "place-items"), /end center/);
+
+  for (const [block, ceiling, anchoredInset] of [
+    [backdrop, modal, "--salon-locator-inset-top"],
+    [mobileBackdrop, mobileModal, "--salon-locator-inset-bottom"],
+  ]) {
+    const variables = {
+      "--salon-locator-inset-top": declaration(
+        block,
+        "--salon-locator-inset-top",
+      ),
+      "--salon-locator-inset-bottom": declaration(
+        block,
+        "--salon-locator-inset-bottom",
+      ),
+    };
+    const maxHeight = declaration(ceiling, "max-height");
+    for (const viewportHeight of GATE_VIEWPORT_HEIGHTS) {
+      const inset = evaluateCssLength(
+        variables[anchoredInset],
+        viewportHeight,
+        variables,
+      );
+      const height = evaluateCssLength(maxHeight, viewportHeight, variables);
+      assert.ok(
+        inset + height <= viewportHeight,
+        `localizador vaza ${(inset + height - viewportHeight).toFixed(1)}px em uma janela de ${viewportHeight}px`,
+      );
+      // Encolher até sumir também seria "contido": o modal ainda precisa caber
+      // cabeçalho, campo, rodapé e alguns resultados roláveis.
+      assert.ok(
+        height >= 360,
+        `localizador ficou inutilizável (${height.toFixed(1)}px) em ${viewportHeight}px`,
+      );
+    }
+  }
+});
+
 test("floor theme exposes semantic map and operational-status tokens", () => {
   for (const token of [
     "--map-page-bg",

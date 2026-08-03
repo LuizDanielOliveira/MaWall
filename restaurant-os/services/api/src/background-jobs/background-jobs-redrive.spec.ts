@@ -6,6 +6,7 @@ import {
 import { createHash } from 'node:crypto';
 import { BackgroundJobsService } from './background-jobs.service';
 import { DeadLetterDiscardCategory } from './background-jobs.types';
+import { deadLetterJobId } from './dead-letter';
 
 function config(values: Record<string, unknown> = {}) {
   return {
@@ -504,6 +505,78 @@ describe('BackgroundJobsService terminal DLQ resolution', () => {
         ]) as unknown,
       }),
     );
+  });
+
+  it('resolve o grupo por derivacao mesmo com a DLQ acima do teto de varredura', async () => {
+    const noise = Array.from({ length: 5_100 }, (_, index) => {
+      const ref = index.toString(16).padStart(24, '0');
+      return {
+        id: `dlq-deadline-scan-${ref}-5`,
+        data: envelope({ sourceJobRef: ref }),
+      };
+    });
+    const { service, deadLetterQueue, deadLetters } = build({
+      envelopes: [...noise, { id: defaultId, data: envelope() }],
+    });
+    const ordered = [...deadLetters.values()];
+    // A varredura por paginas so parava quando a pagina voltava curta. Um fake
+    // que ignora a janela devolve tudo de uma vez e nunca exercita o teto que
+    // travou producao; este respeita [start, end].
+    deadLetterQueue.getJobs.mockImplementation(
+      (_states: string[], start: number, end: number) =>
+        Promise.resolve(ordered.slice(start, end + 1)),
+    );
+
+    await expect(
+      service.previewDeadLetterResolution(defaultId),
+    ).resolves.toMatchObject({
+      groupKey: defaultGroupKey,
+      sourceJobName: 'deadline.scan',
+      deadLetterCount: 1,
+    });
+    expect(deadLetterQueue.getJobs).not.toHaveBeenCalled();
+  });
+
+  it('deriva o envelope legado da fila de lane com o prefixo da fila', async () => {
+    const laneQueue = 'background-critical-v1';
+    const laneId = deadLetterJobId({
+      sourceQueue: laneQueue,
+      sourceJobName: 'deadline.scan',
+      sourceJobRef: defaultRef,
+      attempts: 5,
+    });
+    const laneLegacyId = deadLetterJobId({
+      sourceQueue: laneQueue,
+      sourceJobName: 'unknown',
+      sourceJobRef: defaultRef,
+      attempts: 5,
+    });
+    const { service, producerQueue, resolutions } = build({
+      envelopes: [{ id: laneId, data: envelope({ sourceQueue: laneQueue }) }],
+    });
+    (
+      service as unknown as { producerQueues: Map<string, unknown> }
+    ).producerQueues.set(laneQueue, producerQueue);
+
+    const preview = await service.previewDeadLetterResolution(laneId);
+    await expect(
+      service.discardDeadLetter({
+        deadLetterJobId: laneId,
+        confirmation: `DISCARD:${laneId}`,
+        expectedGroupKey: preview.groupKey,
+        expectedScopeRevision: preview.scopeRevision,
+        reason: 'Artefato confirmado do deploy anterior',
+        category: DeadLetterDiscardCategory.DeploymentVersionSkew,
+        actor,
+      }),
+    ).resolves.toMatchObject({ discarded: true });
+
+    const begun = resolutions.begin.mock.calls[0] as unknown as [
+      { items: Array<{ deadLetterId: string }> },
+    ];
+    const ids = begun[0].items.map((item) => item.deadLetterId);
+    expect(ids).toContain(laneLegacyId);
+    expect(ids).not.toContain(`dlq-unknown-${defaultRef}-5`);
   });
 
   it('recusa redrive temporal legado sem instante logico', async () => {

@@ -1,3 +1,6 @@
+# Este arquivo descreve a coleta LOCAL. O bloco de producao esta no fim do
+# arquivo, comentado, esperando os tres valores de
+# docs/observabilidade-homologacao.md.
 global:
   scrape_interval: 15s
   scrape_timeout: 10s
@@ -90,3 +93,72 @@ scrape_configs:
         target_label: instance
       - target_label: __address__
         replacement: blackbox:9115
+# ----------------------------------------------------------------------------
+# PRODUCAO — copie este bloco para o Prometheus (ou agente) que coleta producao.
+#
+# Nao converta ESTE arquivo apagando o alvo local: os dois precisam coexistir
+# enquanto a homologacao existir, e um `environment` errado e pior que nenhum.
+#
+# (1) Rotulo do ambiente. Sem `environment: production`, o alerta de producao
+# chega com a mesma etiqueta do notebook de alguem. As 3h da manha, essa e a
+# diferenca entre agir e ignorar.
+#
+# global:
+#   external_labels:
+#     cluster: mawall-railway
+#     environment: production
+#
+# (2) Envio de DENTRO para FORA. Coletar de fora exigiria publicar Prometheus e
+# Grafana na Internet — dado operacional exposto sem autenticacao. A pilha prende
+# tudo em 127.0.0.1 exatamente para nao permitir isso; o caminho legitimo e push.
+# O filtro mantem o custo do plano gratuito previsivel e evita exportar serie que
+# nenhum alerta le.
+#
+# remote_write:
+#   - url: https://ENDPOINT-DO-PROVEDOR/api/prom/push
+#     basic_auth:
+#       username_file: /run/secrets/remote_write_username
+#       password_file: /run/secrets/remote_write_password
+#     write_relabel_configs:
+#       - source_labels:
+#           - __name__
+#         regex: (restaurant_os_.*|up|probe_success|otelcol_.*)
+#         action: keep
+#
+# (3) Alvos reais. Trocar `host.docker.internal:3333` pelo host publico da API.
+# O job de metricas continua exigindo o METRICS_TOKEN: sem ele a resposta e 404
+# (nao 401), e o alvo aparece DOWN sem dizer que a causa e credencial.
+#
+# scrape_configs:
+#   - job_name: restaurant-os-api
+#     scheme: https
+#     metrics_path: /api/metrics
+#     authorization:
+#       type: Bearer
+#       credentials_file: /run/secrets/metrics_token
+#     static_configs:
+#       - targets:
+#           - intelligent-charm-production-277c.up.railway.app
+#         labels:
+#           environment: production
+#
+#   - job_name: restaurant-os-readiness
+#     metrics_path: /probe
+#     params:
+#       module:
+#         - http_readiness
+#     static_configs:
+#       - targets:
+#           - https://intelligent-charm-production-277c.up.railway.app/api/health/ready
+#         labels:
+#           environment: production
+#     relabel_configs:
+#       - source_labels:
+#           - __address__
+#         target_label: __param_target
+#       - source_labels:
+#           - __param_target
+#         target_label: instance
+#       - target_label: __address__
+#         replacement: blackbox:9115
+# ----------------------------------------------------------------------------

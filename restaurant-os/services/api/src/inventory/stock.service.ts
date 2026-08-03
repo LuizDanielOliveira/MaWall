@@ -15,6 +15,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { lockIngredientForUpdate } from '../database/transaction-locks';
 import { ChannelAvailabilityService } from '../integrations/channel-availability.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
@@ -405,12 +406,18 @@ export class StockService {
         if (duplicate) continue;
 
         const consumed = recipeItem.quantity.mul(item.quantity);
-        const previousStock = recipeItem.ingredient.currentStock;
-        const currentStock = previousStock.minus(consumed);
+        // Incremento ATOMICO: quem calcula o saldo novo e o Postgres, sobre a
+        // linha travada pelo proprio UPDATE — nao o valor do `include` acima,
+        // que pode ter envelhecido desde o findFirst do pedido. Este e o
+        // caminho quente (toda venda passa aqui): um FOR UPDATE serializaria
+        // todos os pedidos que dividem um ingrediente, e aqui nao ha decisao
+        // dependente da leitura, entao o incremento basta.
         const updatedIngredient = await tx.ingredient.update({
           where: { id: recipeItem.ingredientId },
-          data: { currentStock },
+          data: { currentStock: { decrement: consumed } },
         });
+        const currentStock = updatedIngredient.currentStock;
+        const previousStock = currentStock.plus(consumed);
         const movement = await tx.stockMovement.create({
           data: {
             tenantId: user.tenantId,
@@ -735,6 +742,12 @@ export class StockService {
     ingredientId: string,
     includeInactive = false,
   ) {
+    // O saldo lido aqui e reescrito por VALOR ABSOLUTO pelo chamador (entrada,
+    // saida, ajuste, perda, recebimento) e ainda decide `assertStockNotNegative`
+    // e o custo medio ponderado. Sem trancar a LINHA, duas transacoes leem o
+    // mesmo saldo e a segunda sobrescreve a primeira: os dois movimentos ficam
+    // no razao e uma das baixas some do estoque.
+    await lockIngredientForUpdate(tx, tenantId, branchId, ingredientId);
     const ingredient = await tx.ingredient.findFirst({
       where: {
         id: ingredientId,

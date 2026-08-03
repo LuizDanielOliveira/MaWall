@@ -14,6 +14,7 @@ const [
   documentPreview,
   courierOperations,
   routesDelivery,
+  tableOperation,
   appStyles,
   documentStyles,
 ] = await Promise.all([
@@ -25,6 +26,7 @@ const [
   read("../components/documents/DocumentPreviewModal.tsx"),
   read("../components/delivery/CourierOperationsModal.tsx"),
   read("../components/delivery/RoutesDeliveries.tsx"),
+  read("../components/table-action/TableOperationModal.tsx"),
   read("../styles.css"),
   read("../documents.print.css"),
 ]);
@@ -90,6 +92,29 @@ test("document preview owns Escape above the table-operation layer", () => {
   );
   assert.match(documentStyles, /\.doc-modal-scroll\s*\{[\s\S]*?min-height:\s*0[\s\S]*?overflow:\s*auto/);
   assert.match(documentStyles, /\.doc-modal-toolbar\s*\{[\s\S]*?flex:\s*0 0 auto/);
+});
+
+// Um <details> FECHADO nao esconde os filhos como `display:none`: no Chromium o
+// conteudo fica em ::details-content com content-visibility:hidden, que preserva
+// geometria (o elemento continua medivel e o click() continua disparando) mas
+// RECUSA foco. Um gatilho de dialogo ali dentro abre a previa sem nunca ter
+// recebido foco, e ao fechar nao ha para onde voltar — o operador perde o lugar
+// no <body>. Estas asserções travam os dois lados da correcao.
+test("nested document triggers stay focusable and focus restore is verified", () => {
+  assert.match(tableOperation, /<details className="salon-docs-panel" open>/);
+  assert.match(lifecycle, /function isInsideCollapsedDetails/);
+  assert.match(lifecycle, /details:not\(\[open\]\)/);
+  assert.match(lifecycle, /!isInsideCollapsedDetails\(element\)/);
+  assert.match(lifecycle, /document\.activeElement !== document\.body/);
+  assert.match(
+    lifecycle,
+    /const landed = \(candidate: HTMLElement \| null\) =>\s*Boolean\(candidate\?\.contains\(document\.activeElement\)\)/,
+  );
+  assert.match(lifecycle, /!landed\(previouslyFocused\) && fallbackFocus\?\.isConnected/);
+  assert.match(
+    lifecycle,
+    /activeDialogs\[activeDialogs\.length - 1\]\?\.focus\(\{ preventScroll: true \}\)/,
+  );
 });
 
 test("screen-reader-only dialog descriptions never enter the visual layout", () => {

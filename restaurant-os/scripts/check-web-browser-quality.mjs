@@ -525,7 +525,7 @@ async function auditPage({
       };
     }
     await evaluate(cdp, installDeterministicVisualMode);
-    await delay(250);
+    await waitForStableStructure(cdp);
 
     const accessibility = await evaluate(cdp, browserAccessibilityAudit);
     const structure = await evaluateWithArgument(
@@ -1584,7 +1584,13 @@ function authenticatedQualityFixtureScript() {
       email: "waiter-quality@example.invalid",
       name: "Garcom de qualidade",
       roles: ["waiter"],
+      // Espelha o papel "Garçom" do seed (services/api/prisma/seed.ts). Faltavam
+      // order.item.add, order.item.cancel e order.send_to_kitchen — sem elas
+      // TODO botao de produto nasce disabled e o gate media um garcom que nao
+      // consegue anotar pedido, o que fazia a falha parecer bug de tela.
       permissions: [
+        "system.access",
+        "floor_map.view",
         "table.view",
         "table.manage",
         "table.status.update",
@@ -1594,11 +1600,18 @@ function authenticatedQualityFixtureScript() {
         "order.view",
         "order.create",
         "order.manage",
+        "order.item.add",
+        "order.item.cancel",
+        "order.send_to_kitchen",
+        "order.notify_ready",
         "bill.view",
         "bill.manage",
+        "bill.request_payment",
+        "bill.close",
         "bill.payment.register",
         "product.view",
         "category.view",
+        "customer.view",
       ],
       isSuperAdmin: false,
     },
@@ -2474,6 +2487,58 @@ async function auditKeyboardFocus(cdp) {
   return { reachedInteractiveControl: false, visibleIndicator: false };
 }
 
+/**
+ * Espera a tela PARAR de mudar antes de fotografar a estrutura.
+ *
+ * `installDeterministicVisualMode` congela animacao, fonte e imagem — mas nao
+ * congela o RELOGIO, e as telas do garcom recalculam tempo decorrido e gravidade
+ * a cada tique de 30s (`useWaiterClock`). Com uma espera fixa, o tique caia ora
+ * antes ora depois da foto: duas execucoes identicas do gate produziam conjuntos
+ * de falhas DIFERENTES, com um botao a mais ou a menos deslocando todos os
+ * indices dos ancoras. Baseline que reprova aleatoriamente e pior que baseline
+ * vermelha — ela ensina quem mexe a rodar de novo ate passar.
+ *
+ * A impressao digital e barata de proposito (contagem de interativos + volume de
+ * texto + retangulo do elemento de prontidao): ela detecta exatamente o tipo de
+ * mudanca que desloca a captura, sem custar uma varredura completa por amostra.
+ */
+async function waitForStableStructure(cdp, timeoutMs = 4_000) {
+  const deadline = Date.now() + timeoutMs;
+  let previous = null;
+  for (;;) {
+    const current = await evaluate(cdp, browserStructureFingerprint);
+    if (previous !== null && current === previous) return;
+    previous = current;
+    if (Date.now() >= deadline) return;
+    await delay(200);
+  }
+}
+
+function browserStructureFingerprint() {
+  const visible = (element) => {
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    return (
+      style.display !== "none" &&
+      style.visibility !== "hidden" &&
+      style.opacity !== "0" &&
+      rect.width > 0 &&
+      rect.height > 0
+    );
+  };
+  const interactive = [
+    ...document.querySelectorAll(
+      "a[href],button,input,select,textarea,summary,[role='button'],[role='link'],[tabindex]:not([tabindex='-1'])",
+    ),
+  ].filter(
+    (element) =>
+      visible(element) && !element.matches(":disabled, [aria-disabled='true']"),
+  ).length;
+  const text = (document.body?.innerText ?? "").replace(/\s+/g, " ").trim()
+    .length;
+  return `${interactive}:${text}`;
+}
+
 async function installDeterministicVisualMode() {
   await document.fonts?.ready;
   await Promise.all(
@@ -2539,11 +2604,23 @@ function browserVisualStructureAudit(readySelector) {
     "[role='link']",
     "[tabindex]:not([tabindex='-1'])",
   ].join(",");
+  // Superficie AO VIVO nao entra na evidencia estrutural. O selo de conexao
+  // muda de rotulo ("Sincronizando" -> "Offline") sem ninguem tocar em nada, e
+  // com ele muda a largura: 184px viram 152px e TUDO o que vem depois anda 36px.
+  // Como os ancoras sao comparados por indice, um selo que respira reprovava
+  // rotas inteiras que ninguem alterou — e reprovava DIFERENTE a cada execucao.
+  // O volume de texto dessas superficies ja era descontado aqui embaixo
+  // (`volatileTextLength`); faltava a lista de ancoras honrar a mesma marcacao.
+  const volatileSelector =
+    ".ds-realtime, .alerts-bell, [data-visual-volatile='true']";
+  const isVolatile = (element) => element.closest(volatileSelector) !== null;
   const interactive = [
     ...document.querySelectorAll(interactiveSelector),
   ].filter(
     (element) =>
-      visible(element) && !element.matches(":disabled, [aria-disabled='true']"),
+      visible(element) &&
+      !element.matches(":disabled, [aria-disabled='true']") &&
+      !isVolatile(element),
   );
   const mainRect = main?.getBoundingClientRect();
   const visibleSections = [...document.querySelectorAll("section")].filter(
@@ -4053,7 +4130,19 @@ async function browserInteractionAudit(pathname) {
       await waitFor(() => document.querySelector("#syn-panel-now") || null);
     }
 
-    const liveTrigger = findButtonByText("abrir grafo operacional");
+    // O gatilho, a barra de modos e o fechar sao ancorados em `data-sinapse-*`,
+    // o contrato de PAPEL declarado pela tela. As ancoras anteriores
+    // ("abrir grafo operacional", `.slg-modebar`, `.slg-demo-button`,
+    // `[aria-label="Fechar fluxo vivo"]`) sao literais de uma encarnacao do grafo
+    // que NUNCA foi renderizada aqui: `git log --all -S "slg-" -- apps/web/src/
+    // components` volta vazio, o predecessor era o cerebro WebGL de prefixo
+    // `bi-` e a tela shipada e o "Universo Operacional da Sinapse" (prefixo
+    // `su-`, botao "Abrir universo"). Como o gatilho nao existia, o
+    // grafo nunca abria e as cinco assercoes seguintes reprovavam por tabela
+    // vazia, nao por defeito de produto. As assercoes seguem identicas.
+    const liveTrigger =
+      document.querySelector("[data-sinapse-open-live]") ??
+      findButtonByText("abrir universo");
     if (liveTrigger instanceof HTMLElement) {
       liveTrigger.click();
     }
@@ -4062,14 +4151,14 @@ async function browserInteractionAudit(pathname) {
       return isVisible(candidate) ? candidate : null;
     }, 5_000);
     const modeTabs = liveGraph
-      ? [...liveGraph.querySelectorAll('.slg-modebar [role="tab"]')]
+      ? [...liveGraph.querySelectorAll('[data-sinapse-modes] [role="tab"]')]
       : [];
     const graphUsesCanvas = Boolean(liveGraph?.querySelector("canvas"));
     const demoInitiallyActive = Boolean(
       liveGraph?.classList.contains("is-demo"),
     );
     const demoTrigger =
-      liveGraph?.querySelector(".slg-demo-button") ??
+      liveGraph?.querySelector("[data-sinapse-demo]") ??
       (liveGraph ? findButtonByText("demonstração", liveGraph) : null);
     const demoTriggerVisible = isVisible(demoTrigger);
     let demoTriggerInViewport = false;
@@ -4164,7 +4253,7 @@ async function browserInteractionAudit(pathname) {
     }
 
     const closeLive = document.querySelector(
-      '.sinapse-live [aria-label="Fechar fluxo vivo"]',
+      ".sinapse-live [data-sinapse-close]",
     );
     if (closeLive instanceof HTMLElement) {
       closeLive.click();
@@ -5064,21 +5153,34 @@ async function browserInteractionAudit(pathname) {
         ...(filters?.querySelectorAll("button:not(.wt-chip-clear)") ?? []),
       ].filter(isVisible);
     const filterButtons = visibleFilterButtons();
+    // A chave de persistencia e ESCOPADA por tenant/filial/usuario, para que
+    // dois garcons no mesmo tablet nao herdem o filtro um do outro. O contrato
+    // aqui e "a escolha sobrevive", nao o formato da chave — ler o prefixo
+    // literal fazia o gate reprovar um comportamento correto.
+    const persistedFilterValue = () => {
+      try {
+        for (let index = 0; index < sessionStorage.length; index += 1) {
+          const key = sessionStorage.key(index);
+          if (key?.startsWith("ros-waiter-table-filter")) {
+            return sessionStorage.getItem(key);
+          }
+        }
+      } catch {}
+      return null;
+    };
     const selectPersistedFilter = async (expectedFilter) => {
       for (let index = 0; index < filterButtons.length; index += 1) {
         const candidate = visibleFilterButtons()[index];
         if (!(candidate instanceof HTMLButtonElement)) continue;
         candidate.click();
-        const selected = await waitFor(() => {
-          let persisted = null;
-          try {
-            persisted = sessionStorage.getItem("ros-waiter-table-filter");
-          } catch {}
-          return persisted === expectedFilter &&
+        const selected = await waitFor(
+          () =>
+            persistedFilterValue() === expectedFilter &&
             candidate.getAttribute("aria-pressed") === "true"
-            ? candidate
-            : null;
-        }, 600);
+              ? candidate
+              : null,
+          600,
+        );
         if (selected) return selected;
       }
       return null;
@@ -5091,13 +5193,7 @@ async function browserInteractionAudit(pathname) {
       (row) => row.querySelectorAll(".wt-table-row-action").length === 1,
     ).length;
     const attentionFilter = await selectPersistedFilter("attention");
-    const persistedFilter = (() => {
-      try {
-        return sessionStorage.getItem("ros-waiter-table-filter");
-      } catch {
-        return null;
-      }
-    })();
+    const persistedFilter = persistedFilterValue();
     const filteredRows = [...document.querySelectorAll(".wt-table-row")].filter(
       isVisible,
     ).length;
@@ -5285,12 +5381,17 @@ async function browserInteractionAudit(pathname) {
     if (product instanceof HTMLElement) {
       product.click();
     }
+    // Casa pelo FORMATO da rota, nao pelo id da fixture: o que se afirma aqui e
+    // "a tela lancou o item e enviou o pedido", nao qual pedido o cenario
+    // sorteou. Amarrar no id fazia a assercao quebrar por renomeacao.
+    const isOrderItemsPost = (request) =>
+      request.method === "POST" &&
+      /^\/api\/orders\/[^/]+\/items$/.test(request.path);
+    const isOrderSendPatch = (request) =>
+      request.method === "PATCH" &&
+      /^\/api\/orders\/[^/]+\/send$/.test(request.path);
     const addResponse = await waitFor(() => {
-      const request = globalThis.__waiterQuality?.requests.find(
-        (request) =>
-          request.method === "POST" &&
-          request.path === "/api/orders/quality-waiter-order-3/items",
-      );
+      const request = globalThis.__waiterQuality?.requests.find(isOrderItemsPost);
       return request?.status != null ? request : null;
     });
     const cartItemsAfterAdd = await waitFor(() => {
@@ -5307,11 +5408,7 @@ async function browserInteractionAudit(pathname) {
     });
     if (sendButton instanceof HTMLElement) sendButton.click();
     const sendResponse = await waitFor(() => {
-      const request = globalThis.__waiterQuality?.requests.find(
-        (request) =>
-          request.method === "PATCH" &&
-          request.path === "/api/orders/quality-waiter-order-3/send",
-      );
+      const request = globalThis.__waiterQuality?.requests.find(isOrderSendPatch);
       return request?.status != null ? request : null;
     });
     const sentReceipt = await waitFor(() => {
@@ -5319,11 +5416,7 @@ async function browserInteractionAudit(pathname) {
       return isVisible(candidate) ? candidate : null;
     });
     const sendCount =
-      globalThis.__waiterQuality?.requests.filter(
-        (request) =>
-          request.method === "PATCH" &&
-          request.path === "/api/orders/quality-waiter-order-3/send",
-      ).length ?? 0;
+      globalThis.__waiterQuality?.requests.filter(isOrderSendPatch).length ?? 0;
     result.checks.push({
       name: "waiter-order-add-and-send",
       productCount: products.length,
@@ -5336,6 +5429,12 @@ async function browserInteractionAudit(pathname) {
       sentReceiptVisible: sentReceipt instanceof HTMLElement,
       sendCount,
       finalPathname: window.location.pathname,
+      // Sem o log das chamadas, "nao recebeu resposta" nao distingue "a tela
+      // nao chamou" de "a fixture nao respondeu" — e as duas causas levam a
+      // correcoes opostas.
+      requestLog: (globalThis.__waiterQuality?.requests ?? [])
+        .filter((request) => request.method !== "GET")
+        .map((request) => request.method + " " + request.path + " -> " + request.status),
     });
     if (!(product instanceof HTMLElement) || !addResponse) {
       failures.push(

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 
 /**
  * Contrato do FINANCEIRO POR CANAL na interface.
@@ -28,8 +29,8 @@ const read = (relative) =>
 const reports = read("../components/reports/ReportsCenter.tsx");
 const integrations = read("../components/integrations/IntegrationCenter.tsx");
 const reportsCss = read("../reports.css");
-const ptBR = read("../i18n/locales/pt-BR.ts");
-const enUS = read("../i18n/locales/en-US.ts");
+const ptBR = readCatalogSource("pt-BR");
+const enUS = readCatalogSource("en-US");
 const apiTypes = read("./api.ts");
 // A fronteira de verdade: o servico que emite o payload e o servico que
 // persiste o config da conexao. Ler o texto deles aqui e o que impede os dois

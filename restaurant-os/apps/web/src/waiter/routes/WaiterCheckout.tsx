@@ -691,9 +691,7 @@ export function WaiterCheckout() {
           >
             <ArrowLeft size={20} />
           </button>
-          <strong>
-            {t("waiter.checkout.header", { code: displayedTableCode })}
-          </strong>
+          <h1>{t("waiter.checkout.header", { code: displayedTableCode })}</h1>
         </div>
 
         <section
@@ -840,7 +838,7 @@ export function WaiterCheckout() {
         >
           <ArrowLeft size={20} />
         </button>
-        <strong>{t("waiter.checkout.header", { code: table?.code })}</strong>
+        <h1>{t("waiter.checkout.header", { code: table?.code })}</h1>
       </div>
 
       <section className="wt-hero wt-hero-payment">

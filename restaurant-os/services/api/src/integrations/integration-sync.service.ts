@@ -118,6 +118,13 @@ const DEFAULT_SYNC_LIMITS: IntegrationSyncProcessingLimits = {
 };
 const MAX_SYNC_ATTEMPTS = 5;
 const WEBHOOK_HANDLE_TIMEOUT_MS = 30_000;
+/**
+ * Intervalo PROPRIO da varredura de escoamento, como os demais satelites do
+ * ciclo. O job roda a cada segundo e a varredura toca todas as conexoes vivas:
+ * na cadencia do job ela dobraria o custo de banco do ciclo sem comprar nada,
+ * porque o SLA em jogo e de 8 minutos.
+ */
+const COMMAND_DRAIN_SWEEP_INTERVAL_MS = 5_000;
 
 export const PROVIDER_WEBHOOK_LIMITS_BY_VERSION = {
   1: { maxRecords: 100 },
@@ -126,6 +133,9 @@ export const CURRENT_PROVIDER_WEBHOOK_CONTRACT_VERSION = 1 as const;
 
 @Injectable()
 export class IntegrationSyncService {
+  /** Relogio da varredura de escoamento; ver COMMAND_DRAIN_SWEEP_INTERVAL_MS. */
+  private lastCommandDrainSweepMs = 0;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly connections: IntegrationConnectionsService,
@@ -421,6 +431,72 @@ export class IntegrationSyncService {
     return { enqueued, connections: connections.length };
   }
 
+  /**
+   * Escoa o diario de comandos de TODA conexao viva, independentemente de
+   * qualquer sincronizacao ter dado certo.
+   *
+   * POR QUE ISTO EXISTE. Ate aqui o unico chamador de `drainProviderCommands`
+   * ficava no fim do caminho de SUCESSO de `executeClaimed`. Ou seja: quando o
+   * parceiro estava instavel — exatamente quando ha comando esperando — nada
+   * saia. E um comando que nunca foi TENTADO nao e um comando que falhou: ele
+   * fica PENDING com `attempts=0` e `nextAttemptAt=null`, invisivel a qualquer
+   * contagem de FAILED. O ACCEPT_ORDER criado por webhook ou por auto-aceite
+   * ficava assim ate o iFood cancelar o pedido por decurso, com a cozinha ja
+   * produzindo.
+   *
+   * Cada conexao roda em try/catch proprio: parceiro de uma filial fora do ar
+   * nao pode travar o escoamento das outras. De quebra, e por aqui que o reaper
+   * de IN_FLIGHT orfao volta a rodar sem depender de um ciclo de sincronizacao
+   * inteiro terminar bem — ele mora DENTRO do drain.
+   */
+  async drainDueConnections(nowValue = new Date()) {
+    const connections = await this.prisma.integrationConnection.findMany({
+      // Mesma eleicao de `enqueueDueConnections`: PAUSED e DISCONNECTED sao
+      // decisao do operador, e DEGRADED continua tendo pedido para responder.
+      where: {
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+      },
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        provider: true,
+        adapterVersion: true,
+        mode: true,
+        secretRef: true,
+        config: true,
+      },
+    });
+
+    let drained = 0;
+    for (const connection of connections) {
+      try {
+        await this.assertEntitled(connection.tenantId, connection.provider);
+        this.connections.assertConnectionSecretScope(connection);
+        const adapter = this.registry.get(
+          connection.provider,
+          connection.adapterVersion,
+        );
+        await drainProviderCommands(
+          this.prisma,
+          adapter,
+          this.connections.context(connection),
+          connection,
+          nowValue,
+        );
+        drained += 1;
+      } catch {
+        /* o diario preserva o comando; a proxima varredura tenta de novo */
+      }
+    }
+    return { drained, connections: connections.length };
+  }
+
   async processPending(limit = 10) {
     const take = Math.min(50, Math.max(1, limit));
     const processed: IntegrationSyncRun[] = [];
@@ -479,6 +555,26 @@ export class IntegrationSyncService {
       await this.orderProgress?.dispatchDepartedOrders();
     } catch {
       /* idem: a janela de 24h cobre um ciclo perdido sem perder o despacho */
+    }
+    // REDE DE SEGURANCA do escoamento, por ultimo de proposito: o que os
+    // satelites acima acabaram de enfileirar sai NESTA varredura, e nao so na
+    // seguinte. A chamada de dentro de `executeClaimed` continua sendo o
+    // caminho rapido (mesmo ciclo do pedido que acabou de chegar); esta aqui e
+    // a que garante escoamento quando a sincronizacao FALHA — que e justamente
+    // quando ha comando parado.
+    const sweepAtMs = Date.now();
+    if (
+      sweepAtMs - this.lastCommandDrainSweepMs >=
+      COMMAND_DRAIN_SWEEP_INTERVAL_MS
+    ) {
+      // Marca ANTES de drenar: uma varredura que falha tambem consome a
+      // janela, senao um erro repetido viraria martelo no banco a cada tick.
+      this.lastCommandDrainSweepMs = sweepAtMs;
+      try {
+        await this.drainDueConnections();
+      } catch {
+        /* a proxima varredura reencontra tudo que continua PENDING */
+      }
     }
 
     return processed;
@@ -1545,7 +1641,8 @@ export class IntegrationSyncService {
     );
     // Auto-aceite tambem no caminho do webhook — o pedido materializado por
     // webhook espera a MESMA confirmacao. Aqui nao ha drain no fim: o
-    // ACCEPT_ORDER enfileirado sai no proximo ciclo do scheduler.
+    // ACCEPT_ORDER enfileirado sai no proximo ciclo do scheduler, pelo
+    // `drainDueConnections` — que roda mesmo com a sincronizacao falhando.
     await this.autoAcceptMaterializedOrders(
       input.connection,
       materializedOrderIds,

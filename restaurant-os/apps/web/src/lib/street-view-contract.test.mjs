@@ -130,9 +130,11 @@ test("enabling the street view also grants the dedicated role, additively", () =
 
   // ADITIVO: desligar remove SO o cargo dedicado. Um gerente que virou vendedor
   // por uma semana nao pode perder o cargo de gerente no caminho.
+  // `roleId: role.id` e o que faz o recorte; o `tenantId` opcional a frente e
+  // escopo em profundidade, nao alargamento — por isso o padrao aceita os dois.
   assert.match(
     fn,
-    /deleteMany\(\{ where: \{ userId, roleId: role\.id \} \}\)/,
+    /deleteMany\(\{\s*where: \{ (?:tenantId, )?userId, roleId: role\.id \},?\s*\}\)/,
     "desligar tem de remover apenas o vinculo do cargo dedicado",
   );
   assert.doesNotMatch(

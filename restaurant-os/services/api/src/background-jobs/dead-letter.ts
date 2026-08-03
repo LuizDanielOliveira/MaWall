@@ -85,12 +85,63 @@ export function deadLetterDataFromFailedJob(
   return deadLetterData(job, error, now, sourceQueue);
 }
 
-export function deadLetterJobId(data: DeadLetterJobData): string {
+/** Campos que participam do ID deterministico de um envelope da DLQ. */
+export interface DeadLetterIdentityParts {
+  sourceQueue: BackgroundSourceQueueName;
+  sourceJobRef: string;
+  attempts: number;
+}
+
+export function deadLetterJobId(
+  data: DeadLetterIdentityParts & {
+    sourceJobName: BackgroundJobName | 'unknown';
+  },
+): string {
   const queueRef =
     data.sourceQueue === BACKGROUND_QUEUE_NAME
       ? ''
       : `${sha256(data.sourceQueue).slice(0, 10)}-`;
   return `dlq-${queueRef}${data.sourceJobName.replace(/[^a-zA-Z0-9_-]/g, '-')}-${data.sourceJobRef}-${data.attempts}`;
+}
+
+/**
+ * Nomes que um envelope pode carregar: os do contrato mais `unknown`, usado
+ * por envelopes legados e por jobs cujo nome saiu do contrato.
+ */
+export const DEAD_LETTER_SOURCE_JOB_NAMES: readonly (
+  | BackgroundJobName
+  | 'unknown'
+)[] = [...Object.values(BackgroundJobName), 'unknown'];
+
+/**
+ * Derivacao unica do ID. Quem cerca (fence) e quem enumera o grupo precisam
+ * usar a MESMA regra: ID montado a mao esquecia o prefixo de fila e errava
+ * silenciosamente para as filas de lane.
+ */
+export function deadLetterIdFor(
+  identity: DeadLetterIdentityParts,
+  sourceJobName: BackgroundJobName | 'unknown',
+): string {
+  return deadLetterJobId({
+    sourceQueue: identity.sourceQueue,
+    sourceJobRef: identity.sourceJobRef,
+    attempts: identity.attempts,
+    sourceJobName,
+  });
+}
+
+/**
+ * O conjunto de envelopes possiveis de um grupo e fechado e conhecido a
+ * priori. Localizar o grupo por derivacao custa N leituras por ID e independe
+ * do tamanho da fila; varrer custava O(fila) e travava acima do teto de
+ * paginas — com a DLQ grande, nenhum envelope era resolvivel.
+ */
+export function deadLetterGroupJobIds(
+  identity: DeadLetterIdentityParts,
+): readonly string[] {
+  return DEAD_LETTER_SOURCE_JOB_NAMES.map((name) =>
+    deadLetterIdFor(identity, name),
+  );
 }
 
 function failedJobTime(value: unknown): Date {

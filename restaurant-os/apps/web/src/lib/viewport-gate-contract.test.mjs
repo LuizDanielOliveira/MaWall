@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { readCatalogSource } from "./locale-catalog.mjs";
 
 import {
   ADMIN_MIN_WIDTH,
@@ -17,8 +18,8 @@ const app = await read("../app/App.tsx");
 const gate = await read("../components/layout/SmallScreenGate.tsx");
 const gateCss = await read("../components/layout/small-screen-gate.css");
 const hook = await read("./use-viewport-access.ts");
-const ptBR = await read("../i18n/locales/pt-BR.ts");
-const enUS = await read("../i18n/locales/en-US.ts");
+const ptBR = readCatalogSource("pt-BR");
+const enUS = readCatalogSource("en-US");
 
 /* ---- Política -------------------------------------------------------------- */
 
