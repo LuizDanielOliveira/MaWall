@@ -27,7 +27,12 @@
 	}
 
 	servers {
-		trusted_proxies static private_ranges
+		# A borda Railway chega ao container por rede privada ou CGNAT e publica o
+		# cliente canonico em X-Real-IP. Usar esse cabecalho de um peer confiavel
+		# evita que a cadeia X-Forwarded-For do edge vire o IP do rate limit.
+		trusted_proxies static private_ranges 100.64.0.0/10
+		trusted_proxies_strict
+		client_ip_headers X-Real-IP
 	}
 }
 
@@ -98,7 +103,12 @@
 	# do servico web; nunca recebe o prefixo VITE_ e nao entra no bundle.
 	@session_backend path /api /api/* /socket.io /socket.io/*
 	handle @session_backend {
-		reverse_proxy {$API_PROXY_UPSTREAM}
+		reverse_proxy {$API_PROXY_UPSTREAM} {
+			# A API usa TRUST_PROXY=1: entregue exatamente um salto canonico. Isso
+			# remove prefixos XFF forjados e preserva rate limit/auditoria por cliente.
+			header_up X-Forwarded-For {client_ip}
+			header_up X-Real-IP {client_ip}
+		}
 	}
 
 	# Tudo que nao pertence ao backend e servido pelo SPA. Os `handle` sao

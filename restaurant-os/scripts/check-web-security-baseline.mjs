@@ -99,6 +99,19 @@ if (
   fail("Caddyfile does not proxy /api and /socket.io through the first-party web origin.");
 }
 
+// Railway entrega o IP canonico em X-Real-IP e conecta ao container por faixas
+// privadas/CGNAT. O proxy precisa reduzir a cadeia a UM XFF confiavel; do
+// contrario TRUST_PROXY=1 na API atribui rate limit e auditoria ao edge.
+if (
+  !/trusted_proxies\s+static\s+private_ranges\s+100\.64\.0\.0\/10/.test(caddyfile) ||
+  !/trusted_proxies_strict/.test(caddyfile) ||
+  !/client_ip_headers\s+X-Real-IP/i.test(caddyfile) ||
+  !/header_up\s+X-Forwarded-For\s+\{client_ip\}/i.test(caddyfile) ||
+  !/header_up\s+X-Real-IP\s+\{client_ip\}/i.test(caddyfile)
+) {
+  fail("Caddyfile does not preserve Railway's canonical client IP for API rate limits and audit.");
+}
+
 const webManifest = JSON.parse(
   readFileSync(join(process.cwd(), "deploy", "railway", "web", "railway.json"), "utf8"),
 );
