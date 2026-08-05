@@ -11,6 +11,7 @@
     "<rootDir>/forensics/forensics.service.spec.ts",
     "<rootDir>/bills/bill-state.projection.spec.ts",
     "<rootDir>/bills/bill-split-resume.integration.spec.ts",
+    "<rootDir>/orders/order-cancel-financial-floor.integration.spec.ts",
     "<rootDir>/cash-registers/cash-register-state.projection.spec.ts",
     "<rootDir>/table-sessions/table-session-state.projection.spec.ts",
     "<rootDir>/orders/order-state.projection.spec.ts",

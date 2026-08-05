@@ -30,6 +30,7 @@ import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
 } from '../domain-events/domain-events.service';
+import { assertBillTotalCoversPaid } from '../bills/bill-financial-floor';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
@@ -2171,6 +2172,8 @@ export class OrdersService {
       subtotalCents + bill.serviceFeeCents - bill.discountCents,
       0,
     );
+
+    assertBillTotalCoversPaid({ totalCents, paidCents: bill.paidCents });
 
     const status =
       bill.status === BillStatus.OPEN

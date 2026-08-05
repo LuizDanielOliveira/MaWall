@@ -1,0 +1,297 @@
+import { randomUUID } from 'node:crypto';
+import type { ConfigService } from '@nestjs/config';
+import {
+  BillStatus,
+  OrderItemStatus,
+  OrderStatus,
+  PaymentMethod,
+  TableSessionStatus,
+  TableStatus,
+} from '@prisma/client';
+import type { AuditLogService } from '../audit/audit.service';
+import type { JwtPayload } from '../auth/auth.types';
+import type { CashWalletService } from '../cash-registers/cash-wallet.service';
+import { PrismaService } from '../database/prisma.service';
+import { NOOP_DOMAIN_EVENTS } from '../domain-events/domain-events.service';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import type { StockService } from '../inventory/stock.service';
+import type { RealtimeService } from '../realtime/realtime.service';
+import type { SettingsService } from '../settings/settings.service';
+import { BillsService } from '../bills/bills.service';
+import { OrdersService } from './orders.service';
+
+jest.setTimeout(30_000);
+
+const ORDER_TOTAL_CENTS = 4_000;
+const PARTIAL_PAYMENT_CENTS = 2_500;
+
+describe('OrdersService cancellation financial floor', () => {
+  let prisma: PrismaService;
+  let bills: BillsService;
+  let orders: OrdersService;
+  const tenantIds = new Set<string>();
+
+  beforeAll(async () => {
+    const databaseUrl = process.env.DATABASE_URL;
+    const schema = process.env.TEST_DATABASE_SCHEMA;
+    if (!databaseUrl || !schema || !/^mawall_test_[a-z0-9_]+$/i.test(schema)) {
+      throw new Error('Disposable test database context is required');
+    }
+
+    prisma = new PrismaService(configService(databaseUrl));
+    await prisma.onModuleInit();
+
+    const audit = {
+      create: jest.fn().mockResolvedValue(undefined),
+    } as unknown as AuditLogService;
+    const realtime = {
+      emitToBranch: jest.fn(),
+      emitToSession: jest.fn(),
+    } as unknown as RealtimeService;
+    const settings = {
+      ensureBranchSettings: jest.fn().mockResolvedValue({
+        blockBillRequestWithPendingProduction: false,
+        allowCourtesy: false,
+        requireCourtesyReason: true,
+        requireOpenCashRegisterForPayments: false,
+        allowPartialPayments: true,
+        allowOverpayment: false,
+        allowDiscounts: true,
+        requireDiscountReason: false,
+        defaultDiscountLimitPercent: 100,
+        serviceFeePercent: 0,
+        requireCancelReason: false,
+        allowCancelSentOrderBeforePreparation: true,
+      }),
+    } as unknown as SettingsService;
+    const stock = {
+      consumeOrderItemsAtTiming: jest.fn().mockResolvedValue(undefined),
+    } as unknown as StockService;
+    const wallet = {
+      holdWithin: jest.fn().mockResolvedValue(undefined),
+    } as unknown as CashWalletService;
+
+    bills = new BillsService(
+      prisma,
+      audit,
+      realtime,
+      settings,
+      stock,
+      wallet,
+      NOOP_DOMAIN_EVENTS,
+      new IdempotencyService(prisma),
+    );
+    orders = new OrdersService(
+      prisma,
+      audit,
+      realtime,
+      settings,
+      stock,
+      NOOP_DOMAIN_EVENTS,
+    );
+  });
+
+  afterEach(async () => {
+    if (tenantIds.size === 0) return;
+    const tenantId = { in: [...tenantIds] };
+    await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
+    await prisma.idempotencyKey.deleteMany({ where: { tenantId } });
+    await prisma.order.deleteMany({ where: { tenantId } });
+    await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    tenantIds.clear();
+  });
+
+  afterAll(async () => {
+    await prisma.onModuleDestroy();
+  });
+
+  it('recusa cancelar pedido enviado quando remover seus itens deixaria a conta abaixo do recebido', async () => {
+    const fixture = await seedSentOrder(prisma);
+    tenantIds.add(fixture.tenantId);
+    const user = actor(fixture.tenantId, fixture.branchId);
+
+    await bills.requestPayment(user, fixture.billId, {});
+    await bills.registerPayment(
+      user,
+      fixture.billId,
+      {
+        method: PaymentMethod.CASH,
+        amountCents: PARTIAL_PAYMENT_CENTS,
+      },
+      `partial-payment-${randomUUID()}`,
+    );
+
+    const partiallyPaid = await bills.findOne(user, fixture.billId);
+    expect(partiallyPaid.status).toBe(BillStatus.PARTIALLY_PAID);
+    expect(partiallyPaid.totalCents).toBe(ORDER_TOTAL_CENTS);
+    expect(partiallyPaid.paidCents).toBe(PARTIAL_PAYMENT_CENTS);
+
+    await expect(
+      orders.cancel(user, fixture.orderId, {
+        reason: 'Cliente desistiu antes do preparo',
+      }),
+    ).rejects.toThrow('abaixo do que ja foi recebido');
+
+    const [order, bill, billItem] = await Promise.all([
+      prisma.order.findUniqueOrThrow({
+        where: { id: fixture.orderId },
+        include: { items: true },
+      }),
+      prisma.bill.findUniqueOrThrow({ where: { id: fixture.billId } }),
+      prisma.billItem.findUniqueOrThrow({ where: { id: fixture.billItemId } }),
+    ]);
+
+    expect(order.status).toBe(OrderStatus.SENT);
+    expect(order.items).toHaveLength(1);
+    expect(order.items[0].status).toBe(OrderItemStatus.SENT);
+    expect(billItem.orderItemId).toBe(fixture.orderItemId);
+    expect(bill.totalCents).toBe(ORDER_TOTAL_CENTS);
+    expect(bill.paidCents).toBe(PARTIAL_PAYMENT_CENTS);
+    expect(bill.status).toBe(BillStatus.PARTIALLY_PAID);
+  });
+});
+
+async function seedSentOrder(prisma: PrismaService) {
+  const tenantId = randomUUID();
+  const branchId = randomUUID();
+  const tableId = randomUUID();
+  const tableSessionId = randomUUID();
+  const productId = randomUUID();
+  const orderId = randomUUID();
+  const orderItemId = randomUUID();
+  const billId = randomUUID();
+  const billItemId = randomUUID();
+  const sentAt = new Date();
+
+  await prisma.tenant.create({
+    data: {
+      id: tenantId,
+      name: 'Order cancellation financial floor tenant',
+      slug: `order-cancel-floor-${randomUUID()}`,
+      branches: {
+        create: {
+          id: branchId,
+          name: 'Principal',
+          slug: `order-cancel-floor-branch-${randomUUID()}`,
+        },
+      },
+    },
+  });
+  await prisma.restaurantTable.create({
+    data: {
+      id: tableId,
+      tenantId,
+      branchId,
+      code: `M-${randomUUID().slice(0, 8)}`,
+      capacity: 4,
+      status: TableStatus.OCCUPIED,
+    },
+  });
+  await prisma.tableSession.create({
+    data: {
+      id: tableSessionId,
+      tenantId,
+      branchId,
+      tableId,
+      status: TableSessionStatus.OPEN,
+      openedBy: 'integration-actor',
+    },
+  });
+  await prisma.restaurantTable.update({
+    where: { id: tableId },
+    data: { currentSessionId: tableSessionId },
+  });
+  await prisma.product.create({
+    data: {
+      id: productId,
+      tenantId,
+      branchId,
+      name: 'Item enviado',
+      priceCents: ORDER_TOTAL_CENTS,
+    },
+  });
+  await prisma.order.create({
+    data: {
+      id: orderId,
+      tenantId,
+      branchId,
+      tableSessionId,
+      status: OrderStatus.SENT,
+      subtotalCents: ORDER_TOTAL_CENTS,
+      totalCents: ORDER_TOTAL_CENTS,
+      sentAt,
+      createdBy: 'integration-actor',
+    },
+  });
+  await prisma.orderItem.create({
+    data: {
+      id: orderItemId,
+      tenantId,
+      branchId,
+      orderId,
+      productId,
+      quantity: 1,
+      unitPriceCents: ORDER_TOTAL_CENTS,
+      status: OrderItemStatus.SENT,
+      sentAt,
+    },
+  });
+  await prisma.bill.create({
+    data: {
+      id: billId,
+      tenantId,
+      branchId,
+      tableSessionId,
+      status: BillStatus.OPEN,
+      subtotalCents: ORDER_TOTAL_CENTS,
+      totalCents: ORDER_TOTAL_CENTS,
+    },
+  });
+  await prisma.billItem.create({
+    data: {
+      id: billItemId,
+      tenantId,
+      branchId,
+      billId,
+      orderItemId,
+      nameSnapshot: 'Item enviado',
+      quantity: 1,
+      unitPriceCents: ORDER_TOTAL_CENTS,
+      totalCents: ORDER_TOTAL_CENTS,
+    },
+  });
+
+  return {
+    tenantId,
+    branchId,
+    orderId,
+    orderItemId,
+    billId,
+    billItemId,
+  };
+}
+
+function actor(tenantId: string, branchId: string): JwtPayload {
+  return {
+    sub: 'integration-actor',
+    tenantId,
+    branchId,
+    email: 'caixa@mawall.invalid',
+    authVersion: 1,
+  };
+}
+
+function configService(databaseUrl: string): ConfigService {
+  return {
+    get: jest.fn((key: string, fallback?: unknown) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      if (key === 'DATABASE_POOL_SIZE') return 2;
+      if (key === 'NODE_ENV') return 'test';
+      return fallback;
+    }),
+    getOrThrow: jest.fn((key: string) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      throw new Error(`Missing test configuration ${key}`);
+    }),
+  } as unknown as ConfigService;
+}

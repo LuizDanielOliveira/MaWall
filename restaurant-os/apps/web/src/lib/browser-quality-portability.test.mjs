@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   crossPlatformGeometryTolerance,
   crossPlatformLongFlowGeometryTolerance,
+  crossPlatformScopedGeometryTolerance,
   structuralContractDifferences,
 } from "../../../../scripts/lib/structural-visual-contract.mjs";
 
@@ -119,6 +120,74 @@ test("keeps long-flow drift bounded and top-of-page geometry strict", () => {
 
   assert.match(differences, /visualAnchors\[0\]\.rect4\.x/);
   assert.match(differences, /visualAnchors\[0\]\.rect4\.y/);
+  assert.match(differences, /visualAnchors\[0\]\.rect4\.width/);
+  assert.match(differences, /visualAnchors\[1\]\.rect4\.y/);
+});
+
+test("accepts only the measured cross-OS text flow drift in the mobile screen gate", () => {
+  const expected = {
+    path: "/app/floor",
+    viewport: "mobile",
+    visualAnchors: [
+      anchor(
+        { x: 20, y: 20, width: 196, height: 32 },
+        { tag: "header", id: null, classes: ["ros-screen-gate-brand"] },
+      ),
+      anchor(
+        { x: 20, y: 496, width: 352, height: 236 },
+        { tag: "nav", id: null, classes: ["ros-screen-gate-consultation"] },
+      ),
+    ],
+  };
+  const actual = {
+    ...expected,
+    visualAnchors: [
+      anchor(
+        { x: 20, y: 20, width: 168, height: 32 },
+        { tag: "header", id: null, classes: ["ros-screen-gate-brand"] },
+      ),
+      anchor(
+        { x: 20, y: 460, width: 352, height: 236 },
+        { tag: "nav", id: null, classes: ["ros-screen-gate-consultation"] },
+      ),
+    ],
+  };
+
+  assert.deepEqual(structuralContractDifferences(expected, actual), []);
+});
+
+test("rejects screen-gate drift beyond its scoped portability budget", () => {
+  const expected = {
+    path: "/app/floor",
+    viewport: "mobile",
+    visualAnchors: [
+      anchor({ x: 20, y: 20, width: 196, height: 32 }),
+      anchor({ x: 20, y: 496, width: 352, height: 236 }),
+    ],
+  };
+  const actual = {
+    ...expected,
+    visualAnchors: [
+      anchor({
+        x: 20,
+        y: 20,
+        width:
+          196 +
+          crossPlatformScopedGeometryTolerance["mobile:/app/floor"].width +
+          1,
+        height: 32,
+      }),
+      anchor({
+        x: 20,
+        y:
+          496 + crossPlatformScopedGeometryTolerance["mobile:/app/floor"].y + 1,
+        width: 352,
+        height: 236,
+      }),
+    ],
+  };
+  const differences = structuralContractDifferences(expected, actual).join("\n");
+
   assert.match(differences, /visualAnchors\[0\]\.rect4\.width/);
   assert.match(differences, /visualAnchors\[1\]\.rect4\.y/);
 });

@@ -44,6 +44,7 @@ import {
 } from '../domain-events/domain-events.service';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { requireIdempotencyKey } from '../domain-events/idempotency-key';
+import { assertBillTotalCoversPaid } from './bill-financial-floor';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto, BillSortMode } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
@@ -900,24 +901,6 @@ export class BillsService {
         user.tenantId,
         branchId,
       );
-
-      // O QUE JA FOI RECEBIDO E PISO — para QUALQUER conta, dividida ou nao.
-      //
-      // Esta guarda ja existia, mas morava dentro de `reproportionSplits`, que
-      // retorna cedo quando a conta nao tem partes. Ou seja: ela protegia o
-      // caminho raro e deixava passar o comum. Sem ela aqui, pagar 3900 de uma
-      // conta de 4000 e depois dar 800 de desconto fechava a conta em PAID com
-      // total 3200 e pago 3900 — 7 reais a mais na gaveta, sem troco, sem
-      // estorno e sem nada na auditoria dizendo que houve sobra.
-      //
-      // Recusar e nao "ajustar sozinho" porque devolver dinheiro e um ato com
-      // dono, valor e motivo: quem precisa reduzir abaixo do recebido tem de
-      // estornar antes, e o estorno ja e lancamento compensatorio auditado.
-      if (recalculated.totalCents < recalculated.paidCents) {
-        throw new BadRequestException(
-          'O desconto deixaria a conta abaixo do que ja foi recebido. Estorne o pagamento antes de aplicar este desconto.',
-        );
-      }
 
       // O desconto encolhe a CONTA; as partes sao um snapshot do total de
       // quando a mesa dividiu. Sem repropagar, cada quinhao continua cobrando o
@@ -2235,6 +2218,13 @@ export class BillsService {
       );
       return total + Math.max(0, payment.amountCents - reversed);
     }, 0);
+
+    // Recalcular uma conta nunca pode apagar valor que ja entrou no caixa.
+    // O caminho terminal e reservado ao estorno, que reduz o pago por um
+    // lancamento compensatorio auditado e pode reparar estados legados.
+    if (!recomputeTerminalFinancials) {
+      assertBillTotalCoversPaid({ totalCents, paidCents });
+    }
 
     const status =
       bill.status === BillStatus.CLOSED || bill.status === BillStatus.CANCELLED

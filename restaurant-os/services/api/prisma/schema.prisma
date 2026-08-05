@@ -1825,6 +1825,7 @@ model Order {
   // Sort PADRAO da listagem de pedidos. Sem ele o planner filtrava por
   // [tenantId, branchId] e ordenava o conjunto inteiro a cada pagina.
   @@index([tenantId, branchId, createdAt])
+  @@index([tenantId, branchId, origin, createdAt], map: "Order_tenant_branch_origin_created_idx")
   @@index([tenantId, branchId, sentAt])
   @@index([tableSessionId])
   @@index([tenantId, branchId, channel])
@@ -4540,7 +4541,7 @@ model ProductChannelPrice {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  product    Product               @relation(fields: [tenantId, branchId, productId], references: [tenantId, branchId, id], onDelete: Cascade)
+  product    Product               @relation(fields: [tenantId, branchId, productId], references: [tenantId, branchId, id], onDelete: Cascade, map: "ProductChannelPrice_product_fkey")
   connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "ProductChannelPrice_connection_fkey")
 
   @@unique([connectionId, productId])
