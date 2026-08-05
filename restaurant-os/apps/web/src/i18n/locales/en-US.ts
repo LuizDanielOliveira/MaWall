@@ -3509,6 +3509,8 @@ const enUS: TranslationResource = {
     errors: {
       login: "Error signing in",
       mfaConfirm: "Error confirming the second factor",
+      sessionEstablishment:
+        "Access was accepted, but this browser could not keep the session. Refresh the page and try again.",
     },
     login: {
       title: "Sign in to your shift",

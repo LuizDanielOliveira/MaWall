@@ -79,20 +79,37 @@
 	header /sw.js Cache-Control "no-cache"
 	header /assets/* Cache-Control "public, max-age=31536000, immutable"
 
-	# Caminho RELATIVO de proposito: o Caddy resolve contra o diretorio de
-	# trabalho do app, entao isto continua valendo se a imagem mudar o prefixo.
-	root * apps/web/dist
-
-	file_server {
-		hide .git
-		hide .env*
-	}
-
 	encode {
 		gzip
 		zstd
 	}
 
-	# SPA: qualquer rota desconhecida cai no index.html.
-	try_files {path} {path}.html {path}/index.html /index.html
+	# A autenticacao precisa ser first-party. `up.railway.app` e um sufixo
+	# publico, portanto o frontend e a API publicados em hosts Railway diferentes
+	# sao sites diferentes para o navegador. Safari/iOS bloqueia os cookies dessa
+	# chamada cross-site mesmo com `credentials: include` e `SameSite=None`.
+	#
+	# O proxy preserva o URI (`/api/...`) esperado pelo Nest e tambem encaminha o
+	# upgrade WebSocket do Socket.IO. O upstream e uma variavel SOMENTE de runtime
+	# do servico web; nunca recebe o prefixo VITE_ e nao entra no bundle.
+	@session_backend path /api /api/* /socket.io /socket.io/*
+	handle @session_backend {
+		reverse_proxy {$API_PROXY_UPSTREAM}
+	}
+
+	# Tudo que nao pertence ao backend e servido pelo SPA. Os `handle` sao
+	# mutuamente exclusivos, impedindo `try_files` de reescrever /api para HTML.
+	handle {
+		# Caminho RELATIVO de proposito: o Caddy resolve contra o diretorio de
+		# trabalho do app, entao isto continua valendo se a imagem mudar o prefixo.
+		root * apps/web/dist
+
+		# SPA: qualquer rota desconhecida cai no index.html.
+		try_files {path} {path}.html {path}/index.html /index.html
+
+		file_server {
+			hide .git
+			hide .env*
+		}
+	}
 }

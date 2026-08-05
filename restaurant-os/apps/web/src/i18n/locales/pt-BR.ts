@@ -3508,6 +3508,8 @@ const ptBR = {
     errors: {
       login: "Erro ao fazer login",
       mfaConfirm: "Erro ao confirmar o segundo fator",
+      sessionEstablishment:
+        "O acesso foi aceito, mas este navegador não conseguiu manter a sessão. Atualize a página e tente novamente.",
     },
     login: {
       title: "Entre no seu turno",

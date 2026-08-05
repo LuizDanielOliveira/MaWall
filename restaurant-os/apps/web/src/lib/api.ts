@@ -4,6 +4,7 @@ import {
   clearPaymentIntentIdempotencyKey,
   paymentIntentIdempotencyKey,
 } from "./payment-intent-idempotency.js";
+import { shouldEndSessionAfterRefreshFailure } from "./auth-refresh-policy.js";
 
 type QueryPrimitive = string | number | boolean | null | undefined;
 type QueryParams = Record<string, QueryPrimitive>;
@@ -169,15 +170,16 @@ function tryRefresh(): Promise<boolean> {
           return true;
         }
 
-        refreshBlocked = true;
-        notifyAuthExpired();
+        if (shouldEndSessionAfterRefreshFailure(response.status)) {
+          refreshBlocked = true;
+          notifyAuthExpired();
+        }
         return false;
       })
-      .catch(() => {
-        refreshBlocked = true;
-        notifyAuthExpired();
-        return false;
-      })
+      // Falha de rede ou 5xx nao prova que a credencial morreu. Manter o
+      // estado permite tentar novamente quando a conectividade voltar, em vez
+      // de expulsar o operador do turno com uma falsa "sessao expirada".
+      .catch(() => false)
       .finally(() => {
         refreshPromise = null;
       });
@@ -4687,6 +4689,21 @@ export type PrintLogInput = {
   layout?: string;
 };
 
+/**
+ * O corpo 2xx do login prova apenas que a senha foi aceita. A sessao so existe
+ * no navegador depois que ele persiste e reapresenta o cookie httpOnly. Essa
+ * confirmacao evita o flash "entrou -> sessao expirada" e trava regressao de
+ * proxy/cookie antes de liberar qualquer tela operacional.
+ */
+async function confirmCookieSession(response: LoginSuccessResponse) {
+  try {
+    const user = await apiFetch<AuthUser>("/auth/me");
+    return { ...response, user };
+  } catch {
+    throw new Error(i18n.t("auth.errors.sessionEstablishment"));
+  }
+}
+
 export const api = {
   request: apiFetch,
 
@@ -4694,9 +4711,11 @@ export const api = {
     return apiFetch<LoginResponse>("/auth/login", {
       method: "POST",
       body: { email, password, remember },
-    }).then((response) => {
+    }).then(async (response) => {
       resetAuthSessionState();
-      return response;
+      return response.mfaRequired
+        ? response
+        : confirmCookieSession(response);
     });
   },
 
@@ -4721,9 +4740,9 @@ export const api = {
     return apiFetch<LoginSuccessResponse>("/auth/mfa/login/complete", {
       method: "POST",
       body: { challengeToken, type, code },
-    }).then((response) => {
+    }).then(async (response) => {
       resetAuthSessionState();
-      return response;
+      return confirmCookieSession(response);
     });
   },
 

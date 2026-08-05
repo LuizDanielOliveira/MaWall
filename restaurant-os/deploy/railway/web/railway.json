@@ -4,6 +4,7 @@
     "builder": "RAILPACK",
     "watchPatterns": [
       "/restaurant-os/apps/web/**",
+      "/restaurant-os/Caddyfile",
       "/restaurant-os/packages/**",
       "/restaurant-os/patches/**",
       "/restaurant-os/.dockerignore",

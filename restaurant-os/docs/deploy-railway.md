@@ -182,6 +182,29 @@ de decifrar seu secret handle. Nao consulte nem copie `secretRef` no diagnostico
 Configure na API, conforme o dominio real, `CORS_ORIGIN`, `FRONTEND_URL`,
 cookies e `TRUST_PROXY`.
 
+### Sessao mobile first-party
+
+O painel autenticado nao pode chamar o dominio publico da API diretamente. O
+dominio `up.railway.app` esta na Public Suffix List; portanto dois servicos
+Railway publicados sao sites diferentes, e Safari/iOS bloqueia o cookie da API
+como terceiro mesmo com `SameSite=None` e `credentials: include`.
+
+No servico **Web**, configure:
+
+- `API_PROXY_UPSTREAM=http://${{intelligent-charm.RAILWAY_PRIVATE_DOMAIN}}:${{intelligent-charm.PORT}}`
+  (runtime do Caddy; nunca use prefixo `VITE_` para DNS privado);
+- `VITE_API_URL=https://<dominio-publico-do-web>/api`;
+- `VITE_REALTIME_URL=https://<dominio-publico-do-web>/realtime`;
+- remova `VITE_SOCKET_URL` ou mantenha-o com a mesma origem apenas como fallback.
+
+O `Caddyfile` encaminha `/api` e `/socket.io` para o upstream privado sem
+remover o prefixo. Assim, cookies de acesso, refresh e CSRF pertencem ao dominio
+que aparece na barra do navegador, e o upgrade WebSocket usa a mesma sessao.
+Promova a mudanca de proxy e as variaveis no mesmo deploy; apontar o bundle para
+`/api` antes de o proxy existir transforma as chamadas em fallback HTML do SPA.
+Depois do deploy, prove `GET <web>/api/health` como JSON da API e um handshake em
+`<web>/socket.io/?EIO=4&transport=polling` antes de considerar o mobile liberado.
+
 > **ANTES DO PROXIMO DEPLOY DA API: `METRICS_TOKEN` virou obrigatorio.**
 > O preflight passou a reprovar com `METRICS_TOKEN_REQUIRED` quando o segredo
 > falta ou tem menos de 32 caracteres uteis, e ele roda tanto no `preDeploy`

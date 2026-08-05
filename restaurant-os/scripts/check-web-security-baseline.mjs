@@ -85,6 +85,19 @@ for (const [header, value] of requiredHeaders) {
 if (!/try_files\s+.*\/index\.html/.test(caddyfile)) {
   fail("Caddyfile does not fall back to /index.html; deep links would 404 on reload.");
 }
+// `up.railway.app` consta na Public Suffix List: dois servicos Railway sao
+// sites diferentes, e Safari/iOS bloqueia o cookie de autenticacao da API como
+// terceiro. O Caddy precisa tornar HTTP e o handshake Socket.IO first-party.
+if (
+  !/@session_backend\s+path\s+\/api\s+\/api\/\*\s+\/socket\.io\s+\/socket\.io\/\*/.test(
+    caddyfile,
+  ) ||
+  !/handle\s+@session_backend\s*\{\s*reverse_proxy\s+\{\$API_PROXY_UPSTREAM\}/s.test(
+    caddyfile,
+  )
+) {
+  fail("Caddyfile does not proxy /api and /socket.io through the first-party web origin.");
+}
 
 const webManifest = JSON.parse(
   readFileSync(join(process.cwd(), "deploy", "railway", "web", "railway.json"), "utf8"),

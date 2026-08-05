@@ -266,6 +266,7 @@ function validateWebManifest(manifest, rootManifest) {
   );
   for (const requiredPath of [
     "/restaurant-os/apps/web/**",
+    "/restaurant-os/Caddyfile",
     "/restaurant-os/packages/**",
     "/restaurant-os/patches/**",
     "/restaurant-os/.dockerignore",
