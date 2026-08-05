@@ -102,9 +102,9 @@ if (
 const webManifest = JSON.parse(
   readFileSync(join(process.cwd(), "deploy", "railway", "web", "railway.json"), "utf8"),
 );
-if (!/serve\.mjs|web@?\s*start|--filter @restaurant-os\/web start/.test(webManifest.deploy?.startCommand ?? "")) {
+if (webManifest.deploy?.startCommand !== undefined) {
   fail(
-    "Railway web service does not start the hardened SPA server; security headers would not be emitted in production.",
+    "Railway web static image must let Caddy start; a Node startCommand is unavailable in that image.",
   );
 }
 

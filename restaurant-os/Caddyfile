@@ -36,8 +36,6 @@
 		format json
 	}
 
-	respond /health 200
-
 	header {
 		# Enquadramento e a lacuna que os cookies SameSite=None tornam explorável.
 		X-Frame-Options "DENY"
@@ -82,6 +80,12 @@
 	encode {
 		gzip
 		zstd
+	}
+
+	# Liveness do servidor estatico. Precisa ser um `handle`: diretivas soltas
+	# sao reordenadas pelo Caddy e o fallback do SPA poderia capturar /health.
+	handle /health {
+		respond 200
 	}
 
 	# A autenticacao precisa ser first-party. `up.railway.app` e um sufixo

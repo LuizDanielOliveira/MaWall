@@ -98,6 +98,9 @@ fixado com hash pelo campo `packageManager`; nao use `latest` em producao.
   `deploy:preflight:consumer`. Todos aguardam o catalogo estrito e **nunca**
   executam migration.
 - A API so recebe trafego quando `GET /api/health/ready` retorna `200`.
+- O Web usa a imagem estatica do Railpack/Caddy (sem `startCommand`) e so recebe
+  trafego quando o proprio proxy responde `GET /api/health/ready` com `200`;
+  isso falha o rollout se `API_PROXY_UPSTREAM` estiver ausente ou inalcançavel.
 - `ON_FAILURE` tem tres tentativas, evitando um crash loop ilimitado.
 - Overlap preserva disponibilidade durante a troca. Draining concede 45 s para
   API, 60 s para critical/outbound/consumer e 90 s para analytics encerrarem
@@ -202,8 +205,10 @@ remover o prefixo. Assim, cookies de acesso, refresh e CSRF pertencem ao dominio
 que aparece na barra do navegador, e o upgrade WebSocket usa a mesma sessao.
 Promova a mudanca de proxy e as variaveis no mesmo deploy; apontar o bundle para
 `/api` antes de o proxy existir transforma as chamadas em fallback HTML do SPA.
-Depois do deploy, prove `GET <web>/api/health` como JSON da API e um handshake em
-`<web>/socket.io/?EIO=4&transport=polling` antes de considerar o mobile liberado.
+Depois do deploy, prove `GET <web>/api/health` como JSON da API e um handshake
+WebSocket em `<web>/socket.io/?EIO=4&transport=websocket` antes de considerar o
+mobile liberado. O gateway desabilita polling deliberadamente; um probe HTTP
+com `transport=polling` deve responder `400` e nao certifica o proxy realtime.
 
 > **ANTES DO PROXIMO DEPLOY DA API: `METRICS_TOKEN` virou obrigatorio.**
 > O preflight passou a reprovar com `METRICS_TOKEN_REQUIRED` quando o segredo
