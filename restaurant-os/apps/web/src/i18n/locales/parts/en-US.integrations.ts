@@ -74,6 +74,21 @@ const enUSIntegrations: IntegrationsResource = {
         loading: "Checking each item…",
         loadError: "Could not build the checklist right now.",
         empty: "No readiness item for this account.",
+        next: {
+          label: "Next step",
+          allReady: "Everything is ready to serve real customers.",
+          running: "Running…",
+          merchantHint:
+            "This is resolved in the Partner Portal — it cannot be confirmed from here.",
+          actions: {
+            sync: "Sync now",
+            test: "Test connection",
+            goTo: "Go to the panel",
+          },
+        },
+        list: {
+          toggle: "Show the {{count}} checklist items",
+        },
         status: {
           READY: "Ready",
           BLOCKED: "Blocked",
@@ -797,6 +812,9 @@ const enUSIntegrations: IntegrationsResource = {
         degraded: "Degraded",
         paused: "Paused",
         disconnected: "Disconnected",
+        // The channel authenticates but no event comes in. Saying just
+        // "Active" here already cost hours of blind hunting.
+        notReceiving: "{{status}}, but not receiving",
       },
     },
     partners: {

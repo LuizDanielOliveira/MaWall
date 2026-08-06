@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   CircleHelp,
   ShieldCheck,
@@ -8,7 +8,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { api, type IntegrationReadinessItem } from "../../lib/api";
+import { type IntegrationReadinessItem } from "../../lib/api";
+import {
+  useIntegrationReadiness,
+  type ReadinessAction,
+} from "../../lib/integration-readiness";
 import { usePermissions } from "../../auth/permissions";
 
 /**
@@ -27,6 +31,14 @@ import { usePermissions } from "../../auth/permissions";
  *     NOVO do servidor aparece legivel em vez de sumir.
  *  2. `UNKNOWN` nunca conta como pronto. O placar soma READY e so READY; o
  *     resto e trabalho, inclusive o que nao da para provar daqui.
+ *
+ * HIERARQUIA (2026-08-06). Antes os 14 itens saiam numa lista chapada, todos
+ * do mesmo tamanho, num painel la embaixo. O checklist estava CERTO — dizia
+ * "recebimento de eventos BLOQUEADO" e "produtos sem mapeamento: 1" — e
+ * mesmo assim custou horas descobrir isso, porque o dono lia o badge verde do
+ * topo e parava ali. Agora o painel abre pelo PROXIMO bloqueio, com o botao
+ * que o resolve, e o resto fica colapsado: quem quiser auditar os 14 abre;
+ * quem quiser trabalhar ve um passo por vez.
  */
 
 const STATUS_ICON = {
@@ -42,6 +54,28 @@ const STATUS_TONE = {
   ACTION_REQUIRED: "is-action",
   UNKNOWN: "is-unknown",
 } as const;
+
+/**
+ * Item -> acao no proprio painel de integracoes. Lista EXPLICITA: um item sem
+ * entrada aqui simplesmente nao ganha botao, o que e melhor do que oferecer um
+ * atalho que nao resolve aquele item.
+ */
+const ITEM_ACTION: Record<string, ReadinessAction> = {
+  connection_active: "test",
+  polling_recent: "sync",
+};
+
+/**
+ * Item -> ancora do painel que resolve. Sao ids que ja existem no DOM desta
+ * tela; se um deles sumir, `focusPanel` nao acha e o clique vira no-op em vez
+ * de erro — mas o teste de contrato abaixo existe para isso nao passar batido.
+ */
+const ITEM_ANCHOR: Record<string, string> = {
+  products_unmapped: "integration-issues",
+  catalog_published: "catalog-publication-title",
+  commission_configured: "integration-commission-title",
+  webhook_public_url: "integration-webhook-url-title",
+};
 
 /**
  * Evidencia do servidor -> linhas `chave: valor`.
@@ -60,6 +94,31 @@ function evidenceLines(evidence: IntegrationReadinessItem["evidence"]) {
           : JSON.stringify(value)
       }`,
   );
+}
+
+/**
+ * Leva o olho ate o painel que resolve o item.
+ *
+ * `scrollIntoView` sozinho move a pagina e deixa o teclado para tras; por isso
+ * o alvo tambem recebe foco. `tabindex=-1` e o jeito padrao de focar um
+ * container que nao e controle. Respeita `prefers-reduced-motion`: rolagem
+ * suave em quem pediu para nao animar e desconforto, nao charme.
+ */
+function focusPanel(anchorId: string) {
+  if (typeof document === "undefined") return;
+  const anchor = document.getElementById(anchorId);
+  if (!anchor) return;
+  const target = (anchor.closest("section") ?? anchor) as HTMLElement;
+  const reduced =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  target.scrollIntoView({
+    behavior: reduced ? "auto" : "smooth",
+    block: "start",
+  });
+  if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
 }
 
 function ReadinessRow({ item }: { item: IntegrationReadinessItem }) {
@@ -109,30 +168,112 @@ function ReadinessRow({ item }: { item: IntegrationReadinessItem }) {
   );
 }
 
-export function IntegrationReadinessPanel({ token }: { token: string }) {
+/**
+ * O bloco de cima: UM item, o que trava agora, com o caminho para resolver.
+ */
+function NextBlocker({
+  item,
+  onAction,
+  busyAction,
+}: {
+  item: IntegrationReadinessItem;
+  onAction?: (action: ReadinessAction) => void;
+  busyAction?: ReadinessAction | null;
+}) {
+  const { t } = useTranslation();
+  const tone = STATUS_TONE[item.status] ?? "is-unknown";
+  const Icon = STATUS_ICON[item.status] ?? CircleHelp;
+  const title = t(`integrations.center.readiness.items.${item.key}.title`, {
+    defaultValue: item.title,
+  });
+  const detail = t(`integrations.center.readiness.items.${item.key}.detail`, {
+    defaultValue: item.detail,
+  });
+  const action = ITEM_ACTION[item.key];
+  const anchor = ITEM_ANCHOR[item.key];
+  const running = Boolean(action && busyAction === action);
+
+  return (
+    <div className={`integration-readiness-next ${tone}`}>
+      <span className="integration-readiness-next-label">
+        {t("integrations.center.readiness.next.label")}
+      </span>
+      <div className="integration-readiness-line">
+        <Icon size={16} aria-hidden="true" />
+        <strong>{title}</strong>
+        <span className={`integration-readiness-chip ${tone}`}>
+          {t(`integrations.center.readiness.status.${item.status}`)}
+        </span>
+        <span
+          className={`integration-readiness-owner is-${item.owner.toLowerCase()}`}
+        >
+          {item.owner === "MERCHANT" ? (
+            <UserRoundCog size={11} aria-hidden="true" />
+          ) : (
+            <ShieldCheck size={11} aria-hidden="true" />
+          )}
+          {t(`integrations.center.readiness.owner.${item.owner}`)}
+        </span>
+      </div>
+      <p>{detail}</p>
+      {evidenceLines(item.evidence).map((line) => (
+        <code className="integration-readiness-evidence" key={line}>
+          {line}
+        </code>
+      ))}
+      <div className="integration-readiness-next-actions">
+        {action && onAction ? (
+          <button
+            type="button"
+            className="cust-primary"
+            onClick={() => onAction(action)}
+            disabled={running}
+          >
+            {running
+              ? t("integrations.center.readiness.next.running")
+              : t(`integrations.center.readiness.next.actions.${action}`)}
+            <ArrowRight size={13} aria-hidden="true" />
+          </button>
+        ) : anchor ? (
+          <button
+            type="button"
+            className="cust-primary"
+            onClick={() => focusPanel(anchor)}
+          >
+            {t("integrations.center.readiness.next.actions.goTo")}
+            <ArrowRight size={13} aria-hidden="true" />
+          </button>
+        ) : null}
+        {/* Item do lojista sem atalho no sistema: dizer ONDE se resolve vale
+            mais do que um botao que nao existe. Homologacao e rotacao de
+            segredo vivem no Portal do parceiro e nenhuma API devolve isso. */}
+        {!action && !anchor && item.owner === "MERCHANT" && (
+          <span className="integration-readiness-next-hint">
+            {t("integrations.center.readiness.next.merchantHint")}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function IntegrationReadinessPanel({
+  token,
+  onAction,
+  busyAction,
+}: {
+  token: string;
+  onAction?: (action: ReadinessAction) => void;
+  busyAction?: ReadinessAction | null;
+}) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const canView = can("settings.view");
-
-  const readiness = useQuery({
-    queryKey: ["integrations", "readiness"],
-    queryFn: () => api.integrationReadiness(token),
-    enabled: Boolean(token) && canView,
-  });
+  const readiness = useIntegrationReadiness(token);
 
   if (!canView) return null;
 
-  const data = readiness.data ?? null;
-  const items = data?.items ?? [];
-  // Placar do servidor e a fonte; a contagem local so existe como rede de
-  // seguranca se um payload antigo nao trouxer os totais. READY e o UNICO
-  // status que conta — UNKNOWN nao e meio pronto.
-  const readyCount =
-    typeof data?.readyCount === "number"
-      ? data.readyCount
-      : items.filter((item) => item.status === "READY").length;
-  const totalCount =
-    typeof data?.totalCount === "number" ? data.totalCount : items.length;
+  const { items, readyCount, totalCount, nextBlocker } = readiness;
 
   return (
     <section
@@ -164,7 +305,7 @@ export function IntegrationReadinessPanel({ token }: { token: string }) {
           <button
             type="button"
             className="cust-ghost"
-            onClick={() => void readiness.refetch()}
+            onClick={readiness.refetch}
           >
             {t("integrations.center.retry")}
           </button>
@@ -174,11 +315,36 @@ export function IntegrationReadinessPanel({ token }: { token: string }) {
           {t("integrations.center.readiness.empty")}
         </p>
       ) : (
-        <ul className="integration-readiness-list">
-          {items.map((item) => (
-            <ReadinessRow key={item.key} item={item} />
-          ))}
-        </ul>
+        <>
+          {nextBlocker ? (
+            <NextBlocker
+              item={nextBlocker}
+              onAction={onAction}
+              busyAction={busyAction}
+            />
+          ) : (
+            <div className="integration-readiness-next is-ready">
+              <CheckCircle2 size={16} aria-hidden="true" />
+              <strong>{t("integrations.center.readiness.next.allReady")}</strong>
+            </div>
+          )}
+
+          {/* O resto continua inteiro e auditavel, so que fechado. `<details>`
+              e nativo: abre sem estado nosso, funciona com teclado e o
+              navegador acha texto fechado no Ctrl+F. */}
+          <details className="integration-readiness-rest">
+            <summary>
+              {t("integrations.center.readiness.list.toggle", {
+                count: totalCount,
+              })}
+            </summary>
+            <ul className="integration-readiness-list">
+              {items.map((item) => (
+                <ReadinessRow key={item.key} item={item} />
+              ))}
+            </ul>
+          </details>
+        </>
       )}
     </section>
   );

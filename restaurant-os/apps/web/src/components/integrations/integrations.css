@@ -182,6 +182,24 @@
   background: var(--ros-danger-soft);
   color: var(--ros-danger);
 }
+/* Conectada e sem receber evento. VENCE o verde de `is-active` — vem depois na
+   cascata de proposito: um canal parado nao pode se anunciar saudavel so
+   porque a credencial ainda autentica. */
+.integration-status.is-stalled {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning);
+}
+.integration-status-stack {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+  text-align: end;
+}
+.integration-status-score {
+  color: var(--ros-text-muted);
+  font-size: 10px;
+  font-weight: 700;
+}
 .integration-actions {
   margin: 15px 0;
 }
@@ -1976,6 +1994,97 @@
 /* UNKNOWN nao e meio pronto: tom neutro, jamais verde. */
 .integration-readiness-item.is-unknown > svg {
   color: var(--ros-text-muted);
+}
+
+/* PROXIMO BLOQUEIO.
+   Um item so, em tamanho de manchete, com a borda tingida pela gravidade. E o
+   contrato visual do painel: o que trava agora tem peso diferente dos outros
+   treze, senao volta a ser uma lista chapada onde nada chama. */
+.integration-readiness-next {
+  display: grid;
+  gap: 5px;
+  padding: 12px 13px;
+  border: 1px solid var(--ros-border);
+  border-inline-start-width: 3px;
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+
+.integration-readiness-next.is-blocked {
+  border-inline-start-color: var(--ros-danger-strong);
+}
+
+.integration-readiness-next.is-action {
+  border-inline-start-color: var(--ros-warning-strong);
+}
+
+.integration-readiness-next.is-unknown {
+  border-inline-start-color: var(--ros-text-muted);
+}
+
+/* Tudo pronto vira uma linha calma, nao um cartao de alarme verde. */
+.integration-readiness-next.is-ready {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-inline-start-color: var(--ros-success-strong);
+  color: var(--ros-text);
+  font-size: 12px;
+}
+
+.integration-readiness-next.is-ready > svg {
+  color: var(--ros-success-strong);
+}
+
+.integration-readiness-next-label {
+  color: var(--ros-text-muted);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.integration-readiness-next p {
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.integration-readiness-next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: 4px;
+}
+
+.integration-readiness-next-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.integration-readiness-next-hint {
+  color: var(--ros-text-muted);
+  font-size: 10.5px;
+}
+
+/* Os 14 continuam inteiros, so que fechados: auditoria sob demanda. */
+.integration-readiness-rest > summary {
+  cursor: pointer;
+  padding-block: 4px;
+  color: var(--ros-text-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.integration-readiness-rest > summary:hover {
+  color: var(--ros-text);
+}
+
+.integration-readiness-rest > .integration-readiness-list {
+  margin-block-start: 7px;
 }
 
 .integration-readiness-line {

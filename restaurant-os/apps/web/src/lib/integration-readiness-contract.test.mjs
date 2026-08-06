@@ -28,6 +28,12 @@ const read = (relative) =>
 
 const apiSource = read("./api.ts");
 const panel = read("../components/integrations/IntegrationReadinessPanel.tsx");
+/**
+ * A leitura do checklist (hook + escolha do proximo bloqueio) mora fora do
+ * componente: arquivo de componente que exporta funcao quebra o fast refresh
+ * e consome o teto de `react-refresh/only-export-components`.
+ */
+const readinessLib = read("./integration-readiness.ts");
 const widget = read("../components/integrations/ChannelWidgetSlot.tsx");
 const center = read("../components/integrations/IntegrationCenter.tsx");
 const css = read("../components/integrations/integrations.css");
@@ -127,25 +133,29 @@ test("NO checklist copy is hardcoded in the component — everything comes by ke
 
 test("UNKNOWN never counts as ready and never wears the success tone", () => {
   assert.match(
-    panel,
+    readinessLib,
     /items\.filter\(\(item\) => item\.status === "READY"\)\.length/,
     "o placar local so pode somar READY",
   );
   assert.match(panel, /UNKNOWN: CircleHelp/);
   assert.match(panel, /UNKNOWN: "is-unknown"/);
-  const unknownIcon = css.slice(
-    css.indexOf(".integration-readiness-item.is-unknown > svg {"),
-    css.indexOf(".integration-readiness-line {"),
-  );
+  // A fatia vai do seletor ate o FECHAMENTO da propria regra. Antes ia ate o
+  // proximo seletor conhecido, e entao qualquer regra nova escrita no meio caia
+  // dentro da amostra: um `.integration-readiness-next.is-ready` legitimo, com
+  // token de sucesso, reprovava o teste do UNKNOWN. O que se quer garantir e o
+  // corpo desta regra, nao o vizinho.
+  const ruleBody = (selector) => {
+    const start = css.indexOf(selector);
+    assert.ok(start >= 0, `regra ausente no css: ${selector}`);
+    return css.slice(start, css.indexOf("}", start) + 1);
+  };
+  const unknownIcon = ruleBody(".integration-readiness-item.is-unknown > svg {");
   assert.match(unknownIcon, /var\(--ros-text-muted\)/);
   assert.ok(
     !unknownIcon.includes("--ros-success"),
     "UNKNOWN nao pode usar token de sucesso",
   );
-  const unknownChip = css.slice(
-    css.indexOf(".integration-readiness-chip.is-unknown {"),
-    css.indexOf(".integration-readiness-owner {"),
-  );
+  const unknownChip = ruleBody(".integration-readiness-chip.is-unknown {");
   assert.ok(
     !unknownChip.includes("--ros-success"),
     "a pilula UNKNOWN nao pode usar token de sucesso",
@@ -173,9 +183,13 @@ test("who resolves it is always on screen, and evidence is shown as data", () =>
 });
 
 test("the panel is gated by the permission the backend requires", () => {
+  // A permissao vale nos DOIS lados: o componente nao renderiza e a consulta
+  // nem sai. `&& enabled` entrou depois para o cabecalho nao chamar o servidor
+  // numa conta sem iFood; a permissao continua sendo pre-requisito.
   assert.match(panel, /const canView = can\("settings\.view"\);/);
-  assert.match(panel, /enabled: Boolean\(token\) && canView,/);
   assert.match(panel, /if \(!canView\) return null;/);
+  assert.match(readinessLib, /const canView = can\("settings\.view"\);/);
+  assert.match(readinessLib, /enabled: Boolean\(token\) && canView/);
 });
 
 test("the widget only embeds an HTTPS url, sandboxed without allow-same-origin", () => {
@@ -217,10 +231,10 @@ test("the widget url is read from the connection config, not invented", () => {
     center,
     /<ChannelWidgetSlot\s*key=\{`widget-\$\{selected\.publicId\}`\}\s*token=\{token as string\}\s*connection=\{selected\}\s*\/>/,
   );
-  assert.match(
-    center,
-    /<IntegrationReadinessPanel token=\{token as string\} \/>/,
-  );
+  // O painel continua sendo renderizado pelo centro com o token. A lista de
+  // props NAO entra no contrato: prende-la aqui fez este teste quebrar quando o
+  // painel ganhou `onAction`, sem que nada do comportamento protegido mudasse.
+  assert.match(center, /<IntegrationReadinessPanel\s+token=\{token as string\}/);
 });
 
 /**
@@ -376,4 +390,98 @@ test("every --ros token used by the readiness and widget styles flips in dark", 
       `token que nao flipa no dark: ${token}`,
     );
   }
+});
+
+/**
+ * HIERARQUIA DA TELA (2026-08-06).
+ *
+ * O checklist ja media tudo o que faltava — "recebimento de eventos
+ * BLOQUEADO", "produtos sem mapeamento: 1" — e mesmo assim custou horas
+ * descobrir, porque ele renderizava em setimo lugar, abaixo da dobra, enquanto
+ * o topo exibia um badge verde escrito "Ativa". A informacao existia; a ordem
+ * e que estava errada. Este bloco prende a ordem, o badge honesto e os atalhos
+ * do proximo bloqueio, que sao coisas faceis de desfazer sem perceber.
+ */
+test("readiness comes before every other panel of the connection", () => {
+  const readinessAt = center.indexOf("<IntegrationReadinessPanel");
+  const authorityAt = center.indexOf("<IntegrationAuthorityPanel");
+  const feesAt = center.indexOf("<ChannelFeesPanel");
+  assert.ok(readinessAt > 0, "o centro precisa renderizar o checklist");
+  assert.ok(
+    readinessAt < authorityAt && readinessAt < feesAt,
+    "o checklist tem que vir antes de autoridade e taxas: e ele que diz se algo funciona",
+  );
+});
+
+test("the header badge carries readiness, not just connection status", () => {
+  // O badge le o MESMO checklist do painel (uma consulta, duas leituras).
+  assert.match(center, /useIntegrationReadiness\(\s*token,/);
+  assert.match(panel, /useIntegrationReadiness\(token\)/);
+  assert.match(readinessLib, /queryKey: \["integrations", "readiness"\]/);
+  // Canal que autentica mas nao recebe evento nao pode se anunciar saudavel.
+  assert.match(center, /integrations\.center\.status\.notReceiving/);
+  assert.match(center, /readiness\.notReceiving/);
+  assert.match(center, /is-stalled/);
+  assert.match(css, /\.integration-status\.is-stalled \{/);
+  // O placar so aparece onde o checklist existe.
+  assert.match(center, /selected\.provider === "ifood" && readiness\.totalCount/);
+  for (const [name, catalog] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    assert.ok(
+      catalog.includes("notReceiving:"),
+      `${name} sem a chave de canal parado`,
+    );
+  }
+});
+
+test("the panel leads with one blocker and keeps the rest auditable", () => {
+  // Um item em destaque, escolhido por gravidade e desempatado pela ordem do
+  // servidor — sem o desempate estavel o destaque trocaria a cada refetch.
+  assert.match(readinessLib, /export function nextReadinessBlocker/);
+  assert.match(readinessLib, /BLOCKED: 0,\s*ACTION_REQUIRED: 1,\s*UNKNOWN: 2,/);
+  assert.match(
+    readinessLib,
+    /if \(!best \|\| rank < BLOCKER_RANK\[best\.status\]\) best = item;/,
+  );
+  // READY nunca e "proximo passo".
+  assert.match(readinessLib, /if \(rank === BLOCKER_RANK\.READY\) continue;/);
+  // Os 14 continuam inteiros, so que fechados.
+  assert.match(panel, /<details className="integration-readiness-rest">/);
+  assert.match(panel, /integrations\.center\.readiness\.list\.toggle/);
+  for (const [name, catalog] of [
+    ["pt-BR", ptBR],
+    ["en-US", enUS],
+  ]) {
+    for (const key of ["allReady:", "merchantHint:", "goTo:", "toggle:"]) {
+      assert.ok(catalog.includes(key), `${name} sem a chave ${key}`);
+    }
+  }
+});
+
+test("every shortcut of the next blocker points at an anchor that exists", () => {
+  const catalogPanel = read(
+    "../components/integrations/CatalogPublicationPanel.tsx",
+  );
+  const anchorBlock = panel.slice(
+    panel.indexOf("const ITEM_ANCHOR"),
+    panel.indexOf("};", panel.indexOf("const ITEM_ANCHOR")),
+  );
+  const anchors = [...anchorBlock.matchAll(/"([a-z-]+)",?\s*$/gm)].map(
+    (match) => match[1],
+  );
+  assert.ok(anchors.length >= 4, "o mapa de ancoras nao pode esvaziar em silencio");
+  for (const anchor of anchors) {
+    assert.ok(
+      center.includes(`id="${anchor}"`) || catalogPanel.includes(`id="${anchor}"`),
+      `ancora sem destino no DOM: ${anchor}`,
+    );
+  }
+  // Acao so roda sob a MESMA trava dos botoes de cima: nada de furar conexao
+  // pausada por um atalho do checklist.
+  assert.match(
+    center,
+    /if \(!canRunIntegrationOperations\(selected\.status\)\) return;/,
+  );
 });

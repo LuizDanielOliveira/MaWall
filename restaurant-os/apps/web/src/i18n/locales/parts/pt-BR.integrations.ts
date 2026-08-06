@@ -78,6 +78,21 @@ const ptBRIntegrations = {
         loading: "Verificando cada item…",
         loadError: "Não foi possível montar o checklist agora.",
         empty: "Nenhum item de prontidão para esta conta.",
+        next: {
+          label: "Próximo passo",
+          allReady: "Tudo pronto para atender cliente de verdade.",
+          running: "Executando…",
+          merchantHint:
+            "Isto se resolve no Portal do Parceiro — daqui não dá para confirmar.",
+          actions: {
+            sync: "Sincronizar agora",
+            test: "Testar conexão",
+            goTo: "Ir para o painel",
+          },
+        },
+        list: {
+          toggle: "Ver os {{count}} itens do checklist",
+        },
         status: {
           READY: "Pronto",
           BLOCKED: "Bloqueado",
@@ -809,6 +824,9 @@ const ptBRIntegrations = {
         degraded: "Degradada",
         paused: "Pausada",
         disconnected: "Desconectada",
+        // O canal autentica mas nao entra evento. Dizer so "Ativa" aqui ja
+        // custou horas de caça no escuro.
+        notReceiving: "{{status}}, mas não recebendo",
       },
     },
     partners: {

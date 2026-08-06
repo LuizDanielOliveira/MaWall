@@ -64,6 +64,10 @@ import { CatalogPublicationPanel } from "./CatalogPublicationPanel";
 import { ChannelReviewsPanel } from "./ChannelReviewsPanel";
 import { ChannelWidgetSlot } from "./ChannelWidgetSlot";
 import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
+import {
+  useIntegrationReadiness,
+  type ReadinessAction,
+} from "../../lib/integration-readiness";
 import { WebhookDeliveryPortal } from "./WebhookDeliveryPortal";
 import "../commercial/commercial.css";
 import "./integrations.css";
@@ -179,6 +183,18 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
     enabled: Boolean(token && canManage),
     staleTime: 30_000,
   });
+  /**
+   * O MESMO checklist que o painel de prontidao mostra, lido aqui para o badge
+   * do cabecalho. Mesma `queryKey`, entao e uma requisicao so.
+   *
+   * Existe porque "Ativa" sozinho ja enganou o dono desta conta: o badge ficou
+   * verde por horas enquanto o canal nao recebia um evento sequer. Status de
+   * conexao e credencial que autentica; nao e loja funcionando.
+   */
+  const readiness = useIntegrationReadiness(
+    token,
+    Boolean(connections.data?.some((item) => item.provider === "ifood")),
+  );
 
   const selected = useMemo(
     () =>
@@ -601,11 +617,43 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
                       : t("integrations.center.detail.defaultReadiness")}
                   </p>
                 </div>
-                <span
-                  className={`integration-status is-${selected.status.toLowerCase()}`}
-                >
-                  {connectionStatus(t, selected.status)}
-                </span>
+                {/* O badge carrega PRONTIDAO, nao so estado de conexao.
+                    "Ativa" e verdade sobre a credencial e mentira sobre a
+                    loja quando nao entra evento ha horas — foi exatamente
+                    assim que esta tela enganou o dono. O placar so aparece
+                    onde o checklist existe (iFood), senao seria um numero
+                    inventado para os outros provedores. */}
+                {(() => {
+                  const hasChecklist =
+                    selected.provider === "ifood" && readiness.totalCount > 0;
+                  const stalled =
+                    hasChecklist &&
+                    readiness.notReceiving &&
+                    canRunIntegrationOperations(selected.status);
+                  return (
+                    <div className="integration-status-stack">
+                      <span
+                        className={`integration-status is-${selected.status.toLowerCase()}${
+                          stalled ? " is-stalled" : ""
+                        }`}
+                      >
+                        {stalled
+                          ? t("integrations.center.status.notReceiving", {
+                              status: connectionStatus(t, selected.status),
+                            })
+                          : connectionStatus(t, selected.status)}
+                      </span>
+                      {hasChecklist && (
+                        <span className="integration-status-score">
+                          {t("integrations.center.readiness.score", {
+                            ready: readiness.readyCount,
+                            total: readiness.totalCount,
+                          })}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
               </header>
 
               <div className="integration-actions">
@@ -804,6 +852,34 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
                 </section>
               )}
 
+              {/* PRONTIDAO PRIMEIRO.
+                  Este painel estava em setimo lugar, abaixo da dobra, e ja
+                  sabia tudo o que faltava: "recebimento de eventos
+                  BLOQUEADO", "produtos sem mapeamento: 1". O dono lia o badge
+                  verde no topo, nao rolava ate aqui, e perdia horas caçando
+                  no escuro o que a propria tela media. A informacao existia;
+                  a hierarquia e que estava invertida.
+
+                  E leitura do TENANT (nao da conexao selecionada), entao nao
+                  leva `key`: trocar de conexao nao invalida o checklist. */}
+              {selected.provider === "ifood" && (
+                <IntegrationReadinessPanel
+                  token={token as string}
+                  busyAction={
+                    sync.isPending ? "sync" : testConnection.isPending ? "test" : null
+                  }
+                  onAction={(action: ReadinessAction) => {
+                    // O checklist propoe; quem decide se a operacao pode rodar
+                    // continua sendo a mesma regra dos botoes de cima. Sem
+                    // isto, um atalho daqui furaria a trava de conexao
+                    // pausada/desconectada.
+                    if (!canRunIntegrationOperations(selected.status)) return;
+                    if (action === "sync") sync.mutate(selected);
+                    if (action === "test") testConnection.mutate(selected);
+                  }}
+                />
+              )}
+
               {/* "Quem manda em que": a matriz de autoridade DESTA conexao.
                   Vem primeiro porque e ela que decide se qualquer coisa
                   acontece — sem ela ligada, o pedido do canal e so espelho e
@@ -867,15 +943,6 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
                   conexao. O dono ia ao Portal sem ter o que colar. */}
               {selected.provider === "ifood" && (
                 <ChannelWebhookUrlCard publicId={selected.publicId} />
-              )}
-
-              {/* Prontidao para producao: o checklist do dia da virada. Vem
-                  ANTES das avaliacoes e do widget porque e o que decide se a
-                  loja pode ir ao ar — o resto e operacao do dia a dia. E uma
-                  leitura do TENANT (nao da conexao selecionada), entao nao
-                  leva `key`: trocar de conexao nao invalida o checklist. */}
-              {selected.provider === "ifood" && (
-                <IntegrationReadinessPanel token={token as string} />
               )}
 
               {/* Avaliacoes da loja no parceiro: ler e responder sem abrir o
@@ -3274,7 +3341,9 @@ function IssueList({
     (issue) => issue.status === "OPEN" || issue.status === "ACKNOWLEDGED",
   );
   return (
-    <section className="integration-subpanel">
+    // `id` e a ancora do botao "ir para o painel" do checklist de prontidao
+    // (item `products_unmapped`). Renomear aqui quebra aquele atalho.
+    <section className="integration-subpanel" id="integration-issues">
       <header>
         <ShieldCheck size={16} />
         <div>
