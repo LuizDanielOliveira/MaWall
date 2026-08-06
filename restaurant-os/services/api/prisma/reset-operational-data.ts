@@ -12,6 +12,7 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, TableStatus } from '@prisma/client';
+import { assertSafeResetTarget } from '../src/database/reset-target-gate';
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -19,7 +20,9 @@ if (!databaseUrl) {
   throw new Error('DATABASE_URL nao configurado.');
 }
 
-assertSafeDatabase(databaseUrl);
+// O host que vale e o EFETIVO (`?host=` vence o hostname da URL); o julgamento
+// vive em src/database/reset-target-gate.ts, coberto por teste de unidade.
+assertSafeResetTarget(databaseUrl);
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: databaseUrl }),
@@ -104,25 +107,6 @@ async function main() {
   console.log(
     `Reset concluido. Mesas preservadas: ${tables}. Objetos do mapa preservados: ${floorObjects}.`,
   );
-}
-
-function assertSafeDatabase(url: string) {
-  const parsed = new URL(url);
-  // O host que vale e o EFETIVO: `pg-connection-string` deixa `?host=`
-  // sobrescrever o hostname da URL, entao julgar `parsed.hostname` aprovaria
-  // `postgresql://app@localhost/db?host=producao` — que conecta na producao.
-  // Mesma armadilha ja fechada em seed-floor-demo.ts.
-  const host = (
-    parsed.searchParams.get('host') ?? parsed.hostname
-  ).toLowerCase();
-  const localHosts = new Set(['localhost', '127.0.0.1', '::1', '[::1]', 'postgres']);
-  const allowRemote = process.env.ALLOW_REMOTE_RESET === 'RESET_OPERATIONAL_DATA';
-
-  if (!localHosts.has(host) && !allowRemote) {
-    throw new Error(
-      `Reset bloqueado para banco remoto (${host}). Defina ALLOW_REMOTE_RESET=RESET_OPERATIONAL_DATA se tiver certeza absoluta.`,
-    );
-  }
 }
 
 main()
