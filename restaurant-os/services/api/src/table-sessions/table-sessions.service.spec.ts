@@ -95,6 +95,8 @@ describe('TableSessionsService concurrency guards', () => {
       prisma as never,
       audit as never,
       realtime as never,
+      undefined,
+      { closeBillWithin: jest.fn() } as never,
     );
     return { audit, prisma, realtime, service, tx };
   }
@@ -243,6 +245,8 @@ describe('TableSessionsService concurrency guards', () => {
       prisma as never,
       { create: jest.fn() } as never,
       { emitToBranch: jest.fn(), emitToSession: jest.fn() } as never,
+      undefined,
+      { closeBillWithin: jest.fn() } as never,
     );
 
     await expect(
@@ -313,6 +317,8 @@ describe('TableSessionsService concurrency guards', () => {
       prisma as never,
       { create: jest.fn() } as never,
       { emitToBranch: jest.fn(), emitToSession: jest.fn() } as never,
+      undefined,
+      { closeBillWithin: jest.fn() } as never,
     );
 
     await expect(
@@ -379,6 +385,8 @@ describe('TableSessionsService concurrency guards', () => {
       prisma as never,
       { create: jest.fn() } as never,
       { emitToBranch: jest.fn(), emitToSession: jest.fn() } as never,
+      undefined,
+      { closeBillWithin: jest.fn() } as never,
     );
 
     await expect(
@@ -402,6 +410,114 @@ describe('TableSessionsService concurrency guards', () => {
     expect(tx.restaurantTable.update).not.toHaveBeenCalled();
     expect(tx.bill.update).not.toHaveBeenCalled();
     expect(tx.kitchenTicket.findFirst).not.toHaveBeenCalled();
+  });
+
+  /**
+   * CONTA ZERADA NÃO É CONTA VAZIA.
+   *
+   * `totalCents = max(subtotal + taxa - desconto, 0)` com desconto posto pelo
+   * operador: uma cortesia de 100% produz uma conta zerada COM itens reais. O
+   * salão fechava essa conta com um `tx.bill.update` cru — sem o gatilho de
+   * estoque `ON_BILL_CLOSED` e sem o evento `bill.closed`. Numa filial que
+   * consome no fechamento, o insumo da mesa cortesia nunca saía do sistema, e
+   * o caminho do comp virava a rota de menor resistência para mover mercadoria
+   * sem lastro. É o mesmo defeito que o fechamento canônico eliminou na porta
+   * do cliente, alcançado pelo salão.
+   */
+  function createZeroBillCloseService() {
+    const closeSession = {
+      id: 'session-comp',
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      tableId: 'table-comp',
+      status: TableSessionStatus.OPEN,
+      bill: {
+        id: 'bill-comp',
+        totalCents: 0,
+        status: BillStatus.PAYMENT_REQUESTED,
+      },
+      table: {
+        id: 'table-comp',
+        code: '07',
+        status: TableStatus.OCCUPIED,
+        currentSessionId: 'session-comp',
+      },
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked' }]),
+      tableSession: {
+        findFirst: jest.fn().mockResolvedValue(closeSession),
+        update: jest.fn().mockResolvedValue({ id: closeSession.id }),
+      },
+      order: { findFirst: jest.fn().mockResolvedValue(null) },
+      kitchenTicket: { findFirst: jest.fn().mockResolvedValue(null) },
+      bill: { update: jest.fn().mockResolvedValue({ id: 'bill-comp' }) },
+      restaurantTable: { update: jest.fn().mockResolvedValue({}) },
+      tableStatusHistory: { create: jest.fn().mockResolvedValue({}) },
+      tableSessionEvent: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = {
+      tableSession: { findFirst: jest.fn().mockResolvedValue(closeSession) },
+      branchSettings: {
+        findUnique: jest.fn().mockResolvedValue({
+          autoSetTableDirtyAfterSessionClose: true,
+        }),
+      },
+      $transaction: jest
+        .fn()
+        .mockImplementation(
+          (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        ),
+    };
+    const bills = {
+      closeBillWithin: jest.fn().mockResolvedValue({ id: 'bill-comp' }),
+    };
+    const service = new TableSessionsService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      { emitToBranch: jest.fn(), emitToSession: jest.fn() } as never,
+      undefined,
+      bills as never,
+    );
+    jest.spyOn(service, 'findOne').mockResolvedValue({
+      id: closeSession.id,
+      table: { ...closeSession.table, status: TableStatus.DIRTY },
+    } as never);
+    return { bills, closeSession, prisma, service, tx };
+  }
+
+  it('fecha a conta zerada pelo fechamento canônico, nunca por update cru', async () => {
+    const { bills, closeSession, service, tx } = createZeroBillCloseService();
+
+    await service.close(user as never, closeSession.id, {});
+
+    // Um `bill.update` aqui é o defeito: fecha o status e pula o gatilho de
+    // estoque e o evento de domínio que a projeção da conta espera.
+    expect(tx.bill.update).not.toHaveBeenCalled();
+    expect(bills.closeBillWithin).toHaveBeenCalledTimes(1);
+    expect(bills.closeBillWithin).toHaveBeenCalledWith(tx, user, {
+      billId: closeSession.bill.id,
+      // O escopo do gatilho é a SESSÃO: os itens da mesa cortesia são de vários
+      // pedidos. Sem escopo, `closeBillWithin` recusa consumir qualquer coisa.
+      orderId: null,
+      tableSessionId: closeSession.id,
+      source: 'TableSessionsService.close',
+    });
+  });
+
+  it('não refecha a conta zerada que já estava fechada', async () => {
+    const { bills, closeSession, service, tx } = createZeroBillCloseService();
+    tx.tableSession.findFirst.mockResolvedValue({
+      ...closeSession,
+      bill: { ...closeSession.bill, status: BillStatus.CLOSED },
+    });
+
+    await service.close(user as never, closeSession.id, {});
+
+    // Repetir o primitivo numa conta já fechada duplicaria o evento
+    // `bill.closed` sem fechar nada de novo.
+    expect(bills.closeBillWithin).not.toHaveBeenCalled();
+    expect(tx.bill.update).not.toHaveBeenCalled();
   });
 
   it('locks bill before table and rejects cancel when send won the race', async () => {
@@ -453,6 +569,8 @@ describe('TableSessionsService concurrency guards', () => {
       prisma as never,
       { create: jest.fn() } as never,
       { emitToBranch: jest.fn(), emitToSession: jest.fn() } as never,
+      undefined,
+      { closeBillWithin: jest.fn() } as never,
     );
 
     await expect(
@@ -565,6 +683,7 @@ describe('TableSessionsService merge', () => {
       audit as never,
       realtime as never,
       events as never,
+      { closeBillWithin: jest.fn() } as never,
     );
     jest.spyOn(service, 'findOne').mockResolvedValue({
       id: target.id,

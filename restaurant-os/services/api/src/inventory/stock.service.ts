@@ -20,6 +20,10 @@ import { ChannelAvailabilityService } from '../integrations/channel-availability
 import { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import {
+  compareIngredientLockOrder,
+  consumeIfAvailable,
+} from './consume-if-available';
+import {
   CreateWasteDto,
   ManualStockInDto,
   ManualStockOutDto,
@@ -38,6 +42,16 @@ type StockChange = {
   minimumStock: number;
   quantity: number;
   movementId: string;
+};
+
+/** Uma baixa de venda ja resolvida na leitura, esperando a ordem de escrita. */
+type PendingConsumption = {
+  orderItemId: string;
+  productName: string;
+  ingredientId: string;
+  ingredientName: string;
+  averageCostCents: number;
+  consumed: Prisma.Decimal;
 };
 
 @Injectable()
@@ -359,13 +373,40 @@ export class StockService {
       user.tenantId,
       branchId,
     );
+    // O PISO. Quando a filial bloqueia a venda sem lastro, o decremento deixa
+    // de ser incondicional: quem decide se cabe passa a ser o proprio UPDATE
+    // (consumeIfAvailable), e nao a leitura que aconteceu la atras, na
+    // composicao do pedido, em outra transacao.
+    //
+    // As DUAS regras contam, porque as duas dizem a mesma coisa sobre o saldo.
+    // `assertStockNotNegative` (saida manual, perda, ajuste) sempre recusou
+    // cruzar o zero por `allowNegativeStock`; a venda olhava so para
+    // `blockSaleWithoutStock`. A combinacao permitida
+    // `allowNegativeStock=false` + `blockSaleWithoutStock=false` produzia uma
+    // filial esquizofrenica: a saida manual do mesmo ingrediente era recusada e
+    // a venda passava, deixando o saldo negativo que a configuracao proibia.
+    const enforceFloor =
+      settings.blockSaleWithoutStock === true ||
+      settings.allowNegativeStock === false;
     let autoMarkedProducts = false;
     // Quem ficou sem lastro AGORA. Os ids (e nao so o `count`) porque e por
     // produto que o 86 atravessa para o canal: sem eles, a blindagem local
     // acontecia e o marketplace seguia vendendo o mesmo prato.
     const autoMarkedProductIds = new Set<string>();
 
+    // FASE 1 — LEITURA. Resolve tudo que sera baixado ANTES de escrever
+    // qualquer coisa, para que a fase 2 possa impor uma ordem global de trava.
+    const pending: PendingConsumption[] = [];
+    const consumedOrderItemIds: string[] = [];
+    // Id repetido no lote significaria dois movimentos com a mesma chave unica
+    // (ingrediente + tipo + referencia). Antes o `stockConsumedAt` gravado na
+    // primeira passagem absorvia isso; com as fases separadas, a deduplicacao
+    // precisa ser explicita.
+    const seenOrderItemIds = new Set<string>();
+
     for (const orderItemId of orderItemIds) {
+      if (seenOrderItemIds.has(orderItemId)) continue;
+      seenOrderItemIds.add(orderItemId);
       const item = await tx.orderItem.findFirst({
         where: {
           id: orderItemId,
@@ -405,90 +446,112 @@ export class StockService {
         });
         if (duplicate) continue;
 
-        const consumed = recipeItem.quantity.mul(item.quantity);
-        // Incremento ATOMICO: quem calcula o saldo novo e o Postgres, sobre a
-        // linha travada pelo proprio UPDATE — nao o valor do `include` acima,
-        // que pode ter envelhecido desde o findFirst do pedido. Este e o
-        // caminho quente (toda venda passa aqui): um FOR UPDATE serializaria
-        // todos os pedidos que dividem um ingrediente, e aqui nao ha decisao
-        // dependente da leitura, entao o incremento basta.
-        const updatedIngredient = await tx.ingredient.update({
-          where: { id: recipeItem.ingredientId },
-          data: { currentStock: { decrement: consumed } },
-        });
-        const currentStock = updatedIngredient.currentStock;
-        const previousStock = currentStock.plus(consumed);
-        const movement = await tx.stockMovement.create({
-          data: {
-            tenantId: user.tenantId,
-            branchId,
-            ingredientId: recipeItem.ingredientId,
-            type: StockMovementType.SALE_CONSUMPTION,
-            quantity: consumed.negated(),
-            unitCostCents: recipeItem.ingredient.averageCostCents,
-            totalCostCents: this.calculateTotalCost(
-              consumed,
-              recipeItem.ingredient.averageCostCents,
-            ),
-            reason: `Consumo de ${item.product.name}`,
-            referenceType: 'ORDER_ITEM',
-            referenceId: item.id,
-            createdBy: user.sub,
-          },
-        });
-
-        await this.syncLowStockAlert(tx, user, updatedIngredient);
-
-        // Blindagem: zera a disponibilidade dos produtos que dependem deste
-        // ingrediente quando ele acaba (apenas se a filial exigir).
-        if (
-          settings.autoMarkProductUnavailableWithoutStock &&
-          currentStock.lessThanOrEqualTo(0)
-        ) {
-          // Os ids ANTES do updateMany: `updateMany` devolve contagem, e
-          // contagem nao diz QUAL produto sair do ar no canal.
-          const affected = await tx.product.findMany({
-            where: {
-              tenantId: user.tenantId,
-              branchId,
-              isAvailable: true,
-              recipe: {
-                items: { some: { ingredientId: recipeItem.ingredientId } },
-              },
-            },
-            select: { id: true },
-          });
-          if (affected.length > 0) {
-            const marked = await tx.product.updateMany({
-              where: {
-                tenantId: user.tenantId,
-                branchId,
-                id: { in: affected.map((product) => product.id) },
-                isAvailable: true,
-              },
-              data: { isAvailable: false },
-            });
-            if (marked.count > 0) autoMarkedProducts = true;
-            for (const product of affected) {
-              autoMarkedProductIds.add(product.id);
-            }
-          }
-        }
-
-        changes.push({
-          ingredientId: updatedIngredient.id,
-          ingredientName: updatedIngredient.name,
-          unit: updatedIngredient.unit,
-          previousStock: Number(previousStock),
-          currentStock: Number(currentStock),
-          minimumStock: Number(updatedIngredient.minimumStock),
-          quantity: Number(consumed),
-          movementId: movement.id,
+        pending.push({
+          orderItemId: item.id,
+          productName: item.product.name,
+          ingredientId: recipeItem.ingredientId,
+          ingredientName: recipeItem.ingredient.name,
+          averageCostCents: recipeItem.ingredient.averageCostCents,
+          consumed: recipeItem.quantity.mul(item.quantity),
         });
       }
 
+      consumedOrderItemIds.push(item.id);
+    }
+
+    // A ordem da receita e a ordem do lote sao arbitrarias — a de trava nao
+    // pode ser. Sem isto, dois consumos que dividem os mesmos ingredientes em
+    // ordens opostas fecham um ciclo e o Postgres mata um dos dois (40P01).
+    pending.sort((left, right) =>
+      left.ingredientId === right.ingredientId
+        ? compareIngredientLockOrder(left.orderItemId, right.orderItemId)
+        : compareIngredientLockOrder(left.ingredientId, right.ingredientId),
+    );
+
+    // FASE 2 — ESCRITA, na ordem global.
+    for (const consumption of pending) {
+      const updatedIngredient = await consumeIfAvailable(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        ingredientId: consumption.ingredientId,
+        ingredientName: consumption.ingredientName,
+        quantity: consumption.consumed,
+        enforceFloor,
+      });
+      const currentStock = updatedIngredient.currentStock;
+      const previousStock = currentStock.plus(consumption.consumed);
+      const movement = await tx.stockMovement.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          ingredientId: consumption.ingredientId,
+          type: StockMovementType.SALE_CONSUMPTION,
+          quantity: consumption.consumed.negated(),
+          unitCostCents: consumption.averageCostCents,
+          totalCostCents: this.calculateTotalCost(
+            consumption.consumed,
+            consumption.averageCostCents,
+          ),
+          reason: `Consumo de ${consumption.productName}`,
+          referenceType: 'ORDER_ITEM',
+          referenceId: consumption.orderItemId,
+          createdBy: user.sub,
+        },
+      });
+
+      await this.syncLowStockAlert(tx, user, updatedIngredient);
+
+      // Blindagem: zera a disponibilidade dos produtos que dependem deste
+      // ingrediente quando ele acaba (apenas se a filial exigir).
+      if (
+        settings.autoMarkProductUnavailableWithoutStock &&
+        currentStock.lessThanOrEqualTo(0)
+      ) {
+        // Os ids ANTES do updateMany: `updateMany` devolve contagem, e
+        // contagem nao diz QUAL produto sair do ar no canal.
+        const affected = await tx.product.findMany({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            isAvailable: true,
+            recipe: {
+              items: { some: { ingredientId: consumption.ingredientId } },
+            },
+          },
+          select: { id: true },
+        });
+        if (affected.length > 0) {
+          const marked = await tx.product.updateMany({
+            where: {
+              tenantId: user.tenantId,
+              branchId,
+              id: { in: affected.map((product) => product.id) },
+              isAvailable: true,
+            },
+            data: { isAvailable: false },
+          });
+          if (marked.count > 0) autoMarkedProducts = true;
+          for (const product of affected) {
+            autoMarkedProductIds.add(product.id);
+          }
+        }
+      }
+
+      changes.push({
+        ingredientId: updatedIngredient.id,
+        ingredientName: updatedIngredient.name,
+        unit: updatedIngredient.unit,
+        previousStock: Number(previousStock),
+        currentStock: Number(currentStock),
+        minimumStock: Number(updatedIngredient.minimumStock),
+        quantity: Number(consumption.consumed),
+        movementId: movement.id,
+      });
+    }
+
+    for (const orderItemId of consumedOrderItemIds) {
       await tx.orderItem.update({
-        where: { id: item.id },
+        where: { id: orderItemId },
         data: { stockConsumedAt: new Date() },
       });
     }

@@ -33,11 +33,14 @@ const COURIER = {
 };
 
 function buildService(driverRequest: AnyRecord | null) {
-  const update = jest.fn(async () => DELIVERY);
+  // A atribuicao escreve por `updateMany` com o status esperado no WHERE: ela
+  // tambem e uma reivindicacao, nao um carimbo. O duplo precisa devolver a
+  // contagem, porque e `count !== 1` que o servico le como "perdi a corrida".
+  const update = jest.fn(async () => ({ count: 1 }));
   const prisma: AnyRecord = {
     deliveryOrder: {
       findFirst: jest.fn(async () => DELIVERY),
-      update,
+      updateMany: update,
       findMany: jest.fn(async () => []),
     },
     courier: { findFirst: jest.fn(async () => COURIER) },
@@ -51,6 +54,9 @@ function buildService(driverRequest: AnyRecord | null) {
     {} as never,
     {} as never,
     audit as never,
+    // Atribuicao de entregador nao fecha conta: o fechamento canonico nao e
+    // exercitado por este caminho.
+    {} as never,
   );
   return { service, prisma, update };
 }

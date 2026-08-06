@@ -122,6 +122,29 @@ export class UserAuthorizationService {
     this.assertPermissionCeiling(context, requestedPermissions);
   }
 
+  /**
+   * Mesmo teto, aplicado sobre um DELTA de permissões já resolvido em chaves.
+   *
+   * Existe para os caminhos em que o grant não vem de um `roleId` escolhido
+   * pelo ator, e sim de um cargo montado pelo SERVIDOR — hoje o sincronismo do
+   * cargo da visão de rua (`operationalView=STREET`). Sem isto, administrar a
+   * visão viraria uma porta lateral para conceder permissões que o próprio
+   * ator não possui, contornando `assertCanAssignRoles`.
+   *
+   * Delta vazio é no-op deliberado: religar uma visão que já está ligada não
+   * concede nada e não deve custar uma consulta de contexto.
+   */
+  async assertCanGrantPermissionKeys(
+    actor: JwtPayload,
+    permissionKeys: string[],
+  ) {
+    const requested = [...new Set(permissionKeys)];
+    if (requested.length === 0) return;
+
+    const context = await this.actorContext(actor);
+    this.assertPermissionCeiling(context, requested);
+  }
+
   async assertCanGrantPermissions(actor: JwtPayload, permissionIds: string[]) {
     const uniqueIds = [...new Set(permissionIds)];
     const [context, permissions] = await Promise.all([

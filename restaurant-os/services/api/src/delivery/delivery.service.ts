@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   BillStatus,
@@ -13,6 +14,12 @@ import {
   type DeliveryStatus,
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import {
+  lockBillForUpdate,
+  lockOpenCashRegisterForPayment,
+} from '../database/transaction-locks';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import { normalizeIdempotencyKey } from '../domain-events/idempotency-key';
 import {
   haversineMeters,
   optimizeRoute,
@@ -32,6 +39,7 @@ import {
   type DeliveryConfig,
 } from './delivery-zones';
 import { DirectOrderService } from '../orders/direct-order.service';
+import { BillsService } from '../bills/bills.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import type {
@@ -45,6 +53,26 @@ import type {
 /** Raio para sugerir agrupar entregas pendentes numa só saída. */
 const BATCH_RADIUS_M = 1500;
 const ACTIVE_STATUSES: DeliveryStatus[] = ['PENDING', 'ASSIGNED', 'DISPATCHED'];
+
+/**
+ * Comando de dinheiro: o journal da baixa nunca expira, como o de pagamento da
+ * conta. Uma chave que some é uma resposta que pode ser reexecutada.
+ */
+const SETTLEMENT_SCOPE = 'delivery.complete';
+const PERMANENT_SETTLEMENT_IDEMPOTENCY_EXPIRY = new Date(
+  '9999-12-31T23:59:59.999Z',
+);
+/** Origem gravada no evento `bill.closed` das contas fechadas na porta. */
+const DELIVERY_CLOSE_SOURCE = 'DeliveryService.completeDelivery';
+
+export interface DeliverySettlementResult {
+  ok: true;
+  deliveryId: string;
+  paymentStatus: string;
+  receivedCents: number | null;
+  changeCents: number;
+  awaitingCourierReturn: boolean;
+}
 
 export interface DeliveryDto {
   id: string;
@@ -164,6 +192,14 @@ export class DeliveryService {
     private readonly addressSearch: AddressSearchService,
     private readonly directOrders: DirectOrderService,
     private readonly audit: AuditLogService,
+    // A baixa da entrega FECHA UMA CONTA. Fechar conta é um primitivo do
+    // domínio de contas (estoque + evento + projeção), não uma linha de UPDATE
+    // que cada canal reescreve à sua maneira — por isso a dependência é
+    // requerida, e não opcional: um DeliveryService sem ela fecharia contas
+    // pelo lado de fora do invariante.
+    private readonly bills: BillsService,
+    @Optional()
+    private readonly idempotency?: IdempotencyService,
   ) {}
 
   async overview(tenantId: string, branchId: string, now: Date = new Date()) {
@@ -1044,10 +1080,23 @@ export class DeliveryService {
         'Só dá para atribuir entregas pendentes/atribuídas',
       );
     }
-    await this.prisma.deliveryOrder.update({
-      where: { id: deliveryId },
+    // Mesma classe do despacho: atribuir tambem escreve status, e um update
+    // incondicional aqui traria de volta para `ASSIGNED` uma entrega que ja
+    // avancou. O WHERE repete o guard lido acima, agora sob a trava da linha.
+    const assigned = await this.prisma.deliveryOrder.updateMany({
+      where: {
+        id: deliveryId,
+        tenantId,
+        branchId,
+        status: { in: ['PENDING', 'ASSIGNED'] },
+      },
       data: { status: 'ASSIGNED', courierId, assignedAt: new Date() },
     });
+    if (assigned.count !== 1) {
+      throw new ConflictException(
+        'Esta entrega mudou de estado durante a atribuição. Recarregue a Central de Rotas.',
+      );
+    }
     await this.audit.create({
       tenantId,
       branchId,
@@ -1125,10 +1174,22 @@ export class DeliveryService {
       };
     }
 
-    await this.prisma.deliveryOrder.update({
-      where: { id: deliveryId },
+    // O DESPACHO TAMBEM E UMA REIVINDICACAO, porque ele ARMA o predicado da
+    // baixa. Entre o guard de status la em cima e esta escrita houve ate duas
+    // chamadas HTTP de roteirizacao (segundos): nesse intervalo a entrega pode
+    // ter sido baixada. Um update incondicional aqui devolveria a entrega para
+    // `DISPATCHED` depois de `DELIVERED` — regressao de estado terminal que
+    // rearma o claim de `completeDelivery` e reabre a porta do recebimento
+    // duplicado que aquele claim existe para fechar.
+    const dispatched = await this.prisma.deliveryOrder.updateMany({
+      where: { id: deliveryId, tenantId, branchId, status: 'ASSIGNED' },
       data: { status: 'DISPATCHED', dispatchedAt: new Date(), ...routeData },
     });
+    if (dispatched.count !== 1) {
+      throw new ConflictException(
+        'Esta entrega mudou de estado durante o despacho. Recarregue a Central de Rotas.',
+      );
+    }
     if (delivery.courierId) {
       await this.prisma.courier.update({
         where: { id: delivery.courierId },
@@ -1190,128 +1251,232 @@ export class DeliveryService {
     };
   }
 
+  /**
+   * BAIXA NA PORTA — a porta por onde o dinheiro da entrega entra.
+   *
+   * Uma DeliveryOrder produz NO MÁXIMO UM recebimento. O guard de status vivia
+   * fora da transação e o update final não tinha condição nenhuma: dois cliques
+   * (ou dois operadores) liam `DISPATCHED` antes de qualquer commit e gravavam
+   * DOIS ExternalPaymentRecord do mesmo valor. A conta não denunciava — ela
+   * escreve `paidCents` por valor ABSOLUTO — e a duplicata só aparecia no
+   * fechamento do caixa, como quebra do tamanho exato da entrega.
+   *
+   * A chave de idempotência é o segundo cinto: ela amarra o recebimento ao
+   * comando (armando o unique [tenantId, branchId, idempotencyKeyId], inerte
+   * enquanto o campo ia nulo) e faz um retry de rede REPETIR a resposta em vez
+   * de esbarrar no guard de status.
+   */
   async completeDelivery(
     tenantId: string,
     branchId: string,
     deliveryId: string,
     input: CompleteDeliveryDto,
-    actorId?: string,
-  ) {
-    const delivery = await this.prisma.deliveryOrder.findFirst({
-      where: { id: deliveryId, tenantId, branchId },
-      include: {
-        order: { include: { bill: { include: { payments: true } } } },
-      },
-    });
-    if (!delivery) throw new NotFoundException('Entrega não encontrada');
-    if (delivery.status !== 'DISPATCHED') {
+    actor: JwtPayload,
+    idempotencyKey?: unknown,
+  ): Promise<DeliverySettlementResult> {
+    // O ator vem INTEIRO do JWT porque o fechamento canônico resolve a filial
+    // pelo payload. Um payload montado à mão poderia apontar para outra filial
+    // e baixar o estoque errado; comparar aqui é o que torna isso impossível.
+    if (actor.tenantId !== tenantId || actor.branchId !== branchId) {
       throw new BadRequestException(
-        'A baixa só pode ser feita depois do despacho',
+        'O operador não pertence à filial desta entrega',
       );
     }
-    const bill = delivery.order?.bill;
-    if (!bill)
-      throw new BadRequestException('A entrega não possui uma conta vinculada');
+    const key = normalizeIdempotencyKey(idempotencyKey);
+    if (key && this.idempotency) {
+      return this.idempotency.run<DeliverySettlementResult>({
+        tenantId,
+        branchId,
+        scope: SETTLEMENT_SCOPE,
+        key,
+        request: { deliveryId, input },
+        expiresAt: PERMANENT_SETTLEMENT_IDEMPOTENCY_EXPIRY,
+        resourceType: 'DeliveryOrder',
+        resourceId: deliveryId,
+        recoverResult: ({ id }) =>
+          this.recoverSettlement(tenantId, branchId, deliveryId, id),
+        handler: ({ id }) =>
+          this.settleDelivery(tenantId, branchId, deliveryId, input, actor, id),
+      });
+    }
+    // Sem chave o claim atômico continua sendo a garantia: ele é o que impede
+    // a duplicata, não o journal.
+    return this.settleDelivery(
+      tenantId,
+      branchId,
+      deliveryId,
+      input,
+      actor,
+      null,
+    );
+  }
 
-    const remainingCents = Math.max(0, bill.totalCents - bill.paidCents);
-    const prepaid = remainingCents === 0;
-    if (!prepaid && !input.paymentMethod) {
-      throw new BadRequestException(
-        'Informe como o cliente pagou antes de baixar o pedido',
-      );
-    }
-    const tenderedCents = prepaid
-      ? 0
-      : input.paymentMethod === PaymentMethod.CASH
-        ? (input.tenderedCents ?? remainingCents)
-        : remainingCents;
-    if (!prepaid && tenderedCents < remainingCents) {
-      throw new BadRequestException(
-        'O valor recebido não cobre o saldo da entrega',
-      );
-    }
-    if (
-      !prepaid &&
-      input.paymentMethod !== PaymentMethod.CASH &&
-      tenderedCents !== remainingCents
-    ) {
-      throw new BadRequestException(
-        'Troco só pode ser registrado em pagamento em dinheiro',
-      );
-    }
-
-    const openCashRegister = prepaid
-      ? null
-      : await this.prisma.cashRegister.findFirst({
-          where: { tenantId, branchId, status: 'OPEN' },
-          select: { id: true, name: true },
-        });
-    if (!prepaid && !openCashRegister) {
-      throw new BadRequestException(
-        'Abra o caixa antes de receber e baixar uma entrega',
-      );
-    }
-
+  private async settleDelivery(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+    input: CompleteDeliveryDto,
+    actor: JwtPayload,
+    idempotencyKeyId: string | null,
+  ): Promise<DeliverySettlementResult> {
+    const actorId = actor.sub;
     const now = new Date();
-    const changeCents = prepaid
-      ? 0
-      : Math.max(0, tenderedCents - remainingCents);
-    const result = await this.prisma.$transaction(async (tx) => {
-      const payment = prepaid
-        ? null
-        : await tx.externalPaymentRecord.create({
-            data: {
-              tenantId,
-              branchId,
-              billId: bill.id,
-              cashRegisterId: openCashRegister!.id,
-              method: input.paymentMethod!,
-              amountCents: remainingCents,
-              tenderedCents,
-              changeCents,
-              note:
-                input.proofNote?.trim() ||
-                `Recebido na entrega ${delivery.code}`,
-              createdBy: actorId ?? 'system',
-            },
-          });
-
-      if (!prepaid) {
-        await tx.bill.update({
-          where: { id: bill.id },
-          data: {
-            paidCents: bill.totalCents,
-            status: BillStatus.CLOSED,
-            closedAt: now,
-            closedBy: actorId ?? 'system',
-          },
-        });
-      } else if (bill.status !== BillStatus.CLOSED) {
-        await tx.bill.update({
-          where: { id: bill.id },
-          data: {
-            status: BillStatus.CLOSED,
-            closedAt: now,
-            closedBy: actorId ?? 'system',
-          },
-        });
-      }
-
-      return tx.deliveryOrder.update({
-        where: { id: deliveryId },
+    const settlement = await this.prisma.$transaction(async (tx) => {
+      // 1. CLAIM ATÔMICO — primeira escrita da transação. `DISPATCHED` no WHERE
+      // é o que some para quem chega depois: o perdedor espera a trava da
+      // linha, relê a linha já baixada e afeta 0 linhas.
+      const claimed = await tx.deliveryOrder.updateMany({
+        where: { id: deliveryId, tenantId, branchId, status: 'DISPATCHED' },
         data: {
           status: 'DELIVERED',
           arrivedAt: now,
           deliveredAt: now,
           settledAt: now,
+        },
+      });
+      if (claimed.count !== 1) {
+        await this.rejectLostSettlementClaim(
+          tx,
+          tenantId,
+          branchId,
+          deliveryId,
+        );
+      }
+
+      const delivery = await tx.deliveryOrder.findFirstOrThrow({
+        where: { id: deliveryId, tenantId, branchId },
+        include: { order: { select: { bill: { select: { id: true } } } } },
+      });
+      const billRef = delivery.order?.bill;
+      if (!billRef) {
+        throw new BadRequestException(
+          'A entrega não possui uma conta vinculada',
+        );
+      }
+
+      // 2. O DINHEIRO É RELIDO AQUI DENTRO, sob a trava da conta. O saldo lido
+      // antes de abrir a transação pode ser de uma conta que outro caixa
+      // acabou de receber — cobrar o cliente duas vezes na porta é pior do que
+      // recusar a baixa.
+      await lockBillForUpdate(tx, tenantId, branchId, billRef.id);
+      const bill = await tx.bill.findFirstOrThrow({
+        where: { id: billRef.id, tenantId, branchId },
+        select: { id: true, status: true, totalCents: true, paidCents: true },
+      });
+
+      const remainingCents = Math.max(0, bill.totalCents - bill.paidCents);
+      const prepaid = remainingCents === 0;
+      if (!prepaid && !input.paymentMethod) {
+        throw new BadRequestException(
+          'Informe como o cliente pagou antes de baixar o pedido',
+        );
+      }
+      const tenderedCents = prepaid
+        ? 0
+        : input.paymentMethod === PaymentMethod.CASH
+          ? (input.tenderedCents ?? remainingCents)
+          : remainingCents;
+      if (!prepaid && tenderedCents < remainingCents) {
+        throw new BadRequestException(
+          'O valor recebido não cobre o saldo da entrega',
+        );
+      }
+      if (
+        !prepaid &&
+        input.paymentMethod !== PaymentMethod.CASH &&
+        tenderedCents !== remainingCents
+      ) {
+        throw new BadRequestException(
+          'Troco só pode ser registrado em pagamento em dinheiro',
+        );
+      }
+      const changeCents = prepaid
+        ? 0
+        : Math.max(0, tenderedCents - remainingCents);
+
+      let cashRegisterId: string | null = null;
+      let paymentId: string | null = null;
+      if (!prepaid) {
+        // O caixa é travado FOR SHARE dentro da mesma transação: fechar o caixa
+        // pede trava de update, então nenhum fechamento passa na frente de um
+        // recebimento que está prestes a se vincular a ele.
+        const openCashRegister = await lockOpenCashRegisterForPayment(
+          tx,
+          tenantId,
+          branchId,
+        );
+        if (!openCashRegister) {
+          throw new BadRequestException(
+            'Abra o caixa antes de receber e baixar uma entrega',
+          );
+        }
+        cashRegisterId = openCashRegister.id;
+        const payment = await tx.externalPaymentRecord.create({
+          data: {
+            tenantId,
+            branchId,
+            billId: bill.id,
+            idempotencyKeyId,
+            cashRegisterId: openCashRegister.id,
+            method: input.paymentMethod!,
+            amountCents: remainingCents,
+            tenderedCents,
+            changeCents,
+            note:
+              input.proofNote?.trim() || `Recebido na entrega ${delivery.code}`,
+            createdBy: actorId,
+          },
+          select: { id: true },
+        });
+        paymentId = payment.id;
+      }
+
+      // 3. FECHAMENTO PELO CAMINHO CANÔNICO. Um `tx.bill.update` aqui fecharia
+      // a conta sem o gatilho de estoque da filial (`ON_BILL_CLOSED`) e sem o
+      // evento `bill.closed` — o pedido saía, o dinheiro entrava e o insumo
+      // continuava no sistema até o inventário do fim do mês. Na MESMA
+      // transação: se a baixa de estoque recusar, a baixa da entrega reverte
+      // inteira, dinheiro incluído.
+      if (bill.status !== BillStatus.CLOSED) {
+        await this.bills.closeBillWithin(tx, actor, {
+          billId: bill.id,
+          orderId: delivery.orderId,
+          tableSessionId: null,
+          source: DELIVERY_CLOSE_SOURCE,
+          closedAt: now,
+          ...(prepaid ? {} : { paidCents: bill.totalCents }),
+        });
+      } else if (!prepaid) {
+        // Conta já fechada por outro caminho com saldo em aberto. O dinheiro
+        // que acabou de entrar precisa aparecer, mas o gatilho e o evento de
+        // fechamento já rodaram: repeti-los duplicaria o evento sem fechar
+        // nada de novo.
+        await tx.bill.update({
+          where: { id: bill.id },
+          data: { paidCents: bill.totalCents },
+        });
+      }
+
+      const settled = await tx.deliveryOrder.update({
+        where: { id: deliveryId },
+        data: {
           paymentStatus: prepaid ? 'PREPAID' : 'PAID_AT_DOOR',
           paymentMethod: prepaid ? null : input.paymentMethod,
           amountReceivedCents: prepaid ? 0 : remainingCents,
           changeCents,
-          settlementPaymentId: payment?.id ?? null,
+          settlementPaymentId: paymentId,
           deliveryProofNote: input.proofNote?.trim() || null,
         },
       });
+
+      return {
+        settled,
+        prepaid,
+        remainingCents,
+        tenderedCents,
+        changeCents,
+        cashRegisterId,
+      };
     });
 
     await this.audit.create({
@@ -1322,22 +1487,92 @@ export class DeliveryService {
       entity: 'DeliveryOrder',
       entityId: deliveryId,
       metadata: {
-        courierId: delivery.courierId,
-        paymentStatus: prepaid ? 'PREPAID' : 'PAID_AT_DOOR',
+        courierId: settlement.settled.courierId,
+        paymentStatus: settlement.prepaid ? 'PREPAID' : 'PAID_AT_DOOR',
         paymentMethod: input.paymentMethod ?? null,
-        receivedCents: prepaid ? 0 : remainingCents,
-        tenderedCents,
-        changeCents,
-        cashRegisterId: openCashRegister?.id ?? null,
+        receivedCents: settlement.prepaid ? 0 : settlement.remainingCents,
+        tenderedCents: settlement.tenderedCents,
+        changeCents: settlement.changeCents,
+        cashRegisterId: settlement.cashRegisterId,
       },
     });
+    return this.settlementResponse(settlement.settled);
+  }
+
+  /**
+   * O perdedor da corrida não grava efeito nenhum. Conflito (409) e não 400:
+   * "já foi baixada" é estado que mudou embaixo de quem pediu, não pedido mal
+   * formado — a tela precisa recarregar, não corrigir o formulário.
+   */
+  private async rejectLostSettlementClaim(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+  ): Promise<never> {
+    const current = await tx.deliveryOrder.findFirst({
+      where: { id: deliveryId, tenantId, branchId },
+      select: { status: true },
+    });
+    if (!current) throw new NotFoundException('Entrega não encontrada');
+    if (current.status === 'DELIVERED') {
+      throw new ConflictException({
+        code: 'DELIVERY_ALREADY_SETTLED',
+        message:
+          'Esta entrega já foi baixada. Recarregue a entrega antes de tentar de novo.',
+      });
+    }
+    throw new BadRequestException(
+      'A baixa só pode ser feita depois do despacho',
+    );
+  }
+
+  /**
+   * Retry com a MESMA chave depois de um efeito confirmado: o recebimento
+   * existe, a resposta se perdeu. Devolver a mesma baixa é a única saída que
+   * não recusa o operador nem cria um segundo recebimento.
+   */
+  private async recoverSettlement(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+    idempotencyKeyId: string,
+  ): Promise<{ result: DeliverySettlementResult } | null> {
+    const payment = await this.prisma.externalPaymentRecord.findFirst({
+      where: { tenantId, branchId, idempotencyKeyId },
+      select: { id: true },
+    });
+    if (!payment) return null;
+    const delivery = await this.prisma.deliveryOrder.findFirst({
+      where: { id: deliveryId, tenantId, branchId },
+    });
+    if (!delivery || delivery.settlementPaymentId !== payment.id) {
+      throw new ConflictException({
+        code: 'DELIVERY_SETTLEMENT_EFFECT_CONFLICT',
+        message:
+          'O recebimento deste comando não está vinculado a esta entrega. Escale para investigação antes de tentar de novo.',
+      });
+    }
+    return { result: this.settlementResponse(delivery) };
+  }
+
+  private settlementResponse(delivery: {
+    id: string;
+    paymentStatus: string;
+    amountReceivedCents: number | null;
+    changeCents: number;
+    courierId: string | null;
+    returnedAt: Date | null;
+  }): DeliverySettlementResult {
     return {
       ok: true,
-      deliveryId: result.id,
-      paymentStatus: result.paymentStatus,
-      receivedCents: result.amountReceivedCents,
-      changeCents: result.changeCents,
-      awaitingCourierReturn: Boolean(result.courierId && !result.returnedAt),
+      deliveryId: delivery.id,
+      paymentStatus: delivery.paymentStatus,
+      receivedCents: delivery.amountReceivedCents,
+      changeCents: delivery.changeCents,
+      awaitingCourierReturn: Boolean(
+        delivery.courierId && !delivery.returnedAt,
+      ),
     };
   }
 

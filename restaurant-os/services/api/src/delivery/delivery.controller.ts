@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Headers,
   Param,
   Patch,
   Post,
@@ -10,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -226,19 +228,30 @@ export class DeliveryController {
     );
   }
 
+  /**
+   * O journal de dominio da baixa (scope `delivery.complete`) vincula o
+   * recebimento ao comando e ja deduplica o retry; o wrapper HTTP generico so
+   * abriria um SEGUNDO journal para a mesma intencao, com a resposta em cache e
+   * sem efeito vinculado.
+   */
   @RequirePermissions('delivery.deliver')
+  @SkipHttpIdempotency()
   @Post(':id/deliver')
   deliver(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() body: CompleteDeliveryDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
     return this.delivery.completeDelivery(
       user.tenantId,
       this.branch(user),
       id,
       body,
-      user.sub,
+      // O payload INTEIRO, e não `user.sub`: o fechamento canônico da conta
+      // resolve tenant/filial pelo ator para decidir a baixa de estoque.
+      user,
+      idempotencyKey,
     );
   }
 

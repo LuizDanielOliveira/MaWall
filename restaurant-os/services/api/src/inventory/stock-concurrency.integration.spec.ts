@@ -296,7 +296,14 @@ function createGate(): Gate {
  * espalhar suas chaves quebra o trap `ownKeys`.
  */
 function gatedTx(tx: Prisma.TransactionClient, gate: Gate) {
-  type IngredientDelegate = { update: (args: unknown) => Promise<unknown> };
+  // O gate precisa cobrir TODA escrita de saldo, nao uma delas. A baixa de
+  // venda passou a decidir pelo proprio UPDATE (`updateMany` com o piso e o
+  // escopo no WHERE) e os caminhos administrativos seguem em `update` sobre a
+  // linha ja travada. Se o proxy conhecesse so `update`, este spec pararia de
+  // congelar o lado A no ponto certo e passaria a travar esperando um gate que
+  // nunca arma — um falso vermelho que esconderia a regressao real.
+  const GATED_WRITES = new Set(['update', 'updateMany']);
+  type IngredientDelegate = Record<string, (args: unknown) => Promise<unknown>>;
   return new Proxy(tx, {
     get(target, property) {
       if (property !== 'ingredient') {
@@ -305,12 +312,15 @@ function gatedTx(tx: Prisma.TransactionClient, gate: Gate) {
       const delegate = Reflect.get(target, property) as IngredientDelegate;
       return new Proxy(delegate, {
         get(inner, innerProperty) {
-          if (innerProperty !== 'update') {
+          if (
+            typeof innerProperty !== 'string' ||
+            !GATED_WRITES.has(innerProperty)
+          ) {
             return Reflect.get(inner, innerProperty) as unknown;
           }
           return async (args: unknown) => {
             await gate.waitIfArmed();
-            return inner.update(args);
+            return inner[innerProperty](args);
           };
         },
       });

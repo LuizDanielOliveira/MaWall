@@ -20,6 +20,7 @@ const LOCAL_DATABASE_HOSTS = new Set([
 const LOCAL_REDIS_HOSTS = new Set([...LOCAL_DATABASE_HOSTS, 'redis']);
 
 const suiteConfig = process.argv[2];
+const jestArguments = process.argv.slice(3);
 
 if (!ALLOWED_SUITES.has(suiteConfig)) {
   fail(
@@ -27,6 +28,12 @@ if (!ALLOWED_SUITES.has(suiteConfig)) {
       ...ALLOWED_SUITES,
     ].join(', ')}`,
   );
+}
+
+for (const argument of jestArguments) {
+  if (argument.startsWith('--config') || argument === '-c') {
+    fail('The suite config is fixed by this runner and cannot be overridden.');
+  }
 }
 
 const baseConnectionString = process.env.TEST_DATABASE_URL;
@@ -95,7 +102,7 @@ try {
   console.log(`[db-test] Created disposable schema ${schema}.`);
   await runPnpm(['exec', 'prisma', 'migrate', 'deploy'], childEnvironment);
   await runPnpm(
-    ['exec', 'jest', '--config', suiteConfig, '--runInBand'],
+    ['exec', 'jest', '--config', suiteConfig, '--runInBand', ...jestArguments],
     childEnvironment,
   );
   suiteExitCode = 0;

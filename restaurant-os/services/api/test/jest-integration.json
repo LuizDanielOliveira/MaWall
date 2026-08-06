@@ -38,7 +38,14 @@
     "<rootDir>/integrations/integration-replay-reconciliation.integration.spec.ts",
     "<rootDir>/integrations/integration-mapping-suggestions.integration.spec.ts",
     "<rootDir>/webhooks/webhook-delivery.fairness.integration.spec.ts",
-    "<rootDir>/integrations/channel-order-review.integration.spec.ts"
+    "<rootDir>/integrations/channel-order-review.integration.spec.ts",
+    "<rootDir>/delivery/delivery-settlement-concurrency.integration.spec.ts",
+    "<rootDir>/delivery/delivery-close-hook.integration.spec.ts",
+    "<rootDir>/cash-registers/cash-wallet-settlement.integration.spec.ts",
+    "<rootDir>/public-store/public-order-claim.integration.spec.ts",
+    "<rootDir>/inventory/stock-negative-guard.integration.spec.ts",
+    "<rootDir>/users/street-capability-ceiling.integration.spec.ts",
+    "<rootDir>/database/financial-cascade.integration.spec.ts"
   ],
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"

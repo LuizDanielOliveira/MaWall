@@ -86,6 +86,12 @@ describe('integration replay and reconciliation gate', () => {
     await prisma.auditLog.deleteMany({ where: { tenantId } });
     await prisma.integrationConnection.deleteMany({ where: { tenantId } });
     await prisma.orderItem.deleteMany({ where: { tenantId } });
+    // O razão financeiro deixou de cair junto com a raiz operacional: desde a
+    // migração `financial_cascade_restrict`, as FKs de dinheiro são RESTRICT.
+    // Apagar a filial sem antes remover o recebimento agora falha — que é
+    // exatamente o ponto. Este teardown declara a remoção do lançamento em vez
+    // de recebê-la como efeito colateral silencioso de um DELETE em cascata.
+    await prisma.externalPaymentRecord.deleteMany({ where: { tenantId } });
     await prisma.branch.deleteMany({ where: { tenantId } });
     await prisma.tenant.deleteMany({ where: { id: tenantId } });
   });

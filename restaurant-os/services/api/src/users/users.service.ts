@@ -365,8 +365,20 @@ export class UsersService {
       if (clashes > 0)
         throw new ConflictException('Já existe um usuário com este email.');
     }
+    // Ligar a visao de rua ANEXA um cargo (ver `syncStreetVendorRole`): isto e
+    // concessao de permissao, nao recorte de tela, e passa pelo MESMO teto de
+    // `setRoles`. Sem este assert, `user.manage` viraria porta lateral para
+    // distribuir `bill.close`/`bill.payment.register` a terceiros — ou a si
+    // mesmo — sem possui-los.
+    if (dto.operationalView === 'STREET') {
+      await this.authorization.assertCanGrantPermissionKeys(
+        actor,
+        await this.resolveStreetVendorGrant(user.tenantId, id),
+      );
+    }
+    let grantsChanged = false;
     const updated = await this.prisma.$transaction(async (tx) => {
-      const result = await tx.user.update({
+      let result = await tx.user.update({
         where: { id },
         data: {
           ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
@@ -376,23 +388,40 @@ export class UsersService {
                 authVersion: { increment: 1 },
               }
             : {}),
-          // A visao muda o que o usuario ENXERGA, nunca o que ele PODE. Por
-          // isso ela nao mexe em `authVersion` (que invalida sessao) nem toca
-          // em papel/permissao: quem esta logado passa a ver o recorte novo no
-          // proximo carregamento do /auth/me, sem ser deslogado no meio de uma
-          // venda. A troca fica registrada na auditoria abaixo, como as demais.
           ...(dto.operationalView !== undefined
             ? { operationalView: dto.operationalView }
             : {}),
         },
       });
       if (dto.operationalView !== undefined) {
-        await this.syncStreetVendorRole(
+        grantsChanged = await this.syncStreetVendorRole(
           tx,
           user.tenantId,
           id,
           dto.operationalView,
         );
+      }
+      // A visao em si e recorte de tela; o CARGO que ela anexa/desanexa nao e.
+      // Quando o vinculo muda de verdade, a credencial emitida antes precisa
+      // morrer — mesma cerimonia de `setRoles`, senao um access token antigo
+      // segue valendo com o conjunto novo (ou com o antigo, ja revogado).
+      // Trocar so a visao, sem mexer em vinculo, continua sem deslogar
+      // ninguem no meio de uma venda.
+      if (grantsChanged && dto.email === undefined) {
+        // `updateMany` para caber o tenant no WHERE: um id sozinho nao prova a
+        // quem a linha pertence, e invalidar credencial e escrita de
+        // autoridade. Contagem diferente de 1 significa alvo de outra conta —
+        // aborta a transacao inteira em vez de bumpar o authVersion alheio.
+        const bumped = await tx.user.updateMany({
+          where: { id, tenantId: user.tenantId },
+          data: { authVersion: { increment: 1 } },
+        });
+        if (bumped.count !== 1) {
+          throw new NotFoundException('Usuário não encontrado nesta conta.');
+        }
+        // A linha ja esta travada por este update; derivar o valor evita uma
+        // ida ao banco so para a auditoria ler o numero novo.
+        result = { ...result, authVersion: result.authVersion + 1 };
       }
       if (dto.email !== undefined) {
         const revokedAt = new Date();
@@ -401,6 +430,8 @@ export class UsersService {
           where: { userId: id, consumedAt: null, revokedAt: null },
           data: { revokedAt },
         });
+      } else if (grantsChanged) {
+        await tx.refreshToken.deleteMany({ where: { userId: id } });
       }
       return result;
     });
@@ -410,9 +441,67 @@ export class UsersService {
     });
     if (dto.email !== undefined) {
       this.realtimeService.disconnectUser(id, 'identity_changed');
+    } else if (grantsChanged) {
+      this.realtimeService.disconnectUser(id, 'roles_changed');
     }
     this.emit(actor, 'user.updated', { userId: id });
     return this.findOneDetail(actor.tenantId, id);
+  }
+
+  /**
+   * Chaves que ligar a visao de rua vai CONCEDER de fato a este usuario.
+   *
+   * Le o cargo REAL do tenant quando ele ja existe — `isSystem` protege contra
+   * clique acidental, nao contra edicao por quem tem `role.manage`, entao o
+   * conjunto pode ter crescido para alem da constante — e so cai em
+   * `STREET_VENDOR_PERMISSION_KEYS` quando o cargo ainda vai nascer, filtrando
+   * pelo catalogo do banco exatamente como o sync faz (chave inexistente nao
+   * vira permissao, logo nao entra no teto).
+   *
+   * Subtrai o que o alvo ja tem e devolve vazio quando o vinculo ja existe:
+   * o teto vale sobre o DELTA, e religar a visao nao concede nada.
+   */
+  private async resolveStreetVendorGrant(tenantId: string, userId: string) {
+    const role = await this.prisma.role.findFirst({
+      where: { tenantId, key: STREET_VENDOR_ROLE_KEY },
+      select: {
+        id: true,
+        permissions: { select: { permission: { select: { key: true } } } },
+      },
+    });
+
+    if (role) {
+      const alreadyLinked = await this.prisma.userRole.count({
+        where: { tenantId, userId, roleId: role.id },
+      });
+      if (alreadyLinked > 0) return [];
+    }
+
+    const grantedKeys = role
+      ? role.permissions.map(({ permission }) => permission.key)
+      : (
+          await this.prisma.permission.findMany({
+            where: { key: { in: STREET_VENDOR_PERMISSION_KEYS } },
+            select: { key: true },
+          })
+        ).map(({ key }) => key);
+
+    const links = await this.prisma.userRole.findMany({
+      where: { tenantId, userId },
+      select: {
+        role: {
+          select: {
+            permissions: { select: { permission: { select: { key: true } } } },
+          },
+        },
+      },
+    });
+    const held = new Set(
+      links.flatMap(({ role: linked }) =>
+        linked.permissions.map(({ permission }) => permission.key),
+      ),
+    );
+    return grantedKeys.filter((key) => !held.has(key));
   }
 
   /**
@@ -429,28 +518,31 @@ export class UsersService {
    * Roda DENTRO da transacao do `update`: ou a visao e o cargo mudam juntos, ou
    * nenhum dos dois muda. Meio caminho aqui seria a pior falha possivel — uma
    * pessoa com a tela recortada e sem permissao para usar nada dela.
+   *
+   * Devolve `true` SOMENTE quando um vinculo nasceu ou morreu: e este booleano
+   * que decide se a credencial antiga precisa ser invalidada la em cima.
    */
   private async syncStreetVendorRole(
     tx: Prisma.TransactionClient,
     tenantId: string,
     userId: string,
     view: string,
-  ) {
+  ): Promise<boolean> {
     const role = await tx.role.findFirst({
       where: { tenantId, key: STREET_VENDOR_ROLE_KEY },
       select: { id: true },
     });
 
     if (view !== 'STREET') {
-      if (!role) return;
+      if (!role) return false;
       // `tenantId` no where nao e redundancia: o gate de escopo de tenant conta
       // query sem ele, e defesa em profundidade custa nada aqui. O vinculo ja
       // seria impossivel de cruzar tenant pela FK composta [tenantId, roleId],
       // mas o codigo nao deve depender so do banco para dizer o obvio.
-      await tx.userRole.deleteMany({
+      const removed = await tx.userRole.deleteMany({
         where: { tenantId, userId, roleId: role.id },
       });
-      return;
+      return removed.count > 0;
     }
 
     let roleId = role?.id;
@@ -484,9 +576,9 @@ export class UsersService {
       where: { tenantId, userId, roleId },
       select: { id: true },
     });
-    if (!existing) {
-      await tx.userRole.create({ data: { tenantId, userId, roleId } });
-    }
+    if (existing) return false;
+    await tx.userRole.create({ data: { tenantId, userId, roleId } });
+    return true;
   }
 
   async setStatus(actor: JwtPayload, id: string, status: UserStatus) {

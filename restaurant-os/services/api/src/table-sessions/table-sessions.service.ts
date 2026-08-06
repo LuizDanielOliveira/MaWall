@@ -15,6 +15,7 @@ import {
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import { BillsService } from '../bills/bills.service';
 import { PrismaService } from '../database/prisma.service';
 import {
   lockBillForUpdate,
@@ -39,6 +40,14 @@ export class TableSessionsService {
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
     private readonly domainEventsService: DomainEventsService = NOOP_DOMAIN_EVENTS,
+    /**
+     * O salão também fecha conta: a conta zerada (cortesia, comp, desconto de
+     * 100%) morre junto com a sessão. Fechar é mais do que escrever o status —
+     * é o gatilho de estoque e o evento de domínio — e esse "mais" mora no
+     * primitivo de `BillsService`. Sem esta dependência, o salão teria de
+     * repetir o primitivo, que é exatamente como o buraco nasceu na entrega.
+     */
+    private readonly billsService: BillsService,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -744,14 +753,25 @@ export class TableSessionsService {
         },
       });
 
-      if (currentSession.bill && currentSession.bill.totalCents === 0) {
-        await tx.bill.update({
-          where: { id: currentSession.bill.id },
-          data: {
-            status: BillStatus.CLOSED,
-            closedBy: user.sub,
-            closedAt: new Date(),
-          },
+      // CONTA ZERADA NÃO É CONTA VAZIA: `totalCents` é
+      // `max(subtotal + taxa - desconto, 0)`, e o desconto é do operador. Uma
+      // cortesia de 100% chega aqui com itens reais. Um `tx.bill.update` cru
+      // fecharia o status e pularia o gatilho `ON_BILL_CLOSED` e o evento
+      // `bill.closed` — o insumo da mesa cortesia ficaria no sistema até o
+      // inventário do fim do mês e a projeção da conta nunca a veria fechada.
+      // Por isso o mesmo primitivo da porta do cliente, e na MESMA transação:
+      // se a baixa de estoque recusar, a sessão não fecha.
+      if (
+        currentSession.bill &&
+        currentSession.bill.totalCents === 0 &&
+        currentSession.bill.status !== BillStatus.CLOSED &&
+        currentSession.bill.status !== BillStatus.CANCELLED
+      ) {
+        await this.billsService.closeBillWithin(tx, user, {
+          billId: currentSession.bill.id,
+          orderId: null,
+          tableSessionId: id,
+          source: 'TableSessionsService.close',
         });
       }
 

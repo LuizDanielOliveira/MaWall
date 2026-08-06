@@ -1,0 +1,45 @@
+# Reviewers obrigatórios por caminho crítico.
+#
+# Este arquivo sozinho NÃO impõe revisão: ele só tem efeito depois que a
+# proteção da branch `main` estiver ativa com "Require review from Code Owners".
+# Enquanto essa configuração não existir, o blocker BLK-GITHUB-GOV-001 continua
+# aberto e nenhuma evidência pode alegar revisão independente imposta.
+#
+# Regra de precedência do GitHub: vale o ÚLTIMO padrão que casar.
+
+# Padrão geral
+*                                               @LuizDanielOliveira
+
+# --- Dinheiro: duplicação ou perda aqui é stop-ship ---
+/restaurant-os/services/api/src/bills/          @LuizDanielOliveira
+/restaurant-os/services/api/src/payments/       @LuizDanielOliveira
+/restaurant-os/services/api/src/cash-registers/ @LuizDanielOliveira
+/restaurant-os/services/api/src/delivery/       @LuizDanielOliveira
+
+# --- Estoque e custo ---
+/restaurant-os/services/api/src/inventory/      @LuizDanielOliveira
+/restaurant-os/services/api/src/orders/         @LuizDanielOliveira
+
+# --- Autoridade: tenant, papel, sessão ---
+/restaurant-os/services/api/src/auth/           @LuizDanielOliveira
+/restaurant-os/services/api/src/users/          @LuizDanielOliveira
+/restaurant-os/services/api/src/database/       @LuizDanielOliveira
+
+# --- Esquema e migrations: cascata destrutiva mora aqui ---
+/restaurant-os/services/api/prisma/             @LuizDanielOliveira
+
+# --- Canal público anônimo: única escrita sem sessão ---
+/restaurant-os/services/api/src/public-store/   @LuizDanielOliveira
+
+# --- Efeitos externos e segredos ---
+/restaurant-os/services/api/src/integrations/   @LuizDanielOliveira
+/restaurant-os/services/api/src/secrets/        @LuizDanielOliveira
+/restaurant-os/services/api/src/config/         @LuizDanielOliveira
+
+# --- Release, CI e deploy ---
+/.github/                                       @LuizDanielOliveira
+/restaurant-os/deploy/                          @LuizDanielOliveira
+/restaurant-os/scripts/                         @LuizDanielOliveira
+
+# --- Governança do próprio arquivo de reviewers ---
+/.github/CODEOWNERS                             @LuizDanielOliveira

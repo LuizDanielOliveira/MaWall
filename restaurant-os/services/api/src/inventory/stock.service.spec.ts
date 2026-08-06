@@ -73,6 +73,18 @@ describe('StockService', () => {
         update: jest.fn(),
       },
       ingredient: {
+        // Mesmo sem piso a baixa e escopada por tenant/filial, entao o duplo
+        // precisa do par `updateMany` (decide) + `findFirstOrThrow` (le a linha
+        // que o UPDATE deixou travada).
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findFirstOrThrow: jest.fn().mockResolvedValue({
+          id: 'ingredient-1',
+          name: 'Carne',
+          unit: UnitOfMeasure.KG,
+          currentStock: new Prisma.Decimal(9.7),
+          minimumStock: new Prisma.Decimal(1),
+          averageCostCents: 3_000,
+        }),
         update: jest.fn().mockResolvedValue({
           id: 'ingredient-1',
           name: 'Carne',
@@ -99,9 +111,14 @@ describe('StockService', () => {
 
     // Incremento atomico: o saldo novo e calculado pelo Postgres sobre a linha
     // travada pelo UPDATE, nao por uma constante vinda de leitura que pode ter
-    // envelhecido (lost update).
-    expect(tx.ingredient.update).toHaveBeenCalledWith({
-      where: { id: 'ingredient-1' },
+    // envelhecido (lost update). Sem piso nao ha clausula de saldo no WHERE —
+    // mas o escopo de tenant/filial fica, porque um id sozinho nao prova posse.
+    expect(tx.ingredient.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'ingredient-1',
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+      },
       data: { currentStock: { decrement: new Prisma.Decimal(0.3) } },
     });
     expect(tx.stockMovement.create).toHaveBeenCalledWith({
@@ -123,6 +140,81 @@ describe('StockService', () => {
         currentStock: 9.7,
       }),
     ]);
+  });
+
+  /**
+   * O PISO. Com blockSaleWithoutStock ligado a baixa e CONDICIONAL: o UPDATE
+   * carrega o `currentStock >= consumido` e, se nao afetar linha, a venda e
+   * recusada — sem movimento no razao e sem marcar o item como consumido, para
+   * que a transacao inteira do chamador role para tras.
+   */
+  it('recusa a baixa quando o piso do estoque bloqueia a venda', async () => {
+    const { service } = createService({
+      allowNegativeStock: false,
+      blockSaleWithoutStock: true,
+    });
+    const tx = {
+      orderItem: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'item-1',
+          status: OrderItemStatus.DELIVERED,
+          quantity: 1,
+          stockConsumedAt: null,
+          product: {
+            name: 'Hambúrguer',
+            recipe: {
+              items: [
+                {
+                  ingredientId: 'ingredient-1',
+                  quantity: new Prisma.Decimal(1),
+                  ingredient: {
+                    id: 'ingredient-1',
+                    name: 'Carne',
+                    unit: UnitOfMeasure.KG,
+                    // A leitura ainda diz que ha lastro; quem manda e o UPDATE.
+                    currentStock: new Prisma.Decimal(1),
+                    minimumStock: new Prisma.Decimal(0),
+                    averageCostCents: 3_000,
+                  },
+                },
+              ],
+            },
+          },
+        }),
+        update: jest.fn(),
+      },
+      ingredient: {
+        update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        findFirstOrThrow: jest.fn(),
+      },
+      stockMovement: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn(),
+      },
+      operationalAlert: {
+        findFirst: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+      },
+    };
+
+    await expect(
+      service.consumeOrderItems(tx as never, user as never, ['item-1']),
+    ).rejects.toThrow('Estoque insuficiente');
+
+    expect(tx.ingredient.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'ingredient-1',
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        currentStock: { gte: new Prisma.Decimal(1) },
+      },
+      data: { currentStock: { decrement: new Prisma.Decimal(1) } },
+    });
+    expect(tx.ingredient.update).not.toHaveBeenCalled();
+    expect(tx.stockMovement.create).not.toHaveBeenCalled();
+    expect(tx.orderItem.update).not.toHaveBeenCalled();
   });
 
   it('does not consume stock again when the order item was already processed', async () => {
@@ -226,7 +318,8 @@ describe('StockService', () => {
           update: jest.fn(),
         },
         ingredient: {
-          update: jest.fn().mockResolvedValue({
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          findFirstOrThrow: jest.fn().mockResolvedValue({
             id: 'ingredient-1',
             name: 'Carne',
             unit: UnitOfMeasure.KG,
@@ -234,6 +327,7 @@ describe('StockService', () => {
             minimumStock: new Prisma.Decimal(1),
             averageCostCents: 3_000,
           }),
+          update: jest.fn(),
         },
         stockMovement: {
           findFirst: jest.fn().mockResolvedValue(null),

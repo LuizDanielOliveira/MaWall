@@ -1,6 +1,54 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { CashRegisterStatus, PaymentMethod } from '@prisma/client';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { CashRegisterStatus, PaymentMethod, Prisma } from '@prisma/client';
 import { CashWalletService } from './cash-wallet.service';
+
+/** O SQL de uma reivindicação, com os valores substituídos por `?`. */
+function statementOf(call: unknown) {
+  const [statement] = call as [Prisma.Sql];
+  return statement.strings.join(' ? ');
+}
+
+type QueryRawMock = { $queryRaw: jest.Mock };
+
+function statements(prisma: QueryRawMock) {
+  return prisma.$queryRaw.mock.calls.map(statementOf);
+}
+
+/**
+ * A instrução procurada, achada pelo CONTEÚDO. Índice fixo amarraria o teste à
+ * ordem interna da transação — e a trava do caixa, que hoje abre a varredura,
+ * teria quebrado todos eles de uma vez sem que nenhuma garantia mudasse.
+ */
+function statementMatching(prisma: QueryRawMock, pattern: RegExp) {
+  const found = statements(prisma).filter((statement) =>
+    pattern.test(statement),
+  );
+  if (found.length !== 1) {
+    throw new Error(
+      `Esperava UMA instrução ${pattern}, achei ${found.length}: ${statements(
+        prisma,
+      ).join(' || ')}`,
+    );
+  }
+  return found[0];
+}
+
+const OPEN_REGISTER = [{ id: 'reg-1' }];
+
+/**
+ * A varredura abre travando o caixa aberto (`FOR SHARE`) e só então reivindica.
+ * O mock responde na ordem real: trava, entrada, pagamento.
+ */
+function settleQueries(...results: unknown[][]) {
+  const mock = jest.fn().mockResolvedValue([]);
+  mock.mockResolvedValueOnce(OPEN_REGISTER);
+  for (const result of results) mock.mockResolvedValueOnce(result);
+  return mock;
+}
 
 /**
  * A carteira guarda dinheiro de verdade. Os testes abaixo fixam as regras que
@@ -32,6 +80,11 @@ describe('CashWalletService', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         groupBy: jest.fn().mockResolvedValue([]),
       },
+      paymentReversal: { groupBy: jest.fn().mockResolvedValue([]) },
+      // Sair da carteira é uma reivindicação (`UPDATE ... RETURNING`), não um
+      // `updateMany` por id: o mock devolve as linhas conquistadas — depois de
+      // responder à trava do caixa aberto, que é a primeira instrução.
+      $queryRaw: settleQueries(),
       cashRegister: {
         findFirst: jest.fn().mockResolvedValue({
           id: 'reg-1',
@@ -137,50 +190,137 @@ describe('CashWalletService', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 
+    it('trava o caixa aberto ANTES de escrever qualquer coisa', async () => {
+      const { prisma, service } = createService({
+        $queryRaw: settleQueries(
+          [{ id: 'entry-1', paymentId: 'pay-1', amountCents: 1_000 }],
+          [{ id: 'pay-1' }],
+        ),
+      });
+
+      await service.settle(user as never, 'reg-1', ['entry-1']);
+
+      // O fechamento do caixa calcula a conferência de gaveta sob trava de
+      // UPDATE, acreditando que todo recebimento segura uma trava SHARE. A
+      // varredura era o único recebimento que não segurava nenhuma: fechava o
+      // caixa no meio do caminho e o dinheiro caía numa gaveta já assinada.
+      const [lock] = statements(prisma);
+      expect(lock).toContain('FROM "CashRegister"');
+      expect(lock).toContain(`"status" = 'OPEN'::"CashRegisterStatus"`);
+      expect(lock).toContain('FOR SHARE');
+    });
+
+    it('recusa quando o caixa fechou entre a checagem e a transacao', async () => {
+      const { prisma, service } = createService({
+        // A pré-checagem viu ABERTO; quando a transação começou, não havia mais
+        // caixa aberto nenhum.
+        $queryRaw: jest.fn().mockResolvedValue([]),
+      });
+
+      await expect(
+        service.settle(user as never, 'reg-1', ['entry-1']),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(statements(prisma).some((sql) => sql.includes('UPDATE'))).toBe(
+        false,
+      );
+    });
+
+    it('recusa quando o caixa aberto ja e OUTRO', async () => {
+      const { service } = createService({
+        // A virada de turno: o caixa do dia fechou, o da noite abriu.
+        $queryRaw: jest.fn().mockResolvedValue([{ id: 'reg-9' }]),
+      });
+
+      await expect(
+        service.settle(user as never, 'reg-1', ['entry-1']),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
     it('move o VINCULO do pagamento junto com a entrada', async () => {
       const { prisma, service } = createService({
-        cashWalletEntry: {
-          findMany: jest
-            .fn()
-            .mockResolvedValue([
-              { id: 'entry-1', paymentId: 'pay-1', amountCents: 1_000 },
-            ]),
-          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-          createMany: jest.fn(),
-          groupBy: jest.fn().mockResolvedValue([]),
-        },
+        $queryRaw: settleQueries(
+          [{ id: 'entry-1', paymentId: 'pay-1', amountCents: 1_000 }],
+          [{ id: 'pay-1' }],
+        ),
       });
 
       const result = await service.settle(user as never, 'reg-1', ['entry-1']);
 
       expect(result).toEqual({ count: 1, amountCents: 1_000 });
+      // A entrada só sai da carteira se ainda estiver NELA: ler antes e
+      // escrever por id repinta o destino que outra varredura já decidiu.
+      const claim = statementMatching(prisma, /UPDATE "CashWalletEntry"/);
+      expect(claim).toContain(`"status" = 'HELD'::"CashWalletEntryStatus"`);
+      expect(claim).toContain('RETURNING');
       // Sem esta segunda escrita o caixa fecharia SEM este dinheiro na
       // conferência de gaveta, e a diferença apareceria como falta.
-      expect(prisma.externalPaymentRecord.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            id: { in: ['pay-1'] },
-            cashRegisterId: null,
-          }),
-          data: { cashRegisterId: 'reg-1' },
-        }),
-      );
+      const link = statementMatching(prisma, /UPDATE "ExternalPaymentRecord"/);
+      // Os TRÊS destinos que não são esta gaveta. Os dois últimos deixam
+      // `cashRegisterId` nulo: sem eles, dinheiro já conferido fora do caixa
+      // (ou ignorado com justificativa) entrava na gaveta e era contado de novo.
+      expect(link).toContain('"cashRegisterId" IS NULL');
+      expect(link).toContain('"reviewedOutsideCashAt" IS NULL');
+      expect(link).toContain('"ignoredAt" IS NULL');
+    });
+
+    it.each([
+      ['outra gaveta', { cashRegisterId: 'reg-9' }],
+      ['conferido fora do caixa', { reviewedOutsideCashAt: new Date() }],
+      ['ignorado com justificativa', { ignoredAt: new Date() }],
+    ])('aborta quando o pagamento ja foi para %s', async (_label, destino) => {
+      const { service } = createService({
+        $queryRaw: settleQueries(
+          // A entrada foi conquistada, mas o dinheiro dela não: o pagamento já
+          // tinha destino.
+          [{ id: 'entry-1', paymentId: 'pay-1', amountCents: 1_000 }],
+          [],
+        ),
+        externalPaymentRecord: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              id: 'pay-1',
+              cashRegisterId: null,
+              reviewedOutsideCashAt: null,
+              ignoredAt: null,
+              ...destino,
+            },
+          ]),
+          updateMany: jest.fn(),
+        },
+      });
+
+      await expect(
+        service.settle(user as never, 'reg-1', ['entry-1']),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('leva para a gaveta o LIQUIDO de estornos, nao o valor bruto', async () => {
+      const { service } = createService({
+        $queryRaw: settleQueries(
+          [{ id: 'entry-1', paymentId: 'pay-1', amountCents: 1_000 }],
+          [{ id: 'pay-1' }],
+        ),
+        paymentReversal: {
+          groupBy: jest
+            .fn()
+            .mockResolvedValue([
+              { paymentId: 'pay-1', _sum: { amountCents: 400 } },
+            ]),
+        },
+      });
+
+      await expect(
+        service.settle(user as never, 'reg-1', ['entry-1']),
+      ).resolves.toEqual({ count: 1, amountCents: 600 });
     });
 
     it('lista vazia significa "leve tudo que esta na carteira"', async () => {
-      const { prisma, service } = createService({
-        cashWalletEntry: {
-          findMany: jest.fn().mockResolvedValue([]),
-          updateMany: jest.fn(),
-          createMany: jest.fn(),
-          groupBy: jest.fn().mockResolvedValue([]),
-        },
-      });
+      const { prisma, service } = createService();
       await service.settle(user as never, 'reg-1', []);
 
-      const where = prisma.cashWalletEntry.findMany.mock.calls[0][0].where;
-      expect(where.id).toBeUndefined();
-      expect(where.status).toBe('HELD');
+      const claim = statementMatching(prisma, /UPDATE "CashWalletEntry"/);
+      expect(claim).not.toContain('"id" IN');
+      expect(claim).toContain(`"status" = 'HELD'::"CashWalletEntryStatus"`);
     });
   });
 
@@ -194,14 +334,11 @@ describe('CashWalletService', () => {
 
     it('so retira o que esta na carteira', async () => {
       const { prisma, service } = createService({
-        cashWalletEntry: {
-          findMany: jest
-            .fn()
-            .mockResolvedValue([{ id: 'entry-1', amountCents: 2_500 }]),
-          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-          createMany: jest.fn(),
-          groupBy: jest.fn().mockResolvedValue([]),
-        },
+        $queryRaw: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 'entry-1', paymentId: 'pay-1', amountCents: 2_500 },
+          ]),
       });
 
       const result = await service.withdraw(
@@ -211,9 +348,19 @@ describe('CashWalletService', () => {
       );
 
       expect(result).toEqual({ withdrawn: 1, amountCents: 2_500 });
-      expect(
-        prisma.cashWalletEntry.updateMany.mock.calls[0][0].where.status,
-      ).toBe('HELD');
+      const claim = statementOf(prisma.$queryRaw.mock.calls[0]);
+      expect(claim).toContain(`"status" = 'HELD'::"CashWalletEntryStatus"`);
+      expect(claim).toContain(`'WITHDRAWN'::"CashWalletEntryStatus"`);
+    });
+
+    it('avisa quando a entrada ja saiu por outra porta', async () => {
+      const { service } = createService({
+        $queryRaw: jest.fn().mockResolvedValue([]),
+      });
+
+      await expect(
+        service.withdraw(user as never, ['entry-1'], 'Deposito no banco'),
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 });

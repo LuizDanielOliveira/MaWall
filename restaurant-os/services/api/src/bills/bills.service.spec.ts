@@ -91,7 +91,12 @@ describe('BillsService workflow guards', () => {
         }),
       } as never,
       {} as never,
-      { holdWithin: jest.fn() } as never,
+      {
+        holdWithin: jest.fn(),
+        // O estorno trava a entrada da carteira dentro da mesma transação: o
+        // saldo dela é derivado deste lançamento compensatório.
+        lockEntryForCompensation: jest.fn().mockResolvedValue(undefined),
+      } as never,
       domainEvents as never,
       idempotency as never,
     );

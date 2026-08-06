@@ -2070,8 +2070,10 @@ model PaymentCharge {
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 
-  branch    Branch     @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
-  bill      Bill       @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Cascade)
+  // RESTRICT, nao Cascade: uma cobranca e uma linha do razao. Apagar a conta
+  // (ou a filial) nao pode apagar o jornal do dinheiro por efeito colateral.
+  branch    Branch     @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  bill      Bill       @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Restrict)
   billSplit BillSplit? @relation(fields: [tenantId, branchId, billSplitId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_billSplit_scope_fkey")
 
   @@unique([tenantId, branchId, id])
@@ -2102,7 +2104,9 @@ model ExternalPaymentRecord {
   reviewNote            String?
   createdAt             DateTime      @default(now())
 
-  bill           Bill              @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Cascade)
+  // RESTRICT: o pagamento e o dinheiro. Fechar/apagar a conta nao pode
+  // remover o registro que prova que ele entrou.
+  bill           Bill              @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Restrict)
   billSplit      BillSplit?        @relation(fields: [tenantId, branchId, billSplitId], references: [tenantId, branchId, id], onDelete: Restrict, map: "ExternalPaymentRecord_billSplit_scope_fkey")
   cashRegister   CashRegister?     @relation(fields: [tenantId, branchId, cashRegisterId], references: [tenantId, branchId, id], onDelete: NoAction)
   idempotencyKey IdempotencyKey?   @relation(fields: [tenantId, branchId, idempotencyKeyId], references: [tenantId, branchId, id], onDelete: Restrict)
@@ -2166,7 +2170,9 @@ model CashRegister {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  // RESTRICT: o caixa carrega abertura, fechamento e diferenca conferida —
+  // historico de dinheiro, nao dado operacional descartavel.
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
   shift  Shift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
 
   movements       CashMovement[]
@@ -2224,8 +2230,10 @@ model CashWalletEntry {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  branch  Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
-  payment ExternalPaymentRecord @relation(fields: [tenantId, branchId, paymentId], references: [tenantId, branchId, id], onDelete: Cascade)
+  // RESTRICT nos dois lados: a entrada da carteira E saldo. Apagar o pagamento
+  // de origem (ou a filial) nao pode zerar o saldo sem ninguem ver.
+  branch  Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  payment ExternalPaymentRecord @relation(fields: [tenantId, branchId, paymentId], references: [tenantId, branchId, id], onDelete: Restrict)
 
   // Um pagamento entra na carteira UMA vez. Sem isto, dois cliques no mesmo
   // botão dobrariam o saldo sem dobrar o dinheiro. A chave composta com
@@ -2252,7 +2260,8 @@ model CashMethodReconciliation {
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
-  cashRegister CashRegister @relation(fields: [tenantId, branchId, cashRegisterId], references: [tenantId, branchId, id], onDelete: Cascade)
+  // RESTRICT: a conferencia por metodo e a prova do fechamento do caixa.
+  cashRegister CashRegister @relation(fields: [tenantId, branchId, cashRegisterId], references: [tenantId, branchId, id], onDelete: Restrict)
 
   @@unique([cashRegisterId, closureSequence, method])
   @@index([tenantId, branchId])
@@ -2272,7 +2281,8 @@ model CashMovement {
   createdBy      String
   createdAt      DateTime         @default(now())
 
-  cashRegister CashRegister @relation(fields: [tenantId, branchId, cashRegisterId], references: [tenantId, branchId, id], onDelete: Cascade)
+  // RESTRICT: sangria, suprimento e abertura sao lancamentos de dinheiro.
+  cashRegister CashRegister @relation(fields: [tenantId, branchId, cashRegisterId], references: [tenantId, branchId, id], onDelete: Restrict)
 
   @@index([tenantId, branchId])
   // O fechamento de caixa varre movimentos por periodo e nao tinha nenhum

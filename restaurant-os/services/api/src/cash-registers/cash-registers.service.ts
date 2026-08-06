@@ -45,6 +45,31 @@ const reconciliationMethods: PaymentMethod[] = [
   PaymentMethod.VOUCHER,
 ];
 
+/**
+ * DINHEIRO SEM DESTINO — a definição, num lugar só.
+ *
+ * Um pagamento tem QUATRO destinos mutuamente exclusivos: vinculado a um caixa,
+ * conferido fora do caixa, ignorado com justificativa, ou guardado na carteira
+ * da filial. Os três primeiros moram em colunas deste registro; o quarto mora
+ * numa linha de `CashWalletEntry`, e por isso escapava de quem só olhava as
+ * colunas: o dinheiro guardado na carteira continuava aparecendo como "sem
+ * destino" na mesma caixa de diálogo que tem o botão de guardar na carteira, e
+ * dali aceitava um SEGUNDO destino. O mesmo dinheiro entrava na conferência de
+ * gaveta e no relatório de conferido-fora — contado duas vezes, sem corrida
+ * nenhuma, com auditoria dos dois lados.
+ *
+ * A entrada da carteira conta em QUALQUER estado: `HELD` é dinheiro esperando,
+ * `SETTLED` já foi para uma gaveta pela varredura e `WITHDRAWN` saiu para o
+ * cofre. Nos três casos o destino já foi decidido — e a única porta de volta é
+ * a própria carteira.
+ */
+const PAYMENT_WITHOUT_DESTINATION = {
+  cashRegisterId: null,
+  reviewedOutsideCashAt: null,
+  ignoredAt: null,
+  walletEntry: { is: null },
+} satisfies Prisma.ExternalPaymentRecordWhereInput;
+
 @Injectable()
 export class CashRegistersService {
   constructor(
@@ -140,11 +165,9 @@ export class CashRegistersService {
   async findUnlinkedPayments(user: JwtPayload) {
     const branchId = this.getBranchId(user);
     const where: Prisma.ExternalPaymentRecordWhereInput = {
+      ...PAYMENT_WITHOUT_DESTINATION,
       tenantId: user.tenantId,
       branchId,
-      cashRegisterId: null,
-      reviewedOutsideCashAt: null,
-      ignoredAt: null,
     };
     const [records, count] = await Promise.all([
       this.prisma.externalPaymentRecord.findMany({
@@ -232,10 +255,10 @@ export class CashRegistersService {
         }
         const result = await tx.externalPaymentRecord.updateMany({
           where: {
+            ...PAYMENT_WITHOUT_DESTINATION,
             id: { in: paymentIds },
             tenantId: user.tenantId,
             branchId,
-            cashRegisterId: null,
           },
           data: { cashRegisterId },
         });
@@ -322,11 +345,10 @@ export class CashRegistersService {
 
     const result = await this.prisma.externalPaymentRecord.updateMany({
       where: {
+        ...PAYMENT_WITHOUT_DESTINATION,
         id: { in: paymentIds },
         tenantId: user.tenantId,
         branchId,
-        cashRegisterId: null,
-        reviewedOutsideCashAt: null,
       },
       data: {
         reviewedOutsideCashAt: new Date(),
@@ -367,11 +389,10 @@ export class CashRegistersService {
 
     const result = await this.prisma.externalPaymentRecord.updateMany({
       where: {
+        ...PAYMENT_WITHOUT_DESTINATION,
         id: { in: paymentIds },
         tenantId: user.tenantId,
         branchId,
-        cashRegisterId: null,
-        ignoredAt: null,
       },
       data: {
         ignoredAt: new Date(),

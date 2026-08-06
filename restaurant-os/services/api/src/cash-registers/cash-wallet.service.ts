@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -12,7 +13,20 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { lockOpenCashRegisterForPayment } from '../database/transaction-locks';
 import { RealtimeService } from '../realtime/realtime.service';
+
+/** As linhas que uma reivindicação de fato conquistou (`RETURNING`). */
+type ClaimedEntry = {
+  id: string;
+  paymentId: string;
+  amountCents: number;
+};
+
+/** Dinheiro que ainda é dinheiro: o que entrou menos o que já voltou. */
+function netCents(amountCents: number, reversedCents: number) {
+  return Math.max(0, amountCents - reversedCents);
+}
 
 /**
  * CARTEIRA DA FILIAL — o destino que faltava.
@@ -35,6 +49,29 @@ import { RealtimeService } from '../realtime/realtime.service';
  * O que ela NÃO faz: criar dinheiro. Toda entrada aponta para um
  * `ExternalPaymentRecord` que já existe. A carteira move a responsabilidade,
  * nunca o valor.
+ *
+ * DUAS REGRAS DE OURO governam este arquivo:
+ *
+ * 1. UMA ENTRADA, UM DESTINO. Sair da carteira é uma REIVINDICAÇÃO, nunca um
+ *    "ler agora, escrever depois". Toda saída é um UPDATE condicional a
+ *    `status = 'HELD'` cujas linhas devolvidas (`RETURNING`) são a única
+ *    verdade sobre o que foi conquistado — quem lê primeiro e escreve por id
+ *    sobrescreve o destino que outra transação já tinha decidido.
+ *
+ *    O pagamento por trás da entrada tem QUATRO destinos mutuamente
+ *    exclusivos, e só um deles escreve `cashRegisterId`: vinculado a um caixa,
+ *    conferido fora do caixa (`reviewedOutsideCashAt`), ignorado com
+ *    justificativa (`ignoredAt`) e guardado aqui na carteira. A exclusão é
+ *    verificada nos DOIS sentidos: a varredura recusa o dinheiro que já foi
+ *    para um dos outros três (`settle`), e os outros três recusam o dinheiro
+ *    que está na carteira (`CashRegistersService`). Guardar essa regra num
+ *    lado só é o mesmo que não guardá-la: bastam dois cliques, sem corrida
+ *    nenhuma, para o mesmo dinheiro ser conferido duas vezes.
+ *
+ * 2. O SALDO É DERIVADO, NUNCA REESCRITO. A entrada guarda o valor que de fato
+ *    entrou e não é corrigida depois. O que a carteira tem HOJE é esse valor
+ *    menos as compensações (`PaymentReversal`) já lançadas contra o pagamento
+ *    de origem. Dinheiro devolvido ao cliente não é dinheiro esperando destino.
  */
 @Injectable()
 export class CashWalletService {
@@ -67,17 +104,38 @@ export class CashWalletService {
           },
         },
       }),
-      this.prisma.cashWalletEntry.groupBy({
-        by: ['method'],
+      // O saldo NÃO é um `groupBy` do valor bruto: um pagamento estornado
+      // continua na carteira com o valor cheio e some do saldo por subtração.
+      this.prisma.cashWalletEntry.findMany({
         where: {
           tenantId: where.tenantId,
           branchId: where.branchId,
           status: CashWalletEntryStatus.HELD,
         },
-        _sum: { amountCents: true },
-        _count: true,
+        select: { id: true, paymentId: true, method: true, amountCents: true },
       }),
     ]);
+
+    const reversedByPayment = await this.reversedByPayment(
+      this.prisma,
+      user.tenantId,
+      branchId,
+      [...entries, ...held].map((entry) => entry.paymentId),
+    );
+
+    const byMethod = new Map<
+      PaymentMethod,
+      { amountCents: number; count: number }
+    >();
+    for (const entry of held) {
+      const row = byMethod.get(entry.method) ?? { amountCents: 0, count: 0 };
+      row.amountCents += netCents(
+        entry.amountCents,
+        reversedByPayment.get(entry.paymentId) ?? 0,
+      );
+      row.count += 1;
+      byMethod.set(entry.method, row);
+    }
 
     const actorIds = [
       ...new Set(
@@ -97,21 +155,28 @@ export class CashWalletService {
     const actorName = new Map(actors.map((actor) => [actor.id, actor.name]));
 
     return {
-      balanceCents: held.reduce(
-        (total, row) => total + (row._sum.amountCents ?? 0),
+      balanceCents: [...byMethod.values()].reduce(
+        (total, row) => total + row.amountCents,
         0,
       ),
-      heldCount: held.reduce((total, row) => total + row._count, 0),
-      byMethod: held.map((row) => ({
-        method: row.method,
-        amountCents: row._sum.amountCents ?? 0,
-        count: row._count,
+      heldCount: held.length,
+      byMethod: [...byMethod.entries()].map(([method, row]) => ({
+        method,
+        amountCents: row.amountCents,
+        count: row.count,
       })),
       entries: entries.map((entry) => ({
         id: entry.id,
         paymentId: entry.paymentId,
         method: entry.method,
+        // `amountCents` é histórico: o valor que entrou, imutável. O que ainda
+        // vale como dinheiro na carteira é `netAmountCents`.
         amountCents: entry.amountCents,
+        reversedCents: reversedByPayment.get(entry.paymentId) ?? 0,
+        netAmountCents: netCents(
+          entry.amountCents,
+          reversedByPayment.get(entry.paymentId) ?? 0,
+        ),
         reason: entry.reason,
         status: entry.status,
         tableCode: entry.payment?.bill?.session?.table?.code ?? null,
@@ -241,6 +306,20 @@ export class CashWalletService {
    * fecharia sem esse dinheiro na conferência de gaveta e a diferença apareceria
    * como falta. Mover a entrada da carteira sem mover o pagamento seria trocar
    * um problema de destino por um problema de conferência.
+   *
+   * A varredura REIVINDICA. Ela não lê a lista de `HELD` para depois escrever
+   * por id: um `UPDATE ... WHERE status = 'HELD' ... RETURNING` conquista as
+   * linhas e devolve exatamente as que venceu. Quem chegou atrás não leva nada
+   * — e, principalmente, não repinta o destino de uma entrada que já pertence a
+   * outra gaveta. Sem isso, uma varredura pendurada na virada de turno carimba
+   * a entrada no caixa que fechou enquanto o dinheiro ficou no que abriu, e as
+   * DUAS varreduras reportam o valor inteiro.
+   *
+   * E a gaveta tem de estar aberta na hora da ESCRITA, não na hora da leitura:
+   * a checagem de fora da transação decidia com um estado que o fechamento
+   * podia invalidar no caminho. O fechamento calcula a conferência sob a trava
+   * da linha do caixa acreditando que "todo recebimento segura uma trava
+   * SHARE" — a carteira era o único recebimento que não segurava nenhuma.
    */
   async settle(user: JwtPayload, cashRegisterId: string, entryIds: string[]) {
     const branchId = this.getBranchId(user);
@@ -257,46 +336,122 @@ export class CashWalletService {
     }
 
     const settled = await this.prisma.$transaction(async (tx) => {
-      const entries = await tx.cashWalletEntry.findMany({
-        where: {
-          id: entryIds.length > 0 ? { in: entryIds } : undefined,
-          tenantId: user.tenantId,
-          branchId,
-          status: CashWalletEntryStatus.HELD,
-        },
-        select: { id: true, paymentId: true, amountCents: true },
-      });
-      if (entries.length === 0) return { count: 0, amountCents: 0 };
-
       const now = new Date();
-      await tx.cashWalletEntry.updateMany({
-        where: {
-          id: { in: entries.map((entry) => entry.id) },
-          tenantId: user.tenantId,
-        },
-        data: {
-          status: CashWalletEntryStatus.SETTLED,
-          settledCashRegisterId: cashRegisterId,
-          settledAt: now,
-          settledBy: user.sub,
-        },
-      });
-      await tx.externalPaymentRecord.updateMany({
-        where: {
-          id: { in: entries.map((entry) => entry.paymentId) },
-          tenantId: user.tenantId,
-          branchId,
-          cashRegisterId: null,
-        },
-        data: { cashRegisterId },
-      });
+      // PRIMEIRA instrução da transação, antes de qualquer escrita: a mesma
+      // trava SHARE que o pagamento normal toma. Fechar o caixa pede trava de
+      // UPDATE, então ou o fechamento espera esta varredura terminar, ou esta
+      // varredura acorda depois dele e não encontra mais o caixa aberto.
+      const openRegister = await lockOpenCashRegisterForPayment(
+        tx,
+        user.tenantId,
+        branchId,
+      );
+      if (!openRegister || openRegister.id !== cashRegisterId) {
+        throw new BadRequestException(
+          'Este caixa foi fechado enquanto a carteira era levada para ele. Recarregue e escolha o caixa aberto.',
+        );
+      }
+      // Lista vazia continua significando "leve tudo o que está na carteira".
+      const scope =
+        entryIds.length > 0
+          ? Prisma.sql`AND "id" IN (${Prisma.join(entryIds)})`
+          : Prisma.empty;
+      const claimed = await tx.$queryRaw<ClaimedEntry[]>(Prisma.sql`
+        UPDATE "CashWalletEntry"
+           SET "status" = 'SETTLED'::"CashWalletEntryStatus",
+               "settledCashRegisterId" = ${cashRegisterId},
+               "settledAt" = ${now},
+               "settledBy" = ${user.sub},
+               "updatedAt" = ${now}
+         WHERE "tenantId" = ${user.tenantId}
+           AND "branchId" = ${branchId}
+           AND "status" = 'HELD'::"CashWalletEntryStatus"
+           ${scope}
+        RETURNING "id", "paymentId", "amountCents"
+      `);
+      if (claimed.length === 0) {
+        return { count: 0, amountCents: 0, grossCents: 0, reversedCents: 0 };
+      }
+
+      const paymentIds = claimed.map((entry) => entry.paymentId);
+      // UM PAGAMENTO, UM DESTINO — e destino não é só "outra gaveta". O próprio
+      // `hold` acima declara quatro: vinculado a um caixa, conferido fora do
+      // caixa, ignorado com justificativa, guardado na carteira. Os dois do
+      // meio deixam `cashRegisterId` NULO, então uma reivindicação que só
+      // olhasse essa coluna varreria para a gaveta um dinheiro que já tinha
+      // sido assinado como conferido em outro lugar — sem corrida nenhuma, com
+      // auditoria dos dois lados, contando o MESMO dinheiro duas vezes no
+      // fechamento.
+      const linked = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+        UPDATE "ExternalPaymentRecord"
+           SET "cashRegisterId" = ${cashRegisterId}
+         WHERE "tenantId" = ${user.tenantId}
+           AND "branchId" = ${branchId}
+           AND "cashRegisterId" IS NULL
+           AND "reviewedOutsideCashAt" IS NULL
+           AND "ignoredAt" IS NULL
+           AND "id" IN (${Prisma.join(paymentIds)})
+        RETURNING "id"
+      `);
+
+      // O vínculo do pagamento é a segunda metade do mesmo ato. Se ele não veio
+      // junto, este dinheiro já tem outro destino: abortar devolve a entrada
+      // para a carteira INTEIRA, em vez de deixá-la carimbada aqui e conferida
+      // lá.
+      if (linked.length !== claimed.length) {
+        const wonIds = new Set(linked.map((row) => row.id));
+        const lost = paymentIds.filter((id) => !wonIds.has(id));
+        const rows = await tx.externalPaymentRecord.findMany({
+          where: { id: { in: lost }, tenantId: user.tenantId, branchId },
+          select: {
+            id: true,
+            cashRegisterId: true,
+            reviewedOutsideCashAt: true,
+            ignoredAt: true,
+          },
+        });
+        // A comparação é feita aqui, e não no `where`, porque "outro caixa"
+        // envolve NULL: um filtro `NOT` sobre coluna anulável responde
+        // "desconhecido" justamente para as linhas que interessam.
+        const takenElsewhere = rows.filter(
+          (row) =>
+            (row.cashRegisterId !== null &&
+              row.cashRegisterId !== cashRegisterId) ||
+            row.reviewedOutsideCashAt !== null ||
+            row.ignoredAt !== null,
+        );
+        if (takenElsewhere.length > 0) {
+          throw new ConflictException(
+            'Um destes pagamentos já tem outro destino (outro caixa, conferido fora do caixa ou ignorado). Recarregue a carteira.',
+          );
+        }
+      }
+
+      const reversedByPayment = await this.reversedByPayment(
+        tx,
+        user.tenantId,
+        branchId,
+        paymentIds,
+      );
+      const grossCents = claimed.reduce(
+        (total, entry) => total + entry.amountCents,
+        0,
+      );
+      const amountCents = claimed.reduce(
+        (total, entry) =>
+          total +
+          netCents(
+            entry.amountCents,
+            reversedByPayment.get(entry.paymentId) ?? 0,
+          ),
+        0,
+      );
 
       return {
-        count: entries.length,
-        amountCents: entries.reduce(
-          (total, entry) => total + entry.amountCents,
-          0,
-        ),
+        count: claimed.length,
+        amountCents,
+        grossCents,
+        reversedCents: grossCents - amountCents,
       };
     });
 
@@ -312,12 +467,14 @@ export class CashWalletService {
           cashRegisterName: register.name,
           settledCount: settled.count,
           amountCents: settled.amountCents,
+          grossCents: settled.grossCents,
+          reversedCents: settled.reversedCents,
         },
       });
       this.emit(user.tenantId, branchId, { cashRegisterId });
     }
 
-    return settled;
+    return { count: settled.count, amountCents: settled.amountCents };
   }
 
   /**
@@ -334,40 +491,51 @@ export class CashWalletService {
     }
     if (entryIds.length === 0) return { withdrawn: 0, amountCents: 0 };
 
-    const entries = await this.prisma.cashWalletEntry.findMany({
-      where: {
-        id: { in: entryIds },
-        tenantId: user.tenantId,
+    // Mesma reivindicação da varredura: o que vale é a linha conquistada, não a
+    // linha lida. Reportar o valor da leitura registraria no livro uma retirada
+    // que a varredura concorrente levou para a gaveta.
+    const now = new Date();
+    const withdrawn = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.$queryRaw<ClaimedEntry[]>(Prisma.sql`
+        UPDATE "CashWalletEntry"
+           SET "status" = 'WITHDRAWN'::"CashWalletEntryStatus",
+               "withdrawnAt" = ${now},
+               "withdrawnBy" = ${user.sub},
+               "withdrawNote" = ${reason},
+               "updatedAt" = ${now}
+         WHERE "tenantId" = ${user.tenantId}
+           AND "branchId" = ${branchId}
+           AND "status" = 'HELD'::"CashWalletEntryStatus"
+           AND "id" IN (${Prisma.join(entryIds)})
+        RETURNING "id", "paymentId", "amountCents"
+      `);
+      if (claimed.length === 0) return { claimed, amountCents: 0 };
+
+      const reversedByPayment = await this.reversedByPayment(
+        tx,
+        user.tenantId,
         branchId,
-        status: CashWalletEntryStatus.HELD,
-      },
-      select: { id: true, amountCents: true },
+        claimed.map((entry) => entry.paymentId),
+      );
+      return {
+        claimed,
+        amountCents: claimed.reduce(
+          (total, entry) =>
+            total +
+            netCents(
+              entry.amountCents,
+              reversedByPayment.get(entry.paymentId) ?? 0,
+            ),
+          0,
+        ),
+      };
     });
-    if (entries.length === 0) {
+
+    if (withdrawn.claimed.length === 0) {
       throw new BadRequestException(
         'Nenhuma destas entradas está na carteira. Recarregue a lista.',
       );
     }
-
-    const now = new Date();
-    const result = await this.prisma.cashWalletEntry.updateMany({
-      where: {
-        id: { in: entries.map((entry) => entry.id) },
-        tenantId: user.tenantId,
-        status: CashWalletEntryStatus.HELD,
-      },
-      data: {
-        status: CashWalletEntryStatus.WITHDRAWN,
-        withdrawnAt: now,
-        withdrawnBy: user.sub,
-        withdrawNote: reason,
-      },
-    });
-
-    const amountCents = entries.reduce(
-      (total, entry) => total + entry.amountCents,
-      0,
-    );
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -376,15 +544,70 @@ export class CashWalletService {
       action: 'cash_wallet.withdrawn',
       entity: 'CashWalletEntry',
       metadata: {
-        entryIds: entries.map((entry) => entry.id),
-        withdrawnCount: result.count,
-        amountCents,
+        entryIds: withdrawn.claimed.map((entry) => entry.id),
+        withdrawnCount: withdrawn.claimed.length,
+        amountCents: withdrawn.amountCents,
         reason,
       },
     });
     this.emit(user.tenantId, branchId);
 
-    return { withdrawn: result.count, amountCents };
+    return {
+      withdrawn: withdrawn.claimed.length,
+      amountCents: withdrawn.amountCents,
+    };
+  }
+
+  /**
+   * TRAVA A ENTRADA ENQUANTO UMA COMPENSAÇÃO É LANÇADA.
+   *
+   * Chamado de dentro da transação do estorno (`BillsService.reversePayment`).
+   * O saldo da carteira é derivado das compensações do pagamento, e derivação
+   * sem trava tem uma janela: a varredura lê a entrada ainda cheia, o estorno
+   * confirma um instante depois, e a gaveta recebe — com auditoria e tudo — um
+   * dinheiro que já voltou ao cliente. Com a trava, quem chegar por último
+   * enxerga o razão completo.
+   *
+   * É uma trava de LINHA, e só existe entrada de carteira para pagamento que
+   * ficou sem caixa: no caminho normal ela não encontra nada e não custa nada.
+   */
+  async lockEntryForCompensation(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    paymentId: string,
+  ) {
+    await tx.$queryRaw(Prisma.sql`
+      SELECT "id"
+      FROM "CashWalletEntry"
+      WHERE "tenantId" = ${tenantId}
+        AND "branchId" = ${branchId}
+        AND "paymentId" = ${paymentId}
+      FOR UPDATE
+    `);
+  }
+
+  /**
+   * Quanto já foi devolvido ao cliente, por pagamento. O razão de estornos é
+   * append-only: a carteira lê essa soma, nunca corrige a entrada original.
+   */
+  private async reversedByPayment(
+    client: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    paymentIds: string[],
+  ) {
+    const unique = [...new Set(paymentIds)];
+    if (unique.length === 0) return new Map<string, number>();
+
+    const rows = await client.paymentReversal.groupBy({
+      by: ['paymentId'],
+      where: { tenantId, branchId, paymentId: { in: unique } },
+      _sum: { amountCents: true },
+    });
+    return new Map(
+      rows.map((row) => [row.paymentId, row._sum.amountCents ?? 0]),
+    );
   }
 
   private emit(

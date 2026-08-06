@@ -131,8 +131,10 @@ export class PublicOrderInboxService {
 
     if (!ticket) throw new NotFoundException('Pedido nao encontrado');
     if (ticket.status !== PublicOrderTicketStatus.PENDING_REVIEW) {
-      // Dois gerentes clicando ao mesmo tempo: o segundo recebe 409 em vez de
-      // criar um pedido duplicado na cozinha.
+      // Atalho barato para o caso comum (duplo-clique, F5, ticket já revisado
+      // ontem): evita abrir transação para nada. NÃO é a garantia — esta
+      // leitura é advisory e fica a um instante de distância da escrita. Quem
+      // decide quem venceu é o CAS lá embaixo, dentro da transação.
       throw new ConflictException('Este pedido ja foi revisado');
     }
 
@@ -182,60 +184,87 @@ export class PublicOrderInboxService {
           })),
         })),
       },
-      // MESMA transação do `Order`: se a corrida falhar, o pedido inteiro
-      // desfaz. O caso ruim do contrário é o pior possível — comida na cozinha
-      // e nada na Central de Rotas, que ninguém descobre até o cliente ligar.
-      routable
-        ? (tx, order) =>
-            tx.deliveryOrder.create({
-              data: {
-                tenantId: user.tenantId,
-                branchId,
-                orderId: order.orderId,
-                code: order.code,
-                customerName: ticket.customerName,
-                phone: ticket.customerPhone,
-                addressLine: ticket.addressLabel ?? '',
-                neighborhood: ticket.addressDistrict,
-                latitude: ticket.latitude as number,
-                longitude: ticket.longitude as number,
-                items: order.lines.map((line) => ({
-                  name: line.name,
-                  qty: line.quantity,
-                })),
-                totalCents: order.totalCents,
-                deliveryFeeCents: ticket.deliveryFeeCents,
-                // Distância de ROTA congelada na cotação. A Central recalcula a
-                // rota quando despacha; este número é o que foi COBRADO.
-                distanceMeters: ticket.distanceMeters,
-                status: 'PENDING',
-              },
-              select: { id: true },
-            })
-        : undefined,
+      // MESMA transação do `Order`. Duas coisas moram aqui:
+      //
+      // 1. A CONQUISTA DO TICKET. `updateMany` com o status esperado no `where`:
+      //    quem casa 1 linha venceu, quem casa 0 perdeu. O defeito antigo era o
+      //    CAS morar FORA da transação de materialização: o agregado do
+      //    perdedor ficava commitado e órfão — comida sendo preparada e conta em
+      //    PAYMENT_REQUESTED sem ticket nenhum apontando para elas, com a
+      //    cozinha já avisada por realtime (que é pós-commit e irreversível).
+      //
+      //    SEJA PRECISO SOBRE O MECANISMO: este callback é a última fase da
+      //    transação de `DirectOrderService.create`, não a primeira. O perdedor
+      //    AINDA materializa tudo antes de descobrir que perdeu; o que o salva
+      //    é ATOMICIDADE, não ordenação — o `throw` reverte pedido, comanda,
+      //    conta, baixa de estoque e os appends de evento no mesmo rollback, e o
+      //    realtime do perdedor nunca chega a ser emitido porque só dispara
+      //    depois do commit. Sob READ COMMITTED o perdedor bloqueia na trava da
+      //    linha do vencedor, reavalia o predicado depois do commit dele e casa
+      //    zero.
+      //
+      //    O custo dessa ordem é real e conhecido: sob contenção o perdedor
+      //    gasta o orçamento inteiro da transação antes de conflitar, e com a
+      //    trava de piso de estoque ligada ele pode falhar antes, por falta de
+      //    lastro, em vez de conflitar. Mover o CAS para antes da materialização
+      //    exigiria um hook `before` em `DirectOrderService` — mudança de
+      //    contrato fora do escopo desta correção, registrada como risco
+      //    residual.
+      //
+      // 2. A CORRIDA da Central de Rotas: se ela falhar, o pedido inteiro
+      //    desfaz. O caso ruim do contrário é o pior possível — comida na
+      //    cozinha e nada na Central, que ninguém descobre até o cliente ligar.
+      async (tx, order) => {
+        const claimed = await tx.publicOrderTicket.updateMany({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            id: ticket.id,
+            status: PublicOrderTicketStatus.PENDING_REVIEW,
+          },
+          data: {
+            status: PublicOrderTicketStatus.ACCEPTED,
+            // `order.orderId` e não `created.order!.id`: o refetch do agregado
+            // só existe depois do commit, e aqui ainda estamos dentro dele.
+            orderId: order.orderId,
+            reviewedBy: user.sub,
+            reviewedAt: new Date(),
+          },
+        });
+
+        if (claimed.count === 0) {
+          throw new ConflictException('Este pedido ja foi revisado');
+        }
+
+        if (!routable) return;
+
+        await tx.deliveryOrder.create({
+          data: {
+            tenantId: user.tenantId,
+            branchId,
+            orderId: order.orderId,
+            code: order.code,
+            customerName: ticket.customerName,
+            phone: ticket.customerPhone,
+            addressLine: ticket.addressLabel ?? '',
+            neighborhood: ticket.addressDistrict,
+            latitude: ticket.latitude as number,
+            longitude: ticket.longitude as number,
+            items: order.lines.map((line) => ({
+              name: line.name,
+              qty: line.quantity,
+            })),
+            totalCents: order.totalCents,
+            deliveryFeeCents: ticket.deliveryFeeCents,
+            // Distância de ROTA congelada na cotação. A Central recalcula a
+            // rota quando despacha; este número é o que foi COBRADO.
+            distanceMeters: ticket.distanceMeters,
+            status: 'PENDING',
+          },
+          select: { id: true },
+        });
+      },
     );
-
-    // `updateMany` com o status esperado no `where`: se outra transação aceitou
-    // no meio do caminho, a contagem volta zero e não sobrescrevemos o
-    // resultado dela. É o mesmo padrão da rotação de refresh token.
-    const claimed = await this.prisma.publicOrderTicket.updateMany({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        id: ticket.id,
-        status: PublicOrderTicketStatus.PENDING_REVIEW,
-      },
-      data: {
-        status: PublicOrderTicketStatus.ACCEPTED,
-        orderId: created.order!.id,
-        reviewedBy: user.sub,
-        reviewedAt: new Date(),
-      },
-    });
-
-    if (claimed.count === 0) {
-      throw new ConflictException('Este pedido ja foi revisado');
-    }
 
     await this.audit.create({
       tenantId: user.tenantId,

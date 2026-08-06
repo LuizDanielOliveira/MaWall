@@ -1812,6 +1812,18 @@ export class BillsService {
           },
         });
 
+        // A COMPENSAÇÃO TAMBÉM É DA CARTEIRA. Se este pagamento ficou sem caixa
+        // aberto, ele está na carteira da filial, cujo saldo é derivado deste
+        // razão. Sem travar a entrada aqui, uma varredura concorrente lê o
+        // valor cheio e leva para a gaveta um dinheiro que acabou de voltar ao
+        // cliente — a compensação e a varredura precisam de uma ordem.
+        await this.cashWalletService.lockEntryForCompensation(
+          tx,
+          user.tenantId,
+          branchId,
+          paymentId,
+        );
+
         const recalculated = await this.recalculateBill(
           tx,
           bill.id,
@@ -2021,34 +2033,13 @@ export class BillsService {
 
       const now = new Date();
 
-      const updatedBill = await tx.bill.update({
-        where: { id: bill.id },
-        data: {
-          status: BillStatus.CLOSED,
-          closedBy: user.sub,
-          closedAt: now,
-        },
+      const updatedBill = await this.closeBillWithin(tx, user, {
+        billId: bill.id,
+        orderId: recalculated.orderId,
+        tableSessionId: recalculated.tableSessionId,
+        source: 'BillsService.close',
+        closedAt: now,
       });
-
-      // Config da filial: baixar estoque ao fechar a conta, se for esse o momento.
-      const sessionItems = await tx.orderItem.findMany({
-        where: {
-          order: {
-            ...(recalculated.orderId
-              ? { id: recalculated.orderId }
-              : { tableSessionId: recalculated.tableSessionId }),
-            tenantId: user.tenantId,
-            branchId,
-          },
-        },
-        select: { id: true },
-      });
-      await this.stockService.consumeOrderItemsAtTiming(
-        tx,
-        user,
-        sessionItems.map((item) => item.id),
-        'ON_BILL_CLOSED',
-      );
 
       if (recalculated.tableSessionId) {
         await tx.tableSessionEvent.create({
@@ -2068,26 +2059,6 @@ export class BillsService {
           },
         });
       }
-
-      await this.domainEventsService.appendWithin(tx, {
-        tenantId: user.tenantId,
-        branchId,
-        aggregateType: 'Bill',
-        aggregateId: bill.id,
-        correlationId: recalculated.tableSessionId,
-        eventType: 'bill.closed',
-        payload: this.toJson({
-          billId: bill.id,
-          tableSessionId: recalculated.tableSessionId,
-          status: updatedBill.status,
-          closedAt: now,
-        }),
-        metadata: this.toJson({
-          source: 'BillsService.close',
-          tableSessionId: recalculated.tableSessionId,
-        }),
-        createdBy: user.sub,
-      });
 
       return updatedBill;
     });
@@ -2123,6 +2094,112 @@ export class BillsService {
     );
 
     return fullBill;
+  }
+
+  /**
+   * FECHAMENTO CANÔNICO DA CONTA — o único lugar onde uma Bill vira CLOSED.
+   *
+   * Fechar não é escrever `status = CLOSED`. É também o gatilho de estoque da
+   * filial que consome no fechamento (`stockConsumptionTiming` =
+   * `ON_BILL_CLOSED`) e o evento de domínio que alimenta outbox e projeção.
+   * Quem repetia o `tx.bill.update` cru em outro módulo — o delivery fazia
+   * exatamente isso na porta do cliente, e o salão fazia na conta zerada de
+   * cortesia — fechava a conta sem baixar um grama de insumo e sem mover a
+   * BillStateView; o buraco só aparecia no inventário do fim do mês, longe
+   * demais da causa para alguém ligar as duas coisas.
+   *
+   * "Único lugar" é uma alegação sobre o repositório inteiro, e nenhum teste de
+   * comportamento a prova: cada um exercita o caminho que conhece, e o defeito
+   * é sempre o caminho que ninguém lembrou. Quem a sustenta é
+   * `bill-close-single-writer.spec.ts`, que varre o código-fonte atrás de
+   * qualquer outra escrita de CLOSED na Bill.
+   *
+   * Roda DENTRO da transação do chamador de propósito: se a baixa de estoque
+   * recusar (filial que bloqueia venda sem lastro), o fechamento inteiro
+   * reverte junto. O que fica de fora daqui é o que é específico do salão —
+   * recálculo, exigência de PAID, travas de mesa e o evento de sessão.
+   */
+  async closeBillWithin(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    input: {
+      billId: string;
+      /** Escopo dos itens a consumir. Um dos dois; nunca ambos nulos. */
+      orderId: string | null;
+      tableSessionId: string | null;
+      /** Quem fechou, para a metadata do evento (ex. `BillsService.close`). */
+      source: string;
+      closedAt?: Date;
+      /** Só quando o fechamento também quita a conta (baixa de entrega). */
+      paidCents?: number;
+    },
+  ) {
+    const branchId = this.getBranchId(user);
+    const closedAt = input.closedAt ?? new Date();
+
+    const updatedBill = await tx.bill.update({
+      where: { id: input.billId },
+      data: {
+        status: BillStatus.CLOSED,
+        closedBy: user.sub,
+        closedAt,
+        ...(input.paidCents === undefined
+          ? {}
+          : { paidCents: input.paidCents }),
+      },
+    });
+
+    // Config da filial: baixar estoque ao fechar a conta, se for esse o momento.
+    //
+    // O escopo é obrigatório. Sem `orderId` e sem sessão o filtro sobraria
+    // apenas `{ tenantId, branchId }` e varreria os itens de TODOS os pedidos
+    // da filial — uma conta órfã baixaria o estoque do dia inteiro.
+    const orderScope = input.orderId
+      ? { id: input.orderId }
+      : input.tableSessionId
+        ? { tableSessionId: input.tableSessionId }
+        : null;
+    if (orderScope) {
+      const sessionItems = await tx.orderItem.findMany({
+        where: {
+          order: {
+            ...orderScope,
+            tenantId: user.tenantId,
+            branchId,
+          },
+        },
+        select: { id: true },
+      });
+      await this.stockService.consumeOrderItemsAtTiming(
+        tx,
+        user,
+        sessionItems.map((item) => item.id),
+        'ON_BILL_CLOSED',
+      );
+    }
+
+    await this.domainEventsService.appendWithin(tx, {
+      tenantId: user.tenantId,
+      branchId,
+      aggregateType: 'Bill',
+      aggregateId: input.billId,
+      correlationId: input.tableSessionId,
+      eventType: 'bill.closed',
+      payload: this.toJson({
+        billId: input.billId,
+        orderId: input.orderId,
+        tableSessionId: input.tableSessionId,
+        status: updatedBill.status,
+        closedAt,
+      }),
+      metadata: this.toJson({
+        source: input.source,
+        tableSessionId: input.tableSessionId,
+      }),
+      createdBy: user.sub,
+    });
+
+    return updatedBill;
   }
 
   private async getBillForAction(

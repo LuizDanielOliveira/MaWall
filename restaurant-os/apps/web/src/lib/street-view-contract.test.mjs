@@ -149,8 +149,17 @@ test("enabling the street view also grants the dedicated role, additively", () =
   );
 
   // IDEMPOTENTE: ligar duas vezes nao duplica vinculo.
+  //
+  // O que importa e o CREATE ser guardado por uma consulta ao vinculo que ja
+  // existe — nao a forma da guarda. `if (!existing) { create }` e
+  // `if (existing) return false; create` protegem o mesmo invariante; fixar uma
+  // das duas transformava refatoracao legitima em falha de contrato.
   assert.match(fn, /userRole\.findFirst\(/);
-  assert.match(fn, /if \(!existing\)/);
+  assert.match(
+    fn,
+    /const existing = await tx\.userRole\.findFirst\([\s\S]*?if \(!?existing\)/,
+    "o create do vinculo tem de ser guardado por uma checagem do vinculo existente",
+  );
 });
 
 test("the street role grants the nine sections and nothing beyond", () => {
