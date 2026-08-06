@@ -856,7 +856,7 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
                   Este painel estava em setimo lugar, abaixo da dobra, e ja
                   sabia tudo o que faltava: "recebimento de eventos
                   BLOQUEADO", "produtos sem mapeamento: 1". O dono lia o badge
-                  verde no topo, nao rolava ate aqui, e perdia horas caçando
+                  verde no topo, nao rolava ate aqui, e perdia horas procurando
                   no escuro o que a propria tela media. A informacao existia;
                   a hierarquia e que estava invertida.
 
