@@ -130,22 +130,33 @@ proibida pelo contrato do programa.
 
 ### 3.1 Proteção da branch `main` — `BLK-GITHUB-GOV-001`
 
-**Este é o bloqueio de maior alavancagem e o mais barato de resolver.** Sem ele,
-nenhuma capability pode passar de `LOCALLY_PROVEN`, porque o programa exige que a
-prova venha do CI rodando no SHA candidato sob revisão imposta.
+**Este é o bloqueio de maior alavancagem — e agora tem preço conhecido.** Em
+06/08/2026 a tentativa de aplicar o ruleset retornou:
 
-Onde: GitHub → Settings → Branches/Rulesets.
+> `403 — Upgrade to GitHub Pro or make this repository public to enable this feature.`
 
-Configuração alvo:
+Rulesets e branch protection em **repositório privado** exigem plano pago. A
+decisão é sua, entre duas opções:
 
-- exigir pull request antes de merge em `main`;
-- exigir os checks `CI` e `Security` como obrigatórios;
-- exigir revisão de Code Owners (o arquivo [`.github/CODEOWNERS`](../../../.github/CODEOWNERS) já está criado nesta entrega);
-- invalidar aprovações quando houver novo push;
-- conceder leitura de status checks para auditoria.
+1. **GitHub Pro** (~US$ 4/mês na conta pessoal) — mantém o repo privado e
+   habilita rulesets; ou
+2. **tornar o repositório público** — de graça, mas expõe o código do produto.
 
-Fecha com: export ou captura sanitizada do ruleset ativo **e** um PR de teste que
-fica bloqueado sem reviewer/checks.
+Enquanto nenhuma das duas acontecer, o teto de todas as capabilities segue
+sendo evidência de CI sem revisão imposta.
+
+Duas limitações adicionais de conta única, já descobertas e documentadas em
+[protecao-de-branch.md](protecao-de-branch.md):
+
+- o GitHub **proíbe o autor aprovar o próprio PR** — exigir 1 aprovação de Code
+  Owner num repositório de uma pessoa só bloquearia qualquer merge para sempre.
+  O degrau imponível hoje é: PR obrigatório + checks obrigatórios + bloqueio de
+  force-push. Revisão por segunda pessoa exige segunda conta;
+- o arquivo [`.github/CODEOWNERS`](../../../.github/CODEOWNERS) já está criado e
+  fica **advisory** até o enforcement existir.
+
+Fecha com: plano ativo, ruleset aplicado (o comando pronto está no doc acima), e
+um PR de teste que fica bloqueado sem checks.
 
 ### 3.2 Destino humano de alertas — `BLK-ALERT-OWNER-001`
 

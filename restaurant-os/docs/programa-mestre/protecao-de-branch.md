@@ -6,6 +6,27 @@ porque a prova exigida vem do CI rodando no SHA candidato sob revisão imposta.
 
 Só um administrador do repositório pode aplicar. O agente prepara, não aplica.
 
+## Pré-requisito descoberto em 06/08/2026: plano pago
+
+A tentativa real de aplicar o ruleset retornou:
+
+> `403 — Upgrade to GitHub Pro or make this repository public to enable this feature.`
+
+Rulesets (e branch protection clássica) em **repositório privado** só existem
+com GitHub Pro (~US$ 4/mês) ou com o repositório público. Nada abaixo funciona
+antes dessa decisão.
+
+## Limitação de conta única (vale mesmo com Pro)
+
+O GitHub proíbe o autor aprovar o próprio PR. Num repositório onde só existe
+uma conta, `required_approving_review_count: 1` + Code Owners significa que
+**nenhum PR consegue ser mergeado, nunca** — o único aprovador possível é
+sempre o autor. Por isso a configuração abaixo usa `0` aprovações e desliga a
+revisão de Code Owners: o que fica imposto é PR obrigatório + checks
+obrigatórios + bloqueio de force-push. Quando existir uma segunda conta
+(revisor humano ou conta de máquina), suba para `1` e ligue
+`require_code_owner_review`.
+
 ## Por que isso trava tanta coisa
 
 O registry define `target_maturity_by_gate` com `G-1: CI_PROVEN` e
@@ -22,9 +43,9 @@ GitHub → Settings → Rules → Rulesets → New branch ruleset.
 - Restrict deletions: sim
 - Block force pushes: sim
 - Require a pull request before merging: sim
-  - Required approvals: 1
+  - Required approvals: **0** (ver limitação de conta única acima)
   - Dismiss stale pull request approvals when new commits are pushed: **sim**
-  - Require review from Code Owners: **sim**
+  - Require review from Code Owners: **não, até existir segunda conta**
 - Require status checks to pass: sim
   - `CI`
   - `Security`
@@ -45,11 +66,11 @@ gh api -X POST repos/LuizDanielOliveira/MaWall/rulesets --input - <<'JSON'
     {
       "type": "pull_request",
       "parameters": {
-        "required_approving_review_count": 1,
+        "required_approving_review_count": 0,
         "dismiss_stale_reviews_on_push": true,
-        "require_code_owner_review": true,
-        "require_last_push_approval": true,
-        "required_review_thread_resolution": false
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": true
       }
     },
     {

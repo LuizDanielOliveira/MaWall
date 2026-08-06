@@ -14,6 +14,12 @@ on:
       - ".github/security/**"
       - ".github/workflows/ci.yml"
       - ".github/workflows/security.yml"
+  # Disparo manual: alem de destravar triagem de flake, e o plano B observado
+  # em 06/08/2026 — eventos pull_request pararam de gerar runs neste repo
+  # (push e workflow_dispatch seguem normais), entao a prova de CI de um
+  # candidato pre-merge passa a poder ser produzida por dispatch no head da
+  # branch, com o check pendurado no mesmo SHA.
+  workflow_dispatch:
 
 permissions:
   contents: read
