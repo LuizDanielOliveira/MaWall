@@ -453,8 +453,7 @@ describe('floor demo seed environment gate', () => {
     // E a porta efetiva tambem vem do parametro, para o alvo impresso nao
     // mentir sobre a instancia.
     const plan = resolveFloorDemoPlan({
-      databaseUrl:
-        'postgresql://app@localhost:5432/restaurant_os?port=5433',
+      databaseUrl: 'postgresql://app@localhost:5432/restaurant_os?port=5433',
       argv: target,
     });
     expect(plan.host).toBe('localhost');

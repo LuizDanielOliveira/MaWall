@@ -5,12 +5,17 @@ import { PagSeguroWebhookController } from './pagseguro-webhook.controller';
 import { PagSeguroClient } from './pagseguro.client';
 import { PaymentChargesService } from './payment-charges.service';
 import { PaymentsController } from './payments.controller';
+import { PixChargeReconcilerMonitor } from './pix-charge-reconciler.monitor';
 
 /** M3 — Pix integrado (PagSeguro): jornal de cobranças + settle exactly-once. */
 @Module({
   imports: [AuthModule, BillsModule],
   controllers: [PaymentsController, PagSeguroWebhookController],
-  providers: [PagSeguroClient, PaymentChargesService],
+  providers: [
+    PagSeguroClient,
+    PaymentChargesService,
+    PixChargeReconcilerMonitor,
+  ],
   exports: [PaymentChargesService],
 })
 export class PaymentsModule {}

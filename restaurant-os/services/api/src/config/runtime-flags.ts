@@ -291,6 +291,19 @@ export function shouldRunEventCognition(configService: ConfigService) {
   );
 }
 
+/**
+ * Reconciliador de cobrancas Pix presas (stuck-paid). Mexe em dinheiro, entao
+ * exige opt-in textual explicito — nunca nasce de `auto`. Sem PAGSEGURO_TOKEN
+ * o servico ja e no-op de qualquer forma (default-off em duas camadas).
+ */
+export function shouldRunPixChargeReconciler(configService: ConfigService) {
+  return shouldRunConfiguredTimer(
+    configService,
+    'PIX_CHARGE_RECONCILER_ENABLED',
+    true,
+  );
+}
+
 export function shouldUseRealtimeRedis(configService: ConfigService) {
   const mode = featureMode(
     configService,

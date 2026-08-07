@@ -1,0 +1,47 @@
+{
+  "id": "ORDE_FAKE0001-0000-4000-8000-000000000001",
+  "reference_id": "LOCAL-CHARGE-REFERENCE",
+  "created_at": "2026-08-06T12:00:00.000-03:00",
+  "qr_codes": [
+    {
+      "id": "QRCO_FAKE0001-0000-4000-8000-000000000001",
+      "expiration_date": "2026-08-06T12:30:00.000-03:00",
+      "amount": {
+        "value": 5000
+      }
+    }
+  ],
+  "charges": [
+    {
+      "id": "CHAR_FAKE0001-0000-4000-8000-000000000001",
+      "reference_id": "LOCAL-CHARGE-REFERENCE",
+      "status": "CANCELED",
+      "created_at": "2026-08-06T12:05:00.000-03:00",
+      "paid_at": "2026-08-06T12:05:01.000-03:00",
+      "description": "Pix dinamico da conta",
+      "amount": {
+        "value": 5000,
+        "currency": "BRL",
+        "summary": {
+          "total": 5000,
+          "paid": 5000,
+          "refunded": 5000
+        }
+      },
+      "payment_response": {
+        "code": "20000",
+        "message": "SUCESSO"
+      },
+      "payment_method": {
+        "type": "PIX",
+        "pix": {
+          "notification_id": "NTF-FAKE-0000000001",
+          "end_to_end_id": "E00000000202608061205FAKE0000001",
+          "holder": {
+            "name": "Cliente Pagador"
+          }
+        }
+      }
+    }
+  ]
+}

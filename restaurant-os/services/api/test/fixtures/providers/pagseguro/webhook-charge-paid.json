@@ -1,0 +1,30 @@
+{
+  "id": "CHAR_FAKE0001-0000-4000-8000-000000000001",
+  "reference_id": "LOCAL-CHARGE-REFERENCE",
+  "status": "PAID",
+  "created_at": "2026-08-06T12:05:00.000-03:00",
+  "paid_at": "2026-08-06T12:05:01.000-03:00",
+  "amount": {
+    "value": 5000,
+    "currency": "BRL",
+    "summary": {
+      "total": 5000,
+      "paid": 5000,
+      "refunded": 0
+    }
+  },
+  "payment_response": {
+    "code": "20000",
+    "message": "SUCESSO"
+  },
+  "payment_method": {
+    "type": "PIX",
+    "pix": {
+      "notification_id": "NTF-FAKE-0000000001",
+      "end_to_end_id": "E00000000202608061205FAKE0000001"
+    }
+  },
+  "notification_urls": [
+    "https://api.mawall.invalid/payments/webhooks/pagseguro"
+  ]
+}

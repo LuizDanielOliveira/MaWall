@@ -42,6 +42,12 @@ export {
 } from './scripted-transport';
 export { HarnessClock } from './harness-clock';
 export {
+  FakePagSeguroTransport,
+  pagseguroGoldenReplies,
+  pagseguroWebhookPaidBody,
+  type FakePagSeguroScript,
+} from './fake-pagseguro-transport';
+export {
   goldenJson,
   goldenText,
   goldenSha256,

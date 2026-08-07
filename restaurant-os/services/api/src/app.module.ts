@@ -55,6 +55,7 @@ import { ObservabilityModule } from './observability/observability.module';
 import { BackgroundJobsModule } from './background-jobs/background-jobs.module';
 import { PartnerApiModule } from './partner-api/partner-api.module';
 import { SecretsModule } from './secrets/secrets.module';
+import { MailModule } from './mail/mail.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { ImpactModule } from './impact/impact.module';
 import { CommercialModule } from './commercial/commercial.module';
@@ -77,6 +78,8 @@ import { PublicStoreModule } from './public-store/public-store.module';
     }),
     DatabaseModule,
     SecretsModule,
+    // E-mail transacional (MAIL-001): default-off, sem provedor real ainda.
+    MailModule,
     ObservabilityModule,
     DomainEventsModule,
     ProjectionsModule,

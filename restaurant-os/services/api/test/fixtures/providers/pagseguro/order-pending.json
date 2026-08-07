@@ -1,0 +1,16 @@
+{
+  "id": "ORDE_FAKE0001-0000-4000-8000-000000000001",
+  "reference_id": "LOCAL-CHARGE-REFERENCE",
+  "created_at": "2026-08-06T12:00:00.000-03:00",
+  "qr_codes": [
+    {
+      "id": "QRCO_FAKE0001-0000-4000-8000-000000000001",
+      "expiration_date": "2026-08-06T12:30:00.000-03:00",
+      "amount": {
+        "value": 5000
+      },
+      "text": "00020101021226840014br.gov.bcb.pix2562sandbox.api.pagseguro.com/pix/v2/QRCO-FAKE0001000040008000520400005303986540550.005802BR5910MAWALL POS6009SAO PAULO62290525FAKEQRCO000000000000000016304ABCD"
+    }
+  ],
+  "charges": []
+}

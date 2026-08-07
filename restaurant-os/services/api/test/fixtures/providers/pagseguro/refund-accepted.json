@@ -1,0 +1,21 @@
+{
+  "id": "CHAR_FAKE0001-0000-4000-8000-000000000001",
+  "reference_id": "LOCAL-CHARGE-REFERENCE",
+  "status": "CANCELED",
+  "created_at": "2026-08-06T12:05:00.000-03:00",
+  "paid_at": "2026-08-06T12:05:01.000-03:00",
+  "amount": {
+    "value": 5000,
+    "currency": "BRL",
+    "summary": {
+      "total": 5000,
+      "paid": 5000,
+      "refunded": 5000
+    }
+  },
+  "payment_response": {
+    "code": "20000",
+    "message": "SUCESSO",
+    "reference": "REFCANCEL-FAKE-0000000001"
+  }
+}

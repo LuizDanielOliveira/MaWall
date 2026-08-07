@@ -4586,3 +4586,83 @@ model ProductChannelPrice {
   @@unique([connectionId, productId])
   @@index([tenantId, branchId, connectionId])
 }
+
+// ────────────────────────────────────────────────────────────────────────────
+// MAIL-001 — e-mail transacional (default-off)
+// ────────────────────────────────────────────────────────────────────────────
+
+enum EmailSuppressionReason {
+  BOUNCE
+  COMPLAINT
+  MANUAL
+}
+
+/// Lista de supressao de e-mail. GLOBAL de proposito (unicidade por endereco,
+/// sem tenant na chave): o invariante de MAIL-001 exige que bounce/complaint
+/// suprima o destinatario para TODOS os remetentes e tenants — um endereco que
+/// rejeitou entrega nao volta a receber porque outro tenant o convidou.
+/// `tenantId` aqui e apenas forense (quem originou o registro) e NUNCA filtro
+/// de consulta; por isso o modelo esta na classe `global` do contrato de
+/// isolamento, nao na `tenant`.
+model EmailSuppression {
+  id     String                 @id @default(uuid())
+  /// Sempre normalizado (trim + lowercase) antes de persistir: a unicidade e
+  /// o dedupe dependem de uma unica grafia por endereco.
+  email  String                 @unique
+  reason EmailSuppressionReason
+  /// Origem legivel do registro (webhook do provedor, e-mail do operador...).
+  source String
+  notes  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([reason, createdAt])
+}
+
+enum EmailDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SUPPRESSED
+  SKIPPED_DISABLED
+}
+
+/// Journal de envio transacional. Uma linha por chave de idempotencia
+/// (tenant, template, destinatario, referencia): o `create` desta linha em
+/// PENDING e a reserva que garante NO BANCO — nao em memoria — que uma corrida
+/// de retries produz no maximo UM envio por chave. Sem FK para Tenant de
+/// proposito (mesmo padrao de AuditLog/ProvisionAttempt): o registro forense
+/// sobrevive a remocao do tenant. Nunca guarda corpo, HTML ou actionUrl —
+/// token de convite/reset persistido em journal seria segredo sem necessidade.
+model EmailDeliveryAttempt {
+  id       String @id @default(uuid())
+  tenantId String
+
+  /// Chave do template versionado (mail-templates.ts), nunca texto livre.
+  template        String
+  templateVersion Int
+  recipient       String
+  /// Identificador estavel da origem (token de convite, invoice, alerta).
+  referenceId     String
+  /// sha256 hex de (tenant, template, destinatario normalizado, referencia).
+  idempotencyKey  String @unique
+
+  status            EmailDeliveryStatus @default(PENDING)
+  /// Cerca de reivindicacao (fencing token): incrementa a cada reclaim de
+  /// PENDING orfao/FAILED; finalize so grava com a epoca da PROPRIA
+  /// reivindicacao, entao um processo lento nunca sobrescreve o desfecho de
+  /// quem o superou.
+  claimEpoch        Int                 @default(0)
+  provider          String
+  providerMessageId String?
+  subject           String?
+  error             String?
+  sentAt            DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, template, createdAt])
+  @@index([recipient, createdAt])
+}

@@ -6,7 +6,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { PaymentMethod } from '@prisma/client';
+import { PaymentMethod, PaymentReversalKind } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { BillsService } from '../bills/bills.service';
 import { PrismaService } from '../database/prisma.service';
@@ -15,6 +15,44 @@ import { safeErrorDescriptor } from '../observability/safe-log';
 import { PagSeguroClient } from './pagseguro.client';
 
 const CHARGE_EXPIRES_MIN = 30;
+
+/**
+ * Marcador de estorno feito no provedor mas ainda nao espelhado no dominio
+ * (crash entre o cancel e o reversePayment). Formato:
+ * `REFUND_UNSETTLED:{amountCents}:{providerRefundId}` — a retentativa le o
+ * marcador e pula o provedor, indo direto para a compensacao local.
+ */
+const REFUND_UNSETTLED_PREFIX = 'REFUND_UNSETTLED:';
+
+/**
+ * Marcador de INTENCAO de estorno, persistido ANTES da chamada ao provedor.
+ * Formato: `REFUND_ATTEMPT:{amountCents}`. Enquanto ele existir, o desfecho
+ * no provedor e desconhecido e TODA retentativa e obrigada a repetir o MESMO
+ * valor — sem ele, uma resposta cacheada pela chave de idempotencia (o cancel
+ * da 1a tentativa) poderia virar comprovante de um valor DIFERENTE no razao.
+ */
+const REFUND_ATTEMPT_PREFIX = 'REFUND_ATTEMPT:';
+
+function isRefundMarker(settleError: string | null): boolean {
+  return Boolean(
+    settleError?.startsWith(REFUND_UNSETTLED_PREFIX) ||
+    settleError?.startsWith(REFUND_ATTEMPT_PREFIX),
+  );
+}
+
+export interface StuckChargeReconciliationSummary {
+  scanned: number;
+  settled: number;
+  stillPending: number;
+  expired: number;
+  /**
+   * Dinheiro em transito exigindo humano: PAID com settleError (dominio
+   * recusou o registro) ou SETTLED com estorno interrompido no meio
+   * (REFUND_ATTEMPT/REFUND_UNSETTLED aguardando retentativa).
+   */
+  requiresManual: number;
+  failed: number;
+}
 
 /** Ator-sistema do settle: quem "clica" é a confirmação do provedor. */
 function settlementActor(tenantId: string, branchId: string): JwtPayload {
@@ -404,6 +442,386 @@ export class PaymentChargesService {
         },
       });
     }
+  }
+
+  /**
+   * Estorno de uma cobranca Pix JA LIQUIDADA, amarrado ao PaymentReversal
+   * existente do dominio (bills.reversePayment) — nenhuma tabela nova.
+   *
+   * Ordem provedor-primeiro, espelho do settle: o dinheiro so "volta" nos
+   * livros DEPOIS de o provedor confirmar o cancel. Se a compensacao local
+   * falhar depois disso, a cobranca ganha o marcador REFUND_UNSETTLED (mesmo
+   * papel do settleError no settle) e a retentativa converge SEM chamar o
+   * provedor de novo. Idempotencia em duas camadas: `x-idempotency-key`
+   * derivada no provedor e a chave unica do PaymentReversal no dominio.
+   * Escopo do piloto: UM estorno por cobranca (total ou parcial).
+   */
+  async refundSettledCharge(
+    user: JwtPayload,
+    chargeId: string,
+    input: { amountCents?: number; reason: string },
+  ) {
+    const branchId = this.requireBranch(user);
+    const charge = await this.prisma.paymentCharge.findFirst({
+      where: { id: chargeId, tenantId: user.tenantId, branchId },
+    });
+    if (!charge) throw new NotFoundException('Cobranca nao encontrada.');
+    if (charge.provider !== 'pagseguro') {
+      throw new BadRequestException('Provedor sem estorno integrado.');
+    }
+    const amountCents = input.amountCents ?? charge.amountCents;
+    if (
+      !Number.isInteger(amountCents) ||
+      amountCents <= 0 ||
+      amountCents > charge.amountCents
+    ) {
+      throw new BadRequestException('Valor do estorno invalido.');
+    }
+    const reason = input.reason.trim();
+    if (reason.length < 3) {
+      throw new BadRequestException('Informe o motivo do estorno.');
+    }
+
+    const localKey = `payment-charge-refund:${charge.id}`;
+    const existing = await this.prisma.paymentReversal.findFirst({
+      where: { tenantId: user.tenantId, branchId, idempotencyKey: localKey },
+    });
+    if (existing) {
+      // Replay: o estorno ja aconteceu de ponta a ponta. Repetir com outro
+      // valor e um SEGUNDO estorno — fora do escopo do piloto, recusar.
+      if (existing.amountCents !== amountCents) {
+        throw new ConflictException(
+          'Esta cobranca ja tem um estorno registrado com outro valor.',
+        );
+      }
+      // Crash entre a compensacao e a limpeza do marcador: o reversal existe,
+      // entao o marcador (intencao ou cancel pendente) ja cumpriu o papel —
+      // o replay termina a convergencia.
+      if (isRefundMarker(charge.settleError)) {
+        const cleared = await this.prisma.paymentCharge.update({
+          where: {
+            tenantId_branchId_id: {
+              tenantId: charge.tenantId,
+              branchId: charge.branchId,
+              id: charge.id,
+            },
+          },
+          data: { settleError: null },
+        });
+        return { charge: cleared, reversalId: existing.id, replayed: true };
+      }
+      return { charge, reversalId: existing.id, replayed: true };
+    }
+
+    if (charge.status !== 'SETTLED') {
+      throw new ConflictException(
+        'So cobrancas liquidadas aceitam estorno integrado. Concilie a cobranca antes.',
+      );
+    }
+
+    // A liquidacao gravou o pagamento com a chave `payment-charge:{id}` — e
+    // por ela que o registro exato e reencontrado, nunca por heuristica.
+    const idempotencyRow = await this.prisma.idempotencyKey.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        scope: 'bill.register-payment',
+        key: `payment-charge:${charge.id}`,
+      },
+      select: { id: true },
+    });
+    const payment = idempotencyRow
+      ? await this.prisma.externalPaymentRecord.findFirst({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            idempotencyKeyId: idempotencyRow.id,
+          },
+          include: { reversals: { select: { amountCents: true } } },
+        })
+      : null;
+    if (!payment) {
+      throw new ConflictException(
+        'Pagamento da liquidacao nao encontrado — concilie manualmente.',
+      );
+    }
+    const reversedCents = payment.reversals.reduce(
+      (total, reversal) => total + reversal.amountCents,
+      0,
+    );
+    if (amountCents > payment.amountCents - reversedCents) {
+      throw new BadRequestException(
+        'Estorno excede o saldo reversivel deste pagamento.',
+      );
+    }
+
+    let providerRefundId = this.pendingRefundFromMarker(
+      charge.settleError,
+      amountCents,
+    );
+    if (!providerRefundId) {
+      this.assertRefundAttemptMatches(charge.settleError, amountCents);
+      if (!this.pagseguro.enabled()) {
+        throw new ServiceUnavailableException(
+          'Pix integrado desligado — configure PAGSEGURO_TOKEN.',
+        );
+      }
+      if (!charge.providerChargeId) {
+        throw new ConflictException(
+          'Cobranca liquidada sem id do provedor — concilie manualmente.',
+        );
+      }
+      const consulted = await this.pagseguro.consultCharge(
+        charge.providerChargeId,
+      );
+      if (consulted.paid && consulted.paidChargeId) {
+        // Persistir a INTENCAO antes do fio: se a resposta do cancel se
+        // perder, o valor tentado sobrevive ao crash e trava retentativas
+        // com outro valor ate o desfecho resolver.
+        await this.prisma.paymentCharge.update({
+          where: {
+            tenantId_branchId_id: {
+              tenantId: charge.tenantId,
+              branchId: charge.branchId,
+              id: charge.id,
+            },
+          },
+          data: { settleError: `${REFUND_ATTEMPT_PREFIX}${amountCents}` },
+        });
+        const refund = await this.pagseguro.refundPixCharge({
+          providerPaidChargeId: consulted.paidChargeId,
+          amountCents,
+          idempotencyKey: `refund:${charge.id}`,
+        });
+        providerRefundId = refund.providerRefundId;
+      } else if (
+        consulted.canceledChargeId &&
+        consulted.refundedCents !== null &&
+        consulted.refundedCents > 0
+      ) {
+        // Estorno TOTAL ja processado no provedor com a resposta perdida: a
+        // charge aparece CANCELED na consulta e o cancel nao pode (nem
+        // precisa) ser repetido. Em vez de um 409 sem saida, o proprio
+        // summary vira o comprovante — validado por centavo antes de
+        // qualquer escrita no razao.
+        if (consulted.refundedCents !== amountCents) {
+          throw new ConflictException(
+            `Provedor mostra ${consulted.refundedCents} centavos ja estornados nesta cobranca, mas o pedido foi de ${amountCents} — concilie manualmente.`,
+          );
+        }
+        providerRefundId = consulted.canceledChargeId;
+        await this.prisma.paymentCharge.update({
+          where: {
+            tenantId_branchId_id: {
+              tenantId: charge.tenantId,
+              branchId: charge.branchId,
+              id: charge.id,
+            },
+          },
+          data: {
+            settleError:
+              `${REFUND_UNSETTLED_PREFIX}${amountCents}:${providerRefundId}`.slice(
+                0,
+                500,
+              ),
+          },
+        });
+      } else {
+        throw new ConflictException(
+          'Provedor nao confirma o pagamento desta cobranca — concilie manualmente.',
+        );
+      }
+    }
+
+    try {
+      const bill = await this.bills.reversePayment(
+        user,
+        charge.billId,
+        payment.id,
+        {
+          kind: PaymentReversalKind.REFUND,
+          amountCents,
+          reason,
+          providerReference: providerRefundId,
+        },
+        localKey,
+      );
+      const updated = await this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+        data: { settleError: null },
+      });
+      return { charge: updated, bill, replayed: false };
+    } catch (error) {
+      // O dinheiro JA voltou no provedor. Persistir o marcador ANTES de
+      // propagar: a retentativa pula o provedor e so refaz a compensacao.
+      await this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+        data: {
+          settleError:
+            `${REFUND_UNSETTLED_PREFIX}${amountCents}:${providerRefundId}`.slice(
+              0,
+              500,
+            ),
+        },
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Reconciliador de stuck-paid: cobranca PAID no provedor e pendente local
+   * (webhook perdido, crash entre o PAID e o registerPayment) e detectada e
+   * convergida re-consultando o provedor — a MESMA rotina idempotente do
+   * settle, com a mesma chave. `scope` explicito: o monitor varre o sistema
+   * inteiro; a rota autenticada so varre o tenant/filial do operador.
+   *
+   * O que ele NUNCA faz: reexecutar um registerPayment cujo desfecho ficou
+   * ambiguo no journal de idempotencia. Esses casos saem como requiresManual
+   * e seguem para o runbook de conciliacao (IdempotencyService.listAmbiguous).
+   */
+  async reconcileStuckCharges(options: {
+    scope: { tenantId: string; branchId: string } | 'SYSTEM_SWEEP';
+    now?: Date;
+    limit?: number;
+    graceMs?: number;
+  }): Promise<StuckChargeReconciliationSummary> {
+    const summary: StuckChargeReconciliationSummary = {
+      scanned: 0,
+      settled: 0,
+      stillPending: 0,
+      expired: 0,
+      requiresManual: 0,
+      failed: 0,
+    };
+    // Default-off por construcao: sem token nao existe consulta autoritativa,
+    // entao nao existe varredura — e nenhuma chamada de rede.
+    if (!this.pagseguro.enabled()) return summary;
+
+    const now = options.now ?? new Date();
+    const graceMs = options.graceMs ?? 60_000;
+    const limit = Math.min(Math.max(options.limit ?? 25, 1), 100);
+    // A varredura de sistema e deliberadamente sem tenantId: o journal de
+    // cobrancas e varrido por identidade propria (ids nossos) e cada settle
+    // re-escopa por tenant/filial na chave composta. A rota de operador passa
+    // scope explicito e fica confinada ao proprio tenant.
+    const stuck = await this.prisma.paymentCharge.findMany({
+      where: {
+        provider: 'pagseguro',
+        providerChargeId: { not: null },
+        updatedAt: { lt: new Date(now.getTime() - graceMs) },
+        OR: [
+          { status: { in: ['PENDING', 'PAID'] } },
+          // Estorno interrompido no meio (intencao com desfecho desconhecido
+          // ou cancel confirmado sem compensacao local): a charge e SETTLED,
+          // mas ha dinheiro em transito — a varredura LISTA o caso em vez de
+          // deixa-lo invisivel ate alguem conferir o extrato do provedor.
+          {
+            status: 'SETTLED',
+            settleError: { startsWith: REFUND_ATTEMPT_PREFIX },
+          },
+          {
+            status: 'SETTLED',
+            settleError: { startsWith: REFUND_UNSETTLED_PREFIX },
+          },
+        ],
+        ...(options.scope === 'SYSTEM_SWEEP'
+          ? {}
+          : {
+              tenantId: options.scope.tenantId,
+              branchId: options.scope.branchId,
+            }),
+      },
+      orderBy: { updatedAt: 'asc' },
+      take: limit,
+      select: { id: true },
+    });
+    summary.scanned = stuck.length;
+
+    for (const { id } of stuck) {
+      try {
+        const outcome = await this.settleIfPaid(id);
+        if (outcome.status === 'SETTLED') {
+          // SETTLED com marcador de estorno = fila de conciliacao (a
+          // retentativa do estorno e quem converge; a varredura so reporta).
+          if (isRefundMarker(outcome.settleError)) summary.requiresManual += 1;
+          else summary.settled += 1;
+        } else if (outcome.status === 'EXPIRED') summary.expired += 1;
+        else if (outcome.status === 'PAID' && outcome.settleError) {
+          summary.requiresManual += 1;
+        } else summary.stillPending += 1;
+      } catch (error) {
+        // Uma cobranca com o provedor fora do ar nao pode travar a varredura
+        // das demais — ela volta no proximo ciclo.
+        summary.failed += 1;
+        this.logger.warn(
+          `Reconciliacao da cobranca ${id} falhou: ${safeErrorDescriptor(error).errorType}`,
+        );
+      }
+    }
+    return summary;
+  }
+
+  /** Varredura confinada ao tenant/filial do operador autenticado. */
+  reconcileForUser(
+    user: JwtPayload,
+  ): Promise<StuckChargeReconciliationSummary> {
+    const branchId = this.requireBranch(user);
+    return this.reconcileStuckCharges({
+      scope: { tenantId: user.tenantId, branchId },
+      graceMs: 0,
+    });
+  }
+
+  /**
+   * Um `REFUND_ATTEMPT` pendente e uma chamada ao provedor com desfecho
+   * desconhecido. Ate ele resolver (comprovante do cancel ou conversao via
+   * consulta), toda retentativa e obrigada a usar o MESMO valor — aceitar
+   * outro valor casaria a resposta cacheada da chave de idempotencia com um
+   * razao de valor diferente. Marcador ilegivel tambem barra (fail-closed).
+   */
+  private assertRefundAttemptMatches(
+    settleError: string | null,
+    amountCents: number,
+  ): void {
+    if (!settleError?.startsWith(REFUND_ATTEMPT_PREFIX)) return;
+    const markedAmount = Number(
+      settleError.slice(REFUND_ATTEMPT_PREFIX.length),
+    );
+    if (markedAmount !== amountCents) {
+      throw new ConflictException(
+        `Ja existe uma tentativa de estorno de ${markedAmount} centavos com desfecho desconhecido — repita com esse valor.`,
+      );
+    }
+  }
+
+  private pendingRefundFromMarker(
+    settleError: string | null,
+    amountCents: number,
+  ): string | null {
+    if (!settleError?.startsWith(REFUND_UNSETTLED_PREFIX)) return null;
+    const rest = settleError.slice(REFUND_UNSETTLED_PREFIX.length);
+    const separator = rest.indexOf(':');
+    if (separator <= 0) return null;
+    const markedAmount = Number(rest.slice(0, separator));
+    const providerRefundId = rest.slice(separator + 1);
+    if (!providerRefundId) return null;
+    if (markedAmount !== amountCents) {
+      throw new ConflictException(
+        `Ja existe um estorno de ${markedAmount} centavos aguardando compensacao — repita com esse valor.`,
+      );
+    }
+    return providerRefundId;
   }
 
   private requireBranch(user: JwtPayload): string {
