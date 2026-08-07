@@ -580,6 +580,29 @@ export const envSchema = z
     // desenvolvimento/teste enquanto nao ha um provedor de e-mail instalado.
     AUTH_ACTION_LINK_DEV_EXPOSE: z.enum(['true', 'false']).default('false'),
 
+    // ── E-mail transacional (MAIL-001) — DEFAULT-OFF ───────────────────────
+    // Nenhum provedor real existe no monorepo (BLK-EMAIL-001). `noop` falha
+    // alto se alguem ligar o envio sem provedor; `fake` captura em memoria
+    // para dev/teste. Envio so acontece com MAIL_ENABLED=true, e o superRefine
+    // abaixo proibe ligar em producao enquanto so existirem noop/fake.
+    MAIL_ENABLED: z.enum(['true', 'false']).default('false'),
+    MAIL_PROVIDER: z.enum(['noop', 'fake']).default('noop'),
+    MAIL_FROM_ADDRESS: z.string().email().optional(),
+    MAIL_FROM_NAME: z.string().min(1).max(120).optional(),
+    /**
+     * Referencia de COFRE (sealed:/scoped:) para a credencial do provedor real
+     * quando BLK-EMAIL-001 destravar. O regex rejeita segredo cru e tambem
+     * refs `env:`: credencial de provedor de e-mail nunca viaja legivel em
+     * variavel de ambiente — ela nasce selada pelo SecretResolverService.
+     */
+    MAIL_PROVIDER_SECRET_REF: z
+      .string()
+      .regex(
+        /^(sealed|scoped):v\d+:/,
+        'MAIL_PROVIDER_SECRET_REF deve ser uma referencia sealed:/scoped: do cofre, nunca segredo cru ou env:',
+      )
+      .optional(),
+
     // Chave exclusiva para envelopes AES-256-GCM de segredos TOTP. Nunca use
     // JWT_ACCESS_SECRET aqui. Em desenvolvimento ausente, MFA falha fechado;
     // em produção a chave é obrigatória durante o bootstrap.
@@ -869,6 +892,19 @@ export const envSchema = z
       }
     }
 
+    if (env.NODE_ENV === 'production' && env.MAIL_ENABLED === 'true') {
+      // Fail-closed enquanto BLK-EMAIL-001 (provedor real + dominio + DNS) nao
+      // destravar: noop nao entrega e fake engole em silencio. Ligar qualquer
+      // um dos dois em producao seria mentir para o operador que o convite ou
+      // a recuperacao de senha "foi enviada". Quando o primeiro adapter real
+      // existir, esta regra passa a exigir provider real + MAIL_FROM_ADDRESS.
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_ENABLED'],
+        message:
+          'MAIL_ENABLED=true em producao exige um provedor real de e-mail; noop/fake nao entregam (BLK-EMAIL-001)',
+      });
+    }
     if (env.WEBHOOKS_ENABLED === 'true' && !env.SECRETS_MASTER_KEY) {
       ctx.addIssue({
         code: 'custom',

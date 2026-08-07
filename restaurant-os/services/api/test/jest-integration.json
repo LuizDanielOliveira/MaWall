@@ -44,7 +44,9 @@
     "<rootDir>/users/street-capability-ceiling.integration.spec.ts",
     "<rootDir>/database/financial-cascade.integration.spec.ts",
     "<rootDir>/tenants/tenant-provision-idempotency.integration.spec.ts",
-    "<rootDir>/secrets/secret-vault-rotation.integration.spec.ts"
+    "<rootDir>/secrets/secret-vault-rotation.integration.spec.ts",
+    "<rootDir>/payments/pix-charge-lifecycle.integration.spec.ts",
+    "<rootDir>/mail/mail-journal.integration.spec.ts"
   ],
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"

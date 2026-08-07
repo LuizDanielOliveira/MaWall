@@ -15,7 +15,8 @@
       "Plan",
       "PlanVersion",
       "PlanEntitlement",
-      "StorefrontReservedSlug"
+      "StorefrontReservedSlug",
+      "EmailSuppression"
     ],
     "tenant": [
       "Branch",
@@ -28,7 +29,8 @@
       "BillingEventReceipt",
       "OnboardingStep",
       "WebhookSubscription",
-      "ProvisionAttempt"
+      "ProvisionAttempt",
+      "EmailDeliveryAttempt"
     ],
     "branchRequired": [
       "OperationalMetricSnapshot",
@@ -570,7 +572,10 @@
     "InboxMessage_processing_timestamps",
     "OutboxPublisherQuarantine_worker_shape",
     "OutboxPublisherQuarantine_reason_descriptor",
-    "OutboxPublisherQuarantine_active_window"
+    "OutboxPublisherQuarantine_active_window",
+    "EmailSuppression_email_normalized_check",
+    "EmailDeliveryAttempt_key_check",
+    "EmailDeliveryAttempt_sent_shape_check"
   ],
   "acceptedDebt": [
     {

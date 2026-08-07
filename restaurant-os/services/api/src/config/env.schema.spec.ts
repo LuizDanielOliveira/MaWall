@@ -599,3 +599,48 @@ describe('storefront publico', () => {
     expect(env.PUBLIC_STORE_READ_LIMIT).toBe(120);
   });
 });
+
+describe('e-mail transacional (MAIL-001)', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://app@localhost:5432/db',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+    NODE_ENV: 'development' as const,
+  };
+
+  it('nasce desligado e com o provedor noop', () => {
+    const parsed = validateEnv({ ...base });
+    expect(parsed.MAIL_ENABLED).toBe('false');
+    expect(parsed.MAIL_PROVIDER).toBe('noop');
+    expect(parsed.MAIL_PROVIDER_SECRET_REF).toBeUndefined();
+  });
+
+  it('recusa segredo cru e ref env: na credencial do provedor', () => {
+    // Segredo colado direto na env: exatamente o que MAIL-001 proibe.
+    expect(() =>
+      validateEnv({ ...base, MAIL_PROVIDER_SECRET_REF: 'sk-live-raw-value' }),
+    ).toThrow('sealed');
+    // Ref env: ate resolveria no cofre, mas deixaria a credencial legivel
+    // no painel de variaveis — rejeitada pelo mesmo motivo.
+    expect(() =>
+      validateEnv({ ...base, MAIL_PROVIDER_SECRET_REF: 'env:ROS_MAIL_KEY' }),
+    ).toThrow('sealed');
+    expect(
+      validateEnv({ ...base, MAIL_PROVIDER_SECRET_REF: 'sealed:v1:abc123' })
+        .MAIL_PROVIDER_SECRET_REF,
+    ).toBe('sealed:v1:abc123');
+  });
+
+  it('falha fechado ao ligar envio em producao enquanto so ha noop/fake', () => {
+    const production = {
+      ...base,
+      NODE_ENV: 'production' as const,
+      MFA_ENCRYPTION_KEY: 'c'.repeat(64),
+    };
+    expect(() => validateEnv({ ...production, MAIL_ENABLED: 'true' })).toThrow(
+      'provedor real',
+    );
+    // Desligado (default) segue valido em producao.
+    expect(validateEnv({ ...production }).MAIL_ENABLED).toBe('false');
+  });
+});

@@ -1,0 +1,300 @@
+/**
+ * MAIL-001 — templates transacionais tipados e VERSIONADOS.
+ *
+ * Regras que os specs provam:
+ * - Funcoes PURAS: nenhum estado de modulo; renderizar para o tenant A e
+ *   depois para o tenant B nunca vaza dado de um no output do outro.
+ * - `subject` nunca contem URL nem token: link de convite/reset e segredo de
+ *   uso unico e assunto de e-mail vaza em notificacao de celular, thread de
+ *   resposta e log de provedor.
+ * - Toda interpolacao no HTML passa por escape; toda interpolacao no subject
+ *   passa por sanitizacao de header (CR/LF) contra header injection.
+ * - `version` acompanha cada template e e persistida no journal de envio:
+ *   mudar o texto exige subir a versao, e o historico fica auditavel.
+ */
+
+export type MailTemplateKey =
+  | 'owner-invite'
+  | 'password-recovery'
+  | 'billing-invoice'
+  | 'operational-alert';
+
+export const MAIL_TEMPLATE_VERSIONS: Record<MailTemplateKey, number> = {
+  'owner-invite': 1,
+  'password-recovery': 1,
+  'billing-invoice': 1,
+  'operational-alert': 1,
+};
+
+export interface RenderedMail {
+  template: MailTemplateKey;
+  version: number;
+  subject: string;
+  text: string;
+  html: string;
+}
+
+export interface OwnerInviteMailData {
+  tenantName: string;
+  recipientName: string;
+  actionUrl: string;
+  expiresAt: Date;
+}
+
+export interface PasswordRecoveryMailData {
+  recipientName: string;
+  actionUrl: string;
+  expiresAt: Date;
+}
+
+export interface BillingInvoiceMailData {
+  tenantName: string;
+  invoiceNumber: string;
+  amountDueCents: number;
+  currency: string;
+  dueDate: Date;
+  /** Link do portal de cobranca, quando existir. Nunca contem token. */
+  portalUrl?: string;
+}
+
+export type OperationalAlertSeverity = 'INFO' | 'WARNING' | 'CRITICAL';
+
+export interface OperationalAlertMailData {
+  tenantName: string;
+  branchName: string;
+  alertTitle: string;
+  severity: OperationalAlertSeverity;
+  summary: string;
+  occurredAt: Date;
+}
+
+export type MailRenderRequest =
+  | { template: 'owner-invite'; data: OwnerInviteMailData }
+  | { template: 'password-recovery'; data: PasswordRecoveryMailData }
+  | { template: 'billing-invoice'; data: BillingInvoiceMailData }
+  | { template: 'operational-alert'; data: OperationalAlertMailData };
+
+/** Escapa TODO valor interpolado em HTML. Sem excecao, nem para URL. */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Sanitiza valor interpolado no subject: remove quebras de linha (header
+ * injection) e caracteres de controle, e colapsa espacos.
+ */
+function headerSafe(value: string): string {
+  let cleaned = '';
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    cleaned += code < 0x20 || code === 0x7f ? ' ' : char;
+  }
+  return cleaned.replace(/\s+/g, ' ').trim();
+}
+
+function formatDateTime(value: Date): string {
+  return new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'America/Sao_Paulo',
+  }).format(value);
+}
+
+function formatMoney(cents: number, currency: string): string {
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency,
+  }).format(cents / 100);
+}
+
+/**
+ * Layout minimo e inline: clientes de e-mail ignoram <style> externo. Nada de
+ * imagem remota — e-mail transacional nao rastreia abertura.
+ */
+function htmlLayout(title: string, bodyHtml: string): string {
+  return [
+    '<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1f1f1f;">',
+    `<h2 style="font-size:18px;margin:0 0 16px;">${title}</h2>`,
+    bodyHtml,
+    '<hr style="border:none;border-top:1px solid #ddd;margin:24px 0 12px;" />',
+    '<p style="font-size:12px;color:#777;margin:0;">Mensagem automatica do Restaurant OS. Nao responda este e-mail.</p>',
+    '</div>',
+  ].join('');
+}
+
+function renderOwnerInvite(data: OwnerInviteMailData): RenderedMail {
+  const tenantName = headerSafe(data.tenantName);
+  const recipientName = headerSafe(data.recipientName);
+  const expiresAt = formatDateTime(data.expiresAt);
+  const subject = `Convite para administrar ${tenantName} no Restaurant OS`;
+  const text = [
+    `Ola, ${recipientName}.`,
+    '',
+    `Voce foi convidado(a) para administrar ${tenantName} no Restaurant OS.`,
+    'Defina sua senha pelo link abaixo:',
+    '',
+    data.actionUrl,
+    '',
+    `O link expira em ${expiresAt} e so pode ser usado uma vez.`,
+    'Se voce nao esperava este convite, ignore esta mensagem.',
+  ].join('\n');
+  const html = htmlLayout(
+    `Convite para administrar ${escapeHtml(tenantName)}`,
+    [
+      `<p>Ola, ${escapeHtml(recipientName)}.</p>`,
+      `<p>Voce foi convidado(a) para administrar <strong>${escapeHtml(tenantName)}</strong> no Restaurant OS.</p>`,
+      `<p><a href="${escapeHtml(data.actionUrl)}" style="display:inline-block;padding:10px 18px;background:#1f1f1f;color:#ffffff;text-decoration:none;border-radius:6px;">Definir minha senha</a></p>`,
+      `<p>O link expira em <strong>${escapeHtml(expiresAt)}</strong> e so pode ser usado uma vez.</p>`,
+      '<p>Se voce nao esperava este convite, ignore esta mensagem.</p>',
+    ].join(''),
+  );
+  return {
+    template: 'owner-invite',
+    version: MAIL_TEMPLATE_VERSIONS['owner-invite'],
+    subject,
+    text,
+    html,
+  };
+}
+
+function renderPasswordRecovery(data: PasswordRecoveryMailData): RenderedMail {
+  const recipientName = headerSafe(data.recipientName);
+  const expiresAt = formatDateTime(data.expiresAt);
+  const subject = 'Recuperacao de senha do Restaurant OS';
+  const text = [
+    `Ola, ${recipientName}.`,
+    '',
+    'Recebemos um pedido para redefinir a sua senha no Restaurant OS.',
+    'Use o link abaixo para criar uma senha nova:',
+    '',
+    data.actionUrl,
+    '',
+    `O link expira em ${expiresAt} e so pode ser usado uma vez.`,
+    'Se voce nao pediu a redefinicao, nenhuma acao e necessaria: sua senha atual continua valendo.',
+  ].join('\n');
+  const html = htmlLayout(
+    'Recuperacao de senha',
+    [
+      `<p>Ola, ${escapeHtml(recipientName)}.</p>`,
+      '<p>Recebemos um pedido para redefinir a sua senha no Restaurant OS.</p>',
+      `<p><a href="${escapeHtml(data.actionUrl)}" style="display:inline-block;padding:10px 18px;background:#1f1f1f;color:#ffffff;text-decoration:none;border-radius:6px;">Redefinir senha</a></p>`,
+      `<p>O link expira em <strong>${escapeHtml(expiresAt)}</strong> e so pode ser usado uma vez.</p>`,
+      '<p>Se voce nao pediu a redefinicao, nenhuma acao e necessaria: sua senha atual continua valendo.</p>',
+    ].join(''),
+  );
+  return {
+    template: 'password-recovery',
+    version: MAIL_TEMPLATE_VERSIONS['password-recovery'],
+    subject,
+    text,
+    html,
+  };
+}
+
+function renderBillingInvoice(data: BillingInvoiceMailData): RenderedMail {
+  const tenantName = headerSafe(data.tenantName);
+  const invoiceNumber = headerSafe(data.invoiceNumber);
+  const amount = formatMoney(data.amountDueCents, data.currency);
+  const dueDate = formatDateTime(data.dueDate);
+  const subject = `Fatura ${invoiceNumber} de ${tenantName} — vencimento ${headerSafe(dueDate)}`;
+  const textLines = [
+    `Fatura ${invoiceNumber} — ${tenantName}`,
+    '',
+    `Valor: ${amount}`,
+    `Vencimento: ${dueDate}`,
+  ];
+  if (data.portalUrl) {
+    textLines.push(
+      '',
+      'Consulte os detalhes e pague pelo portal:',
+      data.portalUrl,
+    );
+  }
+  textLines.push(
+    '',
+    'Se o pagamento ja foi feito, desconsidere esta mensagem.',
+  );
+  const htmlParts = [
+    `<p>Fatura <strong>${escapeHtml(invoiceNumber)}</strong> de <strong>${escapeHtml(tenantName)}</strong>.</p>`,
+    `<p>Valor: <strong>${escapeHtml(amount)}</strong><br />Vencimento: <strong>${escapeHtml(dueDate)}</strong></p>`,
+  ];
+  if (data.portalUrl) {
+    htmlParts.push(
+      `<p><a href="${escapeHtml(data.portalUrl)}" style="display:inline-block;padding:10px 18px;background:#1f1f1f;color:#ffffff;text-decoration:none;border-radius:6px;">Ver fatura</a></p>`,
+    );
+  }
+  htmlParts.push(
+    '<p>Se o pagamento ja foi feito, desconsidere esta mensagem.</p>',
+  );
+  const html = htmlLayout(
+    `Fatura ${escapeHtml(invoiceNumber)}`,
+    htmlParts.join(''),
+  );
+  return {
+    template: 'billing-invoice',
+    version: MAIL_TEMPLATE_VERSIONS['billing-invoice'],
+    subject,
+    text: textLines.join('\n'),
+    html,
+  };
+}
+
+const SEVERITY_LABELS: Record<OperationalAlertSeverity, string> = {
+  INFO: 'Informativo',
+  WARNING: 'Atencao',
+  CRITICAL: 'Critico',
+};
+
+function renderOperationalAlert(data: OperationalAlertMailData): RenderedMail {
+  const tenantName = headerSafe(data.tenantName);
+  const branchName = headerSafe(data.branchName);
+  const alertTitle = headerSafe(data.alertTitle);
+  const severity = SEVERITY_LABELS[data.severity];
+  const occurredAt = formatDateTime(data.occurredAt);
+  const subject = `[${severity}] ${alertTitle} — ${branchName}`;
+  const text = [
+    `Alerta operacional — ${tenantName} / ${branchName}`,
+    '',
+    `Severidade: ${severity}`,
+    `Quando: ${occurredAt}`,
+    `Alerta: ${alertTitle}`,
+    '',
+    data.summary,
+    '',
+    'Detalhes completos na Central Operacional do Restaurant OS.',
+  ].join('\n');
+  const html = htmlLayout(
+    `Alerta operacional: ${escapeHtml(alertTitle)}`,
+    [
+      `<p><strong>${escapeHtml(tenantName)}</strong> / ${escapeHtml(branchName)}</p>`,
+      `<p>Severidade: <strong>${escapeHtml(severity)}</strong><br />Quando: <strong>${escapeHtml(occurredAt)}</strong></p>`,
+      `<p>${escapeHtml(data.summary)}</p>`,
+      '<p>Detalhes completos na Central Operacional do Restaurant OS.</p>',
+    ].join(''),
+  );
+  return {
+    template: 'operational-alert',
+    version: MAIL_TEMPLATE_VERSIONS['operational-alert'],
+    subject,
+    text,
+    html,
+  };
+}
+
+export function renderMailTemplate(request: MailRenderRequest): RenderedMail {
+  switch (request.template) {
+    case 'owner-invite':
+      return renderOwnerInvite(request.data);
+    case 'password-recovery':
+      return renderPasswordRecovery(request.data);
+    case 'billing-invoice':
+      return renderBillingInvoice(request.data);
+    case 'operational-alert':
+      return renderOperationalAlert(request.data);
+  }
+}

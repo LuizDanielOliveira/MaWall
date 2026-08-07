@@ -1,5 +1,13 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
-import { IsInt, IsOptional, IsUUID, Min } from 'class-validator';
+import {
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -16,6 +24,19 @@ export class CreatePixChargeDto {
   @IsOptional()
   @IsUUID()
   billSplitId?: string;
+}
+
+export class RefundPixChargeDto {
+  /** Ausente = estorno total da cobranca. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  amountCents?: number;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason!: string;
 }
 
 /** M3 — cobranças Pix integradas (PagSeguro), sob as permissões de conta. */
@@ -46,5 +67,25 @@ export class PaymentsController {
   @Post('charges/:id/refresh')
   refresh(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.charges.refreshAndSettle(user, id);
+  }
+
+  /** Estorno integrado — mesma permissao do estorno manual de pagamento. */
+  @RequirePermissions('bill.payment.reverse')
+  @SkipHttpIdempotency()
+  @Post('charges/:id/refund')
+  refund(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: RefundPixChargeDto,
+  ) {
+    return this.charges.refundSettledCharge(user, id, dto);
+  }
+
+  /** Varredura de stuck-paid confinada ao tenant/filial do operador. */
+  @RequirePermissions('bill.payment.register')
+  @SkipHttpIdempotency()
+  @Post('charges/reconcile')
+  reconcile(@CurrentUser() user: JwtPayload) {
+    return this.charges.reconcileForUser(user);
   }
 }
