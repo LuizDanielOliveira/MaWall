@@ -4,7 +4,10 @@ import {
   ProviderCommandType,
 } from '@prisma/client';
 import type { BackgroundWorkerLane } from '../background-jobs/background-jobs.types';
-import { readTenantGuardViolations } from '../database/tenant-guard.extension';
+import {
+  readTenantGuardPassthroughs,
+  readTenantGuardViolations,
+} from '../database/tenant-guard.extension';
 
 const HTTP_DURATION_BUCKETS_SECONDS = [
   0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10,
@@ -436,6 +439,26 @@ export class MetricsService {
           operation: violation.operation,
           kind: violation.kind,
         })} ${violation.count}`,
+      );
+    }
+
+    // A outra metade da decisao de `enforce`: quanta consulta tenant-scoped
+    // roda SEM contexto (worker/seed/boot) e portanto fora do alcance do
+    // guard. Nao e violacao — e a superficie que o enforce NAO cobre.
+    const passthroughs = readTenantGuardPassthroughs();
+    lines.push(
+      '# HELP restaurant_os_tenant_guard_passthrough_total Consultas a modelos tenant-scoped executadas sem contexto de tenant (fora do alcance do guard).',
+      '# TYPE restaurant_os_tenant_guard_passthrough_total counter',
+    );
+    if (passthroughs.length === 0) {
+      lines.push('restaurant_os_tenant_guard_passthrough_total 0');
+    }
+    for (const passthrough of passthroughs) {
+      lines.push(
+        `restaurant_os_tenant_guard_passthrough_total${labelSet({
+          model: passthrough.model,
+          operation: passthrough.operation,
+        })} ${passthrough.count}`,
       );
     }
 

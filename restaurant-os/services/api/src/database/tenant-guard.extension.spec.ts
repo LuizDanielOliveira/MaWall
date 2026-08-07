@@ -2,22 +2,31 @@ import { TenantContextService } from './tenant-context.service';
 import {
   collectExplicitTenantIds,
   createTenantGuardHook,
+  findForeignTenantId,
   loadTenantScopedModels,
+  readTenantGuardPassthroughs,
   readTenantGuardViolations,
+  resetTenantGuardPassthroughs,
   resetTenantGuardViolations,
   resolveTenantGuardMode,
   TenantIsolationViolationError,
+  withTenantScopedWhere,
+  type TenantGuardProbes,
 } from './tenant-guard.extension';
 
 const silentLogger = { error: jest.fn(), warn: jest.fn() };
 
-function hook(mode: 'off' | 'log' | 'enforce' = 'enforce') {
+function hook(
+  mode: 'off' | 'log' | 'enforce' = 'enforce',
+  probes?: TenantGuardProbes,
+) {
   const tenantContext = new TenantContextService();
   const guard = createTenantGuardHook({
     tenantContext,
     mode,
     scopedModels: new Set(['User', 'Order']),
     logger: silentLogger,
+    probes,
   });
   return { tenantContext, guard };
 }
@@ -363,6 +372,313 @@ describe('tenant-guard', () => {
           guard({ model: 'User', operation: 'count', args: {}, query }),
         ).resolves.toBe(42);
       });
+    });
+  });
+
+  /**
+   * Pre-flight de ESCRITA: a decisão sai da resposta (pós-efeito) e vai para
+   * ANTES do banco gravar. As sondas rodam no client base; aqui elas são
+   * roteirizadas para provar cada desfecho.
+   */
+  describe('pre-flight de escrita (sondas)', () => {
+    const probes = (owner: string | null, foreign: boolean) => {
+      const readRowTenant = jest.fn().mockResolvedValue(owner);
+      const hasForeignRows = jest.fn().mockResolvedValue(foreign);
+      return { readRowTenant, hasForeignRows };
+    };
+
+    it('enforce: updateMany cujo alcance cruza tenant lança ANTES do efeito', async () => {
+      const sondas = probes(null, true);
+      const { guard, tenantContext } = hook('enforce', sondas);
+      const query = jest.fn();
+
+      await tenantContext.runWithTenant('mine', async () => {
+        await expect(
+          guard({
+            model: 'User',
+            operation: 'updateMany',
+            args: { where: { id: 'alheio' }, data: { name: 'x' } },
+            query,
+          }),
+        ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+      });
+
+      expect(query).not.toHaveBeenCalled();
+      expect(readTenantGuardViolations()).toEqual([
+        { model: 'User', operation: 'updateMany', kind: 'write', count: 1 },
+      ]);
+    });
+
+    it('enforce: mesmo com a sonda cega, o where do conjunto sai reescopado (rede estrutural)', async () => {
+      const { guard, tenantContext } = hook('enforce', probes(null, false));
+      const query = jest.fn().mockResolvedValue({ count: 0 });
+
+      await tenantContext.runWithTenant('mine', async () => {
+        await guard({
+          model: 'User',
+          operation: 'deleteMany',
+          args: { where: { id: 'alheio' } },
+          query,
+        });
+      });
+
+      expect(query).toHaveBeenCalledWith({
+        where: { AND: [{ id: 'alheio' }, { tenantId: 'mine' }] },
+      });
+    });
+
+    it('log: entrega o efeito com os args ORIGINAIS e conta a violação uma vez', async () => {
+      const sondas = probes(null, true);
+      const { guard, tenantContext } = hook('log', sondas);
+      const query = jest.fn().mockResolvedValue({ count: 1 });
+      const args = { where: { id: 'alheio' }, data: { name: 'x' } };
+
+      await tenantContext.runWithTenant('mine', async () => {
+        await expect(
+          guard({ model: 'User', operation: 'updateMany', args, query }),
+        ).resolves.toEqual({ count: 1 });
+        expect(tenantContext.isolationViolations()).toBe(1);
+      });
+
+      // Observar sem alterar: nada de where reescopado em modo log.
+      expect(query).toHaveBeenCalledWith(args);
+      expect(readTenantGuardViolations()).toEqual([
+        { model: 'User', operation: 'updateMany', kind: 'write', count: 1 },
+      ]);
+    });
+
+    it('where já escopado no topo (tenantId próprio) não paga sonda nem reescopo', async () => {
+      const sondas = probes(null, true);
+      const { guard, tenantContext } = hook('enforce', sondas);
+      const args = { where: { tenantId: 'mine', status: 'OPEN' } };
+      const query = jest.fn().mockResolvedValue({ count: 3 });
+
+      await tenantContext.runWithTenant('mine', async () => {
+        await expect(
+          guard({ model: 'Order', operation: 'deleteMany', args, query }),
+        ).resolves.toEqual({ count: 3 });
+      });
+
+      expect(sondas.hasForeignRows).not.toHaveBeenCalled();
+      expect(query).toHaveBeenCalledWith(args);
+    });
+
+    it('enforce: update de linha única de outro tenant lança ANTES do efeito', async () => {
+      const sondas = probes('other', false);
+      const { guard, tenantContext } = hook('enforce', sondas);
+      const query = jest.fn();
+
+      await tenantContext.runWithTenant('mine', async () => {
+        await expect(
+          guard({
+            model: 'User',
+            operation: 'update',
+            args: { where: { id: 'u1' }, data: { name: 'x' } },
+            query,
+          }),
+        ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+      });
+
+      expect(query).not.toHaveBeenCalled();
+      expect(sondas.readRowTenant).toHaveBeenCalledWith('User', { id: 'u1' });
+      expect(readTenantGuardViolations()).toEqual([
+        { model: 'User', operation: 'update', kind: 'write', count: 1 },
+      ]);
+    });
+
+    it('log: update flagrado no pre-flight entrega e NÃO conta de novo no resultado', async () => {
+      const sondas = probes('other', false);
+      const { guard, tenantContext } = hook('log', sondas);
+      const query = jest
+        .fn()
+        .mockResolvedValue({ id: 'u1', tenantId: 'other' });
+
+      await tenantContext.runWithTenant('mine', async () => {
+        await expect(
+          guard({
+            model: 'User',
+            operation: 'update',
+            args: { where: { id: 'u1' }, data: { name: 'x' } },
+            query,
+          }),
+        ).resolves.toEqual({ id: 'u1', tenantId: 'other' });
+        expect(tenantContext.isolationViolations()).toBe(1);
+      });
+
+      // Uma violação real = uma contagem; a série não pode dobrar em log.
+      expect(readTenantGuardViolations()).toEqual([
+        { model: 'User', operation: 'update', kind: 'write', count: 1 },
+      ]);
+    });
+
+    it('sonda indisponível: a checagem de resultado continua como rede (update)', async () => {
+      const { guard, tenantContext } = hook('enforce');
+      const query = jest
+        .fn()
+        .mockResolvedValue({ id: 'u1', tenantId: 'other' });
+
+      await tenantContext.runWithTenant('mine', async () => {
+        await expect(
+          guard({
+            model: 'User',
+            operation: 'update',
+            args: { where: { id: 'u1' }, data: { name: 'x' } },
+            query,
+          }),
+        ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+      });
+
+      expect(readTenantGuardViolations()).toEqual([
+        { model: 'User', operation: 'update', kind: 'result', count: 1 },
+      ]);
+    });
+  });
+
+  /**
+   * Modelo GLOBAL no topo: a linha dele não tem tenantId, mas include/select
+   * pode carregar filhos tenant-scoped de outro tenant.
+   */
+  describe('modelo global no topo com include/select', () => {
+    it('bloqueia filho de outro tenant vindo por include', async () => {
+      const { guard, tenantContext } = hook('enforce');
+      const query = jest.fn().mockResolvedValue({
+        id: 'tenant-b',
+        users: [{ id: 'u-b', tenantId: 'tenant-b' }],
+      });
+
+      await tenantContext.runWithTenant('tenant-a', async () => {
+        await expect(
+          guard({
+            model: 'Tenant',
+            operation: 'findUnique',
+            args: { where: { id: 'tenant-b' }, include: { users: true } },
+            query,
+          }),
+        ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+      });
+
+      expect(readTenantGuardViolations()).toEqual([
+        { model: 'Tenant', operation: 'findUnique', kind: 'result', count: 1 },
+      ]);
+    });
+
+    it('filhos do próprio tenant passam', async () => {
+      const { guard, tenantContext } = hook('enforce');
+      const resultado = {
+        id: 'tenant-a',
+        users: [{ id: 'u-a', tenantId: 'tenant-a' }],
+      };
+      const query = jest.fn().mockResolvedValue(resultado);
+
+      await tenantContext.runWithTenant('tenant-a', async () => {
+        await expect(
+          guard({
+            model: 'Tenant',
+            operation: 'findUnique',
+            args: { where: { id: 'tenant-a' }, include: { users: true } },
+            query,
+          }),
+        ).resolves.toBe(resultado);
+      });
+    });
+
+    it('sem include/select não há varredura: leitura chata de modelo global é grátis', async () => {
+      const { guard, tenantContext } = hook('enforce');
+      const query = jest.fn().mockResolvedValue({ id: 'tenant-b' });
+
+      await tenantContext.runWithTenant('tenant-a', async () => {
+        await expect(
+          guard({
+            model: 'Tenant',
+            operation: 'findUnique',
+            args: { where: { id: 'tenant-b' } },
+            query,
+          }),
+        ).resolves.toEqual({ id: 'tenant-b' });
+      });
+    });
+
+    it('bypass de plataforma atravessa também o modelo global', async () => {
+      const { guard, tenantContext } = hook('enforce');
+      const query = jest.fn().mockResolvedValue({
+        id: 'tenant-b',
+        users: [{ id: 'u-b', tenantId: 'tenant-b' }],
+      });
+
+      await tenantContext.runWithTenant('tenant-a', async () => {
+        tenantContext.elevateToPlatform();
+        await expect(
+          guard({
+            model: 'Tenant',
+            operation: 'findUnique',
+            args: { where: { id: 'tenant-b' }, include: { users: true } },
+            query,
+          }),
+        ).resolves.toMatchObject({ id: 'tenant-b' });
+      });
+    });
+  });
+
+  describe('contagem de passthrough sem contexto', () => {
+    beforeEach(() => resetTenantGuardPassthroughs());
+
+    it('conta modelo × operação quando não há contexto ALS', async () => {
+      const { guard } = hook();
+      const query = jest.fn().mockResolvedValue([]);
+
+      await guard({ model: 'User', operation: 'findMany', args: {}, query });
+      await guard({ model: 'User', operation: 'findMany', args: {}, query });
+      await guard({ model: 'Order', operation: 'deleteMany', args: {}, query });
+
+      expect(readTenantGuardPassthroughs()).toEqual([
+        { model: 'Order', operation: 'deleteMany', count: 1 },
+        { model: 'User', operation: 'findMany', count: 2 },
+      ]);
+    });
+
+    it('não conta requisição com tenant nem bypass de plataforma', async () => {
+      const { guard, tenantContext } = hook();
+      const query = jest.fn().mockResolvedValue([]);
+
+      await tenantContext.runWithTenant('mine', async () => {
+        await guard({
+          model: 'User',
+          operation: 'findMany',
+          args: { where: { tenantId: 'mine' } },
+          query,
+        });
+        tenantContext.elevateToPlatform();
+        await guard({ model: 'User', operation: 'findMany', args: {}, query });
+      });
+
+      expect(readTenantGuardPassthroughs()).toEqual([]);
+    });
+  });
+
+  describe('helpers de escopo', () => {
+    it('withTenantScopedWhere preserva o filtro original em AND', () => {
+      expect(
+        withTenantScopedWhere({ where: { id: 'x' }, data: { a: 1 } }, 't1'),
+      ).toEqual({
+        where: { AND: [{ id: 'x' }, { tenantId: 't1' }] },
+        data: { a: 1 },
+      });
+      expect(withTenantScopedWhere({}, 't1')).toEqual({
+        where: { AND: [{}, { tenantId: 't1' }] },
+      });
+    });
+
+    it('findForeignTenantId acha tenant alheio em qualquer profundidade e ignora o próprio', () => {
+      const proprio = {
+        users: [{ tenantId: 't1', roles: [{ role: { tenantId: 't1' } }] }],
+      };
+      const alheio = {
+        users: [{ tenantId: 't1', roles: [{ role: { tenantId: 't2' } }] }],
+      };
+      expect(findForeignTenantId(proprio, 't1')).toBe(false);
+      expect(findForeignTenantId(alheio, 't1')).toBe(true);
+      expect(findForeignTenantId(null, 't1')).toBe(false);
+      expect(findForeignTenantId({ createdAt: new Date() }, 't1')).toBe(false);
     });
   });
 });

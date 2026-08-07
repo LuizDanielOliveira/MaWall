@@ -1,4 +1,8 @@
 import { ProviderCommandType } from '@prisma/client';
+import {
+  recordTenantGuardPassthrough,
+  resetTenantGuardPassthroughs,
+} from '../database/tenant-guard.extension';
 import { MetricsService } from './metrics.service';
 
 /** Todo tipo de comando presente: a serie zerada tambem e evidencia. */
@@ -36,6 +40,24 @@ describe('MetricsService', () => {
       'restaurant_os_http_request_duration_seconds_bucket{method="GET",route="/orders/:id",status_code="200",le="0.025"} 1',
     );
     expect(output).toContain('restaurant_os_http_requests_in_flight 0');
+  });
+
+  it('expõe o passthrough do tenant-guard, inclusive zerado', () => {
+    // A serie zerada distingue "nenhuma passagem" de "metrica ausente"; a
+    // contada e o insumo que dimensiona a superficie fora do alcance do
+    // enforce (worker/seed/boot).
+    resetTenantGuardPassthroughs();
+    const metrics = new MetricsService();
+    expect(metrics.renderPrometheus()).toContain(
+      'restaurant_os_tenant_guard_passthrough_total 0',
+    );
+
+    recordTenantGuardPassthrough('User', 'findMany');
+    recordTenantGuardPassthrough('User', 'findMany');
+    expect(metrics.renderPrometheus()).toContain(
+      'restaurant_os_tenant_guard_passthrough_total{model="User",operation="findMany"} 2',
+    );
+    resetTenantGuardPassthroughs();
   });
 
   it('expõe o último probe de dependência sem labels vindos do usuário', () => {
