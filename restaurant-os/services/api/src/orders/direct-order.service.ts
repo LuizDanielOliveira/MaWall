@@ -391,6 +391,23 @@ export class DirectOrderService {
 
       // Todo canal comercial nasce com uma conta real. Para canais sem mesa,
       // ela já entra em recebimento e pode ser conciliada no mesmo caixa.
+      //
+      // O subtotal da CONTA é a soma das linhas DA CONTA — e a taxa de entrega
+      // é uma dessas linhas (criada logo abaixo). Semear aqui o subtotal só da
+      // comida quebrava dois invariantes que o resto do sistema exige de toda
+      // Bill: `subtotal = Σ itens` e `total = subtotal + taxa de serviço −
+      // desconto` (é o que `recalculateBill` recomputa e o que o relatório de
+      // reconciliação confere em `bills_integrity`). O sintoma era o dono
+      // abrir a reconciliação num dia com entrega do link e ver a conta
+      // apontada como divergente — a jornada G2 de delivery pegou exatamente
+      // isso. O subtotal da COMIDA continua existindo onde ele significa
+      // comida: em `Order.subtotalCents`.
+      //
+      // As contas criadas ANTES desta correção foram reparadas uma única vez
+      // pela migração de dados 20260807210000_backfill_channel_bill_subtotal
+      // (provada em src/database/channel-bill-subtotal-backfill.integration
+      // .spec.ts) — sem ela, a reconciliação de qualquer período passado
+      // continuaria acusando essas contas para sempre.
       const bill = await tx.bill.create({
         data: {
           tenantId: user.tenantId,
@@ -399,7 +416,7 @@ export class DirectOrderService {
           orderId: order.id,
           channel: input.channel,
           status: BillStatus.PAYMENT_REQUESTED,
-          subtotalCents,
+          subtotalCents: totalCents,
           serviceFeeCents: 0,
           totalCents,
         },

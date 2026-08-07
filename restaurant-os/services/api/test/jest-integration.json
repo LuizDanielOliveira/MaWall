@@ -45,13 +45,18 @@
     "<rootDir>/inventory/stock-negative-guard.integration.spec.ts",
     "<rootDir>/users/street-capability-ceiling.integration.spec.ts",
     "<rootDir>/database/financial-cascade.integration.spec.ts",
+    "<rootDir>/database/channel-bill-subtotal-backfill.integration.spec.ts",
     "<rootDir>/tenants/tenant-provision-idempotency.integration.spec.ts",
     "<rootDir>/secrets/secret-vault-rotation.integration.spec.ts",
     "<rootDir>/payments/pix-charge-lifecycle.integration.spec.ts",
     "<rootDir>/mail/mail-journal.integration.spec.ts",
-    "<rootDir>/onboarding/self-signup.integration.spec.ts"
+    "<rootDir>/onboarding/self-signup.integration.spec.ts",
+    "<rootDir>/journey/salon-journey.integration.spec.ts",
+    "<rootDir>/journey/delivery-journey.integration.spec.ts",
+    "<rootDir>/journey/journey-matrix.integration.spec.ts"
   ],
   "transform": {
+    "offline-sync[\\\\/]src[\\\\/].+\\.ts$": "<rootDir>/../test/offline-sync-cjs-transform.cjs",
     "^.+\\.(t|j)s$": "ts-jest"
   }
 }

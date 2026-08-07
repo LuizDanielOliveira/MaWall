@@ -4,5 +4,9 @@
     "incremental": false
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]
+  // src/journey é infraestrutura de teste (harness G2 + specs de jornada):
+  // usa globals do jest e carrega o cleanup em massa por tenant — NUNCA pode
+  // entrar no artefato de produção. O runner de integração compila direto de
+  // src via ts-jest (tsconfig.json), então não depende deste build.
+  "exclude": ["node_modules", "test", "dist", "**/*spec.ts", "src/journey/**"]
 }
