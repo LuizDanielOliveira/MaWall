@@ -73,7 +73,7 @@
   },
   "devDependencies": {
     "prettier": "latest",
-    "turbo": "2.10.0",
+    "turbo": "2.10.8",
     "typescript": "5.9.3"
   }
 }
