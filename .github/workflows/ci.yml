@@ -137,6 +137,7 @@ jobs:
         run: |
           pnpm --filter @restaurant-os/contracts test
           pnpm --filter @restaurant-os/api-client test
+          pnpm --filter @restaurant-os/offline-sync test
 
       - name: Build
         run: pnpm build

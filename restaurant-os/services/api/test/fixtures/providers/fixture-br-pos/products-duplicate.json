@@ -1,0 +1,18 @@
+[
+  {
+    "entityType": "PRODUCT",
+    "externalId": "golden-product-1",
+    "operation": "UPSERT",
+    "schemaVersion": 1,
+    "sourceUpdatedAt": "2026-08-01T12:00:00.000Z",
+    "payload": { "name": "Cafe coado", "priceCents": 900, "active": true }
+  },
+  {
+    "entityType": "PRODUCT",
+    "externalId": "golden-product-1",
+    "operation": "UPSERT",
+    "schemaVersion": 1,
+    "sourceUpdatedAt": "2026-08-01T12:00:00.000Z",
+    "payload": { "name": "Cafe coado", "priceCents": 900, "active": true }
+  }
+]

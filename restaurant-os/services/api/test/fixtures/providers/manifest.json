@@ -1,0 +1,15 @@
+{
+  "fixture-br-pos/poison-record.json": "99d899c9b711a1ad3109ba95c65b25a45d4a895be0d1fc6bdd93af4622617109",
+  "fixture-br-pos/products-duplicate.json": "3db069ec0c31ce36f95ba01682ef723058302e9f61b9b844c401bc6085d4a696",
+  "fixture-br-pos/products-page.json": "210875afc2b47f182fb02776f96846d09abf2e63916bdb3e1632f3e795205838",
+  "fixture-br-pos/products-reorder.json": "fce02707fff4e88703e20e0ce698771f831f3138bcfab370b41fc7f9f1644ba0",
+  "fixture-br-pos/schema-drift-record.json": "699854bc237e3a5f610a4514fa98b40340f9b5e1a3e485ffa6fec124186c1536",
+  "ifood/events-duplicate.json": "559423adaad1694a6190ba775ed3739be69555a3ec8a2c51d31140d2b839e5e4",
+  "ifood/events-placed.json": "4b3c48dc923ea4f72cc951c7b498f6bd9cc93d4c83575d95d1b45d6d1a68f2e7",
+  "ifood/events-poison.json": "e901a3a08f928e349e79f5ec396c122c9c535973f0d213f6ac0bd36e71a09a05",
+  "ifood/events-reorder.json": "0de0cff0e3e8e61763d3c36116c9149de0ccdcb14e0ef4a429c43229f0421560",
+  "ifood/order-detail-drift.json": "0a047999386e9b3283cb2b6b46aa635f309ea1fa48b3193f5ca6638156e10657",
+  "ifood/order-detail-poison.json": "bbb2d64ba106ad1ff23c6101692c16efe2f4e1efec474f2d7bfd61bdba6cdea4",
+  "ifood/order-detail.json": "a82cb10009b5bb7182ba64bf68df507d710fa170dd8dd88193144c9810dda325",
+  "ifood/token-ok.json": "a4f2a300e43e7bbefdd0cdc896c58e4ca43af28e9ae9afb99f9fdf3aadb30f4c"
+}

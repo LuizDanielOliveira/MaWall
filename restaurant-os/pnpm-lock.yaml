@@ -97,6 +97,9 @@ importers:
       '@react-three/fiber':
         specifier: ^9.6.1
         version: 9.6.1(@types/react@19.2.16)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(three@0.184.0)
+      '@restaurant-os/offline-sync':
+        specifier: workspace:*
+        version: link:../../packages/offline-sync
       '@tanstack/react-query':
         specifier: ^5.0.0
         version: 5.101.0(react@19.2.7)
@@ -184,6 +187,8 @@ importers:
         version: link:../contracts
 
   packages/contracts: {}
+
+  packages/offline-sync: {}
 
   services/api:
     dependencies:

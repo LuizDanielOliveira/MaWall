@@ -15,7 +15,7 @@ const USER = {
   sub: 'user-1',
   tenantId: 'tenant-1',
   branchId: 'branch-1',
-} as any;
+} as unknown as import('../auth/auth.types').JwtPayload;
 
 /** Politica que CONCEDE tudo: o caso em que os efeitos locais existem. */
 const SOR_POLICY = {
@@ -36,7 +36,14 @@ const LINK = {
 
 function buildHarness(
   order: AnyRecord | null,
-  options: { adapter?: AnyRecord; dispute?: AnyRecord | null } = {},
+  options: {
+    adapter?: AnyRecord;
+    dispute?: AnyRecord | null;
+    /** Status FRESCO que o kill switch le (default: viva). */
+    connectionStatus?: string | null;
+    /** Linha ORDER da matriz que o kill switch le (default: concede comando). */
+    killSwitchPolicy?: AnyRecord | null;
+  } = {},
 ) {
   const kitchenTickets: AnyRecord[] = [];
   const ticketItems: AnyRecord[] = [];
@@ -146,6 +153,29 @@ function buildHarness(
               config: { merchantId: 'merchant-1' },
             }
           : null,
+      ),
+      // Leitura FRESCA do kill switch (status da conexao). Default: viva.
+      findUnique: jest.fn(async () =>
+        options.connectionStatus === null
+          ? null
+          : { status: options.connectionStatus ?? 'ACTIVE' },
+      ),
+    },
+    // Linha ORDER da matriz para o kill switch. Default: ASSISTED_WRITE, que
+    // concede COMMAND_PROVIDER — os testes de disputa existentes seguem
+    // valendo; os de bloqueio sobrescrevem por opcao.
+    integrationAuthorityPolicy: {
+      findUnique: jest.fn(async () =>
+        options.killSwitchPolicy === undefined
+          ? {
+              authorityMode: 'ASSISTED_WRITE',
+              ownsOrderLifecycle: false,
+              ownsStockEffects: false,
+              ownsKitchenTickets: false,
+              ownsBilling: false,
+              ownsFiscal: false,
+            }
+          : options.killSwitchPolicy,
       ),
     },
     $transaction: jest.fn(async (fn: (client: AnyRecord) => Promise<unknown>) =>
@@ -1219,6 +1249,56 @@ describe('disputas (Plataforma de Negociacao)', () => {
     ).rejects.toBeInstanceOf(ConflictException);
     expect(respondDispute).not.toHaveBeenCalled();
     expect(h.disputeUpdates[0].data).toEqual({ status: 'EXPIRED' });
+  });
+
+  /**
+   * Responder disputa e ESCRITA no provedor com dinheiro na ponta (aceitar =
+   * reembolsar). O kill switch unico vale aqui como nas escritas de merchant:
+   * quem "desligou tudo" pelo pause desligou TAMBEM o caminho do reembolso.
+   */
+  it('conexao PAUSED: 409 INTEGRATION_EFFECT_BLOCKED sem claim e sem rede', async () => {
+    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: openDispute(),
+      connectionStatus: 'PAUSED',
+    });
+
+    const attempt = h.service.respondDispute(USER, 'disp-1', {
+      kind: 'ACCEPT',
+    });
+    await expect(attempt).rejects.toBeInstanceOf(ConflictException);
+    await attempt.catch((error: ConflictException) => {
+      expect(error.getResponse()).toMatchObject({
+        code: 'INTEGRATION_EFFECT_BLOCKED',
+        capability: 'COMMAND_PROVIDER',
+        reason: 'kill_switch_connection_paused',
+      });
+    });
+    expect(respondDispute).not.toHaveBeenCalled();
+    // Nem claim, nem gravacao: a disputa fica exatamente como estava.
+    expect(h.disputeUpdates).toHaveLength(0);
+  });
+
+  it('matriz sem linha (default restritivo): disputa tambem recusa com 409', async () => {
+    const respondDispute = jest.fn(async () => ({ ok: true }));
+    const h = buildHarness(channelOrder(), {
+      adapter: { respondDispute },
+      dispute: openDispute(),
+      killSwitchPolicy: null,
+    });
+
+    const attempt = h.service.respondDispute(USER, 'disp-1', {
+      kind: 'ACCEPT',
+    });
+    await expect(attempt).rejects.toBeInstanceOf(ConflictException);
+    await attempt.catch((error: ConflictException) => {
+      expect(error.getResponse()).toMatchObject({
+        code: 'INTEGRATION_EFFECT_BLOCKED',
+        reason: 'authority_policy_absent',
+      });
+    });
+    expect(respondDispute).not.toHaveBeenCalled();
   });
 
   /**

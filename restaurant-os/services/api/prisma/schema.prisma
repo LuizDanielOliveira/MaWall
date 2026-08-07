@@ -442,6 +442,11 @@ enum AccountActionTokenType {
   PASSWORD_RESET
 }
 
+enum ProvisionAttemptStatus {
+  COMPLETED
+  ROLLED_BACK
+}
+
 enum PartnerApplicationStatus {
   ACTIVE
   SUSPENDED
@@ -581,9 +586,9 @@ model Branch {
   stockMovements StockMovement[]
   wasteRecords   WasteRecord[]
 
-  cashRegisters    CashRegister[]
+  cashRegisters     CashRegister[]
   cashWalletEntries CashWalletEntry[]
-  shifts           Shift[]
+  shifts            Shift[]
 
   kitchenTickets KitchenTicket[]
   orders         Order[]
@@ -964,17 +969,17 @@ model BranchSettings {
  */
 
 model User {
-  id                   String     @id @default(uuid())
+  id                   String          @id @default(uuid())
   tenantId             String
   branchId             String?
   name                 String
-  email                String     @unique
+  email                String          @unique
   passwordHash         String
-  status               UserStatus @default(ACTIVE)
+  status               UserStatus      @default(ACTIVE)
   /// Default FULL de proposito: a coluna nasce em todo usuario que ja existe
   /// sem mudar nada para ninguem. Ligar a visao e sempre um ato explicito.
   operationalView      OperationalView @default(FULL)
-  authVersion          Int        @default(1)
+  authVersion          Int             @default(1)
   // Convites criam a identidade sem compartilhar uma senha inicial. Enquanto
   // nulo, nenhuma autenticacao por senha e aceita para essa identidade.
   passwordConfiguredAt DateTime?
@@ -3885,15 +3890,15 @@ model ProviderCommandJournal {
   /// sobreviver a reinício de processo — daí estar no banco e não em memória.
   idempotencyKey String
 
-  payload      Json?
-  attempts     Int       @default(0)
-  maxAttempts  Int       @default(5)
-  lastError    String?
-  lastErrorAt  DateTime?
+  payload       Json?
+  attempts      Int       @default(0)
+  maxAttempts   Int       @default(5)
+  lastError     String?
+  lastErrorAt   DateTime?
   /// Quando a próxima tentativa é permitida. Nulo = imediato.
   nextAttemptAt DateTime?
-  providerRef  String?
-  respondedAt  DateTime?
+  providerRef   String?
+  respondedAt   DateTime?
 
   /// Motivo humano do abandono. Obrigatório na transição para ABANDONED — sem
   /// ele o histórico não distingue desistência de bug.
@@ -3917,11 +3922,11 @@ model ProviderCommandJournal {
 /// esquecer de configurar produz efeito duplicado em produção — e efeito
 /// duplicado de estoque ou fiscal não se desfaz com deploy.
 model IntegrationAuthorityPolicy {
-  id           String                   @id @default(uuid())
-  tenantId     String
-  branchId     String
-  connectionId String
-  entityType   IntegrationEntityType
+  id            String                   @id @default(uuid())
+  tenantId      String
+  branchId      String
+  connectionId  String
+  entityType    IntegrationEntityType
   authorityMode IntegrationAuthorityMode @default(CONTROL_PLANE_READ)
 
   /// Efeitos que o Restaurant OS pode produzir. Só são lidos quando
@@ -3971,9 +3976,9 @@ model ChannelOrderLink {
   authorityMode  IntegrationAuthorityMode
   materializedAt DateTime?
   sourceChecksum String
-  lastSeenAt     DateTime @default(now())
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  lastSeenAt     DateTime                 @default(now())
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
 
   /// ===== Financeiro CONGELADO do pedido de canal =====
   ///
@@ -4015,25 +4020,25 @@ model ChannelOrderLink {
   deliveredBy            String?
   /// Motoboy do parceiro (evento ASSIGN_DRIVER). SEM telefone/placa — o
   /// parceiro não os expõe.
-  courierName        String?
-  courierVehicleType String?
-  courierPhotoUrl    String?
+  courierName            String?
+  courierVehicleType     String?
+  courierPhotoUrl        String?
   /// Linha do tempo dos eventos DELIVERY do polling, append-only:
   /// [{fullCode:string, at:string(ISO), metadata?:objeto-enxuto}], máx 50,
   /// dedupe por fullCode+at. Eventos DELIVERY nunca mudam status do pedido.
-  logisticsEvents Json?
+  logisticsEvents        Json?
 
   /// ===== Agendamento (homologacao onda 1) =====
   ///
   /// 'IMMEDIATE' | 'SCHEDULED' do payload. Null = payload nao informou (link
   /// anterior a feature ou canal sem o campo) — null nunca vira IMMEDIATE.
-  orderTiming        String?
+  orderTiming          String?
   /// Inicio da janela de entrega prometida ao cliente (SCHEDULED).
-  scheduledTo        DateTime?
+  scheduledTo          DateTime?
   /// Momento de COMECAR o preparo (deliveryDateTimeStart - deliveryTime).
   /// O SLA de confirmacao de agendado conta a partir daqui — e a cozinha
   /// NUNCA abre antes desta hora.
-  preparationStartAt DateTime?
+  preparationStartAt   DateTime?
   /// Quando o TICK de agendados TRATOU este vinculo (comanda aberta, politica
   /// negando, pedido sem estacao ou pedido fora de SENT). E a de-eleicao:
   /// vinculo tratado nunca volta a disputar as 50 vagas cross-tenant do tick.
@@ -4061,7 +4066,6 @@ model ChannelOrderLink {
 
 /**
  * Disputa da Plataforma de Negociacao (HANDSHAKE) do pedido de canal.
- *
  * O evento HANDSHAKE_DISPUTE tem PRAZO (expiresAt): nao responder a tempo e
  * derrota automatica. A linha nasce OPEN no polling, a resposta do operador
  * grava ACCEPTED/REJECTED/ALTERNATIVE_SENT e o HANDSHAKE_SETTLEMENT fecha em
@@ -4069,7 +4073,7 @@ model ChannelOrderLink {
  * respondida (a resolucao e do parceiro, nao nossa).
  */
 model ChannelOrderDispute {
-  id           String @id @default(uuid())
+  id           String    @id @default(uuid())
   tenantId     String
   branchId     String
   connectionId String
@@ -4093,7 +4097,7 @@ model ChannelOrderDispute {
   /// Prazo para responder. Depois dele: 409 aqui, derrota automatica la.
   expiresAt    DateTime?
   /// 'OPEN'|'ACCEPTED'|'REJECTED'|'ALTERNATIVE_SENT'|'SETTLED'|'EXPIRED'|'FAILED'
-  status       String @default("OPEN")
+  status       String    @default("OPEN")
   /// Evento cru do polling (metadata integral) — a evidencia do que chegou.
   payload      Json
   /// Resposta enviada e/ou resolucao do settlement.
@@ -4101,8 +4105,8 @@ model ChannelOrderDispute {
   /// Quem respondeu (user id) ou null enquanto aberta.
   respondedBy  String?
   respondedAt  DateTime?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Cascade, map: "ChannelOrderDispute_scope_fkey")
   order      Order?                @relation(fields: [orderId], references: [id], onDelete: SetNull)
@@ -4114,7 +4118,6 @@ model ChannelOrderDispute {
 
 /**
  * Avaliação da loja no parceiro (módulo Review da jornada Restaurante).
- *
  * Espelho LOCAL do que o parceiro publicou, com a resposta da casa junto. A
  * resposta é gravada aqui ANTES de sair (o envio real vai pelo diário de
  * comandos, que dá retry e auditoria), e é exatamente por isso que o upsert do
@@ -4172,14 +4175,12 @@ model ChannelReview {
 /**
  * Pedido de entregador do parceiro para uma entrega do NOSSO canal
  * (Sob Demanda / shipping).
- *
  * `deliveryOrderId` é ÚNICO de propósito: uma entrega só pode ter UM pedido de
  * entregador. Dois cliques simultâneos disputam a mesma linha e o segundo
  * perde — nunca dois motoboys para o mesmo endereço. Por isso a linha é
  * REUTILIZADA no ciclo de vida (recotar depois de um FAILED atualiza a mesma
  * linha) em vez de virar histórico: o estado atual é o que decide se ainda dá
  * para chamar alguém.
- *
  * `status` é literal de propósito (não enum): QUOTED | REQUESTED | ASSIGNED |
  * FAILED | CANCELLED. O 202 do parceiro NÃO é entregador alocado — só o
  * evento REQUEST_DRIVER_SUCCESS move REQUESTED -> ASSIGNED.
@@ -4198,9 +4199,9 @@ model ChannelDriverRequest {
 
   /// Cotação vigente. `feeCents`/`etaMinutes` null = o parceiro não informou —
   /// null nunca vira 0 (frete grátis e ETA zero seriam números reais).
-  quoteId    String?
-  feeCents   Int?
-  etaMinutes Int?
+  quoteId        String?
+  feeCents       Int?
+  etaMinutes     Int?
   /// Validade da cotação. Cotação vencida é recusada ANTES de chamar o
   /// parceiro — pedir entregador com quoteId morto gasta 4xx e confunde a tela.
   quoteExpiresAt DateTime?
@@ -4251,7 +4252,7 @@ model ChannelDriverRequest {
   /// Telefone só de dígitos (55 + DDD + número). O parceiro reclamou
   /// `AreaCode` e `CountryCode` separadamente: um telefone sem DDD não vira
   /// pedido, e "(11) 9 9999-0000" precisa virar dígitos antes de sair daqui.
-  customerPhone String?
+  customerPhone     String?
 
   /// Quando o pedido externo foi criado no parceiro.
   ///
@@ -4320,6 +4321,34 @@ model OnboardingStep {
 
   @@unique([runId, key])
   @@index([tenantId, status])
+}
+
+/**
+ * ONB-ASSISTED-001 — jornal idempotente do provisionamento assistido.
+ * `onboardingRunId` e a chave de operacao do run: replay com a mesma chave
+ * devolve o tenant original em vez de duplicar recursos. `tenantId` fica sem
+ * FK de proposito (mesmo padrao de AuditLog): o registro forense sobrevive ao
+ * rollback que apaga o tenant.
+ */
+model ProvisionAttempt {
+  id                   String                 @id @default(uuid())
+  onboardingRunId      String                 @unique
+  tenantId             String                 @unique
+  operationFingerprint String
+  status               ProvisionAttemptStatus @default(COMPLETED)
+  requestedBy          String
+  ownerEmail           String
+  tenantName           String
+  tenantSlug           String
+  journal              Json
+  completedAt          DateTime
+  rolledBackAt         DateTime?
+  rolledBackBy         String?
+  rollbackReason       String?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  @@index([status, createdAt])
 }
 
 model ImpactMetricRollup {

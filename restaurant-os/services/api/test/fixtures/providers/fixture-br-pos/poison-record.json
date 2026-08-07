@@ -1,0 +1,7 @@
+{
+  "entityType": "PRODUCT",
+  "externalId": "poison-1",
+  "operation": "UPSERT",
+  "schemaVersion": 1,
+  "payload": null
+}

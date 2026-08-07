@@ -1,0 +1,777 @@
+import { randomUUID } from 'node:crypto';
+import type { ConfigService as NestConfigService } from '@nestjs/config';
+import { ConfigService } from '@nestjs/config';
+import {
+  IntegrationConnectionStatus,
+  IntegrationMode,
+  IntegrationSyncRunStatus,
+} from '@prisma/client';
+import { AuditLogService } from '../audit/audit.service';
+import { PrismaService } from '../database/prisma.service';
+import { IntegrationConnectionsService } from '../integrations/integration-connections.service';
+import { webhookSecretScope } from '../webhooks/webhook-delivery.service';
+import {
+  assertNoSecretLeaks,
+  scanForSecretLeaks,
+  type LeakScanSecret,
+  type LeakScanSource,
+} from './secret-leak-scan';
+import { SecretResolverService } from './secret-resolver.service';
+import { drainGateFailure, SecretRewrapService } from './secret-rewrap.service';
+
+/**
+ * Prova local de rotacao dual-key completa (SEC-VAULT-001):
+ * selar com N -> promover N+1 -> rewrap -> revogar N — sem downtime, sem
+ * derrubar estado operacional (revisoes, status, cursores) e sem que nenhum
+ * valor de segredo apareca legivel em banco, trilha de auditoria, payload de
+ * evento ou log capturado.
+ */
+describe('secret vault rotation (dual-key rewrap)', () => {
+  const KEY_V1 = 'aa'.repeat(32);
+  const KEY_V2 = 'bb'.repeat(32);
+  const KEY_V9 = 'cc'.repeat(32);
+
+  const vaultV1 = vault({ SECRETS_MASTER_KEY: KEY_V1, version: 1 });
+  const vaultV2 = vault({
+    SECRETS_MASTER_KEY: KEY_V2,
+    version: 2,
+    previous: KEY_V1,
+    previousVersion: 1,
+  });
+  const vaultV2Only = vault({ SECRETS_MASTER_KEY: KEY_V2, version: 2 });
+  const vaultV9 = vault({ SECRETS_MASTER_KEY: KEY_V9, version: 9 });
+
+  let prisma: PrismaService;
+  let tenantId: string;
+  let branchId: string;
+
+  beforeAll(async () => {
+    const connectionString = process.env.DATABASE_URL;
+    const schema = process.env.TEST_DATABASE_SCHEMA;
+    if (
+      !connectionString ||
+      !schema ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(schema)
+    ) {
+      throw new Error('Disposable test database context is required');
+    }
+    prisma = new PrismaService(databaseConfig(connectionString));
+    await prisma.onModuleInit();
+  });
+
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    branchId = randomUUID();
+    await prisma.tenant.create({
+      data: {
+        id: tenantId,
+        name: 'Vault rotation tenant',
+        slug: `vault-rotation-${randomUUID()}`,
+      },
+    });
+    await prisma.branch.create({
+      data: {
+        id: branchId,
+        tenantId,
+        name: 'Principal',
+        slug: `principal-${randomUUID()}`,
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await prisma.integrationConnection.deleteMany({ where: { tenantId } });
+    await prisma.partnerApplication.deleteMany({ where: { tenantId } });
+    await prisma.auditLog.deleteMany({ where: { tenantId } });
+    await prisma.branch.deleteMany({ where: { tenantId } });
+    await prisma.tenant.deleteMany({ where: { id: tenantId } });
+  });
+
+  afterAll(async () => {
+    if (prisma) await prisma.onModuleDestroy();
+  });
+
+  it('sela com v1, promove v2, re-sela tudo e prova que v1 e revogavel', async () => {
+    const fixture = await createFixtures();
+
+    // Dual-key: apos promover v2 e ANTES do rewrap, tudo continua legivel.
+    await expect(
+      vaultV2.resolve(fixture.connection.secretRef, fixture.connectionScope),
+    ).resolves.toBe(fixture.canaries.connectionSecret.value);
+    await expect(
+      vaultV2.resolve(fixture.endpoint.secretRef, fixture.endpointScope),
+    ).resolves.toBe(fixture.canaries.endpointSecret.value);
+
+    const service = rewrapService(vaultV2);
+
+    // Relatorio (sem escrita): inventario por versao prova o que falta drenar.
+    const preview = await service.run({
+      execute: false,
+      requestedBy: 'spec-preview',
+      tenantId,
+    });
+    expect(preview.executed).toBe(false);
+    expect(preview.totals.byVersionBefore).toEqual({ v1: 4, v9: 1 });
+    expect(preview.previousKeyDrained).toBe(false);
+
+    const report = await service.run({
+      execute: true,
+      requestedBy: 'spec-operator',
+      tenantId,
+    });
+    expect(report.totals.rewrapped).toBe(4);
+    expect(report.totals.unknownVersion).toBe(1);
+    expect(report.totals.byVersionAfter).toEqual({ v2: 4, v9: 1 });
+    expect(report.previousKeyDrained).toBe(true);
+
+    // O envelope trocou, o estado operacional NAO: os triggers de
+    // troca-de-fonte foram compensados dentro da transacao.
+    const connection = await prisma.integrationConnection.findUniqueOrThrow({
+      where: { id: fixture.connection.id },
+    });
+    expect(connection.secretRef).toMatch(/^scoped:v2:/);
+    expect(connection.webhookSecretRef).toMatch(/^scoped:v2:/);
+    expect(connection).toMatchObject({
+      executionRevision: 1,
+      reconciliationRevision: 1,
+      reconciliationInvalidatedAt: null,
+      status: IntegrationConnectionStatus.ACTIVE,
+      lastErrorCode: null,
+      webhookSecretRevision: 0,
+    });
+    const cursor = await prisma.integrationSyncCursor.findUniqueOrThrow({
+      where: { id: fixture.cursorId },
+    });
+    expect(cursor).toMatchObject({ cursor: 'cursor-token', version: 3 });
+
+    const endpoint = await prisma.webhookEndpoint.findUniqueOrThrow({
+      where: { id: fixture.endpoint.id },
+    });
+    expect(endpoint.secretRef).toMatch(/^scoped:v2:/);
+    expect(endpoint.nextSecretRef).toMatch(/^scoped:v2:/);
+    expect(endpoint.nextSigningKeyId).toBe('key-2');
+
+    // A ref de versao desconhecida (v9) fica intacta, apenas inventariada.
+    const stranded = await prisma.integrationConnection.findUniqueOrThrow({
+      where: { id: fixture.strandedConnectionId },
+    });
+    expect(stranded.secretRef).toMatch(/^scoped:v9:/);
+
+    // REVOGACAO: um cofre so com v2 (previous removida) abre tudo.
+    await expect(
+      vaultV2Only.resolve(connection.secretRef!, fixture.connectionScope),
+    ).resolves.toBe(fixture.canaries.connectionSecret.value);
+    await expect(
+      vaultV2Only.resolve(
+        connection.webhookSecretRef!,
+        fixture.connectionScope,
+      ),
+    ).resolves.toBe(fixture.canaries.webhookSecret.value);
+    await expect(
+      vaultV2Only.resolve(endpoint.secretRef, fixture.endpointScope),
+    ).resolves.toBe(fixture.canaries.endpointSecret.value);
+    await expect(
+      vaultV2Only.resolve(endpoint.nextSecretRef!, fixture.endpointScope),
+    ).resolves.toBe(fixture.canaries.nextSecret.value);
+
+    // Contraprova: sem rewrap, revogar v1 quebraria — uma ref v1 nao abre.
+    const unrewrapped = vaultV1.sealScoped(
+      'left-behind-secret-1234',
+      fixture.connectionScope,
+    );
+    await expect(
+      vaultV2Only.resolve(unrewrapped, fixture.connectionScope),
+    ).rejects.toThrow('Referência de segredo');
+
+    // Idempotencia: rodar de novo nao re-sela nada e continua drenado.
+    const again = await service.run({
+      execute: true,
+      requestedBy: 'spec-operator',
+      tenantId,
+    });
+    expect(again.totals.rewrapped).toBe(0);
+    expect(again.totals.byVersionAfter).toEqual({ v2: 4, v9: 1 });
+    expect(again.previousKeyDrained).toBe(true);
+
+    // Trilha de auditoria do rewrap: uma entrada (a rodada vazia nao audita).
+    const audits = await prisma.auditLog.findMany({
+      where: { tenantId, action: 'secret.rewrapped' },
+    });
+    expect(audits).toHaveLength(1);
+    expect(audits[0].metadata).toMatchObject({
+      requestedBy: 'spec-operator',
+      fromVersion: 1,
+      toVersion: 2,
+    });
+  });
+
+  it('adia conexao com trabalho em voo e converge na rodada seguinte', async () => {
+    const fixture = await createFixtures();
+    await prisma.integrationSyncRun.create({
+      data: {
+        id: randomUUID(),
+        tenantId,
+        branchId,
+        connectionId: fixture.connection.id,
+        stream: 'fiscal-documents',
+        trigger: 'spec',
+        status: IntegrationSyncRunStatus.PENDING,
+      },
+    });
+
+    const service = rewrapService(vaultV2);
+    const deferred = await service.run({
+      execute: true,
+      requestedBy: 'spec-operator',
+      tenantId,
+    });
+    // Os refs da conexao ocupada ficam para a proxima rodada; os do endpoint
+    // (sem trigger de fonte) sao re-selados normalmente.
+    expect(deferred.previousKeyDrained).toBe(false);
+    const connectionTargets = deferred.targets.filter((target) =>
+      target.target.startsWith('IntegrationConnection.'),
+    );
+    expect(
+      connectionTargets.reduce((sum, target) => sum + target.deferredBusy, 0),
+    ).toBe(2);
+    const busyConnection = await prisma.integrationConnection.findUniqueOrThrow(
+      { where: { id: fixture.connection.id } },
+    );
+    expect(busyConnection.secretRef).toMatch(/^scoped:v1:/);
+
+    // Sem downtime: a ref adiada continua legivel via dual-key.
+    await expect(
+      vaultV2.resolve(busyConnection.secretRef!, fixture.connectionScope),
+    ).resolves.toBe(fixture.canaries.connectionSecret.value);
+
+    await prisma.integrationSyncRun.deleteMany({
+      where: { tenantId, connectionId: fixture.connection.id },
+    });
+    const converged = await service.run({
+      execute: true,
+      requestedBy: 'spec-operator',
+      tenantId,
+    });
+    expect(converged.previousKeyDrained).toBe(true);
+    const settled = await prisma.integrationConnection.findUniqueOrThrow({
+      where: { id: fixture.connection.id },
+    });
+    expect(settled.secretRef).toMatch(/^scoped:v2:/);
+    expect(settled).toMatchObject({
+      executionRevision: 1,
+      status: IntegrationConnectionStatus.ACTIVE,
+      webhookSecretRevision: 0,
+    });
+  });
+
+  it('TOCTOU fechado: rewrap serializa com criacao de run em voo pelo advisory lock do sync', async () => {
+    const fixture = await createFixtures();
+    const service = rewrapService(vaultV2);
+    const runId = randomUUID();
+
+    // Simula start()/replay() do ciclo de sync na forma exata do TOCTOU: a
+    // transacao segura o MESMO advisory lock, mas so insere o run DEPOIS que o
+    // rewrap ja passou (sem enxergar nada) pelo busy-check. O insert do run
+    // nunca tranca a linha da conexao por conta propria antes disso — sem o
+    // advisory lock no rewrap, o busy-check conta zero, os refs sao re-selados
+    // por cima do start em andamento, e um run que commitasse antes do UPDATE
+    // de secretRef seria FAILED pelo trigger de troca-de-fonte com
+    // INTEGRATION_CONNECTION_REVISION_MISMATCH.
+    let releaseStart!: () => void;
+    const startHold = new Promise<void>((resolve) => {
+      releaseStart = resolve;
+    });
+    let signalLocked!: () => void;
+    const startLocked = new Promise<void>((resolve) => {
+      signalLocked = resolve;
+    });
+    const startTransaction = prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`
+          SELECT pg_advisory_xact_lock(hashtextextended(${`integration-sync:${fixture.connection.id}`}, 0)) IS NULL AS "locked"
+        `;
+        signalLocked();
+        await startHold;
+        await tx.integrationSyncRun.create({
+          data: {
+            id: runId,
+            tenantId,
+            branchId,
+            connectionId: fixture.connection.id,
+            stream: 'fiscal-documents',
+            trigger: 'spec-concurrent-start',
+            status: IntegrationSyncRunStatus.PENDING,
+          },
+        });
+      },
+      { timeout: 15_000 },
+    );
+
+    await startLocked;
+    const rewrapPromise = service.run({
+      execute: true,
+      requestedBy: 'spec-operator',
+      tenantId,
+    });
+    // A janela: 300ms em que um rewrap SEM o advisory lock passa pelo
+    // busy-check sem ver nada e re-sela; com o lock ele fica bloqueado aqui
+    // atras do start ate o run existir — e ai adia a conexao.
+    await sleep(300);
+    releaseStart();
+    await startTransaction;
+    const report = await rewrapPromise;
+
+    // O run criado na janela sobrevive intacto: nunca foi FAILED pelo trigger.
+    const run = await prisma.integrationSyncRun.findUniqueOrThrow({
+      where: { id: runId },
+    });
+    expect(run.status).toBe(IntegrationSyncRunStatus.PENDING);
+    expect(run.errorCode).toBeNull();
+
+    // E a conexao ocupada foi ADIADA, nao re-selada por cima do run em voo.
+    const connection = await prisma.integrationConnection.findUniqueOrThrow({
+      where: { id: fixture.connection.id },
+    });
+    expect(connection.secretRef).toMatch(/^scoped:v1:/);
+    const connectionTargets = report.targets.filter((target) =>
+      target.target.startsWith('IntegrationConnection.'),
+    );
+    expect(
+      connectionTargets.reduce((sum, target) => sum + target.deferredBusy, 0),
+    ).toBe(2);
+    expect(report.previousKeyDrained).toBe(false);
+
+    await prisma.integrationSyncRun.deleteMany({ where: { tenantId } });
+  });
+
+  it('gate de drenagem: fatia por tenant nao autoriza revogar o env global e drained vacuo recusa', async () => {
+    // Versoes proprias deste teste (v11/v12) para o veredito GLOBAL nao
+    // colidir com refs de outras fixtures no mesmo schema descartavel.
+    const vaultV11 = vault({
+      SECRETS_MASTER_KEY: 'dd'.repeat(32),
+      version: 11,
+    });
+    const vaultV12 = vault({
+      SECRETS_MASTER_KEY: 'ee'.repeat(32),
+      version: 12,
+      previous: 'dd'.repeat(32),
+      previousVersion: 11,
+    });
+    const vaultV12Only = vault({
+      SECRETS_MASTER_KEY: 'ee'.repeat(32),
+      version: 12,
+    });
+
+    const otherTenantId = randomUUID();
+    const otherBranchId = randomUUID();
+    await prisma.tenant.create({
+      data: {
+        id: otherTenantId,
+        name: 'Vault gate tenant',
+        slug: `vault-gate-${randomUUID()}`,
+      },
+    });
+    await prisma.branch.create({
+      data: {
+        id: otherBranchId,
+        tenantId: otherTenantId,
+        name: 'Filial',
+        slug: `filial-${randomUUID()}`,
+      },
+    });
+    try {
+      for (const target of [
+        { tenantId, branchId },
+        { tenantId: otherTenantId, branchId: otherBranchId },
+      ]) {
+        await prisma.integrationConnection.create({
+          data: {
+            id: randomUUID(),
+            publicId: randomUUID(),
+            tenantId: target.tenantId,
+            branchId: target.branchId,
+            provider: 'nuvem-fiscal',
+            displayName: 'Conexao v11',
+            mode: IntegrationMode.SHADOW_READ_ONLY,
+            status: IntegrationConnectionStatus.DRAFT,
+            config: {},
+            secretRef: vaultV11.sealScoped(`gate-secret-${randomUUID()}`, {
+              tenantId: target.tenantId,
+              branchId: target.branchId,
+              provider: 'nuvem-fiscal',
+            }),
+          },
+        });
+      }
+
+      const service = rewrapService(vaultV12);
+      const tenantReport = await service.run({
+        execute: true,
+        requestedBy: 'spec-operator',
+        tenantId,
+      });
+      // A fatia varrida drenou — e exatamente por isso o exit 0 sobre ela
+      // seria mentira: previousKeyDrained so fala do que foi varrido.
+      expect(tenantReport.previousKeyDrained).toBe(true);
+      expect(drainGateFailure(tenantReport)).toBeNull();
+
+      // O veredito de revogacao e GLOBAL: a segunda passada sem filtro (a que
+      // o CLI roda quando --tenant esta presente) ainda ve refs v11 vivas.
+      const globalReport = await service.run({
+        execute: false,
+        requestedBy: 'spec-operator',
+        tenantId: null,
+      });
+      expect(globalReport.previousKeyDrained).toBe(false);
+      expect(drainGateFailure(globalReport)).toContain('NAO pode ser revogada');
+
+      // Drena o resto e o gate global libera.
+      await service.run({
+        execute: true,
+        requestedBy: 'spec-operator',
+        tenantId: otherTenantId,
+      });
+      const drained = await service.run({
+        execute: false,
+        requestedBy: 'spec-operator',
+        tenantId: null,
+      });
+      expect(drained.previousKeyDrained).toBe(true);
+      expect(drainGateFailure(drained)).toBeNull();
+
+      // Vacuo: sem PREVIOUS no ambiente, refs remanescentes viram versao
+      // desconhecida e "drenado" nao prova nada — o gate recusa em vez de dar
+      // verde depois da chave ja removida.
+      const vacuous = await rewrapService(vaultV12Only).run({
+        execute: false,
+        requestedBy: 'spec-operator',
+        tenantId: null,
+      });
+      expect(vacuous.previousKeyVersion).toBeNull();
+      expect(vacuous.previousKeyDrained).toBe(true);
+      expect(drainGateFailure(vacuous)).toContain(
+        'SECRETS_MASTER_KEY_PREVIOUS',
+      );
+    } finally {
+      await prisma.integrationConnection.deleteMany({
+        where: { tenantId: otherTenantId },
+      });
+      await prisma.auditLog.deleteMany({ where: { tenantId: otherTenantId } });
+      await prisma.branch.deleteMany({ where: { tenantId: otherTenantId } });
+      await prisma.tenant.deleteMany({ where: { id: otherTenantId } });
+    }
+  });
+
+  it('gate fail-closed: nenhuma superficie contem segredo legivel — e o scan PEGA vazamento plantado', async () => {
+    const fixture = await createFixtures();
+    const audit = new AuditLogService(prisma);
+
+    // Exercita as superficies de verdade: acesso privilegiado auditado +
+    // rotacao completa, com stdout/stderr capturados durante a execucao.
+    const connections = new IntegrationConnectionsService(
+      prisma,
+      { get: () => ({}) } as never,
+      {} as never,
+      vaultV2,
+      audit,
+    );
+    const { output, result: report } = await withCapturedOutput(async () => {
+      await connections.registerSecret({
+        tenantId,
+        branchId,
+        provider: 'nuvem-fiscal',
+        secret: fixture.canaries.registeredSecret.value,
+        actorId: 'spec-admin',
+      });
+      return rewrapService(vaultV2).run({
+        execute: true,
+        requestedBy: 'spec-operator',
+        tenantId,
+      });
+    });
+    expect(report.totals.rewrapped).toBe(4);
+
+    const canaries = Object.values(fixture.canaries);
+    const surfaces = await collectSurfaces(output, JSON.stringify(report));
+    assertNoSecretLeaks(surfaces, canaries);
+
+    // RED: vaza de proposito (metadata de auditoria com o valor em claro)...
+    const leakedId = randomUUID();
+    await prisma.auditLog.create({
+      data: {
+        id: leakedId,
+        tenantId,
+        action: 'debug.dump',
+        entity: 'Debug',
+        metadata: { note: fixture.canaries.connectionSecret.value },
+      },
+    });
+    const leakedSurfaces = await collectSurfaces(
+      output,
+      JSON.stringify(report),
+    );
+    const findings = scanForSecretLeaks(leakedSurfaces, canaries);
+    expect(findings).toContainEqual({
+      source: 'dump:AuditLog',
+      secret: 'connection-secret',
+      encoding: 'raw',
+    });
+    expect(() => assertNoSecretLeaks(leakedSurfaces, canaries)).toThrow(
+      'SECRET_LEAK_DETECTED',
+    );
+
+    // ...e remove o vazamento: o MESMO scan volta a provar limpeza.
+    await prisma.auditLog.deleteMany({ where: { id: leakedId, tenantId } });
+    assertNoSecretLeaks(
+      await collectSurfaces(output, JSON.stringify(report)),
+      canaries,
+    );
+  });
+
+  function rewrapService(resolver: SecretResolverService) {
+    return new SecretRewrapService(
+      prisma,
+      resolver,
+      new AuditLogService(prisma),
+    );
+  }
+
+  async function createFixtures() {
+    const canaries = {
+      connectionSecret: canary('connection-secret'),
+      webhookSecret: canary('webhook-secret'),
+      endpointSecret: canary('endpoint-secret'),
+      nextSecret: canary('next-secret'),
+      strandedSecret: canary('stranded-secret'),
+      registeredSecret: canary('registered-secret'),
+    } satisfies Record<string, LeakScanSecret>;
+
+    const connectionScope = {
+      tenantId,
+      branchId,
+      provider: 'nuvem-fiscal',
+    };
+    const connectionId = randomUUID();
+    await prisma.integrationConnection.create({
+      data: {
+        id: connectionId,
+        publicId: randomUUID(),
+        tenantId,
+        branchId,
+        provider: 'nuvem-fiscal',
+        displayName: 'Fiscal principal',
+        mode: IntegrationMode.SHADOW_READ_ONLY,
+        status: IntegrationConnectionStatus.ACTIVE,
+        config: {},
+        secretRef: vaultV1.sealScoped(
+          canaries.connectionSecret.value,
+          connectionScope,
+        ),
+        webhookSecretRef: vaultV1.sealScoped(
+          canaries.webhookSecret.value,
+          connectionScope,
+        ),
+      },
+    });
+    const cursorId = randomUUID();
+    await prisma.integrationSyncCursor.create({
+      data: {
+        id: cursorId,
+        tenantId,
+        branchId,
+        connectionId,
+        stream: 'fiscal-documents',
+        cursor: 'cursor-token',
+        watermark: new Date('2026-08-01T00:00:00.000Z'),
+        version: 3,
+      },
+    });
+
+    // Ref selada por versao que NAO e N nem N-1: inventario, nunca rewrap.
+    const strandedConnectionId = randomUUID();
+    await prisma.integrationConnection.create({
+      data: {
+        id: strandedConnectionId,
+        publicId: randomUUID(),
+        tenantId,
+        branchId,
+        provider: 'fixture-br-pos',
+        displayName: 'Ref orfa',
+        mode: IntegrationMode.SHADOW_READ_ONLY,
+        status: IntegrationConnectionStatus.DRAFT,
+        config: {},
+        secretRef: vaultV9.sealScoped(canaries.strandedSecret.value, {
+          tenantId,
+          branchId,
+          provider: 'fixture-br-pos',
+        }),
+      },
+    });
+
+    const applicationId = randomUUID();
+    await prisma.partnerApplication.create({
+      data: {
+        id: applicationId,
+        tenantId,
+        branchId,
+        name: 'Partner app',
+        status: 'ACTIVE',
+      },
+    });
+    const endpointId = randomUUID();
+    const endpointScope = webhookSecretScope({
+      tenantId,
+      branchId,
+      endpointId,
+    });
+    await prisma.webhookEndpoint.create({
+      data: {
+        id: endpointId,
+        tenantId,
+        branchId,
+        applicationId,
+        url: 'https://partner.example.com/hooks',
+        secretRef: vaultV1.sealScoped(
+          canaries.endpointSecret.value,
+          endpointScope,
+        ),
+        signingKeyId: 'key-1',
+        nextSecretRef: vaultV1.sealScoped(
+          canaries.nextSecret.value,
+          endpointScope,
+        ),
+        nextSigningKeyId: 'key-2',
+        nextActivatesAt: new Date(Date.now() + 3_600_000),
+      },
+    });
+
+    const connection = await prisma.integrationConnection.findUniqueOrThrow({
+      where: { id: connectionId },
+      select: { id: true, secretRef: true, webhookSecretRef: true },
+    });
+    const endpoint = await prisma.webhookEndpoint.findUniqueOrThrow({
+      where: { id: endpointId },
+      select: { id: true, secretRef: true, nextSecretRef: true },
+    });
+    return {
+      canaries,
+      connectionScope,
+      cursorId,
+      strandedConnectionId,
+      connection: {
+        id: connection.id,
+        secretRef: connection.secretRef!,
+        webhookSecretRef: connection.webhookSecretRef!,
+      },
+      endpointScope,
+      endpoint: {
+        id: endpoint.id,
+        secretRef: endpoint.secretRef,
+        nextSecretRef: endpoint.nextSecretRef!,
+      },
+    };
+  }
+
+  async function collectSurfaces(
+    capturedOutput: string,
+    reportJson: string,
+  ): Promise<LeakScanSource[]> {
+    const [audits, events, outbox, connections, endpoints, cursors] =
+      await Promise.all([
+        prisma.auditLog.findMany({ where: { tenantId } }),
+        prisma.eventStoreEntry.findMany({ where: { tenantId } }),
+        prisma.outboxEvent.findMany({ where: { tenantId } }),
+        prisma.integrationConnection.findMany({ where: { tenantId } }),
+        prisma.webhookEndpoint.findMany({ where: { tenantId } }),
+        prisma.integrationSyncCursor.findMany({ where: { tenantId } }),
+      ]);
+    return [
+      { source: 'dump:AuditLog', content: jsonDump(audits) },
+      { source: 'dump:EventStoreEntry', content: jsonDump(events) },
+      { source: 'dump:OutboxEvent', content: jsonDump(outbox) },
+      { source: 'dump:IntegrationConnection', content: jsonDump(connections) },
+      { source: 'dump:WebhookEndpoint', content: jsonDump(endpoints) },
+      { source: 'dump:IntegrationSyncCursor', content: jsonDump(cursors) },
+      { source: 'logs:captured-output', content: capturedOutput },
+      { source: 'report:rewrap', content: reportJson },
+    ];
+  }
+});
+
+function canary(label: string): LeakScanSecret {
+  return { label, value: `canary-${label}-${randomUUID()}` };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function vault(input: {
+  SECRETS_MASTER_KEY: string;
+  version: number;
+  previous?: string;
+  previousVersion?: number;
+}): SecretResolverService {
+  return new SecretResolverService(
+    new ConfigService({
+      SECRETS_MASTER_KEY: input.SECRETS_MASTER_KEY,
+      SECRETS_MASTER_KEY_VERSION: input.version,
+      ...(input.previous
+        ? {
+            SECRETS_MASTER_KEY_PREVIOUS: input.previous,
+            SECRETS_MASTER_KEY_PREVIOUS_VERSION: input.previousVersion,
+          }
+        : {}),
+    }),
+  );
+}
+
+function jsonDump(value: unknown): string {
+  return JSON.stringify(value, (_key, entry: unknown) =>
+    typeof entry === 'bigint' ? entry.toString() : entry,
+  );
+}
+
+type CapturedWrite = (
+  chunk: string | Uint8Array,
+  ...rest: unknown[]
+) => boolean;
+
+async function withCapturedOutput<T>(
+  operation: () => Promise<T>,
+): Promise<{ result: T; output: string }> {
+  const chunks: string[] = [];
+  const stdoutWrite: CapturedWrite = process.stdout.write.bind(process.stdout);
+  const stderrWrite: CapturedWrite = process.stderr.write.bind(process.stderr);
+  const capture =
+    (original: CapturedWrite): CapturedWrite =>
+    (chunk, ...rest) => {
+      chunks.push(
+        typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'),
+      );
+      return original(chunk, ...rest);
+    };
+  process.stdout.write = capture(stdoutWrite);
+  process.stderr.write = capture(stderrWrite);
+  try {
+    const result = await operation();
+    return { result, output: chunks.join('') };
+  } finally {
+    process.stdout.write = stdoutWrite;
+    process.stderr.write = stderrWrite;
+  }
+}
+
+function databaseConfig(connectionString: string): NestConfigService {
+  return {
+    getOrThrow: <T>(key: string) => {
+      if (key === 'DATABASE_URL') return connectionString as T;
+      throw new Error(`Missing test config: ${key}`);
+    },
+    get: <T>(key: string, fallback?: T) => {
+      if (key === 'DATABASE_URL') return connectionString as T;
+      if (key === 'NODE_ENV') return 'test' as T;
+      return fallback as T;
+    },
+  } as NestConfigService;
+}

@@ -34,6 +34,13 @@ export interface HttpRequest {
 export interface HttpResponse {
   status: number;
   body: unknown;
+  /**
+   * Cabecalhos da resposta com chave em minusculas. Opcional porque nem todo
+   * transporte (nem todo fake de teste) os captura; quem depende de um
+   * cabecalho — o rate limiter le `retry-after` do 429 — trata a ausencia
+   * como "nao informado", nunca como erro.
+   */
+  headers?: Record<string, string>;
 }
 
 export interface IntegrationHttpTransport {
@@ -145,8 +152,54 @@ export class IntegrationAdapterError extends Error {
     readonly code: string,
     message: string,
     readonly retryable = false,
+    /**
+     * Verdadeiro APENAS quando quem lancou GARANTE que a requisicao nunca
+     * alcancou o fio — rejeicao pre-flight do rate limiter, do disjuntor ou de
+     * um prazo ja vencido antes do envio. `retryable` sozinho NAO da essa
+     * garantia: um timeout no meio do voo tambem e retryable e o efeito do
+     * outro lado e desconhecido. E esta flag, nao o `retryable`, que autoriza
+     * o desfecho TRANSIENT num comando de dinheiro.
+     */
+    readonly neverDispatched = false,
   ) {
     super(message);
     this.name = 'IntegrationAdapterError';
   }
+}
+
+/**
+ * A requisicao comprovadamente NUNCA saiu do processo?
+ *
+ * E a pergunta que separa TRANSIENT de UNKNOWN nos catch genericos dos
+ * comandos: o embargo de 429 do rate limiter vale tambem para a lane de
+ * escrita, e sem esta distincao o throw pre-flight dele caia no mesmo UNKNOWN
+ * de um timeout — abrindo reconciliacao humana para uma requisicao que nao
+ * existiu.
+ */
+export function requestNeverDispatched(error: unknown): boolean {
+  return error instanceof IntegrationAdapterError && error.neverDispatched;
+}
+
+/**
+ * Mapa unico "excecao -> desfecho de comando" para catch genericos.
+ *
+ * So ha UMA afirmacao segura sobre uma excecao qualquer: se ela veio marcada
+ * `neverDispatched`, o provedor nao viu nada e TRANSIENT e um fato; qualquer
+ * outra — timeout, socket cortado, JSON ilegivel — vira UNKNOWN, porque a
+ * requisicao PODE ter chegado. Colapsar em TRANSIENT afirmaria "nada
+ * aconteceu", que nao sabemos; colapsar em UNKNOWN abriria reconciliacao para
+ * o que nunca saiu daqui.
+ */
+export function commandOutcomeFromError(
+  error: unknown,
+  fallbackMessage: string,
+): CommandOutcome {
+  if (requestNeverDispatched(error)) {
+    const typed = error as IntegrationAdapterError;
+    return { kind: 'TRANSIENT', error: `${typed.code}: ${typed.message}` };
+  }
+  return {
+    kind: 'UNKNOWN',
+    error: error instanceof Error ? error.message : fallbackMessage,
+  };
 }

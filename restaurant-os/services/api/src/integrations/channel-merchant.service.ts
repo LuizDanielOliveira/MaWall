@@ -8,6 +8,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { AdapterRegistryService } from './adapter-registry.service';
 import type { AdapterContext } from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
+import { IntegrationKillSwitchService } from './integration-kill-switch.service';
 
 /**
  * Contrato do item (1) da onda 2 iFood, pinado entre os agentes: os metodos
@@ -206,6 +207,10 @@ export class ChannelMerchantService {
     private readonly connections: IntegrationConnectionsService,
     private readonly registry: AdapterRegistryService,
     private readonly audit: AuditLogService,
+    // Kill switch do kernel (INT-KERNEL-001): TODA escrita no parceiro passa
+    // por ele antes de sair. As leituras nao — painel aberto durante um pause
+    // continua mostrando o estado da loja, so nao consegue muda-lo.
+    private readonly killSwitch: IntegrationKillSwitchService,
   ) {}
 
   private readonly statusCache = new Map<
@@ -340,6 +345,13 @@ export class ChannelMerchantService {
     if (!partner || typeof partner.adapter.createInterruption !== 'function') {
       throw merchantUnavailableError();
     }
+    // Pausar a loja e um COMANDO no provedor: conexao pausada/desconectada ou
+    // matriz em modo espelho recusam com 409 explicando o motivo — nunca um
+    // sucesso de mentira que o parceiro jamais viu.
+    await this.killSwitch.assert(
+      { tenantId: user.tenantId, connectionId: connection.id },
+      'COMMAND_PROVIDER',
+    );
     const start = new Date();
     const end = new Date(start.getTime() + minutes * 60_000);
     let created: { id: string } | undefined;
@@ -404,6 +416,10 @@ export class ChannelMerchantService {
     if (!partner || typeof partner.adapter.deleteInterruption !== 'function') {
       throw merchantUnavailableError();
     }
+    await this.killSwitch.assert(
+      { tenantId: user.tenantId, connectionId: connection.id },
+      'COMMAND_PROVIDER',
+    );
     let outcome: void | { removed?: boolean };
     try {
       outcome = await partner.adapter.deleteInterruption(partner.context, id);
@@ -494,6 +510,10 @@ export class ChannelMerchantService {
     if (!partner || typeof partner.adapter.putOpeningHours !== 'function') {
       throw merchantUnavailableError();
     }
+    await this.killSwitch.assert(
+      { tenantId: user.tenantId, connectionId: connection.id },
+      'COMMAND_PROVIDER',
+    );
 
     // O storeId do body vem do proprio parceiro (GET devolve o storeId). A
     // leitura tambem vira o "antes" da auditoria; se ela falhar o PUT segue

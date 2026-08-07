@@ -403,6 +403,7 @@ describe('integration replay and reconciliation gate', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     ).dataHealth(tenantId, branchId);
     expect(health[0]?.reconciliation).toMatchObject({
       status: 'BLOCKED',
@@ -977,6 +978,7 @@ describe('integration replay and reconciliation gate', () => {
     });
     const healthAfterDelete = await new IntegrationConnectionsService(
       prisma,
+      {} as never,
       {} as never,
       {} as never,
       {} as never,

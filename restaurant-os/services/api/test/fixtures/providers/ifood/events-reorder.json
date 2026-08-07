@@ -1,0 +1,16 @@
+[
+  {
+    "id": "evt-2",
+    "code": "CFM",
+    "fullCode": "CONFIRMED",
+    "orderId": "order-1",
+    "createdAt": "2026-08-01T12:05:00Z"
+  },
+  {
+    "id": "evt-1",
+    "code": "PLC",
+    "fullCode": "PLACED",
+    "orderId": "order-1",
+    "createdAt": "2026-08-01T12:00:00Z"
+  }
+]

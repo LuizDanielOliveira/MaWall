@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   Optional,
 } from '@nestjs/common';
 import {
@@ -34,6 +35,7 @@ import type {
 } from './contracts/canonical-contract';
 import { parseCanonicalRecord } from './contracts/canonical-contract';
 import {
+  commandOutcomeFromError,
   IntegrationAdapterError,
   type AdapterContext,
   type IntegrationAdapter,
@@ -47,6 +49,12 @@ import {
   resolveAuthority,
   type AuthorityDecision,
 } from './integration-authority';
+import {
+  effectAuthorityDecision,
+  isConnectionLive,
+  loadKillSwitchInput,
+  resolveKillSwitch,
+} from './integration-kill-switch';
 import {
   computeChannelFinance,
   courierFromTimeline,
@@ -2154,6 +2162,13 @@ type MaterializedRecord = {
 export const PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS = 5 * 60_000;
 
 /**
+ * Voz do funil de comandos fora de uma instancia Nest: `drainProviderCommands`
+ * e funcao exportada (os specs a chamam direto), entao o logger vive no
+ * modulo, nao num service.
+ */
+const providerCommandDrainLogger = new Logger('ProviderCommandDrain');
+
+/**
  * Envia os comandos devidos e registra o desfecho.
  *
  * Roda FORA da transacao de sincronizacao: uma chamada de rede dentro dela
@@ -2174,6 +2189,50 @@ export async function drainProviderCommands(
   if (!adapter.sendCommand) return;
   const supported = adapter.supportedCommands ?? [];
   if (supported.length === 0) return;
+
+  // KILL SWITCH (INT-KERNEL-001), ANTES de qualquer envio — e com leitura
+  // FRESCA de status e politica, nao com a fotografia da eleicao. O drain e o
+  // funil unico de TODO comando enfileirado (aceite, preparo, despacho,
+  // cancelamento), entao e aqui que um pause do operador ou um rebaixamento
+  // da matriz para modo espelho precisa vencer na hora. Sem esta linha, o
+  // rebaixamento congelava so os comandos FUTUROS: o que ja estava PENDING
+  // saia para o parceiro mesmo com o dono achando que tinha desligado tudo.
+  //
+  // Bloqueado NAO e falha: os comandos ficam intactos no diario (PENDING,
+  // attempts inalterados) e o proximo drain apos o resume os envia. Nem o
+  // reaper roda — devolver IN_FLIGHT a PENDING durante um pause so faria o
+  // comando parecer elegivel para um envio que nao vai acontecer.
+  const gate = resolveKillSwitch(
+    await loadKillSwitchInput(prisma, {
+      tenantId: connection.tenantId,
+      connectionId: connection.id,
+    }),
+    'COMMAND_PROVIDER',
+  );
+  if (!gate.allowed) {
+    // Represado NAO pode ser mudo. O caso que exige o aviso nao e o pause
+    // deliberado (o operador sabe o que segurou) — e a conexao migrada SEM
+    // linha na matriz de autoridade: o default restritivo congela ate o "86"
+    // de catalogo para sempre, PENDING sem 409, sem exaustao de attempts e
+    // sem nenhuma tela reportando. A metrica de idade de comando devido
+    // (IntegrationObservabilityService) denuncia QUE algo parou; esta linha
+    // diz POR QUE, com o motivo auditavel do kill switch. Runbook: conexao
+    // sem politica precisa de linha ASSISTED_WRITE/SOR para comandos sairem.
+    const held = await prisma.providerCommandJournal.count({
+      where: {
+        tenantId: connection.tenantId,
+        connectionId: connection.id,
+        status: ProviderCommandStatus.PENDING,
+        type: { in: [...supported] },
+      },
+    });
+    if (held > 0) {
+      providerCommandDrainLogger.warn(
+        `Comandos represados por autoridade na conexao ${connection.id}: ${held} PENDING segurados (capability COMMAND_PROVIDER, motivo ${gate.reason}).`,
+      );
+    }
+    return;
+  }
 
   // REAPER do claim orfao: devolve a PENDING todo IN_FLIGHT cujo claim
   // envelheceu alem do lease. `updatedAt` e o relogio do claim (o updateMany
@@ -2226,11 +2285,12 @@ export async function drainProviderCommands(
       });
     } catch (error) {
       // Excecao do transporte nao diz se o provedor aplicou: `UNKNOWN`
-      // preserva a duvida ate a reconciliacao.
-      outcome = {
-        kind: 'UNKNOWN',
-        error: error instanceof Error ? error.message : 'comando falhou',
-      };
+      // preserva a duvida ate a reconciliacao. A excecao PRE-FLIGHT
+      // (`neverDispatched` — rate limiter, disjuntor) e a unica que prova o
+      // contrario e vira TRANSIENT; este mapa aqui cobre qualquer adapter
+      // futuro sem catch proprio — sem ele, o embargo de 429 na lane de
+      // escrita abriria reconciliacao humana para requisicao que nunca saiu.
+      outcome = commandOutcomeFromError(error, 'comando falhou');
     }
 
     const transition = nextCommandState(
@@ -2861,10 +2921,18 @@ export async function linkChannelOrders(
     }),
     tx.integrationConnection.findUnique({
       where: { id: connection.id, tenantId: connection.tenantId },
-      select: { config: true },
+      select: { config: true, status: true },
     }),
   ]);
-  const decision = resolveAuthority(policy);
+  // A decisao de efeito passa pelo kill switch, nao pela matriz crua: alem da
+  // autoridade, o STATUS da conexao (lido nesta mesma transacao) precisa estar
+  // vivo. `persistPage` ja re-verifica o status com lock, entao em condicoes
+  // normais as duas checagens concordam — mas quem decide efeito e ESTA linha,
+  // e ela nao pode depender de outro caminho ter rodado antes.
+  const decision = effectAuthorityDecision({
+    status: scope?.status ?? null,
+    policy,
+  });
 
   // O merchant vem da conexao, nao do payload: o parceiro nao repete o proprio
   // identificador em cada pedido, e e ele que torna o `externalId` unico.
@@ -3970,10 +4038,9 @@ async function assertConnectionRevision(
 }
 
 function isConnectionActive(status: IntegrationConnectionStatus) {
-  return (
-    status === IntegrationConnectionStatus.ACTIVE ||
-    status === IntegrationConnectionStatus.DEGRADED
-  );
+  // Delegado ao kill switch: "conexao viva" tem UMA definicao no sistema
+  // (integration-kill-switch.ts), compartilhada com o webhook e o drain.
+  return isConnectionLive(status);
 }
 
 function assertConnectionActiveForRequest(status: IntegrationConnectionStatus) {

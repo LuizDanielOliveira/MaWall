@@ -35,15 +35,15 @@ import { fileURLToPath } from 'node:url';
 const projectDirectory = fileURLToPath(new URL('../', import.meta.url));
 
 const ruleBudgets = Object.freeze({
-  '@typescript-eslint/no-unsafe-argument': 404,
-  '@typescript-eslint/no-unsafe-member-access': 335,
-  '@typescript-eslint/require-await': 276,
-  '@typescript-eslint/no-unsafe-assignment': 174,
-  '@typescript-eslint/no-unsafe-call': 73,
-  '@typescript-eslint/no-unsafe-return': 40,
-  '@typescript-eslint/no-base-to-string': 16,
+  '@typescript-eslint/no-unsafe-argument': 235,
+  '@typescript-eslint/no-unsafe-member-access': 290,
+  '@typescript-eslint/require-await': 230,
+  '@typescript-eslint/no-unsafe-assignment': 150,
+  '@typescript-eslint/no-unsafe-call': 58,
+  '@typescript-eslint/no-unsafe-return': 34,
+  '@typescript-eslint/no-base-to-string': 15,
   '@typescript-eslint/unbound-method': 5,
-  '@typescript-eslint/no-unused-vars': 4,
+  '@typescript-eslint/no-unused-vars': 3,
   '@typescript-eslint/no-floating-promises': 3,
   '@typescript-eslint/only-throw-error': 1,
   'no-control-regex': 1,
