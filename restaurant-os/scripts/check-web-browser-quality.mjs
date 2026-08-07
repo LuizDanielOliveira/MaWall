@@ -1,3 +1,33 @@
+/**
+ * Gate dinamico de qualidade do frontend (Chromium headless real via CDP).
+ *
+ * MEDICAO DOS ORCAMENTOS DE TEMPO (LCP ms, load ms). O teto numerico NUNCA
+ * sobe para o gate passar — o que este arquivo melhora e a QUALIDADE da
+ * amostra, nao a regua. Num runner de CI compartilhado a contencao de CPU/IO
+ * so ADICIONA atraso: o valor medido = valor real + contencao, com contencao
+ * >= 0. Duas consequencias, e a regra de decisao sai delas:
+ *
+ * - Uma amostra unica ABAIXO do teto ja prova que o valor real cabe no teto
+ *   (ruido de contencao nao deflaciona a medida), entao o caso verde continua
+ *   custando UMA navegacao — importante porque a matriz inteira roda dentro do
+ *   timeout do job de CI.
+ * - Uma amostra unica ACIMA do teto e AMBIGUA: pode ser regressao real ou um
+ *   pico de contencao do runner (ja reprovou deploy com 2552ms contra teto de
+ *   2500 — 2% — na PRIMEIRA rota da matriz, que paga sozinha o aquecimento do
+ *   navegador e do preview). Nesse caso, e SO nesse caso, a rota e renavegada
+ *   mais DUAS vezes a frio (cache HTTP desligado, mesmas fixtures, mesmo
+ *   protocolo de espera) e a MEDIANA das tres amostras decide contra o MESMO
+ *   teto. Mediana, e nao media: ela e robusta a exatamente um pico de
+ *   contencao, e nao dilui uma regressao real — com contencao nao-negativa,
+ *   uma regressao verdadeira poe as TRES amostras acima do teto e o gate
+ *   continua vermelho. A regra vale para TODOS os orcamentos de tempo,
+ *   identica nos dois temas, e cada escalada fica registrada no relatorio
+ *   (`performance.timeSamples`) para auditoria.
+ *
+ * O preview tambem memoiza a compressao brotli por arquivo (ver
+ * `startCompressedPreview`): recomprimir o mesmo asset imutavel a cada request
+ * media o zlib sincrono do harness dentro do LCP, nao o app.
+ */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -809,6 +839,45 @@ async function auditPage({
       failures.push(
         `keyboard focus has no visible indicator (${focus.selector ?? "unknown"})`,
       );
+    }
+
+    // Escalada de amostragem dos orcamentos de TEMPO (ver cabecalho do
+    // arquivo): amostra unica so decide quando esta ABAIXO do teto. Acima, a
+    // rota e renavegada mais duas vezes a frio e a mediana das tres decide —
+    // contra o MESMO teto. Roda depois de toda auditoria que depende do estado
+    // da pagina (interacao inclusive), porque renavegar destroi esse estado.
+    if (
+      performance.largestContentfulPaintMs > budget.largestContentfulPaintMs ||
+      performance.loadMs > budget.loadMs
+    ) {
+      const timeSamples = {
+        largestContentfulPaintMs: [performance.largestContentfulPaintMs],
+        loadMs: [performance.loadMs],
+      };
+      try {
+        for (let sample = 0; sample < 2; sample += 1) {
+          await cdp.send("Page.navigate", { url: `${previewUrl}${path}` });
+          await waitForDocument(cdp, 12_000);
+          await waitForSelector(cdp, readySelector, 12_000);
+          await waitForSettledLcp(cdp);
+          const resample = await evaluate(cdp, browserPerformanceAudit);
+          timeSamples.largestContentfulPaintMs.push(
+            resample.largestContentfulPaintMs,
+          );
+          timeSamples.loadMs.push(resample.loadMs);
+        }
+        performance.largestContentfulPaintMs = median(
+          timeSamples.largestContentfulPaintMs,
+        );
+        performance.loadMs = median(timeSamples.loadMs);
+        performance.timeSamples = timeSamples;
+      } catch (error) {
+        // Fail-closed: se a renavegacao nao prova nada (seletor podre, pagina
+        // instavel), a amostra original — que estourou o teto — decide.
+        performance.timeSamples = timeSamples;
+        performance.timeSampleEscalationError =
+          error instanceof Error ? error.message.slice(0, 500) : String(error);
+      }
     }
 
     enforceBudget(
@@ -2545,8 +2614,9 @@ function browserStructureFingerprint() {
     (element) =>
       visible(element) && !element.matches(":disabled, [aria-disabled='true']"),
   ).length;
-  const text = (document.body?.innerText ?? "").replace(/\s+/g, " ").trim()
-    .length;
+  const text = (document.body?.innerText ?? "")
+    .replace(/\s+/g, " ")
+    .trim().length;
   return `${interactive}:${text}`;
 }
 
@@ -5402,7 +5472,8 @@ async function browserInteractionAudit(pathname) {
       request.method === "PATCH" &&
       /^\/api\/orders\/[^/]+\/send$/.test(request.path);
     const addResponse = await waitFor(() => {
-      const request = globalThis.__waiterQuality?.requests.find(isOrderItemsPost);
+      const request =
+        globalThis.__waiterQuality?.requests.find(isOrderItemsPost);
       return request?.status != null ? request : null;
     });
     const cartItemsAfterAdd = await waitFor(() => {
@@ -5419,7 +5490,8 @@ async function browserInteractionAudit(pathname) {
     });
     if (sendButton instanceof HTMLElement) sendButton.click();
     const sendResponse = await waitFor(() => {
-      const request = globalThis.__waiterQuality?.requests.find(isOrderSendPatch);
+      const request =
+        globalThis.__waiterQuality?.requests.find(isOrderSendPatch);
       return request?.status != null ? request : null;
     });
     const sentReceipt = await waitFor(() => {
@@ -5445,7 +5517,10 @@ async function browserInteractionAudit(pathname) {
       // correcoes opostas.
       requestLog: (globalThis.__waiterQuality?.requests ?? [])
         .filter((request) => request.method !== "GET")
-        .map((request) => request.method + " " + request.path + " -> " + request.status),
+        .map(
+          (request) =>
+            request.method + " " + request.path + " -> " + request.status,
+        ),
     });
     if (!(product instanceof HTMLElement) || !addResponse) {
       failures.push(
@@ -6171,6 +6246,34 @@ function structuralContract(result) {
   };
 }
 
+/** Mediana de uma lista impar de amostras (3 na escalada de tempo). */
+function median(values) {
+  const sorted = [...values].sort((first, second) => first - second);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+/**
+ * Espera o valor de LCP PARAR de crescer antes de amostrar. O observer guarda
+ * a maior pintura ja vista; duas leituras consecutivas iguais (250ms) com
+ * valor positivo significam que a pagina nao esta mais promovendo elemento
+ * maior. O teto de espera existe para rota sem entrada de LCP (o audit cai no
+ * fallback de loadEventEnd, como sempre caiu).
+ */
+async function waitForSettledLcp(cdp, timeoutMs = 2_500) {
+  const deadline = Date.now() + timeoutMs;
+  let previous = -1;
+  for (;;) {
+    const current = await evaluate(
+      cdp,
+      () => globalThis.__restaurantQuality?.lcp ?? 0,
+    );
+    if (current === previous && current > 0) return;
+    previous = current;
+    if (Date.now() >= deadline) return;
+    await delay(250);
+  }
+}
+
 async function waitForDocument(cdp, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -6311,6 +6414,25 @@ async function availablePort() {
 
 async function startCompressedPreview(port) {
   const distribution = resolve(root, "apps/web/dist");
+  // Memoizacao da compressao por arquivo. O cache HTTP do navegador fica
+  // desligado de proposito (cada rota paga rede fria), entao SEM isto o
+  // servidor recomprimia os MESMOS assets imutaveis do dist a cada request de
+  // cada navegacao — brotli q9 sincrono de ~1MB+ por rota, serializado no
+  // event loop, DENTRO da janela de LCP. Isso mede o zlib do harness, nao o
+  // app: producao serve resposta comprimida cacheada/pre-comprimida. Os bytes
+  // na rede continuam identicos; so o jitter de recompressao sai da amostra.
+  const brotliByPath = new Map();
+  const brotliFor = (file, raw) => {
+    const cached = brotliByPath.get(file);
+    if (cached && cached.rawByteLength === raw.byteLength) {
+      return cached.encoded;
+    }
+    const encoded = brotliCompressSync(raw, {
+      params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9 },
+    });
+    brotliByPath.set(file, { rawByteLength: raw.byteLength, encoded });
+    return encoded;
+  };
   const contentTypes = new Map([
     [".css", "text/css; charset=utf-8"],
     [".html", "text/html; charset=utf-8"],
@@ -6347,9 +6469,7 @@ async function startCompressedPreview(port) {
       );
       const encoded =
         acceptsBrotli && compressible.has(extension)
-          ? brotliCompressSync(raw, {
-              params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9 },
-            })
+          ? brotliFor(file, raw)
           : raw;
       response.writeHead(200, {
         "Cache-Control":
