@@ -62,6 +62,7 @@ import { CommercialModule } from './commercial/commercial.module';
 import { IntegrationsModule } from './integrations/integrations.module';
 import { IntegrationReadinessModule } from './integrations/integration-readiness.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
+import { SelfSignupModule } from './onboarding/self-signup.module';
 import { PublicStoreModule } from './public-store/public-store.module';
 
 @Module({
@@ -131,6 +132,8 @@ import { PublicStoreModule } from './public-store/public-store.module';
     EdgePrintModule,
     RealtimeModule,
     PublicStoreModule,
+    // Funil publico de signup (ONB-SELF-001): default-off, 404 desligado.
+    SelfSignupModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: CsrfOriginGuard },

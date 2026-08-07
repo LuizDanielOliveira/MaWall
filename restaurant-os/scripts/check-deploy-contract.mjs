@@ -356,10 +356,16 @@ function validateWebManifest(manifest, rootManifest) {
 }
 
 function validateRailpackBuildContext(name, manifest, sourcePattern) {
+  // O sufixo `node -e` grava dist/build-info.json DEPOIS do build: e o unico
+  // ponto em que sha e instante do build existem juntos sem depender de
+  // variavel de runtime configurada a mao. `build-identity.ts` le esse arquivo
+  // como fallback de /health/version — sem ele, producao volta a responder
+  // `builtAt: null` (o estado medido pela auditoria de 04/08).
   invariant(
     manifest.build?.builder === "RAILPACK" &&
       manifest.build?.buildCommand ===
-        "corepack enable && pnpm install --frozen-lockfile && pnpm --filter api exec prisma generate && pnpm --filter api build",
+        "corepack enable && pnpm install --frozen-lockfile && pnpm --filter api exec prisma generate && pnpm --filter api build" +
+          " && node -e \"const fs=require('node:fs');fs.writeFileSync('services/api/dist/build-info.json',JSON.stringify({commit:(process.env.RAILWAY_GIT_COMMIT_SHA||'').trim()||null,builtAt:new Date().toISOString()}))\"",
     `RAILPACK_BUILD_CONTRACT_INVALID:${name}`,
   );
   for (const requiredPath of [

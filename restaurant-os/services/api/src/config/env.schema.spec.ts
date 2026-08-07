@@ -644,3 +644,83 @@ describe('e-mail transacional (MAIL-001)', () => {
     expect(validateEnv({ ...production }).MAIL_ENABLED).toBe('false');
   });
 });
+
+describe('cobranca de assinatura SaaS (BILL-SAAS-001)', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://app@localhost:5432/db',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+    NODE_ENV: 'development' as const,
+  };
+
+  it('nasce desligado e com o provider de cobranca disabled', () => {
+    const parsed = validateEnv({ ...base });
+    expect(parsed.BILLING_LIFECYCLE_ENABLED).toBe('false');
+    expect(parsed.BILLING_CHARGE_PROVIDER).toBe('disabled');
+  });
+
+  it('ligar o lifecycle sem provider de cobranca falha fechado', () => {
+    expect(() =>
+      validateEnv({ ...base, BILLING_LIFECYCLE_ENABLED: 'true' }),
+    ).toThrow('provider de cobranca');
+    const parsed = validateEnv({
+      ...base,
+      BILLING_LIFECYCLE_ENABLED: 'true',
+      BILLING_CHARGE_PROVIDER: 'fake',
+    });
+    expect(parsed.BILLING_CHARGE_PROVIDER).toBe('fake');
+  });
+
+  it('falha fechado ao ligar o lifecycle em producao enquanto so ha fake', () => {
+    const production = {
+      ...base,
+      NODE_ENV: 'production' as const,
+      MFA_ENCRYPTION_KEY: 'c'.repeat(64),
+    };
+    expect(() =>
+      validateEnv({
+        ...production,
+        BILLING_LIFECYCLE_ENABLED: 'true',
+        BILLING_CHARGE_PROVIDER: 'fake',
+      }),
+    ).toThrow('provider real de cobranca');
+    // Desligado (default) segue valido em producao.
+    expect(validateEnv({ ...production }).BILLING_LIFECYCLE_ENABLED).toBe(
+      'false',
+    );
+  });
+});
+
+describe('signup self-service (ONB-SELF-001)', () => {
+  const base = {
+    DATABASE_URL: 'postgresql://app@localhost:5432/db',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+    NODE_ENV: 'development' as const,
+  };
+
+  it('nasce desligado: o funil publico e opt-in por ambiente', () => {
+    expect(validateEnv({ ...base }).SELF_SIGNUP_ENABLED).toBe('false');
+  });
+
+  it('em desenvolvimento pode ligar (fake/noop de e-mail bastam para provar local)', () => {
+    expect(
+      validateEnv({ ...base, SELF_SIGNUP_ENABLED: 'true' }).SELF_SIGNUP_ENABLED,
+    ).toBe('true');
+  });
+
+  it('falha fechado ao ligar o funil publico em producao (BLK-EMAIL/BLK-BILLING)', () => {
+    const production = {
+      ...base,
+      NODE_ENV: 'production' as const,
+      MFA_ENCRYPTION_KEY: 'c'.repeat(64),
+    };
+    // Em producao a variavel nem valida: o processo recusa o boot, entao nao
+    // existe estado em que a rota publica de signup responda algo alem de 404.
+    expect(() =>
+      validateEnv({ ...production, SELF_SIGNUP_ENABLED: 'true' }),
+    ).toThrow('funil publico nasce desligado');
+    // Desligado (default) segue valido em producao.
+    expect(validateEnv({ ...production }).SELF_SIGNUP_ENABLED).toBe('false');
+  });
+});

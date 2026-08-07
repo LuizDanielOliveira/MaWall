@@ -14,7 +14,7 @@
       "/restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
       "/restaurant-os/deploy/railway/api/railway.json"
     ],
-    "buildCommand": "corepack enable && pnpm install --frozen-lockfile && pnpm --filter api exec prisma generate && pnpm --filter api build"
+    "buildCommand": "corepack enable && pnpm install --frozen-lockfile && pnpm --filter api exec prisma generate && pnpm --filter api build && node -e \"const fs=require('node:fs');fs.writeFileSync('services/api/dist/build-info.json',JSON.stringify({commit:(process.env.RAILWAY_GIT_COMMIT_SHA||'').trim()||null,builtAt:new Date().toISOString()}))\""
   },
   "deploy": {
     "preDeployCommand": [

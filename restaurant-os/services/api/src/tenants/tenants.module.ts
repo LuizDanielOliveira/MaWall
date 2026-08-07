@@ -11,5 +11,8 @@ import { TenantsService } from './tenants.service';
   imports: [UsersModule, CommercialModule],
   controllers: [TenantsController, PlatformController],
   providers: [TenantsService, SuperAdminGuard],
+  // O funil publico de signup (ONB-SELF-001) faz handoff para o MESMO
+  // provisionamento assistido — exportar e o que impede a logica duplicada.
+  exports: [TenantsService],
 })
 export class TenantsModule {}

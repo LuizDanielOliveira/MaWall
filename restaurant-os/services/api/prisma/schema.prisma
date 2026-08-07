@@ -3304,6 +3304,10 @@ model TenantSubscription {
   currentPeriodEnd     DateTime
   graceEndsAt          DateTime?
   cancelledAt          DateTime?
+  cancelAtPeriodEnd    Boolean            @default(false)
+  dunningAttempts      Int                @default(0)
+  nextChargeAt         DateTime?
+  creditCents          Int                @default(0)
   externalProvider     String?
   externalReference    String?
   operationFingerprint String?
@@ -3321,6 +3325,10 @@ model TenantSubscription {
   @@unique([externalProvider, externalReference])
   @@index([tenantId, status, currentPeriodEnd])
   @@index([externalProvider, externalReference])
+  @@index([status, currentPeriodEnd])
+  @@index([status, trialEndsAt])
+  @@index([status, nextChargeAt])
+  @@index([status, graceEndsAt])
 }
 
 model SubscriptionOverride {
@@ -3355,6 +3363,10 @@ model BillingInvoice {
   status            BillingInvoiceStatus @default(OPEN)
   currency          String               @default("BRL")
   amountCents       Int
+  /// Tentativas de cobranca ja registradas contra ESTA fatura. So cresce,
+  /// NUNCA reseta: e dele que deriva a idempotencyKey de cobranca, entao
+  /// resetar dunning na assinatura jamais reusa chave queimada no provider.
+  chargeAttempts    Int                  @default(0)
   periodStart       DateTime?
   periodEnd         DateTime?
   dueAt             DateTime?
@@ -4349,6 +4361,42 @@ model ProvisionAttempt {
   updatedAt            DateTime               @updatedAt
 
   @@index([status, createdAt])
+}
+
+enum SignupAttemptStatus {
+  RECEIVED
+  PROVISIONED
+  REJECTED
+}
+
+/// ONB-SELF-001 — journal do funil PUBLICO de signup self-service (default-off).
+/// GLOBAL de proposito: a linha nasce ANTES de existir tenant, entao nao ha
+/// tenantId aqui — a ponte para o tenant e o `onboardingRunId`, que aponta para
+/// `ProvisionAttempt` (este sim com tenantId). `clientRequestId` e a chave de
+/// idempotencia GERADA PELO CLIENTE: o indice unico decide a corrida no banco e
+/// replay com a mesma chave converge para UM tenant, nunca dois. REJECTED e
+/// verdade interna (e-mail ja em uso, run revertido): a resposta publica e
+/// identica a de sucesso para nao virar oraculo de enumeracao.
+model SignupAttempt {
+  id                   String              @id @default(uuid())
+  clientRequestId      String              @unique
+  /// sha256 do payload; replay da mesma chave com payload divergente e 409.
+  operationFingerprint String
+  status               SignupAttemptStatus @default(RECEIVED)
+  email                String
+  restaurantName       String
+  ownerName            String
+  /// Chave do run entregue ao provisionamento assistido (TenantsService).
+  onboardingRunId      String              @unique
+  requestIp            String?
+  rejectionReason      String?
+  journal              Json
+  provisionedAt        DateTime?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  @@index([status, createdAt])
+  @@index([email, createdAt])
 }
 
 model ImpactMetricRollup {

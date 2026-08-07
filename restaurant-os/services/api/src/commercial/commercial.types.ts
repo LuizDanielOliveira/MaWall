@@ -1,4 +1,5 @@
-import type { Prisma } from '@prisma/client';
+import { ConflictException } from '@nestjs/common';
+import { SubscriptionStatus, type Prisma } from '@prisma/client';
 
 export type EntitlementSource = 'PLAN' | 'OVERRIDE' | 'NONE';
 
@@ -12,6 +13,66 @@ export interface ResolvedEntitlement {
   planCode: string | null;
   periodStart: Date | null;
   periodEnd: Date | null;
+  /**
+   * true quando a assinatura esta inadimplente (PAST_DUE) e o entitlement do
+   * plano marca a capability como restrita durante dunning
+   * (config.dunningRestricted === true). Degradacao e reversivel: pagar
+   * dentro da carencia devolve tudo.
+   */
+  degraded?: boolean;
+}
+
+/**
+ * Maquina de estados de assinatura — fonte unica, compartilhada entre o
+ * update manual do super-admin (CommercialAdminService) e as transicoes
+ * automaticas dirigidas por relogio (SubscriptionLifecycleService).
+ *
+ * TRIAL -> PAST_DUE existe porque a conversao de trial cobra a primeira
+ * fatura: se a cobranca falha, o tenant entra em carencia (o reconcile de
+ * billing ja fazia essa transicao na pratica; aqui ela vira lei declarada).
+ * CANCELLED e terminal: nenhum caminho sai dele — reativar e criar assinatura
+ * nova, preservando o historico da antiga.
+ */
+const SUBSCRIPTION_TRANSITIONS: Record<
+  SubscriptionStatus,
+  SubscriptionStatus[]
+> = {
+  TRIAL: [
+    SubscriptionStatus.TRIAL,
+    SubscriptionStatus.ACTIVE,
+    SubscriptionStatus.PAST_DUE,
+    SubscriptionStatus.SUSPENDED,
+    SubscriptionStatus.CANCELLED,
+  ],
+  ACTIVE: [
+    SubscriptionStatus.ACTIVE,
+    SubscriptionStatus.PAST_DUE,
+    SubscriptionStatus.SUSPENDED,
+    SubscriptionStatus.CANCELLED,
+  ],
+  PAST_DUE: [
+    SubscriptionStatus.PAST_DUE,
+    SubscriptionStatus.ACTIVE,
+    SubscriptionStatus.SUSPENDED,
+    SubscriptionStatus.CANCELLED,
+  ],
+  SUSPENDED: [
+    SubscriptionStatus.SUSPENDED,
+    SubscriptionStatus.ACTIVE,
+    SubscriptionStatus.CANCELLED,
+  ],
+  CANCELLED: [],
+};
+
+export function assertSubscriptionTransition(
+  from: SubscriptionStatus,
+  to: SubscriptionStatus,
+) {
+  if (!SUBSCRIPTION_TRANSITIONS[from].includes(to)) {
+    throw new ConflictException(
+      `Transicao de assinatura invalida: ${from} -> ${to}.`,
+    );
+  }
 }
 
 export interface ReserveUsageInput {

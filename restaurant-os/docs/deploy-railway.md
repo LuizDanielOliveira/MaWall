@@ -217,8 +217,11 @@ com `transport=polling` deve responder `400` e nao certifica o proxy realtime.
 > porque o estado anterior era pior e silencioso: sem o segredo, `/api/metrics`,
 > `/api/health/version` e `/api/health/operations/outbox` respondiam 404 e o
 > deploy subia com observabilidade zerada sem nenhum sinal. Gere o segredo e
-> grave na variavel do servico **api** ANTES de promover esta versao; worker e
-> consumer nao precisam (nao expoem essas rotas). Variavel trocada sem redeploy
+> grave na variavel do servico **api** ANTES de promover esta versao. Workers e
+> consumer agora tambem expoem `GET /health/version` com a MESMA politica
+> fail-closed: sem METRICS_TOKEN configurado neles a rota responde 404 e o
+> processo sobe normalmente — configure o token nesses servicos apenas se
+> quiser sonda-los. Variavel trocada sem redeploy
 > continua valendo a do container velho — force o redeploy. Kafka continua opt-in no codigo; sem brokers, o
 outbox permanece persistido e o publisher externo nao liga. A promocao completa
 da Onda 3, porem, exige broker, topics/DLQ provisionados e o servico consumer
@@ -229,6 +232,46 @@ OpenTelemetry e opcional e nao deve bloquear a recuperacao. Comece com
 valido, com um `OTEL_SERVICE_NAME` distinto por processo (`api`, `critical`,
 `outbound`, `analytics` e `kafka-consumer`). Nunca coloque credenciais na URL do
 endpoint.
+
+## Identidade de release por processo (F10-04)
+
+"Esta no ar" e "e o release aprovado" sao afirmacoes independentes. Cada
+processo publicado carrega um carimbo verificavel de qual artefato ele e, e a
+sonda de deploy compara o commit publicado com o aprovado antes de considerar a
+promocao concluida. A resolucao vive num unico helper
+(`services/api/src/config/build-identity.ts`); nenhum processo responde por
+caminho proprio.
+
+- **API** — `GET /api/health/version` (Bearer `METRICS_TOKEN`) responde
+  `{service, commit (12 chars), commitSource, builtAt, configFingerprint,
+  timestamp}`. `commitSource` declara a procedencia: `APP_GIT_SHA` (build fora
+  da Railway, precedencia), `RAILWAY_GIT_COMMIT_SHA` (injetada pela plataforma)
+  ou `build-info.json` (fallback do build). `configFingerprint` e um sha256
+  truncado (16 hex) sobre uma allowlist explicita de configuracao NAO-secreta —
+  segredo nao altera o hash (ha spec provando) — e serve para detectar que a
+  configuracao do servico mudou entre duas observacoes, sem revelar qual e.
+- **Workers e kafka-consumer** — o servidor de health (`worker-health.ts`)
+  ganhou `GET /health/version` com o mesmo shape mais `component`
+  (`background-worker` | `kafka-consumer`) e a MESMA politica do token: em
+  producao sem `METRICS_TOKEN` a rota responde 404 (fail-closed) e o processo
+  sobe normalmente. Alem da rota, todo worker loga no boot um JSON estruturado
+  `{event: "worker.boot", component, lanes, commit, commitSource, builtAt,
+  configFingerprint}` — a resposta para "qual build rodava as 14h?" mora no
+  log mesmo que ninguem tenha sondado a rota.
+- **builtAt real** — o `buildCommand` dos cinco servicos da familia da API
+  grava `services/api/dist/build-info.json` (`{commit, builtAt}`) logo apos o
+  build; e o fallback que o helper le quando as variaveis nao declaram commit
+  ou instante. Sem isso producao respondia `builtAt: null` (auditoria de
+  04/08). O `check-deploy-contract` congela o comando.
+- **Web e storefront (menu)** — o build do Vite carimba o artefato em dois
+  lugares: meta tags `app-commit`/`app-built-at` no `index.html` e um
+  `dist/version.json` (`{service, commit, builtAt}`) buscavel por HTTP sem
+  autenticacao — frontends sao artefatos publicos, o commit deles ja e visivel
+  no bundle. `GET <web>/version.json` e `GET <menu>/version.json` saem com
+  `Cache-Control: no-store` (Caddyfile no web, `serve.mjs` no menu): um stamp
+  imutavel em cache aprovaria promocao com base num commit que nao esta mais no
+  ar. Importa porque o healthcheck do web aponta para a API e o do menu e `/`:
+  nenhum dos dois prova qual bundle esta servido — o `version.json` prova.
 
 ## Recuperacao segura da chave MFA
 

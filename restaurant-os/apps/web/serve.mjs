@@ -99,6 +99,10 @@ export function resolveRequestPath(pathname, distribution = DIST) {
 export function cacheControlFor(extension, pathname) {
   if (extension === '.html') return 'no-store';
   if (pathname === '/sw.js' || extension === '.webmanifest') return 'no-cache';
+  // O carimbo de release (emitido pelo vite.config.ts a cada build) NAO tem
+  // hash no nome: cacheado como imutavel, ele responderia o commit antigo para
+  // sempre. Mesma politica declarada no Caddyfile, que e quem serve em producao.
+  if (pathname === '/version.json') return 'no-store';
   return 'public, max-age=31536000, immutable';
 }
 

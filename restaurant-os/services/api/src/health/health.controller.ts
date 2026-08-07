@@ -6,8 +6,13 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
+import {
+  CONFIG_FINGERPRINT_KEYS,
+  computeConfigFingerprint,
+  observabilityAccessGranted,
+  resolveBuildIdentity,
+} from '../config/build-identity';
 import { PrismaService } from '../database/prisma.service';
 import { OutboxObservabilityService } from '../domain-events/outbox-observability.service';
 import { MetricsService } from '../observability/metrics.service';
@@ -93,28 +98,39 @@ export class HealthController {
   @Get('version')
   version(@Headers('authorization') authorization: string | undefined) {
     this.assertObservabilityAuthorized(authorization);
-    // `APP_GIT_SHA` vence porque e explicito: quem constroi fora da Railway
-    // (Docker, CI proprio) precisa conseguir declarar o commit, e a variavel
-    // da plataforma pode sobreviver a um ambiente reaproveitado.
-    const commit =
-      this.config.get<string>('APP_GIT_SHA', '').trim() ||
-      this.config.get<string>('RAILWAY_GIT_COMMIT_SHA', '').trim();
-    const builtAt = this.config.get<string>('APP_BUILD_AT', '').trim();
+    // Resolucao delegada ao helper unico de release (build-identity.ts):
+    // APP_GIT_SHA vence, RAILWAY_GIT_COMMIT_SHA cobre a plataforma e o
+    // dist/build-info.json gravado pelo buildCommand fecha o builtAt sem
+    // depender de variavel configurada a mao. Workers respondem pela MESMA
+    // funcao — divergencia de politica entre processos deixa de ser possivel.
+    const identity = resolveBuildIdentity({
+      APP_GIT_SHA: this.config.get<string>('APP_GIT_SHA', ''),
+      RAILWAY_GIT_COMMIT_SHA: this.config.get<string>(
+        'RAILWAY_GIT_COMMIT_SHA',
+        '',
+      ),
+      APP_BUILD_AT: this.config.get<string>('APP_BUILD_AT', ''),
+    });
+    const configValues: Record<string, unknown> = {};
+    for (const key of CONFIG_FINGERPRINT_KEYS) {
+      configValues[key] = this.config.get(key);
+    }
 
     return {
       service: 'restaurant-os-api',
       // `null`, e nao `'unknown'`: a sonda precisa distinguir "build sem
       // procedencia" de um commit chamado unknown, e string vazia some no JSON.
-      commit: commit ? commit.slice(0, 12) : null,
-      commitSource: commit
-        ? this.config.get<string>('APP_GIT_SHA', '').trim()
-          ? 'APP_GIT_SHA'
-          : 'RAILWAY_GIT_COMMIT_SHA'
-        : null,
+      commit: identity.commit ? identity.commit.slice(0, 12) : null,
+      commitSource: identity.commitSource,
       // Instante do BUILD. Nunca derivado do uptime: um contêiner reiniciado
       // as 3h nao virou artefato novo, e reportar isso como data de build
       // fabrica exatamente a evidencia que a rota existe para dar.
-      builtAt: builtAt || null,
+      builtAt: identity.builtAt,
+      // Hash truncado da configuracao NAO-secreta (allowlist explicita em
+      // build-identity.ts; segredo nao entra nem por presenca — o spec prova).
+      // Responde "o container mudou de configuracao desde ontem?" sem revelar
+      // qual configuracao e.
+      configFingerprint: computeConfigFingerprint(configValues),
       timestamp: new Date().toISOString(),
     };
   }
@@ -191,25 +207,19 @@ export class HealthController {
    * Mesma politica de `MetricsController`: em producao, sem `METRICS_TOKEN`
    * configurado a rota some (404). Fora de producao, sem token configurado ela
    * fica aberta para nao atrapalhar o desenvolvimento local.
+   *
+   * A decisao vive em `observabilityAccessGranted` (build-identity.ts) porque o
+   * servidor de health dos workers expoe `/health/version` FORA do Nest e
+   * precisa da politica identica — reimplementa-la la seria o jeito classico de
+   * as duas copias divergirem em silencio.
    */
   private assertObservabilityAuthorized(authorization: string | undefined) {
-    const configuredToken = this.config.get<string>('METRICS_TOKEN', '').trim();
-    if (!configuredToken) {
-      if (this.config.get<string>('NODE_ENV', 'development') === 'production') {
-        throw new NotFoundException();
-      }
-      return;
-    }
-
-    const providedToken = authorization?.match(/^Bearer (.+)$/i)?.[1] ?? '';
-    // Comparacao em tempo constante sobre digests de tamanho fixo: comparar as
-    // strings cruas vazaria o comprimento e o prefixo do segredo pelo tempo.
-    if (
-      !timingSafeEqual(
-        createHash('sha256').update(providedToken).digest(),
-        createHash('sha256').update(configuredToken).digest(),
-      )
-    ) {
+    const granted = observabilityAccessGranted({
+      authorization,
+      configuredToken: this.config.get<string>('METRICS_TOKEN', ''),
+      nodeEnv: this.config.get<string>('NODE_ENV', 'development'),
+    });
+    if (!granted) {
       throw new NotFoundException();
     }
   }

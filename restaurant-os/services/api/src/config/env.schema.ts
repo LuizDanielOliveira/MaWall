@@ -603,6 +603,23 @@ export const envSchema = z
       )
       .optional(),
 
+    // ── Signup self-service (ONB-SELF-001) — DEFAULT-OFF ──────────────────
+    // Funil PUBLICO de criacao de conta. Nasce desligado (kill switch fechado):
+    // com false, a rota POST /public/v1/signup responde 404 indistinguivel de
+    // rota inexistente. O superRefine abaixo proibe ligar em producao enquanto
+    // e-mail real (BLK-EMAIL-001) e billing (BLK-BILLING-001) nao existirem —
+    // o unico caminho de criacao de conta em producao segue o assistido.
+    SELF_SIGNUP_ENABLED: z.enum(['true', 'false']).default('false'),
+
+    // ── Cobranca de assinatura SaaS (BILL-SAAS-001) — DEFAULT-OFF ──────────
+    // Nenhum provider real existe (BLK-BILLING-001, decisao do dono). O
+    // lifecycle (tick de renovacao/dunning/cancelamento) so roda com
+    // BILLING_LIFECYCLE_ENABLED=true E um provider de cobranca habilitado;
+    // `disabled` falha alto, `fake` cobra em memoria (dev/teste). O
+    // superRefine abaixo proibe ligar em producao enquanto so existir fake.
+    BILLING_LIFECYCLE_ENABLED: z.enum(['true', 'false']).default('false'),
+    BILLING_CHARGE_PROVIDER: z.enum(['disabled', 'fake']).default('disabled'),
+
     // Chave exclusiva para envelopes AES-256-GCM de segredos TOTP. Nunca use
     // JWT_ACCESS_SECRET aqui. Em desenvolvimento ausente, MFA falha fechado;
     // em produção a chave é obrigatória durante o bootstrap.
@@ -903,6 +920,47 @@ export const envSchema = z
         path: ['MAIL_ENABLED'],
         message:
           'MAIL_ENABLED=true em producao exige um provedor real de e-mail; noop/fake nao entregam (BLK-EMAIL-001)',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.SELF_SIGNUP_ENABLED === 'true') {
+      // Fail-closed enquanto BLK-EMAIL-001/BLK-BILLING-001 nao destravarem: sem
+      // provedor real de e-mail o convite de verificacao nunca chega ao titular
+      // e sem billing o trial nao tem destino pago. Ligar o funil publico em
+      // producao nesse estado criaria contas que ninguem consegue ativar. Em
+      // producao a variavel simplesmente nao valida — a rota nem nasce.
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SELF_SIGNUP_ENABLED'],
+        message:
+          'SELF_SIGNUP_ENABLED=true em producao exige provedor real de e-mail e billing definidos (BLK-EMAIL-001/BLK-BILLING-001); o funil publico nasce desligado',
+      });
+    }
+    if (
+      env.BILLING_LIFECYCLE_ENABLED === 'true' &&
+      env.BILLING_CHARGE_PROVIDER === 'disabled'
+    ) {
+      // Ligar o relogio sem provider de cobranca criaria transicoes de
+      // inadimplencia sem nenhuma cobranca possivel — fail-closed na config.
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BILLING_CHARGE_PROVIDER'],
+        message:
+          'BILLING_LIFECYCLE_ENABLED=true exige um provider de cobranca (fake em dev/teste); disabled nao cobra',
+      });
+    }
+    if (
+      env.NODE_ENV === 'production' &&
+      env.BILLING_LIFECYCLE_ENABLED === 'true'
+    ) {
+      // Fail-closed enquanto BLK-BILLING-001 nao destravar: o unico provider
+      // implementado e o fake, e cobranca fake em producao seria mentir que a
+      // assinatura foi cobrada. O provider real remove esta regra quando
+      // existir, exigindo credencial de cofre + homologacao.
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BILLING_LIFECYCLE_ENABLED'],
+        message:
+          'BILLING_LIFECYCLE_ENABLED=true em producao exige um provider real de cobranca (BLK-BILLING-001)',
       });
     }
     if (env.WEBHOOKS_ENABLED === 'true' && !env.SECRETS_MASTER_KEY) {

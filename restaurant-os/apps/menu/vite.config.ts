@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 /**
@@ -79,6 +79,53 @@ function assertPublicMapboxToken(env: Record<string, string>): void {
   );
 }
 
+/**
+ * Identidade do ARTEFATO da loja (F10-04), gemea da do `apps/web`. O
+ * healthcheck deste servico e `/` — que responde 200 para QUALQUER build,
+ * inclusive um antigo. O carimbo (meta tags + dist/version.json) e o que
+ * permite a sonda de deploy afirmar qual commit esta publicado; o serve.mjs
+ * entrega /version.json com no-store para o stamp nunca congelar em cache.
+ *
+ * Duplicada de proposito, nao importada: os dois apps nao compartilham
+ * dependencia por decisao registrada no topo deste arquivo, e um pacote de
+ * workspace so para 30 linhas custaria mais que a duplicacao.
+ */
+function buildIdentityStamp(): { commit: string | null; builtAt: string } {
+  const commit =
+    (process.env.APP_GIT_SHA ?? '').trim() ||
+    (process.env.RAILWAY_GIT_COMMIT_SHA ?? '').trim() ||
+    null;
+  return { commit, builtAt: new Date().toISOString() };
+}
+
+function buildIdentityPlugin(
+  service: string,
+  stamp: ReturnType<typeof buildIdentityStamp>,
+): Plugin {
+  return {
+    name: 'build-identity',
+    apply: 'build',
+    transformIndexHtml(html) {
+      return html.replace(
+        '</title>',
+        `</title>\n    <meta name="app-commit" content="${stamp.commit ?? ''}" />` +
+          `\n    <meta name="app-built-at" content="${stamp.builtAt}" />`,
+      );
+    },
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: `${JSON.stringify(
+          { service, commit: stamp.commit, builtAt: stamp.builtAt },
+          null,
+          2,
+        )}\n`,
+      });
+    },
+  };
+}
+
 function buildCsp(env: Record<string, string>): string {
   return [
     "default-src 'self'",
@@ -114,8 +161,13 @@ export default defineConfig(({ mode }) => {
   // build parcialmente correto para salvar.
   assertPublicMapboxToken(env);
   const csp = buildCsp(env);
+  const stamp = buildIdentityStamp();
 
   return {
+    define: {
+      'import.meta.env.VITE_APP_COMMIT': JSON.stringify(stamp.commit ?? ''),
+      'import.meta.env.VITE_APP_BUILT_AT': JSON.stringify(stamp.builtAt),
+    },
     plugins: [
       react(),
       {
@@ -127,6 +179,7 @@ export default defineConfig(({ mode }) => {
           );
         },
       },
+      buildIdentityPlugin('restaurant-os-menu', stamp),
     ],
     build: {
       target: 'es2022',

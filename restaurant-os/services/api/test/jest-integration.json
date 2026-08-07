@@ -31,6 +31,7 @@
     "<rootDir>/users/users-last-owner.integration.spec.ts",
     "<rootDir>/users/auth-user-lookup.integration.spec.ts",
     "<rootDir>/commercial/onda3-database-invariants.integration.spec.ts",
+    "<rootDir>/commercial/subscription-lifecycle.integration.spec.ts",
     "<rootDir>/integrations/integration-webhook-revision.integration.spec.ts",
     "<rootDir>/integrations/integration-replay-reconciliation.integration.spec.ts",
     "<rootDir>/integrations/integration-mapping-suggestions.integration.spec.ts",
@@ -46,7 +47,8 @@
     "<rootDir>/tenants/tenant-provision-idempotency.integration.spec.ts",
     "<rootDir>/secrets/secret-vault-rotation.integration.spec.ts",
     "<rootDir>/payments/pix-charge-lifecycle.integration.spec.ts",
-    "<rootDir>/mail/mail-journal.integration.spec.ts"
+    "<rootDir>/mail/mail-journal.integration.spec.ts",
+    "<rootDir>/onboarding/self-signup.integration.spec.ts"
   ],
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"

@@ -280,5 +280,39 @@ describe('HealthController', () => {
       expect(result.commit).toBe('fedcba987654');
       expect(result.commitSource).toBe('RAILWAY_GIT_COMMIT_SHA');
     });
+
+    it('publica o fingerprint da configuracao nao-secreta', () => {
+      const result = controllerWith({
+        NODE_ENV: 'development',
+        BACKGROUND_JOBS_MODE: 'queue',
+      }).version(undefined);
+
+      expect(result.configFingerprint).toMatch(/^[0-9a-f]{16}$/);
+    });
+
+    it('fingerprint muda com configuracao e ignora segredo', () => {
+      const baseline = controllerWith({
+        NODE_ENV: 'development',
+        BACKGROUND_JOBS_MODE: 'queue',
+      }).version(undefined).configFingerprint;
+
+      const withOtherConfig = controllerWith({
+        NODE_ENV: 'development',
+        BACKGROUND_JOBS_MODE: 'inline',
+      }).version(undefined).configFingerprint;
+
+      // Segredos trocados, configuracao identica: o hash NAO pode se mover —
+      // se movesse, ele seria um oraculo sobre o valor do segredo.
+      const withSecrets = controllerWith({
+        NODE_ENV: 'development',
+        BACKGROUND_JOBS_MODE: 'queue',
+        DATABASE_URL: 'postgresql://app@host:5432/restaurant_os',
+        METRICS_TOKEN: '',
+        JWT_ACCESS_SECRET: 'x'.repeat(40),
+      }).version(undefined).configFingerprint;
+
+      expect(withOtherConfig).not.toBe(baseline);
+      expect(withSecrets).toBe(baseline);
+    });
   });
 });

@@ -60,6 +60,49 @@ describe('worker entrypoint', () => {
     expect(shutdown).toHaveBeenCalledTimes(1);
   });
 
+  it('loga a identidade de release no boot, sem segredo no payload', async () => {
+    const bootPayloads: Record<string, unknown>[] = [];
+    const logBoot = jest.fn((payload: Record<string, unknown>) => {
+      bootPayloads.push(payload);
+    });
+    const environment: NodeJS.ProcessEnv = {
+      BACKGROUND_JOBS_MODE: 'queue',
+      BACKGROUND_JOBS_WORKER_LANES: 'critical',
+      APP_GIT_SHA: '4fdbbbf561cd6db5883cace22fc64d494e1df585',
+      APP_BUILD_AT: '2026-08-06T12:00:00.000Z',
+      DATABASE_URL: 'postgresql://app@host:5432/restaurant_os',
+    };
+
+    await startWorker(environment, {
+      startTracing: () => ({
+        enabled: false,
+        shutdown: jest.fn().mockResolvedValue(undefined),
+      }),
+      loadWorker: () =>
+        Promise.resolve({
+          bootstrapWorker: () =>
+            Promise.resolve({ close: jest.fn().mockResolvedValue(undefined) }),
+        }),
+      installShutdown: () => ({ dispose: jest.fn(), shutdown: jest.fn() }),
+      logBoot,
+    });
+
+    expect(logBoot).toHaveBeenCalledTimes(1);
+    const payload = bootPayloads[0];
+    expect(payload).toMatchObject({
+      event: 'worker.boot',
+      component: 'background-worker',
+      lanes: 'critical',
+      commit: '4fdbbbf561cd',
+      commitSource: 'APP_GIT_SHA',
+      builtAt: '2026-08-06T12:00:00.000Z',
+    });
+    expect(payload.configFingerprint).toMatch(/^[0-9a-f]{16}$/);
+    // O payload viaja para agregadores de log de terceiros: nenhum valor de
+    // conexao ou credencial pode aparecer nele.
+    expect(JSON.stringify(payload)).not.toContain('postgresql');
+  });
+
   it('inclui o health server no shutdown do profile Railway', async () => {
     const application = { close: jest.fn().mockResolvedValue(undefined) };
     const health = { close: jest.fn().mockResolvedValue(undefined) };

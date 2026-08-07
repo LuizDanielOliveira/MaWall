@@ -1,0 +1,349 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import { Prisma, SignupAttemptStatus } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { commercialOperationFingerprint } from '../commercial/commercial-idempotency';
+import { PrismaService } from '../database/prisma.service';
+import { MailService } from '../mail/mail.service';
+import { TenantsService } from '../tenants/tenants.service';
+
+/**
+ * ONB-SELF-001 — funil publico de signup self-service (DEFAULT-OFF).
+ *
+ * O funil NAO provisiona nada sozinho: ele registra a tentativa num journal
+ * proprio (`SignupAttempt`, chaveado pela idempotency key DO CLIENTE) e faz
+ * handoff para o provisionamento assistido existente
+ * (`TenantsService.provision`), que ja e idempotente por run, transacional e
+ * journalizado. Nenhuma logica de tenant/trial/cargo e duplicada aqui.
+ *
+ * Idempotencia em duas camadas, ambas decididas NO BANCO:
+ *   1. `SignupAttempt.clientRequestId` (unique) — duas requisicoes com a mesma
+ *      chave convergem para UMA linha; a perdedora le a linha do vencedor e
+ *      retoma o MESMO run.
+ *   2. `ProvisionAttempt.onboardingRunId` (unique) — o run derivado da linha e
+ *      unico, entao replay/resume devolve o tenant original, nunca um segundo.
+ *
+ * Verificacao de e-mail = o PROPRIO convite de titular: o link de ativacao
+ * (token de uso unico) viaja apenas para o e-mail informado, e a conta so vira
+ * utilizavel quando o dono desse e-mail consome o token e define a senha — ate
+ * la o tenant e inerte (senha sentinela aleatoria). O envio passa pelo
+ * MailService (MAIL-001): com provider fake o convite e capturado em memoria;
+ * com o default (noop, MAIL_ENABLED=false) o journal de e-mail registra
+ * SKIPPED_DISABLED e o caminho assistido continua sendo a unica entrega.
+ *
+ * Antiabuso: alem do rate limit por IP no controller, o campo-isca do DTO
+ * responde sucesso indistinguivel sem gravar NADA. Desfechos internos que
+ * revelariam estado de terceiros (e-mail ja em uso) tambem respondem o MESMO
+ * recibo de sucesso: o journal guarda a verdade, a resposta publica nao vira
+ * oraculo de enumeracao.
+ */
+
+/** Ator sintetico dos journals/audit do funil publico (nao e e-mail real). */
+export const SELF_SIGNUP_ACTOR = 'self-signup@funil-publico';
+
+export type SelfSignupInput = {
+  clientRequestId: string;
+  restaurantName: string;
+  ownerName: string;
+  email: string;
+  /**
+   * Campo-isca do formulario; preenchido = robo. `unknown` porque o DTO usa
+   * `@Allow()` de proposito (validar a isca geraria um 400 que a nomeia) e o
+   * valor chega cru do JSON — o unico uso e o teste de verdade abaixo.
+   */
+  website?: unknown;
+};
+
+/** Recibo unico do funil: identico em sucesso, isca, replay e rejeicao. */
+export type SelfSignupReceipt = {
+  status: 'RECEIVED';
+  clientRequestId: string;
+  message: string;
+};
+
+type SignupJournalEntry = {
+  step: string;
+  at: string;
+  actor: string;
+  details?: Prisma.InputJsonObject;
+};
+
+const SIGNUP_ATTEMPT_SELECT = {
+  id: true,
+  clientRequestId: true,
+  operationFingerprint: true,
+  status: true,
+  email: true,
+  restaurantName: true,
+  ownerName: true,
+  onboardingRunId: true,
+  journal: true,
+  provisionedAt: true,
+} satisfies Prisma.SignupAttemptSelect;
+
+type SignupAttemptRecord = Prisma.SignupAttemptGetPayload<{
+  select: typeof SIGNUP_ATTEMPT_SELECT;
+}>;
+
+function journalEntry(
+  step: string,
+  details?: Prisma.InputJsonObject,
+): SignupJournalEntry {
+  return {
+    step,
+    at: new Date().toISOString(),
+    actor: SELF_SIGNUP_ACTOR,
+    ...(details ? { details } : {}),
+  };
+}
+
+function appendJournal(
+  existing: Prisma.JsonValue,
+  entries: SignupJournalEntry[],
+): Prisma.InputJsonValue {
+  const base = Array.isArray(existing) ? existing : [];
+  return [...base, ...entries];
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+  );
+}
+
+function conflictCode(error: ConflictException): string | undefined {
+  const response = error.getResponse();
+  if (typeof response === 'object' && response !== null) {
+    const code = (response as { code?: unknown }).code;
+    return typeof code === 'string' ? code : undefined;
+  }
+  return undefined;
+}
+
+function receipt(clientRequestId: string): SelfSignupReceipt {
+  return {
+    status: 'RECEIVED',
+    clientRequestId,
+    message:
+      'Recebido. Se os dados estiverem corretos, o convite de ativacao chega no e-mail informado.',
+  };
+}
+
+@Injectable()
+export class SelfSignupService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tenants: TenantsService,
+    private readonly mail: MailService,
+  ) {}
+
+  async signup(
+    input: SelfSignupInput,
+    requestIp?: string,
+  ): Promise<SelfSignupReceipt> {
+    const clientRequestId = input.clientRequestId.trim();
+    const email = input.email.trim().toLowerCase();
+    const restaurantName = input.restaurantName.trim();
+    const ownerName = input.ownerName.trim();
+
+    // Isca: resposta indistinguivel de sucesso e NADA persistido — nem journal.
+    // Registrar a tentativa criaria um canal para o robo poluir o banco.
+    if (input.website) {
+      return receipt(clientRequestId);
+    }
+
+    const fingerprint = commercialOperationFingerprint({
+      operation: 'self-signup',
+      clientRequestId,
+      email,
+      restaurantName,
+      ownerName,
+    });
+
+    const { row, created } = await this.claimAttempt({
+      clientRequestId,
+      fingerprint,
+      email,
+      restaurantName,
+      ownerName,
+      requestIp,
+    });
+
+    if (!created) {
+      if (row.operationFingerprint !== fingerprint) {
+        // Chave do PROPRIO cliente reutilizada com payload divergente: bug do
+        // integrador, nao enumeracao — 409 explicito, espelhando o codigo do
+        // ProvisionAttempt.
+        throw new ConflictException({
+          code: 'SIGNUP_IDEMPOTENCY_KEY_REUSED',
+          message: 'A chave de signup ja foi usada com outro payload.',
+        });
+      }
+      if (row.status === SignupAttemptStatus.REJECTED) {
+        // Desfecho terminal ja registrado; replay devolve o mesmo recibo.
+        return receipt(clientRequestId);
+      }
+    }
+
+    // RECEIVED (fresh ou resume apos falha no meio) e PROVISIONED (replay)
+    // seguem o MESMO caminho: o handoff e idempotente por onboardingRunId.
+    return this.handoff(row);
+  }
+
+  /**
+   * Reserva a linha do journal para esta chave. E o indice unico de
+   * `clientRequestId` quem decide a corrida: a perdedora recebe P2002, le a
+   * linha do vencedor e retoma o mesmo run em vez de abrir outro.
+   */
+  private async claimAttempt(input: {
+    clientRequestId: string;
+    fingerprint: string;
+    email: string;
+    restaurantName: string;
+    ownerName: string;
+    requestIp?: string;
+  }): Promise<{ row: SignupAttemptRecord; created: boolean }> {
+    try {
+      const row = await this.prisma.signupAttempt.create({
+        data: {
+          clientRequestId: input.clientRequestId,
+          operationFingerprint: input.fingerprint,
+          status: SignupAttemptStatus.RECEIVED,
+          email: input.email,
+          restaurantName: input.restaurantName,
+          ownerName: input.ownerName,
+          // Run unico derivado AQUI (nao do cliente): o cliente controla a
+          // idempotencia do signup, nunca a chave interna do provisionamento.
+          onboardingRunId: `self-signup-${randomUUID()}`,
+          requestIp: input.requestIp?.trim() || null,
+          journal: [
+            journalEntry('signup.received', {
+              requestIp: input.requestIp?.trim() || null,
+            }),
+          ],
+        },
+        select: SIGNUP_ATTEMPT_SELECT,
+      });
+      return { row, created: true };
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+    }
+    const row = await this.prisma.signupAttempt.findUnique({
+      where: { clientRequestId: input.clientRequestId },
+      select: SIGNUP_ATTEMPT_SELECT,
+    });
+    if (!row) {
+      // P2002 sem linha visivel: janela minuscula de corrida com rollback.
+      throw new ConflictException({
+        code: 'SIGNUP_RACE_DETECTED',
+        message: 'Signup concorrente detectado; tente novamente.',
+      });
+    }
+    return { row, created: false };
+  }
+
+  /**
+   * Handoff para o provisionamento assistido + convite de verificacao.
+   *
+   * Sempre provisiona a partir DA LINHA (valores canonicos), nunca do corpo da
+   * requisicao: o fingerprint ja provou que sao equivalentes, e e a linha que
+   * garante que replay e resume produzem exatamente o mesmo run.
+   */
+  private async handoff(row: SignupAttemptRecord): Promise<SelfSignupReceipt> {
+    let provisioned: Awaited<ReturnType<TenantsService['provision']>>;
+    try {
+      provisioned = await this.tenants.provision(
+        {
+          name: row.restaurantName,
+          ownerName: row.ownerName,
+          ownerEmail: row.email,
+          onboardingRunId: row.onboardingRunId,
+        },
+        SELF_SIGNUP_ACTOR,
+      );
+    } catch (error) {
+      if (error instanceof ConflictException) {
+        const code = conflictCode(error);
+        if (
+          code === 'PROVISION_OWNER_EMAIL_TAKEN' ||
+          code === 'PROVISION_RUN_ROLLED_BACK'
+        ) {
+          // Desfecho terminal: o journal guarda a verdade; a resposta publica
+          // e o MESMO recibo de sucesso, para nao confirmar a um estranho que
+          // o e-mail digitado ja possui conta.
+          await this.reject(row, code);
+          return receipt(row.clientRequestId);
+        }
+        // Conflito transitorio (corrida com outro run sobre e-mail/slug): a
+        // linha permanece RECEIVED e o retry do cliente retoma o run.
+        return receipt(row.clientRequestId);
+      }
+      throw error;
+    }
+
+    const entries: SignupJournalEntry[] = [
+      journalEntry('provision.completed', {
+        tenantId: provisioned.id,
+        replayed: provisioned.replayed,
+      }),
+    ];
+
+    if (provisioned.activation) {
+      // Verificacao de e-mail: o convite de titular via MailService. O
+      // referenceId inclui o vencimento do token para que cada REEMISSAO de
+      // convite gere uma chave nova de envio, enquanto retry do mesmo convite
+      // continua deduplicado pelo journal de e-mail. O actionUrl NAO entra em
+      // journal nenhum (segredo de uso unico).
+      const mailOutcome = await this.mail.send({
+        tenantId: provisioned.id,
+        recipient: row.email,
+        referenceId: `self-signup:${row.clientRequestId}:${provisioned.activation.expiresAt.getTime()}`,
+        template: 'owner-invite',
+        data: {
+          tenantName: provisioned.name,
+          recipientName: row.ownerName,
+          actionUrl: provisioned.activation.actionUrl,
+          expiresAt: provisioned.activation.expiresAt,
+        },
+      });
+      entries.push(
+        journalEntry('verification_mail.recorded', {
+          outcome: mailOutcome.status,
+          mailAttemptId: mailOutcome.attemptId,
+        }),
+      );
+    } else {
+      // Replay de conta ja ativada: nao ha convite a reenviar.
+      entries.push(journalEntry('verification_mail.not_needed'));
+    }
+
+    // Journal e desfecho. Escritas concorrentes do MESMO run so disputam o
+    // append de journal (last-write-wins, benigno): o que garante UM tenant e
+    // o ProvisionAttempt, nao esta linha.
+    await this.prisma.signupAttempt.update({
+      where: { id: row.id },
+      data: {
+        status: SignupAttemptStatus.PROVISIONED,
+        provisionedAt: row.provisionedAt ?? new Date(),
+        rejectionReason: null,
+        journal: appendJournal(row.journal, entries),
+      },
+    });
+
+    return receipt(row.clientRequestId);
+  }
+
+  private async reject(row: SignupAttemptRecord, code: string): Promise<void> {
+    await this.prisma.signupAttempt.update({
+      where: { id: row.id },
+      data: {
+        status: SignupAttemptStatus.REJECTED,
+        rejectionReason: code,
+        provisionedAt: null,
+        journal: appendJournal(row.journal, [
+          journalEntry('signup.rejected', { code }),
+        ]),
+      },
+    });
+  }
+}

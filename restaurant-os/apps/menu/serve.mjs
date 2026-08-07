@@ -100,6 +100,10 @@ export function resolveRequestPath(pathname, distribution = DIST) {
 /** Arquivo com hash no nome pode ser imutável; o HTML de entrada nunca. */
 export function cacheControlFor(extension, pathname) {
   if (extension === '.html') return 'no-store';
+  // O carimbo de release (emitido pelo vite.config.ts a cada build) NAO tem
+  // hash no nome: cacheado como imutavel, ele responderia o commit antigo para
+  // sempre e a sonda de deploy aprovaria promocoes com base em mentira.
+  if (pathname === '/version.json') return 'no-store';
   return 'public, max-age=31536000, immutable';
 }
 

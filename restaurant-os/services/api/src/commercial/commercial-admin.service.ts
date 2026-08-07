@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma, SubscriptionStatus } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
@@ -10,6 +6,7 @@ import {
   assertCommercialReplay,
   commercialOperationFingerprint,
 } from './commercial-idempotency';
+import { assertSubscriptionTransition } from './commercial.types';
 
 const CURRENT_STATUSES = [
   SubscriptionStatus.TRIAL,
@@ -200,7 +197,7 @@ export class CommercialAdminService {
         input.currentPeriodStart ?? current.currentPeriodStart;
       const periodEnd = input.currentPeriodEnd ?? current.currentPeriodEnd;
       validatePeriod(periodStart, periodEnd);
-      validateTransition(current.status, input.status);
+      assertSubscriptionTransition(current.status, input.status);
       const graceEndsAt =
         input.graceEndsAt === undefined
           ? current.graceEndsAt
@@ -213,6 +210,9 @@ export class CommercialAdminService {
           'Assinatura inadimplente exige fim do periodo de carencia.',
         );
       }
+      const clearsDunning =
+        input.status === SubscriptionStatus.ACTIVE ||
+        input.status === SubscriptionStatus.CANCELLED;
       const updated = await tx.tenantSubscription.update({
         where: { id: current.id },
         data: {
@@ -227,6 +227,17 @@ export class CommercialAdminService {
               : null,
           cancelledAt:
             input.status === SubscriptionStatus.CANCELLED ? new Date() : null,
+          // Reativacao/cancelamento manual zera o DEGRAU de dunning da
+          // assinatura (dunningAttempts) e desagenda a recobranca
+          // (nextChargeAt). Atencao ao efeito: com dunningAttempts=0 uma
+          // fatura OPEN do lifecycle volta a ser elegivel para cobranca no
+          // proximo tick — e o comportamento desejado (a divida existe), e e
+          // seguro porque a idempotencyKey deriva do contador POR FATURA
+          // (BillingInvoice.chargeAttempts), que nunca reseta: a tentativa
+          // chega FRESCA ao provider em vez de replayar recusa queimada
+          // (achado BILL-SAAS-001). Quem quiser reativar SEM recobrar deve
+          // quitar/anular a fatura aberta, nao contar com este reset.
+          ...(clearsDunning ? { dunningAttempts: 0, nextChargeAt: null } : {}),
         },
       });
       await this.audit.createWithin(tx, {
@@ -367,7 +378,12 @@ export class CommercialAdminService {
   }
 }
 
-async function lockCommercialTenant(
+/**
+ * Lock consultivo por tenant, compartilhado entre as operacoes manuais do
+ * super-admin e o SubscriptionLifecycleService: transicao automatica e
+ * transicao manual sobre o mesmo tenant nunca correm em paralelo.
+ */
+export async function lockCommercialTenant(
   tx: Prisma.TransactionClient,
   tenantId: string,
 ) {
@@ -389,40 +405,6 @@ function validatePeriod(start: Date, end: Date) {
 function validateOperationKey(value: string) {
   if (!/^[A-Za-z0-9._:-]{8,120}$/.test(value)) {
     throw new BadRequestException('Chave idempotente invalida.');
-  }
-}
-
-function validateTransition(from: SubscriptionStatus, to: SubscriptionStatus) {
-  const allowed: Record<SubscriptionStatus, SubscriptionStatus[]> = {
-    TRIAL: [
-      SubscriptionStatus.TRIAL,
-      SubscriptionStatus.ACTIVE,
-      SubscriptionStatus.SUSPENDED,
-      SubscriptionStatus.CANCELLED,
-    ],
-    ACTIVE: [
-      SubscriptionStatus.ACTIVE,
-      SubscriptionStatus.PAST_DUE,
-      SubscriptionStatus.SUSPENDED,
-      SubscriptionStatus.CANCELLED,
-    ],
-    PAST_DUE: [
-      SubscriptionStatus.PAST_DUE,
-      SubscriptionStatus.ACTIVE,
-      SubscriptionStatus.SUSPENDED,
-      SubscriptionStatus.CANCELLED,
-    ],
-    SUSPENDED: [
-      SubscriptionStatus.SUSPENDED,
-      SubscriptionStatus.ACTIVE,
-      SubscriptionStatus.CANCELLED,
-    ],
-    CANCELLED: [],
-  };
-  if (!allowed[from].includes(to)) {
-    throw new ConflictException(
-      `Transicao de assinatura invalida: ${from} -> ${to}.`,
-    );
   }
 }
 

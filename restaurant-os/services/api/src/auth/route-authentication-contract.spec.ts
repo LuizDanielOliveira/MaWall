@@ -94,6 +94,14 @@ const EXPECTED_PUBLIC_ROUTES = [
   // loja e válido por 30 minutos — é ele, e não o corpo da requisição, que
   // informa o preço da entrega ao POST de pedido.
   'POST /public/v1/s/:storeSlug/quote',
+  // Funil público de signup self-service (ONB-SELF-001). DEFAULT-OFF em três
+  // camadas: `SELF_SIGNUP_ENABLED` nasce false, o `SelfSignupGuard` responde
+  // 404 indistinguível de rota inexistente enquanto a flag não for true, e o
+  // superRefine do env.schema recusa ligá-la em produção (o boot nem acontece).
+  // A escrita é idempotente por `clientRequestId` (uso único no banco), tem
+  // isca contra robô e teto por IP, e o handoff é o provisionamento assistido —
+  // a conta só vira utilizável quando o titular consome o token de convite.
+  'POST /public/v1/signup',
 ] as const;
 
 describe('contrato de autenticação das rotas', () => {

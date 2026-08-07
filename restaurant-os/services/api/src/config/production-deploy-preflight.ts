@@ -391,9 +391,13 @@ function checkRedis(env: Env, issues: ProductionDeployIssue[]) {
  * comparacao real, e uma quebra de linha colada na variavel da plataforma vira
  * um 404 silencioso em vez de erro de configuracao.
  *
- * So a API: worker e consumer nao expoem `/metrics` nem `/health/version`
- * (`worker-health.ts` serve apenas live/ready), entao exigir o segredo neles
- * seria pedir uma variavel que nenhum processo la dentro le.
+ * So a API exige o token. Worker e consumer tambem expoem `/health/version`
+ * (`worker-health.ts`), mas com a mesma politica fail-closed de
+ * `observabilityAccessGranted`: sem o segredo a rota responde 404 e nada vaza —
+ * o processo sobe integro, apenas sem sonda de versao. Ja na API o 404
+ * silencioso zera a coleta de metricas inteira, que e o estado que este check
+ * existe para impedir. Quem quiser sondar a versao dos workers configura
+ * METRICS_TOKEN neles tambem; o preflight nao transforma isso em obrigacao.
  */
 function checkObservability(
   env: Env,

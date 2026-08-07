@@ -97,6 +97,7 @@ export class EntitlementsService {
         periodEnd: subscription.currentPeriodEnd,
         trialEndsAt: subscription.trialEndsAt,
         graceEndsAt: subscription.graceEndsAt,
+        cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
       },
       entitlements: subscription.planVersion.entitlements
         .map((entry) => ({
@@ -240,9 +241,18 @@ export class EntitlementsService {
       };
     }
 
+    // Degradacao de inadimplencia (BILL-SAAS-001): durante a carencia
+    // (PAST_DUE) as capabilities marcadas com config.dunningRestricted
+    // desligam; as demais continuam — pagar dentro da carencia restaura tudo.
+    // Suspensao/cancelamento bloqueiam TUDO por outro caminho: a assinatura
+    // deixa de ser efetiva em findEffectiveSubscription.
+    const degraded =
+      subscription.status === SubscriptionStatus.PAST_DUE &&
+      isDunningRestricted(planEntitlement.config);
+
     return {
       capability,
-      enabled: planEntitlement.enabled,
+      enabled: degraded ? false : planEntitlement.enabled,
       limit: planEntitlement.limit,
       config: planEntitlement.config,
       source: 'PLAN',
@@ -250,6 +260,7 @@ export class EntitlementsService {
       planCode: subscription.planVersion.plan.code,
       periodStart: subscription.currentPeriodStart,
       periodEnd: subscription.currentPeriodEnd,
+      ...(degraded ? { degraded } : {}),
     };
   }
 
@@ -296,6 +307,15 @@ export class EntitlementsService {
       }) ?? null
     );
   }
+}
+
+function isDunningRestricted(config: Prisma.JsonValue | null): boolean {
+  return (
+    typeof config === 'object' &&
+    config !== null &&
+    !Array.isArray(config) &&
+    (config as Record<string, unknown>).dunningRestricted === true
+  );
 }
 
 function startOfMonth(value: Date) {

@@ -341,7 +341,13 @@ export class TenantsService {
       where: { email },
     });
     if (existingUser) {
-      throw new ConflictException('Já existe um usuário com esse e-mail.');
+      // Codigo estavel de proposito: o funil publico de signup (ONB-SELF-001)
+      // precisa distinguir "e-mail ja em uso" (desfecho terminal, REJECTED no
+      // journal) de conflito transitorio de corrida — sem casar mensagem.
+      throw new ConflictException({
+        code: 'PROVISION_OWNER_EMAIL_TAKEN',
+        message: 'Já existe um usuário com esse e-mail.',
+      });
     }
 
     // Conta-modelo: a mais antiga que tenha cargos (a conta semeada).

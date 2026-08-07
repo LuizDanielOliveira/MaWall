@@ -74,6 +74,55 @@ function cspPlugin(csp: string): Plugin {
   };
 }
 
+/**
+ * Identidade do ARTEFATO web (F10-04). O healthcheck do servico web aponta para
+ * a API (proxy /api/health/ready), entao "o site esta no ar" nunca provou QUAL
+ * bundle esta servido. Este plugin carimba o build em dois lugares verificaveis
+ * sem executar JS: meta tags no index.html e um dist/version.json que a sonda
+ * de deploy busca por HTTP (servido com no-store pelo Caddyfile e pelos
+ * serve.mjs — um stamp imutavel em cache mentiria para sempre).
+ *
+ * O commit vem do ambiente do BUILD: a Railway injeta RAILWAY_GIT_COMMIT_SHA
+ * tambem na fase de build, e APP_GIT_SHA cobre builds fora dela (precedencia
+ * explicita, como na API). Ausente, o stamp declara null — a sonda distingue
+ * "sem procedencia" de commit real, igual ao /health/version da API.
+ */
+function buildIdentityStamp(): { commit: string | null; builtAt: string } {
+  const commit =
+    (process.env.APP_GIT_SHA ?? '').trim() ||
+    (process.env.RAILWAY_GIT_COMMIT_SHA ?? '').trim() ||
+    null;
+  return { commit, builtAt: new Date().toISOString() };
+}
+
+function buildIdentityPlugin(
+  service: string,
+  stamp: ReturnType<typeof buildIdentityStamp>,
+): Plugin {
+  return {
+    name: 'build-identity',
+    apply: 'build',
+    transformIndexHtml(html) {
+      return html.replace(
+        '</title>',
+        `</title>\n    <meta name="app-commit" content="${stamp.commit ?? ''}" />` +
+          `\n    <meta name="app-built-at" content="${stamp.builtAt}" />`,
+      );
+    },
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: `${JSON.stringify(
+          { service, commit: stamp.commit, builtAt: stamp.builtAt },
+          null,
+          2,
+        )}\n`,
+      });
+    },
+  };
+}
+
 function applicationChunk(id: string): string | undefined {
   const normalized = id.replaceAll('\\', '/');
   if (
@@ -143,7 +192,14 @@ function criticalOfflineManifest(manifest: WorkboxManifestEntry[]) {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const stamp = buildIdentityStamp();
   return {
+    // Exposto ao codigo da aplicacao sem tocar em process.env no navegador;
+    // hoje serve a telas de suporte/diagnostico que queiram exibir o build.
+    define: {
+      'import.meta.env.VITE_APP_COMMIT': JSON.stringify(stamp.commit ?? ''),
+      'import.meta.env.VITE_APP_BUILT_AT': JSON.stringify(stamp.builtAt),
+    },
     plugins: [
       react(),
       VitePWA({
@@ -218,6 +274,7 @@ export default defineConfig(({ mode }) => {
         devOptions: { enabled: false },
       }),
       cspPlugin(buildCsp(env)),
+      buildIdentityPlugin('restaurant-os-web', stamp),
     ],
     // Remove o polyfill inline de modulepreload para manter script-src 'self'.
     build: {

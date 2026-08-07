@@ -1,4 +1,8 @@
 import {
+  computeConfigFingerprint,
+  resolveBuildIdentity,
+} from './config/build-identity';
+import {
   installGracefulShutdown,
   type GracefulShutdownController,
 } from './telemetry/graceful-shutdown';
@@ -20,6 +24,7 @@ export type WorkerEntrypointDependencies = {
     application: WorkerApplication,
     environment: NodeJS.ProcessEnv,
   ) => Promise<{ close(): Promise<void> }>;
+  logBoot?: (payload: Record<string, unknown>) => void;
 };
 
 export async function startWorker(
@@ -60,6 +65,27 @@ export async function startWorker(
           },
         }
       : application;
+    // Identidade de release no PRIMEIRO segundo de vida, em JSON estruturado:
+    // e o que permite responder "qual build estava rodando as 14h?" so com o
+    // log — sem depender de a rota /health/version ter sido consultada a tempo
+    // (ela exige METRICS_TOKEN e um chamador interessado; o log nao).
+    const identity = resolveBuildIdentity(environment);
+    const logBoot =
+      dependencies.logBoot ??
+      ((payload: Record<string, unknown>) =>
+        console.info(JSON.stringify(payload)));
+    logBoot({
+      event: 'worker.boot',
+      component:
+        environment.KAFKA_CONSUMER_ENABLED === 'true'
+          ? 'kafka-consumer'
+          : 'background-worker',
+      lanes: environment.BACKGROUND_JOBS_WORKER_LANES || null,
+      commit: identity.commit ? identity.commit.slice(0, 12) : null,
+      commitSource: identity.commitSource,
+      builtAt: identity.builtAt,
+      configFingerprint: computeConfigFingerprint(environment),
+    });
     const shutdown = installShutdown(managedApplication, telemetry, {
       component: 'worker',
     });
