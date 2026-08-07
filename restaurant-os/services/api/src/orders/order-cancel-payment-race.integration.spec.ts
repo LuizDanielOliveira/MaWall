@@ -250,9 +250,9 @@ describe('Corrida: cancelamento de pedido x pagamento parcial (piso financeiro)'
         expect(dbOrder.status).toBe(OrderStatus.SENT);
         expect(dbOrder.items).toHaveLength(1);
         expect(dbOrder.items[0].status).toBe(OrderItemStatus.SENT);
-        expect(
-          (cancelResult as PromiseRejectedResult).reason.message,
-        ).toContain('abaixo do que ja foi recebido');
+        expect((cancelResult.reason as Error).message).toContain(
+          'abaixo do que ja foi recebido',
+        );
       }
     },
   );

@@ -65,17 +65,17 @@ describe('assertSafeResetTarget', () => {
     expect(() =>
       assertSafeResetTarget(url, {
         ALLOW_REMOTE_RESET: 'RESET_OPERATIONAL_DATA',
-      } as NodeJS.ProcessEnv),
+      }),
     ).not.toThrow();
     expect(() =>
       assertSafeResetTarget(url, {
         ALLOW_REMOTE_RESET: 'yes',
-      } as NodeJS.ProcessEnv),
+      }),
     ).toThrow(/Reset bloqueado/);
     expect(() =>
       assertSafeResetTarget(url, {
         ALLOW_REMOTE_RESET: 'reset_operational_data',
-      } as NodeJS.ProcessEnv),
+      }),
     ).toThrow(/Reset bloqueado/);
   });
 
@@ -83,7 +83,7 @@ describe('assertSafeResetTarget', () => {
     expect(() =>
       assertSafeResetTarget('nao-e-uma-url', {
         ALLOW_REMOTE_RESET: 'RESET_OPERATIONAL_DATA',
-      } as NodeJS.ProcessEnv),
+      }),
     ).toThrow();
   });
 });
