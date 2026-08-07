@@ -399,9 +399,9 @@ describe('financial ledger cascade boundary', () => {
 });
 
 describe('floor demo seed environment gate', () => {
-  const localUrl = 'postgresql://app:secret@127.0.0.1:5432/restaurant_os';
+  const localUrl = 'postgresql://app@127.0.0.1:5432/restaurant_os';
   const remoteUrl =
-    'postgresql://app:secret@db.production.example.com:5432/restaurant_os';
+    'postgresql://app@db.production.example.com:5432/restaurant_os';
   const target = ['--tenant=demo', '--branch=matriz'];
 
   it('refuses a database url that is missing or malformed', () => {
@@ -445,7 +445,7 @@ describe('floor demo seed environment gate', () => {
     expect(() =>
       resolveFloorDemoPlan({
         databaseUrl:
-          'postgresql://app:secret@localhost:5432/restaurant_os?host=db.production.example.com',
+          'postgresql://app@localhost:5432/restaurant_os?host=db.production.example.com',
         argv: target,
       }),
     ).toThrow(/db\.production\.example\.com/);
@@ -454,7 +454,7 @@ describe('floor demo seed environment gate', () => {
     // mentir sobre a instancia.
     const plan = resolveFloorDemoPlan({
       databaseUrl:
-        'postgresql://app:secret@localhost:5432/restaurant_os?port=5433',
+        'postgresql://app@localhost:5432/restaurant_os?port=5433',
       argv: target,
     });
     expect(plan.host).toBe('localhost');
@@ -466,7 +466,7 @@ describe('floor demo seed environment gate', () => {
     for (const host of ['localhost', '127.0.0.1', 'postgres']) {
       expect(
         resolveFloorDemoPlan({
-          databaseUrl: `postgresql://app:secret@${host}:5432/restaurant_os`,
+          databaseUrl: `postgresql://app@${host}:5432/restaurant_os`,
           argv: target,
         }).host,
       ).toBe(host);
