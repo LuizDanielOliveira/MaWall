@@ -17,9 +17,14 @@ export class FetchHttpTransport implements IntegrationHttpTransport {
       request.deadlineAt?.getTime() ?? Number.POSITIVE_INFINITY,
     );
     if (!Number.isFinite(deadline) || deadline <= Date.now()) {
+      // Prazo ja vencido ANTES do envio: `neverDispatched` marca a unica
+      // variante de deadline que garante requisicao nenhuma no fio. O
+      // `deadlineExceeded()` usado durante o voo NAO leva a flag — la o
+      // efeito do outro lado e desconhecido.
       throw new IntegrationAdapterError(
         'INTEGRATION_HTTP_DEADLINE_EXCEEDED',
         'A requisicao externa excedeu seu prazo absoluto.',
+        true,
         true,
       );
     }
@@ -57,7 +62,13 @@ export class FetchHttpTransport implements IntegrationHttpTransport {
           body = null;
         }
       }
-      return { status: response.status, body };
+      // Cabecalhos em minusculas para o contrato: e o que permite ao rate
+      // limiter honrar o Retry-After de um 429 sem conhecer o fetch.
+      const headers: Record<string, string> = {};
+      response.headers.forEach((value, key) => {
+        headers[key.toLowerCase()] = value;
+      });
+      return { status: response.status, body, headers };
     } catch (error) {
       if (error instanceof IntegrationAdapterError) throw error;
       if (controller.signal.aborted) throw deadlineExceeded();

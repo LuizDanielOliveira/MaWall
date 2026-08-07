@@ -16,7 +16,7 @@ const USER = {
   sub: 'user-1',
   tenantId: 'tenant-1',
   branchId: 'branch-1',
-} as any;
+} as unknown as import('../auth/auth.types').JwtPayload;
 
 const CONNECTION = {
   id: 'conn-1',
@@ -81,6 +81,8 @@ function buildPrisma(state: {
   links?: AnyRecord[];
   connections?: AnyRecord[];
   orderItems?: AnyRecord[];
+  /** Linha ORDER da matriz lida pelo kill switch (default: concede comando). */
+  authorityPolicy?: AnyRecord | null;
 }) {
   const requests = state.requests ?? [];
   const deliveries = state.deliveries ?? [DELIVERY];
@@ -113,6 +115,28 @@ function buildPrisma(state: {
               row.tenantId === where.tenantId &&
               row.branchId === where.branchId,
           ) ?? null,
+      ),
+      // Leitura FRESCA do kill switch: devolve o status da conexao eleita.
+      findUnique: jest.fn(async ({ where }: AnyRecord) => {
+        const row = connections.find((entry) => entry.id === where.id);
+        return row ? { status: row.status ?? 'ACTIVE' } : null;
+      }),
+    },
+    // Matriz de autoridade para o kill switch do `request`. Default:
+    // ASSISTED_WRITE (concede COMMAND_PROVIDER) — o Sob Demanda existente
+    // continua passando; o teste de rebaixamento sobrescreve.
+    integrationAuthorityPolicy: {
+      findUnique: jest.fn(async () =>
+        state.authorityPolicy === undefined
+          ? {
+              authorityMode: 'ASSISTED_WRITE',
+              ownsOrderLifecycle: false,
+              ownsStockEffects: false,
+              ownsKitchenTickets: false,
+              ownsBilling: false,
+              ownsFiscal: false,
+            }
+          : state.authorityPolicy,
       ),
     },
     channelDriverRequest: {
@@ -861,6 +885,63 @@ describe('ChannelShippingService.request', () => {
       'quote-1',
     );
     expect(requests[0].status).toBe('REQUESTED');
+  });
+
+  /**
+   * `partner()` filtra o STATUS inline, mas o rebaixamento da matriz de
+   * autoridade deixa a conexao ACTIVE — e chamar entregador e escrita no
+   * provedor com frete pago pela casa. O kill switch unico tem de valer aqui
+   * como no drain e nas escritas de merchant.
+   */
+  it('matriz rebaixada para espelho: 409 INTEGRATION_EFFECT_BLOCKED antes da reserva', async () => {
+    const { prisma, requests } = buildPrisma({
+      requests: [quoted({ externalOrderId: 'ifood-order-9' })],
+      authorityPolicy: {
+        authorityMode: 'CONTROL_PLANE_READ',
+        ownsOrderLifecycle: false,
+        ownsStockEffects: false,
+        ownsKitchenTickets: false,
+        ownsBilling: false,
+        ownsFiscal: false,
+      },
+    });
+    const requestDriver = jest.fn(async () => ({ accepted: true as const }));
+    const h = buildService(prisma, { requestDriver });
+
+    const attempt = h.service.request(USER, {
+      deliveryOrderId: 'delivery-1',
+      quoteId: 'quote-1',
+    });
+    await expect(attempt).rejects.toBeInstanceOf(ConflictException);
+    await attempt.catch((error: ConflictException) => {
+      expect(error.getResponse()).toMatchObject({
+        code: 'INTEGRATION_EFFECT_BLOCKED',
+        capability: 'COMMAND_PROVIDER',
+        reason: 'authority_control_plane_read',
+      });
+    });
+    expect(requestDriver).not.toHaveBeenCalled();
+    // Antes da RESERVA: a linha continua QUOTED, nada preso em REQUESTED.
+    expect(requests[0].status).toBe('QUOTED');
+  });
+
+  it('matriz sem linha (default restritivo) tambem recusa o Sob Demanda', async () => {
+    const { prisma } = buildPrisma({
+      requests: [quoted({ externalOrderId: 'ifood-order-9' })],
+      authorityPolicy: null,
+    });
+    const requestDriver = jest.fn(async () => ({ accepted: true as const }));
+    const h = buildService(prisma, { requestDriver });
+
+    await expect(
+      h.service.request(USER, {
+        deliveryOrderId: 'delivery-1',
+        quoteId: 'quote-1',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'INTEGRATION_EFFECT_BLOCKED' },
+    });
+    expect(requestDriver).not.toHaveBeenCalled();
   });
 
   it('cotacao EXPIRADA e recusada ANTES de chamar o parceiro', async () => {

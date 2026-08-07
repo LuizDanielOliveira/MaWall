@@ -14,11 +14,13 @@ import { IfoodAdapter } from './adapters/ifood.adapter';
 import { NuvemFiscalAdapter } from './adapters/nuvem-fiscal.adapter';
 import { CircuitBreakerHttpTransport } from './adapters/circuit-breaker-http.transport';
 import { FetchHttpTransport } from './adapters/fetch-http.transport';
+import { RateLimitedHttpTransport } from './adapters/rate-limited-http.transport';
 import {
   INTEGRATION_HTTP_TRANSPORT,
   INTEGRATION_SECRET_RESOLVER,
 } from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
+import { IntegrationKillSwitchService } from './integration-kill-switch.service';
 import { IntegrationObservabilityService } from './integration-observability.service';
 import { IntegrationReconciliationService } from './integration-reconciliation.service';
 import { IntegrationSyncService } from './integration-sync.service';
@@ -108,6 +110,11 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     },
     AdapterRegistryService,
     IntegrationConnectionsService,
+    // Kill switch granular provider x capability x tenant (INT-KERNEL-001):
+    // status da conexao + matriz de autoridade numa decisao so, com 409
+    // tipado nos caminhos de requisicao. Os workers usam as funcoes puras de
+    // integration-kill-switch.ts direto.
+    IntegrationKillSwitchService,
     // Escrita da matriz de autoridade: ate aqui ela so tinha leitura (tres
     // findUnique) e nenhum create/update em lugar nenhum do codigo — na
     // pratica, instalacao nova espelhava para sempre e a unica forma de
@@ -151,12 +158,16 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     },
     {
       provide: INTEGRATION_HTTP_TRANSPORT,
-      // Decorator, nao substituto: o disjuntor so decide SE a chamada sai, e o
-      // transporte real continua sendo o mesmo. Uma instancia por processo de
-      // proposito — o estado do circuito precisa ser compartilhado por todos
-      // os adapters que falam com o mesmo host.
+      // Decorators, nao substitutos: o limiter decide se a chamada CABE no
+      // orcamento do provedor, o disjuntor decide SE ela sai com o host de
+      // pe, e o transporte real continua sendo o mesmo. O limiter fica POR
+      // FORA para que um bloqueio local nunca conte como falha no disjuntor.
+      // Uma instancia por processo de proposito — orcamento e circuito
+      // precisam ser compartilhados por todos os adapters do mesmo host.
       useFactory: () =>
-        new CircuitBreakerHttpTransport(new FetchHttpTransport()),
+        new RateLimitedHttpTransport(
+          new CircuitBreakerHttpTransport(new FetchHttpTransport()),
+        ),
     },
   ],
   exports: [
@@ -164,6 +175,7 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     ChannelOrderReviewService,
     MenuStockService,
     IntegrationConnectionsService,
+    IntegrationKillSwitchService,
     IntegrationSyncService,
     IntegrationReconciliationService,
   ],

@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import type { JwtPayload } from '../auth/auth.types';
+import type { IntegrationKillSwitchService } from './integration-kill-switch.service';
 import {
   assertWeekConsistent,
   ChannelMerchantService,
@@ -10,7 +12,7 @@ const USER = {
   sub: 'user-1',
   tenantId: 'tenant-1',
   branchId: 'branch-1',
-} as any;
+} as unknown as JwtPayload;
 
 const CONNECTION = {
   id: 'conn-1',
@@ -37,7 +39,10 @@ const RAW_STATUS = [
   },
 ];
 
-function buildHarness(adapter: AnyRecord | null = {}) {
+function buildHarness(
+  adapter: AnyRecord | null = {},
+  options: { killSwitchBlocked?: boolean } = {},
+) {
   const audits: AnyRecord[] = [];
   const connections: AnyRecord = {
     findScoped: jest.fn(async () => CONNECTION),
@@ -63,12 +68,27 @@ function buildHarness(adapter: AnyRecord | null = {}) {
       return input;
     }),
   };
+  // Kill switch do kernel: liberado por padrao; `killSwitchBlocked` simula a
+  // conexao pausada / matriz em modo espelho com o MESMO 409 do servico real.
+  const killSwitch: AnyRecord = {
+    assert: jest.fn(async () => {
+      if (options.killSwitchBlocked) {
+        throw new ConflictException({
+          code: 'INTEGRATION_EFFECT_BLOCKED',
+          capability: 'COMMAND_PROVIDER',
+          reason: 'kill_switch_connection_paused',
+        });
+      }
+      return { allowed: true };
+    }),
+  };
   const service = new ChannelMerchantService(
     connections as any,
     registry as any,
     audit as any,
+    killSwitch as unknown as IntegrationKillSwitchService,
   );
-  return { service, connections, registry, audits };
+  return { service, connections, registry, audits, killSwitch };
 }
 
 describe('ChannelMerchantService', () => {
@@ -505,6 +525,65 @@ describe('ChannelMerchantService', () => {
       expect(caught.getResponse()).toMatchObject({
         code: 'CHANNEL_MERCHANT_UNAVAILABLE',
       });
+    });
+  });
+
+  describe('kill switch do kernel (INT-KERNEL-001)', () => {
+    it('escrita bloqueada (pause/matriz) recebe 409 SEM tocar o parceiro', async () => {
+      const createInterruption = jest.fn(async () => ({ id: 'i-1' }));
+      const h = buildHarness(
+        { createInterruption },
+        { killSwitchBlocked: true },
+      );
+
+      await expect(
+        h.service.createInterruption(USER, 'public-1', {
+          description: 'Pausa valida',
+          minutes: 30,
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      // Nada saiu, nada foi auditado: um "pausei a loja" que o parceiro nunca
+      // viu seria pior que a recusa.
+      expect(createInterruption).not.toHaveBeenCalled();
+      expect(h.audits).toHaveLength(0);
+      expect(h.killSwitch.assert).toHaveBeenCalledWith(
+        { tenantId: 'tenant-1', connectionId: 'conn-1' },
+        'COMMAND_PROVIDER',
+      );
+    });
+
+    it('reabrir e salvar horarios passam pelo MESMO guard', async () => {
+      const deleteInterruption = jest.fn(async () => undefined);
+      const putOpeningHours = jest.fn(async () => undefined);
+      const h = buildHarness(
+        { deleteInterruption, putOpeningHours },
+        { killSwitchBlocked: true },
+      );
+
+      await expect(
+        h.service.deleteInterruption(USER, 'public-1', 'i-1'),
+      ).rejects.toBeInstanceOf(ConflictException);
+      await expect(
+        h.service.saveOpeningHours(USER, 'public-1', {
+          shifts: [{ dayOfWeek: 'MONDAY', start: '08:00:00', duration: 600 }],
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      expect(deleteInterruption).not.toHaveBeenCalled();
+      expect(putOpeningHours).not.toHaveBeenCalled();
+    });
+
+    it('LEITURA nao passa pelo guard: painel aberto durante um pause continua vendo', async () => {
+      const fetchMerchantStatus = jest.fn(async () => RAW_STATUS);
+      const h = buildHarness(
+        { fetchMerchantStatus },
+        { killSwitchBlocked: true },
+      );
+
+      const result = await h.service.status(USER, 'public-1');
+      expect(Array.isArray(result)).toBe(true);
+      expect(h.killSwitch.assert).not.toHaveBeenCalled();
     });
   });
 

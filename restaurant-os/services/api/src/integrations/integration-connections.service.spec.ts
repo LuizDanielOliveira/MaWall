@@ -100,6 +100,7 @@ describe('IntegrationConnectionsService activation policy', () => {
         registry as never,
         entitlements as never,
         secrets as never,
+        { create: jest.fn().mockResolvedValue(undefined) } as never,
       ),
       adapter,
       prisma,

@@ -1,0 +1,525 @@
+import { randomUUID } from 'node:crypto';
+import { ConflictException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import { Prisma, ProvisionAttemptStatus } from '@prisma/client';
+import { AuditLogService } from '../audit/audit.service';
+import { IdentityActionService } from '../auth/identity-action.service';
+import { CommercialProvisioningService } from '../commercial/commercial-provisioning.service';
+import type { ResourceCapacityService } from '../commercial/resource-capacity.service';
+import { PrismaService } from '../database/prisma.service';
+import { TenantsService } from './tenants.service';
+
+jest.setTimeout(60_000);
+
+/**
+ * ONB-ASSISTED-001 — provisionamento assistido idempotente por chave de run.
+ *
+ * Invariantes contra banco real, com DUAS conexoes independentes:
+ *  (A) CORRIDA — duas conexoes com a mesma `onboardingRunId` convergem para UM
+ *      tenant; a perdedora reverte a transacao inteira (sem orfaos) e recebe o
+ *      tenant original do vencedor.
+ *  (B) REPLAY — a mesma chave apos o commit devolve o tenant original, sem
+ *      duplicar subscription/branch/owner; o convite e reemitido mantendo UM
+ *      token valido.
+ *  (C) JOURNAL — cada etapa do run fica registrada com timestamp e ator.
+ *  (D) ROLLBACK — apenas provisionamento nunca ativado e removivel; conta
+ *      ativada e fail-closed e o journal registra o desfecho.
+ */
+
+const EXPECTED_JOURNAL_STEPS = [
+  'run.accepted',
+  'tenant.created',
+  'trial.provisioned',
+  'branch.created',
+  'floor_map.seeded',
+  'roles.cloned',
+  'owner.created',
+  'owner_role.assigned',
+  'invite.issued',
+  'run.completed',
+];
+
+describe('provisionamento assistido — idempotencia, journal e rollback', () => {
+  let prismaA: PrismaService;
+  let prismaB: PrismaService;
+  let config: ConfigService;
+  let templateTenantId: string;
+  const tenantIds = new Set<string>();
+
+  beforeAll(async () => {
+    const databaseUrl = process.env.DATABASE_URL;
+    const schema = process.env.TEST_DATABASE_SCHEMA;
+    if (!databaseUrl || !schema || !/^mawall_test_[a-z0-9_]+$/i.test(schema)) {
+      throw new Error('Disposable test database context is required');
+    }
+    config = configService(databaseUrl);
+    prismaA = new PrismaService(config);
+    prismaB = new PrismaService(config);
+    await prismaA.onModuleInit();
+    await prismaB.onModuleInit();
+    templateTenantId = await seedTemplateTenant(prismaA);
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    if (tenantIds.size > 0) {
+      const ids = [...tenantIds];
+      await prismaA.provisionAttempt.deleteMany({
+        where: { tenantId: { in: ids } },
+      });
+      await prismaA.onboardingRun.deleteMany({
+        where: { tenantId: { in: ids } },
+      });
+      await prismaA.tenantSubscription.deleteMany({
+        where: { tenantId: { in: ids } },
+      });
+      await prismaA.tenant.deleteMany({ where: { id: { in: ids } } });
+      tenantIds.clear();
+    }
+  });
+
+  afterAll(async () => {
+    await prismaA.tenant.deleteMany({ where: { id: templateTenantId } });
+    await prismaA.onModuleDestroy();
+    await prismaB.onModuleDestroy();
+  });
+
+  it('corrida: duas conexoes com a mesma chave convergem para UM tenant, sem orfaos', async () => {
+    const serviceA = tenantsService(prismaA, config);
+    const serviceB = tenantsService(prismaB, config);
+    const onboardingRunId = `run-${randomUUID()}`;
+    const input = provisionInput(onboardingRunId);
+
+    const [first, second] = await Promise.all([
+      serviceA.provision(input, 'admin@mawall.invalid'),
+      serviceB.provision(input, 'admin@mawall.invalid'),
+    ]);
+    tenantIds.add(first.id);
+    tenantIds.add(second.id);
+
+    // As duas chamadas devolvem o MESMO tenant.
+    expect(second.id).toBe(first.id);
+    expect([first.replayed, second.replayed].sort()).toEqual([false, true]);
+
+    // Exatamente um de cada recurso: nada duplicado, nada orfao.
+    await expect(
+      prismaA.provisionAttempt.count({
+        where: { onboardingRunId, tenantId: first.id },
+      }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.user.count({ where: { email: input.ownerEmail } }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.tenantSubscription.count({ where: { tenantId: first.id } }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.branch.count({ where: { tenantId: first.id } }),
+    ).resolves.toBe(1);
+    // A perdedora nao deixou um segundo tenant com slug derivado do mesmo nome.
+    await expect(
+      prismaA.tenant.count({
+        where: { slug: { startsWith: first.slug.slice(0, 20) } },
+      }),
+    ).resolves.toBe(1);
+  });
+
+  it('replay apos o commit devolve o tenant original e reemite o convite mantendo UM token valido', async () => {
+    const service = tenantsService(prismaA, config);
+    const onboardingRunId = `run-${randomUUID()}`;
+    const input = provisionInput(onboardingRunId);
+
+    const original = await service.provision(input, 'admin@mawall.invalid');
+    tenantIds.add(original.id);
+    expect(original.replayed).toBe(false);
+    expect(original.activation?.actionUrl).toContain('token=');
+
+    const replay = await service.provision(input, 'admin@mawall.invalid');
+    expect(replay.id).toBe(original.id);
+    expect(replay.replayed).toBe(true);
+    expect(replay.onboardingRunId).toBe(onboardingRunId);
+    // Convite reemitido: um novo link valido, o anterior revogado.
+    expect(replay.activation?.actionUrl).toContain('token=');
+    const owner = await prismaA.user.findUniqueOrThrow({
+      where: { email: input.ownerEmail },
+      select: { id: true },
+    });
+    await expect(
+      prismaA.accountActionToken.count({
+        where: {
+          userId: owner.id,
+          type: 'OWNER_INVITE',
+          consumedAt: null,
+          revokedAt: null,
+        },
+      }),
+    ).resolves.toBe(1);
+
+    // Journal do run: etapas ordenadas, cada uma com timestamp e ator.
+    const attempt = await prismaA.provisionAttempt.findUniqueOrThrow({
+      where: { onboardingRunId },
+      select: { tenantId: true, journal: true, status: true },
+    });
+    expect(attempt.status).toBe(ProvisionAttemptStatus.COMPLETED);
+    const journal = attempt.journal as Array<{
+      step: string;
+      at: string;
+      actor: string;
+    }>;
+    expect(journal.map((entry) => entry.step)).toEqual([
+      ...EXPECTED_JOURNAL_STEPS,
+      'invite.reissued',
+    ]);
+    for (const entry of journal) {
+      expect(Number.isFinite(new Date(entry.at).getTime())).toBe(true);
+      expect(entry.actor).toBe('admin@mawall.invalid');
+    }
+
+    // Nada foi duplicado pelo replay.
+    await expect(
+      prismaA.user.count({ where: { tenantId: original.id } }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.tenantSubscription.count({ where: { tenantId: original.id } }),
+    ).resolves.toBe(1);
+  });
+
+  it('replay aborta a reemissao se o titular ativa a conta durante a transacao (TOCTOU)', async () => {
+    const { service, identity } = tenantsServiceParts(prismaA, config);
+    const onboardingRunId = `run-${randomUUID()}`;
+    const input = provisionInput(onboardingRunId);
+
+    const original = await service.provision(input, 'admin@mawall.invalid');
+    tenantIds.add(original.id);
+    const owner = await prismaA.user.findUniqueOrThrow({
+      where: { email: input.ownerEmail },
+      select: { id: true, tenantId: true },
+    });
+
+    // Injeta a ativacao concorrente NO MEIO da transacao de reemissao: em outra
+    // conexao (commit imediato), o titular consome o convite — senha definida e
+    // tokens revogados, como o complete() faz — logo antes de o replay criar o
+    // token novo. O snapshot pre-transacao do replay ja leu "sem senha".
+    const realIssueWithin = identity.issueWithin.bind(identity);
+    jest.spyOn(identity, 'issueWithin').mockImplementation(async (tx, args) => {
+      await prismaB.user.updateMany({
+        where: { tenantId: owner.tenantId, id: owner.id },
+        data: { passwordConfiguredAt: new Date() },
+      });
+      await prismaB.accountActionToken.updateMany({
+        where: { userId: owner.id, consumedAt: null, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      return realIssueWithin(tx, args);
+    });
+
+    const replay = await service.provision(input, 'admin@mawall.invalid');
+    expect(replay.id).toBe(original.id);
+    expect(replay.replayed).toBe(true);
+    // A conta ja e do titular: reemitir agora criaria um link vivo capaz de
+    // sobrescrever a senha recem-definida. O replay devolve SEM convite.
+    expect(replay.activation).toBeNull();
+    await expect(
+      prismaA.accountActionToken.count({
+        where: { userId: owner.id, consumedAt: null, revokedAt: null },
+      }),
+    ).resolves.toBe(0);
+    // A transacao de reemissao foi revertida: o journal nao ganhou entrada.
+    const attempt = await prismaA.provisionAttempt.findUniqueOrThrow({
+      where: { onboardingRunId },
+      select: { journal: true, tenantId: true },
+    });
+    const steps = (attempt.journal as Array<{ step: string }>).map(
+      (entry) => entry.step,
+    );
+    expect(steps).toEqual(EXPECTED_JOURNAL_STEPS);
+  });
+
+  it('replay que perde a corrida para um rollback concorrente recebe 409 mapeado, nao erro cru', async () => {
+    const service = tenantsService(prismaA, config);
+    const onboardingRunId = `run-${randomUUID()}`;
+    const input = provisionInput(onboardingRunId);
+
+    const original = await service.provision(input, 'admin@mawall.invalid');
+    tenantIds.add(original.id);
+
+    // Conexao B segura o advisory lock do run e executa o equivalente ao
+    // rollback SEM commitar: o replay em A le o snapshot pre-lock (attempt
+    // COMPLETED, dono sem senha), entra na transacao e estaciona no lock.
+    let releaseHolder!: () => void;
+    const holderGate = new Promise<void>((resolve) => {
+      releaseHolder = resolve;
+    });
+    let signalHolderReady!: () => void;
+    const holderReady = new Promise<void>((resolve) => {
+      signalHolderReady = resolve;
+    });
+    const holder = prismaB.$transaction(
+      async (tx) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`tenant-provision:${onboardingRunId}`}, 0)) IS NULL AS "locked"`,
+        );
+        await tx.user.deleteMany({
+          where: { tenantId: original.id, passwordConfiguredAt: null },
+        });
+        await tx.onboardingRun.deleteMany({
+          where: { tenantId: original.id },
+        });
+        await tx.tenantSubscription.deleteMany({
+          where: { tenantId: original.id },
+        });
+        await tx.tenant.delete({ where: { id: original.id } });
+        await tx.provisionAttempt.update({
+          where: { onboardingRunId, tenantId: original.id },
+          data: {
+            status: ProvisionAttemptStatus.ROLLED_BACK,
+            rolledBackAt: new Date(),
+            rolledBackBy: 'admin@mawall.invalid',
+          },
+        });
+        signalHolderReady();
+        await holderGate;
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
+    await holderReady;
+
+    const replayPromise = service.provision(input, 'admin@mawall.invalid');
+    // Da tempo de o replay ler o snapshot stale e bloquear no advisory lock.
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    releaseHolder();
+    await holder;
+
+    await expect(replayPromise).rejects.toBeInstanceOf(ConflictException);
+    const error = await replayPromise.catch(
+      (caught: ConflictException) => caught,
+    );
+    expect((error as ConflictException).getResponse()).toMatchObject({
+      code: 'PROVISION_RUN_ROLLED_BACK',
+    });
+  });
+
+  it('a mesma chave com payload divergente e recusada sem criar nada', async () => {
+    const service = tenantsService(prismaA, config);
+    const onboardingRunId = `run-${randomUUID()}`;
+    const input = provisionInput(onboardingRunId);
+
+    const original = await service.provision(input, 'admin@mawall.invalid');
+    tenantIds.add(original.id);
+
+    const divergentEmail = `divergent-${randomUUID()}@mawall.invalid`;
+    await expect(
+      service.provision(
+        { ...input, ownerEmail: divergentEmail },
+        'admin@mawall.invalid',
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      prismaA.user.count({ where: { email: divergentEmail } }),
+    ).resolves.toBe(0);
+    await expect(
+      prismaA.tenant.count({ where: { id: original.id } }),
+    ).resolves.toBe(1);
+  });
+
+  it('rollback remove o provisionamento nunca ativado, registra o journal e e idempotente', async () => {
+    const service = tenantsService(prismaA, config);
+    const onboardingRunId = `run-${randomUUID()}`;
+    const input = provisionInput(onboardingRunId);
+
+    const original = await service.provision(input, 'admin@mawall.invalid');
+    tenantIds.add(original.id);
+
+    const rollback = await service.rollbackProvision(
+      onboardingRunId,
+      'admin@mawall.invalid',
+      'conta criada por engano',
+    );
+    expect(rollback.status).toBe(ProvisionAttemptStatus.ROLLED_BACK);
+    expect(rollback.alreadyRolledBack).toBe(false);
+    expect(rollback.deleted).toMatchObject({
+      users: 1,
+      subscriptions: 1,
+      branches: 1,
+    });
+
+    // Tudo que o provisionamento criou desapareceu.
+    await expect(
+      prismaA.tenant.count({ where: { id: original.id } }),
+    ).resolves.toBe(0);
+    await expect(
+      prismaA.user.count({ where: { email: input.ownerEmail } }),
+    ).resolves.toBe(0);
+    await expect(
+      prismaA.tenantSubscription.count({ where: { tenantId: original.id } }),
+    ).resolves.toBe(0);
+
+    // O registro forense do run sobrevive, fechado e atribuido.
+    const attempt = await prismaA.provisionAttempt.findUniqueOrThrow({
+      where: { onboardingRunId },
+      select: {
+        tenantId: true,
+        status: true,
+        rolledBackAt: true,
+        rolledBackBy: true,
+        rollbackReason: true,
+        journal: true,
+      },
+    });
+    expect(attempt.status).toBe(ProvisionAttemptStatus.ROLLED_BACK);
+    expect(attempt.rolledBackBy).toBe('admin@mawall.invalid');
+    expect(attempt.rollbackReason).toBe('conta criada por engano');
+    const steps = (attempt.journal as Array<{ step: string }>).map(
+      (entry) => entry.step,
+    );
+    expect(steps).toEqual([
+      ...EXPECTED_JOURNAL_STEPS,
+      'rollback.requested',
+      'rollback.completed',
+    ]);
+
+    // A trilha de auditoria sobrevive ao tenant removido.
+    await expect(
+      prismaA.auditLog.count({
+        where: {
+          tenantId: original.id,
+          action: 'platform.tenant_provision_rolled_back',
+          entityId: original.id,
+        },
+      }),
+    ).resolves.toBe(1);
+
+    // Idempotente: repetir o rollback nao falha nem apaga mais nada.
+    const repeat = await service.rollbackProvision(
+      onboardingRunId,
+      'admin@mawall.invalid',
+    );
+    expect(repeat.alreadyRolledBack).toBe(true);
+
+    // Replay de chave revertida e fail-closed.
+    await expect(
+      service.provision(input, 'admin@mawall.invalid'),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('rollback recusa conta ja ativada pelo titular, sem apagar nada', async () => {
+    const service = tenantsService(prismaA, config);
+    const onboardingRunId = `run-${randomUUID()}`;
+    const input = provisionInput(onboardingRunId);
+
+    const original = await service.provision(input, 'admin@mawall.invalid');
+    tenantIds.add(original.id);
+    await prismaA.user.updateMany({
+      where: { tenantId: original.id, email: input.ownerEmail },
+      data: { passwordConfiguredAt: new Date() },
+    });
+
+    await expect(
+      service.rollbackProvision(onboardingRunId, 'admin@mawall.invalid'),
+    ).rejects.toThrow('Rollback recusado: o titular ja ativou a conta.');
+
+    await expect(
+      prismaA.tenant.count({ where: { id: original.id } }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.user.count({ where: { tenantId: original.id } }),
+    ).resolves.toBe(1);
+    await expect(
+      prismaA.provisionAttempt.findUniqueOrThrow({
+        where: { onboardingRunId },
+        select: { status: true, tenantId: true },
+      }),
+    ).resolves.toMatchObject({ status: ProvisionAttemptStatus.COMPLETED });
+  });
+});
+
+function provisionInput(onboardingRunId: string) {
+  const suffix = randomUUID();
+  return {
+    name: `Conta Assistida ${suffix}`,
+    ownerName: 'Dona Fundadora',
+    ownerEmail: `owner-${suffix}@mawall.invalid`,
+    onboardingRunId,
+  };
+}
+
+async function seedTemplateTenant(prisma: PrismaService) {
+  const tenantId = randomUUID();
+  // Backdate: a conta-modelo precisa ser a MAIS ANTIGA com cargos, mesmo que
+  // outra suite tenha deixado tenants para tras no schema compartilhado.
+  await prisma.tenant.create({
+    data: {
+      id: tenantId,
+      name: 'Conta modelo provisionamento',
+      slug: `template-provision-${randomUUID()}`,
+      createdAt: new Date('2000-01-01T00:00:00.000Z'),
+    },
+  });
+  const permissionKeys = ['system.access', 'settings.manage', 'user.manage'];
+  for (const key of permissionKeys) {
+    await prisma.permission.upsert({
+      where: { key },
+      update: {},
+      create: { key, name: key, module: key.split('.')[0] ?? 'core' },
+    });
+  }
+  const permissions = await prisma.permission.findMany({
+    where: { key: { in: permissionKeys } },
+    select: { id: true },
+  });
+  const ownerRole = await prisma.role.create({
+    data: {
+      tenantId,
+      key: 'owner',
+      name: 'Dono',
+      isSystem: true,
+    },
+  });
+  await prisma.rolePermission.createMany({
+    data: permissions.map(({ id }) => ({
+      roleId: ownerRole.id,
+      permissionId: id,
+    })),
+  });
+  await prisma.role.create({
+    data: { tenantId, key: 'waiter', name: 'Garcom', isSystem: true },
+  });
+  return tenantId;
+}
+
+function tenantsService(prisma: PrismaService, config: ConfigService) {
+  return tenantsServiceParts(prisma, config).service;
+}
+
+function tenantsServiceParts(prisma: PrismaService, config: ConfigService) {
+  const audit = new AuditLogService(prisma);
+  const identity = new IdentityActionService(prisma, config, audit);
+  const capacity = {
+    assertBranchCreationAllowedWithin: jest.fn().mockResolvedValue(undefined),
+    assertUserActivationAllowedWithin: jest.fn().mockResolvedValue(undefined),
+  } as unknown as ResourceCapacityService;
+  const service = new TenantsService(
+    prisma,
+    audit,
+    new CommercialProvisioningService(),
+    capacity,
+    identity,
+  );
+  return { service, identity };
+}
+
+function configService(databaseUrl: string): ConfigService {
+  return {
+    get: jest.fn((key: string, fallback?: unknown) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      if (key === 'DATABASE_POOL_SIZE') return 2;
+      if (key === 'NODE_ENV') return 'test';
+      if (key === 'FRONTEND_URL') return 'http://localhost:5173';
+      return fallback;
+    }),
+    getOrThrow: jest.fn((key: string) => {
+      if (key === 'DATABASE_URL') return databaseUrl;
+      throw new Error(`Missing test configuration ${key}`);
+    }),
+  } as unknown as ConfigService;
+}

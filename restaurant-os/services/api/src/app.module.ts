@@ -35,6 +35,7 @@ import { SettingsModule } from './settings/settings.module';
 import { ReportsModule } from './reports/reports.module';
 import { OperationalAlertsModule } from './operational-alerts/operational-alerts.module';
 import { DocumentsModule } from './documents/documents.module';
+import { EdgePrintModule } from './edge-print/edge-print.module';
 import { AuditLogsModule } from './audit/audit-logs.module';
 import { DomainEventsModule } from './domain-events/domain-events.module';
 import { HttpIdempotencyInterceptor } from './domain-events/http-idempotency.interceptor';
@@ -124,6 +125,7 @@ import { PublicStoreModule } from './public-store/public-store.module';
     BillsModule,
     PaymentsModule,
     DocumentsModule,
+    EdgePrintModule,
     RealtimeModule,
     PublicStoreModule,
   ],

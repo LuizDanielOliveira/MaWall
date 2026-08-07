@@ -13,7 +13,10 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
-import { ProvisionTenantDto } from './dto/provision-tenant.dto';
+import {
+  ProvisionTenantDto,
+  RollbackProvisionDto,
+} from './dto/provision-tenant.dto';
 import { TenantsService } from './tenants.service';
 
 /** Área da plataforma: só super-admins (SUPER_ADMIN_EMAILS) criam/listam contas. */
@@ -44,6 +47,28 @@ export class PlatformController {
   @Post('tenants')
   provision(@Body() dto: ProvisionTenantDto, @CurrentUser() user: JwtPayload) {
     return this.tenantsService.provision(dto, user.email);
+  }
+
+  /** Journal do run de onboarding: etapas com timestamps e ator. */
+  @Get('provision-runs/:onboardingRunId')
+  provisionRun(@Param('onboardingRunId') onboardingRunId: string) {
+    return this.tenantsService.provisionRun(onboardingRunId);
+  }
+
+  /** Rollback de um provisionamento nunca ativado (fail-closed, auditado). */
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseGuards(StepUpGuard)
+  @Post('provision-runs/:onboardingRunId/rollback')
+  rollbackProvision(
+    @Param('onboardingRunId') onboardingRunId: string,
+    @Body() dto: RollbackProvisionDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.tenantsService.rollbackProvision(
+      onboardingRunId,
+      user.email,
+      dto?.reason,
+    );
   }
 
   /** Redefine a senha de um usuário de qualquer cliente. Auditado. */

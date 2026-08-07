@@ -53,6 +53,7 @@ describe('integration provider policy at API boundaries', () => {
       registry as never,
       {} as never,
       { isScopedFor: jest.fn().mockReturnValue(true) } as never,
+      { create: jest.fn().mockResolvedValue(undefined) } as never,
     );
     return { service, prisma, adapter };
   }

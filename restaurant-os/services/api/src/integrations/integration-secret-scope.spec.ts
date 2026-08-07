@@ -36,6 +36,7 @@ describe('integration secret scope', () => {
       registry as never,
       {} as never,
       vault,
+      { create: jest.fn().mockResolvedValue(undefined) } as never,
     );
     await expectResponseCode(
       connections.create({

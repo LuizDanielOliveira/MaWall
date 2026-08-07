@@ -10,6 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { LIVE_CONNECTION_STATUSES } from '../integrations/integration-kill-switch';
 import { IntegrationSyncService } from '../integrations/integration-sync.service';
 import { verifyProviderWebhookPayloadSignature } from '../partner-api/partner-api.crypto';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
@@ -115,7 +116,10 @@ export class IntegrationProviderWebhookService {
       where: {
         publicId,
         provider,
-        status: { in: ['ACTIVE', 'DEGRADED'] },
+        // A definicao de "viva" e a do kill switch — a MESMA que o drain e a
+        // materializacao consultam. Um webhook aceito aqui com um status que o
+        // resto do kernel considera morto seria uma porta com regra propria.
+        status: { in: [...LIVE_CONNECTION_STATUSES] },
       },
       select: {
         id: true,

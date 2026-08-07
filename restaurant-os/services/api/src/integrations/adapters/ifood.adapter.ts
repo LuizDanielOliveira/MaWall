@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
+  commandOutcomeFromError,
   INTEGRATION_HTTP_TRANSPORT,
   INTEGRATION_SECRET_RESOLVER,
   IntegrationAdapterError,
@@ -999,12 +1000,30 @@ export class IfoodAdapter implements IntegrationAdapter {
     // `UNKNOWN` — status desconhecido nao materializa, entao o pedido parava
     // no espelho sem nada indicar por que.
     //
-    // O ultimo evento vence: numa mesma pagina de polling um pedido pode ter
-    // sido colocado e ja confirmado, e o estado corrente e o do fim.
-    const statusByOrder = new Map<string, string>();
+    // O vencedor e o evento mais NOVO por `createdAt`, nao o ultimo da ordem
+    // da pagina: retry/merge do lado do iFood pode entregar [CFM@12:05,
+    // PLC@12:00] na MESMA pagina, e "o ultimo vence" regredia o espelho
+    // (CONFIRMED voltava a PLACED ate o proximo evento). Evento sem
+    // `createdAt` legivel nao tem cronologia para comparar — nesse caso vale
+    // a ordem de entrega (o ultimo sobrescreve), que e o unico sinal
+    // restante e cobre o caso comum de colocado-e-ja-confirmado na pagina.
+    const statusByOrder = new Map<
+      string,
+      { code: string; createdAtMs: number | null }
+    >();
     for (const event of events) {
       if (!ORDER_EVENT_CODES.has(event.code) || !event.orderId) continue;
-      statusByOrder.set(event.orderId, event.code);
+      const parsedMs = event.createdAt ? Date.parse(event.createdAt) : NaN;
+      const createdAtMs = Number.isNaN(parsedMs) ? null : parsedMs;
+      const current = statusByOrder.get(event.orderId);
+      const isOlderThanCurrent =
+        current !== undefined &&
+        current.createdAtMs !== null &&
+        createdAtMs !== null &&
+        createdAtMs < current.createdAtMs;
+      if (!isOlderThanCurrent) {
+        statusByOrder.set(event.orderId, { code: event.code, createdAtMs });
+      }
     }
     const orderIds = [...statusByOrder.keys()].slice(
       0,
@@ -1017,7 +1036,7 @@ export class IfoodAdapter implements IntegrationAdapter {
       const record = await this.fetchOrder(
         accessToken,
         orderId,
-        statusByOrder.get(orderId),
+        statusByOrder.get(orderId)?.code,
       );
       if (record) records.push(record);
     }
@@ -1385,11 +1404,10 @@ export class IfoodAdapter implements IntegrationAdapter {
         error: `HTTP ${response.status}: ${describeProviderError(response.body)}`,
       };
     } catch (error) {
-      return {
-        kind: 'UNKNOWN',
-        error:
-          error instanceof Error ? error.message : 'ifood publicacao falhou',
-      };
+      // Rejeicao pre-flight (rate limiter/disjuntor) vira TRANSIENT: a
+      // requisicao nunca saiu, entao UNKNOWN abriria reconciliacao para um
+      // efeito que nao existe. O resto preserva a duvida.
+      return commandOutcomeFromError(error, 'ifood publicacao falhou');
     }
   }
 
@@ -1403,7 +1421,9 @@ export class IfoodAdapter implements IntegrationAdapter {
    * O mesmo mapeamento de erro de `postOrderAction`, pelo mesmo motivo: 5xx e
    * 429 sao TRANSIENT porque a proxima tentativa pode dar certo; 4xx e
    * PERMANENT porque tentar de novo daria o mesmo resultado; excecao e UNKNOWN
-   * porque nao ha como saber se o parceiro aplicou antes de a conexao cair.
+   * porque nao ha como saber se o parceiro aplicou antes de a conexao cair —
+   * EXCETO a rejeicao pre-flight (`neverDispatched`), que e TRANSIENT porque a
+   * requisicao comprovadamente nao saiu.
    */
   private async patchItemStatus(
     context: AdapterContext,
@@ -1458,13 +1478,12 @@ export class IfoodAdapter implements IntegrationAdapter {
         error: `HTTP ${response.status}: ${describeProviderError(response.body)}`,
       };
     } catch (error) {
-      return {
-        kind: 'UNKNOWN',
-        error:
-          error instanceof Error
-            ? error.message
-            : `ifood item status ${status} falhou`,
-      };
+      // Pre-flight barrado (embargo de 429, disjuntor) = TRANSIENT; o resto
+      // continua UNKNOWN porque o PATCH pode ter chegado.
+      return commandOutcomeFromError(
+        error,
+        `ifood item status ${status} falhou`,
+      );
     }
   }
 
@@ -1492,11 +1511,11 @@ export class IfoodAdapter implements IntegrationAdapter {
       }
       return { kind: 'PERMANENT', error: `HTTP ${response.status}` };
     } catch (error) {
-      return {
-        kind: 'UNKNOWN',
-        error:
-          error instanceof Error ? error.message : `ifood ${action} falhou`,
-      };
+      // Comando de DINHEIRO: a distincao importa dobrado. Pre-flight barrado
+      // (embargo de 429 na lane de escrita) e TRANSIENT — o diario reagenda —
+      // e nunca UNKNOWN, que ao esgotar tentativas abriria reconciliacao
+      // humana para um POST que nunca existiu.
+      return commandOutcomeFromError(error, `ifood ${action} falhou`);
     }
   }
 
@@ -1683,11 +1702,9 @@ export class IfoodAdapter implements IntegrationAdapter {
     } catch (error) {
       // Timeout / socket cortado: a requisicao pode ter chegado. `UNKNOWN`
       // preserva essa duvida ate a reconciliacao — colapsar em TRANSIENT
-      // afirmaria que nada aconteceu, o que nao sabemos.
-      return {
-        kind: 'UNKNOWN',
-        error: error instanceof Error ? error.message : 'ifood ack falhou',
-      };
+      // afirmaria que nada aconteceu, o que nao sabemos. A UNICA excecao e a
+      // rejeicao pre-flight (`neverDispatched`): ali "nada aconteceu" e fato.
+      return commandOutcomeFromError(error, 'ifood ack falhou');
     }
   }
 
@@ -2518,11 +2535,8 @@ export class IfoodAdapter implements IntegrationAdapter {
         error: `HTTP ${response.status}: ${describeProviderError(response.body)}`,
       };
     } catch (error) {
-      return {
-        kind: 'UNKNOWN',
-        error:
-          error instanceof Error ? error.message : `ifood ${action} falhou`,
-      };
+      // Pre-flight barrado = TRANSIENT (nada saiu); o resto segue UNKNOWN.
+      return commandOutcomeFromError(error, `ifood ${action} falhou`);
     }
   }
 
@@ -2649,13 +2663,8 @@ export class IfoodAdapter implements IntegrationAdapter {
         error: `HTTP ${response.status}: ${describeProviderError(response.body)}`,
       };
     } catch (error) {
-      return {
-        kind: 'UNKNOWN',
-        error:
-          error instanceof Error
-            ? error.message
-            : 'ifood requestCancellation falhou',
-      };
+      // Pre-flight barrado = TRANSIENT (nada saiu); o resto segue UNKNOWN.
+      return commandOutcomeFromError(error, 'ifood requestCancellation falhou');
     }
   }
 
@@ -3430,7 +3439,13 @@ export class IfoodAdapter implements IntegrationAdapter {
       reference: displayId,
       operation: 'UPSERT',
       schemaVersion: 1,
-      sourceUpdatedAt: createdAt,
+      // NORMALIZADO, nao cru: o contrato canonico exige round-trip ISO estrito
+      // (`toISOString()` identico), e o parceiro emite carimbos sem
+      // milissegundos ("...T12:00:00Z"). Repassar o cru envenenava a PAGINA
+      // inteira no sync (`parseCanonicalRecord` na ingestao lanca e o ciclo
+      // falha), descoberto pela matriz do harness de provider. O cru segue
+      // integro em `payload.createdAt`.
+      sourceUpdatedAt: normalizeIsoTimestamp(createdAt),
       payload: {
         channel: 'IFOOD',
         providerStatus,
@@ -3945,6 +3960,19 @@ export class IfoodAdapter implements IntegrationAdapter {
 /** Texto do provedor: vazio e ausencia, nao string vazia. */
 function nullableText(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * Carimbo do provedor -> ISO canonico (round-trip estrito) ou null.
+ *
+ * Ilegivel vira null em vez de lancar: um carimbo quebrado nao pode custar o
+ * pedido inteiro — sem `sourceUpdatedAt` o registro continua materializavel,
+ * so perde o desempate de ordenacao.
+ */
+function normalizeIsoTimestamp(value: string | null): string | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : null;
 }
 
 /**

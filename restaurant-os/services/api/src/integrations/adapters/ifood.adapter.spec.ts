@@ -239,6 +239,82 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
 
     // Colocado e depois cancelado na mesma pagina: o estado corrente e o do
     // fim. Ficar com o primeiro faria um pedido cancelado virar venda aberta.
+    // Sem `createdAt` nos eventos, a ordem da pagina e o unico sinal — e o
+    // ultimo sobrescreve (fallback do dedupe cronologico).
+    expect(page.records).toHaveLength(1);
+    expect(page.records[0]?.payload).toMatchObject({ status: 'CANCELLED' });
+  });
+
+  it('resolve eventos fora de ordem cronologica pelo createdAt, nao pela pagina', async () => {
+    const { adapter } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      'events:polling': [
+        {
+          status: 200,
+          body: [
+            // Retry/merge do lado do iFood: o evento mais novo veio PRIMEIRO
+            // na pagina. "O ultimo vence" regredia CONFIRMED para PLACED.
+            {
+              id: 'evt-2',
+              code: 'CFM',
+              orderId: 'order-1',
+              createdAt: '2026-08-01T12:05:00Z',
+            },
+            {
+              id: 'evt-1',
+              code: 'PLC',
+              orderId: 'order-1',
+              createdAt: '2026-08-01T12:00:00Z',
+            },
+          ],
+        },
+      ],
+      '/order/v1.0/orders/': [
+        { status: 200, body: { id: 'order-1', displayId: '7352', items: [] } },
+      ],
+    });
+
+    const page = await adapter.pull(context, {
+      stream: 'orders',
+      cursor: null,
+      limit: 50,
+    });
+
+    expect(page.records).toHaveLength(1);
+    expect(page.records[0]?.payload).toMatchObject({ status: 'CONFIRMED' });
+  });
+
+  it('evento sem createdAt legivel cai na ordem da pagina mesmo contra um datado', async () => {
+    const { adapter } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      'events:polling': [
+        {
+          status: 200,
+          body: [
+            {
+              id: 'evt-1',
+              code: 'PLC',
+              orderId: 'order-1',
+              createdAt: '2026-08-01T12:00:00Z',
+            },
+            // Sem cronologia para comparar, o cancelamento entregue por
+            // ultimo NAO pode ser descartado: perder um CAN por timestamp
+            // ausente deixaria venda cancelada aberta no espelho.
+            { id: 'evt-2', code: 'CAN', orderId: 'order-1' },
+          ],
+        },
+      ],
+      '/order/v1.0/orders/': [
+        { status: 200, body: { id: 'order-1', displayId: '7352', items: [] } },
+      ],
+    });
+
+    const page = await adapter.pull(context, {
+      stream: 'orders',
+      cursor: null,
+      limit: 50,
+    });
+
     expect(page.records).toHaveLength(1);
     expect(page.records[0]?.payload).toMatchObject({ status: 'CANCELLED' });
   });

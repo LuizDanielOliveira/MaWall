@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import type { JwtPayload } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
@@ -17,6 +19,7 @@ export class IntegrationsPlatformController {
   @Post('branches/:branchId/secrets/:provider/environment')
   @UseGuards(StepUpGuard)
   importEnvironmentSecret(
+    @CurrentUser() user: JwtPayload,
     @Param('tenantId') tenantId: string,
     @Param('branchId') branchId: string,
     @Param('provider') provider: string,
@@ -27,6 +30,7 @@ export class IntegrationsPlatformController {
       branchId,
       provider,
       environmentRef: String(body.environmentRef ?? ''),
+      actorId: user.sub,
     });
   }
 }

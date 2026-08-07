@@ -261,8 +261,16 @@ function channelTx(
       ),
     },
     integrationConnection: {
-      findUnique: jest.fn<Promise<{ config: Args }>, [FindArgs]>(() =>
-        Promise.resolve({ config: { merchantId: 'merchant-1' } }),
+      // `status` entrou com o kill switch: a decisao de efeito da
+      // materializacao agora exige conexao VIVA alem da matriz.
+      findUnique: jest.fn<
+        Promise<{ config: Args; status: string }>,
+        [FindArgs]
+      >(() =>
+        Promise.resolve({
+          config: { merchantId: 'merchant-1' },
+          status: 'ACTIVE',
+        }),
       ),
     },
     integrationMapping: {
@@ -1392,6 +1400,18 @@ describe('drainProviderCommands: lease do claim IN_FLIGHT', () => {
   function drainHarness() {
     const requeues: UpdateArgs[] = [];
     const prisma = {
+      // O kill switch le status + politica ANTES de qualquer envio: o
+      // harness responde "viva e com autoridade" para os cenarios de lease.
+      integrationConnection: {
+        findUnique: jest.fn<Promise<{ status: string }>, [FindArgs]>(() =>
+          Promise.resolve({ status: 'ACTIVE' }),
+        ),
+      },
+      integrationAuthorityPolicy: {
+        findUnique: jest.fn<Promise<PolicyRow>, [FindArgs]>(() =>
+          Promise.resolve(SOR_POLICY_ROW),
+        ),
+      },
       providerCommandJournal: {
         updateMany: jest.fn((args: UpdateArgs) => {
           requeues.push(args);
@@ -1488,6 +1508,10 @@ describe('drainDueConnections: escoamento desacoplado do sucesso do sync', () =>
   type DrainPrisma = {
     integrationConnection: {
       findMany: jest.Mock<Promise<ConnectionRow[]>, [FindArgs]>;
+      findUnique: jest.Mock<Promise<{ status: string }>, [FindArgs]>;
+    };
+    integrationAuthorityPolicy: {
+      findUnique: jest.Mock<Promise<PolicyRow>, [FindArgs]>;
     };
     providerCommandJournal: {
       updateMany: jest.Mock<Promise<{ count: number }>, [UpdateArgs]>;
@@ -1530,6 +1554,15 @@ describe('drainDueConnections: escoamento desacoplado do sucesso do sync', () =>
       integrationConnection: {
         findMany: jest.fn<Promise<ConnectionRow[]>, [FindArgs]>(() =>
           Promise.resolve(connections),
+        ),
+        // Leitura fresca do kill switch dentro do drain: viva por padrao.
+        findUnique: jest.fn<Promise<{ status: string }>, [FindArgs]>(() =>
+          Promise.resolve({ status: 'ACTIVE' }),
+        ),
+      },
+      integrationAuthorityPolicy: {
+        findUnique: jest.fn<Promise<PolicyRow>, [FindArgs]>(() =>
+          Promise.resolve(SOR_POLICY_ROW),
         ),
       },
       providerCommandJournal: {

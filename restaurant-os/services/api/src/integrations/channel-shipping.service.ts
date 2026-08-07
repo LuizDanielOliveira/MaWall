@@ -22,6 +22,11 @@ import {
   type AdapterContext,
 } from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
+import {
+  loadKillSwitchInput,
+  resolveKillSwitch,
+} from './integration-kill-switch';
+import { integrationEffectBlocked } from './integration-kill-switch.service';
 
 /**
  * Sob Demanda: entregador do PARCEIRO para uma entrega do NOSSO canal.
@@ -630,6 +635,24 @@ export class ChannelShippingService {
         code: 'CHANNEL_SHIPPING_NO_CONNECTION',
         message: 'A conexao usada na cotacao nao esta mais ativa nesta filial.',
       });
+    }
+
+    // KILL SWITCH (matriz de autoridade) ANTES da reserva: chamar entregador
+    // e ESCRITA no provedor com frete pago pela casa. `partner()` ja filtra o
+    // STATUS (ACTIVE/DEGRADED), mas nunca consultava a matriz — uma conexao
+    // rebaixada para modo espelho continuava mobilizando motoboy. O `cancel`
+    // NAO passa por aqui de proposito: cancelar e a porta de SAIDA de um
+    // efeito ja mobilizado, e trancar a saida durante um rebaixamento
+    // deixaria a corrida viva sem ninguem daqui conseguir dispensa-la.
+    const requestGate = resolveKillSwitch(
+      await loadKillSwitchInput(this.prisma, {
+        tenantId: user.tenantId,
+        connectionId: partner.connectionId,
+      }),
+      'COMMAND_PROVIDER',
+    );
+    if (!requestGate.allowed) {
+      throw integrationEffectBlocked('COMMAND_PROVIDER', requestGate.reason);
     }
 
     // Capability checada ANTES da reserva: "o adapter nao sabe fazer isso" nao

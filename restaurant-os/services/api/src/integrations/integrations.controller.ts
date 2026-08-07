@@ -66,6 +66,7 @@ export class IntegrationsController {
       branchId: branch(user),
       provider,
       secret: String(body.secret ?? ''),
+      actorId: user.sub,
     });
   }
 

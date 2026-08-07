@@ -9,6 +9,7 @@ import {
   IntegrationMode,
   Prisma,
 } from '@prisma/client';
+import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { EntitlementsService } from '../commercial/entitlements.service';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
@@ -36,6 +37,7 @@ export class IntegrationConnectionsService {
     private readonly registry: AdapterRegistryService,
     private readonly entitlements: EntitlementsService,
     private readonly secrets: SecretResolverService,
+    private readonly audit: AuditLogService,
   ) {}
 
   providers() {
@@ -838,6 +840,9 @@ export class IntegrationConnectionsService {
     branchId: string;
     provider: string;
     secret: string;
+    /** Quem exerceu o acesso privilegiado (user.sub); vai para a auditoria. */
+    actorId?: string | null;
+    via?: 'api' | 'environment-import';
   }) {
     this.registry.get(input.provider);
     if (!input.secret || input.secret.length > 65_536) {
@@ -851,13 +856,27 @@ export class IntegrationConnectionsService {
     });
     if (!branch)
       throw new BadRequestException('Filial nao encontrada no tenant.');
-    return {
-      secretRef: this.secrets.sealScoped(input.secret, {
-        tenantId: input.tenantId,
-        branchId: input.branchId,
+    const secretRef = this.secrets.sealScoped(input.secret, {
+      tenantId: input.tenantId,
+      branchId: input.branchId,
+      provider: input.provider,
+    });
+    // Acesso privilegiado a segredo deixa trilha SEMPRE (fail-closed: se a
+    // auditoria falhar, a operacao falha). Nunca registra o valor nem a ref
+    // selada — apenas escopo, versao da chave e porta de entrada.
+    await this.audit.create({
+      tenantId: input.tenantId,
+      branchId: input.branchId,
+      userId: input.actorId ?? null,
+      action: 'secret.sealed',
+      entity: 'IntegrationSecret',
+      metadata: {
         provider: input.provider,
-      }),
-    };
+        keyVersion: this.secrets.currentKeyVersion(),
+        via: input.via ?? 'api',
+      },
+    });
+    return { secretRef };
   }
 
   async importEnvironmentSecret(input: {
@@ -865,6 +884,7 @@ export class IntegrationConnectionsService {
     branchId: string;
     provider: string;
     environmentRef: string;
+    actorId?: string | null;
   }) {
     if (!/^env:ROS_INTEGRATION_[A-Z0-9_]{3,108}$/.test(input.environmentRef)) {
       throw new BadRequestException(
@@ -872,7 +892,24 @@ export class IntegrationConnectionsService {
       );
     }
     const secret = await this.secrets.resolve(input.environmentRef);
-    return this.registerSecret({ ...input, secret });
+    // O nome da variavel de ambiente identifica O QUE foi lido sem expor nada:
+    // e a trilha do acesso privilegiado de LEITURA, distinta da selagem.
+    await this.audit.create({
+      tenantId: input.tenantId,
+      branchId: input.branchId,
+      userId: input.actorId ?? null,
+      action: 'secret.env_imported',
+      entity: 'IntegrationSecret',
+      metadata: {
+        provider: input.provider,
+        environmentRef: input.environmentRef,
+      },
+    });
+    return this.registerSecret({
+      ...input,
+      secret,
+      via: 'environment-import',
+    });
   }
 
   context(connection: {

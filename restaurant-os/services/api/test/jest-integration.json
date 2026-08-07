@@ -1,9 +1,5 @@
 {
-  "moduleFileExtensions": [
-    "js",
-    "json",
-    "ts"
-  ],
+  "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": "../src",
   "testEnvironment": "node",
   "testMatch": [
@@ -45,7 +41,9 @@
     "<rootDir>/public-store/public-order-claim.integration.spec.ts",
     "<rootDir>/inventory/stock-negative-guard.integration.spec.ts",
     "<rootDir>/users/street-capability-ceiling.integration.spec.ts",
-    "<rootDir>/database/financial-cascade.integration.spec.ts"
+    "<rootDir>/database/financial-cascade.integration.spec.ts",
+    "<rootDir>/tenants/tenant-provision-idempotency.integration.spec.ts",
+    "<rootDir>/secrets/secret-vault-rotation.integration.spec.ts"
   ],
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"

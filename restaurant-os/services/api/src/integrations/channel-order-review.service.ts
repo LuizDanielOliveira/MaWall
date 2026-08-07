@@ -38,6 +38,11 @@ import { partnerDefinitelyRefused } from './channel-shipping.service';
 import type { AdapterContext } from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import {
+  loadKillSwitchInput,
+  resolveKillSwitch,
+} from './integration-kill-switch';
+import { integrationEffectBlocked } from './integration-kill-switch.service';
+import {
   resolveAuthority,
   type AuthorityPolicyInput,
 } from './integration-authority';
@@ -1124,6 +1129,23 @@ export class ChannelOrderReviewService {
         code: 'CHANNEL_DISPUTE_EXPIRED',
         message: 'O prazo desta disputa venceu; o parceiro resolve sozinho.',
       });
+    }
+
+    // KILL SWITCH antes de claim e de rede: responder disputa e ESCRITA no
+    // provedor com dinheiro na ponta (aceitar = reembolsar). `partnerAdapter`
+    // resolve a conexao SEM filtrar status, entao sem esta linha uma conexao
+    // PAUSED/DISCONNECTED — ou uma matriz rebaixada para espelho — continuava
+    // aceitando reembolso no iFood depois de o operador "desligar tudo".
+    // Mesma capability e mesmo 409 das escritas de merchant.
+    const disputeGate = resolveKillSwitch(
+      await loadKillSwitchInput(this.prisma, {
+        tenantId: user.tenantId,
+        connectionId: dispute.connectionId,
+      }),
+      'COMMAND_PROVIDER',
+    );
+    if (!disputeGate.allowed) {
+      throw integrationEffectBlocked('COMMAND_PROVIDER', disputeGate.reason);
     }
 
     const partner = await this.partnerAdapter(

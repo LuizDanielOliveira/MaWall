@@ -5,10 +5,16 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
-import { AccountActionTokenType } from '@prisma/client';
-import { randomBytes } from 'node:crypto';
+import {
+  AccountActionTokenType,
+  OnboardingRunStatus,
+  Prisma,
+  ProvisionAttemptStatus,
+} from '@prisma/client';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { AuditLogService } from '../audit/audit.service';
 import { IdentityActionService } from '../auth/identity-action.service';
+import { commercialOperationFingerprint } from '../commercial/commercial-idempotency';
 import { CommercialProvisioningService } from '../commercial/commercial-provisioning.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
@@ -19,7 +25,94 @@ type ProvisionTenantInput = {
   ownerName: string;
   ownerEmail: string;
   branchName?: string;
+  /**
+   * Chave de operacao do run de onboarding. Replay com a mesma chave devolve o
+   * tenant original em vez de provisionar de novo. Quando ausente, uma chave e
+   * gerada e devolvida na resposta (rollback e journal continuam possiveis).
+   */
+  onboardingRunId?: string;
 };
+
+/** Entrada do journal do run: cada etapa carrega timestamp e ator. */
+type ProvisionJournalEntry = {
+  step: string;
+  at: string;
+  actor: string;
+  details?: Prisma.InputJsonObject;
+};
+
+const PROVISION_ATTEMPT_SELECT = {
+  id: true,
+  onboardingRunId: true,
+  tenantId: true,
+  operationFingerprint: true,
+  status: true,
+  requestedBy: true,
+  ownerEmail: true,
+  tenantName: true,
+  tenantSlug: true,
+  journal: true,
+  completedAt: true,
+  rolledBackAt: true,
+  rolledBackBy: true,
+  rollbackReason: true,
+  createdAt: true,
+} satisfies Prisma.ProvisionAttemptSelect;
+
+type ProvisionAttemptRecord = Prisma.ProvisionAttemptGetPayload<{
+  select: typeof PROVISION_ATTEMPT_SELECT;
+}>;
+
+function journalEntry(
+  actor: string,
+  step: string,
+  details?: Prisma.InputJsonObject,
+): ProvisionJournalEntry {
+  return {
+    step,
+    at: new Date().toISOString(),
+    actor,
+    ...(details ? { details } : {}),
+  };
+}
+
+function journalJson(entries: ProvisionJournalEntry[]): Prisma.InputJsonValue {
+  return entries;
+}
+
+function appendJournal(
+  existing: Prisma.JsonValue,
+  entries: ProvisionJournalEntry[],
+): Prisma.InputJsonValue {
+  const base = Array.isArray(existing) ? existing : [];
+  return [...base, ...entries];
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+  );
+}
+
+function provisionRunRolledBack() {
+  return new ConflictException({
+    code: 'PROVISION_RUN_ROLLED_BACK',
+    message:
+      'Este run de onboarding foi revertido; use uma chave nova para provisionar de novo.',
+  });
+}
+
+/**
+ * Sentinela interna da reemissao de convite: aborta a transacao (revertendo o
+ * token recem-criado) sem virar erro HTTP — o replay devolve o tenant sem
+ * activation, como no caminho ja-ativado.
+ */
+class ReissueAbortedError extends Error {
+  constructor() {
+    super('Reemissao abortada: o titular ja ativou a conta.');
+  }
+}
 
 function slugify(value: string): string {
   return (
@@ -216,12 +309,32 @@ export class TenantsService {
   /**
    * Cria uma conta nova (tenant) completa: clona os cargos+permissões da
    * conta-modelo, cria a filial e o usuário dono. Tudo numa transação.
+   *
+   * Idempotente por `onboardingRunId`: o indice unico de `ProvisionAttempt` e
+   * quem decide a corrida no banco — duas conexoes com a mesma chave convergem
+   * para UM tenant (a perdedora reverte a transacao inteira, sem orfaos, e o
+   * replay devolve o tenant original). Cada etapa fica registrada no journal
+   * do run com timestamp e ator.
    */
   async provision(input: ProvisionTenantInput, actorEmail: string) {
     const email = input.ownerEmail.trim().toLowerCase();
     const name = input.name.trim();
     if (name.length < 2) {
       throw new BadRequestException('Nome da conta muito curto.');
+    }
+    const branchName = (input.branchName ?? 'Matriz').trim() || 'Matriz';
+    const onboardingRunId = input.onboardingRunId?.trim() || randomUUID();
+    const fingerprint = commercialOperationFingerprint({
+      operation: 'tenant-provision',
+      name,
+      ownerName: input.ownerName.trim(),
+      ownerEmail: email,
+      branchName,
+    });
+
+    const priorAttempt = await this.findAttempt(onboardingRunId);
+    if (priorAttempt) {
+      return this.replayProvision(priorAttempt, fingerprint, actorEmail);
     }
 
     const existingUser = await this.prisma.user.findUnique({
@@ -254,111 +367,591 @@ export class TenantsService {
     // a propria credencial ao consumir o convite de uso unico.
     const passwordHash = await argon2.hash(randomBytes(48).toString('hex'));
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      const tenant = await tx.tenant.create({ data: { name, slug } });
-      await this.commercialProvisioning.provisionTrialWithin(
-        tx,
-        tenant.id,
-        actorEmail,
+    const journal: ProvisionJournalEntry[] = [
+      journalEntry(actorEmail, 'run.accepted', {
+        onboardingRunId,
+        ownerEmail: email,
+      }),
+    ];
+
+    try {
+      const result = await this.prisma.$transaction(
+        async (tx) =>
+          this.provisionWithin(tx, {
+            name,
+            slug,
+            branchName,
+            email,
+            ownerName: input.ownerName,
+            passwordHash,
+            template,
+            ownerRoleTemplate,
+            actorEmail,
+            onboardingRunId,
+            fingerprint,
+            journal,
+          }),
+        { maxWait: 10_000, timeout: 20_000 },
       );
-
-      await this.capacity.assertBranchCreationAllowedWithin(tx, tenant.id);
-
-      const branch = await tx.branch.create({
-        data: {
-          tenantId: tenant.id,
-          name: (input.branchName ?? 'Matriz').trim() || 'Matriz',
-          slug: slugify(input.branchName ?? 'matriz'),
+      return {
+        id: result.tenant.id,
+        name: result.tenant.name,
+        slug: result.tenant.slug,
+        ownerEmail: email,
+        onboardingRunId,
+        replayed: false as const,
+        activation: {
+          expiresAt: result.invite.expiresAt,
+          actionUrl: this.identityActions.actionUrl(
+            result.invite,
+            AccountActionTokenType.OWNER_INVITE,
+          ),
         },
-      });
-
-      // Conta nova já nasce operacional: estações + mapa do salão padrão.
-      await seedDefaultFloorMap(tx, tenant.id, branch.id);
-
-      // Clona cada cargo do template + suas permissões para o novo tenant.
-      let ownerRoleId = '';
-      for (const role of template.roles) {
-        const created = await tx.role.create({
-          data: {
-            tenantId: tenant.id,
-            key: role.key,
-            name: role.name,
-            description: role.description,
-            isSystem: role.isSystem,
-          },
-        });
-        if (role.id === ownerRoleTemplate.id) {
-          ownerRoleId = created.id;
+      };
+    } catch (error) {
+      // Corrida entre conexoes: a perdedora colide em um indice unico (chave
+      // do run, e-mail do dono ou slug). Se o vencedor gravou o MESMO run,
+      // devolve o tenant original; caso contrario e conflito genuino.
+      if (isUniqueViolation(error)) {
+        const attempt = await this.findAttempt(onboardingRunId);
+        if (attempt) {
+          return this.replayProvision(attempt, fingerprint, actorEmail);
         }
-        if (role.permissions.length > 0) {
-          await tx.rolePermission.createMany({
-            data: role.permissions.map((rp) => ({
-              roleId: created.id,
-              permissionId: rp.permissionId,
-            })),
-          });
-        }
+        throw new ConflictException(
+          'Provisionamento concorrente detectado; tente novamente.',
+        );
       }
+      throw error;
+    }
+  }
 
-      await this.capacity.assertUserActivationAllowedWithin(tx, tenant.id);
-      const owner = await tx.user.create({
-        data: {
-          tenantId: tenant.id,
-          branchId: branch.id,
-          name: input.ownerName.trim() || name,
-          email,
-          passwordHash,
-          status: 'ACTIVE',
-        },
-      });
-      if (ownerRoleId) {
-        await tx.userRole.create({
-          data: {
-            tenantId: tenant.id,
-            userId: owner.id,
-            roleId: ownerRoleId,
-          },
-        });
-      }
+  private async provisionWithin(
+    tx: Prisma.TransactionClient,
+    input: {
+      name: string;
+      slug: string;
+      branchName: string;
+      email: string;
+      ownerName: string;
+      passwordHash: string;
+      template: {
+        roles: Array<{
+          id: string;
+          key: string;
+          name: string;
+          description: string | null;
+          isSystem: boolean;
+          permissions: Array<{ permissionId: string }>;
+        }>;
+      };
+      ownerRoleTemplate: { id: string };
+      actorEmail: string;
+      onboardingRunId: string;
+      fingerprint: string;
+      journal: ProvisionJournalEntry[];
+    },
+  ) {
+    const { actorEmail, email } = input;
+    const record = (step: string, details?: Prisma.InputJsonObject) =>
+      input.journal.push(journalEntry(actorEmail, step, details));
+    const tenant = await tx.tenant.create({
+      data: { name: input.name, slug: input.slug },
+    });
+    record('tenant.created', { tenantId: tenant.id, slug: tenant.slug });
 
-      const invite = await this.identityActions.issueWithin(tx, {
-        userId: owner.id,
-        type: AccountActionTokenType.OWNER_INVITE,
-        createdBy: actorEmail,
-      });
-
-      // Provisionamento e auditoria formam uma unica unidade: se o registro
-      // obrigatorio falhar, a conta e o convite tambem sao revertidos.
-      await this.auditLogService.createWithin(tx, {
-        tenantId: tenant.id,
-        branchId: branch.id,
-        userId: owner.id,
-        action: 'platform.tenant_provisioned',
-        entity: 'Tenant',
-        entityId: tenant.id,
-        metadata: {
-          name: tenant.name,
-          ownerEmail: email,
-          by: actorEmail,
-          inviteExpiresAt: invite.expiresAt.toISOString(),
-        },
-      });
-
-      return { tenant, branch, owner, invite };
+    const subscription = await this.commercialProvisioning.provisionTrialWithin(
+      tx,
+      tenant.id,
+      actorEmail,
+    );
+    record('trial.provisioned', {
+      subscriptionId: subscription.id,
+      trialEndsAt: subscription.trialEndsAt?.toISOString() ?? null,
     });
 
-    return {
-      id: result.tenant.id,
-      name: result.tenant.name,
-      slug: result.tenant.slug,
-      ownerEmail: email,
-      activation: {
-        expiresAt: result.invite.expiresAt,
-        actionUrl: this.identityActions.actionUrl(
-          result.invite,
-          AccountActionTokenType.OWNER_INVITE,
-        ),
+    await this.capacity.assertBranchCreationAllowedWithin(tx, tenant.id);
+
+    const branch = await tx.branch.create({
+      data: {
+        tenantId: tenant.id,
+        name: input.branchName,
+        slug: slugify(input.branchName),
       },
+    });
+    record('branch.created', { branchId: branch.id, name: branch.name });
+
+    // Conta nova já nasce operacional: estações + mapa do salão padrão.
+    await seedDefaultFloorMap(tx, tenant.id, branch.id);
+    record('floor_map.seeded', { branchId: branch.id });
+
+    // Clona cada cargo do template + suas permissões para o novo tenant.
+    let ownerRoleId = '';
+    for (const role of input.template.roles) {
+      const created = await tx.role.create({
+        data: {
+          tenantId: tenant.id,
+          key: role.key,
+          name: role.name,
+          description: role.description,
+          isSystem: role.isSystem,
+        },
+      });
+      if (role.id === input.ownerRoleTemplate.id) {
+        ownerRoleId = created.id;
+      }
+      if (role.permissions.length > 0) {
+        await tx.rolePermission.createMany({
+          data: role.permissions.map((rp) => ({
+            roleId: created.id,
+            permissionId: rp.permissionId,
+          })),
+        });
+      }
+    }
+    record('roles.cloned', {
+      count: input.template.roles.length,
+      ownerRoleId: ownerRoleId || null,
+    });
+
+    await this.capacity.assertUserActivationAllowedWithin(tx, tenant.id);
+    const owner = await tx.user.create({
+      data: {
+        tenantId: tenant.id,
+        branchId: branch.id,
+        name: input.ownerName.trim() || input.name,
+        email,
+        passwordHash: input.passwordHash,
+        status: 'ACTIVE',
+      },
+    });
+    record('owner.created', { userId: owner.id, email });
+    if (ownerRoleId) {
+      await tx.userRole.create({
+        data: {
+          tenantId: tenant.id,
+          userId: owner.id,
+          roleId: ownerRoleId,
+        },
+      });
+      record('owner_role.assigned', { roleId: ownerRoleId });
+    }
+
+    const invite = await this.identityActions.issueWithin(tx, {
+      userId: owner.id,
+      type: AccountActionTokenType.OWNER_INVITE,
+      createdBy: actorEmail,
+    });
+    record('invite.issued', { expiresAt: invite.expiresAt.toISOString() });
+
+    // Provisionamento e auditoria formam uma unica unidade: se o registro
+    // obrigatorio falhar, a conta e o convite tambem sao revertidos.
+    await this.auditLogService.createWithin(tx, {
+      tenantId: tenant.id,
+      branchId: branch.id,
+      userId: owner.id,
+      action: 'platform.tenant_provisioned',
+      entity: 'Tenant',
+      entityId: tenant.id,
+      metadata: {
+        name: tenant.name,
+        ownerEmail: email,
+        by: actorEmail,
+        onboardingRunId: input.onboardingRunId,
+        inviteExpiresAt: invite.expiresAt.toISOString(),
+      },
+    });
+    record('run.completed', { tenantId: tenant.id });
+
+    // A escrita que decide a corrida: o indice unico de onboardingRunId so
+    // deixa UMA transacao materializar este run.
+    await tx.provisionAttempt.create({
+      data: {
+        onboardingRunId: input.onboardingRunId,
+        tenantId: tenant.id,
+        operationFingerprint: input.fingerprint,
+        status: ProvisionAttemptStatus.COMPLETED,
+        requestedBy: actorEmail,
+        ownerEmail: email,
+        tenantName: tenant.name,
+        tenantSlug: tenant.slug,
+        journal: journalJson(input.journal),
+        completedAt: new Date(),
+      },
+    });
+
+    return { tenant, branch, owner, invite };
+  }
+
+  /** Journal do run de onboarding: etapas com timestamp e ator. */
+  async provisionRun(onboardingRunId: string) {
+    const attempt = await this.findAttempt(onboardingRunId);
+    if (!attempt) {
+      throw new NotFoundException('Run de provisionamento nao encontrado.');
+    }
+    return attempt;
+  }
+
+  /**
+   * Replay: a mesma chave devolve o tenant original, sem duplicar nada.
+   *
+   * Se o dono ainda nao ativou a conta, o convite e reemitido (revogando o
+   * anterior): o caso tipico de replay e o super-admin que perdeu a resposta
+   * original e precisa do link de ativacao. As leituras daqui sao apenas
+   * fast-path SEM lock: a decisao final de reemitir acontece dentro da
+   * transacao de `reissueInvite`, com o estado revalidado sob o advisory lock.
+   */
+  private async replayProvision(
+    attempt: ProvisionAttemptRecord,
+    fingerprint: string,
+    actorEmail: string,
+  ) {
+    if (attempt.operationFingerprint !== fingerprint) {
+      throw new ConflictException({
+        code: 'PROVISION_IDEMPOTENCY_KEY_REUSED',
+        message: 'A chave do run de onboarding ja foi usada com outro payload.',
+      });
+    }
+    if (attempt.status === ProvisionAttemptStatus.ROLLED_BACK) {
+      throw provisionRunRolledBack();
+    }
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: attempt.tenantId },
+      select: { id: true, name: true, slug: true },
+    });
+    if (!tenant) {
+      throw new ConflictException(
+        'O tenant deste run nao existe mais; execute o rollback do run para reconciliar o registro.',
+      );
+    }
+    const owner = await this.prisma.user.findFirst({
+      where: { tenantId: attempt.tenantId, email: attempt.ownerEmail },
+      select: { id: true, branchId: true, passwordConfiguredAt: true },
+    });
+
+    let activation: { expiresAt: Date; actionUrl: string } | null = null;
+    if (owner && !owner.passwordConfiguredAt) {
+      const invite = await this.reissueInvite(attempt, owner, actorEmail);
+      if (invite) {
+        activation = {
+          expiresAt: invite.expiresAt,
+          actionUrl: this.identityActions.actionUrl(
+            invite,
+            AccountActionTokenType.OWNER_INVITE,
+          ),
+        };
+      }
+    }
+
+    return {
+      id: tenant.id,
+      name: tenant.name,
+      slug: tenant.slug,
+      ownerEmail: attempt.ownerEmail,
+      onboardingRunId: attempt.onboardingRunId,
+      replayed: true as const,
+      activation,
     };
   }
+
+  /**
+   * Reemite o convite do dono sob o advisory lock do run, revalidando o que a
+   * decisao pre-transacao leu SEM lock (TOCTOU):
+   *
+   *  - o attempt precisa continuar COMPLETED — um rollback concorrente que
+   *    venceu o lock primeiro vira o 409 mapeado, nunca P2003 cru;
+   *  - o dono precisa continuar sem senha propria. A releitura acontece DEPOIS
+   *    do issue de proposito: o revoke do convite antigo disputa a MESMA linha
+   *    de token que o complete() do titular consome, entao uma ativacao
+   *    commitada e necessariamente visivel nesta releitura. Se o dono ativou,
+   *    a transacao inteira e revertida e o token novo nunca chega a existir —
+   *    um link stale jamais sobrevive a ativacao para tomar a senha do dono.
+   *
+   * Devolve `null` quando a reemissao foi abortada (conta ja ativada): o
+   * chamador responde com o mesmo shape do caminho ja-ativado, sem activation.
+   */
+  private async reissueInvite(
+    attempt: ProvisionAttemptRecord,
+    owner: { id: string; branchId: string | null },
+    actorEmail: string,
+  ) {
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          await lockProvisionRun(tx, attempt.onboardingRunId);
+          const current = await tx.provisionAttempt.findUnique({
+            where: { onboardingRunId: attempt.onboardingRunId },
+            select: { status: true, journal: true, tenantId: true },
+          });
+          if (!current || current.status !== ProvisionAttemptStatus.COMPLETED) {
+            throw provisionRunRolledBack();
+          }
+          let issued: Awaited<ReturnType<IdentityActionService['issueWithin']>>;
+          try {
+            issued = await this.identityActions.issueWithin(tx, {
+              userId: owner.id,
+              type: AccountActionTokenType.OWNER_INVITE,
+              createdBy: actorEmail,
+            });
+          } catch (error) {
+            if (
+              error instanceof Prisma.PrismaClientKnownRequestError &&
+              error.code === 'P2003'
+            ) {
+              // O dono deste run ja nao existe (removido por outro caminho):
+              // trate como run revertido em vez de vazar um erro cru.
+              throw provisionRunRolledBack();
+            }
+            throw error;
+          }
+          const freshOwner = await tx.user.findUnique({
+            where: {
+              tenantId_id: { tenantId: attempt.tenantId, id: owner.id },
+            },
+            select: { passwordConfiguredAt: true },
+          });
+          if (!freshOwner || freshOwner.passwordConfiguredAt) {
+            throw new ReissueAbortedError();
+          }
+          await tx.provisionAttempt.update({
+            where: {
+              onboardingRunId: attempt.onboardingRunId,
+              tenantId: attempt.tenantId,
+            },
+            data: {
+              journal: appendJournal(current.journal, [
+                journalEntry(actorEmail, 'invite.reissued', {
+                  expiresAt: issued.expiresAt.toISOString(),
+                }),
+              ]),
+            },
+          });
+          await this.auditLogService.createWithin(tx, {
+            tenantId: attempt.tenantId,
+            branchId: owner.branchId,
+            userId: owner.id,
+            action: 'platform.tenant_provision_replayed',
+            entity: 'Tenant',
+            entityId: attempt.tenantId,
+            metadata: {
+              by: actorEmail,
+              onboardingRunId: attempt.onboardingRunId,
+              inviteExpiresAt: issued.expiresAt.toISOString(),
+            },
+          });
+          return issued;
+        },
+        { maxWait: 10_000, timeout: 20_000 },
+      );
+    } catch (error) {
+      if (error instanceof ReissueAbortedError) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Rollback de um provisionamento nunca ativado. Fail-closed: qualquer sinal
+   * de vida (dono ativado, onboarding concluido, dado operacional) recusa a
+   * remocao. Idempotente por onboardingRunId; o journal registra o desfecho.
+   */
+  async rollbackProvision(
+    onboardingRunId: string,
+    actorEmail: string,
+    reason?: string,
+  ) {
+    const trimmedReason = reason?.trim() || null;
+    if (trimmedReason && trimmedReason.length > 500) {
+      throw new BadRequestException(
+        'O motivo do rollback excede o limite de 500 caracteres.',
+      );
+    }
+    return this.prisma.$transaction(
+      async (tx) => {
+        await lockProvisionRun(tx, onboardingRunId);
+        const attempt = await tx.provisionAttempt.findUnique({
+          where: { onboardingRunId },
+          select: { ...PROVISION_ATTEMPT_SELECT, tenantId: true },
+        });
+        if (!attempt) {
+          throw new NotFoundException('Run de provisionamento nao encontrado.');
+        }
+        if (attempt.status === ProvisionAttemptStatus.ROLLED_BACK) {
+          return {
+            onboardingRunId,
+            tenantId: attempt.tenantId,
+            status: attempt.status,
+            rolledBackAt: attempt.rolledBackAt,
+            alreadyRolledBack: true as const,
+            deleted: null,
+          };
+        }
+        const now = new Date();
+        const tenant = await tx.tenant.findUnique({
+          where: { id: attempt.tenantId },
+          select: { id: true },
+        });
+        if (!tenant) {
+          // Reconciliacao: o tenant desapareceu por outro caminho. O registro
+          // do run e fechado sem apagar nada.
+          const reconciled = await tx.provisionAttempt.update({
+            where: { onboardingRunId, tenantId: attempt.tenantId },
+            data: {
+              status: ProvisionAttemptStatus.ROLLED_BACK,
+              rolledBackAt: now,
+              rolledBackBy: actorEmail,
+              rollbackReason: trimmedReason,
+              journal: appendJournal(attempt.journal, [
+                journalEntry(actorEmail, 'rollback.reconciled', {
+                  reason: trimmedReason,
+                }),
+              ]),
+            },
+          });
+          return {
+            onboardingRunId,
+            tenantId: attempt.tenantId,
+            status: reconciled.status,
+            rolledBackAt: reconciled.rolledBackAt,
+            alreadyRolledBack: false as const,
+            deleted: null,
+          };
+        }
+
+        const [activatedUsers, completedRuns, orders, bills] =
+          await Promise.all([
+            tx.user.count({
+              where: {
+                tenantId: attempt.tenantId,
+                passwordConfiguredAt: { not: null },
+              },
+            }),
+            tx.onboardingRun.count({
+              where: {
+                tenantId: attempt.tenantId,
+                status: OnboardingRunStatus.COMPLETED,
+              },
+            }),
+            tx.order.count({ where: { tenantId: attempt.tenantId } }),
+            tx.bill.count({ where: { tenantId: attempt.tenantId } }),
+          ]);
+        if (activatedUsers > 0) {
+          throw new ConflictException(
+            'Rollback recusado: o titular ja ativou a conta.',
+          );
+        }
+        if (completedRuns > 0) {
+          throw new ConflictException(
+            'Rollback recusado: existe onboarding concluido para este tenant.',
+          );
+        }
+        if (orders > 0 || bills > 0) {
+          throw new ConflictException(
+            'Rollback recusado: o tenant possui dados operacionais.',
+          );
+        }
+
+        const branches = await tx.branch.count({
+          where: { tenantId: attempt.tenantId },
+        });
+        // O invariante real (a checagem acima e so mensagem amigavel): apenas
+        // usuarios NUNCA ativados sao removiveis. Se alguem ativou entre a
+        // checagem e o delete, a linha sobrevive e o rollback aborta aqui.
+        const deletedUsers = await tx.user.deleteMany({
+          where: { tenantId: attempt.tenantId, passwordConfiguredAt: null },
+        });
+        const survivors = await tx.user.count({
+          where: { tenantId: attempt.tenantId },
+        });
+        if (survivors > 0) {
+          throw new ConflictException(
+            'Rollback recusado: o titular ja ativou a conta.',
+          );
+        }
+        const deletedRuns = await tx.onboardingRun.deleteMany({
+          where: { tenantId: attempt.tenantId },
+        });
+        const deletedSubscriptions = await tx.tenantSubscription.deleteMany({
+          where: { tenantId: attempt.tenantId },
+        });
+        try {
+          await tx.tenant.delete({ where: { id: attempt.tenantId } });
+        } catch (error) {
+          if (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === 'P2003'
+          ) {
+            throw new ConflictException(
+              'Rollback recusado: o tenant possui registros que impedem a remocao.',
+            );
+          }
+          throw error;
+        }
+
+        const deleted = {
+          users: deletedUsers.count,
+          onboardingRuns: deletedRuns.count,
+          subscriptions: deletedSubscriptions.count,
+          branches,
+        };
+        const updated = await tx.provisionAttempt.update({
+          where: { onboardingRunId, tenantId: attempt.tenantId },
+          data: {
+            status: ProvisionAttemptStatus.ROLLED_BACK,
+            rolledBackAt: now,
+            rolledBackBy: actorEmail,
+            rollbackReason: trimmedReason,
+            journal: appendJournal(attempt.journal, [
+              journalEntry(actorEmail, 'rollback.requested', {
+                reason: trimmedReason,
+              }),
+              journalEntry(actorEmail, 'rollback.completed', { deleted }),
+            ]),
+          },
+        });
+        // AuditLog nao tem FK para Tenant: a trilha sobrevive a remocao.
+        await this.auditLogService.createWithin(tx, {
+          tenantId: attempt.tenantId,
+          branchId: null,
+          userId: null,
+          action: 'platform.tenant_provision_rolled_back',
+          entity: 'Tenant',
+          entityId: attempt.tenantId,
+          metadata: {
+            by: actorEmail,
+            onboardingRunId,
+            reason: trimmedReason,
+            ownerEmail: attempt.ownerEmail,
+            deleted,
+          },
+        });
+        return {
+          onboardingRunId,
+          tenantId: attempt.tenantId,
+          status: updated.status,
+          rolledBackAt: updated.rolledBackAt,
+          alreadyRolledBack: false as const,
+          deleted,
+        };
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
+  }
+
+  private findAttempt(onboardingRunId: string) {
+    return this.prisma.provisionAttempt.findUnique({
+      where: { onboardingRunId },
+      select: { ...PROVISION_ATTEMPT_SELECT, tenantId: true },
+    });
+  }
+}
+
+/** Serializa replay/rollback do mesmo run: a chave e o proprio runId. */
+async function lockProvisionRun(
+  tx: Prisma.TransactionClient,
+  onboardingRunId: string,
+) {
+  await tx.$queryRaw(
+    Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`tenant-provision:${onboardingRunId}`}, 0)) IS NULL AS "locked"`,
+  );
 }

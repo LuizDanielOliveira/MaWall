@@ -1,0 +1,18 @@
+{
+  "id": "order-1",
+  "displayId": "7352",
+  "createdAt": "2026-08-01T12:00:00Z",
+  "orderType": "DELIVERY",
+  "total": { "orderAmount": 59.9, "deliveryFee": 8.0 },
+  "payments": { "prepaid": 59.9, "pending": 0 },
+  "items": [
+    {
+      "id": "item-1",
+      "externalCode": "SKU-COMBO",
+      "name": "Combo",
+      "quantity": 2,
+      "unitPrice": 29.95,
+      "totalPrice": 59.9
+    }
+  ]
+}

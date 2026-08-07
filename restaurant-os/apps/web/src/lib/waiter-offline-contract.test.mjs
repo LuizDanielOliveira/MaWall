@@ -4,6 +4,8 @@ import test from "node:test";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
+// Kernel compartilhado (packages/offline-sync) + adapter do waiter.
+const core = await read("../../../../packages/offline-sync/src/index.ts");
 const queue = await read("../waiter/offline-queue.ts");
 const queueSchema = await read("../waiter/offline-queue-schema.ts");
 const shell = await read("../waiter/WaiterShell.tsx");
@@ -16,19 +18,24 @@ const thermal = await read("./thermal-printer.ts");
 
 test("fila offline reusa a MESMA chave de idempotencia no replay", () => {
   assert.match(
-    queue,
-    /const idempotencyKey = newIdempotencyKey\(\);[\s\S]*?replayQueuedMutation<T>\(token, spec, idempotencyKey\)/,
+    core,
+    /const idempotencyKey = newId\(\);[\s\S]*?transport\.replay\(token, spec, idempotencyKey\)/,
     "a primeira tentativa recebe uma chave propria",
   );
   assert.match(
-    queue,
-    /enqueueOfflineMutation\([\s\S]*?normalizedScope,[\s\S]*?labelKey,[\s\S]*?spec,[\s\S]*?idempotencyKey/,
+    core,
+    /enqueue\(normalizedScope, labelKey, spec, idempotencyKey\)/,
     "a falha de rede persiste a MESMA chave usada na primeira tentativa",
   );
   assert.match(
-    queue,
-    /replayQueuedMutation\(token, head\.spec, head\.idempotencyKey\)/,
+    core,
+    /transport\.replay\(token, head\.spec, head\.idempotencyKey\)/,
     "o replay envia a chave ORIGINAL — exactly-once no servidor",
+  );
+  assert.match(
+    queue,
+    /newId: newIdempotencyKey/,
+    "o adapter liga o gerador de chaves real do app ao kernel",
   );
   assert.match(
     api,
@@ -39,33 +46,48 @@ test("fila offline reusa a MESMA chave de idempotencia no replay", () => {
 
 test("fila e dead-letter sao isoladas por tenant, filial e usuario", () => {
   assert.match(
-    queue,
-    /type OfflineQueueScope = \{[\s\S]*?tenantId: string;[\s\S]*?branchId: string \| null;[\s\S]*?userId: string;/,
+    core,
+    /type OfflineSyncScope = \{[\s\S]*?tenantId: string;[\s\S]*?branchId: string \| null;[\s\S]*?userId: string;/,
   );
   assert.match(
-    queue,
+    core,
     /"v1"[\s\S]*?`tenant=\$\{[\s\S]*?branch=[\s\S]*?`user=\$\{/,
   );
-  assert.match(queue, /storageKey\(STORAGE_KEY, scope\)/);
+  assert.match(core, /storageKey\(queueStorageKey, scope\)/);
   assert.match(
-    queue,
-    /storageKey\(DEAD_LETTER_STORAGE_KEY, normalizedStorageScope\)/,
+    core,
+    /storageKey\(deadLetterStorageKey, normalizedStorageScope\)/,
   );
-  assert.match(queue, /scope: normalizedScope/);
+  assert.match(core, /scope: normalizedScope/);
   assert.match(
-    queue,
+    core,
     /if \(!entryScope \|\| !sameScope\(entryScope, normalizedScope\)\)[\s\S]*?"identity_mismatch"/,
     "payload adulterado nunca e executado com o cookie da identidade atual",
   );
-  assert.match(queue, /volatileDroppedCounts = new Map<string, number>/);
+  assert.match(core, /volatileDroppedCounts = new Map<string, number>/);
+  assert.match(
+    queue,
+    /queueStorageKey: "ros-waiter-offline-queue"/,
+    "a chave fisica do storage do waiter nao muda com a extracao",
+  );
+  assert.match(
+    queue,
+    /deadLetterStorageKey: "ros-waiter-offline-dead-letter"/,
+    "a dead-letter persistida sobrevive a extracao sem migracao",
+  );
   assert.match(shell, /offlineQueueScopeFor\(user\)/);
   assert.match(order, /offlineQueueScopeFor\(user\)/);
   assert.match(tableDetail, /offlineQueueScopeFor\(user\)/);
 });
 
 test("payload persistido passa por schema e allowlist antes de qualquer replay", () => {
-  assert.match(queue, /parsePersistedQueue\(raw\)/);
-  assert.match(queue, /validateQueuedMutationInput\(labelKey, spec\)/);
+  assert.match(core, /allowlist\.parsePersistedQueue\(raw\)/);
+  assert.match(core, /allowlist\.validateInput\(labelKey, spec\)/);
+  assert.match(
+    queue,
+    /allowlist: waiterOfflineAllowlist/,
+    "o adapter injeta a allowlist do waiter no kernel",
+  );
   assert.match(
     queueSchema,
     /\^\\\/tables\\\/[\s\S]*?\\\/status\$/,
@@ -77,13 +99,13 @@ test("payload persistido passa por schema e allowlist antes de qualquer replay",
     "item de pedido usa rota ancorada",
   );
   assert.doesNotMatch(
-    queue,
+    core,
     /JSON\.parse\(raw\) as QueuedMutation\[\]/,
     "cast TypeScript nao substitui validacao em runtime",
   );
-  assert.match(queue, /recordInvalidPersistedMutations/);
-  assert.match(queue, /reason: "invalid_payload"/);
-  assert.match(queue, /context: safeMutationContext\(entry\.spec\)/);
+  assert.match(core, /recordInvalidPersistedMutations/);
+  assert.match(core, /reason: "invalid_payload"/);
+  assert.match(core, /context: allowlist\.safeContext\(entry\.spec\)/);
 });
 
 test("so erro de REDE entra na fila; recusa do servidor nunca", () => {
@@ -93,14 +115,52 @@ test("so erro de REDE entra na fila; recusa do servidor nunca", () => {
     "apiFetch representa falha de transporte como ApiError status zero",
   );
   assert.match(
-    queue,
-    /error instanceof ApiError &&[\s\S]*?error\.status >= 400 &&[\s\S]*?error\.status < 500/,
-    "4xx no replay descarta o item (o mundo mudou) em vez de travar a fila",
+    core,
+    /if \(!transport\.isNetworkError\(error\)\) throw error;/,
+    "resposta HTTP real continua fora da fila para nao mascarar o dominio",
   );
   assert.match(
     order,
     /executeOfflineMutation<Order>/,
     "as mutacoes elegiveis passam pelo executor que distingue rede de dominio",
+  );
+});
+
+test("408/425/429 sao transitorios: re-tentam com backoff e nunca viram dead-letter", () => {
+  assert.match(
+    core,
+    /DEFAULT_TRANSIENT_STATUSES[\s\S]*?\[408, 425, 429\]/,
+    "o conjunto transitorio padrao cobre timeout, too-early e rate-limit",
+  );
+  assert.match(
+    core,
+    /status !== null &&[\s\S]*?status >= 400 &&[\s\S]*?status < 500 &&[\s\S]*?!transientStatuses\.has\(status\)/,
+    "somente 4xx PERMANENTE descarta o item (o mundo mudou)",
+  );
+  assert.match(
+    core,
+    /scheduleTransientRetry\(normalizedScope, error\)/,
+    "transitorio mantem o item na fila e agenda o retry",
+  );
+  assert.match(
+    core,
+    /const context = onlineFlushContext;[\s\S]*?if \(!context \|\| !sameScope\(context\.scope, scope\)\) return;[\s\S]*?void flush\(context\.token, context\.scope\)/,
+    "o retry agendado so dispara sob a identidade ainda registrada, com o token registrado no disparo — nunca com credencial/identidade capturada no agendamento",
+  );
+  assert.doesNotMatch(
+    core,
+    /scheduleTransientRetry\(\s*token/,
+    "o agendamento do retry nao captura o token da passada que falhou",
+  );
+  assert.match(
+    core,
+    /baseDelayMs \* 2 \*\* \(attempt - 1\)/,
+    "o retry usa backoff exponencial",
+  );
+  assert.match(
+    core,
+    /transport\.retryAfterMs\?\.\(error\)/,
+    "Retry-After do servidor tem prioridade quando o transporte souber ler",
   );
 });
 
@@ -206,7 +266,7 @@ test("shell mostra o backlog offline e sincroniza no evento online", () => {
     "badge visivel com a contagem pendente",
   );
   assert.match(
-    queue,
+    core,
     /addEventListener\("online", handleOnline\)/,
     "reconexao dispara o flush automatico",
   );
@@ -228,28 +288,28 @@ test("shell mostra o backlog offline e sincroniza no evento online", () => {
 });
 
 test("rejeicoes permanentes ficam visiveis ate confirmacao humana", () => {
-  assert.match(queue, /DEAD_LETTER_STORAGE_KEY/);
+  assert.match(core, /deadLetterStorageKey/);
   assert.match(
-    queue,
-    /recordDroppedMutation\([\s\S]*?normalizedScope,[\s\S]*?head,[\s\S]*?"server_rejected",[\s\S]*?error\.status/,
+    core,
+    /recordDroppedMutation\([\s\S]*?normalizedScope,[\s\S]*?head,[\s\S]*?"server_rejected",[\s\S]*?status,/,
   );
   assert.match(
-    queue,
-    /localStorage\.setItem\(\s*storageKey\(DEAD_LETTER_STORAGE_KEY/,
+    core,
+    /localStorage\.setItem\(\s*storageKey\(deadLetterStorageKey/,
   );
   assert.match(
-    queue,
-    /localStorage\.removeItem\(\s*storageKey\(DEAD_LETTER_STORAGE_KEY/,
+    core,
+    /localStorage\.removeItem\(\s*storageKey\(deadLetterStorageKey/,
   );
-  assert.match(queue, /if \(queue\.length >= MAX_QUEUE\)/);
+  assert.match(core, /if \(queue\.length >= maxQueue\)/);
   assert.match(
-    queue,
+    core,
     /if \(!writeQueue\(normalizedScope, \[\.\.\.queue, entry\]\)\)/,
   );
   assert.match(shell, /offline\.droppedCount > 0/);
   assert.match(shell, /clearDroppedCount\(offlineScope\)/);
   assert.match(shell, /waiter\.offline\.droppedAria/);
-  assert.match(queue, /recordAppliedMutation\(normalizedScope\)/);
+  assert.match(core, /recordAppliedMutation\(normalizedScope\)/);
   assert.match(shell, /offline\.appliedCount - previousAppliedRef\.current/);
   assert.doesNotMatch(
     shell,

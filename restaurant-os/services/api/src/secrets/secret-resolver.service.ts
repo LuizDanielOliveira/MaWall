@@ -18,6 +18,17 @@ export interface SecretScope {
 }
 
 /**
+ * Descricao estrutural de uma referencia de segredo. Existe para o rewrap e o
+ * inventario de rotacao (SecretRewrapService): eles precisam saber a VERSAO da
+ * chave que selou cada ref sem nunca abrir o valor. Nunca contem plaintext.
+ */
+export type SecretRefDescription =
+  | { kind: 'env'; name: string }
+  | { kind: 'sealed'; version: number }
+  | { kind: 'scoped'; version: number; scopeDigest: string }
+  | { kind: 'invalid' };
+
+/**
  * Small secret-vault boundary. Secret references can point to an allow-listed
  * environment variable or to AES-256-GCM ciphertext sealed with a versioned
  * master key. Plaintext is never persisted by callers.
@@ -65,6 +76,38 @@ export class SecretResolverService {
   isScopedFor(secretRef: string, scope: SecretScope) {
     const match = SCOPED_PATTERN.exec(secretRef);
     return Boolean(match && match[2] === scopeDigest(scopeIdentity(scope)));
+  }
+
+  /** Classifica uma ref sem abrir o valor. Nunca lanca, nunca decifra. */
+  inspect(secretRef: string): SecretRefDescription {
+    const env = ENV_PATTERN.exec(secretRef);
+    if (env) return { kind: 'env', name: env[1] };
+    const scoped = SCOPED_PATTERN.exec(secretRef);
+    if (scoped) {
+      return {
+        kind: 'scoped',
+        version: Number(scoped[1]),
+        scopeDigest: scoped[2],
+      };
+    }
+    const sealed = SEALED_PATTERN.exec(secretRef);
+    if (sealed) return { kind: 'sealed', version: Number(sealed[1]) };
+    return { kind: 'invalid' };
+  }
+
+  /** Versao da chave que sela HOJE (N). */
+  currentKeyVersion(): number {
+    return this.config.get<number>('SECRETS_MASTER_KEY_VERSION', 1);
+  }
+
+  /** Versao da chave anterior (N-1) ainda aceita em leitura, se configurada. */
+  previousKeyVersion(): number | null {
+    const version = this.config.get<number>(
+      'SECRETS_MASTER_KEY_PREVIOUS_VERSION',
+    );
+    if (version === undefined || version === null) return null;
+    const numeric = Number(version);
+    return Number.isInteger(numeric) && numeric > 0 ? numeric : null;
   }
 
   resolve(secretRef: string, scope?: SecretScope): Promise<string> {

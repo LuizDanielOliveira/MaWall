@@ -49,9 +49,9 @@ type BreakerState = {
  * circuito.
  *
  * O erro do circuito aberto e `IntegrationAdapterError` com `retryable: true`
- * de proposito: qualquer outro erro seria traduzido em desfecho `UNKNOWN` e
- * abriria caso de reconciliacao humana para uma requisicao que
- * comprovadamente nunca saiu daqui.
+ * e `neverDispatched: true` de proposito: qualquer outro erro seria traduzido
+ * em desfecho `UNKNOWN` e abriria caso de reconciliacao humana para uma
+ * requisicao que comprovadamente nunca saiu daqui.
  */
 export class CircuitBreakerHttpTransport implements IntegrationHttpTransport {
   private readonly states = new Map<string, BreakerState>();
@@ -68,6 +68,7 @@ export class CircuitBreakerHttpTransport implements IntegrationHttpTransport {
       throw new IntegrationAdapterError(
         'INTEGRATION_HTTP_CIRCUIT_OPEN',
         'O provedor falhou em sequencia; a leitura foi interrompida ate a proxima sondagem.',
+        true,
         true,
       );
     }
