@@ -4,7 +4,9 @@ import { PrismaService } from './prisma.service';
 import { TenantContextService } from './tenant-context.service';
 import {
   TenantIsolationViolationError,
+  readTenantGuardPassthroughs,
   readTenantGuardViolations,
+  resetTenantGuardPassthroughs,
   resetTenantGuardViolations,
 } from './tenant-guard.extension';
 
@@ -244,18 +246,35 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
     });
   });
 
-  it('LIMITAÇÃO: include a partir de um modelo GLOBAL (Tenant) entrega filhos de outro tenant', async () => {
-    // O guard decide pelo modelo do TOPO da query. `Tenant` está na classe
-    // `global` do contrato, então a operação inteira faz passthrough e as linhas
-    // de `User` que vieram no include nunca são inspecionadas. Cobrir isso
-    // exigiria varrer o resultado recursivamente — decisão em aberto.
+  it('PROTEÇÃO: include a partir de um modelo GLOBAL (Tenant) NÃO entrega filhos de outro tenant', async () => {
+    // O guard decide pelo modelo do TOPO da query, e `Tenant` está na classe
+    // `global` do contrato. A proteção aqui é a varredura recursiva do
+    // RESULTADO: quando um modelo fora do escopo projeta relações (include/
+    // select), qualquer objeto aninhado com `tenantId` de outro tenant é
+    // tratado como violação de resultado.
     resetTenantGuardViolations();
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
-      const leaked = await prisma.tenant.findUnique({
-        where: { id: tenantB.tenantId },
+      await expect(
+        prisma.tenant.findUnique({
+          where: { id: tenantB.tenantId },
+          include: { users: true },
+        }),
+      ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+      expect(tenantContext.isolationViolations()).toBe(1);
+    });
+    expect(readTenantGuardViolations()).toEqual([
+      { model: 'Tenant', operation: 'findUnique', kind: 'result', count: 1 },
+    ]);
+  });
+
+  it('não regride: include do PRÓPRIO tenant a partir de modelo global continua entregando', async () => {
+    resetTenantGuardViolations();
+    await tenantContext.runWithTenant(tenantA.tenantId, async () => {
+      const own = await prisma.tenant.findUnique({
+        where: { id: tenantA.tenantId },
         include: { users: true },
       });
-      expect(leaked?.users.map((user) => user.id)).toContain(tenantB.userId);
+      expect(own?.users.map((user) => user.id)).toContain(tenantA.userId);
       expect(tenantContext.isolationViolations()).toBe(0);
     });
     expect(readTenantGuardViolations()).toEqual([]);
@@ -297,12 +316,13 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
    * ------------------------------------------------------------------
    * 4. ESCRITA CRUZANDO TENANT.
    *
-   * Aqui mora a limitação mais dura: o guard inspeciona o RESULTADO, e o
-   * resultado de uma escrita só existe DEPOIS de o banco já ter gravado. Fora de
-   * uma transação a exceção esconde a resposta, não desfaz o efeito.
+   * A decisão foi movida para ANTES do efeito: um pre-flight lê o tenant dono
+   * da linha alvo (update/delete/upsert) e, em enforce, lança sem tocar o
+   * banco — inclusive fora de $transaction. A checagem de resultado continua
+   * como rede de segurança para corridas entre o pre-flight e a escrita.
    * ------------------------------------------------------------------
    */
-  it('LIMITAÇÃO: update cruzando tenant é bloqueado na RESPOSTA, mas fora de transação a escrita PERSISTE', async () => {
+  it('PROTEÇÃO: update cruzando tenant é bloqueado ANTES de persistir, mesmo fora de transação', async () => {
     const victim = await seedUser(prisma, tenantB.tenantId, 'update-victim');
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
       await expect(
@@ -318,10 +338,10 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
         where: { id: victim.userId },
         select: { name: true },
       }),
-    ).resolves.toEqual({ name: 'hacked' });
+    ).resolves.toEqual({ name: victim.name });
   });
 
-  it('dentro de $transaction a mesma escrita cruzando tenant é REVERTIDA', async () => {
+  it('dentro de $transaction a mesma escrita cruzando tenant também é bloqueada sem efeito', async () => {
     const victim = await seedUser(prisma, tenantB.tenantId, 'tx-victim');
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
       await expect(
@@ -341,7 +361,7 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
     ).resolves.toEqual({ name: victim.name });
   });
 
-  it('LIMITAÇÃO: delete cruzando tenant é bloqueado na RESPOSTA, mas a linha já foi removida', async () => {
+  it('PROTEÇÃO: delete cruzando tenant é bloqueado ANTES do efeito — a linha continua no banco', async () => {
     const victim = await seedUser(prisma, tenantB.tenantId, 'delete-victim');
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
       await expect(
@@ -350,7 +370,7 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
     });
     await expect(
       prisma.user.findUnique({ where: { id: victim.userId } }),
-    ).resolves.toBeNull();
+    ).resolves.toMatchObject({ id: victim.userId, name: victim.name });
   });
 
   it('bloqueia upsert que cairia no caminho de update de outro tenant', async () => {
@@ -372,10 +392,11 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
     });
   });
 
-  it('LIMITAÇÃO: escrita em massa (updateMany/deleteMany) por id cruza tenant EM SILÊNCIO', async () => {
-    // `{ count: n }` não tem `tenantId`: não há linha para o guard inspecionar,
-    // e o `where` por id não contradiz nada explicitamente. Nem violação é
-    // contabilizada. É o pior caso conhecido — e é destrutivo.
+  it('PROTEÇÃO: escrita em massa (updateMany/deleteMany) por id NÃO cruza tenant e conta violação', async () => {
+    // Era o pior caso conhecido: `{ count: n }` não tem linha para inspecionar
+    // e o `where` por id não contradiz nada. Hoje um pre-flight pergunta se o
+    // alcance do `where` inclui linha de outro tenant e, em enforce, lança
+    // ANTES do efeito; o where ainda é reescopado por construção como rede.
     const victim = await seedUser(prisma, tenantB.tenantId, 'mass-victim');
     resetTenantGuardViolations();
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
@@ -384,16 +405,47 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
           where: { id: victim.userId },
           data: { name: 'hacked' },
         }),
-      ).resolves.toEqual({ count: 1 });
+      ).rejects.toBeInstanceOf(TenantIsolationViolationError);
       await expect(
         prisma.user.deleteMany({ where: { id: victim.userId } }),
+      ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+      expect(tenantContext.isolationViolations()).toBe(2);
+    });
+    expect(readTenantGuardViolations()).toEqual([
+      { model: 'User', operation: 'deleteMany', kind: 'write', count: 1 },
+      { model: 'User', operation: 'updateMany', kind: 'write', count: 1 },
+    ]);
+    await expect(
+      prisma.user.findUnique({
+        where: { id: victim.userId },
+        select: { name: true },
+      }),
+    ).resolves.toEqual({ name: victim.name });
+  });
+
+  it('não regride: claim compare-and-set (updateMany por id) do PRÓPRIO tenant segue com count honesto', async () => {
+    // O padrão real dos serviços (kitchen/products/delivery): updateMany por id
+    // + condição, tratando `count === 1` como vitória da corrida. A injeção de
+    // escopo não pode mudar essa semântica dentro do próprio tenant.
+    const mine = await seedUser(prisma, tenantA.tenantId, 'claim-own');
+    resetTenantGuardViolations();
+    await tenantContext.runWithTenant(tenantA.tenantId, async () => {
+      await expect(
+        prisma.user.updateMany({
+          where: { id: mine.userId, name: mine.name },
+          data: { name: 'claimed' },
+        }),
       ).resolves.toEqual({ count: 1 });
+      // Segunda tentativa perde a corrida: count 0, sem violação nenhuma.
+      await expect(
+        prisma.user.updateMany({
+          where: { id: mine.userId, name: mine.name },
+          data: { name: 'claimed-again' },
+        }),
+      ).resolves.toEqual({ count: 0 });
       expect(tenantContext.isolationViolations()).toBe(0);
     });
     expect(readTenantGuardViolations()).toEqual([]);
-    await expect(
-      prisma.user.findUnique({ where: { id: victim.userId } }),
-    ).resolves.toBeNull();
   });
 
   /**
@@ -435,13 +487,15 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
    * 6. JOB DE BACKGROUND — sem contexto de requisição.
    * ------------------------------------------------------------------
    */
-  it('LIMITAÇÃO: job sem contexto ALS faz passthrough total e não contabiliza violação', async () => {
-    // Worker, seed e boot instanciam o PrismaService fora do escopo HTTP. Sem
-    // store no AsyncLocalStorage o guard devolve `query(args)` na primeira
-    // linha: nem bloqueia, nem loga, nem conta. Todo job que cruza tenants é
-    // invisível para esta camada — a proteção dele tem de ser o código do job.
+  it('PROTEÇÃO (observabilidade): job sem contexto ALS passa, mas a passagem é CONTABILIZADA', async () => {
+    // Worker, seed e boot instanciam o PrismaService fora do escopo HTTP e
+    // DEVEM continuar passando — bloquear aqui derrubaria projeções e workers
+    // legítimos. O fechamento é de observação: cada consulta a modelo
+    // tenant-scoped sem contexto vira contagem (modelo × operação), o insumo
+    // que a decisão de `enforce` precisa para dimensionar essa superfície.
     expect(tenantContext.current()).toBeUndefined();
     resetTenantGuardViolations();
+    resetTenantGuardPassthroughs();
     await expect(
       prisma.user.findMany({
         where: { id: { in: [tenantA.userId, tenantB.userId] } },
@@ -449,6 +503,9 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
     ).resolves.toHaveLength(2);
     expect(readTenantGuardViolations()).toEqual([]);
     expect(tenantContext.isolationViolations()).toBe(0);
+    expect(readTenantGuardPassthroughs()).toEqual([
+      { model: 'User', operation: 'findMany', count: 1 },
+    ]);
   });
 
   it('LIMITAÇÃO: SQL bruto ($queryRaw) não atravessa o guard', async () => {
@@ -525,6 +582,32 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
         { model: 'User', operation: 'findMany', kind: 'args', count: 1 },
         { model: 'User', operation: 'findMany', kind: 'result', count: 1 },
       ]);
+    });
+
+    it('modo log: updateMany cruzando tenant ENTREGA o efeito, mas a violação é contada', async () => {
+      // O contrato do modo `log` vale também para o pre-flight de escrita em
+      // massa: observar, nunca bloquear. A série `write` é a evidência que a
+      // decisão humana de `enforce` vai consumir.
+      const victim = await seedUser(prisma, tenantB.tenantId, 'log-mass');
+      resetTenantGuardViolations();
+      await tenantContext.runWithTenant(tenantA.tenantId, async () => {
+        await expect(
+          logPrisma.user.updateMany({
+            where: { id: victim.userId },
+            data: { name: 'observado' },
+          }),
+        ).resolves.toEqual({ count: 1 });
+        expect(tenantContext.isolationViolations()).toBe(1);
+      });
+      expect(readTenantGuardViolations()).toEqual([
+        { model: 'User', operation: 'updateMany', kind: 'write', count: 1 },
+      ]);
+      await expect(
+        prisma.user.findUnique({
+          where: { id: victim.userId },
+          select: { name: true },
+        }),
+      ).resolves.toEqual({ name: 'observado' });
     });
 
     it('strictIsolation na requisição derruba a tolerância do modo `log`', async () => {
