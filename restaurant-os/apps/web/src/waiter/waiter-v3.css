@@ -373,6 +373,55 @@
   animation: wt-fade 140ms ease-out;
 }
 
+/* Espera da primeira carga de /waiter/tables. Mesma caixa da `.wt-page` — mesma
+   largura, mesmo respiro — para que o conteudo real nasca exatamente onde o
+   esqueleto estava. Ver o cabecalho de WaiterTablesPending. */
+.wt-page-pending {
+  display: grid;
+  width: min(100%, 46.5rem);
+  margin: 0 auto;
+  padding: 0.75rem;
+  gap: 0.85rem;
+}
+
+.wt-pending-label {
+  color: var(--wt-muted);
+  font-size: 0.78rem;
+}
+
+.wt-pending-hero,
+.wt-pending-summary > span,
+.wt-pending-rows > span {
+  display: block;
+  border: 1px solid var(--wt-border);
+  border-radius: var(--wt-radius);
+  background: var(--wt-surface);
+}
+
+.wt-pending-hero {
+  min-height: 11rem;
+  border-radius: var(--wt-radius-lg);
+}
+
+.wt-pending-summary {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.wt-pending-summary > span {
+  min-height: 4.25rem;
+}
+
+.wt-pending-rows {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.wt-pending-rows > span {
+  min-height: 5.5rem;
+}
+
 .wt-bottomnav {
   position: fixed;
   z-index: 50;

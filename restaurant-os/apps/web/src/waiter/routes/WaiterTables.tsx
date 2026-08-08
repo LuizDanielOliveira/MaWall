@@ -143,6 +143,12 @@ export function WaiterTables() {
     setSearchOpen(false);
   };
 
+  // Primeira carga: ver o cabecalho de WaiterTablesPending. A tela real so
+  // monta com os dados na mao, e por isso aparece UMA vez, ja na posicao
+  // final. Todos os hooks acima ja rodaram, entao esta saida antecipada nao
+  // muda a ordem deles.
+  if (isLoading && !tables) return <WaiterTablesPending />;
+
   return (
     <div className="wt-page wt-floor-page">
       <section className="wt-now-section" aria-labelledby="wt-now-title">
@@ -325,6 +331,55 @@ export function WaiterTables() {
           ))}
         </div>
       </section>
+    </div>
+  );
+}
+
+/**
+ * Espera da PRIMEIRA carga das mesas.
+ *
+ * Ela nao usa a classe `.wt-page`, e isso e deliberado — sao tres motivos, e os
+ * tres doem quando se ignora algum:
+ *
+ * 1. SALTO DE LAYOUT (o defeito que isto conserta). A tela montava com
+ *    `tables ?? []`, ou seja, "ainda nao chegou" e "nao existe nenhuma" davam
+ *    exatamente o mesmo desenho. Sem prioridade nenhuma, a secao "Agora"
+ *    rendia o estado CALMO, que e baixo; quando a resposta chegava, ela virava
+ *    cartao de prioridade + fila, que e alto. Tudo o que estava embaixo —
+ *    resumo do turno e diretorio de mesas — descia 292px de uma vez. Medido no
+ *    gate de navegador a 360px: CLS 0.2387 contra um teto de 0.1. Como a espera
+ *    mora numa arvore separada, o conteudo real monta uma unica vez e ja na
+ *    posicao definitiva: nada que o garcom ja enxergava se mexe.
+ * 2. HONESTIDADE. "Tudo tranquilo" antes de saber e uma afirmacao falsa sobre a
+ *    operacao. Por uma fracao de segundo a tela dizia que nenhuma mesa
+ *    precisava de ninguem enquanto a resposta ainda estava no ar — e quem abre
+ *    o aparelho no meio do salao le isso como informacao.
+ * 3. CONTRATO COM O GATE. `.wt-page` e o seletor de prontidao de /waiter/tables
+ *    (scripts/check-web-browser-quality.mjs). Mantendo a classe fora daqui, ele
+ *    continua significando "a tela de verdade esta montada" e a auditoria nunca
+ *    mede um esqueleto.
+ *
+ * As formas sao `aria-hidden`: quem usa leitor de tela ouve o texto do `status`
+ * uma vez, nao quatro caixas vazias.
+ */
+function WaiterTablesPending() {
+  const { t } = useTranslation();
+  return (
+    <div className="wt-page-pending" role="status" aria-busy="true">
+      <span className="wt-pending-label">{t("waiter.tables.loading")}</span>
+      <span className="wt-pending-hero" aria-hidden="true" />
+      <span className="wt-pending-summary" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+        <span />
+      </span>
+      <span className="wt-pending-rows" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+        <span />
+      </span>
     </div>
   );
 }
