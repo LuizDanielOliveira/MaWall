@@ -119,12 +119,16 @@ test("o SQL da impressao digital financeira executa e o digest denuncia linhas t
   const branchId = `drill-branch-${suffix}`;
   const billA = `drill-bill-a-${suffix}`;
   const billB = `drill-bill-b-${suffix}`;
-  // A conta de SALAO exige sessao de mesa: `Bill_origin_check` obriga
-  // (channel = DINE_IN AND tableSessionId IS NOT NULL AND orderId IS NULL). A
-  // fixture nasceu sem a sessao e o banco a recusou — a trava fazendo o
-  // trabalho dela. Semear mesa + sessao mantem a conta na forma REAL, que e o
-  // que a impressao digital financeira precisa medir.
-  const tableId = `drill-table-${suffix}`;
+  // DUAS travas reais moldam esta fixture, e as duas estao certas:
+  //   `Bill_origin_check` — conta de salao exige sessao de mesa
+  //     (channel = DINE_IN AND tableSessionId IS NOT NULL AND orderId IS NULL);
+  //   `TableSession_one_open_per_table_key` — indice unico parcial que permite
+  //     UMA sessao OPEN por mesa.
+  // Por isso sao DUAS mesas, uma sessao aberta em cada: e a unica forma que o
+  // banco aceita para duas contas de salao simultaneas — e e a forma real de
+  // um salao, que e o que a impressao digital financeira precisa medir.
+  const tableA = `drill-table-a-${suffix}`;
+  const tableB = `drill-table-b-${suffix}`;
   const sessionA = `drill-session-a-${suffix}`;
   const sessionB = `drill-session-b-${suffix}`;
 
@@ -137,10 +141,11 @@ VALUES ('${tenantId}', 'Drill', '${tenantId}', now(), now());
 INSERT INTO "Branch" ("id", "tenantId", "name", "slug", "createdAt", "updatedAt")
 VALUES ('${branchId}', '${tenantId}', 'Drill', 'drill', now(), now());
 INSERT INTO "RestaurantTable" ("id", "tenantId", "branchId", "code", "capacity", "createdAt", "updatedAt")
-VALUES ('${tableId}', '${tenantId}', '${branchId}', 'D1', 4, now(), now());
+VALUES ('${tableA}', '${tenantId}', '${branchId}', 'D1', 4, now(), now()),
+       ('${tableB}', '${tenantId}', '${branchId}', 'D2', 4, now(), now());
 INSERT INTO "TableSession" ("id", "tenantId", "branchId", "tableId", "openedBy", "openedAt", "createdAt", "updatedAt")
-VALUES ('${sessionA}', '${tenantId}', '${branchId}', '${tableId}', 'drill', now(), now(), now()),
-       ('${sessionB}', '${tenantId}', '${branchId}', '${tableId}', 'drill', now(), now(), now());
+VALUES ('${sessionA}', '${tenantId}', '${branchId}', '${tableA}', 'drill', now(), now(), now()),
+       ('${sessionB}', '${tenantId}', '${branchId}', '${tableB}', 'drill', now(), now(), now());
 INSERT INTO "Bill" ("id", "tenantId", "branchId", "tableSessionId", "subtotalCents", "serviceFeeCents",
                     "discountCents", "totalCents", "paidCents", "createdAt", "updatedAt")
 VALUES ('${billA}', '${tenantId}', '${branchId}', '${sessionA}', 10000, 0, 0, 10000, 10000, now(), now()),
