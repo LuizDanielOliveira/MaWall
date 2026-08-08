@@ -47,6 +47,19 @@ describe('quota de cotacao com Redis real', () => {
     const a = instancia();
     const b = instancia();
 
+    // AQUECIMENTO em chave descartavel: a rajada abaixo mede AGREGACAO entre
+    // instancias, nao corrida de conexao. Sem isto, o teste tambem media o
+    // handshake — e foi assim que ele denunciou, no CI, um defeito REAL do
+    // store (partida fria vazava o teto porque cada chamada concorrente pulava
+    // a espera da conexao). O defeito foi corrigido em `connected()`; o
+    // aquecimento fica para que uma futura falha aqui signifique UMA coisa so.
+    const aquecimento = `${key}:warmup`;
+    await Promise.all([
+      a.reserve(aquecimento, 1, 1_000),
+      b.reserve(aquecimento, 1, 1_000),
+    ]);
+    await inspector.del(aquecimento);
+
     // 60 tentativas simultaneas, alternando entre as duas instancias, contra um
     // teto de 20. Sem atomicidade do lado do Redis, a leitura de dezenas de
     // requisicoes concorrentes veria o mesmo valor e passariam todas.

@@ -265,10 +265,33 @@ export class RedisQuoteQuotaStore implements QuoteQuotaStore {
     }
   }
 
+  /**
+   * Uma conexao para TODOS os chamadores concorrentes.
+   *
+   * A versao anterior perguntava `status === 'wait'` e so entao conectava. Numa
+   * rajada fria isso vazava o teto: a PRIMEIRA cotacao via `wait` e comecava a
+   * conectar, e as outras — que agora viam `connecting` — pulavam a espera e
+   * mandavam o comando direto. Como `enableOfflineQueue` e falso de proposito
+   * (cotacao nao pode ficar pendurada), esses comandos falhavam na hora e caiam
+   * para a memoria local, cada instancia contando sozinha. Resultado medido no
+   * CI: 42 aceitas para um teto de 20.
+   *
+   * Memoizar a promessa faz todo mundo esperar a MESMA conexao. Se ela falhar,
+   * a memoizacao e desfeita para a proxima cotacao tentar de novo, em vez de
+   * herdar uma promessa quebrada para sempre. Queda REAL do Redis continua
+   * caindo para memoria com `degraded: true` — isso e politica deliberada, nao
+   * acidente: fechar toda cotacao da plataforma por causa de um contador seria
+   * pior que um teto enfraquecido e medido.
+   */
+  private connecting: Promise<void> | null = null;
+
   private async connected() {
-    if (this.redis.status === 'wait') {
-      await this.redis.connect();
-    }
+    if (this.redis.status === 'ready') return;
+    this.connecting ??= this.redis.connect().catch((error: unknown) => {
+      this.connecting = null;
+      throw error;
+    });
+    await this.connecting;
   }
 
   /**
