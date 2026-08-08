@@ -1,5 +1,7 @@
 # Plano Apex Total — da auditoria à perfeição
 
+> **HISTÓRICO** — baseline declarado: auditoria de 16/07/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+
 > Origem: auditoria completa de 2026-07-16 (arquitetura, IA, segurança, design/UX + comparativo de mercado).
 > Veredito da auditoria: engenharia top 1% do nicho; os gaps são (1) substrato de design legado sob as telas apex,
 > (2) dois residuais de segurança, (3) ausência de CI remoto, (4) ecossistema comercial BR (fiscal/iFood/TEF/offline).

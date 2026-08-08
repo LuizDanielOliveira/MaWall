@@ -1,5 +1,7 @@
 # Integração iFood completa — plano de execução
 
+> **HISTÓRICO** — baseline declarado: 29/07/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+
 **Baseline:** 29/07/2026
 **Objetivo declarado:** o pedido feito no iFood chega sozinho, aparece para aceitar como qualquer pedido do link, com todos os dados; o cardápio é publicado a partir daqui; estoque e cardápio conversam; e pedido e relatório distinguem cada canal.
 

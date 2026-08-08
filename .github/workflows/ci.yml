@@ -77,6 +77,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          # `check:program-truth` pergunta ao git se o baseline declarado em
+          # `docs/program/current-state.md` existe e a quantos commits do HEAD
+          # ele esta. No clone raso padrao (profundidade 1) NENHUM commit antigo
+          # existe localmente, e o gate acusaria o documento por um defeito do
+          # checkout. 100 e o dobro do teto de deriva que o gate aceita (50),
+          # entao a janela sempre cobre a decisao.
+          fetch-depth: 100
 
       - name: Install pnpm
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -105,8 +113,22 @@ jobs:
 
       # Antes das catracas caras: e barato e evita o ciclo de 20min que termina
       # com o secret scan reprovando por senha de teatro numa URL de fixture.
+      # Specs nao entram no tsconfig de build, entao um erro de sintaxe neles
+      # (classico: await dentro de arrow sincrona) so aparecia como "Test suite
+      # failed to run" 20 minutos depois. Este gate compila os 364 specs em
+      # segundos e falha apontando o arquivo.
+      - name: Enforce specs compile to valid JavaScript
+        run: pnpm check:spec-emit
+
       - name: Enforce credential-free fixture URLs
         run: pnpm check:fixture-credentials
+
+      # G-1 (Program Truth): impede que `docs/program/` envelheca em silencio.
+      # Reprova se o `baseline_sha` declarado nao existir no historico, nao for
+      # ancestral do HEAD, estiver mais de 50 commits atras, ou se o README
+      # resumir um numero de P0 abertos que a propria tabela dele desmente.
+      - name: Enforce program truth anchoring and self-consistency
+        run: pnpm check:program-truth
 
       - name: Enforce tenant isolation contract
         run: pnpm check:tenant-isolation

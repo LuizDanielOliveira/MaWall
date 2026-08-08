@@ -1,5 +1,7 @@
 # Onda 3 — auditoria de conclusão
 
+> **HISTÓRICO** — baseline declarado: corte de 15/07/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+
 **Data de corte:** 15 de julho de 2026.
 
 **Régua:** implementação, prova automatizada no mesmo SHA e evidência operacional

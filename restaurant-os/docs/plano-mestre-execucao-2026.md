@@ -1,5 +1,7 @@
 # MaWall / Restaurant OS — Plano Mestre de Execução 2026
 
+> **HISTÓRICO** — baseline declarado: 13/07/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+
 > Versão inicial: 13/07/2026  
 > Horizonte: início imediato, fundação em 30 dias, validação comercial em 90 dias, decisão estratégica em até 6 meses  
 > Estado: plano executivo para decomposição em épicos, issues, responsáveis e releases

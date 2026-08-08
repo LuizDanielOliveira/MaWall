@@ -1,5 +1,7 @@
 # Plano — Gerente Invisível: fechar o ciclo do cérebro operacional
 
+> **HISTÓRICO** — baseline declarado: análise de 03/07/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+
 > Fase 8 do CoreAI. Transforma o assistente de comentarista em gerente:
 > **percebe → lembra → prevê → recomenda → age (com guard-rails) → observa o resultado → aprende.**
 >

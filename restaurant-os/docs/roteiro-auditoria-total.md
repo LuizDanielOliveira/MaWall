@@ -1,5 +1,7 @@
 # Roteiro de auditoria total do sistema
 
+> **HISTÓRICO** — baseline declarado: sem baseline declarado; a auditoria que ele roteiriza já rodou. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+
 > **O que é isto.** O documento de execução para uma varredura completa do
 > produto — funcionalidade por funcionalidade, mais segurança, dados, dinheiro,
 > operação e integrações — para achar o que **ainda não sabemos**, além dos 10

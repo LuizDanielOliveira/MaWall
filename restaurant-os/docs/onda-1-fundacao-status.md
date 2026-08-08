@@ -1,5 +1,7 @@
 # Onda 1 — fundação executável
 
+> **HISTÓRICO** — baseline declarado: corte de 13/07/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+
 **Data de corte:** 13 de julho de 2026  
 **Estado:** implementação concluída e validada localmente; ainda não promovida
 para produção.

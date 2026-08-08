@@ -103,9 +103,14 @@ describe('cash register duty segregation migration', () => {
     ).resolves.toBe(0);
 
     const guard = new CashMovementAuthorityGuard();
+    // As chaves sao resolvidas ANTES do expect: `await` dentro da arrow
+    // sincrona do `expect(() => ...)` e erro de sintaxe no JS emitido — o
+    // tsconfig de build nao compila spec, entao typecheck passava e so o jest
+    // reprovava, ja no CI.
+    const keysComManage = await permissionKeysOf(roleComManageA);
     expect(() =>
       guard.canActivate(
-        contextFor(await permissionKeysOf(roleComManageA), {
+        contextFor(keysComManage, {
           type: CashMovementType.WITHDRAWAL,
         }),
       ),

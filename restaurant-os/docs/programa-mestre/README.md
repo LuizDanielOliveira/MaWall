@@ -1,5 +1,11 @@
 # Programa Mestre v3 — como retomar
 
+> **Este diretório é sobre COMO OPERAR o control plane externo.** Se a sua
+> pergunta é sobre o ESTADO do programa — SHA candidato, P0 abertos, próximo
+> gate, paredes externas, régua de maturidade — a resposta está em
+> [`docs/program/README.md`](../program/README.md), que é derivado do ledger e
+> guardado por `pnpm check:program-truth`.
+
 O plano de execução (registry de 101 capabilities, gates, blockers, ledger e
 validadores) vive **fora** deste repositório, de propósito: versioná-lo aqui
 mudaria o SHA auditado e faria o próprio bootstrap entrar em `RECONCILE_ONLY`.
@@ -7,9 +13,10 @@ mudaria o SHA auditado e faria o próprio bootstrap entrar em `RECONCILE_ONLY`.
 Este diretório guarda apenas o que pertence ao produto: a lista de entradas
 externas pendentes e a ação de administrador que destrava a governança.
 
-- [entrada-externa.md](entrada-externa.md) — tudo que só você pode fornecer:
-  backup, tokens, contratos, hardware e decisões de negócio, com o local exato
-  de configuração e a evidência que fecha cada bloqueio.
+- [entrada-externa.md](entrada-externa.md) — **histórico** (baseline
+  `d303acce`): tudo que só você pode fornecer, com o local exato de
+  configuração. A projeção atualizada e agrupada por dono está em
+  [`docs/program/blockers.md`](../program/blockers.md).
 - [protecao-de-branch.md](protecao-de-branch.md) — a configuração de proteção da
   `main`, que é hoje o bloqueio de maior alavancagem.
 

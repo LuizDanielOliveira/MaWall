@@ -1,5 +1,7 @@
 # Entrada externa — o que só você pode fornecer
 
+> **HISTÓRICO** — baseline declarado: `main@d303acceccaf5fd116e986909709a283d9aa2390`. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](../program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](../archive/README.md).
+
 Baseline: `main@d303acceccaf5fd116e986909709a283d9aa2390`. Decisão de release: `NO_GO`.
 
 Este documento existe porque o trabalho de engenharia interno chegou ao teto em

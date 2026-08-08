@@ -1,5 +1,7 @@
 # Onda 3 — aceite de produção
 
+> **HISTÓRICO** — baseline declarado: aceite de 15/07/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+
 Data do aceite: **15/07/2026 (BRT)**.
 
 Este registro contém somente identificadores e resultados operacionais. Não

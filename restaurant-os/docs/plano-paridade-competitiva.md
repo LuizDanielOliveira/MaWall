@@ -1,5 +1,7 @@
 # Plano de paridade competitiva — Restaurant OS × BeeFood
 
+> **HISTÓRICO** — baseline declarado: 28/07/2026, 206 capacidades. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+
 > **Status:** superado como fonte de DECISÃO por [`plano-paridade-consolidado.md`](./plano-paridade-consolidado.md) (v2.0, 28/07/2026).
 > Continua sendo a fonte de EVIDÊNCIA: é o único registro linha a linha das 206 capacidades, e a
 > v2.0 depende dele para reconciliar os totais em `AUD-REG-001`. Não apagar antes desse registry existir.

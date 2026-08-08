@@ -1,5 +1,7 @@
 # Restaurant OS — avaliação de produto, segurança e prontidão comercial
 
+> **HISTÓRICO** — baseline declarado: avaliação de 24/07/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](../program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](../archive/README.md).
+
 Data da avaliação: 24 de julho de 2026.
 
 ## Veredito executivo

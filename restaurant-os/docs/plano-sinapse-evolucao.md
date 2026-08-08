@@ -1,5 +1,7 @@
 # SINAPSE — Plano de Evolução Significativa (2026-07)
 
+> **HISTÓRICO** — baseline declarado: avaliação externa de 07/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+
 > Escrito depois de uma avaliação externa honesta (Sistema 7.6 · IA 8.2 · Produção
 > 6.4 · UX 7.4 · Potencial 8.5). Este doc é a resposta técnica e estratégica: como
 > sair de "inteligência operacional baseada em regras + Claude como compositor"

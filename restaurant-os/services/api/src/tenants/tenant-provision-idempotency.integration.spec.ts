@@ -402,12 +402,14 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
       where: { onboardingRunId },
       select: { journal: true },
     });
+    // O journal guarda `{ step, at, actor, details }` — o que o passo registra
+    // vive DENTRO de `details`, nunca no topo da entrada.
     const journal = attempt.journal as Array<{
       step: string;
-      withheld?: string[];
+      details?: { withheld?: string[] };
     }>;
     const cloned = journal.find((entry) => entry.step === 'roles.cloned');
-    expect(cloned?.withheld).toEqual(['cashier:cash_register.adjust']);
+    expect(cloned?.details?.withheld).toEqual(['cashier:cash_register.adjust']);
   });
 
   it('rollback remove o provisionamento nunca ativado, registra o journal e e idempotente', async () => {

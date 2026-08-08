@@ -1,5 +1,7 @@
 # Script mestre — auditoria total, fechamento e liberação do plano de 9 ondas
 
+> **HISTÓRICO** — baseline declarado: sem baseline declarado; o roteiro já foi executado. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+
 > **O que é este documento.** Um único roteiro, auto-contido, para a sessão (ou
 > a frota de agentes) que vai:
 >

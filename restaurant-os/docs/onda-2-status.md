@@ -1,5 +1,7 @@
 # Onda 2 — segurança, observabilidade e recuperabilidade
 
+> **HISTÓRICO** — baseline declarado: corte de 14/07/2026, commit `fcb4e6ca`. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+
 **Data de corte:** 14 de julho de 2026
 
 **Estado:** o primeiro corte da Onda 2C.3 foi implantado no Railway no commit

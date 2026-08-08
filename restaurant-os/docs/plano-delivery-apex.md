@@ -1,5 +1,7 @@
 # Plano Delivery Ápice — Central de Rotas & Entregas 2.0
 
+> **HISTÓRICO** — baseline declarado: inventário de 18/07/2026. Superado, como fonte de ESTADO do programa, por [`docs/program/README.md`](program/README.md). Continua válido como contexto e evidência. Índice completo: [`docs/archive/README.md`](archive/README.md).
+
 > **Missão:** a melhor experiência de despacho de entregas possível **sem GPS ao vivo do entregador** — prever, prometer e provar, em vez de rastrear. Quando (e se) o GPS vivo entrar um dia, ele encaixa numa fundação que já opera no ápice sem ele.
 >
 > Escrito em 2026-07-18 sobre inventário completo do módulo atual (delivery.service 1743 linhas, route-optimizer puro, routing-provider Mapbox→OSRM→reta, RoutesDeliveries.tsx 1247 linhas em Leaflet raster). Alinha com o redesign visual que vem aí: o mapa novo nasce TOKENIZADO nos 2 temas.
