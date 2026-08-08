@@ -24,6 +24,6 @@
 process.env.JWT_ACCESS_SECRET ??= 'unit-test-only-access-secret-32-chars';
 process.env.JWT_REFRESH_SECRET ??= 'unit-test-only-refresh-secret-32-chars';
 process.env.DATABASE_URL ??=
-  'postgresql://unit-tests:unit-tests@127.0.0.1:5432/unit_tests_never_connect';
+  'postgresql://unit-tests@127.0.0.1:5432/unit_tests_never_connect';
 
 export {};

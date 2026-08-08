@@ -103,6 +103,11 @@ jobs:
       - name: Generate Prisma client
         run: pnpm --filter api db:generate
 
+      # Antes das catracas caras: e barato e evita o ciclo de 20min que termina
+      # com o secret scan reprovando por senha de teatro numa URL de fixture.
+      - name: Enforce credential-free fixture URLs
+        run: pnpm check:fixture-credentials
+
       - name: Enforce tenant isolation contract
         run: pnpm check:tenant-isolation
 

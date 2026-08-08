@@ -6,7 +6,7 @@ import {
 describe('production deploy preflight', () => {
   const base = {
     NODE_ENV: 'production',
-    DATABASE_URL: 'postgresql://user:pass@database.internal:5432/app',
+    DATABASE_URL: 'postgresql://user@database.internal:5432/app',
     JWT_ACCESS_SECRET: 'a'.repeat(32),
     JWT_REFRESH_SECRET: 'b'.repeat(32),
     MFA_ENCRYPTION_KEY: 'ab'.repeat(32),

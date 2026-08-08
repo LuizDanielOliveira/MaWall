@@ -40,7 +40,7 @@ describe('ConsolidationMonitor', () => {
         runExclusive: jest
           .fn()
           .mockRejectedValue(
-            new Error('postgres://operator:secret@database/internal'),
+            new Error('postgres://operator@database/internal'),
           ),
       } as never,
     );

@@ -2,7 +2,7 @@ import { validateEnv } from './env.schema';
 
 describe('MFA environment validation', () => {
   const base = {
-    DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+    DATABASE_URL: 'postgresql://user@localhost:5432/db',
     JWT_ACCESS_SECRET: 'a'.repeat(32),
     JWT_REFRESH_SECRET: 'b'.repeat(32),
   };
@@ -47,7 +47,7 @@ describe('MFA environment validation', () => {
 
 describe('background jobs operational validation', () => {
   const base = {
-    DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+    DATABASE_URL: 'postgresql://user@localhost:5432/db',
     JWT_ACCESS_SECRET: 'a'.repeat(32),
     JWT_REFRESH_SECRET: 'b'.repeat(32),
     NODE_ENV: 'development',
@@ -166,7 +166,7 @@ describe('background jobs operational validation', () => {
 
 describe('outbox and Kafka operational validation', () => {
   const base = {
-    DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+    DATABASE_URL: 'postgresql://user@localhost:5432/db',
     JWT_ACCESS_SECRET: 'a'.repeat(32),
     JWT_REFRESH_SECRET: 'b'.repeat(32),
     NODE_ENV: 'development' as const,
@@ -371,7 +371,7 @@ describe('outbox and Kafka operational validation', () => {
 
 describe('partner API, webhooks and secret vault validation', () => {
   const base = {
-    DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+    DATABASE_URL: 'postgresql://user@localhost:5432/db',
     JWT_ACCESS_SECRET: 'a'.repeat(32),
     JWT_REFRESH_SECRET: 'b'.repeat(32),
     NODE_ENV: 'development' as const,
@@ -507,7 +507,7 @@ describe('partner API, webhooks and secret vault validation', () => {
  */
 describe('storefront publico', () => {
   const base = {
-    DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+    DATABASE_URL: 'postgresql://user@localhost:5432/db',
     JWT_ACCESS_SECRET: 'a'.repeat(32),
     JWT_REFRESH_SECRET: 'b'.repeat(32),
     NODE_ENV: 'development',

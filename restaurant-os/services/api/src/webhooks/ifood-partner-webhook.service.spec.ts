@@ -307,7 +307,7 @@ describe('webhook do iFood', () => {
 
 describe('a chave que abre a rota sobrevive a validacao de ambiente', () => {
   const base = {
-    DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+    DATABASE_URL: 'postgresql://user@localhost:5432/db',
     JWT_ACCESS_SECRET: 'a'.repeat(32),
     JWT_REFRESH_SECRET: 'b'.repeat(32),
   };

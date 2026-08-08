@@ -103,7 +103,7 @@ function recordingClient(fixtures: Record<string, unknown> = {}): {
   };
 }
 
-const LOCAL_URL = 'postgresql://app:app@localhost:5432/restaurant_os';
+const LOCAL_URL = 'postgresql://app@localhost:5432/restaurant_os';
 
 function planFor(scriptName: string, argv: string[]): DestructiveScriptPlan {
   return resolveDestructiveScriptPlan({

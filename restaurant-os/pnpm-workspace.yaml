@@ -49,6 +49,10 @@ overrides:
   # GHSA-r28c-9q8g-f849 — path traversal via sourceMappingURL. Transitiva do
   # vite; so afeta build, mas a correcao e um patch e nao custa nada.
   postcss: ^8.5.18
+  # GHSA-2v37-7h3g-55p8 — nanoid: gerador customizado entra em laco infinito
+  # quando size e zero (DoS). Chega transitiva pelo postcss do vite, so no
+  # build. Patch na propria linha 3.x, sem major bump.
+  nanoid: ^3.3.18
   # GHSA-5qjj-4xww-7phc — chega via @prisma/client > prisma > @prisma/dev.
   valibot: ^1.4.2
   # GHSA-8j4g-w8fx-2239 — chega pelo socket.io-client do app do garcom.
@@ -90,3 +94,4 @@ auditConfig:
 
 minimumReleaseAgeExclude:
   - hono@4.12.34
+  - nanoid@3.3.18

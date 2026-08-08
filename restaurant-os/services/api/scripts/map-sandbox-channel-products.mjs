@@ -41,7 +41,7 @@ function nameKey(name) {
 
 const DATABASE_URL =
   process.env.DATABASE_URL ??
-  'postgresql://restaurant:restaurant@localhost:5432/restaurant_os';
+  'postgresql://restaurant@localhost:5432/restaurant_os';
 
 const client = new pg.Client({ connectionString: DATABASE_URL });
 await client.connect();

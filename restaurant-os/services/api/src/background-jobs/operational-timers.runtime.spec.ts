@@ -100,7 +100,7 @@ describe('operational timer ownership', () => {
       }),
     );
     const secret =
-      'postgresql://admin:secret@database.internal:5432/restaurant_os';
+      'postgresql://admin@database.internal:5432/restaurant_os';
     services.prisma.branch.findMany
       .mockRejectedValueOnce(new Error(`ECONNREFUSED ${secret}`))
       .mockRejectedValueOnce(new Error(`ECONNREFUSED ${secret}`))

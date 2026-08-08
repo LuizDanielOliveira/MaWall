@@ -121,8 +121,8 @@ describe('effectiveResetPort', () => {
 
 describe('resolveDestructiveScriptPlan', () => {
   const emptyEnv = {} as NodeJS.ProcessEnv;
-  const local = 'postgresql://app:senha@localhost:5432/restaurant_os';
-  const remote = 'postgresql://app:senha@db.producao.example.com:5432/prod_os';
+  const local = 'postgresql://app@localhost:5432/restaurant_os';
+  const remote = 'postgresql://app@db.producao.example.com:5432/prod_os';
 
   const plan = (
     argv: string[],
@@ -213,7 +213,7 @@ describe('describeDestructivePlan', () => {
     const wide = resolveDestructiveScriptPlan({
       scriptName: 'reset-operational-data',
       databaseUrl:
-        'postgresql://app:senha-secreta@localhost:5432/restaurant_os',
+        'postgresql://app@localhost:5432/restaurant_os',
       argv: ['--whole-environment', '--execute'],
       env: {},
       allowWholeEnvironment: true,

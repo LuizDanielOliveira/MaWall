@@ -2,7 +2,7 @@ import { validateEnv } from '../config/env.schema';
 
 const baseEnv = {
   NODE_ENV: 'test',
-  DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
+  DATABASE_URL: 'postgresql://test@localhost:5432/test',
   JWT_ACCESS_SECRET: 'test-access-secret',
   JWT_REFRESH_SECRET: 'test-refresh-secret',
 };

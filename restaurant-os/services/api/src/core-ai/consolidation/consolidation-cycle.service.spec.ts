@@ -77,7 +77,7 @@ describe('ConsolidationCycleService', () => {
 
   it('tenta as demais filiais e propaga um erro agregado no modo estrito', async () => {
     const sensitiveError = new Error(
-      'postgres://operator:secret@db/internal customer@example.com',
+      'postgres://operator@db/internal customer@example.com',
     );
     const consolidate = jest
       .fn()

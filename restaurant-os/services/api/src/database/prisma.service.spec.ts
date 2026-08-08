@@ -28,7 +28,7 @@ describe('waitForDatabaseReadiness', () => {
 
   it('encerra apos o limite com erro sanitizado e sem encadear o erro Prisma', async () => {
     const leakedDatabaseUrl =
-      'postgresql://admin:secret@database.internal:5432/restaurant_os';
+      'postgresql://admin@database.internal:5432/restaurant_os';
     const prismaFailure = new Error(
       `Invalid prisma query against ${leakedDatabaseUrl}`,
     );

@@ -28,7 +28,7 @@ describe('DeadlineMonitor resilience', () => {
 
   it('aplica backoff exponencial, sanitiza falhas e registra a recuperacao', async () => {
     const secret =
-      'postgresql://admin:secret@database.internal:5432/restaurant_os';
+      'postgresql://admin@database.internal:5432/restaurant_os';
     const deadlineService = {
       scanBreaches: jest
         .fn()
