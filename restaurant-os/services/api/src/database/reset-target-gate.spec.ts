@@ -212,8 +212,7 @@ describe('describeDestructivePlan', () => {
   it('afirma o escopo de ambiente inteiro em caixa alta e nao vaza senha', () => {
     const wide = resolveDestructiveScriptPlan({
       scriptName: 'reset-operational-data',
-      databaseUrl:
-        'postgresql://app@localhost:5432/restaurant_os',
+      databaseUrl: 'postgresql://app@localhost:5432/restaurant_os',
       argv: ['--whole-environment', '--execute'],
       env: {},
       allowWholeEnvironment: true,
