@@ -6023,6 +6023,9 @@ const ptBR = {
       protectedNote:
         "O cargo de administrador é protegido e sempre tem acesso total.",
       sensitiveTitle: "Ação financeira ou administrativa sensível",
+      cashSegregationTitle: "Este cargo confere e reescreve o caixa",
+      cashSegregationBody:
+        "Quem fecha a gaveta também pode ajustar o saldo esperado — o ajuste não move dinheiro, apenas reescreve o que o sistema espera encontrar, então uma diferença de fechamento pode ser calada sem deixar sinal. Desmarcar “Ajustar saldo esperado do caixa” mantém abrir, fechar, conferir e sangrar. Cargos de contas novas já nascem assim.",
     },
     roleForm: {
       title: "Novo cargo",

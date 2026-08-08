@@ -4,8 +4,16 @@ import test from "node:test";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
+/**
+ * O catalogo de RBAC saiu de `prisma/seed.ts` para `src/auth/rbac-catalog.ts`
+ * quando a matriz negativa por papel (P0-06, item 11) precisou interrogar o
+ * poder de cada cargo sem banco em pe. Este contrato lia o seed e passou a
+ * apontar para o arquivo vazio de cargos — o teste caiu, que e o comportamento
+ * certo: ele existe justamente para nao deixar o estorno voltar a ser um poder
+ * de qualquer um sem alguem perceber. A fonte agora e o catalogo.
+ */
 const [
-  seed,
+  rbacCatalog,
   migration,
   billsController,
   billsService,
@@ -16,7 +24,7 @@ const [
   splitPanel,
   apiClient,
 ] = await Promise.all([
-  read("../../../../services/api/prisma/seed.ts"),
+  read("../../../../services/api/src/auth/rbac-catalog.ts"),
   read(
     "../../../../services/api/prisma/migrations/20260721120000_wave1_money_loop/migration.sql",
   ),
@@ -31,14 +39,14 @@ const [
 ]);
 
 function roleBlock(key, nextKey) {
-  const start = seed.indexOf(`key: '${key}'`);
-  const end = seed.indexOf(`key: '${nextKey}'`, start + 1);
+  const start = rbacCatalog.indexOf(`key: '${key}'`);
+  const end = rbacCatalog.indexOf(`key: '${nextKey}'`, start + 1);
   assert.ok(start >= 0 && end > start, `role block ${key} must exist`);
-  return seed.slice(start, end);
+  return rbacCatalog.slice(start, end);
 }
 
 test("payment reversal has a dedicated owner/manager permission", () => {
-  assert.match(seed, /key: 'bill\.payment\.reverse'/);
+  assert.match(rbacCatalog, /key: 'bill\.payment\.reverse'/);
   assert.match(
     billsController,
     /@RequirePermissions\('bill\.payment\.reverse'\)[\s\S]*?@Post\(':id\/payments\/:paymentId\/reversals'\)/,

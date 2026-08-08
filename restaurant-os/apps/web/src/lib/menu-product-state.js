@@ -42,17 +42,45 @@ export function indexModifierGroups(groups) {
 }
 
 /**
+ * O CUSTO DO PRODUTO — UMA RESPOSTA SÓ, PARA A TELA INTEIRA.
+ *
+ * O servidor resolve a precedência (congelado > receita > manual) em
+ * `services/api/src/costing/cogs.ts` e envia o veredito em
+ * `effectiveCostCents` — `null` quando não há custo cadastrado em NENHUM
+ * degrau. `costCents` é só o degrau MANUAL, e sobrevive como fallback para
+ * servidor antigo (deploy em duas fases). Ali `0` significa "ninguém
+ * preencheu", não "não custa nada".
+ *
+ * Esta função existe porque a conversão tinha sido feita pela metade DENTRO
+ * deste arquivo: `marginPercentOf` já lia `effectiveCostCents`, mas
+ * `resolveProductState` ainda decidia o aviso "sem custo cadastrado" a partir
+ * de `costCents` cru — e é a MESMA função que chama `marginPercentOf` para
+ * montar o objeto de retorno. Um prato com ficha técnica completa e custo
+ * manual zerado saía com margem preenchida E com o aviso de que não há custo,
+ * lado a lado, no mesmo card. Uma resolução, dois consumidores, zero chance de
+ * aparecer um terceiro.
+ *
+ * Devolve `null` para "não há custo conhecido" — nunca `0`, que na tela vira
+ * margem de 100%.
+ */
+export function effectiveCostOf(product) {
+  const effective =
+    product.effectiveCostCents === undefined
+      ? product.costCents
+      : product.effectiveCostCents;
+  if (typeof effective !== 'number' || !Number.isFinite(effective)) return null;
+  return effective > 0 ? effective : null;
+}
+
+/**
  * Margem sobre o PREÇO (não sobre o custo): é a leitura que o dono usa para
  * decidir cardápio, e a que bate com o relatório de engenharia de menu.
- *
- * `costCents` nasce em 0 no schema, então "custo zero" quase sempre significa
- * "ninguém preencheu" — não "este item não custa nada". Devolver `null` é o que
- * impede a tela de exibir uma margem de 100% que ninguém deveria acreditar.
  */
 export function marginPercentOf(product) {
   if (product.priceCents <= 0) return null;
-  if (product.costCents <= 0) return null;
-  return ((product.priceCents - product.costCents) / product.priceCents) * 100;
+  const effective = effectiveCostOf(product);
+  if (effective === null) return null;
+  return ((product.priceCents - effective) / product.priceCents) * 100;
 }
 
 /**
@@ -178,7 +206,10 @@ export function resolveProductState(product, modifierIndex, station) {
     });
   }
 
-  if (product.costCents <= 0) {
+  // A MESMA resolução que a margem usa. Ler `costCents` cru aqui era emitir
+  // "sem custo cadastrado" no card que, três linhas abaixo, mostra a margem
+  // vinda da receita.
+  if (effectiveCostOf(product) === null) {
     issues.push({
       id: 'no-cost',
       kind: 'POLISH',

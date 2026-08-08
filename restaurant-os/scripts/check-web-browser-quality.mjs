@@ -1734,6 +1734,13 @@ function authenticatedQualityFixtureScript() {
         "bill.manage",
         "cash_register.view",
         "cash_register.manage",
+        // Segregacao de funcao no caixa: sangria/saida e ajuste tem chave
+        // propria. Esta sessao e do DONO (roles: ["owner"]), que fica com as
+        // duas — o cargo Caixa de fabrica nasce sem `adjust` desde a postura de
+        // seguranca. Aqui elas precisam estar para que a tela de Caixa renderize
+        // os botoes e o gate exercite o que o operador de maior alcance ve.
+        "cash_register.withdraw",
+        "cash_register.adjust",
         "product.view",
         "product.manage",
         "category.view",
@@ -6546,9 +6553,14 @@ function assert(condition, message) {
 /**
  * O gate so RODA quando e o processo principal. Importado, ele apenas oferece
  * as pecas reutilizaveis (preview comprimido, portas livres, fixtures
- * deterministicos) — e assim que `check-web-firefox-smoke.mjs` audita o MESMO
- * artefato, com o MESMO servidor e as MESMAS fixtures, sem duplicar mil linhas
- * de dublê de API nem arriscar que as duas copias divirjam.
+ * deterministicos, transporte CDP) — e assim que `check-web-firefox-smoke.mjs`
+ * audita o MESMO artefato, com o MESMO servidor e as MESMAS fixtures, e que
+ * `check-web-journey-smoke.mjs` dirige o MESMO navegador headless, sem duplicar
+ * mil linhas de dublê de API nem arriscar que as copias divirjam.
+ *
+ * O que sai daqui e INFRAESTRUTURA (servidor, porta, processo, socket), nunca
+ * politica: teto de performance, matriz de rotas e baseline visual continuam
+ * sendo decisao exclusiva deste arquivo.
  */
 const isEntrypoint =
   Boolean(process.argv[1]) &&
@@ -6561,8 +6573,13 @@ if (isEntrypoint) {
 export {
   authenticatedQualityFixtureScript,
   availablePort,
+  captureOutput,
+  CdpClient,
+  launchBrowser,
   loginQualityFixtureScript,
+  requestJson,
   startCompressedPreview,
   stopPreview,
+  waitForBrowserJson,
   waitForHttp,
 };

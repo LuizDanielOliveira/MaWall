@@ -78,6 +78,8 @@ export function CashCenter({
   token,
   canView,
   canManage,
+  canWithdraw,
+  canAdjust,
   canViewShifts,
   canManageShifts,
   realtimeActive,
@@ -85,7 +87,18 @@ export function CashCenter({
 }: {
   token: string | null;
   canView: boolean;
+  /** `cash_register.manage` — abrir, fechar, reabrir e CONFERIR a gaveta. */
   canManage: boolean;
+  /**
+   * SEGREGACAO DE FUNCAO (P0-06). `cash_register.withdraw` autoriza tirar
+   * dinheiro: sangria, saida e retirada da carteira. `cash_register.adjust`
+   * autoriza reescrever o saldo esperado. As duas chaves nascem concedidas a
+   * quem ja tinha `manage` (migracao compativel) e existem para poder ser
+   * REVOGADAS de quem confere — a API recusa em 403 mesmo com a tela aberta;
+   * aqui a tela apenas para de oferecer o que a API nao vai aceitar.
+   */
+  canWithdraw: boolean;
+  canAdjust: boolean;
   canViewShifts: boolean;
   canManageShifts: boolean;
   realtimeActive: boolean;
@@ -288,7 +301,11 @@ export function CashCenter({
         note: t("cash.pending.paymentNote"),
       };
       const result = await api.registerBillPayment(token, billId, payment);
-      await api.confirmBillPaymentIntent(billId, payment, result.idempotencyKey);
+      await api.confirmBillPaymentIntent(
+        billId,
+        payment,
+        result.idempotencyKey,
+      );
       await api.closeBill(token, billId);
       await refresh();
       setMessage(
@@ -507,11 +524,12 @@ export function CashCenter({
           </button>
           {tab === "history" && selectedCashId && (
             <PrintButton
-              load={(token) =>
-                api.documents.cashSummary(token, selectedCashId)
-              }
+              load={(token) => api.documents.cashSummary(token, selectedCashId)}
               escposPath={`cash-registers/${selectedCashId}/summary`}
-              reference={{ type: "cash_register", id: selectedCashId as string }}
+              reference={{
+                type: "cash_register",
+                id: selectedCashId as string,
+              }}
               permission="document.print_cash"
               label={t("cash.center.printSummary")}
             />
@@ -614,6 +632,7 @@ export function CashCenter({
           wallet={walletQuery.data}
           busy={linkingBusy}
           canManage={canManage}
+          canRemoveCash={canWithdraw}
           hasOpenRegister={current !== null}
           onSettle={() => void settleWallet()}
           onWithdraw={(entryIds, note) => void withdrawWallet(entryIds, note)}
@@ -632,6 +651,8 @@ export function CashCenter({
             summary={current}
             currentShift={currentShift}
             canManage={canManage}
+            canWithdraw={canWithdraw}
+            canAdjust={canAdjust}
             onMovement={(movementType) =>
               setDialog({ type: "movement", movementType })
             }
@@ -712,12 +733,16 @@ function CurrentCashView({
   summary,
   currentShift,
   canManage,
+  canWithdraw,
+  canAdjust,
   onMovement,
   onClose,
 }: {
   summary: CashRegisterSummary;
   currentShift: ShiftSummary | null;
   canManage: boolean;
+  canWithdraw: boolean;
+  canAdjust: boolean;
   onMovement: (type: CashActionType) => void;
   onClose: () => void;
 }) {
@@ -792,7 +817,10 @@ function CurrentCashView({
       )}
 
       <div className="cash-workspace">
-        <section className="cash-summary-panel" aria-labelledby="cash-composition-title">
+        <section
+          className="cash-summary-panel"
+          aria-labelledby="cash-composition-title"
+        >
           <header>
             <div>
               <span>{t("cash.current.periodKicker")}</span>
@@ -800,24 +828,41 @@ function CurrentCashView({
                 {t("cash.current.compositionTitle")}
               </h3>
             </div>
-            {canManage && (
+            {/* Cada botao atras da SUA chave: quem so confere ve a entrada e
+                nao ve sangria, saida nem ajuste — a mesma regra que o
+                CashMovementAuthorityGuard aplica na API. */}
+            {(canManage || canWithdraw || canAdjust) && (
               <div className="cash-actions">
-                <button type="button" onClick={() => onMovement("IN")}>
-                  <ArrowDownToLine size={15} />
-                  {t("cash.movement.in")}
-                </button>
-                <button type="button" onClick={() => onMovement("OUT")}>
-                  <ArrowUpFromLine size={15} />
-                  {t("cash.movement.out")}
-                </button>
-                <button type="button" onClick={() => onMovement("WITHDRAWAL")}>
-                  <Banknote size={15} />
-                  {t("cash.movement.withdrawal")}
-                </button>
-                <button type="button" onClick={() => onMovement("ADJUSTMENT")}>
-                  <Scale size={15} />
-                  {t("cash.movement.adjustment")}
-                </button>
+                {canManage && (
+                  <button type="button" onClick={() => onMovement("IN")}>
+                    <ArrowDownToLine size={15} />
+                    {t("cash.movement.in")}
+                  </button>
+                )}
+                {canWithdraw && (
+                  <>
+                    <button type="button" onClick={() => onMovement("OUT")}>
+                      <ArrowUpFromLine size={15} />
+                      {t("cash.movement.out")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onMovement("WITHDRAWAL")}
+                    >
+                      <Banknote size={15} />
+                      {t("cash.movement.withdrawal")}
+                    </button>
+                  </>
+                )}
+                {canAdjust && (
+                  <button
+                    type="button"
+                    onClick={() => onMovement("ADJUSTMENT")}
+                  >
+                    <Scale size={15} />
+                    {t("cash.movement.adjustment")}
+                  </button>
+                )}
               </div>
             )}
           </header>
@@ -1005,8 +1050,7 @@ function CashHistory({
                     ? t("cash.common.open")
                     : t("cash.common.closed")}{" "}
                   ·{" "}
-                  {cash.openedByUser?.name ??
-                    t("cash.common.operatorFallback")}
+                  {cash.openedByUser?.name ?? t("cash.common.operatorFallback")}
                 </small>
               </span>
               <span>

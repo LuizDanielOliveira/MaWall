@@ -37,6 +37,8 @@
     "check:web:browser:dark": "node ./scripts/check-web-browser-quality.mjs --theme=dark",
     "check:web:browser:dark:update": "node ./scripts/check-web-browser-quality.mjs --theme=dark --update-baseline",
     "check:web:browser:rebaseline": "bash ./scripts/record-browser-baseline.sh",
+    "check:web:firefox": "node ./scripts/check-web-firefox-smoke.mjs",
+    "check:web:journey": "node ./scripts/check-web-journey-smoke.mjs",
     "check:web:quality": "node ./scripts/check-web-quality.mjs",
     "check:web:quality:bail": "node ./scripts/check-web-quality.mjs --bail",
     "observability:config": "docker compose --file ./deploy/observability/compose.yml config --quiet",

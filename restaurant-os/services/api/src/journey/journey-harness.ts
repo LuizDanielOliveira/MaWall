@@ -90,11 +90,20 @@ import { UsersService } from '../users/users.service';
  *   - a costura `ros-quality-audit` (apps/web/src/realtime/quality-audit-mode
  *     .ts), que é o modo determinístico que esses gates usam.
  *
- * FOLLOWUP HONESTO (não coberto aqui, por decisão e não por esquecimento):
- * estender esses gates com o roteiro da jornada (login → mesa → conta → KDS)
- * executado duas vezes por dimensão — uma em cada idioma e uma em cada tema —
- * afirmando textos visíveis e contraste, no navegador, onde essas dimensões
- * existem de fato.
+ * FOLLOWUP FEITO (07/08/2026): `scripts/check-web-journey-smoke.mjs` percorre a
+ * sequência mínima do salão na UI real — abrir mesa → lançar item → produção e
+ * entrega → pedir conta → receber → fechar — duas vezes, uma por idioma
+ * (pt-BR/en-US, vindo do `locale` da filial como em produção), afirmando o
+ * EFEITO VISÍVEL de cada passo e que nenhuma chave crua nem rótulo do outro
+ * idioma vaza para a tela; mais uma passagem pelos ESTADOS VAZIOS. A divisão de
+ * trabalho entre os dois arquivos é explícita: lá o backend é um dublê no
+ * documento e o que se prova é o FLUXO na tela; aqui o backend é real e o que
+ * se prova é o EFEITO no banco e no journal. Nenhum dos dois sozinho é e2e, e
+ * cada um diz isso no próprio cabeçalho.
+ *
+ * O que segue fora de alcance, por decisão: TEMA (light/dark) na jornada. O
+ * gate de qualidade já audita a matriz inteira nos dois temas, e sequência de
+ * passos não muda de cor.
  */
 
 // ---------------------------------------------------------------------------
@@ -516,6 +525,12 @@ const PERMISSION_KEYS = [
   'cash.manage',
   'cash_register.view',
   'cash_register.manage',
+  // Segregação de função na gaveta: sangria e ajuste têm chave própria desde
+  // 20260807230000. O catálogo do mundo precisa falar a língua do controller,
+  // senão o passo "movimentar o caixa (sangria)" da matriz de permissão
+  // provaria a chave errada.
+  'cash_register.withdraw',
+  'cash_register.adjust',
   'stock.view',
   'stock.manage',
   'report.view',
@@ -568,6 +583,11 @@ const TEMPLATE_ROLES: Array<{
       'cash.manage',
       'cash_register.view',
       'cash_register.manage',
+      // Postura de FÁBRICA do Caixa (a mesma de `rbac-catalog.ts`): confere,
+      // fecha e sangra; NÃO ajusta o saldo esperado. O mundo da jornada é uma
+      // conta nova — semear aqui o Caixa permissivo dos tenants antigos faria a
+      // jornada provar um cargo que o produto não cria mais.
+      'cash_register.withdraw',
       'order.create',
       'delivery.view',
       'delivery.deliver',

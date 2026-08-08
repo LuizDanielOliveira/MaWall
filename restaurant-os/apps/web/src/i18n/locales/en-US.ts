@@ -6009,6 +6009,9 @@ const enUS: TranslationResource = {
       protectedNote:
         "The administrator role is protected and always has full access.",
       sensitiveTitle: "Sensitive financial or administrative action",
+      cashSegregationTitle: "This role both counts and rewrites the drawer",
+      cashSegregationBody:
+        "Whoever closes the drawer can also adjust its expected balance — an adjustment moves no money, it only rewrites what the system expects to find, so a closing difference can be silenced without a trace. Unchecking “Adjust expected cash balance” keeps opening, closing, counting and cash withdrawals. Roles in new accounts already ship this way.",
     },
     roleForm: {
       title: "New role",

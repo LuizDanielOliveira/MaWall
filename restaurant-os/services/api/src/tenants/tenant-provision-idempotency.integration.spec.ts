@@ -24,7 +24,21 @@ jest.setTimeout(60_000);
  *  (C) JOURNAL — cada etapa do run fica registrada com timestamp e ator.
  *  (D) ROLLBACK — apenas provisionamento nunca ativado e removivel; conta
  *      ativada e fail-closed e o journal registra o desfecho.
+ *  (E) POSTURA DE FABRICA — o clone dos cargos aplica a segregacao de funcao no
+ *      caixa: a conta nova nasce com o Caixa SEM `cash_register.adjust` mesmo
+ *      que a conta-modelo (mundo pre-separacao) tenha a chave.
  */
+
+/**
+ * O Caixa da conta-modelo, na forma que a migracao compativel deixa: quem tinha
+ * `cash_register.manage` recebeu `withdraw` e `adjust`.
+ */
+const CAIXA_TEMPLATE_KEYS = [
+  'cash_register.view',
+  'cash_register.manage',
+  'cash_register.withdraw',
+  'cash_register.adjust',
+] as const;
 
 const EXPECTED_JOURNAL_STEPS = [
   'run.accepted',
@@ -322,6 +336,80 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
     ).resolves.toBe(1);
   });
 
+  /**
+   * SEGREGACAO DE FUNCAO NO CAIXA (P0-06, item 10) — no unico caminho que
+   * importa para uma instalacao viva.
+   *
+   * A migracao compativel deixou a conta-modelo com o Caixa permissivo do mundo
+   * antigo (`manage` + `withdraw` + `adjust`), e a conta nova COPIA os cargos
+   * dela. Sem retencao no clone, tirar a chave de `SEED_ROLES` seria cosmetico:
+   * toda conta criada amanha nasceria de novo com um par de maos que confere a
+   * gaveta, tira dinheiro dela e reescreve o saldo esperado.
+   *
+   * O molde deste teste tem `adjust` DE PROPOSITO (ver `seedTemplateTenant`):
+   * se a retencao sumir, o cargo clonado volta a te-lo e este teste fica
+   * vermelho.
+   */
+  it('conta nova nasce segregada: o Caixa clonado perde o ajuste, mantendo conferir e sangrar', async () => {
+    const service = tenantsService(prismaA, config);
+    const onboardingRunId = `run-${randomUUID()}`;
+
+    const created = await service.provision(
+      provisionInput(onboardingRunId),
+      'admin@mawall.invalid',
+    );
+    tenantIds.add(created.id);
+
+    const caixa = await prismaA.role.findFirstOrThrow({
+      where: { tenantId: created.id, key: 'cashier' },
+      select: { id: true, permissions: { select: { permissionId: true } } },
+    });
+    const chaves = (
+      await prismaA.permission.findMany({
+        where: {
+          id: { in: caixa.permissions.map((entry) => entry.permissionId) },
+        },
+        select: { key: true },
+      })
+    )
+      .map((permission) => permission.key)
+      .sort();
+
+    expect(chaves).toEqual([
+      'cash_register.manage',
+      'cash_register.view',
+      'cash_register.withdraw',
+    ]);
+
+    // O molde continua como estava: a retencao vale para a conta que NASCE,
+    // nunca para quem ja opera.
+    const moldeCaixa = await prismaA.role.findFirstOrThrow({
+      where: { tenantId: templateTenantId, key: 'cashier' },
+      select: { permissions: { select: { permissionId: true } } },
+    });
+    await expect(
+      prismaA.permission.count({
+        where: {
+          key: 'cash_register.adjust',
+          id: { in: moldeCaixa.permissions.map((entry) => entry.permissionId) },
+        },
+      }),
+    ).resolves.toBe(1);
+
+    // E o journal do run diz o que foi retido, para quem auditar a conta depois
+    // nao concluir que a chave "sumiu".
+    const attempt = await prismaA.provisionAttempt.findUniqueOrThrow({
+      where: { onboardingRunId },
+      select: { journal: true },
+    });
+    const journal = attempt.journal as Array<{
+      step: string;
+      withheld?: string[];
+    }>;
+    const cloned = journal.find((entry) => entry.step === 'roles.cloned');
+    expect(cloned?.withheld).toEqual(['cashier:cash_register.adjust']);
+  });
+
   it('rollback remove o provisionamento nunca ativado, registra o journal e e idempotente', async () => {
     const service = tenantsService(prismaA, config);
     const onboardingRunId = `run-${randomUUID()}`;
@@ -456,7 +544,7 @@ async function seedTemplateTenant(prisma: PrismaService) {
     },
   });
   const permissionKeys = ['system.access', 'settings.manage', 'user.manage'];
-  for (const key of permissionKeys) {
+  for (const key of [...permissionKeys, ...CAIXA_TEMPLATE_KEYS]) {
     await prisma.permission.upsert({
       where: { key },
       update: {},
@@ -483,6 +571,23 @@ async function seedTemplateTenant(prisma: PrismaService) {
   });
   await prisma.role.create({
     data: { tenantId, key: 'waiter', name: 'Garcom', isSystem: true },
+  });
+  // O Caixa do MUNDO ANTIGO dentro do molde: e assim que a conta-modelo de uma
+  // instalacao viva fica depois da migracao compativel 20260807230000 (quem
+  // tinha `manage` ganhou `withdraw` e `adjust`). E dele que a conta nova
+  // copia — por isso a retencao precisa ser provada AQUI, e nao so no seed.
+  const caixaRole = await prisma.role.create({
+    data: { tenantId, key: 'cashier', name: 'Caixa', isSystem: true },
+  });
+  const caixaPermissions = await prisma.permission.findMany({
+    where: { key: { in: [...CAIXA_TEMPLATE_KEYS] } },
+    select: { id: true },
+  });
+  await prisma.rolePermission.createMany({
+    data: caixaPermissions.map(({ id }) => ({
+      roleId: caixaRole.id,
+      permissionId: id,
+    })),
   });
   return tenantId;
 }

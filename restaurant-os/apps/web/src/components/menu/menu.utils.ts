@@ -35,18 +35,17 @@ export function parseMenuMoney(value: string) {
   return Number.isFinite(parsed) ? Math.round(parsed * 100) : -1;
 }
 
-export function getProductMargin(product: Pick<Product, 'priceCents' | 'costCents'>) {
-  const valueCents = product.priceCents - product.costCents;
-  const percentage =
-    product.priceCents > 0
-      ? Math.round((valueCents / product.priceCents) * 100)
-      : null;
-
-  return {
-    valueCents,
-    percentage,
-  };
-}
+// REMOVIDO: `getProductMargin`.
+//
+// Ela derivava margem de `product.costCents` cru — o degrau MANUAL sozinho —
+// enquanto o resto do modulo ja usa a autoridade unica do servidor
+// (`effectiveCostCents`, resolvido em `services/api/src/costing/cogs.ts`).
+// Estava sem nenhum call site, ou seja, era uma armadilha esperando o proximo
+// que precisasse de margem no cardapio e reintroduzisse a divergencia.
+//
+// Precisa de margem aqui? Use `marginPercentOf` de `lib/menu-product-state.js`,
+// que passa por `effectiveCostOf` — a mesma resolucao que decide o aviso "sem
+// custo cadastrado", para os dois nao poderem discordar no mesmo card.
 
 export function getMenuErrorMessage(error: unknown) {
   if (error instanceof ApiError) {

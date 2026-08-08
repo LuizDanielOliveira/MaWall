@@ -14,6 +14,13 @@ import {
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import {
+  freezeRecipeLines,
+  liveRecipeLines,
+  resolveUnitCogs,
+  thawRecipeLines,
+  type FrozenCogsSource,
+} from '../costing/cogs';
 import { PrismaService } from '../database/prisma.service';
 import { lockIngredientForUpdate } from '../database/transaction-locks';
 import { ChannelAvailabilityService } from '../integrations/channel-availability.service';
@@ -434,10 +441,23 @@ export class StockService {
 
       if (!item || item.stockConsumedAt) continue;
 
-      for (const recipeItem of item.product.recipe?.items ?? []) {
+      // A RECEITA QUE BAIXA É A CONGELADA NO ENVIO, não a de agora.
+      //
+      // Ler `item.product.recipe` aqui deixava a cozinha reescrever o passado:
+      // trocar a ficha técnica às 20h fazia o prato enviado às 19h baixar os
+      // ingredientes da receita nova (e, se um ingrediente saísse da receita,
+      // nunca baixar). O snapshot é gravado por `freezeConsumptionSnapshot` no
+      // envio. Item anterior à migração (snapshot nulo) cai para a receita
+      // viva — mesmo comportamento de antes, que é o melhor possível para um
+      // pedido cuja receita de origem ninguém registrou.
+      const lines =
+        thawRecipeLines(item.recipeSnapshot) ??
+        liveRecipeLines(item.product.recipe);
+
+      for (const line of lines ?? []) {
         const duplicate = await tx.stockMovement.findFirst({
           where: {
-            ingredientId: recipeItem.ingredientId,
+            ingredientId: line.ingredientId,
             type: StockMovementType.SALE_CONSUMPTION,
             referenceType: 'ORDER_ITEM',
             referenceId: item.id,
@@ -449,10 +469,17 @@ export class StockService {
         pending.push({
           orderItemId: item.id,
           productName: item.product.name,
-          ingredientId: recipeItem.ingredientId,
-          ingredientName: recipeItem.ingredient.name,
-          averageCostCents: recipeItem.ingredient.averageCostCents,
-          consumed: recipeItem.quantity.mul(item.quantity),
+          ingredientId: line.ingredientId,
+          ingredientName: line.ingredientName,
+          // O CUSTO TAMBÉM É O CONGELADO. Sem isto, `StockMovement` (que vira
+          // o CMV do relatório) continuaria com a média móvel de HOJE,
+          // enquanto a margem por produto lê o snapshot: o MESMO item teria
+          // dois custos unitários. Igualar a base unitária é o que se garante
+          // aqui — os AGREGADOS (Σ margem × CMV) continuam diferindo por
+          // escopo e cobertura, como o cabeçalho de `src/costing/cogs.ts`
+          // detalha.
+          averageCostCents: line.unitCostCents,
+          consumed: line.quantityPerUnit.mul(item.quantity),
         });
       }
 
@@ -590,9 +617,141 @@ export class StockService {
   }
 
   /**
-   * Baixa o estoque dos itens SOMENTE se o momento configurado na filial
-   * (stockConsumptionTiming) for o evento atual. Chamado em cada transição
-   * (envio/pronto/entrega/fechamento da conta). Idempotente.
+   * CONGELA receita, momento da baixa e custo nos itens, no ENVIO.
+   *
+   * Mesmo princípio que já valia para modificadores (`nameSnapshot`): o que a
+   * operação já vendeu não pode mudar quando o cadastro muda. Congela três
+   * coisas, porque as três eram lidas vivas e as três reescreviam o passado:
+   *
+   *   * a RECEITA — trocar a ficha técnica fazia o item já enviado baixar
+   *     ingredientes que não foram usados;
+   *   * o TIMING — trocar `stockConsumptionTiming` de ON_ORDER_SENT para
+   *     ON_BILL_CLOSED (ou o inverso) fazia o item já enviado nunca baixar,
+   *     porque o evento que ele atravessou não volta;
+   *   * o CUSTO — o COGS unitário resolvido pela autoridade única
+   *     (`src/costing/cogs.ts`), que é o que a baixa grava no razão e o que os
+   *     relatórios leem. Congelar aqui é o que faz CMV e margem por produto
+   *     partirem da MESMA BASE POR UNIDADE (os agregados ainda divergem por
+   *     escopo e cobertura — ver o cabeçalho de `src/costing/cogs.ts`).
+   *
+   * Um custo ZERO nunca é congelado como conhecido: vira `UNKNOWN`. Ver o
+   * bloco "NUNCA FOSSILIZAR UM ZERO COMO VERDADE", abaixo.
+   *
+   * PRIMEIRO CONGELAMENTO VENCE: reenvio, retentativa e reentrada por outra
+   * porta encontram `costFrozenAt` preenchido e não tocam em nada. Congelar de
+   * novo seria exatamente o bug que este método fecha.
+   *
+   * Não lança: um item que sumiu no meio do envio simplesmente não congela — a
+   * baixa dele cai no caminho legado (receita viva), que é o comportamento
+   * anterior, nunca uma transação de venda derrubada.
+   */
+  async freezeConsumptionSnapshot(
+    tx: TransactionClient,
+    user: JwtPayload,
+    orderItemIds: string[],
+  ): Promise<void> {
+    if (orderItemIds.length === 0) return;
+    const branchId = this.getBranchId(user);
+    const settings = await this.settingsService.ensureBranchSettings(
+      user.tenantId,
+      branchId,
+    );
+    const timing = settings.stockConsumptionTiming;
+    const frozenAt = new Date();
+
+    for (const orderItemId of new Set(orderItemIds)) {
+      const item = await tx.orderItem.findFirst({
+        where: { id: orderItemId, tenantId: user.tenantId, branchId },
+        select: {
+          id: true,
+          costFrozenAt: true,
+          product: {
+            select: {
+              costCents: true,
+              recipe: {
+                select: {
+                  items: {
+                    select: {
+                      ingredientId: true,
+                      quantity: true,
+                      ingredient: {
+                        select: { name: true, averageCostCents: true },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+      if (!item || item.costFrozenAt) continue;
+
+      const lines = liveRecipeLines(item.product.recipe);
+      const verdict = resolveUnitCogs({
+        recipeLines: lines,
+        manualCostCents: item.product.costCents,
+      });
+      // NUNCA FOSSILIZAR UM ZERO COMO VERDADE.
+      //
+      // `costSourceSnapshot` é PERMANENTE: `resolveUnitCogs` trata FROZEN como
+      // autoridade máxima e não volta atrás. Gravar `RECIPE` com custo zero
+      // (receita cadastrada, ingredientes ainda sem preço) condenaria o item a
+      // "custa nada, e eu sei disso" para sempre — nem a receita corrigida
+      // amanhã o alcançaria. `UNKNOWN` é o único registro honesto de "no envio
+      // ninguém sabia", e `resolveUnitCogs` já o entende assim.
+      //
+      // Rede dupla de propósito: o degrau RECIPE de `resolveUnitCogs` já
+      // recusa responder zero, mas esta é a escrita IRREVERSÍVEL — ela não
+      // pode depender de um invariante mantido em outro arquivo.
+      const known = verdict.known && verdict.unitCostCents > 0;
+      // `source` aqui nunca é FROZEN (não passamos snapshot), então é
+      // exatamente o que a coluna aceita.
+      const source: FrozenCogsSource = known
+        ? (verdict.source as FrozenCogsSource)
+        : 'UNKNOWN';
+      // As LINHAS continuam congeladas mesmo sem custo conhecido: é a receita
+      // daquele momento, e é ela que a baixa de estoque usa para saber O QUE
+      // consumir. O que se recusa a gravar é o CUSTO.
+      const snapshot = freezeRecipeLines(lines);
+
+      await tx.orderItem.update({
+        // Chave COMPOSTA, não o id sozinho: a posse é do par tenant+filial, e
+        // um `where: { id }` cru é um write sem escopo (o gate
+        // `check-tenant-query-scoping` recusa, com razão).
+        where: {
+          tenantId_branchId_id: {
+            tenantId: user.tenantId,
+            branchId,
+            id: item.id,
+          },
+        },
+        data: {
+          recipeSnapshot: snapshot
+            ? (snapshot as unknown as Prisma.InputJsonValue)
+            : Prisma.DbNull,
+          stockTimingSnapshot: timing,
+          unitCostSnapshotCents: known ? verdict.unitCostCents : null,
+          costSourceSnapshot: source,
+          costFrozenAt: frozenAt,
+        },
+      });
+    }
+  }
+
+  /**
+   * Baixa o estoque dos itens SOMENTE se o momento CONGELADO NO ITEM for o
+   * evento atual. Chamado em cada transição (envio/pronto/entrega/fechamento
+   * da conta). Idempotente.
+   *
+   * O gate deixou de ser da FILIAL e passou a ser do ITEM. Antes, um único
+   * `settings.stockConsumptionTiming !== event` decidia pelo lote inteiro
+   * lendo a configuração VIVA: um item enviado sob ON_ORDER_SENT já tinha
+   * atravessado o envio quando o dono mudava para ON_BILL_CLOSED, e o
+   * fechamento também não baixava (o item nasceu sob outra regra) — o
+   * ingrediente sumia do razão para sempre. Agora cada item responde pelo
+   * momento sob o qual foi vendido, e um mesmo lote pode ter itens de dois
+   * regimes sem que nenhum se perca.
    */
   async consumeOrderItemsAtTiming(
     tx: TransactionClient,
@@ -605,12 +764,40 @@ export class StockService {
       | 'ON_BILL_CLOSED',
   ): Promise<StockChange[]> {
     if (orderItemIds.length === 0) return [];
+    const branchId = this.getBranchId(user);
+
+    // O ENVIO É O INSTANTE DO CONGELAMENTO. Todo caminho de venda do sistema
+    // (salão, balcão, venda direta, canal externo) passa por aqui com
+    // ON_ORDER_SENT no momento em que o item vira produção — é o único ponto
+    // comum, e por isso é aqui que a foto é tirada, e não em cada chamador.
+    if (event === 'ON_ORDER_SENT') {
+      await this.freezeConsumptionSnapshot(tx, user, orderItemIds);
+    }
+
     const settings = await this.settingsService.ensureBranchSettings(
       user.tenantId,
-      this.getBranchId(user),
+      branchId,
     );
-    if (settings.stockConsumptionTiming !== event) return [];
-    return this.consumeOrderItems(tx, user, orderItemIds);
+    const frozen = await tx.orderItem.findMany({
+      where: {
+        id: { in: [...new Set(orderItemIds)] },
+        tenantId: user.tenantId,
+        branchId,
+      },
+      select: { id: true, stockTimingSnapshot: true },
+    });
+    const due = frozen
+      // Item anterior à migração não tem timing congelado: cai para a
+      // configuração viva, que é o comportamento de antes.
+      .filter(
+        (item) =>
+          (item.stockTimingSnapshot ?? settings.stockConsumptionTiming) ===
+          event,
+      )
+      .map((item) => item.id);
+
+    if (due.length === 0) return [];
+    return this.consumeOrderItems(tx, user, due);
   }
 
   async receivePurchaseItem(

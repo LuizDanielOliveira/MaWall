@@ -2,7 +2,11 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDownToLine, Banknote, Loader2, Wallet } from "lucide-react";
 import type { CashWalletOverview } from "../../lib/api";
-import { formatCashMoney, formatCashDate, paymentMethodLabel } from "./cash.utils";
+import {
+  formatCashMoney,
+  formatCashDate,
+  paymentMethodLabel,
+} from "./cash.utils";
 
 /**
  * A CARTEIRA na tela de Caixa.
@@ -21,6 +25,7 @@ export function CashWalletPanel({
   wallet,
   busy,
   canManage,
+  canRemoveCash,
   hasOpenRegister,
   onSettle,
   onWithdraw,
@@ -28,6 +33,13 @@ export function CashWalletPanel({
   wallet: CashWalletOverview;
   busy: boolean;
   canManage: boolean;
+  /**
+   * `cash_register.withdraw` — separada de `canManage` desde a segregacao de
+   * funcao no caixa: LEVAR PARA O CAIXA e conferencia, RETIRAR e dinheiro
+   * saindo. A API recusa a retirada sem esta chave; esconder o botao evita
+   * oferecer uma porta que responde 403.
+   */
+  canRemoveCash: boolean;
   hasOpenRegister: boolean;
   onSettle: () => void;
   onWithdraw: (entryIds: string[], note: string) => void;
@@ -146,15 +158,17 @@ export function CashWalletPanel({
             )}
             {t("cash.wallet.settle")}
           </button>
-          <button
-            type="button"
-            className="cash-wallet-withdraw-toggle"
-            onClick={() => setWithdrawing((open) => !open)}
-            aria-expanded={withdrawing}
-          >
-            <ArrowDownToLine size={15} />
-            {t("cash.wallet.withdraw")}
-          </button>
+          {canRemoveCash && (
+            <button
+              type="button"
+              className="cash-wallet-withdraw-toggle"
+              onClick={() => setWithdrawing((open) => !open)}
+              aria-expanded={withdrawing}
+            >
+              <ArrowDownToLine size={15} />
+              {t("cash.wallet.withdraw")}
+            </button>
+          )}
           {!hasOpenRegister && (
             <span className="cash-wallet-note">
               {t("cash.wallet.settleNeedsOpen")}
@@ -163,7 +177,7 @@ export function CashWalletPanel({
         </footer>
       )}
 
-      {canManage && withdrawing && (
+      {canRemoveCash && withdrawing && (
         <div className="cash-wallet-withdraw">
           <p>
             {t("cash.wallet.withdrawSelected", {
@@ -201,7 +215,10 @@ export function CashWalletPanel({
                 <span>
                   {entry.status === "SETTLED"
                     ? t("cash.wallet.historySettled", {
-                        at: formatCashDate(t, entry.settledAt ?? entry.createdAt),
+                        at: formatCashDate(
+                          t,
+                          entry.settledAt ?? entry.createdAt,
+                        ),
                         by: entry.settledByName ?? "—",
                       })
                     : t("cash.wallet.historyWithdrawn", {

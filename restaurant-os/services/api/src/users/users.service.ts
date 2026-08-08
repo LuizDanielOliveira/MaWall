@@ -69,7 +69,7 @@ const STREET_VENDOR_ROLE_NAME = 'Vendedor de rua';
  * de permissoes varia entre instalacoes, e um deploy novo nao pode quebrar o
  * liga/desliga por causa de uma chave que ainda nao existe naquele banco.
  */
-const STREET_VENDOR_PERMISSION_KEYS = [
+export const STREET_VENDOR_PERMISSION_KEYS = [
   'order.view',
   'order.create',
   'product.view',

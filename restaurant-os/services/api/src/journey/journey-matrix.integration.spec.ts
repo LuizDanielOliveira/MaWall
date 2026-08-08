@@ -22,6 +22,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { BillsController } from '../bills/bills.controller';
+import { CashMovementAuthorityGuard } from '../cash-registers/cash-movement-authority.guard';
 import { CashRegistersController } from '../cash-registers/cash-registers.controller';
 import { DeliveryController } from '../delivery/delivery.controller';
 import { PublicOrderInboxController } from '../public-store/public-order-inbox.controller';
@@ -476,6 +477,12 @@ describe('G2 §9.6 — dimensões da matriz: offline/reconexão, timeout/retry e
     label: string;
     controller: { prototype: object };
     handler: string;
+    /**
+     * Corpo mínimo quando a autoridade do passo depende do que se pede, não
+     * só da rota. A sangria é o caso: `POST /:id/movements` recebe quatro
+     * tipos e a chave sai do `type` (ver `cash-authority.ts`).
+     */
+    body?: Record<string, unknown>;
   };
 
   const MONEY_STEPS: MoneyStep[] = [
@@ -498,6 +505,7 @@ describe('G2 §9.6 — dimensões da matriz: offline/reconexão, timeout/retry e
       label: 'movimentar o caixa (sangria)',
       controller: CashRegistersController,
       handler: 'createMovement',
+      body: { type: 'WITHDRAWAL' },
     },
     {
       label: 'fechar o caixa',
@@ -527,23 +535,38 @@ describe('G2 §9.6 — dimensões da matriz: offline/reconexão, timeout/retry e
     if (typeof handler !== 'function') {
       throw new Error(`Handler inexistente: ${step.label} (${step.handler})`);
     }
+    // UM objeto de requisição por contexto: o `PermissionGuard` GRAVA
+    // `request.authUser`, e é dele que o guard seguinte lê. Recriar o objeto a
+    // cada `getRequest()` apagaria essa passagem de bastão.
+    const request = { user: payload, body: step.body ?? {} };
     return {
       getHandler: () => handler,
       getClass: () => step.controller,
-      switchToHttp: () => ({ getRequest: () => ({ user: payload }) }),
+      switchToHttp: () => ({ getRequest: () => request }),
     } as unknown as ExecutionContext;
   }
 
+  /**
+   * A cadeia REAL do passo: `PermissionGuard` e, quando o handler declara,
+   * o `CashMovementAuthorityGuard`. Sem o segundo, a sangria seria julgada só
+   * pela chave de leitura da rota — que é o defeito que a separação de função
+   * fechou (P0-06, item 10).
+   */
+  async function runGuards(step: MoneyStep, payload: JwtPayload) {
+    const context = httpContext(step, payload);
+    const allowed = await permissionGuard().canActivate(context);
+    if (allowed !== true) return allowed;
+    if (!step.body) return allowed;
+    return new CashMovementAuthorityGuard().canActivate(context);
+  }
+
   it('PERMISSÃO: garçom e cozinha levam 403 limpo em CADA passo de dinheiro — antes de qualquer serviço', async () => {
-    const guard = permissionGuard();
     for (const actor of [world.actors.garcom, world.actors.cozinha]) {
       for (const step of MONEY_STEPS) {
-        const failure = await guard
-          .canActivate(httpContext(step, actor.payload))
-          .then(
-            () => null,
-            (error: unknown) => error,
-          );
+        const failure = await runGuards(step, actor.payload).then(
+          () => null,
+          (error: unknown) => error,
+        );
         if (!(failure instanceof ForbiddenException)) {
           throw new Error(
             `${actor.kind} deveria ser recusado em "${step.label}" e não foi`,
@@ -568,9 +591,9 @@ describe('G2 §9.6 — dimensões da matriz: offline/reconexão, timeout/retry e
   it('PERMISSÃO: o caixa PASSA nos passos de dinheiro e é recusado no despacho — a régua é o papel, não o ator', async () => {
     const guard = permissionGuard();
     for (const step of MONEY_STEPS) {
-      await expect(
-        guard.canActivate(httpContext(step, world.actors.caixa.payload)),
-      ).resolves.toBe(true);
+      await expect(runGuards(step, world.actors.caixa.payload)).resolves.toBe(
+        true,
+      );
     }
 
     // O MESMO caixa não despacha entrega (delivery.dispatch é do gerente):

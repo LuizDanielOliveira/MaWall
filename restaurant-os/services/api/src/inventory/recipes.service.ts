@@ -6,6 +6,11 @@ import {
 import { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import {
+  liveRecipeLines,
+  recipeUnitCostCents,
+  resolveProductCogs,
+} from '../costing/cogs';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { UpdateRecipeDto } from './dto/update-recipe.dto';
@@ -180,13 +185,21 @@ export class RecipesService {
           },
         };
       }) ?? [];
-    const recipeCostCents = items.reduce(
-      (total, item) => total + item.lineCostCents,
-      0,
-    );
-    const effectiveCostCents = product.recipe
-      ? recipeCostCents
-      : product.costCents;
+    // A FICHA TÉCNICA NÃO DECIDE MAIS O CUSTO SOZINHA.
+    //
+    // Ela tinha a própria precedência ("tem receita? usa receita; senão, usa o
+    // manual") arredondando linha a linha, enquanto os relatórios usavam outra
+    // — três custos para o mesmo prato. Agora a decisão é de `resolveProductCogs`
+    // e o total vem de `recipeUnitCostCents` (um arredondamento só, no fim).
+    // `lineCostCents` continua exibido por linha, para o cozinheiro ver de onde
+    // o custo vem; ele deixou de ser a base da soma.
+    const cogs = resolveProductCogs({
+      costCents: product.costCents,
+      recipe: product.recipe,
+    });
+    const recipeCostCents =
+      recipeUnitCostCents(liveRecipeLines(product.recipe)) ?? 0;
+    const effectiveCostCents = cogs.unitCostCents;
     const marginCents = product.priceCents - effectiveCostCents;
     const marginPercent =
       product.priceCents > 0
@@ -212,6 +225,19 @@ export class RecipesService {
         : null,
       recipeCostCents,
       effectiveCostCents,
+      /** Degrau da autoridade única que respondeu (RECIPE | MANUAL | UNKNOWN). */
+      costSource: cogs.source,
+      /** Falso = custo não cadastrado; a margem abaixo é ilustrativa. */
+      costKnown: cogs.known,
+      /**
+       * O custo é um PISO: parte dos ingredientes desta receita ainda está sem
+       * preço (`averageCostCents = 0`). Esta é a tela onde o dono CONSEGUE
+       * consertar isso, então é aqui que a ressalva mais vale — sem ela, o
+       * custo aparece com a mesma cara de um custo apurado.
+       */
+      costPartial: cogs.partial === true,
+      /** Quantos ingredientes da receita estão sem preço. */
+      unpricedIngredientCount: cogs.unpricedLines ?? 0,
       marginCents,
       marginPercent,
     };

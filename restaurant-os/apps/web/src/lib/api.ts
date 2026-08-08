@@ -560,7 +560,7 @@ export type OperationalAlert = {
   acknowledgedBy: string | null;
   resolvedAt: string | null;
   resolvedBy: string | null;
-  // Torre de controle: responsável, adiamento, nota, motivo/auto da resolução.
+  // Torre de controle: responsavel, adiamento, nota, motivo/auto da resolucao.
   assignedTo: string | null;
   assignedAt: string | null;
   snoozedUntil: string | null;
@@ -1690,7 +1690,26 @@ export type ProductsReport = {
     category: string;
     quantitySold: number;
     revenueCents: number;
+    /**
+     * COGS pela autoridade unica do servidor (congelado no pedido > receita >
+     * custo manual). E a MESMA BASE POR UNIDADE que a baixa de estoque grava
+     * no razao — mas NAO espere que a soma disto bata com
+     * `overview.inventory.cmvCents`: os agregados diferem por escopo (este
+     * relatorio so conta venda com sessao de mesa e recorta por
+     * `bill.closedAt`; o CMV recorta por `stockMovement.createdAt` e inclui
+     * balcao e delivery) e por cobertura (prato sem receita nao gera movimento
+     * de estoque nenhum). A diferenca e esperada, nao e bug.
+     */
     costCents: number;
+    /** Degraus que responderam no periodo: FROZEN | RECIPE | MANUAL | UNKNOWN. */
+    costSources?: Array<"FROZEN" | "RECIPE" | "MANUAL" | "UNKNOWN">;
+    /** Unidades vendidas sem custo cadastrado em nenhum degrau. */
+    unitsWithoutCost?: number;
+    /**
+     * Unidades cujo custo e um PISO: a receita respondeu, mas parte dos
+     * ingredientes esta sem preco. A margem delas esta SUPERESTIMADA.
+     */
+    unitsWithPartialCost?: number;
     marginCents: number;
     marginPercent: number;
   }>;
@@ -1907,7 +1926,7 @@ export type BranchSettings = {
   enableBrowserNotifications: boolean;
   sessionTimeoutMinutes: number;
   requireStrongPassword: boolean;
-  /** Personalização: cor de ação do sistema (hex #rrggbb). null = coral padrão. */
+  /** Personalizacao: cor de acao do sistema (hex #rrggbb). null = coral padrao. */
   accentColor: string | null;
   createdAt: string;
   updatedAt: string;
@@ -2139,7 +2158,20 @@ export type Product = {
   description: string | null;
   imageUrl: string | null;
   priceCents: number;
+  /**
+   * Custo MANUAL — o campo editavel do formulario, e apenas o ultimo degrau da
+   * precedencia. NAO derive margem daqui: use `effectiveCostCents`.
+   */
   costCents: number;
+  /**
+   * Veredito da autoridade unica de custo do servidor
+   * (services/api/src/costing/cogs.ts): receita > custo manual. `null` quando
+   * nenhum degrau tem custo cadastrado. Ausente quando o servidor e anterior
+   * a esta versao.
+   */
+  effectiveCostCents?: number | null;
+  /** Degrau que respondeu pelo custo acima. */
+  costSource?: "RECIPE" | "MANUAL" | "UNKNOWN";
   preparationTimeMinutes: number | null;
   isActive: boolean;
   isAvailable: boolean;
@@ -2382,13 +2414,13 @@ export type OrdersPage = {
 
 export type OrderOrigin = "INTERNAL" | "PUBLIC_LINK" | "IFOOD";
 
-/** Lastro de estoque de um produto do cardápio. */
+/** Lastro de estoque de um produto do cardapio. */
 export type StockCoverage = "OK" | "AT_RISK" | "OUT" | "UNTRACKED";
 
 export type MenuStockDiagnosis = {
   summary: {
     products: number;
-    /** Vende sem baixar estoque: não tem ficha técnica. */
+    /** Vende sem baixar estoque: nao tem ficha tecnica. */
     untracked: number;
     /** Publicado em canal externo sem lastro — o caso mais caro. */
     publishedWithoutStock: number;
@@ -2402,7 +2434,7 @@ export type MenuStockDiagnosis = {
     isActive: boolean;
     isAvailable: boolean;
     coverage: StockCoverage;
-    /** Vazio = só vende aqui. */
+    /** Vazio = so vende aqui. */
     channels: string[];
     limitingIngredients: Array<{
       ingredientId: string;
@@ -4159,7 +4191,19 @@ export type ProductRecipe = {
     }>;
   } | null;
   recipeCostCents: number;
+  /** Veredito da autoridade unica (src/costing/cogs.ts). */
   effectiveCostCents: number;
+  /** Degrau que respondeu. */
+  costSource?: "RECIPE" | "MANUAL" | "UNKNOWN";
+  /** Falso = custo nao cadastrado; a margem abaixo e ilustrativa. */
+  costKnown?: boolean;
+  /**
+   * Verdadeiro = o custo e um PISO: parte dos ingredientes esta sem preco.
+   * A margem esta SUPERESTIMADA.
+   */
+  costPartial?: boolean;
+  /** Quantos ingredientes da receita estao sem preco cadastrado. */
+  unpricedIngredientCount?: number;
   marginCents: number;
   marginPercent: number | null;
 };
@@ -5484,7 +5528,7 @@ export const api = {
     return apiFetch<Order>(`/orders/${id}`, { token });
   },
 
-  /** Cruza cardápio, ficha técnica, estoque e publicação em canal. */
+  /** Cruza cardapio, ficha tecnica, estoque e publicacao em canal. */
   menuStockDiagnosis(token: string) {
     return apiFetch<MenuStockDiagnosis>(
       "/channel-orders/menu-stock-diagnosis",
@@ -6851,7 +6895,7 @@ export const api = {
       body: reason ? { reason } : undefined,
     });
   },
-  /** Atribui um responsável (userId) ou remove (null). */
+  /** Atribui um responsavel (userId) ou remove (null). */
   assignAlert(token: string, id: string, assignedTo: string | null) {
     return apiFetch<OperationalAlert>(`/operational-alerts/${id}/assign`, {
       method: "PATCH",
@@ -6859,7 +6903,7 @@ export const api = {
       body: { assignedTo },
     });
   },
-  /** Adia até o ISO informado (null = retomar agora). */
+  /** Adia ate o ISO informado (null = retomar agora). */
   snoozeAlert(token: string, id: string, until: string | null) {
     return apiFetch<OperationalAlert>(`/operational-alerts/${id}/snooze`, {
       method: "PATCH",
@@ -6867,7 +6911,7 @@ export const api = {
       body: { until },
     });
   },
-  /** Adiciona/atualiza a observação do operador (string vazia limpa). */
+  /** Adiciona/atualiza a observacao do operador (string vazia limpa). */
   noteAlert(token: string, id: string, note: string) {
     return apiFetch<OperationalAlert>(`/operational-alerts/${id}/note`, {
       method: "PATCH",
@@ -6875,7 +6919,7 @@ export const api = {
       body: { note },
     });
   },
-  /** Usuários da filial que podem receber a atribuição de uma ocorrência. */
+  /** Usuarios da filial que podem receber a atribuicao de uma ocorrencia. */
   alertAssignableUsers(token: string) {
     return apiFetch<Array<{ id: string; name: string }>>(
       "/operational-alerts/assignable-users",
@@ -7240,7 +7284,7 @@ export const api = {
   /**
    * Le o catalogo do parceiro AO VIVO e devolve o plano de publicacao.
    *
-   * Chamada caríssima (OAuth + paginacao na Merchant API) e sujeita a 429:
+   * Chamada carissima (OAuth + paginacao na Merchant API) e sujeita a 429:
    * dispare somente por acao explicita do operador, nunca por render ou por
    * invalidacao em cascata.
    */

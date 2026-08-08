@@ -19,6 +19,7 @@ import { CommercialProvisioningService } from '../commercial/commercial-provisio
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
 import { seedDefaultFloorMap } from '../floor-maps/default-floor-map';
+import { cloneTemplateRoles } from './clone-template-roles';
 
 type ProvisionTenantInput = {
   name: string;
@@ -490,33 +491,22 @@ export class TenantsService {
     await seedDefaultFloorMap(tx, tenant.id, branch.id);
     record('floor_map.seeded', { branchId: branch.id });
 
-    // Clona cada cargo do template + suas permissões para o novo tenant.
-    let ownerRoleId = '';
-    for (const role of input.template.roles) {
-      const created = await tx.role.create({
-        data: {
-          tenantId: tenant.id,
-          key: role.key,
-          name: role.name,
-          description: role.description,
-          isSystem: role.isSystem,
-        },
-      });
-      if (role.id === input.ownerRoleTemplate.id) {
-        ownerRoleId = created.id;
-      }
-      if (role.permissions.length > 0) {
-        await tx.rolePermission.createMany({
-          data: role.permissions.map((rp) => ({
-            roleId: created.id,
-            permissionId: rp.permissionId,
-          })),
-        });
-      }
-    }
+    // Clona cada cargo do template + suas permissões para o novo tenant,
+    // retendo as chaves cuja postura de fábrica é "não" (segregação de função
+    // no caixa). A conta-modelo de uma instalação viva vem do mundo anterior à
+    // separação: copiá-la inteira seria copiar o defeito. Ver
+    // `clone-template-roles.ts`.
+    const { ownerRoleId, withheld } = await cloneTemplateRoles(tx, {
+      tenantId: tenant.id,
+      roles: input.template.roles,
+      ownerRoleTemplateId: input.ownerRoleTemplate.id,
+    });
     record('roles.cloned', {
       count: input.template.roles.length,
       ownerRoleId: ownerRoleId || null,
+      // Fica no journal do run: quem auditar a conta amanhã lê que a chave não
+      // "sumiu", foi retida por decisão de produto — e qual.
+      withheld,
     });
 
     await this.capacity.assertUserActivationAllowedWithin(tx, tenant.id);

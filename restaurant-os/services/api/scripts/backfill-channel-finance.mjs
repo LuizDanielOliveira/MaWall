@@ -270,7 +270,9 @@ try {
       pedido: link.externalId,
       agendado:
         (schedule.orderTiming ?? link.orderTiming) === 'SCHEDULED'
-          ? (schedule.preparationStartAt ?? link.preparationStartAt)?.toISOString?.() ?? 'SCHEDULED'
+          ? ((
+              schedule.preparationStartAt ?? link.preparationStartAt
+            )?.toISOString?.() ?? 'SCHEDULED')
           : '—',
       doc: paymentDetail.customerDocument ?? link.customerDocument ?? '—',
       cupons: (paymentDetail.benefits ?? link.benefits ?? []).length || '—',

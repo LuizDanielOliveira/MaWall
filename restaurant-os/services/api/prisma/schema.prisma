@@ -1630,6 +1630,11 @@ model Product {
   description            String?
   imageUrl               String?
   priceCents             Int
+  /// DEPRECIADO como fonte de custo direta. Continua gravável (é o custo
+  /// manual que o dono digita para pratos sem receita), mas NENHUM leitor
+  /// pode usá-lo sozinho: a autoridade única é `resolveUnitCogs`
+  /// (src/costing/cogs.ts), onde ele é o ÚLTIMO degrau da precedência
+  /// (congelado no pedido > receita > manual). Mantido por migração aditiva.
   costCents              Int         @default(0)
   preparationTimeMinutes Int?
   isActive               Boolean     @default(true)
@@ -1859,6 +1864,26 @@ model OrderItem {
   cancelReason     String?
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
+
+  // ---- CONGELAMENTO NO ENVIO (receita, momento da baixa e custo) ----------
+  // Mesmo padrão já usado por OrderItemModifier (`nameSnapshot`): o que a
+  // operação já vendeu não pode mudar quando o cadastro muda. Ver
+  // src/costing/cogs.ts (autoridade única de custo) e
+  // StockService.freezeConsumptionSnapshot.
+  //
+  // Todos nulos quando o item é anterior a esta migração (ou nunca foi
+  // enviado): os leitores caem para a receita viva e depois para o custo
+  // manual, exatamente como antes.
+  /// Linhas da receita congeladas: [{ ingredientId, ingredientName, quantityPerUnit, unitCostCents }]
+  recipeSnapshot        Json?
+  /// `BranchSettings.stockConsumptionTiming` vigente no envio deste item.
+  stockTimingSnapshot   String?
+  /// COGS unitário congelado (centavos). Autoridade máxima de custo do item.
+  unitCostSnapshotCents Int?
+  /// Origem do custo congelado: RECIPE | MANUAL | UNKNOWN.
+  costSourceSnapshot    String?
+  /// Instante do congelamento (auditoria: distingue "não congelado" de "custo 0").
+  costFrozenAt          DateTime?
 
   order          Order           @relation(fields: [tenantId, branchId, orderId], references: [tenantId, branchId, id], onDelete: Cascade)
   product        Product         @relation(fields: [tenantId, branchId, productId], references: [tenantId, branchId, id], onDelete: Restrict)

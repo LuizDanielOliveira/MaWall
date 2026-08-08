@@ -684,6 +684,25 @@ function RoleMatrix({
 
   const editable = canManage && !role.protected;
 
+  /**
+   * SEGREGACAO DE FUNCAO NO CAIXA (P0-06). Conta nova ja nasce com o cargo
+   * Caixa sem `cash_register.adjust`; conta que JA EXISTIA manteve a chave por
+   * compatibilidade — ninguem podia perder poder no meio do turno. Para essas, a
+   * unica saida e alguem PERCEBER, e este aviso e o empurrao: aparece enquanto
+   * as duas chaves estiverem marcadas juntas e some no instante em que o ajuste
+   * e desmarcado, que e exatamente a acao recomendada.
+   *
+   * Cargo protegido (administrador) fica de fora: tem tudo por definicao, e o
+   * aviso seria ruido permanente.
+   */
+  const cashSegregationWarning = useMemo(() => {
+    if (role.protected) return false;
+    const marcadas = new Set(
+      permissions.filter((perm) => selected.has(perm.id)).map((perm) => perm.key),
+    );
+    return marcadas.has("cash_register.manage") && marcadas.has("cash_register.adjust");
+  }, [permissions, selected, role.protected]);
+
   const save = useMutation({
     mutationFn: () => api.setRolePermissions(token, role.id, [...selected]),
     onSuccess: () => {
@@ -726,6 +745,17 @@ function RoleMatrix({
       {role.protected && (
         <div className="cust-form-error" style={{ background: "var(--ros-color-ivory-200)", color: "var(--ros-text-muted)", borderColor: "var(--ros-border)" }}>
           {t("admin.roles.protectedNote")}
+        </div>
+      )}
+
+      {cashSegregationWarning && (
+        <div className="cust-form-error" role="note" style={{ display: "flex", gap: 10, alignItems: "flex-start", textAlign: "left" }}>
+          <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>
+            <strong>{t("admin.roles.cashSegregationTitle")}</strong>
+            <br />
+            {t("admin.roles.cashSegregationBody")}
+          </span>
         </div>
       )}
 

@@ -12,6 +12,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { CashMovementAuthorityGuard } from './cash-movement-authority.guard';
 import { CashRegistersService } from './cash-registers.service';
 import { CashWalletService } from './cash-wallet.service';
 import { CashRegisterQueryDto } from './dto/cash-register-query.dto';
@@ -26,6 +27,15 @@ import { IgnorePaymentsDto } from './dto/ignore-payments.dto';
 import { LinkPaymentsDto } from './dto/link-payments.dto';
 import { OpenCashRegisterDto } from './dto/open-cash-register.dto';
 
+/**
+ * SEGREGAÇÃO DE FUNÇÃO NA GAVETA (P0-06, item 10).
+ *
+ * `cash_register.manage` guarda o que é CONFERÊNCIA: abrir, fechar, reabrir,
+ * vincular/ignorar pagamento, guardar e liquidar a carteira. Tirar dinheiro
+ * (`cash_register.withdraw`) e reescrever o saldo esperado
+ * (`cash_register.adjust`) são chaves próprias — o modelo inteiro, e o motivo,
+ * estão em `./cash-authority.ts` e em `src/auth/rbac-catalog.ts`.
+ */
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('cash-registers')
 export class CashRegistersController {
@@ -88,7 +98,11 @@ export class CashRegistersController {
     );
   }
 
-  @RequirePermissions('cash_register.manage')
+  /**
+   * Dinheiro guardado na carteira da filial saindo para o cofre — mesma
+   * natureza da sangria, mesma chave.
+   */
+  @RequirePermissions('cash_register.withdraw')
   @Post('wallet/withdraw')
   withdrawWallet(
     @CurrentUser() user: JwtPayload,
@@ -147,7 +161,19 @@ export class CashRegistersController {
     );
   }
 
-  @RequirePermissions('cash_register.manage')
+  /**
+   * QUATRO AÇÕES NUMA ROTA — a permissão sai do CORPO, não do decorador.
+   *
+   * `type` escolhe entre entrada, saída, sangria e ajuste; um
+   * `@RequirePermissions` estático trataria as quatro como uma só (foi assim
+   * que `manage` acabou autorizando sangria). A base declarada aqui é só
+   * `cash_register.view`; a autoridade de DINHEIRO é cobrada pelo
+   * `CashMovementAuthorityGuard` conforme o tipo pedido — não é afrouxamento,
+   * é a mesma decisão movida para onde o tipo existe. `cash-authority.spec.ts`
+   * afirma esta dupla lendo os metadados reais deste handler.
+   */
+  @RequirePermissions('cash_register.view')
+  @UseGuards(CashMovementAuthorityGuard)
   @Post(':id/movements')
   createMovement(
     @CurrentUser() user: JwtPayload,

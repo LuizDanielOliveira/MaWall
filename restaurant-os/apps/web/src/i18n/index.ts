@@ -1,6 +1,8 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 
+import { createLocaleRegistry } from "./locale-registry.js";
+
 export const SUPPORTED_LOCALES = ["pt-BR", "en-US"] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 
@@ -57,14 +59,6 @@ const partLoaders: Record<
   },
 };
 
-/**
- * O que já está registrado, por (idioma, parte). Precisa ser por idioma: ao
- * trocar de idioma as partes já abertas têm de ser recarregadas no novo, senão
- * a tela aberta volta para o texto do idioma anterior (ou para a chave crua).
- */
-const loaded = new Set<string>();
-const inFlight = new Map<string, Promise<void>>();
-
 void i18n.use(initReactI18next).init({
   resources: {},
   partialBundledLanguages: true,
@@ -83,60 +77,69 @@ function activeLocale(): SupportedLocale {
 }
 
 /**
- * Registra um bundle uma única vez por (idioma, chave), deduplicando chamadas
- * simultâneas — duas rotas irmãs podem pedir a mesma parte no mesmo frame.
+ * Quem decide O QUE carregar por (idioma, parte) é o registro — testado em
+ * `apps/web/src/lib/locale-registry.test.mjs`, sem navegador e sem i18next.
+ * Aqui ficam apenas os carregadores concretos e a aplicação no catálogo.
+ *
+ * A coordenação mora lá porque a regra é sutil e foi paga com um defeito real:
+ * o app SOBE em pt-BR e troca para o idioma da filial de forma assíncrona,
+ * enquanto as partes lazy chegam junto com as rotas. Decidir o recarregamento
+ * pelo que já estava CARREGADO deixava a parte em voo de fora — e a tela ficava
+ * presa misturada (núcleo em inglês, `waiter` em português). Ver o cabeçalho de
+ * `locale-registry.js`.
  */
-function register(
-  key: string,
-  load: () => Promise<{ default: Record<string, unknown> }>,
-  locale: SupportedLocale,
-): Promise<void> {
-  if (loaded.has(key)) return Promise.resolve();
-  const pending = inFlight.get(key);
-  if (pending) return pending;
-  const promise = load()
-    .then((bundle) => {
-      // deep + overwrite: as partes reencontram o núcleo na mesma árvore
-      // 'translation', então nenhuma das 286 chamadas de useTranslation()
-      // precisa saber que o catálogo é dividido.
-      i18n.addResourceBundle(locale, "translation", bundle.default, true, true);
-      loaded.add(key);
-    })
-    .finally(() => {
-      inFlight.delete(key);
-    });
-  inFlight.set(key, promise);
-  return promise;
-}
+const registry = createLocaleRegistry({
+  loadBundle: (locale, part) =>
+    part === null
+      ? localeLoaders[locale as SupportedLocale]()
+      : partLoaders[locale as SupportedLocale][part as LocalePart](),
+  applyBundle: (locale, bundle) => {
+    // deep + overwrite: as partes reencontram o núcleo na mesma árvore
+    // 'translation', então nenhuma das 286 chamadas de useTranslation()
+    // precisa saber que o catálogo é dividido.
+    i18n.addResourceBundle(
+      locale,
+      "translation",
+      (bundle as { default: Record<string, unknown> }).default,
+      true,
+      true,
+    );
+  },
+  activeLocale,
+});
 
 export async function ensureLocaleResources(
   locale: SupportedLocale,
 ): Promise<void> {
-  await register(`${locale}:core`, localeLoaders[locale], locale);
+  await registry.ensureCore(locale);
 }
 
 /** Carrega uma parte no idioma ativo. Idempotente e seguro em paralelo. */
 export async function ensureLocalePart(part: LocalePart): Promise<void> {
-  const locale = activeLocale();
-  await register(`${locale}:${part}`, partLoaders[locale][part], locale);
+  await registry.ensurePart(part);
 }
 
 /** Carrega o catálogo do idioma e só então troca — sem frame de chaves cruas. */
 export async function setAppLanguage(locale: string): Promise<void> {
-  if (isSupportedLocale(locale)) {
-    // As partes já abertas precisam existir no idioma novo ANTES da troca:
-    // uma tela montada continua montada, e sem isso ela voltaria para a chave.
-    const openParts = LOCALE_PARTS.filter((part) =>
-      loaded.has(`${activeLocale()}:${part}`),
-    );
-    await ensureLocaleResources(locale);
-    await Promise.all(
-      openParts.map((part) =>
-        register(`${locale}:${part}`, partLoaders[locale][part], locale),
-      ),
-    );
+  if (!isSupportedLocale(locale)) {
+    await i18n.changeLanguage(locale);
+    return;
   }
-  await i18n.changeLanguage(locale);
+  try {
+    // Núcleo e TODAS as partes já pedidas — inclusive as que ainda estão
+    // chegando — precisam existir no idioma novo ANTES da troca: uma tela
+    // montada continua montada, e sem isso ela ficaria no idioma anterior.
+    await registry.prepareLocale(locale);
+    await i18n.changeLanguage(locale);
+  } finally {
+    // Só AGORA o idioma ativo é o novo. Enquanto as duas linhas acima rodam,
+    // `i18n.language` ainda é o antigo, e uma rota lazy aberta nesse intervalo
+    // se registraria só no idioma velho — a mesma tela presa misturada, pela
+    // outra ponta da janela. `commitLocale` é o que fecha essa ponta, e vai no
+    // `finally` porque uma troca que FALHA no meio não pode deixar o registro
+    // apontando para um destino que nunca chegou.
+    registry.commitLocale(locale);
+  }
 }
 
 /** Boot: registra o catálogo base antes do primeiro render (main.tsx aguarda). */

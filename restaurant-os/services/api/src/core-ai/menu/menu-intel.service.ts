@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { resolveProductCogs } from '../../costing/cogs';
 import { PrismaService } from '../../database/prisma.service';
 import type { BackgroundJobLeaseExecutionContext } from '../../background-jobs/background-job-lease.service';
 import {
@@ -54,7 +55,25 @@ export class MenuIntelService {
           name: true,
           categoryId: true,
           priceCents: true,
+          // A engenharia de cardápio classificava o prato pela margem do custo
+          // MANUAL. Um prato com receita completa e `costCents = 0` (o default
+          // da coluna) caía em `unknown` e sumia da matriz — enquanto o
+          // relatório de produtos, no mesmo dia, mostrava margem para ele.
+          // Agora é a mesma autoridade de custo dos relatórios.
           costCents: true,
+          recipe: {
+            select: {
+              items: {
+                select: {
+                  ingredientId: true,
+                  quantity: true,
+                  ingredient: {
+                    select: { name: true, averageCostCents: true },
+                  },
+                },
+              },
+            },
+          },
         },
       }),
       this.prisma.orderItem.groupBy({
@@ -73,14 +92,20 @@ export class MenuIntelService {
       sales.map((s) => [s.productId, s._sum.quantity ?? 0]),
     );
 
-    const inputs: MenuItemInput[] = products.map((p) => ({
-      productId: p.id,
-      name: p.name,
-      categoryId: p.categoryId,
-      priceCents: p.priceCents,
-      costCents: p.costCents,
-      unitsSold: soldByProduct.get(p.id) ?? 0,
-    }));
+    const inputs: MenuItemInput[] = products.map((p) => {
+      const cogs = resolveProductCogs(p);
+      return {
+        productId: p.id,
+        name: p.name,
+        categoryId: p.categoryId,
+        priceCents: p.priceCents,
+        // `0` continua significando "sem custo cadastrado" para `classifyMenu`
+        // (que devolve `unknown` em vez de inventar margem) — só que agora
+        // quem decide o que é "sem custo" é a autoridade única.
+        costCents: cogs.known ? cogs.unitCostCents : 0,
+        unitsSold: soldByProduct.get(p.id) ?? 0,
+      };
+    });
 
     const matrix = classifyMenu(inputs, windowDays, now);
     return this.persist(tenantId, branchId, matrix, now, execution);

@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
+import { PERMISSION_KEYS, seedRolePermissionKeys } from '../auth/rbac-catalog';
 import { ChannelOrdersController } from './channel-orders.controller';
 
 /**
@@ -61,24 +60,22 @@ describe('ChannelOrdersController permissions', () => {
  * apesar de backend e adapter estarem prontos e testados.
  */
 describe('order.notify_ready tem dono nos papeis semeados', () => {
-  const seed = readFileSync(
-    join(__dirname, '..', '..', 'prisma', 'seed.ts'),
-    'utf8',
-  );
-
+  // Antes isto era um `readFileSync` de `prisma/seed.ts` com busca de texto e
+  // uma janela de 900 caracteres — quebrava a cada reindentacao e podia ler o
+  // bloco do cargo errado. O catalogo agora e um modulo (`src/auth/
+  // rbac-catalog.ts`, extraido do seed para que a matriz negativa pudesse
+  // existir), entao a mesma pergunta e feita ao dado, nao ao arquivo.
   it('a permissao existe no catalogo', () => {
-    expect(seed).toContain("key: 'order.notify_ready'");
+    expect(PERMISSION_KEYS).toContain('order.notify_ready');
   });
 
   it('Cozinha e Bar recebem a permissao — quem produz e quem sabe que ficou pronto', () => {
     for (const roleKey of ['kitchen', 'bar']) {
-      const start = seed.indexOf(`key: '${roleKey}',`);
-      expect(start).toBeGreaterThan(-1);
-      const block = seed.slice(start, start + 900);
-      expect(block).toContain("'order.notify_ready'");
+      const permissions = seedRolePermissionKeys(roleKey);
+      expect(permissions).toContain('order.notify_ready');
       // E a permissao de ACEITAR pedido de canal continua fora: a cozinha
       // nao pode assumir o compromisso comercial da loja.
-      expect(block).not.toContain("'order.send_to_kitchen'");
+      expect(permissions).not.toContain('order.send_to_kitchen');
     }
   });
 });

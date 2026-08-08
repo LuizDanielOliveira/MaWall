@@ -151,11 +151,13 @@ const sectionModuleLoaders: Partial<
   ai: withLocalePart("brain", () => import("../components/brain/BrainCenter")),
   delivery: () => import("../components/delivery/RoutesDeliveries"),
   alerts: () => import("../components/alerts/AlertsCenter"),
-  reports: withLocalePart("reports", () =>
-    import("../components/reports/ReportsCenter"),
+  reports: withLocalePart(
+    "reports",
+    () => import("../components/reports/ReportsCenter"),
   ),
-  integrations: withLocalePart("integrations", () =>
-    import("../components/integrations/IntegrationCenter"),
+  integrations: withLocalePart(
+    "integrations",
+    () => import("../components/integrations/IntegrationCenter"),
   ),
   onboarding: () => import("../components/onboarding/OnboardingChecklist"),
   settings: () => import("../components/settings/SettingsCenter"),
@@ -258,7 +260,13 @@ export function OperationalDashboard() {
           : "degraded";
   const permissions = user?.permissions ?? [];
   const operationalProfile = useMemo(
-    () => getOperationalProfile(user?.roles ?? [], permissions, t, user?.operationalView),
+    () =>
+      getOperationalProfile(
+        user?.roles ?? [],
+        permissions,
+        t,
+        user?.operationalView,
+      ),
     [permissions, user?.roles, t, user?.operationalView],
   );
   const initialRoute = useMemo(
@@ -938,6 +946,8 @@ export function OperationalDashboard() {
             token={token}
             canView={permissions.includes("cash_register.view")}
             canManage={permissions.includes("cash_register.manage")}
+            canWithdraw={permissions.includes("cash_register.withdraw")}
+            canAdjust={permissions.includes("cash_register.adjust")}
             canViewShifts={permissions.includes("shift.view")}
             canManageShifts={permissions.includes("shift.manage")}
             realtimeActive={connected}

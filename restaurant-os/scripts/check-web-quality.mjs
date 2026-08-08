@@ -80,6 +80,24 @@ export const GATES = [
   // CI para reprovar as mesmas coisas): sao 5 rotas escolhidas por SUBSISTEMA
   // em 2 larguras, provando integridade de renderizacao. Geometria e cor
   // continuam sendo autoridade do Chromium. Ver o cabecalho do script.
+  // FLUXO, não telas. Os gates acima visitam rotas ISOLADAS, com fixtures
+  // populadas e `fetch` dublado por inteiro: eles provam que cada tela
+  // renderiza, nunca que a OPERAÇÃO acontece. Este percorre a sequência mínima
+  // do salão no navegador — abrir mesa, lançar item, pedir conta, receber,
+  // fechar — em pt-BR e en-US, e passa pelas telas SEM dado. Um viewport e um
+  // tema por decisão de custo (a razão está no cabeçalho do script).
+  {
+    id: "journey",
+    script: "check-web-journey-smoke.mjs",
+    slow: true,
+    soft:
+      "Verde localmente cinco execuções seguidas (~15s cada, Chrome/151 em Windows), mas nunca " +
+      "executado no runner do CI: o Chromium de lá é outro binário, em outra janela, e este gate " +
+      "depende de geometria de ponteiro (converte cliente→janela visual a cada toque). Estrear " +
+      "bloqueando faria a PRIMEIRA execução no ambiente real acontecer no merge, e CI vermelho aqui " +
+      "é bloqueio de deploy (o Railway só promove com check suite verde). Promova apagando este " +
+      "campo depois do primeiro `PASS journey` no CI.",
+  },
   {
     id: "firefox",
     script: "check-web-firefox-smoke.mjs",

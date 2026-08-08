@@ -9,6 +9,7 @@ import { ProductType } from '@prisma/client';
 import type { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import { resolveProductCogs } from '../costing/cogs';
 import {
   lockCurrentAiActionLease,
   markAiActionEffectCommitted,
@@ -111,10 +112,26 @@ export class ProductsService {
         : {}),
     };
 
-    return this.prisma.product.findMany({
+    const products = await this.prisma.product.findMany({
       where,
       orderBy: [{ category: { sortOrder: 'asc' } }, { name: 'asc' }],
       select: {
+        // Receita SÓ para o custo — a tela do cardápio calculava a margem a
+        // partir de `costCents` cru e mostrava "sem custo" para todo prato com
+        // ficha técnica cadastrada. `effectiveCostCents` abaixo é a autoridade
+        // única; `costCents` continua saindo porque é o campo EDITÁVEL do
+        // formulário, e não porque alguém deva derivar margem dele.
+        recipe: {
+          select: {
+            items: {
+              select: {
+                ingredientId: true,
+                quantity: true,
+                ingredient: { select: { name: true, averageCostCents: true } },
+              },
+            },
+          },
+        },
         id: true,
         tenantId: true,
         branchId: true,
@@ -164,6 +181,17 @@ export class ProductsService {
         },
       },
     });
+
+    return products.map(({ recipe, ...product }) => {
+      const cogs = resolveProductCogs({ costCents: product.costCents, recipe });
+      return {
+        ...product,
+        /** Custo por unidade segundo a autoridade única (src/costing/cogs.ts). */
+        effectiveCostCents: cogs.known ? cogs.unitCostCents : null,
+        /** Degrau que respondeu: RECIPE | MANUAL | UNKNOWN. */
+        costSource: cogs.source,
+      };
+    });
   }
 
   async findOne(user: JwtPayload, id: string) {
@@ -206,7 +234,12 @@ export class ProductsService {
       throw new NotFoundException('Produto não encontrado');
     }
 
-    return product;
+    const cogs = resolveProductCogs(product);
+    return {
+      ...product,
+      effectiveCostCents: cogs.known ? cogs.unitCostCents : null,
+      costSource: cogs.source,
+    };
   }
 
   async create(user: JwtPayload, dto: CreateProductDto) {

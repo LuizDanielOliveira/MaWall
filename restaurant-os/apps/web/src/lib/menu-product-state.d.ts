@@ -63,6 +63,22 @@ export function indexModifierGroups(
   groups: ModifierGroup[],
 ): Map<string, ModifierGroupFacts>;
 
+/**
+ * Custo por unidade segundo a autoridade única do servidor
+ * (`effectiveCostCents`), com fallback para `costCents` quando o servidor é
+ * anterior. `null` = custo não cadastrado em nenhum degrau — nunca `0`.
+ *
+ * É a ÚNICA resolução de custo desta tela: a margem e o aviso "sem custo
+ * cadastrado" saem daqui, e por isso não podem discordar.
+ */
+export function effectiveCostOf(
+  product: Pick<Product, "costCents"> & { effectiveCostCents?: number | null },
+): number | null;
+
+/**
+ * Margem sobre o preço a partir de `effectiveCostOf`.
+ * `null` = custo não cadastrado; nunca 100% por ausência de dado.
+ */
 export function marginPercentOf(product: Product): number | null;
 
 export function resolveProductState(

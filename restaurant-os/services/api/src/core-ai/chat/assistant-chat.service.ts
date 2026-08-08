@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { resolveProductCogs } from '../../costing/cogs';
 import { PrismaService } from '../../database/prisma.service';
 import { EvidenceService } from '../retrieval/evidence.service';
 import { ForecastService } from '../patterns/forecast.service';
@@ -894,7 +895,24 @@ export class AssistantChatService {
           id: true,
           name: true,
           priceCents: true,
+          // Custo via autoridade única (src/costing/cogs.ts). Ler `costCents`
+          // sozinho fazia a IA dizer "margem 100%" para todo prato que tem
+          // receita cadastrada e custo manual zerado — e a resposta saía com
+          // referência, parecendo apurada.
           costCents: true,
+          recipe: {
+            select: {
+              items: {
+                select: {
+                  ingredientId: true,
+                  quantity: true,
+                  ingredient: {
+                    select: { name: true, averageCostCents: true },
+                  },
+                },
+              },
+            },
+          },
           isAvailable: true,
           category: { select: { name: true } },
         },
@@ -905,15 +923,17 @@ export class AssistantChatService {
     ]);
     const items = products.map((p) => {
       sourceRefs.set(`menu:${p.id}`, p.name);
+      const cogs = resolveProductCogs(p);
       return {
         ref: `menu:${p.id}`,
         name: p.name,
         category: p.category?.name ?? 'Sem categoria',
         priceReais: +(p.priceCents / 100).toFixed(2),
-        costReais: +(p.costCents / 100).toFixed(2),
+        costReais: cogs.known ? +(cogs.unitCostCents / 100).toFixed(2) : null,
+        costSource: cogs.source,
         marginPct:
-          p.priceCents > 0
-            ? Math.round((1 - p.costCents / p.priceCents) * 100)
+          cogs.known && p.priceCents > 0
+            ? Math.round((1 - cogs.unitCostCents / p.priceCents) * 100)
             : null,
         available: p.isAvailable,
       };

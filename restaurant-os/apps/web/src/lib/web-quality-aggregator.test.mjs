@@ -64,8 +64,36 @@ test("a lista de gates soft e exatamente a que foi justificada", () => {
     GATES.filter((candidate) => candidate.soft).map(
       (candidate) => candidate.id,
     ),
-    ["firefox"],
+    ["journey", "firefox"],
   );
+});
+
+/**
+ * O smoke de JORNADA entra pela mesma porta e pela mesma razao: ele ja rodou
+ * verde cinco vezes seguidas na maquina onde foi escrito, e nenhuma vez no
+ * runner do CI — que tem outro binario de Chromium, outra janela e, portanto,
+ * outra geometria de ponteiro. A diferenca para o Firefox e que aqui o gate
+ * cobre um bloco INTEIRO do veredito (jornada em navegador, pt-BR/en-US e
+ * estado vazio), entao deixa-lo de fora custaria mais que deixa-lo soft.
+ */
+test("o smoke de jornada esta registrado — e ainda nao bloqueia", () => {
+  const journey = gate("journey");
+  assert.ok(journey, "gate journey sumiu do agregador");
+  assert.equal(journey.script, "check-web-journey-smoke.mjs");
+  assert.ok(
+    journey.slow,
+    "a jornada roda navegador: precisa estar marcada como lenta",
+  );
+  assert.ok(
+    journey.soft,
+    "journey voltou a bloquear sem ter passado uma vez no CI",
+  );
+});
+
+test("a jornada roda ANTES do segundo motor, e depois dos gates estaticos", () => {
+  const ids = GATES.map((candidate) => candidate.id);
+  assert.ok(ids.indexOf("journey") > ids.indexOf("i18n"));
+  assert.ok(ids.indexOf("journey") < ids.indexOf("firefox"));
 });
 
 test("o smoke de Firefox esta registrado — e ainda nao bloqueia", () => {

@@ -178,6 +178,38 @@ test("margem some quando o custo nao foi informado", () => {
   );
 });
 
+// RED — DUAS RESPOSTAS NO MESMO CARD.
+//
+// `marginPercentOf` passou a usar `effectiveCostCents` (a autoridade unica do
+// servidor), mas `resolveProductState` continuava emitindo o aviso "sem custo
+// cadastrado" a partir de `costCents` cru — e e a MESMA funcao que chama
+// `marginPercentOf` para montar o objeto de retorno. Um prato com ficha tecnica
+// completa e custo manual zerado saia com margem preenchida E com o aviso de
+// que nao ha custo, lado a lado, no mesmo card.
+test("prato com custo pela receita nao exibe aviso de custo ausente", () => {
+  const result = state({ costCents: 0, effectiveCostCents: 3560 });
+  assert.ok(!result.issues.some((issue) => issue.id === "no-cost"));
+  assert.equal(Math.round(result.marginPercent), 60);
+});
+
+test("custo ausente em TODOS os degraus continua avisando, e sem margem", () => {
+  const result = state({ costCents: 0, effectiveCostCents: null });
+  assert.ok(result.issues.some((issue) => issue.id === "no-cost"));
+  assert.equal(result.marginPercent, null);
+});
+
+// Servidor antigo (deploy em duas fases) nao manda `effectiveCostCents`: o
+// fallback para `costCents` vale para o aviso E para a margem, juntos.
+test("servidor sem effectiveCostCents cai para costCents nos DOIS pontos", () => {
+  const semCampo = state({ costCents: 3560 });
+  assert.ok(!semCampo.issues.some((issue) => issue.id === "no-cost"));
+  assert.equal(Math.round(semCampo.marginPercent), 60);
+
+  const zerado = state({ costCents: 0 });
+  assert.ok(zerado.issues.some((issue) => issue.id === "no-cost"));
+  assert.equal(zerado.marginPercent, null);
+});
+
 test("faixa de saude conta produtos, nao reparos", () => {
   // Este item tem QUATRO pendencias de organizacao e deve contar UMA vez.
   const messy = state({

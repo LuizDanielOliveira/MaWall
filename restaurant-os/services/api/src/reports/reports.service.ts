@@ -12,6 +12,7 @@ import {
   TableSessionStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
+import { ORDER_ITEM_COGS_SELECT, resolveOrderItemCogs } from '../costing/cogs';
 import { PrismaService } from '../database/prisma.service';
 import { ReportQueryDto } from './dto/report-query.dto';
 
@@ -479,11 +480,17 @@ export class ReportsService {
         quantity: true,
         unitPriceCents: true,
         productId: true,
+        // Custo NUNCA sai daqui direto. `ORDER_ITEM_COGS_SELECT` carrega os
+        // três degraus (congelado, receita, manual) e `resolveOrderItemCogs`
+        // decide — era ler `product.costCents` sozinho aqui, enquanto o
+        // `overview()` lia o razão do estoque, que fazia o MESMO relatório
+        // (`full()`) devolver dois custos para o mesmo prato.
+        ...ORDER_ITEM_COGS_SELECT,
         product: {
           select: {
             name: true,
-            costCents: true,
             category: { select: { name: true } },
+            ...ORDER_ITEM_COGS_SELECT.product.select,
           },
         },
       },
@@ -497,6 +504,15 @@ export class ReportsService {
         quantity: number;
         revenue: number;
         cost: number;
+        /** Unidades cujo custo a autoridade não conhece. */
+        unknownCostUnits: number;
+        /**
+         * Unidades cujo custo veio de uma receita com ingrediente SEM PREÇO —
+         * o número existe, mas é um PISO. Sem esta contagem, margem
+         * superestimada e margem apurada ficam indistinguíveis na tela.
+         */
+        partialCostUnits: number;
+        sources: Set<string>;
       }
     >();
     for (const item of items) {
@@ -506,10 +522,17 @@ export class ReportsService {
         quantity: 0,
         revenue: 0,
         cost: 0,
+        unknownCostUnits: 0,
+        partialCostUnits: 0,
+        sources: new Set<string>(),
       };
+      const cogs = resolveOrderItemCogs(item);
       acc.quantity += item.quantity;
       acc.revenue += item.unitPriceCents * item.quantity;
-      acc.cost += (item.product.costCents ?? 0) * item.quantity;
+      acc.cost += cogs.unitCostCents * item.quantity;
+      if (!cogs.known) acc.unknownCostUnits += item.quantity;
+      if (cogs.partial) acc.partialCostUnits += item.quantity;
+      acc.sources.add(cogs.source);
       map.set(item.productId, acc);
     }
 
@@ -521,6 +544,20 @@ export class ReportsService {
         quantitySold: v.quantity,
         revenueCents: v.revenue,
         costCents: v.cost,
+        // PROCEDÊNCIA DO NÚMERO, junto do número. Sem isto, "custo 12,00" é
+        // indistinguível de "não sei o custo, assumi zero" — e a segunda
+        // aparece na tela como margem 100%. Campos ADITIVOS: a forma antiga
+        // (costCents/marginCents/marginPercent) segue idêntica para quem já
+        // consome o relatório.
+        costSources: [...v.sources].sort(),
+        unitsWithoutCost: v.unknownCostUnits,
+        /**
+         * Unidades cujo custo é PISO, não custo: a receita respondeu com
+         * ingrediente sem preço. `costSources` continua sendo o conjunto
+         * fechado de degraus (o front tipa isso); a ressalva vem aqui, num
+         * campo próprio, para não alargar o enum a cada nuance.
+         */
+        unitsWithPartialCost: v.partialCostUnits,
         marginCents: v.revenue - v.cost,
         marginPercent:
           v.revenue > 0
@@ -1358,7 +1395,17 @@ export class ReportsService {
             // `Order` nao tem marco de entrega; quem tem e o item. O pedido so
             // esta pronto quando o ULTIMO item saiu.
             deliveredAt: true,
-            product: { select: { name: true, costCents: true } },
+            // Mesma autoridade de custo do relatorio de produtos. A comissao ja
+            // era congelada por pedido (`channelLink`); o CUSTO do prato nao
+            // era, e a margem do canal se movia sozinha quando o cadastro
+            // mudava.
+            ...ORDER_ITEM_COGS_SELECT,
+            product: {
+              select: {
+                name: true,
+                ...ORDER_ITEM_COGS_SELECT.product.select,
+              },
+            },
           },
         },
       },
@@ -1520,7 +1567,8 @@ export class ReportsService {
 
       for (const item of order.items) {
         bucket.items += item.quantity;
-        bucket.costCents += (item.product.costCents ?? 0) * item.quantity;
+        bucket.costCents +=
+          resolveOrderItemCogs(item).unitCostCents * item.quantity;
         const line = bucket.products.get(item.productId) ?? {
           name: item.product.name,
           quantity: 0,
