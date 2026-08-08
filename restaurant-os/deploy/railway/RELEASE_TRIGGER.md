@@ -45,3 +45,5 @@ the API on 2026-08-07.
 - 2026-08-07: release trigger — reavaliar gates apos SKIPPED por flake do browser:dark no run 31200230510 (rerun verde nao reavalia o gate; este commit forca novo ciclo com suites limpas). Conteudo alvo: guard endurecido + DLQ + jornadas G2 + fix semgrep NUL.
 
 - 2026-08-07: release trigger pos-fix do browser gate (vies de primeira amostra morto: brotli memoizado + mediana-em-estouro, tetos intocados). Ciclo para entregar guard+DLQ+G2+version stamp em producao.
+
+- 2026-08-08: release trigger — API e workers estavam em 9cdca528 (8 commits atras) porque os commits seguintes que os tocavam tiveram CI vermelho e o ultimo verde (711def0c) so mexeu no front. Este bump leva a producao: autoridade unica de COGS, snapshot de receita/timing, segregacao de funcao no caixa (migracao), quota de cotacao por filial (migracao), prova financeira do restore e o fix de partida fria da quota.
