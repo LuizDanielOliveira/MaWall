@@ -15,18 +15,56 @@ Na raiz de `restaurant-os`, com o Docker Desktop ativo:
 pnpm db:backup
 pnpm db:restore:drill
 pnpm db:backup:drill
+pnpm db:drill:audit   # não precisa de Docker: audita se a evidência ainda vale
 ```
 
 `db:backup:drill` executa o ciclo completo:
 
 1. recusa qualquer `DATABASE_URL` diferente do Compose local conhecido;
-2. cria um `pg_dump` consistente em formato custom, sem owner ou ACL;
-3. valida a estrutura do arquivo com `pg_restore --list`;
-4. calcula SHA-256 e registra manifesto sem credenciais;
-5. restaura em um banco descartável de nome aleatório;
-6. compara tabelas, migrations, tenants, usuários e eventos;
-7. mede o tempo de restauração;
-8. remove o banco descartável mesmo quando o drill falha.
+2. lê a impressão digital financeira da origem **antes** do dump;
+3. cria um `pg_dump` consistente em formato custom, sem owner ou ACL;
+4. valida a estrutura do arquivo com `pg_restore --list`;
+5. lê a impressão digital **de novo** e só grava a referência no manifesto se as
+   duas leituras forem idênticas — prova de que o dinheiro não mudou durante a
+   janela do dump. Se mudou, o manifesto marca a referência como `instavel` e
+   fica **sem** número, em vez de gravar um número que descreve outro instante;
+6. calcula SHA-256 e registra manifesto sem credenciais;
+7. restaura em um banco descartável de nome aleatório;
+8. compara tabelas, migrations, tenants, usuários e eventos **contra o
+   manifesto daquele dump**, nunca contra uma leitura nova da origem;
+9. **compara o dinheiro** contra a referência do manifesto — 37 tabelas, 72
+   colunas de centavos, recorte por status/método/tipo e digest linha a linha,
+   com tolerância ZERO;
+10. mede o tempo de restauração separado do tempo de validação;
+11. remove o banco descartável mesmo quando o drill falha.
+
+A leitura financeira **nunca derruba o backup**. Ela é uma afirmação _sobre_ o
+dump; se falhar (banco local atrás do HEAD, por exemplo), o certo é um manifesto
+que admite não saber — não um `.dump` órfão no disco porque a métrica não pôde
+ser calculada.
+
+## A contagem não é o dinheiro
+
+Até 07/08/2026 a comparação de contagens era o veredito inteiro: cinco números,
+nenhum deles de valor. Um restore que devolvesse todas as linhas com
+`totalCents` truncado ou `paidCents` zerado passava com `"result": "passed"`,
+porque o número de linhas batia. A comparação de dinheiro existe por causa
+disso, e ela reprova o drill apontando a **primeira divergência com o número da
+linha**, em `<dump>.financial-report.txt`.
+
+Um `.drill.json` com `version: 1` (sem o campo `financialValidation`) é anterior
+a essa mudança: ele provou que as linhas voltaram, nunca que o dinheiro voltou.
+
+**A referência é o manifesto, não a origem viva.** A primeira versão comparava o
+restaurado contra uma leitura nova do banco de origem, feita depois que o restore
+terminava — o arquivo descrevia o instante T e a leitura descrevia T+Δ. Qualquer
+escrita nessa janela virava `RESTORE REPROVADO. O backup nao reproduz o dinheiro
+da origem` para um backup íntegro. Um dump **sem** referência no manifesto (todos
+os anteriores a 08/08/2026) não recebe veredito financeiro inventado: o drill
+exige `--structure-only` e grava `result: "estrutura-apenas"`.
+
+RPO e RTO medidos, o que ainda é desconhecido e os ensaios de rollback de deploy
+e de migration estão em [recuperação: RPO, RTO e rollback](recuperacao-rpo-rto.md).
 
 Backups e relatórios ficam em `artifacts/backups/`, caminho ignorado pelo Git.
 Esses arquivos podem conter dados pessoais e devem permanecer restritos. O
@@ -42,8 +80,11 @@ Antes de produção, ainda são obrigatórios:
 - política de retenção alinhada à LGPD e ao RPO;
 - backup automatizado e monitorado;
 - restore drill periódico em ambiente isolado;
-- validação funcional após restore, além das contagens estruturais;
-- registro de RPO, RTO, operador, evidência e decisão de aprovação;
+- validação funcional após restore (a validação financeira do passo 7 já cobre a
+  parte de valores; falta a funcional de aplicação);
+- registro de RPO, RTO, operador, evidência e decisão de aprovação —
+  ver [recuperacao-rpo-rto.md](recuperacao-rpo-rto.md), onde MEDIDO e
+  DESCONHECIDO estão separados linha a linha;
 - procedimento de legal hold e descarte seguro.
 
 ## Railway: volume PostgreSQL

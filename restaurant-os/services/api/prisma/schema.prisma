@@ -952,6 +952,14 @@ model BranchSettings {
   /// Teto AGREGADO de troco por hora na filial. O teto por pedido sozinho nao
   /// impede o mesmo ataque distribuido em varios pedidos pequenos.
   publicOrderChangeHourlyCapCents Int @default(30000)
+  /// Teto AGREGADO de cotacoes de entrega por hora na filial.
+  /// Cada cotacao consome um geocode E uma rota da Mapbox, cobrados por
+  /// requisicao. O teto por IP da rota (20 em 10 min) limita o ritmo de um
+  /// visitante e nao limita o gasto: o slug e publico e trocar de IP e gratis.
+  /// 240/h da folga para ~60 pedidos por hora com 4 consultas cada (corrigir
+  /// numero, arrastar pino, autorizar GPS, confirmar) e ainda assim poe um teto
+  /// na fatura. `<= 0` desliga, igual ao `publicOrderHourlyCap`.
+  publicQuoteHourlyCap            Int @default(240)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -56,6 +56,29 @@ export type InboxDeliveryOutcome =
   | 'conflict'
   | 'failed';
 
+/**
+ * O que aconteceu com uma cotacao publica de entrega diante do teto agregado
+ * da filial.
+ *
+ *   `consumed` — passou e vai gastar geocode + rota pagos na Mapbox;
+ *   `refused`  — o orcamento da hora acabou e NENHUMA chamada externa saiu;
+ *   `reused`   — o teto estourou, mas o cliente trouxe a cotacao anterior dele
+ *                e ela foi reaproveitada de graca (ver `DeliveryQuoteService`).
+ *
+ * `refused + reused` e o tamanho do estrago que o teto evitou; `consumed` e a
+ * fatura. Sem rotulo de tenant nem de filial de proposito: o resto deste
+ * arquivo e afirmado por teste como livre de identificador de cliente, e uma
+ * serie por filial cresceria com o numero de clientes da plataforma. O numero
+ * por filial sai autenticado em `GET /v1/storefront/config`.
+ */
+export type PublicQuoteQuotaOutcome = 'consumed' | 'refused' | 'reused';
+
+const PUBLIC_QUOTE_QUOTA_OUTCOMES: readonly PublicQuoteQuotaOutcome[] = [
+  'consumed',
+  'refused',
+  'reused',
+];
+
 type InboxDeliverySeries = {
   consumer: string;
   outcome: InboxDeliveryOutcome;
@@ -239,6 +262,11 @@ export class MetricsService {
   private readonly dependencies = new Map<string, DependencySeries>();
   private readonly inboxDeliveries = new Map<string, InboxDeliverySeries>();
   private readonly inboxConsumers = new Set<string>();
+  private readonly publicQuoteQuota = new Map<
+    PublicQuoteQuotaOutcome,
+    number
+  >();
+  private publicQuoteQuotaDegraded = 0;
   private backgroundJobs: BackgroundJobsMetricSnapshot | null = null;
   private outbox: OutboxMetricSnapshot | null = null;
   private integrations: IntegrationMetricSnapshot | null = null;
@@ -309,6 +337,22 @@ export class MetricsService {
       pendingCommands: { ...snapshot.pendingCommands },
       oldestDueCommandAgeSeconds: { ...snapshot.oldestDueCommandAgeSeconds },
     };
+  }
+
+  observeQuoteQuota(outcome: PublicQuoteQuotaOutcome) {
+    // Valor fora da lista vira `refused`: a serie nunca inventa um rotulo, e
+    // contar a mais no lado conservador e melhor que perder a contagem.
+    const safeOutcome = PUBLIC_QUOTE_QUOTA_OUTCOMES.includes(outcome)
+      ? outcome
+      : 'refused';
+    this.publicQuoteQuota.set(
+      safeOutcome,
+      (this.publicQuoteQuota.get(safeOutcome) ?? 0) + 1,
+    );
+  }
+
+  observeQuoteQuotaDegraded() {
+    this.publicQuoteQuotaDegraded += 1;
   }
 
   observeInboxDelivery(
@@ -466,8 +510,33 @@ export class MetricsService {
     this.renderOutbox(lines);
     this.renderIntegrations(lines);
     this.renderInbox(lines);
+    this.renderPublicQuoteQuota(lines);
 
     return `${lines.join('\n')}\n`;
+  }
+
+  /**
+   * As tres series saem SEMPRE, inclusive zeradas, pelo mesmo motivo das
+   * series de integracao: sem isso o alerta nao consegue separar "nenhuma
+   * recusa" de "a metrica sumiu" — e o silencio seria lido como saude.
+   */
+  private renderPublicQuoteQuota(lines: string[]) {
+    lines.push(
+      '# HELP restaurant_os_public_quote_quota_total Cotacoes publicas de entrega decididas pelo teto agregado da filial.',
+      '# TYPE restaurant_os_public_quote_quota_total counter',
+    );
+    for (const outcome of PUBLIC_QUOTE_QUOTA_OUTCOMES) {
+      lines.push(
+        `restaurant_os_public_quote_quota_total${labelSet({ outcome })} ${
+          this.publicQuoteQuota.get(outcome) ?? 0
+        }`,
+      );
+    }
+    lines.push(
+      '# HELP restaurant_os_public_quote_quota_degraded_total Reservas contadas na memoria do processo porque o Redis estava indisponivel; com N instancias o teto efetivo vira N vezes o configurado.',
+      '# TYPE restaurant_os_public_quote_quota_degraded_total counter',
+      `restaurant_os_public_quote_quota_degraded_total ${this.publicQuoteQuotaDegraded}`,
+    );
   }
 
   private renderIntegrations(lines: string[]) {

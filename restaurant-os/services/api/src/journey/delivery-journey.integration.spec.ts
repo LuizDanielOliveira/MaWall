@@ -14,6 +14,7 @@ import {
   StockMovementType,
 } from '@prisma/client';
 import { ConflictException } from '@nestjs/common';
+import { quoteInputsFingerprint } from '../public-store/delivery-quote.service';
 import type { CreatePublicOrderDto } from '../public-store/dto/create-public-order.dto';
 import { hashTrackingToken } from '../public-store/public-order.service';
 import {
@@ -184,6 +185,14 @@ describe('G2 §9.6 — jornada DELIVERY do link público (efeito no banco + jour
         source: GeocodePrecisionSource.PIN_CONFIRMED,
         meters: 8,
       },
+      inputsFingerprint: quoteInputsFingerprint({
+        postalCode: '01310100',
+        number: '55',
+        pin: {
+          latitude: JOURNEY_GEO.customer.lat,
+          longitude: JOURNEY_GEO.customer.lng,
+        },
+      }),
     });
     // A cotação é o contrato de dinheiro do canal: rota real (stub 'osrm'),
     // taxa da zona, dentro do raio — e nada disso vem do corpo do pedido.

@@ -54,6 +54,7 @@
     "test:kafka-inbox:integration": "node ./test/run-db-suite.mjs ./test/jest-kafka-inbox.json",
     "test:background-jobs:process": "node ./test/background-jobs-process-proof.mjs",
     "test:background-jobs:resolution": "node ./test/run-db-suite.mjs ./test/jest-background-jobs-resolution.json",
+    "test:quote-quota:redis": "node ./test/run-db-suite.mjs ./test/jest-quote-quota-redis.json",
     "test:outbox-kafka:process": "node ./test/outbox-kafka-process-proof.mjs",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --config ./test/jest-unit.json --runInBand",
     "test:e2e": "node ./test/run-db-suite.mjs ./test/jest-e2e.json",

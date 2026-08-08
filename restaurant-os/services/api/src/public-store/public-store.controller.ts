@@ -19,7 +19,10 @@ import { PublicRoute } from '../auth/decorators/public-route.decorator';
 import { PrismaService } from '../database/prisma.service';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { CurrentStore } from './decorators/current-store.decorator';
-import { DeliveryQuoteService } from './delivery-quote.service';
+import {
+  DeliveryQuoteService,
+  quoteInputsFingerprint,
+} from './delivery-quote.service';
 import { CreatePublicOrderDto } from './dto/create-public-order.dto';
 import { PublicQuoteDto } from './dto/public-quote.dto';
 import { PublicGeocodingService } from './public-geocoding.service';
@@ -27,6 +30,10 @@ import { PublicMenuService } from './public-menu.service';
 import { PublicOrderService, hashTrackingToken } from './public-order.service';
 import type { ResolvedStore } from './public-store-resolver.service';
 import { PublicStoreGuard } from './public-store.guard';
+import {
+  DeliveryQuoteQuotaExceededException,
+  QuoteQuotaService,
+} from './quote-quota.service';
 import { ITEM_NOTE_MAX, sanitizeText } from './sanitize';
 
 /**
@@ -56,6 +63,7 @@ export class PublicStoreController {
     private readonly geocoding: PublicGeocodingService,
     private readonly quotes: DeliveryQuoteService,
     private readonly prisma: PrismaService,
+    private readonly quota: QuoteQuotaService,
   ) {}
 
   /** Cabeçalho da loja: nome, marca, tempo de preparo, aviso. */
@@ -146,6 +154,14 @@ export class PublicStoreController {
    * número, ao arrastar o pino e ao autorizar o GPS, e três tentativas
    * legítimas não podem esbarrar no limite.
    *
+   * O teto por IP protege o RITMO de um visitante e não protege a conta de
+   * ninguém: o slug de toda loja publicada é público, e trocar de IP é grátis
+   * (CGNAT compartilha endereço; um /64 IPv6 tem 18 quintilhões deles). Por
+   * isso, desde o item 13 do veredito pré-W2, existe também um teto AGREGADO
+   * por filial — `QuoteQuotaService` —, que olha a loja em vez de olhar quem
+   * pede. Ele é reservado ANTES do geocoder: recusar depois daria a mesma
+   * resposta ao cliente e a mesma fatura à plataforma.
+   *
    * Nada é gravado. A resposta sai assinada num `quoteToken` que congela taxa,
    * distância e coordenada por 30 minutos — o POST /orders manda só o token, e
    * é assim que a taxa nunca vem do corpo da requisição.
@@ -155,7 +171,8 @@ export class PublicStoreController {
       'devolve endereco, coordenada e taxa dentro de um token assinado por HMAC com ' +
       'validade de 30 minutos e vinculado a esta loja. O POST de pedido aceita apenas ' +
       'esse token, entao preco e distancia nunca vem do corpo. Protegida por teto de ' +
-      '20 chamadas por 10 minutos por IP, porque cada cotacao consome geocoder pago.',
+      '20 chamadas por 10 minutos por IP e por teto agregado por filial ' +
+      '(publicQuoteHourlyCap), porque cada cotacao consome geocoder e roteador pagos.',
   )
   @Throttle({ default: { limit: 20, ttl: 600_000 } })
   @SkipHttpIdempotency()
@@ -165,20 +182,73 @@ export class PublicStoreController {
   async quote(
     @CurrentStore() store: ResolvedStore,
     @Body() dto: PublicQuoteDto,
+    @Res({ passthrough: true }) response?: Response,
   ) {
     // ANTES do geocoder, porque o geocoder é cobrado por chamada. Uma loja que
     // só faz retirada não pode pagar a conta da Mapbox por cotações que o
     // `POST /orders` vai recusar de qualquer jeito — e sem esta linha bastava
     // um laço contra o slug de qualquer loja publicada para gastar o dinheiro
     // dela. Mesma recusa e mesma frase do envio do pedido.
+    //
+    // A mesma leitura traz o teto agregado: uma consulta a mais aqui custaria
+    // um ida-e-volta ao banco na rota mais quente do storefront.
     const settings = await this.prisma.branchSettings.findFirst({
       where: { tenantId: store.tenantId, branchId: store.branchId },
-      select: { publicOrderAcceptsDelivery: true },
+      select: {
+        publicOrderAcceptsDelivery: true,
+        publicQuoteHourlyCap: true,
+      },
     });
 
     if (!settings?.publicOrderAcceptsDelivery) {
       throw new ConflictException('Esta loja nao esta entregando agora');
     }
+
+    const complement = sanitizeText(dto.complement, 60) || null;
+    const reference = sanitizeText(dto.reference, ITEM_NOTE_MAX) || null;
+    // Calculada uma vez e usada nos dois caminhos: é ela que decide se a
+    // cotação anterior do cliente responde a ESTA pergunta.
+    const inputsFingerprint = quoteInputsFingerprint({
+      postalCode: dto.postalCode,
+      number: dto.number,
+      pin: dto.pin ?? null,
+      gps: dto.gps ?? null,
+    });
+
+    const reservation = await this.quota.reserve(
+      store,
+      settings.publicQuoteHourlyCap,
+    );
+
+    if (!reservation.allowed) {
+      // Caminho degradado. Primeiro a saída que não custa nada: a cotação que
+      // ESTE cliente já recebeu, se ela responde exatamente ao que ele está
+      // perguntando agora. Ver `DeliveryQuoteService.reuse` para as três
+      // condições e para o que não é renovado.
+      const reused = this.quotes.reuse(
+        store,
+        dto.quoteToken,
+        inputsFingerprint,
+        { complement, reference },
+      );
+
+      if (reused) {
+        this.quota.record('reused');
+        return reused;
+      }
+
+      this.quota.record('refused');
+      const retryAfterSeconds = Math.max(
+        1,
+        Math.ceil(reservation.resetInMs / 1000),
+      );
+      // `Retry-After` para quem consome a API como máquina; o corpo carrega o
+      // mesmo número e o código de erro para quem consome como tela.
+      response?.setHeader('Retry-After', String(retryAfterSeconds));
+      throw new DeliveryQuoteQuotaExceededException(retryAfterSeconds);
+    }
+
+    this.quota.record('consumed');
 
     const located = await this.geocoding.resolve({
       postalCode: dto.postalCode,
@@ -193,9 +263,10 @@ export class PublicStoreController {
       // token: reenviá-lo no corpo do pedido deixaria a comanda dizer uma coisa
       // e a cotação outra.
       number: sanitizeText(dto.number, 12),
-      complement: sanitizeText(dto.complement, 60) || null,
-      reference: sanitizeText(dto.reference, ITEM_NOTE_MAX) || null,
+      complement,
+      reference,
       coordinate: located.coordinate,
+      inputsFingerprint,
     });
   }
 

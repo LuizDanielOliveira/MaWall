@@ -82,6 +82,21 @@ export type QuoteRequest = {
   pin?: Coordinate;
   /** Leitura do aparelho, quando o cliente autorizou. */
   gps?: Coordinate & { accuracyMeters: number };
+  /**
+   * A ultima cotacao ACEITA nesta tela, quando ja houve uma.
+   *
+   * Nao muda o caminho normal — o servidor consulta o provedor e emite token
+   * novo do mesmo jeito. Existe para o caminho degradado: quando a loja estoura
+   * o teto de consultas pagas da hora, o servidor devolve esta cotacao em vez
+   * de recusar, desde que CEP, numero, pino e GPS sejam exatamente os mesmos.
+   * Sem enviar isto, um cliente no meio do checkout perderia o pedido por causa
+   * de um teto que nem tem a ver com ele.
+   *
+   * "Aceita", e nao "que esta na tela": um erro depois dela nao a invalida. Ver
+   * `state/quote-session.ts`, que e quem guarda o token — a tela nunca o
+   * escreve a mao.
+   */
+  previousQuoteToken?: string;
 };
 
 export type Quote = {
@@ -184,11 +199,15 @@ export const api = {
    * em duas faria a tela mostrar um endereco resolvido e uma taxa de outro
    * momento, e a divergencia so apareceria na porta do cliente.
    */
-  quote: (slug: string, payload: QuoteRequest) =>
-    request<Quote>(`/s/${encodeURIComponent(slug)}/quote`, {
+  quote: (slug: string, payload: QuoteRequest) => {
+    const { previousQuoteToken, ...address } = payload;
+    return request<Quote>(`/s/${encodeURIComponent(slug)}/quote`, {
       method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+      // O nome muda de proposito na fronteira: para o servidor este e o
+      // `quoteToken` que ele mesmo emitiu, e o DTO publico o chama assim.
+      body: JSON.stringify({ ...address, quoteToken: previousQuoteToken }),
+    });
+  },
 
   placeOrder: (
     slug: string,

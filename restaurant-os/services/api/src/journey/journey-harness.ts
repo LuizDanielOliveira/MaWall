@@ -31,7 +31,10 @@ import { PublicMenuService } from '../public-store/public-menu.service';
 import { PublicOrderInboxService } from '../public-store/public-order-inbox.service';
 import { PublicOrderService } from '../public-store/public-order.service';
 import { PublicStoreResolverService } from '../public-store/public-store-resolver.service';
+import { QuoteQuotaService } from '../public-store/quote-quota.service';
+import { MemoryQuoteQuotaStore } from '../public-store/quote-quota.store';
 import { StorefrontAdminService } from '../public-store/storefront-admin.service';
+import { MetricsService } from '../observability/metrics.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import { ReportsService } from '../reports/reports.service';
 import { SettingsService } from '../settings/settings.service';
@@ -806,10 +809,17 @@ export function buildJourneyServices(
     audit,
   );
   const storeResolver = new PublicStoreResolverService(prisma);
+  // Teto agregado das cotacoes pagas. Contagem em memoria: a jornada nao sobe
+  // Redis, e o que ela precisa provar aqui e a fiacao, nao o teto.
+  const quoteQuota = new QuoteQuotaService(
+    new MemoryQuoteQuotaStore(),
+    new MetricsService(),
+  );
   const storefrontAdmin = new StorefrontAdminService(
     prisma,
     audit,
     storeResolver,
+    quoteQuota,
   );
   const delivery = new DeliveryService(
     prisma,

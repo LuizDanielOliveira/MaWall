@@ -12,6 +12,7 @@ import {
   normalizeSlug,
   PublicStoreResolverService,
 } from './public-store-resolver.service';
+import { QuoteQuotaService } from './quote-quota.service';
 
 export type StorefrontConfig = {
   enabled: boolean;
@@ -25,6 +26,23 @@ export type StorefrontConfig = {
   prepMinutesMin: number;
   prepMinutesMax: number;
   notice: string | null;
+  /**
+   * Consumo da hora corrente no teto agregado de cotacoes de entrega.
+   *
+   * E AQUI, e nao no `/metrics`, que o consumo por filial aparece: este
+   * endpoint ja exige `branch.manage` e ja e escopado ao tenant de quem chama,
+   * enquanto uma serie Prometheus rotulada por filial cresceria com o numero de
+   * clientes da plataforma e colocaria identificador de cliente na telemetria —
+   * o que `metrics.service.spec.ts` afirma que este sistema nao faz.
+   *
+   * `limit: 0` significa teto desligado; `remaining` e nulo no mesmo caso.
+   */
+  quoteQuota: {
+    limit: number;
+    used: number;
+    remaining: number | null;
+    resetInSeconds: number;
+  };
 };
 
 /**
@@ -41,6 +59,7 @@ export class StorefrontAdminService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogService,
     private readonly resolver: PublicStoreResolverService,
+    private readonly quota: QuoteQuotaService,
   ) {}
 
   async get(user: JwtPayload): Promise<StorefrontConfig> {
@@ -68,8 +87,14 @@ export class StorefrontAdminService {
         publicStorePrepMinutesMin: true,
         publicStorePrepMinutesMax: true,
         publicStoreNotice: true,
+        publicQuoteHourlyCap: true,
       },
     });
+
+    const quoteQuota = await this.quota.snapshot(
+      { tenantId: user.tenantId, branchId },
+      settings?.publicQuoteHourlyCap ?? 0,
+    );
 
     return {
       enabled: branch.publicOrderingEnabled,
@@ -90,6 +115,7 @@ export class StorefrontAdminService {
       prepMinutesMin: settings?.publicStorePrepMinutesMin ?? 20,
       prepMinutesMax: settings?.publicStorePrepMinutesMax ?? 40,
       notice: settings?.publicStoreNotice ?? null,
+      quoteQuota,
     };
   }
 

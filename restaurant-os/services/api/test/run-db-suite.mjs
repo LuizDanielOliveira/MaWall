@@ -8,8 +8,17 @@ const ALLOWED_SUITES = new Set([
   './test/jest-kafka-inbox.json',
   './test/jest-e2e.json',
   './test/jest-background-jobs-resolution.json',
+  './test/jest-quote-quota-redis.json',
 ]);
-const REDIS_SUITE = './test/jest-background-jobs-resolution.json';
+/**
+ * Suites que precisam de Redis DE VERDADE. Todas as outras recebem
+ * `REDIS_URL: ''` de proposito, para que nenhuma delas passe por acidente
+ * usando uma instancia compartilhada.
+ */
+const REDIS_SUITES = new Set([
+  './test/jest-background-jobs-resolution.json',
+  './test/jest-quote-quota-redis.json',
+]);
 const LOCAL_DATABASE_HOSTS = new Set([
   'localhost',
   '127.0.0.1',
@@ -64,10 +73,9 @@ const childEnvironment = {
   JWT_REFRESH_SECRET: 'test-only-refresh-secret-32-characters',
   CORS_ORIGIN: 'http://localhost:5173',
   FRONTEND_URL: 'http://localhost:5173',
-  REDIS_URL:
-    suiteConfig === REDIS_SUITE
-      ? safeLocalRedisUrl(process.env.TEST_REDIS_URL)
-      : '',
+  REDIS_URL: REDIS_SUITES.has(suiteConfig)
+    ? safeLocalRedisUrl(process.env.TEST_REDIS_URL)
+    : '',
   KAFKA_BROKERS: '',
   ANTHROPIC_API_KEY: '',
   MAPBOX_TOKEN: '',
@@ -160,9 +168,7 @@ function parseSafeBaseUrl(connectionString) {
 
 function safeLocalRedisUrl(connectionString) {
   if (!connectionString) {
-    fail(
-      'TEST_REDIS_URL is required for the background-jobs resolution suite.',
-    );
+    fail(`TEST_REDIS_URL is required for the ${suiteConfig} suite.`);
   }
   let url;
   try {

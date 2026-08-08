@@ -201,6 +201,12 @@ export const t = {
     quoteFailedHint: 'Confira o CEP e o número, ou tente de novo em alguns segundos.',
     quoteTooMany: 'Muitas consultas em pouco tempo.',
     quoteTooManyHint: 'Aguarde alguns segundos e toque de novo.',
+    // Teto AGREGADO da loja, não da pessoa que está na tela. "Confira o CEP e o
+    // número" (a dica genérica) mandaria o cliente reler um endereço que está
+    // certo; a saída aqui é esperar ou trocar de modalidade.
+    quotaExhausted: 'A loja atingiu o limite de consultas de entrega desta hora.',
+    quotaExhaustedHint:
+      'Tente de novo em alguns minutos ou escolha retirar no balcão.',
 
     confirm: 'Usar este endereço',
     confirming: 'Calculando…',

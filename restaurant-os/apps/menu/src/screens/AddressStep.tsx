@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  api,
-  ShopError,
-  type Coordinate,
-  type Quote,
-  type QuoteRequest,
-} from '../api';
+import { api, ShopError, type Coordinate, type Quote } from '../api';
+import type { QuoteAsk, QuoteMemory } from '../state/quote-session';
 import { money, t } from '../strings';
 
 /**
@@ -41,7 +36,7 @@ function maskPostalCode(raw: string) {
     : digits;
 }
 
-function payloadOf(form: AddressForm): QuoteRequest {
+function payloadOf(form: AddressForm): QuoteAsk {
   return {
     postalCode: form.postalCode,
     number: form.number.trim(),
@@ -61,6 +56,7 @@ export function AddressStep({
   slug,
   currency,
   initial,
+  memory,
   onConfirm,
   onPickup,
   onBack,
@@ -68,6 +64,14 @@ export function AddressStep({
   slug: string;
   currency: string;
   initial: AddressForm | null;
+  /**
+   * A memoria de cotacao da SESSAO — vem de fora porque esta tela e montada e
+   * desmontada varias vezes no mesmo pedido (ir ao checkout, voltar em "Editar
+   * endereco"). Se ela nascesse aqui, o token da cotacao ja paga morreria em
+   * cada ida ao checkout, e a volta ao MESMO endereco viraria uma consulta nova
+   * — ou um 503, se a loja estivesse com o teto cheio. Ver `createQuoteMemory`.
+   */
+  memory: QuoteMemory;
   onConfirm: (form: AddressForm, quote: Quote) => void;
   onPickup: () => void;
   onBack: () => void;
@@ -76,9 +80,14 @@ export function AddressStep({
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quotedKey, setQuotedKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<{ title: string; hint?: string } | null>(
-    null,
-  );
+  // `pickup` marca os erros que NAO se resolvem insistindo: quando a saida e
+  // trocar de modalidade, a tela oferece o botao junto da frase em vez de
+  // deixar o cliente adivinhar.
+  const [error, setError] = useState<{
+    title: string;
+    hint?: string;
+    pickup?: boolean;
+  } | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationNote, setLocationNote] = useState<string | null>(null);
 
@@ -100,7 +109,10 @@ export function AddressStep({
       const key = keyOf(current);
       setLoading(true);
       try {
-        const result = await api.quote(slug, payloadOf(current));
+        const result = await memory.quote(
+          (request) => api.quote(slug, request),
+          payloadOf(current),
+        );
         if (mine !== attempt.current) return null;
         setQuote(result);
         setQuotedKey(key);
@@ -108,6 +120,11 @@ export function AddressStep({
         return result;
       } catch (caught) {
         if (mine !== attempt.current) return null;
+        // Some da TELA — nao da memoria da sessao. Exibir uma taxa que o
+        // servidor acabou de nao confirmar seria mentira; jogar fora o token
+        // que ele continua honrando por 30 minutos seria fechar a unica porta
+        // de volta. Sao tempos de vida diferentes, e por isso variaveis
+        // diferentes: ver a prop `memory`.
         setQuote(null);
         setQuotedKey(null);
         if (caught instanceof ShopError) {
@@ -125,6 +142,20 @@ export function AddressStep({
               title: t.address.quoteTooMany,
               hint: t.address.quoteTooManyHint,
             });
+          } else if (caught.status === 503) {
+            // Teto agregado da LOJA (DELIVERY_QUOTE_QUOTA_EXCEEDED). Quando o
+            // servidor consegue reaproveitar a cotacao anterior deste cliente
+            // ele responde 200 e nem chega aqui; este ramo e o caso em que nao
+            // havia cotacao anterior compativel — endereco diferente do ja
+            // cotado, ou primeira cotacao da sessao. Voltar ao endereco
+            // anterior AINDA reaproveita: o token nao foi apagado por este
+            // erro. A saida oferecida e a retirada porque insistir no MESMO
+            // endereco novo so gastaria o tempo do cliente.
+            setError({
+              title: caught.message || t.address.quotaExhausted,
+              hint: t.address.quotaExhaustedHint,
+              pickup: true,
+            });
           } else if (caught.status === 0) {
             setError({ title: t.errors.network, hint: t.errors.networkHint });
           } else {
@@ -141,7 +172,10 @@ export function AddressStep({
         if (mine === attempt.current) setLoading(false);
       }
     },
-    [slug],
+    // `memory` e o MESMO objeto por toda a sessao (o App o cria uma vez),
+    // entao `runQuote` continua estavel — o efeito de disparo automatico
+    // depende disso para nao re-cotar a cada render.
+    [slug, memory],
   );
 
   // Dispara sozinho no que MUDA o resultado: CEP, numero, pino e GPS.
@@ -366,10 +400,25 @@ export function AddressStep({
         ) : null}
 
         {error ? (
-          <p className="shop-error" role="alert">
+          <div className="shop-error" role="alert">
             <strong>{error.title}</strong>
             {error.hint ? <> {error.hint}</> : null}
-          </p>
+            {error.pickup ? (
+              // O teto de consultas e da LOJA. Sem esta saida, o cliente que
+              // ja escolheu a comida perderia o pedido por um limite que nao e
+              // dele — que e exatamente o que a frente existe para evitar.
+              <div>
+                <button
+                  type="button"
+                  className="shop-btn shop-btn--ghost"
+                  style={{ marginTop: '0.75rem' }}
+                  onClick={onPickup}
+                >
+                  {t.address.switchToPickup}
+                </button>
+              </div>
+            ) : null}
+          </div>
         ) : null}
 
         <button

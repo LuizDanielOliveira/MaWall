@@ -35,5 +35,14 @@ coverage/
 # Backups locais podem conter dados pessoais e segredos operacionais.
 restaurant-os/artifacts/backups/
 
+# Saida do ensaio de rollback: o `.down.sql` e DERIVADO do forward a cada
+# execucao. Versiona-lo recriaria exatamente o defeito que o planejador existe
+# para evitar — um arquivo de volta escrito uma vez, nunca testado, envelhecendo
+# em silencio ao lado de um forward que mudou. Os relatorios cronometrados
+# (`*-rto-*.json`, `migration-rollback-drill-*.json`) seguem a mesma regra dos
+# `.drill.json`: evidencia fica local, o numero medido vai para
+# docs/recuperacao-rpo-rto.md.
+restaurant-os/artifacts/rollback/
+
 .DS_Store
 Thumbs.db

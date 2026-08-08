@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GeocodePrecisionSource } from '@prisma/client';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { feeForDistance, normalizeConfig } from '../delivery/delivery-zones';
 import { RoutingProvider } from '../delivery/routing-provider';
@@ -50,6 +50,28 @@ export type QuoteTokenPayload = {
   address: QuoteAddress;
   /** Epoch em ms. */
   exp: number;
+  /**
+   * Minutos prometidos, quando houve rota de verdade.
+   *
+   * Nao entra em nenhuma decisao de dinheiro — esta aqui para o
+   * reaproveitamento (`reuse`) conseguir devolver a MESMA tela que a cotacao
+   * original devolveu. Sem ele o cliente veria a previsao sumir no caminho
+   * degradado e acharia que algo quebrou.
+   */
+  etaMinutes?: number | null;
+  /**
+   * Impressao digital dos insumos que DECIDEM a taxa: CEP, numero, pino e GPS.
+   *
+   * Existe para uma pergunta so, respondida em `reuse`: "esta requisicao pede
+   * exatamente o que esta cotacao ja respondeu?". Guardar a coordenada
+   * vencedora nao bastaria — ela e o RESULTADO da disputa entre geocoder, GPS e
+   * pino, e duas entradas diferentes podem produzir a mesma vencedora enquanto
+   * uma terceira entrada, com o pino movido, produziria outra taxa.
+   *
+   * Opcional porque token emitido antes desta mudanca nao tem o campo. O efeito
+   * de faltar e o correto: `reuse` recusa e a cotacao segue o caminho normal.
+   */
+  inputsFingerprint?: string;
 };
 
 export type PublicDeliveryQuote = {
@@ -83,7 +105,52 @@ export type QuoteRequest = {
   complement: string | null;
   reference: string | null;
   coordinate: PrecisionCandidate | null;
+  /** Ver `quoteInputsFingerprint`. Viaja assinado dentro do token. */
+  inputsFingerprint: string;
 };
+
+/** Os insumos que mudam a TAXA. Complemento e referencia nao estao aqui. */
+export type QuoteInputs = {
+  postalCode: string;
+  number: string;
+  pin?: { latitude: number; longitude: number } | null;
+  gps?: {
+    latitude: number;
+    longitude: number;
+    accuracyMeters: number;
+  } | null;
+};
+
+/**
+ * Impressao digital dos insumos que decidem a taxa.
+ *
+ * Nao e segredo e nao precisa ser: ela viaja dentro de um token assinado, e
+ * quem forjasse uma impressao digital diferente so conseguiria fazer o
+ * reaproveitamento RECUSAR. Coordenadas entram arredondadas em 6 casas (~11 cm)
+ * para que ruido de ponto flutuante do JSON nao transforme a mesma tela em duas
+ * entradas diferentes.
+ */
+export function quoteInputsFingerprint(inputs: QuoteInputs) {
+  const round = (value: number) => Number(value.toFixed(6));
+  const canonical = JSON.stringify([
+    inputs.postalCode.replace(/\D/g, ''),
+    inputs.number.trim().toLowerCase(),
+    inputs.pin
+      ? [round(inputs.pin.latitude), round(inputs.pin.longitude)]
+      : null,
+    inputs.gps
+      ? [
+          round(inputs.gps.latitude),
+          round(inputs.gps.longitude),
+          Math.round(inputs.gps.accuracyMeters),
+        ]
+      : null,
+  ]);
+  return createHash('sha256')
+    .update(canonical)
+    .digest('base64url')
+    .slice(0, 32);
+}
 
 /**
  * Quanto custa levar ate ali — e como congelar essa resposta.
@@ -185,6 +252,8 @@ export class DeliveryQuoteService {
       estimated,
       address,
       exp: Date.now() + QUOTE_TTL_MS,
+      etaMinutes,
+      inputsFingerprint: request.inputsFingerprint,
     };
 
     return {
@@ -211,6 +280,97 @@ export class DeliveryQuoteService {
         estimated,
       },
       quoteToken: this.issueQuoteToken(payload),
+    };
+  }
+
+  /**
+   * O CAMINHO DE VOLTA quando o teto agregado da filial estourou.
+   *
+   * O que NAO pode acontecer quando a quota fecha: o cliente montar a sacola,
+   * digitar o endereco e ficar sem saida. Para a maior parte de quem esta no
+   * meio do checkout, a resposta ja existe e ja foi paga — o token que ele
+   * recebeu na consulta anterior congela taxa, distancia e coordenada por 30
+   * minutos, e devolve-lo custa uma verificacao de HMAC e nenhuma chamada
+   * externa.
+   *
+   * TRES CONDICOES, e a terceira e a que importa:
+   *
+   *   1. o token e valido, e desta loja, e ainda nao expirou (`verifyQuoteToken`
+   *      ja responde as tres);
+   *   2. ele carrega `inputsFingerprint` — token velho, de antes desta mudanca,
+   *      nao carrega e por isso nao e reaproveitado;
+   *   3. a impressao digital dos insumos desta requisicao e IGUAL a dele. CEP,
+   *      numero, pino e GPS sao o que decide a taxa; se qualquer um mudou, esta
+   *      e outra entrega e devolver a taxa antiga mandaria o entregador para um
+   *      lugar por um preco de outro.
+   *
+   * O QUE MUDA NO TOKEN DEVOLVIDO: apenas complemento e referencia, que o
+   * cliente pode ter digitado depois da ultima cotacao e que nao entram em
+   * nenhuma conta — sao o que o entregador le na porta. `exp` NAO e renovado:
+   * congelar taxa por 30 minutos e a regra, e estender a validade a cada
+   * reaproveitamento faria uma cotacao viver para sempre enquanto a loja
+   * estivesse com o teto cheio, inclusive depois de o dono reajustar as zonas.
+   *
+   * Nada aqui e devolvido "por baixo dos panos": a resposta e byte a byte a
+   * mesma que a cotacao original produziu para os mesmos insumos, inclusive o
+   * `estimated`, que continua dizendo se a taxa foi medida ou chutada.
+   */
+  reuse(
+    store: Pick<ResolvedStore, 'tenantId' | 'branchId'>,
+    token: unknown,
+    inputsFingerprint: string,
+    text: { complement: string | null; reference: string | null },
+  ): PublicDeliveryQuote | null {
+    const payload = this.verifyQuoteToken(token, store);
+    if (!payload?.inputsFingerprint) return null;
+    if (!safeEquals(payload.inputsFingerprint, inputsFingerprint)) return null;
+
+    const address: QuoteAddress = {
+      ...payload.address,
+      complement: text.complement,
+      reference: text.reference,
+    };
+    const refreshed: QuoteTokenPayload = { ...payload, address };
+
+    const hasCoordinate =
+      payload.latitude !== null && payload.longitude !== null;
+
+    return {
+      address: {
+        street: address.street,
+        district: address.district,
+        city: address.city,
+        state: address.state,
+        postalCode: address.postalCode,
+      },
+      coordinate: hasCoordinate
+        ? {
+            latitude: payload.latitude as number,
+            longitude: payload.longitude as number,
+          }
+        : null,
+      precision: {
+        source: payload.precisionSource ?? GeocodePrecisionSource.CEP_CENTROID,
+        meters: payload.precisionMeters ?? 0,
+        preciseEnough: isPreciseEnough(
+          hasCoordinate && payload.precisionSource
+            ? {
+                latitude: payload.latitude as number,
+                longitude: payload.longitude as number,
+                source: payload.precisionSource,
+                meters: payload.precisionMeters ?? 0,
+              }
+            : null,
+        ),
+      },
+      delivery: {
+        withinRange: payload.withinRange,
+        feeCents: payload.feeCents,
+        distanceMeters: payload.distanceMeters,
+        etaMinutes: payload.etaMinutes ?? null,
+        estimated: payload.estimated,
+      },
+      quoteToken: this.issueQuoteToken(refreshed),
     };
   }
 

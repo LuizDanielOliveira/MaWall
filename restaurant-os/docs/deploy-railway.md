@@ -486,6 +486,32 @@ faça rollback para a ultima imagem saudavel. Migration ja aplicada nao e
 desfeita automaticamente: corrija com uma migration forward. Se a readiness
 falhar por Redis/worker, restaure essa dependencia; nao enfraqueca o endpoint.
 
+**Antes de clicar em Redeploy, pergunte se o rollback e legitimo.** Voltar o
+container quando existe migration entre o artefato publicado e o alvo nao e
+rollback: e codigo velho falando com schema novo. O comando responde isso em
+segundos:
+
+```powershell
+pnpm rollback:deploy:plan                 # sonda /version.json e usa o SHA PUBLICADO
+node scripts/rollback-drill.mjs deploy plan --current=<sha publicado> --target=<sha alvo>
+```
+
+O comando **nao assume o HEAD local**: ele pergunta as origens qual artefato
+esta no ar. Durante um incidente producao esta atras do HEAD — em 07/08/2026 o
+admin servia `9cdca528`, o storefront `0ae13a57` e o HEAD era `5ce6f6e2`, tres
+SHAs diferentes —, e planejar a janela `HEAD..HEAD~1` descreveria um rollback
+que ninguem vai fazer, com um `LIBERADO` tranquilizador sobre a janela errada.
+Se as origens divergirem entre si, ou se nao houver rede, o comando **para** e
+pede `--current=<sha publicado>`; `--current=HEAD` continua disponivel para quem
+quiser a janela do HEAD de proposito.
+
+`ROLLBACK DE ARTEFATO PROIBIDO` significa que ha migration na janela; os
+caminhos validos (corrigir para frente, reverter a migration se o plano disser
+REVERSIVEL, ou restaurar backup) saem na propria saida do comando. Para
+cronometrar o RTO da volta, inicie `deploy verify --sha=<alvo>` ANTES de
+disparar o Redeploy. Roteiro completo, o que ja foi medido e o que continua
+desconhecido: [recuperacao-rpo-rto.md](recuperacao-rpo-rto.md).
+
 Referencias operacionais: [config as code](https://docs.railway.com/config-as-code/reference),
 [monorepos e caminhos absolutos](https://docs.railway.com/deployments/monorepo),
 [healthchecks](https://docs.railway.com/deployments/healthchecks),

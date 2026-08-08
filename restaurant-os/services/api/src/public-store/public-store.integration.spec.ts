@@ -12,12 +12,18 @@ import { StockService } from '../inventory/stock.service';
 import { DirectOrderService } from '../orders/direct-order.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
-import { DeliveryQuoteService } from './delivery-quote.service';
+import { MetricsService } from '../observability/metrics.service';
+import {
+  DeliveryQuoteService,
+  quoteInputsFingerprint,
+} from './delivery-quote.service';
 import { PublicMenuService } from './public-menu.service';
 import { PublicOrderInboxService } from './public-order-inbox.service';
 import { PublicOrderService } from './public-order.service';
 import { PublicStoreResolverService } from './public-store-resolver.service';
 import { PublicStoreController } from './public-store.controller';
+import { QuoteQuotaService } from './quote-quota.service';
+import { MemoryQuoteQuotaStore } from './quote-quota.store';
 import { StorefrontAdminService } from './storefront-admin.service';
 
 jest.setTimeout(45_000);
@@ -38,6 +44,12 @@ describe('storefront publico', () => {
   let menu: PublicMenuService;
   let orders: PublicOrderService;
   let quotes: DeliveryQuoteService;
+  /**
+   * Teto agregado da cotacao paga. Contagem em memoria: esta suite prova
+   * isolamento entre lojas no BANCO; o teto atravessando instancias e provado
+   * contra Redis real em `quote-quota.redis.integration.spec.ts`.
+   */
+  let quoteQuota: QuoteQuotaService;
   let inbox: PublicOrderInboxService;
   let storefront: StorefrontAdminService;
   const tenantIds = new Set<string>();
@@ -79,6 +91,10 @@ describe('storefront publico', () => {
     } as unknown as RealtimeService;
 
     quotes = new DeliveryQuoteService(prisma, routing, config);
+    quoteQuota = new QuoteQuotaService(
+      new MemoryQuoteQuotaStore(),
+      new MetricsService(),
+    );
     orders = new PublicOrderService(prisma, menu, realtime, config, quotes);
 
     // O aceite é o outro lado do link, e é onde o pedido anônimo vira comida.
@@ -103,7 +119,12 @@ describe('storefront publico', () => {
     // de verdade se alguém conseguir ligá-lo pela tela: enquanto os testes
     // gravavam a coluna direto no banco, o único caminho de escrita da entrega
     // ficava sem prova nenhuma.
-    storefront = new StorefrontAdminService(prisma, audit, resolver);
+    storefront = new StorefrontAdminService(
+      prisma,
+      audit,
+      resolver,
+      quoteQuota,
+    );
   });
 
   afterEach(async () => {
@@ -592,6 +613,7 @@ describe('storefront publico', () => {
           geocoding as never,
           quotes,
           prisma,
+          quoteQuota,
         );
 
         return controller.quote(resolvedStore(a), {
@@ -619,6 +641,11 @@ describe('storefront publico', () => {
             source: GeocodePrecisionSource.PIN_CONFIRMED,
             meters: 10,
           },
+          inputsFingerprint: quoteInputsFingerprint({
+            postalCode: '01310100',
+            number: '1578',
+            pin: { latitude: -23.5551, longitude: -46.6521 },
+          }),
         });
       }
 

@@ -26,6 +26,7 @@ import { MenuScreen } from './screens/MenuScreen';
 import { useCart, type CartChange, type CartLine } from './state/cart';
 import { minimumOrderState } from './state/menu-view';
 import { extraCents, fromChoices, summarize } from './state/modifiers';
+import { createQuoteMemory, type QuoteMemory } from './state/quote-session';
 import { t } from './strings';
 
 type Step = 'menu' | 'checkout' | 'address' | 'done';
@@ -100,6 +101,17 @@ export function App() {
   // a cotacao NAO — o token e de uso unico e a taxa envelhece.
   const [addressForm, setAddressForm] = useState<AddressForm | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
+  /**
+   * O token da última cotação ACEITA, guardado pela sessão inteira.
+   *
+   * Mora aqui, e não dentro de `AddressStep`, porque aquela tela é montada e
+   * desmontada a cada ida ao checkout: uma memória nascida lá esqueceria o
+   * token exatamente quando o cliente volta em "Editar endereço". É o que
+   * permite o servidor devolver de graça a cotação que ele já pagou quando a
+   * loja estoura o teto de consultas da hora — ver `createQuoteMemory`.
+   */
+  const quoteMemoryRef = useRef<QuoteMemory | null>(null);
+  const quoteMemory = (quoteMemoryRef.current ??= createQuoteMemory());
 
   const cart = useCart(slug ?? 'none');
 
@@ -396,6 +408,7 @@ export function App() {
           slug={slug}
           currency={store?.currency ?? 'BRL'}
           initial={addressForm}
+          memory={quoteMemory}
           onConfirm={(confirmed, confirmedQuote) => {
             setAddressForm(confirmed);
             setQuote(confirmedQuote);

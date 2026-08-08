@@ -69,4 +69,21 @@ export class PublicQuoteDto {
   @ValidateNested()
   @Type(() => PublicQuoteGpsDto)
   gps?: PublicQuoteGpsDto;
+
+  /**
+   * A cotacao ANTERIOR desta mesma tela, quando existe.
+   *
+   * Nao muda nada no caminho normal — ele continua consultando o provedor e
+   * emitindo token novo. Serve ao caminho degradado: se o teto agregado da
+   * filial estourou, `DeliveryQuoteService.reuse` devolve esta cotacao quando
+   * os insumos que decidem a taxa sao os mesmos, e o cliente termina o pedido
+   * em vez de bater numa porta fechada. Token invalido, de outra loja, vencido
+   * ou de outro endereco simplesmente nao e reaproveitado.
+   *
+   * O limite acompanha `verifyQuoteToken`, que recusa acima de 4.096.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(4096)
+  quoteToken?: string;
 }

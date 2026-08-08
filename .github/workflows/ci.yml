@@ -154,6 +154,30 @@ jobs:
       - name: Validate operations contract
         run: pnpm check:operations-contract
 
+      # RECUPERACAO. Duas catracas puras, sem banco e sem dump — e por isso elas
+      # cabem aqui enquanto o drill de restore em si (que exige PostgreSQL e um
+      # dump real) continua sendo um procedimento local documentado em
+      # `docs/recuperacao-rpo-rto.md`.
+      #
+      # `check:recovery-coverage` afirma que TODA coluna `*Cents` do
+      # `schema.prisma` esta dentro da validacao financeira do restore. Ate
+      # 07/08/2026 o drill comparava cinco CONTAGENS e zero somas, entao um
+      # restore com valores corrompidos passava desde que o numero de linhas
+      # batesse; a catraca existe para que a proxima coluna de dinheiro nao
+      # nasca fora do drill em silencio.
+      #
+      # `check:recovery-contract` roda os 32 testes puros do planejador de
+      # rollback e do comparador financeiro, incluindo o corpus: ele classifica
+      # TODOS os comandos SQL de TODAS as migrations reais (1.469 comandos em
+      # 178 migrations em 08/08/2026) e reprova se algum comando novo cair no
+      # balde "desconhecido" — o que faria o plano de rollback comecar a chamar
+      # de irreversivel uma migration perfeitamente reversivel.
+      - name: Enforce financial coverage of the restore drill
+        run: pnpm check:recovery-coverage
+
+      - name: Prove restore comparison and rollback planner contracts
+        run: pnpm check:recovery-contract
+
       - name: Validate observability stack, rules and component configurations
         run: pnpm observability:validate
 
@@ -167,11 +191,13 @@ jobs:
         run: pnpm --filter @restaurant-os/web test
 
       # O storefront publico e a UNICA superficie de escrita anonima no ar, e
-      # ate 07/08/2026 a palavra "menu" nao aparecia neste arquivo: seus 22
+      # ate 07/08/2026 a palavra "menu" nao aparecia neste arquivo: seus
       # testes de estado (busca sem acento, pedido minimo, grupos de
       # modificadores obrigatorios/unicos/multiplos, ida-e-volta do carrinho
-      # para o corpo enviado) nunca rodavam no CI. `pnpm build` e `pnpm
-      # typecheck` acima ja cobrem o app pelo turbo — o que faltava era a suite.
+      # para o corpo enviado, e a memoria do token que faz o cliente voltar ao
+      # endereco ja cotado quando a loja estoura o teto de cotacoes) nunca
+      # rodavam no CI. `pnpm build` e `pnpm typecheck` acima ja cobrem o app
+      # pelo turbo — o que faltava era a suite.
       - name: Public storefront (apps/menu) contract tests
         run: pnpm --filter @restaurant-os/menu test
 
@@ -256,6 +282,23 @@ jobs:
           pnpm --filter api db:preflight:onda2c:strict
           pnpm --filter api db:preflight:onda3:strict
 
+      # A PRIMEIRA EXECUCAO DO SQL DA VALIDACAO FINANCEIRA. Ate 08/08/2026 os 14
+      # testes financeiros importavam funcoes puras e conferiam o SQL gerado por
+      # casamento de string: nenhuma das ~15 KB de consulta jamais tinha tocado
+      # um PostgreSQL, e um erro de sintaxe ali nao degrada nada — derruba
+      # `pnpm db:backup` e `pnpm db:restore:drill` por inteiro. Este passo roda
+      # o SQL das 37 tabelas contra o banco ja migrado, e mede a alegacao
+      # central do item 14 em vez de afirma-la: duas contas do mesmo tenant com
+      # os `totalCents` trocados mantem contagem e somas e mudam o digest. Tudo
+      # dentro de uma transacao que termina em ROLLBACK, entao os preflights
+      # acima e os passos abaixo veem o banco intocado.
+      - name: Execute the restore financial fingerprint SQL against PostgreSQL
+        env:
+          RECOVERY_PG_TEST: "1"
+        run: |
+          psql --version
+          pnpm check:recovery-drill:pg
+
       - name: Start pinned Redpanda for the outbox process proof
         shell: bash
         run: |
@@ -318,6 +361,16 @@ jobs:
 
       - name: Prove terminal DLQ resolution through Redis and PostgreSQL
         run: pnpm --filter api test:background-jobs:resolution
+        env:
+          TEST_REDIS_URL: redis://127.0.0.1:6379
+
+      # O teto agregado da cotacao paga (item 13 do veredito pre-W2) so vale se
+      # atravessar instancias: a Railway roda mais de uma API, e um contador que
+      # decidisse em memoria daria a cada processo o teto inteiro. Esta suite
+      # sobe duas instancias do store contra o MESMO Redis e prova que a borda
+      # nao vaza — o que nenhum teste em memoria consegue afirmar.
+      - name: Prove aggregated delivery-quote quota across instances through Redis
+        run: pnpm --filter api test:quote-quota:redis
         env:
           TEST_REDIS_URL: redis://127.0.0.1:6379
 

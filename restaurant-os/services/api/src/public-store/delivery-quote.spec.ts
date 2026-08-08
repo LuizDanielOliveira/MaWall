@@ -3,9 +3,15 @@ import { GeocodePrecisionSource } from '@prisma/client';
 import type { PrismaService } from '../database/prisma.service';
 import type { RealRoute, RoutingProvider } from '../delivery/routing-provider';
 import { haversineMeters, type PrecisionCandidate } from './address-precision';
-import { DeliveryQuoteService } from './delivery-quote.service';
+import {
+  DeliveryQuoteService,
+  quoteInputsFingerprint,
+} from './delivery-quote.service';
 import type { ResolvedStore } from './public-store-resolver.service';
 import { PublicStoreController } from './public-store.controller';
+import { QuoteQuotaService } from './quote-quota.service';
+import { MemoryQuoteQuotaStore } from './quote-quota.store';
+import { MetricsService } from '../observability/metrics.service';
 
 /**
  * O `quoteToken` é a peça que permite o storefront público existir sem que o
@@ -105,6 +111,10 @@ describe('cotacao de entrega do storefront', () => {
       complement: 'apto 91',
       reference: 'portao verde',
       coordinate,
+      inputsFingerprint: quoteInputsFingerprint({
+        postalCode: '01310100',
+        number: '1578',
+      }),
     };
   }
 
@@ -292,11 +302,16 @@ describe('cotacao gasta geocoder pago', () => {
     const quotes = { quote: jest.fn() };
     const prisma = {
       branchSettings: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValue(
-            acceptsDelivery ? { publicOrderAcceptsDelivery: true } : null,
-          ),
+        findFirst: jest.fn().mockResolvedValue(
+          acceptsDelivery
+            ? {
+                publicOrderAcceptsDelivery: true,
+                // Teto folgado: este bloco mede a recusa por modalidade, e um
+                // teto apertado aqui provaria a recusa errada.
+                publicQuoteHourlyCap: 1_000,
+              }
+            : null,
+        ),
       },
     };
 
@@ -306,6 +321,7 @@ describe('cotacao gasta geocoder pago', () => {
       geocoding as never,
       quotes as never,
       prisma as never,
+      new QuoteQuotaService(new MemoryQuoteQuotaStore(), new MetricsService()),
     );
 
     return { controller, geocoding, quotes };

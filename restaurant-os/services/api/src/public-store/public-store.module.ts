@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AuditModule } from '../audit/audit.module';
 import { DatabaseModule } from '../database/database.module';
 import { RoutingProvider } from '../delivery/routing-provider';
@@ -14,6 +15,8 @@ import { PublicOrderService } from './public-order.service';
 import { PublicStoreResolverService } from './public-store-resolver.service';
 import { PublicStoreController } from './public-store.controller';
 import { PublicStoreGuard } from './public-store.guard';
+import { QUOTE_QUOTA_STORE, QuoteQuotaService } from './quote-quota.service';
+import { createQuoteQuotaStore } from './quote-quota.store';
 import { StorefrontAdminController } from './storefront-admin.controller';
 import { StorefrontAdminService } from './storefront-admin.service';
 
@@ -42,6 +45,15 @@ import { StorefrontAdminService } from './storefront-admin.service';
     RoutingProvider,
     PublicGeocodingService,
     DeliveryQuoteService,
+    // O contador do teto agregado. Fabricado aqui, e nao dentro do serviço,
+    // para que o teste construa o serviço com a contagem em memória sem
+    // precisar de Redis nem de container.
+    {
+      provide: QUOTE_QUOTA_STORE,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => createQuoteQuotaStore(config),
+    },
+    QuoteQuotaService,
     PublicOrderService,
     PublicOrderInboxService,
     PublicOrderExpiryService,

@@ -194,6 +194,10 @@ const REQUIRED_COLUMNS = [
   ['BranchSettings', 'publicOrderMaxTotalCents'],
   ['BranchSettings', 'publicOrderMaxItems'],
   ['BranchSettings', 'publicOrderHourlyCap'],
+  // Teto agregado da cotacao paga. Se a coluna sumir num rollback parcial, a
+  // rota que gasta Mapbox volta a ter APENAS teto por IP — que e a lacuna que
+  // o item 13 do veredito pre-W2 fechou.
+  ['BranchSettings', 'publicQuoteHourlyCap'],
   ['PublicOrderTicket', 'trackingTokenHash'],
   ['PublicOrderTicket', 'clientRequestId'],
   ['PublicOrderTicket', 'itemsSnapshot'],
