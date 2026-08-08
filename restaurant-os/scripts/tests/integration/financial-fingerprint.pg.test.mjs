@@ -119,6 +119,14 @@ test("o SQL da impressao digital financeira executa e o digest denuncia linhas t
   const branchId = `drill-branch-${suffix}`;
   const billA = `drill-bill-a-${suffix}`;
   const billB = `drill-bill-b-${suffix}`;
+  // A conta de SALAO exige sessao de mesa: `Bill_origin_check` obriga
+  // (channel = DINE_IN AND tableSessionId IS NOT NULL AND orderId IS NULL). A
+  // fixture nasceu sem a sessao e o banco a recusou — a trava fazendo o
+  // trabalho dela. Semear mesa + sessao mantem a conta na forma REAL, que e o
+  // que a impressao digital financeira precisa medir.
+  const tableId = `drill-table-${suffix}`;
+  const sessionA = `drill-session-a-${suffix}`;
+  const sessionB = `drill-session-b-${suffix}`;
 
   // 2. DUAS CONTAS DO MESMO TENANT, valores diferentes, e a troca entre elas.
   // Tudo dentro de uma transacao que termina em ROLLBACK.
@@ -128,10 +136,15 @@ INSERT INTO "Tenant" ("id", "name", "slug", "createdAt", "updatedAt")
 VALUES ('${tenantId}', 'Drill', '${tenantId}', now(), now());
 INSERT INTO "Branch" ("id", "tenantId", "name", "slug", "createdAt", "updatedAt")
 VALUES ('${branchId}', '${tenantId}', 'Drill', 'drill', now(), now());
-INSERT INTO "Bill" ("id", "tenantId", "branchId", "subtotalCents", "serviceFeeCents",
+INSERT INTO "RestaurantTable" ("id", "tenantId", "branchId", "code", "capacity", "createdAt", "updatedAt")
+VALUES ('${tableId}', '${tenantId}', '${branchId}', 'D1', 4, now(), now());
+INSERT INTO "TableSession" ("id", "tenantId", "branchId", "tableId", "openedBy", "openedAt", "createdAt", "updatedAt")
+VALUES ('${sessionA}', '${tenantId}', '${branchId}', '${tableId}', 'drill', now(), now(), now()),
+       ('${sessionB}', '${tenantId}', '${branchId}', '${tableId}', 'drill', now(), now(), now());
+INSERT INTO "Bill" ("id", "tenantId", "branchId", "tableSessionId", "subtotalCents", "serviceFeeCents",
                     "discountCents", "totalCents", "paidCents", "createdAt", "updatedAt")
-VALUES ('${billA}', '${tenantId}', '${branchId}', 10000, 0, 0, 10000, 10000, now(), now()),
-       ('${billB}', '${tenantId}', '${branchId}', 3000, 0, 0, 3000, 3000, now(), now());
+VALUES ('${billA}', '${tenantId}', '${branchId}', '${sessionA}', 10000, 0, 0, 10000, 10000, now(), now()),
+       ('${billB}', '${tenantId}', '${branchId}', '${sessionB}', 3000, 0, 0, 3000, 3000, now(), now());
 ${fingerprintSql}
 UPDATE "Bill" SET "subtotalCents" = 3000, "totalCents" = 3000, "paidCents" = 3000
  WHERE "id" = '${billA}';
