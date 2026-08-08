@@ -1,5 +1,10 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import {
+  MENU_PUBLIC_CONFIG_KEYS,
+  publicConfigFingerprint,
+  publicConfigInputs,
+} from './public-config-fingerprint.mjs';
 
 /**
  * App SEPARADO do `apps/web`, e não uma rota dentro dele. Três razões
@@ -89,13 +94,25 @@ function assertPublicMapboxToken(env: Record<string, string>): void {
  * Duplicada de proposito, nao importada: os dois apps nao compartilham
  * dependencia por decisao registrada no topo deste arquivo, e um pacote de
  * workspace so para 30 linhas custaria mais que a duplicacao.
+ *
+ * `configFingerprint` (07/08/2026) e a terceira coordenada, e nesta loja ela
+ * pesa mais que no admin: aqui nao ha sessao nem login, e o unico endereco que
+ * o cliente anonimo alcanca e o que foi COMPILADO dentro do bundle. Trocar
+ * `VITE_API_URL` ou o token publico do Mapbox no painel sem rebuild deixa a
+ * loja no ar chamando o endereco antigo, com o mesmo commit no `/version.json`
+ * — e o cliente ve "falha de rede", sem explicacao. Ver
+ * ./public-config-fingerprint.mjs.
  */
-function buildIdentityStamp(): { commit: string | null; builtAt: string } {
+function buildIdentityStamp(configFingerprint: string): {
+  commit: string | null;
+  builtAt: string;
+  configFingerprint: string;
+} {
   const commit =
     (process.env.APP_GIT_SHA ?? '').trim() ||
     (process.env.RAILWAY_GIT_COMMIT_SHA ?? '').trim() ||
     null;
-  return { commit, builtAt: new Date().toISOString() };
+  return { commit, builtAt: new Date().toISOString(), configFingerprint };
 }
 
 function buildIdentityPlugin(
@@ -109,7 +126,8 @@ function buildIdentityPlugin(
       return html.replace(
         '</title>',
         `</title>\n    <meta name="app-commit" content="${stamp.commit ?? ''}" />` +
-          `\n    <meta name="app-built-at" content="${stamp.builtAt}" />`,
+          `\n    <meta name="app-built-at" content="${stamp.builtAt}" />` +
+          `\n    <meta name="app-config-fingerprint" content="${stamp.configFingerprint}" />`,
       );
     },
     generateBundle() {
@@ -117,7 +135,12 @@ function buildIdentityPlugin(
         type: 'asset',
         fileName: 'version.json',
         source: `${JSON.stringify(
-          { service, commit: stamp.commit, builtAt: stamp.builtAt },
+          {
+            service,
+            commit: stamp.commit,
+            builtAt: stamp.builtAt,
+            configFingerprint: stamp.configFingerprint,
+          },
           null,
           2,
         )}\n`,
@@ -161,7 +184,11 @@ export default defineConfig(({ mode }) => {
   // build parcialmente correto para salvar.
   assertPublicMapboxToken(env);
   const csp = buildCsp(env);
-  const stamp = buildIdentityStamp();
+  const stamp = buildIdentityStamp(
+    publicConfigFingerprint(
+      publicConfigInputs(env, MENU_PUBLIC_CONFIG_KEYS, csp),
+    ),
+  );
 
   return {
     define: {

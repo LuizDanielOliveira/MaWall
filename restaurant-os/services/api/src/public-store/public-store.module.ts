@@ -7,6 +7,7 @@ import { RealtimeModule } from '../realtime/realtime.module';
 import { DeliveryQuoteService } from './delivery-quote.service';
 import { PublicGeocodingService } from './public-geocoding.service';
 import { PublicMenuService } from './public-menu.service';
+import { PublicOrderExpiryService } from './public-order-expiry.service';
 import { PublicOrderInboxController } from './public-order-inbox.controller';
 import { PublicOrderInboxService } from './public-order-inbox.service';
 import { PublicOrderService } from './public-order.service';
@@ -43,7 +44,12 @@ import { StorefrontAdminService } from './storefront-admin.service';
     DeliveryQuoteService,
     PublicOrderService,
     PublicOrderInboxService,
+    PublicOrderExpiryService,
     StorefrontAdminService,
   ],
+  // A varredura de expiração roda no worker, e o worker vive em
+  // `BackgroundJobsModule`. É o único provider exportado: o resto do módulo
+  // continua sem superfície para fora.
+  exports: [PublicOrderExpiryService],
 })
 export class PublicStoreModule {}

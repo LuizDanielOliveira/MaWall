@@ -19,17 +19,48 @@
  * Agora todos os gates rodam, o resumo mostra o estado de cada um, e a saída é
  * não-zero se qualquer um falhar. O CI continua vermelho quando deve — mas
  * vermelho INFORMATIVO.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * GATES `soft`: RODAM, REPORTAM, AINDA NÃO REPROVAM
+ *
+ * Um gate que NUNCA executou não pode estrear bloqueando o merge — porque a
+ * primeira execução acontece justamente no merge, e uma suposição errada
+ * (dependência ausente no runner, um comando do protocolo com outro nome)
+ * derruba o CI inteiro. Neste repositório isso não é abstrato: o Railway só
+ * promove com check suite verde, então CI vermelho é bloqueio de deploy.
+ *
+ * Um gate marcado `soft` roda igual, imprime o próprio diagnóstico e aparece no
+ * resumo com a marca `SOFT` — só não soma na saída não-zero. É o mesmo
+ * tratamento que a sonda de SHA publicado recebe no `ci.yml`, pela mesma razão,
+ * e vale até a primeira execução verde de verdade.
+ *
+ * COMO PROMOVER (dois caminhos, ambos de uma linha):
+ *  - definitivo: apague o campo `soft` da entrada em GATES;
+ *  - pontual: `WEB_QUALITY_ENFORCE=firefox` (ou `all`) num job ou rerun,
+ *    para exigir o gate sem editar código.
+ *
+ * O que `soft` NÃO é: um lugar para estacionar gate quebrado. O contrato em
+ * `apps/web/src/lib/web-quality-aggregator.test.mjs` congela a lista de gates
+ * soft e exige motivo escrito em cada um, então adicionar o segundo é um ato
+ * deliberado e revisável.
  */
 
 import { spawn } from "node:child_process";
+import { resolve } from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
-const GATES = [
+export const GATES = [
   { id: "bundle", script: "check-web-bundle-budget.mjs" },
   { id: "security", script: "check-web-security-baseline.mjs" },
   // Cobre os DOIS bundles publicados. Os demais gates olham so `apps/web`, e a
   // loja publica e a unica que embute credencial em tempo de build.
   { id: "secrets", script: "check-frontend-secret-exposure.mjs" },
+  // Tambem cobre os DOIS bundles, e pela mesma razao: o carimbo de release e
+  // o unico jeito de perguntar O QUE esta publicado. Ate 07/08/2026 os dois
+  // `version.json` traziam so `{service, commit, builtAt}` — trocar
+  // `VITE_API_URL` ou a CSP no painel sem rebuild nao mexia em nenhum deles.
+  { id: "release-identity", script: "check-release-identity.mjs" },
   { id: "a11y", script: "check-web-accessibility-contract.mjs" },
   { id: "design", script: "check-web-design-contract.mjs" },
   { id: "tokens", script: "check-token-adoption.mjs" },
@@ -41,23 +72,75 @@ const GATES = [
     args: ["--theme=dark"],
     slow: true,
   },
+  // SEGUNDO MOTOR. Os dois gates acima imprimem `Chrome/150` e comparam contra
+  // uma baseline que se chama, literalmente, "cross-machine Chromium baseline":
+  // nenhum deles consegue ver uma quebra que so acontece em Gecko, e o shell
+  // usa View Transitions, que os dois motores implementaram com anos de
+  // diferenca. Este gate nao refaz a matriz (isso dobraria o passo mais caro do
+  // CI para reprovar as mesmas coisas): sao 5 rotas escolhidas por SUBSISTEMA
+  // em 2 larguras, provando integridade de renderizacao. Geometria e cor
+  // continuam sendo autoridade do Chromium. Ver o cabecalho do script.
+  {
+    id: "firefox",
+    script: "check-web-firefox-smoke.mjs",
+    slow: true,
+    soft:
+      "Nunca executado contra um Gecko real: nem o dialeto BiDi (session.new, browsingContext.*, " +
+      "script.addPreloadScript/evaluate), nem a presenca do binario no runner — a maquina de " +
+      "desenvolvimento onde ele foi escrito nao tem Firefox. Estrear bloqueando faria a PRIMEIRA " +
+      "execucao acontecer no merge, e CI vermelho aqui e bloqueio de deploy (o Railway so promove " +
+      "com check suite verde). Promova apagando este campo depois do primeiro `PASS firefox` no CI.",
+  },
 ];
 
-// `--bail` restaura o comportamento antigo para depuração local: para no
-// primeiro gate vermelho e poupa os ~20 minutos dos dois gates de browser.
-const bail = process.argv.includes("--bail");
-// `--only=a,b` roda um subconjunto, útil ao iterar num gate específico.
-const onlyArgument = process.argv.find((value) => value.startsWith("--only="));
-const only = onlyArgument
-  ? new Set(onlyArgument.slice("--only=".length).split(",").filter(Boolean))
-  : null;
-
-const selected = only ? GATES.filter((gate) => only.has(gate.id)) : GATES;
-if (selected.length === 0) {
-  console.error(
-    `WEB_QUALITY_UNKNOWN_GATE_FILTER: nenhum gate casa com --only. Disponíveis: ${GATES.map((gate) => gate.id).join(", ")}`,
+/**
+ * Gates soft que devem, nesta execucao, valer como bloqueantes.
+ * `WEB_QUALITY_ENFORCE=firefox,browser` ou `WEB_QUALITY_ENFORCE=all`.
+ *
+ * @param {Record<string, string | undefined>} env
+ * @returns {Set<string>}
+ */
+export function enforcedGateIds(env = {}) {
+  const raw = String(env.WEB_QUALITY_ENFORCE ?? "").trim();
+  if (!raw) return new Set();
+  return new Set(
+    raw
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean),
   );
-  process.exit(1);
+}
+
+/**
+ * Separa o vermelho que REPROVA do vermelho que apenas REPORTA.
+ *
+ * @param {ReadonlyArray<{ id: string, soft?: string, code: number }>} results
+ * @param {Set<string>} enforced
+ */
+export function summarizeGateResults(results, enforced = new Set()) {
+  const blocking = (result) =>
+    !result.soft || enforced.has("all") || enforced.has(result.id);
+
+  const hardFailures = results.filter(
+    (result) => result.code !== 0 && blocking(result),
+  );
+  const softFailures = results.filter(
+    (result) => result.code !== 0 && !blocking(result),
+  );
+
+  /** @type {Record<string, "PASS" | "FAIL" | "SOFT">} */
+  const marks = {};
+  for (const result of results) {
+    marks[result.id] =
+      result.code === 0 ? "PASS" : blocking(result) ? "FAIL" : "SOFT";
+  }
+
+  return {
+    hardFailures,
+    softFailures,
+    marks,
+    exitCode: hardFailures.length > 0 ? 1 : 0,
+  };
 }
 
 function run(gate) {
@@ -86,45 +169,100 @@ function run(gate) {
   });
 }
 
-const results = [];
-for (const gate of selected) {
-  console.log(`\n──────── gate: ${gate.id}${gate.slow ? " (lento)" : ""}`);
-  const result = await run(gate);
-  results.push(result);
-  if (result.code !== 0 && bail) {
-    console.log(`\n[--bail] parando no primeiro gate vermelho: ${gate.id}`);
-    break;
+async function main() {
+  // `--bail` restaura o comportamento antigo para depuração local: para no
+  // primeiro gate vermelho e poupa os ~20 minutos dos dois gates de browser.
+  const bail = process.argv.includes("--bail");
+  // `--only=a,b` roda um subconjunto, útil ao iterar num gate específico.
+  const onlyArgument = process.argv.find((value) =>
+    value.startsWith("--only="),
+  );
+  const only = onlyArgument
+    ? new Set(onlyArgument.slice("--only=".length).split(",").filter(Boolean))
+    : null;
+  const enforced = enforcedGateIds(process.env);
+
+  const selected = only ? GATES.filter((gate) => only.has(gate.id)) : GATES;
+  if (selected.length === 0) {
+    console.error(
+      `WEB_QUALITY_UNKNOWN_GATE_FILTER: nenhum gate casa com --only. Disponíveis: ${GATES.map((gate) => gate.id).join(", ")}`,
+    );
+    process.exit(1);
   }
-}
 
-const failed = results.filter((result) => result.code !== 0);
-const skipped = selected.length - results.length;
+  const results = [];
+  for (const gate of selected) {
+    const label = [gate.slow ? "lento" : null, gate.soft ? "soft" : null]
+      .filter(Boolean)
+      .join(", ");
+    console.log(`\n──────── gate: ${gate.id}${label ? ` (${label})` : ""}`);
+    const result = await run(gate);
+    results.push(result);
+    // `--bail` para no primeiro vermelho que REPROVA. Um soft vermelho não
+    // interrompe a execução — ele não decide nada sobre a saída.
+    const stops =
+      result.code !== 0 &&
+      bail &&
+      (!gate.soft || enforced.has("all") || enforced.has(gate.id));
+    if (stops) {
+      console.log(`\n[--bail] parando no primeiro gate vermelho: ${gate.id}`);
+      break;
+    }
+  }
 
-console.log("\n════════ resumo dos gates de qualidade do frontend");
-for (const result of results) {
-  const mark = result.code === 0 ? "PASS" : "FAIL";
-  const seconds = (result.durationMs / 1000).toFixed(1);
-  console.log(
-    `  ${mark.padEnd(5)} ${result.id.padEnd(14)} ${seconds.padStart(7)}s${result.spawnError ? `  (${result.spawnError})` : ""}`,
+  const summary = summarizeGateResults(results, enforced);
+  const skipped = selected.length - results.length;
+
+  console.log("\n════════ resumo dos gates de qualidade do frontend");
+  for (const result of results) {
+    const seconds = (result.durationMs / 1000).toFixed(1);
+    console.log(
+      `  ${summary.marks[result.id].padEnd(5)} ${result.id.padEnd(14)} ${seconds.padStart(7)}s${result.spawnError ? `  (${result.spawnError})` : ""}`,
+    );
+  }
+  if (skipped > 0) {
+    console.log(`  ----  ${skipped} gate(s) não executado(s) por --bail`);
+  }
+
+  for (const result of summary.softFailures) {
+    console.log(
+      `\nSOFT ${result.id}: vermelho REPORTADO, sem reprovar a execução.\n` +
+        `  Motivo de ainda não bloquear: ${result.soft}\n` +
+        `  Para exigi-lo agora: WEB_QUALITY_ENFORCE=${result.id} pnpm check:web:quality`,
+    );
+  }
+
+  if (summary.exitCode === 0) {
+    console.log(
+      `\nPASS web quality: ${results.length - summary.softFailures.length} gate(s) verde(s)` +
+        (summary.softFailures.length > 0
+          ? `, ${summary.softFailures.length} soft vermelho(s) — ver acima.`
+          : ", nenhum pulado."),
+    );
+    process.exit(0);
+  }
+
+  console.error(
+    `\nFAIL web quality: ${summary.hardFailures.length} de ${results.length} gate(s) vermelho(s) — ${summary.hardFailures
+      .map((result) => result.id)
+      .join(", ")}.`,
   );
-}
-if (skipped > 0) {
-  console.log(`  ----  ${skipped} gate(s) não executado(s) por --bail`);
-}
-
-if (failed.length === 0) {
-  console.log(
-    `\nPASS web quality: ${results.length} gate(s) verde(s), nenhum pulado.`,
+  console.error(
+    "Cada gate acima imprimiu o próprio diagnóstico. Nenhum foi mascarado por outro.",
   );
-  process.exit(0);
+  process.exit(1);
 }
 
-console.error(
-  `\nFAIL web quality: ${failed.length} de ${results.length} gate(s) vermelho(s) — ${failed
-    .map((result) => result.id)
-    .join(", ")}.`,
-);
-console.error(
-  "Cada gate acima imprimiu o próprio diagnóstico. Nenhum foi mascarado por outro.",
-);
-process.exit(1);
+/**
+ * O agregador só EXECUTA quando é o processo principal. Importado, ele oferece
+ * apenas o roteiro (GATES) e as duas funções puras que decidem o que reprova —
+ * é assim que `web-quality-aggregator.test.mjs` afirma a política sem gastar os
+ * ~20 minutos da matriz de Chromium.
+ */
+const isEntrypoint =
+  Boolean(process.argv[1]) &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isEntrypoint) {
+  await main();
+}

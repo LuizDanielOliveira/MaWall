@@ -1,9 +1,40 @@
 import { readFile, readdir } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const workflowsDirectory = resolve(root, "../.github/workflows");
+const railwayDirectory = resolve(root, "deploy/railway");
+
+// O marcador de release coordenado. Toda a §"roster" deste gate existe porque
+// em 07/08/2026 a API servia `a65a8a70` e o storefront publico servia
+// `5630e08b` — QUATRO commits atras — e ninguem viu: o manifesto do `menu` era
+// o unico servico da aplicacao que nao observava este arquivo, entao a marca de
+// release passava por ele sem pedir build. Nao era bug de codigo; era uma linha
+// que faltava numa lista que ninguem afirmava.
+const RELEASE_TRIGGER_PATTERN =
+  "/restaurant-os/deploy/railway/RELEASE_TRIGGER.md";
+
+// O `Custom Config File` do painel da Railway e o unico elo que o repositorio
+// NAO consegue ler: se ele estiver vazio, a Railway ignora o manifesto inteiro
+// e o servico roda com o que estiver no dashboard. Isso ja aconteceu — o `web`
+// subiu assim e serviu producao sem CSP/HSTS ate 01/08/2026 (achado B2), e foi
+// por isso que a ponte `railway.json` da raiz teve de ser inventada (ver o
+// comentario longo em validateWebManifest). A unica
+// alavanca versionada sobre esse campo e a tabela prescritiva do runbook
+// ("configure exatamente"), entao ela e afirmada contra o roster: servico que
+// existe em `deploy/railway/` e nao tem linha de painel escrita reprova aqui.
+const PANEL_CONFIG_RUNBOOK = "docs/deploy-railway.md";
+const PANEL_CONFIG_TABLE_HEADING = "## Configuracao dos servicos";
+
+// Excecao NOMEADA, nunca omissao silenciosa. O broker nao e servico de
+// aplicacao (imagem propria, volume persistente, fora do release coordenado) e
+// tem runbook proprio; a linha de painel dele mora la. O gate exige que ela
+// REALMENTE exista la — apagar a linha no runbook do broker tambem reprova, e
+// e por isso que isto e um mapa de destino e nao uma lista de dispensa.
+const PANEL_CONFIG_RUNBOOK_OVERRIDES = new Map([
+  ["redpanda", "docs/onda3-kafka-broker-railway.md"],
+]);
 
 const [
   webManifest,
@@ -12,6 +43,7 @@ const [
   outboundWorkerManifest,
   analyticsWorkerManifest,
   kafkaConsumerManifest,
+  menuManifest,
   redpandaManifest,
   redpandaDockerfile,
   redpandaEntrypoint,
@@ -22,6 +54,7 @@ const [
   apiPackage,
   ciWorkflow,
   rootManifest,
+  releaseTriggerDocument,
 ] = await Promise.all([
   readJson("deploy/railway/web/railway.json"),
   readJson("deploy/railway/api/railway.json"),
@@ -29,6 +62,7 @@ const [
   readJson("deploy/railway/worker-outbound/railway.json"),
   readJson("deploy/railway/worker-analytics/railway.json"),
   readJson("deploy/railway/kafka-consumer/railway.json"),
+  readJson("deploy/railway/menu/railway.json"),
   readJson("deploy/railway/redpanda/railway.json"),
   readText("deploy/railway/redpanda/Dockerfile"),
   readText("deploy/railway/redpanda/broker-entrypoint.sh"),
@@ -39,6 +73,7 @@ const [
   readJson("services/api/package.json"),
   readText("../.github/workflows/ci.yml"),
   readJson("railway.json"),
+  readText("deploy/railway/RELEASE_TRIGGER.md"),
 ]);
 const workflowFiles = (await readdir(workflowsDirectory))
   .filter((name) => /\.ya?ml$/i.test(name))
@@ -53,7 +88,15 @@ const workflows = await Promise.all(
 const apiPreDeploy = command(apiManifest.deploy?.preDeployCommand);
 const apiStart = command(apiManifest.deploy?.startCommand);
 
+// O roster vem primeiro de proposito: ele e o unico check deste arquivo que
+// descobre servicos varrendo o diretorio, entao e o unico capaz de falar sobre
+// um servico que ninguem lembrou de citar aqui embaixo.
+const releaseRoster = await validateReleaseTriggerRoster(
+  releaseTriggerDocument,
+);
+await validatePanelConfigRoster(releaseRoster);
 validateWebManifest(webManifest, rootManifest);
+validateMenuManifest(menuManifest);
 
 for (const [name, manifest, sourcePattern] of [
   ["api", apiManifest, "/restaurant-os/services/api/**"],
@@ -70,6 +113,8 @@ invariant(
     rootPackage.packageManager?.startsWith("pnpm@11.9.0+sha512."),
   "ROOT_RUNTIME_NOT_IMMUTABLY_PINNED",
 );
+
+await validateRuntimeVersionPinning({ rootPackage, workflows });
 
 invariant(
   apiPreDeploy.includes("deploy:preflight:api"),
@@ -253,7 +298,7 @@ for (const workflow of workflows) {
 }
 
 console.log(
-  "Railway deploy contract passed: web/API manifests, migration owner, lane workers, TLS/SASL Kafka broker, consumer and readiness gates",
+  "Railway deploy contract passed: release-trigger roster, web/menu/API manifests, migration owner, lane workers, TLS/SASL Kafka broker, consumer and readiness gates",
 );
 
 function validateWebManifest(manifest, rootManifest) {
@@ -274,7 +319,7 @@ function validateWebManifest(manifest, rootManifest) {
     "/restaurant-os/pnpm-lock.yaml",
     "/restaurant-os/pnpm-workspace.yaml",
     "/restaurant-os/turbo.json",
-    "/restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+    RELEASE_TRIGGER_PATTERN,
     "/restaurant-os/deploy/railway/web/railway.json",
   ]) {
     invariant(
@@ -355,6 +400,282 @@ function validateWebManifest(manifest, rootManifest) {
   );
 }
 
+function validateMenuManifest(manifest) {
+  const deploy = manifest.deploy ?? {};
+  invariant(
+    manifest.build?.builder === "RAILPACK" &&
+      manifest.build?.buildCommand ===
+        "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @restaurant-os/menu build",
+    "MENU_BUILD_CONTRACT_INVALID",
+  );
+  // `/restaurant-os/packages/**` entra aqui mesmo o storefront nao importando
+  // nenhum pacote do workspace hoje (ele e deliberadamente isolado do admin:
+  // sem router, sem i18next, sem PWA — ver o cabecalho de apps/menu/vite.config.ts).
+  // O padrao existe para o dia em que importar: sem ele o artefato publico
+  // continuaria sendo servido com a versao velha do pacote e ninguem veria,
+  // que e exatamente a classe de falha que esta lista passou a barrar.
+  // `Caddyfile` NAO entra: quem serve esta loja e o apps/menu/serve.mjs, que ja
+  // esta dentro de `/restaurant-os/apps/menu/**`.
+  for (const requiredPath of [
+    "/restaurant-os/apps/menu/**",
+    "/restaurant-os/packages/**",
+    "/restaurant-os/patches/**",
+    "/restaurant-os/.dockerignore",
+    "/restaurant-os/package.json",
+    "/restaurant-os/pnpm-lock.yaml",
+    "/restaurant-os/pnpm-workspace.yaml",
+    "/restaurant-os/turbo.json",
+    RELEASE_TRIGGER_PATTERN,
+    "/restaurant-os/deploy/railway/menu/railway.json",
+  ]) {
+    invariant(
+      manifest.build?.watchPatterns?.includes(requiredPath),
+      `MENU_WATCH_PATTERN_MISSING:${requiredPath}`,
+    );
+  }
+  // Ao contrario do `web` — que o Railpack classifica como imagem estatica de
+  // Caddy e por isso NAO pode declarar startCommand — a loja publica sobe pelo
+  // seu proprio servidor Node: e o `serve.mjs` que emite `frame-ancestors`,
+  // `X-Frame-Options: DENY` e o `/version.json` com `no-store`. Sem ele a
+  // pagina de pedido anonimo volta a ser enquadravel por terceiro.
+  invariant(
+    deploy.startCommand ===
+      "corepack enable && pnpm --filter @restaurant-os/menu start",
+    "MENU_STATIC_SERVER_CONTRACT_INVALID",
+  );
+  invariant(
+    deploy.healthcheckPath === "/" &&
+      deploy.healthcheckTimeout === 120 &&
+      deploy.restartPolicyType === "ON_FAILURE" &&
+      deploy.restartPolicyMaxRetries === 3 &&
+      deploy.overlapSeconds === 30 &&
+      deploy.drainingSeconds === 30,
+    "MENU_LIFECYCLE_CONTRACT_INVALID",
+  );
+}
+
+/**
+ * A trava contra a proxima deriva de release.
+ *
+ * As demais assercoes deste arquivo afirmam servicos NOMEADOS: quem nao esta na
+ * lista escrita a mao nao e verificado — foi assim que o `menu` viveu meses sem
+ * uma unica linha de contrato. Aqui a fonte e o DIRETORIO: todo servico que
+ * existir em `deploy/railway/` precisa se declarar no roster do
+ * RELEASE_TRIGGER.md, como observador ou como excluido justificado. Servico
+ * novo nasce reprovando ate alguem decidir — e escrever — de que lado ele esta.
+ *
+ * As tres perguntas que o gate responde por servico:
+ *  1. ele esta no roster? (senao, ninguem decidiu nada sobre ele);
+ *  2. ele observa o proprio manifesto? (senao, consertar o manifesto nao chega
+ *     na Railway — a correcao fica no repo, achando que subiu);
+ *  3. ele observa o marcador se for observador, e NAO observa se for excluido?
+ *     (o documento e o manifesto nao podem discordar em silencio).
+ */
+async function validateReleaseTriggerRoster(document) {
+  const roster = parseReleaseTriggerRoster(document);
+  const declared = [...roster.watchers, ...roster.excluded];
+  invariant(
+    new Set(declared).size === declared.length,
+    "RELEASE_TRIGGER_ROSTER_DUPLICATED",
+  );
+
+  const services = (await readdir(railwayDirectory, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  invariant(services.length > 0, "RELEASE_TRIGGER_NO_SERVICE_DISCOVERED");
+
+  for (const service of declared) {
+    invariant(
+      services.includes(service),
+      `RELEASE_TRIGGER_ROSTER_SERVICE_UNKNOWN:${service}`,
+    );
+  }
+
+  for (const service of services) {
+    invariant(
+      declared.includes(service),
+      `RELEASE_TRIGGER_SERVICE_NOT_IN_ROSTER:${service}`,
+    );
+
+    const manifest = await readJson(`deploy/railway/${service}/railway.json`);
+    const patterns = manifest.build?.watchPatterns;
+    invariant(
+      Array.isArray(patterns) && patterns.length > 0,
+      `RELEASE_TRIGGER_WATCH_PATTERNS_MISSING:${service}`,
+    );
+    invariant(
+      patterns.includes(
+        `/restaurant-os/deploy/railway/${service}/railway.json`,
+      ) || patterns.includes(`/restaurant-os/deploy/railway/${service}/**`),
+      `RELEASE_TRIGGER_MANIFEST_NOT_SELF_WATCHED:${service}`,
+    );
+
+    const watchesMarker = patterns.includes(RELEASE_TRIGGER_PATTERN);
+    if (roster.watchers.includes(service)) {
+      invariant(watchesMarker, `RELEASE_TRIGGER_WATCHER_NOT_WIRED:${service}`);
+    } else {
+      invariant(
+        !watchesMarker,
+        `RELEASE_TRIGGER_EXCLUDED_SERVICE_WIRED:${service}`,
+      );
+    }
+  }
+
+  return roster;
+}
+
+/**
+ * A metade da deriva que mora FORA do repositorio.
+ *
+ * O roster acima prova que o manifesto do servico pede build no release. Isso
+ * so vale se a Railway estiver LENDO aquele manifesto — e quem manda ela ler e
+ * o campo `Custom Config File` do painel, que nenhum gate consegue inspecionar.
+ * O que da para afirmar e a instrucao: a tabela de `PANEL_CONFIG_RUNBOOK` diz
+ * "configure exatamente", ou seja, e prescricao versionada, nao relatorio do
+ * estado do painel — logo pode e deve ser mantida completa por gate.
+ *
+ * As quatro perguntas:
+ *  1. todo servico do roster tem linha de painel no runbook que lhe cabe?
+ *     (sem linha, o operador nunca soube que caminho colar — foi assim que o
+ *     `menu` ficou de fora da tabela mesmo depois de entrar no roster);
+ *  2. a tabela manda configurar so servico que existe? (linha orfa faz o
+ *     operador criar servico fantasma ou apontar caminho morto);
+ *  3. o runbook cita so caminhos de servico do roster? (path velho no texto);
+ *  4. todo servico do roster aparece no runbook em algum lugar? (a lista de
+ *     "manifests versionados" e a tabela sao DUAS listas do mesmo conjunto, e
+ *     elas discordavam em silencio ate aqui).
+ */
+async function validatePanelConfigRoster(roster) {
+  const services = [...roster.watchers, ...roster.excluded].sort();
+  const runbooks = new Map();
+  const runbook = async (path) => {
+    if (!runbooks.has(path)) {
+      runbooks.set(path, normalizeNewlines(await readText(path)));
+    }
+    return runbooks.get(path);
+  };
+
+  const mainRunbook = await runbook(PANEL_CONFIG_RUNBOOK);
+  const tableServices = parsePanelConfigTable(mainRunbook);
+
+  // Dispensa de servico que nao existe mais e dispensa que ninguem revisita: o
+  // dia em que o broker sair de `deploy/railway/`, esta entrada tem de cair
+  // junto, senao ela vira permissao guardada para um nome qualquer.
+  for (const service of PANEL_CONFIG_RUNBOOK_OVERRIDES.keys()) {
+    invariant(
+      services.includes(service),
+      `PANEL_CONFIG_OVERRIDE_SERVICE_UNKNOWN:${service}`,
+    );
+  }
+
+  for (const service of services) {
+    const override = PANEL_CONFIG_RUNBOOK_OVERRIDES.get(service);
+    if (override) {
+      invariant(
+        panelConfigRowDeclared(await runbook(override), service),
+        `PANEL_CONFIG_RUNBOOK_ROW_MISSING:${service}:${override}`,
+      );
+      continue;
+    }
+    invariant(
+      tableServices.includes(service),
+      `PANEL_CONFIG_ROW_MISSING:${service}:${PANEL_CONFIG_RUNBOOK}`,
+    );
+  }
+
+  for (const service of tableServices) {
+    invariant(
+      services.includes(service),
+      `PANEL_CONFIG_ROW_UNKNOWN_SERVICE:${service}`,
+    );
+  }
+
+  const citedServices = parseManifestPaths(mainRunbook);
+  for (const service of citedServices) {
+    invariant(
+      services.includes(service),
+      `RUNBOOK_MANIFEST_PATH_UNKNOWN_SERVICE:${service}`,
+    );
+  }
+  for (const service of services) {
+    invariant(
+      citedServices.includes(service),
+      `RUNBOOK_MANIFEST_PATH_MISSING:${service}`,
+    );
+  }
+}
+
+/**
+ * So as linhas da tabela prescritiva contam. O runbook cita os mesmos caminhos
+ * na prosa ("os manifests versionados sao"), e aceitar qualquer mencao faria o
+ * gate passar exatamente no caso que ele existe para pegar: o `menu` estava na
+ * prosa e faltava na tabela.
+ */
+function parsePanelConfigTable(document) {
+  const section = sliceSection(document, PANEL_CONFIG_TABLE_HEADING);
+  const rows = [
+    ...section.matchAll(
+      /^\|[^|\n]*\|\s*`\/restaurant-os\/deploy\/railway\/([a-z0-9-]+)\/railway\.json`\s*\|/gm,
+    ),
+  ].map((match) => match[1]);
+  invariant(rows.length > 0, "PANEL_CONFIG_TABLE_EMPTY");
+  return rows;
+}
+
+function panelConfigRowDeclared(document, service) {
+  return new RegExp(
+    `^\\|\\s*Custom Config File\\s*\\|\\s*\`/restaurant-os/deploy/railway/${service}/railway\\.json\`\\s*\\|`,
+    "m",
+  ).test(document);
+}
+
+function parseManifestPaths(document) {
+  return [
+    ...document.matchAll(
+      /`\/restaurant-os\/deploy\/railway\/([a-z0-9-]+)\/railway\.json`/g,
+    ),
+  ].map((match) => match[1]);
+}
+
+// `core.autocrlf=true` deixa a arvore no Windows com \r\n: regex ancorada em
+// \n literal passa no CI Linux e reprova na maquina do dono.
+function normalizeNewlines(document) {
+  return document.replace(/\r\n/g, "\n");
+}
+
+function sliceSection(document, heading) {
+  const start = document.indexOf(`\n${heading}\n`);
+  invariant(start >= 0, `RUNBOOK_SECTION_MISSING:${heading}`);
+  const body = document.slice(start + heading.length + 2);
+  const end = body.indexOf("\n## ");
+  return end >= 0 ? body.slice(0, end) : body;
+}
+
+function parseReleaseTriggerRoster(document) {
+  const normalized = normalizeNewlines(document);
+  return {
+    watchers: parseRosterSection(normalized, "### Watchers"),
+    excluded: parseRosterSection(normalized, "### Excluded"),
+  };
+}
+
+function parseRosterSection(document, heading) {
+  const start = document.indexOf(`\n${heading}\n`);
+  invariant(start >= 0, `RELEASE_TRIGGER_ROSTER_SECTION_MISSING:${heading}`);
+  const body = document.slice(start + heading.length + 2);
+  const end = body.indexOf("\n#");
+  const section = end >= 0 ? body.slice(0, end) : body;
+  const names = [...section.matchAll(/^-\s+`([a-z0-9-]+)`/gm)].map(
+    (match) => match[1],
+  );
+  invariant(
+    names.length > 0,
+    `RELEASE_TRIGGER_ROSTER_SECTION_EMPTY:${heading}`,
+  );
+  return names;
+}
+
 function validateRailpackBuildContext(name, manifest, sourcePattern) {
   // O sufixo grava dist/build-info.json DEPOIS do build: e o unico ponto em
   // que sha e instante do build existem juntos sem depender de variavel de
@@ -382,7 +703,7 @@ function validateRailpackBuildContext(name, manifest, sourcePattern) {
     "/restaurant-os/pnpm-lock.yaml",
     "/restaurant-os/pnpm-workspace.yaml",
     "/restaurant-os/turbo.json",
-    "/restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
+    RELEASE_TRIGGER_PATTERN,
   ]) {
     invariant(
       manifest.build?.watchPatterns?.includes(requiredPath),
@@ -649,6 +970,153 @@ function validateKafkaConsumerManifest(manifest) {
       manifest.deploy?.drainingSeconds === 60,
     "CONSUMER_LIFECYCLE_POLICY_INVALID",
   );
+}
+
+/**
+ * UMA versao de runtime para o repositorio inteiro — declarada em `engines` e
+ * OBEDECIDA por todo lugar que instancia esse runtime.
+ *
+ * O que este check corrige, medido em 07/08/2026: `.github/workflows/ci.yml`
+ * pedia `node-version: 22` (FLUTUANTE — o que o setup-node resolver naquele
+ * dia) enquanto `security.yml` pedia `22.23.1` e `package.json` fixava
+ * `engines.node = 22.23.1`. Consequencia: o MESMO commit era compilado e
+ * testado em runtimes diferentes conforme o workflow, e a imagem que grava as
+ * baselines visuais (`scripts/record-browser-baseline.sh`, `FROM
+ * node:22-bookworm-slim`) podia flutuar sozinha — a baseline e comparada com
+ * tolerancia de 8px, entao trocar a minor do Node por baixo dos panos e uma
+ * fonte de vermelho que nao aponta para nenhuma mudanca de codigo.
+ *
+ * Nao ha "gate que passa por nao achar nada": cada familia de declaracao tem um
+ * contador conferido contra a quantidade de DECLARANTES encontrados (um
+ * `node-version` por `actions/setup-node`, um `version` por
+ * `pnpm/action-setup`), e as imagens e o documento de deploy precisam declarar
+ * ao menos uma vez. Apagar a declaracao nao e um jeito de ficar verde.
+ *
+ * ESCOPO. Workflows: apenas `/.github/workflows` da RAIZ — e o unico diretorio
+ * que o GitHub executa (o `restaurant-os/.github/workflows` aninhado e morto e
+ * nao roda nada). Imagens: receitas de container (`.sh`, `.yml`, `.yaml`,
+ * `Dockerfile*`) sob `deploy/`, `scripts/`, os workflows e o `docker-compose`
+ * da raiz. `.mjs`/`.ts` ficam de fora de proposito: ali `node:` e o prefixo dos
+ * modulos nativos (`node:crypto`), nao uma imagem — e o padrao so casa
+ * `node:<digito>` justamente para nao confundir os dois.
+ */
+async function validateRuntimeVersionPinning({ rootPackage, workflows }) {
+  const expectedNode = String(rootPackage.engines?.node ?? "");
+  const expectedPnpm = String(rootPackage.packageManager ?? "")
+    .replace(/^pnpm@/, "")
+    .split("+")[0];
+  invariant(
+    /^\d+\.\d+\.\d+$/.test(expectedNode),
+    `RUNTIME_ENGINES_NODE_NOT_EXACT:${expectedNode}`,
+  );
+  invariant(
+    /^\d+\.\d+\.\d+$/.test(expectedPnpm),
+    `RUNTIME_PACKAGE_MANAGER_NOT_EXACT:${expectedPnpm}`,
+  );
+
+  let setupNodeSteps = 0;
+  let nodeVersionDeclarations = 0;
+  let setupPnpmSteps = 0;
+  let pnpmVersionDeclarations = 0;
+  for (const workflow of workflows) {
+    const source = workflow.source.replace(/\r\n/g, "\n");
+    setupNodeSteps += (source.match(/uses:\s*actions\/setup-node@/g) ?? [])
+      .length;
+    setupPnpmSteps += (source.match(/uses:\s*pnpm\/action-setup@/g) ?? [])
+      .length;
+
+    for (const match of source.matchAll(
+      /^[ \t]*node-version:[ \t]*["']?([^"'\s#]+)["']?[ \t]*$/gm,
+    )) {
+      nodeVersionDeclarations += 1;
+      invariant(
+        match[1] === expectedNode,
+        `WORKFLOW_NODE_VERSION_NOT_PINNED:${workflow.name}:${match[1]}:expected-${expectedNode}`,
+      );
+    }
+    for (const match of source.matchAll(
+      /uses:[ \t]*pnpm\/action-setup@\S+[^\n]*\n(?:[ \t]+[^\n]*\n){0,6}?[ \t]+version:[ \t]*["']?([^"'\s#]+)["']?/g,
+    )) {
+      pnpmVersionDeclarations += 1;
+      invariant(
+        match[1] === expectedPnpm,
+        `WORKFLOW_PNPM_VERSION_NOT_PINNED:${workflow.name}:${match[1]}:expected-${expectedPnpm}`,
+      );
+    }
+  }
+  invariant(
+    setupNodeSteps > 0 && nodeVersionDeclarations === setupNodeSteps,
+    `WORKFLOW_NODE_VERSION_DECLARATION_MISSING:${nodeVersionDeclarations}/${setupNodeSteps}`,
+  );
+  invariant(
+    setupPnpmSteps > 0 && pnpmVersionDeclarations === setupPnpmSteps,
+    `WORKFLOW_PNPM_VERSION_DECLARATION_MISSING:${pnpmVersionDeclarations}/${setupPnpmSteps}`,
+  );
+
+  let nodeImageDeclarations = 0;
+  for (const recipe of await collectContainerRecipes()) {
+    for (const match of recipe.source.matchAll(/\bnode:(\d[^\s"'`]*)/g)) {
+      nodeImageDeclarations += 1;
+      invariant(
+        match[1] === expectedNode || match[1].startsWith(`${expectedNode}-`),
+        `CONTAINER_NODE_IMAGE_NOT_PINNED:${recipe.name}:node:${match[1]}:expected-${expectedNode}`,
+      );
+    }
+  }
+  invariant(
+    nodeImageDeclarations > 0,
+    "CONTAINER_NODE_IMAGE_DECLARATION_MISSING",
+  );
+
+  // A Railway resolve o Node do Railpack por esta variavel. Ela nao mora em
+  // arquivo versionado do servico — mora no painel — entao o repositorio so
+  // consegue afirmar o VALOR que manda usar; o runbook e a unica copia
+  // versionada dele, e uma copia que diverge de `engines` e pior que nenhuma.
+  const deployRunbook = await readText("docs/deploy-railway.md");
+  let railpackDeclarations = 0;
+  for (const match of deployRunbook.matchAll(
+    /RAILPACK_NODE_VERSION=(\d[^\s`'"]*)/g,
+  )) {
+    railpackDeclarations += 1;
+    invariant(
+      match[1] === expectedNode,
+      `RAILPACK_NODE_VERSION_NOT_PINNED:${match[1]}:expected-${expectedNode}`,
+    );
+  }
+  invariant(
+    railpackDeclarations > 0,
+    "RAILPACK_NODE_VERSION_DECLARATION_MISSING",
+  );
+}
+
+async function collectContainerRecipes() {
+  const recipes = [];
+  const isRecipe = (name) =>
+    /\.(?:sh|ya?ml)$/i.test(name) || /^Dockerfile/i.test(name);
+
+  for (const directory of ["deploy", "scripts", "../.github/workflows"]) {
+    const absolute = resolve(root, directory);
+    const entries = await readdir(absolute, {
+      recursive: true,
+      withFileTypes: true,
+    }).catch(() => []);
+    for (const entry of entries) {
+      if (!entry.isFile() || !isRecipe(entry.name)) continue;
+      const file = resolve(
+        entry.parentPath ?? entry.path ?? absolute,
+        entry.name,
+      );
+      recipes.push({
+        name: relative(root, file).replaceAll("\\", "/"),
+        source: await readFile(file, "utf8"),
+      });
+    }
+  }
+  recipes.push({
+    name: "docker-compose.yml",
+    source: await readText("docker-compose.yml"),
+  });
+  return recipes;
 }
 
 async function readJson(relativePath) {

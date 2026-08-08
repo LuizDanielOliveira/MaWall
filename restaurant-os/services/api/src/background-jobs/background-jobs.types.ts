@@ -27,6 +27,7 @@ export const BackgroundJobName = {
   DeadlineScan: 'deadline.scan',
   OperationalLoadCapture: 'operational-load.capture',
   OperationalAlertsScan: 'operational-alerts.scan',
+  PublicOrderExpire: 'public-order.expire',
   SinapseOutcomeEvaluate: 'sinapse.outcome.evaluate',
   SinapsePatternRefresh: 'sinapse.pattern.refresh',
   SinapseConsolidationRun: 'sinapse.consolidation.run',
@@ -129,6 +130,21 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
     intervalConfigKey: 'ALERTS_ENGINE_INTERVAL_MS',
     defaultIntervalMs: 60_000,
     enabledConfigKey: 'ALERTS_ENGINE_ENABLED',
+  },
+  {
+    // O ticket anonimo tem `expiresAt` desde o primeiro dia e ninguem lia a
+    // coluna: pedido de seis dias seguia no topo da caixa de entrada, que
+    // ordena do mais antigo para o mais novo, a um clique de virar comida.
+    // Lane critica porque a consequencia de nao rodar e operacional, nao
+    // analitica; prioridade 15 porque nada disso e mais urgente que projecao,
+    // deadline ou alerta.
+    schedulerId: 'public-order-expire-v1',
+    name: BackgroundJobName.PublicOrderExpire,
+    lane: BackgroundJobLane.Critical,
+    priority: 15,
+    intervalConfigKey: 'PUBLIC_ORDER_EXPIRY_INTERVAL_MS',
+    defaultIntervalMs: 5 * 60_000,
+    enabledConfigKey: 'PUBLIC_ORDER_EXPIRY_ENABLED',
   },
   {
     schedulerId: 'sinapse-outcome-evaluate-v1',

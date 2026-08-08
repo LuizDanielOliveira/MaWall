@@ -1,0 +1,289 @@
+import { PublicOrderTicketStatus } from '@prisma/client';
+import {
+  BACKGROUND_JOB_DEFINITIONS,
+  BackgroundJobName,
+} from '../background-jobs/background-jobs.types';
+import { PublicOrderExpiryService } from './public-order-expiry.service';
+
+/**
+ * O ticket publico tem de VIRAR EXPIRED — e sair da caixa de entrada.
+ *
+ * O enum tinha `EXPIRED` e todo ticket gravava `expiresAt` desde o primeiro dia,
+ * mas nenhum arquivo do repositorio lia a coluna. Um pedido anonimo de seis dias
+ * seguia `PENDING_REVIEW` no TOPO da fila (`PublicOrderInboxService.list` ordena
+ * `createdAt: 'asc'`), a um clique de virar comida.
+ *
+ * O relogio e INJETADO: o teste move o tempo em vez de esperar. Sem isso a unica
+ * forma de provar a transicao seria dormir seis horas.
+ */
+
+type Ticket = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  status: PublicOrderTicketStatus;
+  expiresAt: Date;
+  createdAt: Date;
+  reviewedAt: Date | null;
+  reviewedBy: string | null;
+  rejectReason: string | null;
+};
+
+const T0 = new Date('2026-08-07T12:00:00.000Z');
+const hours = (n: number) => new Date(T0.getTime() + n * 3_600_000);
+
+function ticket(overrides: Partial<Ticket> & Pick<Ticket, 'id'>): Ticket {
+  return {
+    tenantId: 'tenant-a',
+    branchId: 'branch-1',
+    status: PublicOrderTicketStatus.PENDING_REVIEW,
+    expiresAt: hours(6),
+    createdAt: T0,
+    reviewedAt: null,
+    reviewedBy: null,
+    rejectReason: null,
+    ...overrides,
+  };
+}
+
+/** Banco em memoria com o pouco que a varredura e a caixa de entrada usam. */
+function buildWorld(tickets: Ticket[]) {
+  const rows = tickets.map((row) => ({ ...row }));
+  const audits: Array<Record<string, unknown>> = [];
+  const emitted: Array<{ tenantId: string; branchId: string; event: string }> =
+    [];
+  let transactions = 0;
+
+  const matches = (row: Ticket, where: Record<string, unknown>) => {
+    if (where.tenantId !== undefined && row.tenantId !== where.tenantId) {
+      return false;
+    }
+    if (where.branchId !== undefined && row.branchId !== where.branchId) {
+      return false;
+    }
+    if (where.status !== undefined && row.status !== where.status) return false;
+    const expires = where.expiresAt as { lte?: Date } | undefined;
+    if (expires?.lte && row.expiresAt.getTime() > expires.lte.getTime()) {
+      return false;
+    }
+    return true;
+  };
+
+  const publicOrderTicket = {
+    groupBy: jest.fn((args: { where: Record<string, unknown> }) => {
+      const hit = rows.filter((row) => matches(row, args.where));
+      const scopes = new Map<string, { tenantId: string; branchId: string }>();
+      for (const row of hit) {
+        scopes.set(`${row.tenantId}::${row.branchId}`, {
+          tenantId: row.tenantId,
+          branchId: row.branchId,
+        });
+      }
+      return [...scopes.values()];
+    }),
+    updateMany: jest.fn(
+      (args: {
+        where: Record<string, unknown>;
+        data: Record<string, unknown>;
+      }) => {
+        const hit = rows.filter((row) => matches(row, args.where));
+        for (const row of hit) {
+          Object.assign(row, args.data);
+        }
+        return { count: hit.length };
+      },
+    ),
+    /** O que a caixa de entrada devolveria AGORA. */
+    findMany: jest.fn((args: { where: Record<string, unknown> }) =>
+      rows.filter((row) => matches(row, args.where)),
+    ),
+  };
+
+  const prisma = {
+    publicOrderTicket,
+    $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) => {
+      transactions += 1;
+      return fn({ publicOrderTicket, auditLog: { create: jest.fn() } });
+    }),
+  };
+
+  const realtime = {
+    emitToBranch: jest.fn(
+      (tenantId: string, branchId: string, event: string) => {
+        emitted.push({ tenantId, branchId, event });
+      },
+    ),
+  };
+
+  const audit = {
+    createWithin: jest.fn((_tx: unknown, input: Record<string, unknown>) => {
+      audits.push(input);
+      return input;
+    }),
+  };
+
+  const service = new PublicOrderExpiryService(
+    prisma as never,
+    realtime as never,
+    audit as never,
+  );
+
+  return {
+    service,
+    rows,
+    audits,
+    emitted,
+    prisma,
+    transactionCount: () => transactions,
+    /** A fila que o operador ve: `PENDING_REVIEW`, mais antigo primeiro. */
+    inbox: (tenantId = 'tenant-a', branchId = 'branch-1') =>
+      rows
+        .filter(
+          (row) =>
+            row.tenantId === tenantId &&
+            row.branchId === branchId &&
+            row.status === PublicOrderTicketStatus.PENDING_REVIEW,
+        )
+        .map((row) => row.id),
+  };
+}
+
+describe('PublicOrderExpiryService', () => {
+  it('o ticket vencido vira EXPIRED e SAI da caixa de entrada', async () => {
+    const world = buildWorld([
+      ticket({ id: 'velho', expiresAt: hours(6) }),
+      ticket({ id: 'novo', expiresAt: hours(30) }),
+    ]);
+
+    expect(world.inbox()).toEqual(['velho', 'novo']);
+
+    // Sete horas depois: o de seis horas venceu, o de trinta nao.
+    const result = await world.service.expireDue(hours(7));
+
+    expect(result).toEqual({ branches: 1, expired: 1, failed: 0 });
+    expect(world.inbox()).toEqual(['novo']);
+    expect(world.rows.find((row) => row.id === 'velho')?.status).toBe(
+      PublicOrderTicketStatus.EXPIRED,
+    );
+  });
+
+  it('nada vence antes da hora: o relogio decide, nao a varredura', async () => {
+    const world = buildWorld([ticket({ id: 'velho', expiresAt: hours(6) })]);
+
+    const result = await world.service.expireDue(hours(5.99));
+
+    expect(result).toEqual({ branches: 0, expired: 0, failed: 0 });
+    expect(world.inbox()).toEqual(['velho']);
+    // Sem candidato, nem transacao e aberta.
+    expect(world.transactionCount()).toBe(0);
+  });
+
+  it('expira uma filial por vez, com tenant e filial EXPLICITOS no where', async () => {
+    const world = buildWorld([
+      ticket({ id: 'a1', tenantId: 'tenant-a', branchId: 'branch-1' }),
+      ticket({ id: 'b1', tenantId: 'tenant-b', branchId: 'branch-9' }),
+    ]);
+
+    const result = await world.service.expireDue(hours(7));
+
+    expect(result.branches).toBe(2);
+    expect(result.expired).toBe(2);
+
+    const wheres = world.prisma.publicOrderTicket.updateMany.mock.calls.map(
+      ([args]) => args.where,
+    );
+    expect(wheres).toHaveLength(2);
+    for (const where of wheres) {
+      expect(where.tenantId).toBeDefined();
+      expect(where.branchId).toBeDefined();
+      // O CAS: so transiciona quem ainda esta pendente.
+      expect(where.status).toBe(PublicOrderTicketStatus.PENDING_REVIEW);
+    }
+    // Uma transacao por filial: a falha de uma nao desfaz a outra.
+    expect(world.transactionCount()).toBe(2);
+  });
+
+  it('e idempotente: a segunda passagem sobre o mesmo instante nao move nada', async () => {
+    const world = buildWorld([ticket({ id: 'velho' })]);
+
+    const first = await world.service.expireDue(hours(7));
+    const second = await world.service.expireDue(hours(7));
+
+    expect(first.expired).toBe(1);
+    expect(second).toEqual({ branches: 0, expired: 0, failed: 0 });
+    expect(world.emitted).toHaveLength(1);
+  });
+
+  it('registra a expiracao na trilha e avisa a filial em tempo real', async () => {
+    const world = buildWorld([ticket({ id: 'velho' })]);
+
+    await world.service.expireDue(hours(7));
+
+    expect(world.audits).toEqual([
+      expect.objectContaining({
+        tenantId: 'tenant-a',
+        branchId: 'branch-1',
+        action: 'public_order.expired',
+        entity: 'PublicOrderTicket',
+      }),
+    ]);
+    expect(world.emitted).toEqual([
+      {
+        tenantId: 'tenant-a',
+        branchId: 'branch-1',
+        event: 'public_order.expired',
+      },
+    ]);
+
+    const expiredRow = world.rows[0];
+    // `reviewedAt` sem `reviewedBy`: ninguem revisou, e a trilha diz isso.
+    expect(expiredRow.reviewedAt).toEqual(hours(7));
+    expect(expiredRow.reviewedBy).toBeNull();
+    expect(expiredRow.rejectReason).toMatch(/Expirado/);
+  });
+
+  it('ticket ja aceito ou recusado nao e tocado, mesmo vencido', async () => {
+    const world = buildWorld([
+      ticket({ id: 'aceito', status: PublicOrderTicketStatus.ACCEPTED }),
+      ticket({ id: 'recusado', status: PublicOrderTicketStatus.REJECTED }),
+    ]);
+
+    const result = await world.service.expireDue(hours(48));
+
+    expect(result).toEqual({ branches: 0, expired: 0, failed: 0 });
+    expect(world.rows.map((row) => row.status)).toEqual([
+      PublicOrderTicketStatus.ACCEPTED,
+      PublicOrderTicketStatus.REJECTED,
+    ]);
+  });
+
+  it('uma filial que falha nao impede as outras', async () => {
+    const world = buildWorld([
+      ticket({ id: 'a1', tenantId: 'tenant-a', branchId: 'branch-1' }),
+      ticket({ id: 'b1', tenantId: 'tenant-b', branchId: 'branch-9' }),
+    ]);
+    jest
+      .spyOn(world.service['logger'], 'warn')
+      .mockImplementation(() => undefined);
+
+    world.prisma.$transaction.mockImplementationOnce(() =>
+      Promise.reject(new Error('deadlock')),
+    );
+
+    const result = await world.service.expireDue(hours(7));
+
+    expect(result.failed).toBe(1);
+    expect(result.expired).toBe(1);
+  });
+
+  it('a varredura esta REGISTRADA como job de fundo — sem isso ninguem a chama', () => {
+    const definition = BACKGROUND_JOB_DEFINITIONS.find(
+      (candidate) => candidate.name === BackgroundJobName.PublicOrderExpire,
+    );
+
+    expect(definition).toBeDefined();
+    expect(definition!.schedulerId).toBe('public-order-expire-v1');
+    expect(definition!.enabledConfigKey).toBe('PUBLIC_ORDER_EXPIRY_ENABLED');
+    expect(definition!.defaultIntervalMs).toBeLessThanOrEqual(15 * 60_000);
+  });
+});

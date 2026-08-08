@@ -21,6 +21,7 @@ rollout do Railway.
 Os manifests versionados sao:
 
 - web: `/restaurant-os/deploy/railway/web/railway.json`;
+- storefront publico (menu): `/restaurant-os/deploy/railway/menu/railway.json`;
 - API: `/restaurant-os/deploy/railway/api/railway.json`;
 - worker critical: `/restaurant-os/deploy/railway/worker/railway.json`;
 - worker outbound: `/restaurant-os/deploy/railway/worker-outbound/railway.json`;
@@ -30,12 +31,23 @@ Os manifests versionados sao:
 
 Todos os processos da aplicacao, exceto o broker, tambem observam
 `/restaurant-os/deploy/railway/RELEASE_TRIGGER.md`. Atualizar o identificador
-desse arquivo cria um rollout coordenado do mesmo commit para Web, API, workers
-e consumer quando mudancas anteriores ficaram retidas por um gate de CI. Isso
-nao substitui migrations, healthchecks nem a ordem de verificacao: a API
-continua sendo a unica dona das migrations e deve ficar saudavel antes da
+desse arquivo cria um rollout coordenado do mesmo commit para Web, storefront,
+API, workers e consumer quando mudancas anteriores ficaram retidas por um gate
+de CI. Isso nao substitui migrations, healthchecks nem a ordem de verificacao: a
+API continua sendo a unica dona das migrations e deve ficar saudavel antes da
 validacao dos demais processos. O Redpanda nao observa esse gatilho e so deve
 ser promovido quando seu proprio artefato mudar.
+
+Quem observa e quem esta fora nao e mais prosa: o roster vive no proprio
+`RELEASE_TRIGGER.md` e `pnpm check:deploy-contract` varre `deploy/railway/`,
+exige que TODO servico encontrado no diretorio esteja declarado no roster, que
+cada observador realmente liste o marcador nos `watchPatterns` e que cada
+excluido realmente NAO o liste. Servico novo nasce reprovando ate alguem
+escrever de que lado ele esta. Isso existe por causa de 07/08/2026: o manifesto
+do `menu` era o unico da aplicacao sem o marcador, e a marca de release passava
+por ele sem pedir build — a API servia `a65a8a70` enquanto o storefront publico,
+que e a unica superficie de escrita anonima, seguia quatro commits atras em
+`5630e08b`.
 
 A ordem de ativacao, ownership e rollback das lanes e do consumer esta em
 [`deploy/railway/ONDA3_CONTROL_PLANE.md`](../deploy/railway/ONDA3_CONTROL_PLANE.md).
@@ -67,16 +79,36 @@ com nomes de variaveis e sem imprimir valores.
 No Railway, todos os servicos devem apontar para o mesmo repositorio e branch.
 Em **Settings > Source** configure exatamente:
 
-| Servico          | Custom Config File                                            | Dominio publico |
-| ---------------- | ------------------------------------------------------------- | --------------- |
-| Web              | `/restaurant-os/deploy/railway/web/railway.json`              | habilitado      |
-| API              | `/restaurant-os/deploy/railway/api/railway.json`              | habilitado      |
-| Critical worker  | `/restaurant-os/deploy/railway/worker/railway.json`           | desabilitado    |
-| Outbound worker  | `/restaurant-os/deploy/railway/worker-outbound/railway.json`  | desabilitado    |
-| Analytics worker | `/restaurant-os/deploy/railway/worker-analytics/railway.json` | desabilitado    |
-| Kafka consumer   | `/restaurant-os/deploy/railway/kafka-consumer/railway.json`   | desabilitado    |
+| Servico           | Custom Config File                                            | Dominio publico |
+| ----------------- | ------------------------------------------------------------- | --------------- |
+| Web               | `/restaurant-os/deploy/railway/web/railway.json`              | habilitado      |
+| Storefront (menu) | `/restaurant-os/deploy/railway/menu/railway.json`             | habilitado      |
+| API               | `/restaurant-os/deploy/railway/api/railway.json`              | habilitado      |
+| Critical worker   | `/restaurant-os/deploy/railway/worker/railway.json`           | desabilitado    |
+| Outbound worker   | `/restaurant-os/deploy/railway/worker-outbound/railway.json`  | desabilitado    |
+| Analytics worker  | `/restaurant-os/deploy/railway/worker-analytics/railway.json` | desabilitado    |
+| Kafka consumer    | `/restaurant-os/deploy/railway/kafka-consumer/railway.json`   | desabilitado    |
 
 Todos usam `Root Directory=/restaurant-os`.
+
+O broker Kafka nao esta nesta tabela porque tem runbook proprio: a linha de
+painel dele esta em
+[`docs/onda3-kafka-broker-railway.md`](./onda3-kafka-broker-railway.md) (secao
+"Servico e volume"). A ausencia e uma excecao nomeada no gate, nao um servico
+esquecido — `pnpm check:deploy-contract` exige que cada servico do roster de
+`RELEASE_TRIGGER.md` tenha linha de painel no runbook que lhe cabe, recusa linha
+que aponte para servico inexistente e recusa caminho de manifesto citado neste
+documento fora do roster. Servico novo, portanto, so fica verde depois que
+alguem escrever aqui qual caminho o operador deve colar em **Settings >
+Source** — a tabela e prescricao, e ela e a UNICA alavanca versionada sobre um
+campo que o repositorio nao consegue ler.
+
+Campo em branco nao e hipotese: o servico web ficou com `railwayConfigFile`
+vazio, ignorou este manifesto, subiu como site estatico do Railpack e serviu a
+origem de producao sem CSP `frame-ancestors`, HSTS, X-Frame-Options,
+Referrer-Policy e Permissions-Policy — o achado B2 de 01/08/2026, com o gate de
+seguranca verde porque so lia arquivo. A ponte `railway.json` na raiz de
+`restaurant-os/` existe por causa disso, e ela cobre apenas o web.
 
 O caminho do config e absoluto a partir da raiz do repositorio; ele nao e
 resolvido relativamente ao `Root Directory`. Os watch patterns tambem partem da
@@ -223,9 +255,9 @@ com `transport=polling` deve responder `400` e nao certifica o proxy realtime.
 > processo sobe normalmente — configure o token nesses servicos apenas se
 > quiser sonda-los. Variavel trocada sem redeploy
 > continua valendo a do container velho — force o redeploy. Kafka continua opt-in no codigo; sem brokers, o
-outbox permanece persistido e o publisher externo nao liga. A promocao completa
-da Onda 3, porem, exige broker, topics/DLQ provisionados e o servico consumer
-saudavel.
+> outbox permanece persistido e o publisher externo nao liga. A promocao completa
+> da Onda 3, porem, exige broker, topics/DLQ provisionados e o servico consumer
+> saudavel.
 
 OpenTelemetry e opcional e nao deve bloquear a recuperacao. Comece com
 `OTEL_ENABLED=false`. Habilite apenas depois de existir um endpoint OTLP HTTPS
@@ -244,7 +276,7 @@ caminho proprio.
 
 - **API** — `GET /api/health/version` (Bearer `METRICS_TOKEN`) responde
   `{service, commit (12 chars), commitSource, builtAt, configFingerprint,
-  timestamp}`. `commitSource` declara a procedencia: `APP_GIT_SHA` (build fora
+timestamp}`. `commitSource` declara a procedencia: `APP_GIT_SHA` (build fora
   da Railway, precedencia), `RAILWAY_GIT_COMMIT_SHA` (injetada pela plataforma)
   ou `build-info.json` (fallback do build). `configFingerprint` e um sha256
   truncado (16 hex) sobre uma allowlist explicita de configuracao NAO-secreta —
@@ -256,7 +288,7 @@ caminho proprio.
   producao sem `METRICS_TOKEN` a rota responde 404 (fail-closed) e o processo
   sobe normalmente. Alem da rota, todo worker loga no boot um JSON estruturado
   `{event: "worker.boot", component, lanes, commit, commitSource, builtAt,
-  configFingerprint}` — a resposta para "qual build rodava as 14h?" mora no
+configFingerprint}` — a resposta para "qual build rodava as 14h?" mora no
   log mesmo que ninguem tenha sondado a rota.
 - **builtAt real** — o `buildCommand` dos cinco servicos da familia da API
   grava `services/api/dist/build-info.json` (`{commit, builtAt}`) logo apos o

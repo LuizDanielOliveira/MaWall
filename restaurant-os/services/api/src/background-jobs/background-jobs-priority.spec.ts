@@ -15,6 +15,7 @@ describe('background jobs priority contract', () => {
         [BackgroundJobName.DeadlineScan, 1],
         [BackgroundJobName.OperationalLoadCapture, 20],
         [BackgroundJobName.OperationalAlertsScan, 10],
+        [BackgroundJobName.PublicOrderExpire, 15],
         [BackgroundJobName.SinapseOutcomeEvaluate, 5],
         [BackgroundJobName.SinapsePatternRefresh, 30],
         [BackgroundJobName.SinapseConsolidationRun, 40],

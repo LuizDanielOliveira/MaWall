@@ -6414,6 +6414,11 @@ async function availablePort() {
 
 async function startCompressedPreview(port) {
   const distribution = resolve(root, "apps/web/dist");
+  // A origem vem da PORTA, nao do `previewUrl` de modulo: quem importa este
+  // arquivo (o smoke de Firefox) chama a funcao sem passar pelo `main()` que
+  // atribuia aquela variavel, e `new URL(path, undefined)` lancaria dentro do
+  // handler — 500 em toda requisicao, com o servidor "no ar".
+  const origin = `http://127.0.0.1:${port}`;
   // Memoizacao da compressao por arquivo. O cache HTTP do navegador fica
   // desligado de proposito (cada rota paga rede fria), entao SEM isto o
   // servidor recomprimia os MESMOS assets imutaveis do dist a cada request de
@@ -6447,7 +6452,7 @@ async function startCompressedPreview(port) {
   const server = createHttpServer(async (request, response) => {
     try {
       const pathname = decodeURIComponent(
-        new URL(request.url ?? "/", previewUrl).pathname,
+        new URL(request.url ?? "/", origin).pathname,
       );
       const requestPath = pathname === "/" ? "index.html" : pathname.slice(1);
       let file = resolve(distribution, requestPath);
@@ -6538,4 +6543,26 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-await main();
+/**
+ * O gate so RODA quando e o processo principal. Importado, ele apenas oferece
+ * as pecas reutilizaveis (preview comprimido, portas livres, fixtures
+ * deterministicos) — e assim que `check-web-firefox-smoke.mjs` audita o MESMO
+ * artefato, com o MESMO servidor e as MESMAS fixtures, sem duplicar mil linhas
+ * de dublê de API nem arriscar que as duas copias divirjam.
+ */
+const isEntrypoint =
+  Boolean(process.argv[1]) &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isEntrypoint) {
+  await main();
+}
+
+export {
+  authenticatedQualityFixtureScript,
+  availablePort,
+  loginQualityFixtureScript,
+  startCompressedPreview,
+  stopPreview,
+  waitForHttp,
+};

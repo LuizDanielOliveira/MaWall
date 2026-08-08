@@ -267,7 +267,18 @@ async function seedOnlyWhenDatabaseIsEmpty() {
   }
 
   log("Banco vazio confirmado; executando seed demo inicial...");
-  await runPnpm(["--filter", "api", "exec", "prisma", "db", "seed"]);
+  // `--execute` explicito: o seed demo passou a ser DRY-RUN por padrao (ele cria
+  // contas de senha conhecida e apaga linhas). Chamado por `tsx` direto, e nao
+  // por `prisma db seed`, porque o encaminhamento de argumentos atravessa
+  // `pnpm exec` + Prisma CLI e nao ha por que depender disso aqui.
+  await runPnpm([
+    "--filter",
+    "api",
+    "exec",
+    "tsx",
+    "prisma/seed.ts",
+    "--execute",
+  ]);
 }
 
 async function waitForService(name, check, timeoutMs) {

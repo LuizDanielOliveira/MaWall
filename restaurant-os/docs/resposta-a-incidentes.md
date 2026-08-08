@@ -144,6 +144,119 @@ SEV0/SEV1; SEV2 recorrente também exige postmortem.
 
 Os títulos abaixo são âncoras estáveis usadas pelas regras Prometheus.
 
+### Watchdog
+
+**Este alerta não é um incidente. O incidente é a ausência dele.**
+
+O `Watchdog` dispara sempre (`expr: vector(1)`, sem `for:`) e sai por rota e
+destino próprios, repetindo a cada 1 minuto. Ele não mede nada do MaWall. Se
+você **recebeu** um Watchdog, não faça nada.
+
+Todos os outros alertas deste arquivo dependem exatamente das peças que o
+Watchdog vigia. Quando elas morrem, nenhum alerta dispara — e uma caixa de
+entrada silenciosa fica indistinguível da de uma noite sem incidente. O
+Watchdog existe para quebrar essa ambiguidade invertendo o sinal.
+
+#### O que o batimento prova — e o que ele NÃO prova
+
+Leia esta tabela antes de confiar no verde da sonda. O Watchdog percorre uma
+rota (`heartbeat-watchdog`) e um destino (`alert_heartbeat_url`) que **nenhum
+alerta de incidente usa**: o SEV0 sai por `plantao-critico`
+(`alert_webhook_url_critical`) e o warning por `plantao-webhook`
+(`alert_webhook_url`). São três receivers e três URLs.
+
+| O batimento prova                               | O batimento NÃO prova                        |
+| ----------------------------------------------- | -------------------------------------------- |
+| Prometheus está avaliando o arquivo de regras   | que a URL do canal crítico ainda aceita POST |
+| Alertmanager está de pé e roteando              | que a URL do canal padrão ainda aceita POST  |
+| a rota **do heartbeat** entrega no destino dela | que alguém do outro lado lê o que chegou     |
+
+O modo de falha concreto: alguém rotaciona `alert-webhook-url-critical` com um
+typo (ou o provedor expira o token). Todo POST de severidade crítica passa a dar
+404, a sonda externa continua recebendo o batimento **e fica verde**, e a falha
+só existe no log do container — que é onde as coisas vão para não serem lidas.
+Quem cobre esse buraco é o [`MaWallAlertDeliveryFailing`](#mawallalertdeliveryfailing),
+e é por isso que ele existe: o batimento prova que o cano está aberto, ele prova
+que tem alguém do outro lado.
+
+#### Como o destino externo deve interpretar (heartbeat)
+
+O endpoint apontado por `ALERT_HEARTBEAT_URL_FILE` **não** é uma caixa de
+plantão: é uma sonda externa de heartbeat (dead man's switch) — Healthchecks.io,
+Dead Man's Snitch, Better Stack, Grafana Cloud ou equivalente. A regra de
+configuração dela é uma só:
+
+| Parâmetro           | Valor                          | Porquê                                                       |
+| ------------------- | ------------------------------ | ------------------------------------------------------------ |
+| Período esperado    | 1 min                          | igual ao `repeat_interval` da rota `heartbeat-watchdog`      |
+| Tolerância (grace)  | 5 min                          | absorve reinício de deploy e atraso de rede sem alarme falso |
+| Ação ao **expirar** | **acorda o plantão como SEV1** | ninguém está sendo avisado de nada                           |
+| Ação ao **receber** | nenhuma                        | o POST é o sinal de saúde, não um evento                     |
+
+A sonda tem que viver **fora** desta infraestrutura. Uma sonda hospedada no
+mesmo Prometheus/Railway que ela vigia morre junto com o que deveria denunciar,
+e volta a produzir o silêncio que este alerta existe para acabar.
+
+#### Se o heartbeat expirou
+
+Trate como **SEV1**: o monitoramento está cego e qualquer outro incidente em
+curso está invisível. Confirme na ordem — é do fim para o começo da corrente:
+
+1. o Alertmanager está de pé e o `url_file` do heartbeat aponta para o destino
+   certo (`amtool check-config`, log de falha de entrega);
+2. o Prometheus está avaliando regras (`/api/v1/rules` responde e lista
+   `mawall-dead-man-switch`);
+3. o arquivo de regras foi carregado sem erro depois do último deploy;
+4. só então investigue rede e o próprio provedor da sonda.
+
+Enquanto estiver cego, **suba a vigilância manual**: confira a saúde da API,
+da fila e da DLQ pelas telas operacionais antes de encerrar o plantão.
+
+**Parede externa (BLK-ALERT-OWNER-001):** o endereço real da sonda depende de
+conta de provedor, que é decisão do dono. O alerta, a rota, o receiver e o teste
+`promtool` estão completos; o placeholder aponta para `127.0.0.1:5001`, que não
+existe dentro do container — a entrega falha **alto** no log em vez de sumir.
+
+### MaWallAlertDeliveryFailing
+
+Trate como **SEV1**. Este alerta diz que o Alertmanager tentou entregar
+notificações e o destino recusou, repetidamente, nos últimos dez minutos:
+`sum by (integration) (increase(alertmanager_notifications_failed_total[10m])) > 2`.
+Enquanto ele estiver de pé, presuma que **alertas estão sendo perdidos** — e que
+o silêncio dos outros canais não significa nada.
+
+Ele é o par do [`Watchdog`](#watchdog), não um duplicado: o batimento prova que a
+corrente está viva até a rota **dele**; este prova que os canos de plantão ainda
+aceitam POST. Os dois podem estar verdes e vermelhos de forma independente.
+
+Por isso ele sai por rota própria (`entrega-degradada`), que fala nos **dois**
+canais de plantão ao mesmo tempo: mandar a notícia de "algum destino parou" por
+um destino só é apostar que não foi justo aquele. Se nem assim chegar, os dois
+canais caíram — e nesse caso o batimento também parou e a sonda externa alarma.
+
+Diagnóstico, na ordem:
+
+1. `docker compose logs alertmanager | grep -i "notify"` — a linha de falha nomeia
+   o receiver e o erro (404, DNS, TLS, timeout);
+2. confira o arquivo apontado por `url_file` do receiver acusado: existe dentro
+   do container (`docker compose exec alertmanager ls -l /run/secrets/`), tem a
+   URL certa e sem quebra de linha extra;
+3. teste a URL fora do Alertmanager (`curl -i -X POST <url>`), para separar
+   "config errada" de "provedor fora";
+4. corrija o arquivo e recarregue (`docker compose kill -s HUP alertmanager`) —
+   `url_file` é lido no envio, então **não** é preciso rebuild nem redeploy.
+
+Enquanto o canal não voltar, **suba a vigilância manual** e trate o período como
+janela cega: qualquer incidente que tenha disparado nesse intervalo não foi
+notificado a ninguém e precisa ser conferido nas telas operacionais.
+
+**Limite honesto:** o contador só anda quando há tentativa de entrega. Uma URL
+errada num canal que ainda não precisou ser usado permanece invisível até o
+primeiro alerta daquela gravidade. O batimento tenta a cada minuto, então a rota
+do heartbeat quebrada aparece aqui em até dez minutos; a crítica só aparece
+quando houver um alerta crítico — ou no drill de alerta, que é o motivo de o
+drill existir.
+
 ### MaWallApiTargetMissing
 
 Trate como SEV1. Confirme blackbox e estado do deploy, verifique crash loop,

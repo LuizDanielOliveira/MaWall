@@ -48,7 +48,7 @@ técnicos permitidos, nunca PII.
 
 ## Segredos e pré-requisitos
 
-É necessário Docker com Compose e a API escutando em `127.0.0.1:3333`. Os três
+É necessário Docker com Compose e a API escutando em `127.0.0.1:3333`. Os
 arquivos em `deploy/observability/secrets/*.dev` são valores conhecidos para uso
 individual e local; não são segredos reais e nunca devem ser reutilizados em
 homologação, piloto ou produção.
@@ -60,7 +60,18 @@ ACLs e informe os caminhos antes de executar o Compose:
 $env:METRICS_TOKEN_FILE = "C:\secrets\mawall\metrics-token"
 $env:GRAFANA_ADMIN_PASSWORD_FILE = "C:\secrets\mawall\grafana-admin-password"
 $env:ALERT_WEBHOOK_URL_FILE = "C:\secrets\mawall\alert-webhook-url"
+$env:ALERT_WEBHOOK_URL_CRITICAL_FILE = "C:\secrets\mawall\alert-webhook-url-critical"
+$env:ALERT_HEARTBEAT_URL_FILE = "C:\secrets\mawall\alert-heartbeat-url"
 ```
+
+Cada `url_file` do `alertmanager.yml` depende de **três** coisas separadas para
+funcionar: o secret montado no serviço `alertmanager` do `compose.yml`, a
+definição top-level com `file:`, e o arquivo existindo. Nenhuma delas quebra o
+boot se faltar — `url_file` é lido no **envio**, e `amtool check-config` resolve
+o caminho sem ler o arquivo, em outro container. O sintoma é o alerta não sair,
+em silêncio, na hora em que importa. Por isso o gate afirma essa fiação
+(`ALERTMANAGER_SECRET_NOT_MOUNTED`, `ALERTMANAGER_SECRET_NOT_DECLARED`,
+`ALERTMANAGER_SECRET_PLACEHOLDER_MISSING`).
 
 O conteúdo, depois de removidas quebras de linha nas extremidades, do arquivo
 apontado por `METRICS_TOKEN_FILE` deve ser exatamente igual à variável
@@ -167,6 +178,79 @@ Confirme que:
 4. a fila/retry do Collector recupera após a volta do Tempo;
 5. nenhum atributo proibido aparece no trace.
 
+## Redação de PII: o que é garantido e o que não é
+
+O canário acima é uma inspeção manual. O que **impede** regressão é o gate
+`pnpm check:operations-contract`, que afirma o conjunto de chaves apagadas pelo
+Collector antes de qualquer byte deixar o processo.
+
+### O que está garantido (traces)
+
+`deploy/observability/otel-collector/config.yaml` apaga **28 atributos** em dois
+processadores, e a lista está duplicada como contrato executável em
+`scripts/check-operations-contract.mjs`:
+
+- **20 atributos de span** (`attributes/privacy`) — identificador de pessoa
+  (`client.address`, `net.peer.ip`, `http.client_ip`, `network.peer.address`,
+  `http.user_agent`, `user_agent.original`, `db.user`), conteúdo de requisição
+  (`http.request.body`, `http.target`, `http.url`, `url.full`, `url.path`,
+  `url.query`, cabeçalhos `authorization` e `cookie`) e texto de SQL
+  (`db.statement`, `db.query.text`, `db.postgresql.values`,
+  `db.postgresql.plan`, `db.connection_string`);
+- **8 atributos de recurso** (`resource/privacy`) — descrevem a máquina e por
+  isso escapam de qualquer filtro por span: `host.arch`, `host.id`, `host.name`,
+  `os.description`, `process.command_args`, `process.command_line`,
+  `process.executable.path`, `process.owner`.
+
+O gate faz **quatro** afirmações, e só as quatro juntas significam alguma coisa:
+
+1. cada chave do contrato é realmente apagada — remover uma linha do
+   `config.yaml` reprova com `OTEL_SPAN_PII_NOT_REDACTED:<chave>`;
+2. os dois processadores estão **no pipeline** de traces — um
+   `attributes/privacy` perfeito que ninguém referencia não redige nada, e
+   passaria em qualquer teste que só olhasse a definição
+   (`OTEL_PRIVACY_PROCESSOR_NOT_IN_PIPELINE`);
+3. eles rodam **antes** do `batch`, para que a ordem de leitura do arquivo seja
+   a ordem real e nenhum exportador futuro veja o dado cru
+   (`OTEL_PRIVACY_PROCESSOR_AFTER_BATCH`);
+4. eles **não têm escopo** — nenhum bloco `include:`/`exclude:`
+   (`OTEL_PRIVACY_PROCESSOR_SCOPED`). Esta é a variante silenciosa da anterior:
+   o processador está no pipeline, mas quatro linhas de
+   `exclude: {services: [".*"]}` fazem ele casar com zero spans. As 20 ações
+   continuam escritas, `otelcol validate` aceita, e nenhuma delas roda.
+   Redação de PII não tem exceção por serviço; se um dia precisar ter, a exceção
+   passa pelo diff deste contrato.
+
+Acrescentar chaves à redação é sempre permitido; **remover** exige mexer no
+contrato, onde a mudança fica visível no diff e no code review.
+
+### Limitação honesta: logs de aplicação não são redigidos
+
+**Traces são redigidos; logs não.** Não existe camada de redação nem gate no
+caminho de log, e a afirmação acima não cobre nada fora do Collector.
+
+Concretamente, hoje:
+
+- a API usa o `Logger` do NestJS (68 instâncias) escrevendo em **stdout**, que a
+  Railway coleta como texto livre. Não passa pelo Collector e não passa por
+  nenhum processador de privacidade;
+- `services/api/src/observability/safe-log.ts` existe e faz a coisa certa
+  (`safeErrorDescriptor` mantém só classe/código/fingerprint;
+  `opaqueOperationalRef` gera referência irreversível), mas seu uso é
+  **convenção, não enforcement**: aparece em 24 arquivos, enquanto há 127
+  chamadas de `logger.error/warn/log` no `src`;
+- há caminho comprovadamente sem redação. Exemplo verificado:
+  `services/api/src/auth/auth.service.ts:77` grava **e-mail e IP em claro** na
+  mensagem de falha de login;
+- não há centralização de log, então também não há retenção controlada, busca
+  auditável nem descarte por prazo — só a rotação `json-file` dos containers,
+  que não é archive de auditoria.
+
+Consequência prática para LGPD: o inventário de dados pessoais **não pode**
+declarar os logs como redigidos. Fechar isso exige um interceptor de log com
+allowlist de campos mais um gate equivalente ao do Collector, e é trabalho que
+não está feito — não confunda o verde deste gate com cobertura de logs.
+
 ## Exercícios obrigatórios de homologação
 
 Execute cada cenário com ID de incidente, horário UTC e evidência sem dados
@@ -200,15 +284,82 @@ sábado, com a API fora e o restaurante cheio, o healthcheck da Railway reinicia
 container até esgotar `restartPolicyMaxRetries=3` e depois para — sem nenhuma
 mensagem para um humano. Ter healthcheck não é ter alerta.
 
-O caminho já está inteiro no repositório: as 18 regras existem, o runbook existe,
-o `promtool` testa cada uma no CI e o receiver do Alertmanager lê o destino de um
-arquivo. Faltam **três valores**, e nenhum deles é código:
+O caminho já está inteiro no repositório: as regras existem (o gate
+`check:operations-contract` enumera as obrigatórias, então esta frase não
+envelhece), o runbook existe, o `promtool` testa cada uma no CI e os receivers do
+Alertmanager leem os destinos de arquivos. Faltam **valores**, e nenhum deles é
+código:
 
-| #   | Valor                           | Onde entra                                                                                                             | Depende de quem                                                |
-| --- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| 1   | `METRICS_TOKEN`, 32+ caracteres | variáveis do serviço da API na Railway **e** arquivo apontado por `METRICS_TOKEN_FILE`; os dois lados exatamente iguais | **já feito** — ver nota abaixo                                 |
-| 2   | Host público da API             | bloco `PRODUCAO` comentado em `deploy/observability/prometheus/prometheus.yml`, nos dois jobs                           | **já preenchido**                                              |
-| 3   | URL do destino de alerta        | arquivo apontado por `ALERT_WEBHOOK_URL_FILE`, lido por `url_file` em `alertmanager.yml`                                | **decisão do dono**: exige escolher o provedor e criar a conta |
+| #   | Valor                            | Onde entra                                                                                                              | Depende de quem                                                |
+| --- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| 1   | `METRICS_TOKEN`, 32+ caracteres  | variáveis do serviço da API na Railway **e** arquivo apontado por `METRICS_TOKEN_FILE`; os dois lados exatamente iguais | **já feito** — ver nota abaixo                                 |
+| 2   | Host público da API              | bloco `PRODUCAO` comentado em `deploy/observability/prometheus/prometheus.yml`, nos dois jobs                           | **já preenchido**                                              |
+| 3   | URL do destino de alerta         | arquivo apontado por `ALERT_WEBHOOK_URL_FILE`, lido por `url_file` em `alertmanager.yml`                                | **decisão do dono**: exige escolher o provedor e criar a conta |
+| 3b  | URL do destino de gravidade alta | arquivo apontado por `ALERT_WEBHOOK_URL_CRITICAL_FILE`                                                                  | **decisão do dono**, mesma conta do item 3                     |
+| 3c  | URL da sonda de heartbeat        | arquivo apontado por `ALERT_HEARTBEAT_URL_FILE`                                                                         | **decisão do dono**: sonda externa, ver Watchdog abaixo        |
+
+##### Escalonamento por gravidade
+
+Um cano único com um `repeat_interval` único erra nos dois sentidos ao mesmo
+tempo: 4h é tarde demais para uma violação de isolamento entre clientes, e
+frequente demais para latência alta — que, repetida a noite toda, ensina o
+plantão a ignorar a notificação inteira. O ruído não apaga só a si mesmo: apaga
+o sinal que importa, porque os dois chegam pelo mesmo lugar.
+
+O `alertmanager.yml` roteia por sub-rota, e **a ordem importa** (vence o
+primeiro `matchers` que casar):
+
+| Ordem | Rota                 | Casa com                                   | Repete | Destino                   |
+| ----- | -------------------- | ------------------------------------------ | ------ | ------------------------- |
+| 1     | `heartbeat-watchdog` | `alertname = "Watchdog"`                   | 1 min  | sonda externa (3c)        |
+| 2     | `entrega-degradada`  | `alertname = "MaWallAlertDeliveryFailing"` | 1 h    | **3b e 3 ao mesmo tempo** |
+| 3     | `plantao-critico`    | `severity =~ critical\|sev0\|sev1`         | 30 min | canal barulhento (3b)     |
+| 4     | `plantao-webhook`    | `severity =~ warning\|info`                | 12 h   | plantão padrão (3)        |
+| —     | rota-pai             | qualquer outra coisa                       | 4 h    | plantão padrão (3)        |
+
+A rota-pai continua notificando de propósito: alerta com `severity` não prevista
+cai nela em vez de desaparecer. O gate afirma a **ordem** (crítico repete antes
+de warning), não os valores absolutos — a política pode ser ajustada, a inversão
+não.
+
+Três invariantes do gate são **absolutas**, e não relativas ao que a config diz:
+as rotas 1, 3 e 4 têm de apontar para receivers **distintos entre si**; todo
+receiver alcançável por roteamento (inclusive o da rota-pai) precisa ter bloco de
+entrega; e o receiver da rota 2 precisa falar em **dois ou mais** destinos. Por
+isso não existe mais um receiver mudo (`null-local`) declarado no arquivo:
+apontar a rota-pai para ele desmontava o escalonamento inteiro com uma linha, sem
+quebrar nada que se pudesse ver.
+
+##### Watchdog: a sonda que alarma pelo silêncio
+
+O `Watchdog` dispara sempre e nunca indica problema. Ele existe porque todo o
+resto desta página depende das mesmas duas peças (Prometheus avaliando,
+Alertmanager entregando): se elas morrerem, **nenhum** alerta dispara, e a caixa
+de entrada silenciosa fica idêntica à de uma noite tranquila.
+
+O destino do item 3c **não** é uma caixa de plantão: é uma sonda externa de
+heartbeat (Healthchecks.io, Dead Man's Snitch, Better Stack, Grafana Cloud),
+configurada para **período de 1 min, tolerância de 5 min, e acordar o plantão
+quando o POST parar de chegar**. Ela precisa viver fora desta infraestrutura —
+uma sonda hospedada no mesmo lugar que vigia morre junto com o que deveria
+denunciar. Detalhes e checklist de diagnóstico em
+[Watchdog](./resposta-a-incidentes.md#watchdog).
+
+**O batimento não cobre os canais de plantão.** Ele sai pela rota 1, com a URL do
+item 3c; o incidente sai pelas rotas 3 e 4, com as URLs 3b e 3. Rotacionar a URL
+crítica com um typo deixa todo POST de SEV0 em 404 **com a sonda externa verde** —
+a falha só existe no log do container. Quem denuncia isso é o
+[`MaWallAlertDeliveryFailing`](./resposta-a-incidentes.md#mawallalertdeliveryfailing),
+que lê `alertmanager_notifications_failed_total` (já coletado pelo job
+`alertmanager` do `prometheus.yml`) e sai pela rota 2, em difusão nos dois canais
+de plantão — mandar "algum destino parou" por um destino só é apostar que não foi
+justo aquele.
+
+O contador só anda quando há **tentativa** de entrega: uma URL errada num canal
+que ainda não precisou ser usado permanece invisível até o primeiro alerta
+daquela gravidade. O batimento tenta a cada minuto, então a rota do heartbeat
+quebrada aparece em até dez minutos; a crítica aparece no primeiro SEV0 — ou no
+drill de alerta, que é o motivo de o drill existir.
 
 > **Estado verificado em 03/08/2026.** O serviço da API na Railway é o
 > **`intelligent-charm`** (`intelligent-charm-production-277c.up.railway.app`) —

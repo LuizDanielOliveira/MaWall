@@ -114,6 +114,10 @@ export class PublicOrderInboxService {
       select: {
         id: true,
         status: true,
+        // O prazo entra na LEITURA porque ele é condição de aceite, não
+        // decoração da fila: sem esta coluna aqui, a única coisa entre um
+        // ticket de seis dias e a cozinha seria um job assíncrono.
+        expiresAt: true,
         channel: true,
         customerName: true,
         customerPhone: true,
@@ -136,6 +140,15 @@ export class PublicOrderInboxService {
       // leitura é advisory e fica a um instante de distância da escrita. Quem
       // decide quem venceu é o CAS lá embaixo, dentro da transação.
       throw new ConflictException('Este pedido ja foi revisado');
+    }
+    if (ticket.expiresAt.getTime() <= Date.now()) {
+      // Mensagem própria, e não "já foi revisado": ninguém revisou nada. O
+      // operador precisa entender que o pedido venceu para poder ligar de
+      // volta ou pedir um novo envio, em vez de procurar quem mexeu.
+      //
+      // Também advisory, pela mesma razão do atalho acima. A garantia está no
+      // CAS.
+      throw new ConflictException('Este pedido expirou');
     }
 
     const lines = ticket.itemsSnapshot as unknown as SnapshotLine[];
@@ -221,6 +234,20 @@ export class PublicOrderInboxService {
             branchId,
             id: ticket.id,
             status: PublicOrderTicketStatus.PENDING_REVIEW,
+            // O PRAZO É PARTE DO CAS, e não só da leitura lá em cima.
+            //
+            // O job de expiração roda de 5 em 5 minutos, tem kill switch
+            // (`PUBLIC_ORDER_EXPIRY_ENABLED`), obedece a
+            // `BackgroundJobsStatus.mode` e some se o worker cair ou o job for
+            // para a DLQ. Em qualquer um desses estados o ticket de seis dias
+            // volta ao topo da fila e o botão Aceitar volta a funcionar — com a
+            // condição aqui, ele deixa de funcionar mesmo assim. O job passa a
+            // ser o que LIMPA a fila, não o que impede o dano.
+            //
+            // `new Date()` fresco de propósito: materializar pedido, comanda e
+            // conta leva tempo, e um prazo que vence no meio disso não pode ser
+            // aprovado pelo relógio de antes da transação.
+            expiresAt: { gt: new Date() },
           },
           data: {
             status: PublicOrderTicketStatus.ACCEPTED,
@@ -233,7 +260,19 @@ export class PublicOrderInboxService {
         });
 
         if (claimed.count === 0) {
-          throw new ConflictException('Este pedido ja foi revisado');
+          // Uma leitura a mais só no caminho de falha, para dizer ao operador
+          // QUAL das duas condições o derrubou. A transação vai reverter de
+          // qualquer forma; um "já foi revisado" para um pedido que na verdade
+          // venceu manda o operador procurar um culpado que não existe.
+          const current = await tx.publicOrderTicket.findFirst({
+            where: { tenantId: user.tenantId, branchId, id: ticket.id },
+            select: { status: true },
+          });
+          throw new ConflictException(
+            current?.status === PublicOrderTicketStatus.PENDING_REVIEW
+              ? 'Este pedido expirou'
+              : 'Este pedido ja foi revisado',
+          );
         }
 
         if (!routable) return;

@@ -3,6 +3,11 @@ import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import {
+  WEB_PUBLIC_CONFIG_KEYS,
+  publicConfigFingerprint,
+  publicConfigInputs,
+} from './src/lib/public-config-fingerprint.mjs';
 
 /**
  * Origens permitidas para fetch/WebSocket. `https:`/`wss:` cobrem qualquer
@@ -86,13 +91,28 @@ function cspPlugin(csp: string): Plugin {
  * tambem na fase de build, e APP_GIT_SHA cobre builds fora dela (precedencia
  * explicita, como na API). Ausente, o stamp declara null — a sonda distingue
  * "sem procedencia" de commit real, igual ao /health/version da API.
+ *
+ * O COMMIT SOZINHO NAO BASTA, e foi o achado de 07/08/2026: este app nao le
+ * configuracao em runtime. `VITE_API_URL`, `VITE_REALTIME_URL` e a CSP derivada
+ * delas sao resolvidas AQUI, no build, e congelam dentro do bundle. Trocar
+ * qualquer uma no painel da Railway sem disparar rebuild deixa o artefato velho
+ * no ar com a config velha — e o `/version.json` responde o mesmo commit,
+ * porque o commit de fato nao mudou. `configFingerprint` e a terceira
+ * coordenada que torna esse estado visivel: mesmo commit com fingerprint
+ * diferente = alguem rebuildou com outra config; config trocada no painel com
+ * fingerprint igual = o rebuild nao aconteceu. Ver
+ * src/lib/public-config-fingerprint.mjs.
  */
-function buildIdentityStamp(): { commit: string | null; builtAt: string } {
+function buildIdentityStamp(configFingerprint: string): {
+  commit: string | null;
+  builtAt: string;
+  configFingerprint: string;
+} {
   const commit =
     (process.env.APP_GIT_SHA ?? '').trim() ||
     (process.env.RAILWAY_GIT_COMMIT_SHA ?? '').trim() ||
     null;
-  return { commit, builtAt: new Date().toISOString() };
+  return { commit, builtAt: new Date().toISOString(), configFingerprint };
 }
 
 function buildIdentityPlugin(
@@ -106,7 +126,8 @@ function buildIdentityPlugin(
       return html.replace(
         '</title>',
         `</title>\n    <meta name="app-commit" content="${stamp.commit ?? ''}" />` +
-          `\n    <meta name="app-built-at" content="${stamp.builtAt}" />`,
+          `\n    <meta name="app-built-at" content="${stamp.builtAt}" />` +
+          `\n    <meta name="app-config-fingerprint" content="${stamp.configFingerprint}" />`,
       );
     },
     generateBundle() {
@@ -114,7 +135,12 @@ function buildIdentityPlugin(
         type: 'asset',
         fileName: 'version.json',
         source: `${JSON.stringify(
-          { service, commit: stamp.commit, builtAt: stamp.builtAt },
+          {
+            service,
+            commit: stamp.commit,
+            builtAt: stamp.builtAt,
+            configFingerprint: stamp.configFingerprint,
+          },
           null,
           2,
         )}\n`,
@@ -192,7 +218,14 @@ function criticalOfflineManifest(manifest: WorkboxManifestEntry[]) {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
-  const stamp = buildIdentityStamp();
+  // A CSP resolvida entra no fingerprint junto das variáveis: ela é DERIVADA
+  // delas, mas também muda quando o código de `buildCsp` muda — e uma política
+  // diferente servida com o mesmo commit é exatamente o que o carimbo existe
+  // para tornar perguntável.
+  const csp = buildCsp(env);
+  const stamp = buildIdentityStamp(
+    publicConfigFingerprint(publicConfigInputs(env, WEB_PUBLIC_CONFIG_KEYS, csp)),
+  );
   return {
     // Exposto ao codigo da aplicacao sem tocar em process.env no navegador;
     // hoje serve a telas de suporte/diagnostico que queiram exibir o build.
@@ -273,7 +306,7 @@ export default defineConfig(({ mode }) => {
         },
         devOptions: { enabled: false },
       }),
-      cspPlugin(buildCsp(env)),
+      cspPlugin(csp),
       buildIdentityPlugin('restaurant-os-web', stamp),
     ],
     // Remove o polyfill inline de modulepreload para manter script-src 'self'.

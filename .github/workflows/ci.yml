@@ -87,7 +87,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 22
+          # EXATO, nunca `22`. Com a major flutuante o mesmo SHA era compilado
+          # e testado no Node que o setup-node resolvesse naquele dia, enquanto
+          # `security.yml` e `package.json#engines` diziam 22.23.1 — tres
+          # respostas para "qual runtime prova este commit". `pnpm
+          # check:deploy-contract` agora reprova qualquer divergencia entre
+          # workflows, `engines` e as imagens de container.
+          node-version: 22.23.1
           cache: pnpm
           cache-dependency-path: restaurant-os/pnpm-lock.yaml
 
@@ -133,6 +139,15 @@ jobs:
       - name: Frontend contract tests
         run: pnpm --filter @restaurant-os/web test
 
+      # O storefront publico e a UNICA superficie de escrita anonima no ar, e
+      # ate 07/08/2026 a palavra "menu" nao aparecia neste arquivo: seus 22
+      # testes de estado (busca sem acento, pedido minimo, grupos de
+      # modificadores obrigatorios/unicos/multiplos, ida-e-volta do carrinho
+      # para o corpo enviado) nunca rodavam no CI. `pnpm build` e `pnpm
+      # typecheck` acima ja cobrem o app pelo turbo — o que faltava era a suite.
+      - name: Public storefront (apps/menu) contract tests
+        run: pnpm --filter @restaurant-os/menu test
+
       - name: Public SDK and canonical integration contract tests
         run: |
           pnpm --filter @restaurant-os/contracts test
@@ -142,8 +157,70 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # DEPENDENCIA EXPLICITA, NAO SUPOSTA. O smoke de segundo motor
+      # (`check-web-firefox-smoke.mjs`) precisa de um Gecko real. Ate 07/08/2026
+      # a unica garantia de que o runner tinha um era uma frase escrita DENTRO
+      # da mensagem de erro do gate — exatamente o tipo de suposicao que esses
+      # gates existem para eliminar. Este passo faz a pergunta em voz alta,
+      # publica `FIREFOX_BIN` quando o binario existe e, quando nao existe, deixa
+      # a causa legivel aqui em vez de dentro de um gate de qualidade de
+      # frontend.
+      #
+      # `continue-on-error` porque enquanto o smoke for `soft` no agregador,
+      # ausencia de navegador nao pode reprovar o CI — o alarme e a anotacao,
+      # nao a barreira. Ao promover o gate (apagando `soft` em GATES), remova
+      # tambem esta linha: ai a ausencia PRECISA reprovar.
+      - name: Provision Firefox for the second-engine smoke
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -uo pipefail
+          binary="$(command -v firefox || command -v firefox-esr || true)"
+          if [ -z "$binary" ]; then
+            for candidate in /usr/bin/firefox /usr/bin/firefox-esr /snap/bin/firefox; do
+              if [ -x "$candidate" ]; then binary="$candidate"; break; fi
+            done
+          fi
+          if [ -z "$binary" ]; then
+            echo "::warning title=Firefox ausente no runner::O smoke de segundo motor nao tem como executar. Instale-o no job (ou aponte FIREFOX_BIN) antes de promover o gate a bloqueante."
+            echo "FIREFOX_MISSING=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "FIREFOX_BIN=$binary" >> "$GITHUB_ENV"
+          "$binary" --version
+
       - name: Enforce frontend bundle, security and accessibility budgets
         run: pnpm check:web:quality
+
+      # INFORMATIVO POR DESENHO — nunca reprova o CI.
+      #
+      # A sonda pergunta as origens de producao qual artefato elas servem agora.
+      # Ela existe porque em 07/08/2026 a auditoria mediu
+      # `restaurant-os.up.railway.app` em `a65a8a70` e
+      # `storefront-production-aa20` em `5630e08b` — QUATRO commits atras — e
+      # nada no repositorio afirmava a igualdade, entao a deriva viveu quatro
+      # commits sem gerar um unico sinal.
+      #
+      # O QUE ELA AFIRMA AQUI. `GITHUB_SHA` nao e expectativa de publicacao: em
+      # `pull_request` ele e o commit de MERGE, que nunca existiu em producao, e
+      # em `push` e um commit que por definicao ainda nao foi publicado — julgar
+      # por ele acusaria deriva em 100% das execucoes, e um alarme que sempre
+      # toca e igual a nao ter alarme. Entao, sem `PUBLISHED_SHA_EXPECTED`, a
+      # sonda afirma a invariante que dispensa expectativa: as duas origens
+      # servem o MESMO commit ENTRE SI. Isso e verdadeiro sempre que o release
+      # esta coerente e falso so no estado ruim — e reproduz o incidente sozinho.
+      #
+      # POR QUE NAO BLOQUEIA. O CI avalia um COMMIT; o deploy e um fato sobre a
+      # NUVEM num instante posterior. Bloquear seria pior que a lacuna: o
+      # Railway so promove com check suite verde, entao uma sonda bloqueante
+      # transformaria qualquer deriva de deploy num bloqueio de deploy. Ela
+      # anota com `::warning::` e escreve a tabela no resumo do job;
+      # `continue-on-error` cobre ate uma falha de rede do runner. Como portao
+      # de promocao, depois de um deploy deliberado:
+      # `pnpm check:published-sha:strict --sha=<commit deployado>`.
+      - name: Probe published SHA against production origins (informative)
+        continue-on-error: true
+        run: pnpm check:published-sha
 
       - name: Prove Onda 2C bootstrap, migrations and strict catalog
         run: |

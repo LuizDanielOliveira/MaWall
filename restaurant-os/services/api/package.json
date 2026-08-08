@@ -8,6 +8,8 @@
   "scripts": {
     "build": "pnpm --filter @restaurant-os/contracts build && nest build",
     "ifood:map-sandbox": "node ./scripts/map-sandbox-channel-products.mjs",
+    "seed:demo": "tsx prisma/seed.ts",
+    "seed:delivery": "tsx prisma/seed-delivery.ts",
     "seed:floor-demo": "tsx prisma/seed-floor-demo.ts",
     "seed:floor-reset": "tsx prisma/seed-floor-demo.ts --reset",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",

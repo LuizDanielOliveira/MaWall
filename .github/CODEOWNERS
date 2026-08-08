@@ -16,6 +16,27 @@
 /restaurant-os/services/api/src/cash-registers/ @LuizDanielOliveira
 /restaurant-os/services/api/src/delivery/       @LuizDanielOliveira
 
+# --- Dinheiro do SaaS: assinatura, plano, cobrança e direito de uso ---
+#
+# Este bloco estava no catch-all `*` até 07/08/2026. `commercial/` decide QUEM
+# pode usar O QUE e por quanto (billing.service, billing-provider, entitlements,
+# overrides de capability); `tenants/` cria e provisiona a conta que paga;
+# `roles/` distribui a autoridade dentro dela. Um erro aqui não estraga um
+# pedido — estraga a receita recorrente ou entrega o produto de graça, e o
+# catch-all não distinguia isso de uma mudança de CSS.
+/restaurant-os/services/api/src/commercial/     @LuizDanielOliveira
+/restaurant-os/services/api/src/tenants/        @LuizDanielOliveira
+/restaurant-os/services/api/src/roles/          @LuizDanielOliveira
+
+# --- Superfícies de terceiros: entram sem sessão do produto ---
+#
+# `webhooks/` recebe efeito de PARCEIRO (iFood, provedor de cobrança) e a
+# assinatura HMAC é a única prova de origem; `partner-api/` autentica por chave
+# de API e não por usuário. Quem revisa autenticação de sessão precisa revisar
+# estas duas, que são a autenticação de tudo o que NÃO é sessão.
+/restaurant-os/services/api/src/webhooks/       @LuizDanielOliveira
+/restaurant-os/services/api/src/partner-api/    @LuizDanielOliveira
+
 # --- Estoque e custo ---
 /restaurant-os/services/api/src/inventory/      @LuizDanielOliveira
 /restaurant-os/services/api/src/orders/         @LuizDanielOliveira

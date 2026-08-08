@@ -4,9 +4,14 @@
     "builder": "RAILPACK",
     "watchPatterns": [
       "/restaurant-os/apps/menu/**",
+      "/restaurant-os/packages/**",
+      "/restaurant-os/patches/**",
+      "/restaurant-os/.dockerignore",
       "/restaurant-os/package.json",
       "/restaurant-os/pnpm-lock.yaml",
       "/restaurant-os/pnpm-workspace.yaml",
+      "/restaurant-os/turbo.json",
+      "/restaurant-os/deploy/railway/RELEASE_TRIGGER.md",
       "/restaurant-os/deploy/railway/menu/railway.json"
     ],
     "buildCommand": "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @restaurant-os/menu build"

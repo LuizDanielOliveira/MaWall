@@ -358,6 +358,15 @@ export const envSchema = z
       .min(5_000)
       .max(15 * 60_000)
       .default(60_000),
+    PUBLIC_ORDER_EXPIRY_ENABLED: z
+      .enum(['auto', 'true', 'false'])
+      .default('auto'),
+    PUBLIC_ORDER_EXPIRY_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(30_000)
+      .max(60 * 60_000)
+      .default(5 * 60_000),
     REALTIME_REDIS_ADAPTER_ENABLED: z
       .enum(['auto', 'true', 'false'])
       .default('auto'),

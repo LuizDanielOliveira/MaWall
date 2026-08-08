@@ -1,4 +1,70 @@
 groups:
+  # DEAD-MAN SWITCH.
+  #
+  # Todos os outros alertas deste arquivo compartilham um ponto unico de falha:
+  # eles precisam que o Prometheus avalie a regra e que o Alertmanager entregue
+  # a notificacao. Se qualquer uma das duas pecas morrer, nenhum deles dispara
+  # — e a caixa de entrada silenciosa fica IDENTICA a de um restaurante que
+  # passou a noite inteira sem incidente. Foi assim que o diagnostico dos 71 mil
+  # envelopes so apareceu meses depois: nada estava gritando.
+  #
+  # O Watchdog inverte o sinal. Ele nao mede nada do MaWall: dispara sempre, por
+  # construcao, e o alarme e a AUSENCIA dele no destino externo. E a unica regra
+  # cuja falha o proprio monitoramento nao consegue esconder, porque ela nao
+  # depende de nenhuma metrica da aplicacao — so de a corrente estar viva do
+  # avaliador ate a rota DELE.
+  #
+  # Essa ultima frase e o limite exato do batimento, e por isso o grupo tem dois
+  # alertas. O Watchdog sai por `heartbeat-watchdog` -> `alert_heartbeat_url`; o
+  # incidente de verdade sai por `plantao-critico` e `plantao-webhook`, que sao
+  # outros receivers e outras URLs. Rotacionar a URL critica com um typo deixa
+  # todo POST de SEV0 em 404 com a sonda externa VERDE. Quem denuncia isso e o
+  # MaWallAlertDeliveryFailing: o batimento prova que o cano existe, ele prova
+  # que tem alguem do outro lado.
+  - name: mawall-dead-man-switch
+    interval: 30s
+    rules:
+      - alert: Watchdog
+        # Constante deliberada. Qualquer expressao sobre metrica da aplicacao
+        # transformaria isto num alerta de aplicacao — que cala quando o scrape
+        # morre, que e exatamente o momento em que o batimento precisa falar.
+        expr: vector(1)
+        # Sem `for:`: atrasar o batimento cega a sonda externa durante o atraso.
+        labels:
+          # Fora da escala operacional de proposito. `critical` faria a rota de
+          # plantao acordar alguem a cada repeticao — o batimento viraria o
+          # incidente. O roteamento dele e por `alertname`, nunca por gravidade.
+          severity: none
+        annotations:
+          summary: MaWall alert pipeline is alive
+          description: This alert always fires and never indicates a problem. Its ABSENCE at the external heartbeat endpoint is the alarm - it means Prometheus, Alertmanager or the delivery route stopped working, and no other alert in this file can be trusted while it is missing.
+          runbook: docs/resposta-a-incidentes.md#watchdog
+
+      # O sinal vem do proprio Alertmanager, nunca da aplicacao: qualquer
+      # metrica do MaWall descreveria o MaWall, e o que esta quebrado aqui e o
+      # aviso, nao o restaurante. `alertmanager_notifications_failed_total` ja e
+      # coletado (job `alertmanager` do prometheus.yml) — o buraco nunca foi de
+      # dado, foi de nao ter ninguem olhando o contador.
+      #
+      # Limite honesto: o contador so anda quando ha tentativa de entrega. Uma
+      # URL errada num canal que ninguem precisou usar ainda fica invisivel ate
+      # o primeiro alerta daquela gravidade — mas o batimento tenta a cada
+      # minuto, entao a rota do Watchdog quebrada aparece em ate 10 minutos.
+      #
+      # `> 2` e nao `> 0` porque o Alertmanager reenvia a notificacao que falhou:
+      # uma falha isolada costuma ser uma entrega que deu certo na retentativa, e
+      # acordar alguem por isso e o comeco da fadiga que faz o SEV0 seguinte ser
+      # ignorado. Falha repetida em dez minutos e cano morto, nao soluco.
+      - alert: MaWallAlertDeliveryFailing
+        expr: sum by (integration) (increase(alertmanager_notifications_failed_total[10m])) > 2
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall cannot deliver alerts to an on-call destination
+          description: Alertmanager has failed to deliver notifications repeatedly in the last ten minutes. Some incident channel is accepting no POST - the heartbeat can stay green while nobody is being paged.
+          runbook: docs/resposta-a-incidentes.md#mawallalertdeliveryfailing
+
   - name: mawall-platform-availability
     interval: 30s
     rules:

@@ -2,14 +2,45 @@
 
 Release: `2026-07-23-wave-0-3-cutover`
 
-This marker is watched by the Web, API, critical, outbound and analytics
-workers, and the Kafka consumer. Updating the release identifier requests a
-coordinated build of the same Git commit across those services. Redpanda is
-intentionally excluded.
+Updating the release identifier requests a coordinated build of the same Git
+commit across every service listed below as a watcher.
 
 The marker is a deployment trigger only. It does not bypass CI, production
 preflights, database migrations, readiness checks, or Railway's rollback
 behavior.
+
+## Roster (enforced by `scripts/check-deploy-contract.mjs`)
+
+Every directory under `deploy/railway/` must appear in exactly one of the two
+lists. The gate fails when a new service is born outside the roster, when a
+watcher stops watching the marker, or when an excluded service starts watching
+it. Editing this file without editing the manifest — or the other way around —
+is the exact drift that left `storefront-production-aa20` four commits behind
+the API on 2026-08-07.
+
+### Watchers
+
+- `api`
+- `kafka-consumer`
+- `menu`
+- `web`
+- `worker`
+- `worker-analytics`
+- `worker-outbound`
+
+### Excluded
+
+- `redpanda` — single-replica broker on a persistent volume. Its artifact does
+  not change with an application release, and restarting it drags the event
+  transport down for a rollout that would not touch a single byte of the broker
+  image. It ships only when `deploy/railway/redpanda/**` changes.
+
+## Historico de gatilhos
+
+- 2026-08-07: roster do release passa a ser afirmado pelo gate. O `menu` (a loja
+  publica) entra como observador — ate aqui ele era o unico servico da aplicacao
+  que nao via este arquivo, e por isso servia `5630e08b` enquanto a API servia
+  `a65a8a70`.
 
 - 2026-08-07: release trigger — reavaliar gates apos SKIPPED por flake do browser:dark no run 31200230510 (rerun verde nao reavalia o gate; este commit forca novo ciclo com suites limpas). Conteudo alvo: guard endurecido + DLQ + jornadas G2 + fix semgrep NUL.
 

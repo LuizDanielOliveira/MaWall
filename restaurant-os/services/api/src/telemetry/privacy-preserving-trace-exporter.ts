@@ -44,6 +44,7 @@ const SAFE_OPERATION_SPAN_NAMES = new Set([
   'background.outbox.relay',
   'background.operational-load.capture',
   'background.operational-alerts.scan',
+  'background.public-order.expire',
   'background.sinapse.outcome.evaluate',
   'background.sinapse.pattern.refresh',
   'background.sinapse.consolidation.run',

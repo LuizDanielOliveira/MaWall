@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,7 +27,24 @@ const paths = {
   kafkaPatch: "patches/kafkajs@2.2.4.patch",
 };
 
+// O alerta que dispara SEMPRE. Ele nao descreve falha nenhuma: o sinal e o
+// silencio dele. Se o destino externo parar de receber Watchdog, quem morreu
+// foi o pipeline (Prometheus, Alertmanager ou a rota), e nenhum outro alerta
+// deste arquivo teria como avisar — porque todos dependem exatamente da peca
+// que morreu. Fica fora de `requiredAlerts` porque as invariantes gerais
+// (severidade operacional, `for:`) sao o oposto do que ele precisa.
+const watchdogAlert = "Watchdog";
+
+// O complemento do Watchdog. O batimento prova que a corrente esta viva ate a
+// rota DELE; nao prova nada sobre os canos de plantao, que sao outros receivers
+// com outras URLs. Uma URL critica rotacionada com typo devolve 404 em todo POST
+// de incidente enquanto a sonda externa segue verde — o Alertmanager registra a
+// falha, e log silencioso que ninguem le e indistinguivel de "tudo bem". Este
+// alerta transforma esse contador em notificacao.
+const alertDeliveryAlert = "MaWallAlertDeliveryFailing";
+
 const requiredAlerts = [
+  alertDeliveryAlert,
   "MaWallApiTargetMissing",
   "MaWallApiReadinessFailed",
   "MaWallJobsReadinessFailed",
@@ -45,6 +63,53 @@ const requiredAlerts = [
   "MaWallIntegrationPollingStale",
   "MaWallIntegrationConnectionDegraded",
   "MaWallIntegrationProbeNotReady",
+];
+
+// Contrato de redacao de PII do Collector. Esta lista NAO e documentacao: e a
+// afirmacao executavel de quais chaves saem do span antes de qualquer byte
+// deixar o processo. Apagar uma linha do `config.yaml` sem apagar a linha
+// correspondente aqui reprova o gate — que e exatamente o ponto, porque a
+// remocao silenciosa de uma chave e indistinguivel de um vazamento aprovado.
+//
+// Criterio de entrada: o atributo carrega identificador de pessoa (IP, agente,
+// usuario de banco), conteudo de requisicao (corpo, URL com query, cabecalho de
+// credencial) ou texto de SQL — tudo que transforma um trace em copia parcial
+// do dado operacional do cliente.
+const requiredSpanRedactions = [
+  "client.address",
+  "db.connection_string",
+  "db.postgresql.plan",
+  "db.postgresql.values",
+  "db.query.text",
+  "db.statement",
+  "db.user",
+  "http.client_ip",
+  "http.request.body",
+  "http.request.header.authorization",
+  "http.request.header.cookie",
+  "http.target",
+  "http.url",
+  "http.user_agent",
+  "net.peer.ip",
+  "network.peer.address",
+  "url.full",
+  "url.path",
+  "url.query",
+  "user_agent.original",
+];
+
+// Atributos de recurso descrevem a MAQUINA, nao a requisicao, e por isso
+// escapam de qualquer filtro por span: linha de comando costuma carregar
+// segredo passado por argumento, e hostname/owner identificam a instalacao.
+const requiredResourceRedactions = [
+  "host.arch",
+  "host.id",
+  "host.name",
+  "os.description",
+  "process.command_args",
+  "process.command_line",
+  "process.executable.path",
+  "process.owner",
 ];
 
 const failures = [];
@@ -71,6 +136,7 @@ checkAlertRules(files.get("alertRules"));
 checkAlertTests(files.get("alertTests"));
 checkBlackbox(files.get("blackbox"));
 checkAlertmanager(files.get("alertmanager"));
+checkAlertmanagerSecretWiring(files.get("alertmanager"), files.get("compose"));
 checkTempo(files.get("tempo"));
 checkGrafana(files);
 checkRunbooks(files);
@@ -253,6 +319,99 @@ function checkCollector(config) {
     "OTEL_EXPORT_QUEUE_MISSING",
     paths.collector,
   );
+
+  checkCollectorRedaction(config);
+}
+
+/**
+ * Afirma o conjunto de chaves redigidas. Tres perguntas separadas, porque so a
+ * conjuncao das tres significa alguma coisa:
+ *   1. cada chave do contrato e realmente apagada?
+ *   2. os processadores que apagam estao NO pipeline e ANTES do exportador?
+ *   3. eles casam com TODO span, sem `include`/`exclude`?
+ * Um `attributes/privacy` perfeito que ninguem referencia no pipeline nao
+ * redige nada — e passaria em qualquer teste que so olhasse a definicao. A
+ * variante seguinte e mais silenciosa ainda: o processador esta no pipeline,
+ * mas um bloco `exclude: {services: [".*"]}` (ou um `include` com nome de span
+ * impossivel) faz ele casar com zero spans. As 20 acoes continuam escritas,
+ * `otelcol validate` aceita, e nenhuma delas roda.
+ */
+function checkCollectorRedaction(config) {
+  const processors = [
+    {
+      name: "attributes/privacy",
+      required: requiredSpanRedactions,
+      code: "OTEL_SPAN_PII_NOT_REDACTED",
+    },
+    {
+      name: "resource/privacy",
+      required: requiredResourceRedactions,
+      code: "OTEL_RESOURCE_PII_NOT_REDACTED",
+    },
+  ];
+
+  for (const processor of processors) {
+    const block = yamlBlock(
+      config,
+      new RegExp(`^\\s{2}${escapeRegExp(processor.name)}:\\s*$`),
+    );
+    invariant(
+      Boolean(block),
+      `OTEL_PRIVACY_PROCESSOR_MISSING:${processor.name}`,
+      paths.collector,
+    );
+    if (!block) continue;
+
+    // Redacao de PII nao tem excecao por servico nem por nome de span. Se um dia
+    // precisar ter, que a excecao apareca no diff deste contrato em vez de
+    // desligar 20 acoes com quatro linhas que passam em qualquer validador.
+    invariant(
+      !/^\s+(?:include|exclude):\s*$/m.test(block),
+      `OTEL_PRIVACY_PROCESSOR_SCOPED:${processor.name}`,
+      paths.collector,
+    );
+
+    const deleted = deletedAttributeKeys(block);
+    for (const key of processor.required) {
+      invariant(deleted.has(key), `${processor.code}:${key}`, paths.collector);
+    }
+  }
+
+  const traces = yamlBlock(config, /^\s{4}traces:\s*$/);
+  if (!traces) return;
+  const pipeline = yamlBlock(traces, /^\s+processors:\s*$/);
+  invariant(
+    Boolean(pipeline),
+    "OTEL_TRACES_PROCESSORS_MISSING",
+    paths.collector,
+  );
+  if (!pipeline) return;
+
+  const ordered = [...pipeline.matchAll(/^\s*-\s*["']?([^\s"']+)["']?\s*$/gm)]
+    .map((match) => match[1])
+    .filter((entry) => entry !== "processors:");
+
+  for (const processor of processors) {
+    invariant(
+      ordered.includes(processor.name),
+      `OTEL_PRIVACY_PROCESSOR_NOT_IN_PIPELINE:${processor.name}`,
+      paths.collector,
+    );
+  }
+
+  // `batch` agrupa spans para exportacao. Redigir depois dele ainda funciona no
+  // Collector, mas inverte a leitura do arquivo para quem audita e abre espaco
+  // para um exportador intermediario futuro ver o dado cru. Ordem explicita.
+  const batchPosition = ordered.indexOf("batch");
+  if (batchPosition < 0) return;
+  for (const processor of processors) {
+    const position = ordered.indexOf(processor.name);
+    invariant(
+      position < 0 || position < batchPosition,
+      `OTEL_PRIVACY_PROCESSOR_AFTER_BATCH:${processor.name}`,
+      paths.collector,
+    );
+  }
 }
 
 function checkPrometheus(config) {
@@ -426,6 +585,61 @@ function checkAlertRules(rules) {
     "ALERT_HIGH_CARDINALITY_LABEL_FORBIDDEN",
     paths.alertRules,
   );
+
+  // O unico sinal capaz de denunciar "o cano existe, mas ninguem esta do outro
+  // lado". Precisa vir do proprio Alertmanager: qualquer metrica da aplicacao
+  // descreveria a aplicacao, nao a entrega.
+  const alertDelivery = blocks.get(alertDeliveryAlert) ?? "";
+  invariant(
+    alertDelivery.includes("alertmanager_notifications_failed_total"),
+    "ALERT_DELIVERY_FAILURE_SIGNAL_MISSING",
+    paths.alertRules,
+  );
+
+  checkWatchdogRule(blocks);
+}
+
+/**
+ * O dead-man switch. Todo alerta deste arquivo compartilha um ponto unico de
+ * falha: se Prometheus, a regra ou a rota do Alertmanager pararem, nenhum deles
+ * dispara — e a ausencia de alerta e exatamente o que um sistema saudavel
+ * tambem produz. O Watchdog quebra a ambiguidade invertendo o sinal: ele
+ * dispara sempre, o destino externo espera receber, e a FALTA vira o alarme.
+ *
+ * Por isso as invariantes sao o oposto das dos outros: nada de `for:` (atrasar
+ * o batimento e cegar a sonda no exato intervalo), expressao constante (nao
+ * pode depender de metrica de aplicacao, senao mede a aplicacao e nao o
+ * pipeline) e severidade fora da escala operacional (paginar alguem a cada
+ * batimento seria o proprio incidente).
+ */
+function checkWatchdogRule(blocks) {
+  const block = blocks.get(watchdogAlert);
+  invariant(Boolean(block), "DEAD_MAN_SWITCH_MISSING", paths.alertRules);
+  if (!block) return;
+
+  requireMatch(
+    block,
+    /^\s+expr:\s*vector\(1\)\s*$/m,
+    "WATCHDOG_EXPR_MUST_BE_CONSTANT",
+    paths.alertRules,
+  );
+  invariant(
+    !/^\s+for:\s*/m.test(block),
+    "WATCHDOG_MUST_NOT_DELAY",
+    paths.alertRules,
+  );
+  requireMatch(
+    block,
+    /^\s+severity:\s*["']?none["']?\s*$/m,
+    "WATCHDOG_SEVERITY_MUST_BE_NONE",
+    paths.alertRules,
+  );
+  requireMatch(
+    block,
+    /^\s+(?:runbook|runbook_url):\s*.*resposta-a-incidentes/m,
+    "WATCHDOG_RUNBOOK_MISSING",
+    paths.alertRules,
+  );
 }
 
 function checkAlertTests(tests) {
@@ -459,6 +673,13 @@ function checkAlertTests(tests) {
     "MaWallIntegrationPollingStale",
     "MaWallIntegrationConnectionDegraded",
     "MaWallIntegrationProbeNotReady",
+    // Um dead-man switch que nao dispara e pior que nenhum: ele produz
+    // silencio permanente, que o destino externo leria como pipeline morto —
+    // ou, se ninguem configurou a sonda, como tudo em ordem para sempre.
+    watchdogAlert,
+    // E o alerta que cobre o buraco do batimento: o Watchdog sai por outra URL,
+    // entao ele fica verde enquanto o cano de plantao devolve 404.
+    alertDeliveryAlert,
   ]) {
     invariant(
       new RegExp(`alertname:\\s*["']?${name}["']?`).test(tests),
@@ -517,6 +738,291 @@ function checkAlertmanager(config) {
     "ALERTMANAGER_EXTERNAL_PAID_RECEIVER_FORBIDDEN",
     paths.alertmanager,
   );
+
+  checkAlertmanagerEscalation(config);
+}
+
+/**
+ * Escalonamento. Um cano unico com `repeat_interval` unico tem duas falhas de
+ * lado oposto e nenhuma configuracao unica as resolve: 4h e tarde demais para
+ * uma violacao de isolamento entre clientes, e frequente demais para latencia
+ * alta — que, repetida, ensina o plantao a ignorar a notificacao inteira, o
+ * ruido apagando o sinal que importa.
+ *
+ * O gate afirma a ORDEM (critico repete antes de warning), nao valores
+ * absolutos: a politica pode ser ajustada, a inversao nao.
+ *
+ * As afirmacoes de dedicacao sao ABSOLUTAS de proposito. Comparar cada rota
+ * contra `route.receiver` deixa o gate a merce de quem escreve a config: basta
+ * apontar a rota-pai para um receiver mudo e as duas comparacoes viram
+ * vacuosas, com batimento, critico e warning colapsados num cano so — o estado
+ * exato que este bloco existe para impedir.
+ */
+function checkAlertmanagerEscalation(config) {
+  const root = yamlBlock(config, /^route:\s*$/);
+  if (!root) return;
+
+  const defaultReceiver = root.match(/^\s+receiver:\s*["']?([^\s"']+)/m)?.[1];
+  const destinationsByReceiver = receiverDestinationCounts(config);
+  const routesBlock = yamlBlock(root, /^\s+routes:\s*$/);
+  invariant(
+    Boolean(routesBlock),
+    "ALERTMANAGER_ESCALATION_ROUTES_MISSING",
+    paths.alertmanager,
+  );
+  if (!routesBlock) return;
+
+  const routes = sequenceItems(routesBlock).map((item) => ({
+    raw: item,
+    receiver: item.match(/receiver:\s*["']?([^\s"']+)/)?.[1],
+    repeat: durationSeconds(
+      item.match(/repeat_interval:\s*["']?([0-9]+[smhd])/)?.[1],
+    ),
+  }));
+
+  const declaredReceivers = new Set(
+    [...config.matchAll(/^\s+-\s+name:\s*["']?([^\s"']+)["']?\s*$/gm)].map(
+      (match) => match[1],
+    ),
+  );
+  for (const route of routes) {
+    invariant(
+      route.receiver !== undefined && declaredReceivers.has(route.receiver),
+      `ALERTMANAGER_RECEIVER_UNDEFINED:${route.receiver ?? "missing"}`,
+      paths.alertmanager,
+    );
+  }
+
+  // Todo receiver alcancavel por roteamento precisa ter bloco de entrega,
+  // inclusive o da rota-pai. Um receiver sem `webhook_configs` e sintaxe valida
+  // e entrega zero: o alerta e "tratado", some do Alertmanager e nao chega em
+  // lugar nenhum. Rota-pai muda e como nao ter alerta — com a agravante de
+  // parecer configurada.
+  for (const name of new Set(
+    [defaultReceiver, ...routes.map((route) => route.receiver)].filter(Boolean),
+  )) {
+    invariant(
+      (destinationsByReceiver.get(name) ?? 0) > 0,
+      `ALERTMANAGER_ROUTED_RECEIVER_WITHOUT_DELIVERY:${name}`,
+      paths.alertmanager,
+    );
+  }
+
+  // O batimento nao pode compartilhar rota com incidente: agrupado junto, ele
+  // herdaria `group_interval` e sumiria por minutos sem que nada tenha morrido.
+  const watchdogRoute = routes.find((route) =>
+    new RegExp(`alertname\\s*=~?\\s*["']?${watchdogAlert}["']?`).test(
+      route.raw,
+    ),
+  );
+  invariant(
+    Boolean(watchdogRoute),
+    "ALERTMANAGER_WATCHDOG_ROUTE_MISSING",
+    paths.alertmanager,
+  );
+  if (watchdogRoute) {
+    invariant(
+      watchdogRoute.receiver !== defaultReceiver,
+      "ALERTMANAGER_WATCHDOG_RECEIVER_NOT_DEDICATED",
+      paths.alertmanager,
+    );
+    // O destino externo declara uma janela de tolerancia; um batimento mais
+    // lento que ela produz alarme falso todo ciclo.
+    invariant(
+      watchdogRoute.repeat !== undefined && watchdogRoute.repeat <= 300,
+      `ALERTMANAGER_WATCHDOG_REPEAT_TOO_LONG:${watchdogRoute.repeat ?? "missing"}`,
+      paths.alertmanager,
+    );
+  }
+
+  const criticalRoute = routes.find((route) =>
+    /severity\s*=~?\s*["']?[^"'\n]*\b(?:critical|sev0)\b/.test(route.raw),
+  );
+  invariant(
+    Boolean(criticalRoute),
+    "ALERTMANAGER_CRITICAL_ROUTE_MISSING",
+    paths.alertmanager,
+  );
+
+  const warningRoute = routes.find((route) =>
+    /severity\s*=~?\s*["']?[^"'\n]*\bwarning\b/.test(route.raw),
+  );
+  invariant(
+    Boolean(warningRoute),
+    "ALERTMANAGER_WARNING_ROUTE_MISSING",
+    paths.alertmanager,
+  );
+
+  // Tres canos, tres destinos — afirmado sem referencia a nenhum valor que o
+  // autor da config controle. Se dois deles coincidirem o escalonamento deixou
+  // de existir: batimento entregue no canal critico pagina o plantao 1440 vezes
+  // por dia, e warning no canal critico e o ruido que ensina a ignorar SEV0.
+  const escalation = [
+    watchdogRoute?.receiver,
+    criticalRoute?.receiver,
+    warningRoute?.receiver,
+  ];
+  if (escalation.every((receiver) => receiver !== undefined)) {
+    invariant(
+      new Set(escalation).size === 3,
+      `ALERTMANAGER_ESCALATION_RECEIVERS_NOT_DISTINCT:${escalation.join(",")}`,
+      paths.alertmanager,
+    );
+  }
+
+  // O alerta de falha de entrega nao pode sair pelo cano que ele denuncia. Se
+  // ele herdasse a rota critica, um `plantao-critico` quebrado produziria
+  // exatamente o silencio que o alerta existe para quebrar. Por isso: rota
+  // propria, ANTES da rota de gravidade (senao o matcher de `severity` a
+  // engole), e um receiver que fala em mais de um destino ao mesmo tempo.
+  const deliveryRoute = routes.find((route) =>
+    new RegExp(`alertname\\s*=~?\\s*["']?${alertDeliveryAlert}["']?`).test(
+      route.raw,
+    ),
+  );
+  invariant(
+    Boolean(deliveryRoute),
+    "ALERTMANAGER_DELIVERY_FAILURE_ROUTE_MISSING",
+    paths.alertmanager,
+  );
+  if (deliveryRoute) {
+    const destinations =
+      destinationsByReceiver.get(deliveryRoute.receiver) ?? 0;
+    invariant(
+      destinations >= 2,
+      `ALERTMANAGER_DELIVERY_FAILURE_NOT_BROADCAST:${deliveryRoute.receiver ?? "missing"}:${destinations}`,
+      paths.alertmanager,
+    );
+    if (criticalRoute) {
+      invariant(
+        routes.indexOf(deliveryRoute) < routes.indexOf(criticalRoute),
+        "ALERTMANAGER_DELIVERY_FAILURE_ROUTE_AFTER_SEVERITY",
+        paths.alertmanager,
+      );
+    }
+  }
+
+  if (criticalRoute) {
+    invariant(
+      criticalRoute.receiver !== undefined &&
+        criticalRoute.receiver !== defaultReceiver,
+      "ALERTMANAGER_CRITICAL_RECEIVER_NOT_DEDICATED",
+      paths.alertmanager,
+    );
+    invariant(
+      criticalRoute.repeat !== undefined && criticalRoute.repeat <= 3600,
+      `ALERTMANAGER_CRITICAL_REPEAT_TOO_LONG:${criticalRoute.repeat ?? "missing"}`,
+      paths.alertmanager,
+    );
+  }
+
+  if (warningRoute) {
+    invariant(
+      warningRoute.repeat !== undefined && warningRoute.repeat >= 14400,
+      `ALERTMANAGER_WARNING_REPEAT_TOO_SHORT:${warningRoute.repeat ?? "missing"}`,
+      paths.alertmanager,
+    );
+  }
+
+  if (
+    criticalRoute?.repeat !== undefined &&
+    warningRoute?.repeat !== undefined
+  ) {
+    invariant(
+      criticalRoute.repeat < warningRoute.repeat,
+      `ALERTMANAGER_ESCALATION_NOT_ORDERED:${criticalRoute.repeat}>=${warningRoute.repeat}`,
+      paths.alertmanager,
+    );
+  }
+
+  // Destino real so entra por arquivo: URL literal aqui vaza no diff e obriga
+  // rebuild para rotacionar.
+  for (const [, value] of config.matchAll(/^\s+-?\s*url:\s*(\S+)/gm)) {
+    invariant(
+      false,
+      `ALERTMANAGER_WEBHOOK_URL_NOT_FROM_FILE:${value}`,
+      paths.alertmanager,
+    );
+  }
+}
+
+/**
+ * A fiacao entre `url_file` e o `secrets:` do compose. Os dois arquivos estao
+ * corretos isoladamente e mesmo assim o alerta pode nao sair: `url_file` e lido
+ * no ENVIO, entao um secret nao montado no servico nao quebra o boot nem o
+ * `amtool check-config` (que resolve o caminho sem ler o arquivo, e em outro
+ * container) — quebra a entrega, em silencio, na hora em que ela importa. No
+ * batimento isso significa sonda externa alarmando para sempre; ou, se ninguem
+ * a armou ainda, muda para sempre.
+ *
+ * Mesmo padrao dos processadores do Collector: afirmar a FIACAO, nao so a
+ * definicao.
+ */
+function checkAlertmanagerSecretWiring(config, compose) {
+  if (!config || !compose) return;
+
+  const referenced = new Set(
+    [...config.matchAll(/url_file:\s*\/run\/secrets\/([A-Za-z0-9_.-]+)/g)].map(
+      (match) => match[1],
+    ),
+  );
+  invariant(
+    referenced.size > 0,
+    "ALERTMANAGER_NO_SECRET_BACKED_DESTINATION",
+    paths.alertmanager,
+  );
+
+  const service = yamlBlock(compose, /^\s{2}alertmanager:\s*$/);
+  invariant(
+    Boolean(service),
+    "COMPOSE_ALERTMANAGER_SERVICE_MISSING",
+    paths.compose,
+  );
+  const mountBlock = service ? yamlBlock(service, /^\s{4}secrets:\s*$/) : null;
+  const mounted = new Set(
+    mountBlock
+      ? [
+          ...mountBlock.matchAll(/^\s+-\s*["']?([A-Za-z0-9_.-]+)["']?\s*$/gm),
+        ].map((match) => match[1])
+      : [],
+  );
+
+  const declaredBlock = yamlBlock(compose, /^secrets:\s*$/);
+  const declared = new Map(
+    declaredBlock
+      ? [
+          ...declaredBlock.matchAll(
+            /^\s{2}([A-Za-z0-9_.-]+):\s*\r?\n\s+file:\s*(\S+)\s*$/gm,
+          ),
+        ].map((match) => [match[1], match[2]])
+      : [],
+  );
+
+  for (const name of [...referenced].sort()) {
+    invariant(
+      mounted.has(name),
+      `ALERTMANAGER_SECRET_NOT_MOUNTED:${name}`,
+      paths.compose,
+    );
+    invariant(
+      declared.has(name),
+      `ALERTMANAGER_SECRET_NOT_DECLARED:${name}`,
+      paths.compose,
+    );
+
+    // O caminho default do `${VAR:-...}` precisa existir no repositorio, senao
+    // `docker compose up` morre no primeiro boot de quem clonou — e o unico
+    // jeito de descobrir e tentando.
+    const fallback = declared
+      .get(name)
+      ?.match(/^\$\{[A-Za-z0-9_]+:-([^}]+)\}$/)?.[1];
+    if (!fallback) continue;
+    invariant(
+      existsSync(resolve(observabilityRoot, fallback)),
+      `ALERTMANAGER_SECRET_PLACEHOLDER_MISSING:${name}:${fallback}`,
+      paths.compose,
+    );
+  }
 }
 
 function checkTempo(config) {
@@ -649,10 +1155,21 @@ function checkRunbooks(content) {
         paths.incidentRunbook,
       );
     }
-    for (const alertName of requiredAlerts) {
+    for (const alertName of [...requiredAlerts, watchdogAlert]) {
       invariant(
         new RegExp(`^### ${alertName}\\s*$`, "m").test(incident),
         `INCIDENT_RUNBOOK_ALERT_ANCHOR_MISSING:${alertName}`,
+        paths.incidentRunbook,
+      );
+    }
+
+    // O Watchdog e o unico alerta cuja interpretacao mora FORA do MaWall: se o
+    // runbook nao disser que a ausencia e o alarme, o destino externo trata o
+    // batimento como ruido e silencia justamente a sonda do pipeline.
+    for (const marker of ["heartbeat", "ausência", "sonda externa"]) {
+      invariant(
+        incident.toLowerCase().includes(marker.toLowerCase()),
+        `WATCHDOG_INTERPRETATION_UNDOCUMENTED:${marker}`,
         paths.incidentRunbook,
       );
     }
@@ -752,6 +1269,96 @@ function composePublishedPorts(compose) {
     if (match) ports.push(match[1]);
   }
   return ports;
+}
+
+/**
+ * Recorta o bloco YAML cuja linha de cabecalho casa com `header`, ate a
+ * primeira linha de indentacao menor ou igual. Sem dependencia nova: o gate
+ * roda na raiz do repositorio, onde nao ha `node_modules` garantido.
+ */
+function yamlBlock(content, header) {
+  const lines = content.split(/\r?\n/);
+  const start = lines.findIndex((line) => header.test(line));
+  if (start < 0) return null;
+
+  const baseIndent = lines[start].length - lines[start].trimStart().length;
+  const block = [lines[start]];
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (!line.trim()) {
+      block.push(line);
+      continue;
+    }
+    if (line.length - line.trimStart().length <= baseIndent) break;
+    block.push(line);
+  }
+  return block.join("\n");
+}
+
+/** Itens de uma sequencia YAML, cada um com suas linhas filhas. */
+function sequenceItems(block) {
+  const items = [];
+  let current = null;
+  let itemIndent = null;
+
+  for (const line of block.split(/\r?\n/)) {
+    if (!line.trim() || line.trimStart().startsWith("#")) {
+      if (current) current.push(line);
+      continue;
+    }
+    const indent = line.length - line.trimStart().length;
+    const isItem = /^\s*-\s/.test(line);
+
+    if (isItem && (itemIndent === null || indent === itemIndent)) {
+      itemIndent ??= indent;
+      if (current) items.push(current.join("\n"));
+      current = [line];
+      continue;
+    }
+    if (current && indent > itemIndent) current.push(line);
+  }
+  if (current) items.push(current.join("\n"));
+  return items;
+}
+
+/**
+ * Quantos destinos cada receiver tem de fato. Conta `url_file`, nao a presenca
+ * de `webhook_configs:`, porque um `webhook_configs:` vazio tambem entrega zero.
+ */
+function receiverDestinationCounts(config) {
+  const counts = new Map();
+  const block = yamlBlock(config, /^receivers:\s*$/);
+  if (!block) return counts;
+
+  for (const item of sequenceItems(block)) {
+    const name = item.match(/^\s*-\s*name:\s*["']?([^\s"']+)/m)?.[1];
+    if (!name) continue;
+    counts.set(name, [...item.matchAll(/^\s+-?\s*url_file:\s*\S+/gm)].length);
+  }
+  return counts;
+}
+
+/** Pares `- key: X` / `action: delete` de um bloco de processador. */
+function deletedAttributeKeys(block) {
+  const keys = new Set();
+  for (const [, key] of block.matchAll(
+    /-\s+key:\s*["']?([^\s"']+)["']?\s*\r?\n\s+action:\s+delete\b/g,
+  )) {
+    keys.add(key);
+  }
+  return keys;
+}
+
+function durationSeconds(value) {
+  if (!value) return undefined;
+  const match = value.match(/^(\d+)([smhd])$/);
+  if (!match) return undefined;
+  const scale = { s: 1, m: 60, h: 3600, d: 86400 }[match[2]];
+  return Number(match[1]) * scale;
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 }
 
 function alertBlocks(rules) {

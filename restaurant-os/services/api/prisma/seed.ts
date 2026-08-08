@@ -16,6 +16,38 @@ import {
 } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
+import {
+  assertSafeResetTarget,
+  effectiveResetHost,
+  effectiveResetPort,
+} from '../src/database/reset-target-gate';
+
+/**
+ * SEED DEMO — cria o tenant `demo` / filial `matriz` com contas de senha
+ * conhecida e APAGA linhas (objetos do mapa da própria filial e movimentos de
+ * caixa criados por seeds anteriores).
+ *
+ * Três exigências antes de qualquer escrita:
+ *
+ *   1. BANCO LOCAL. `NODE_ENV === 'production'` era a única defesa, e ela
+ *      depende de alguém ter exportado a variável: um terminal apontado para o
+ *      banco de produção com `NODE_ENV` em branco passava direto e ganhava um
+ *      `admin@demo.com / admin123` dentro da base do cliente. Agora o
+ *      julgamento é o mesmo gate de host EFETIVO dos scripts destrutivos.
+ *   2. ALVO EXPLÍCITO. `demo` / `matriz` são constantes deste arquivo — o seed
+ *      nunca procura "a primeira filial". O alvo é AFIRMADO no log.
+ *   3. DRY-RUN por padrão. Sem `--execute` nada é escrito.
+ *
+ *   # ver o alvo (não escreve nada)
+ *   pnpm --dir services/api exec tsx prisma/seed.ts
+ *   # executar de verdade
+ *   pnpm --dir services/api exec tsx prisma/seed.ts --execute
+ *   # via prisma db seed
+ *   pnpm --dir services/api exec prisma db seed -- --execute
+ */
+
+const SEED_TENANT_SLUG = 'demo';
+const SEED_BRANCH_SLUG = 'matriz';
 
 const connectionString = process.env.DATABASE_URL;
 
@@ -32,6 +64,11 @@ if (
   );
 }
 
+// Host EFETIVO (`?host=` vence o hostname). Remoto exige o token explícito.
+assertSafeResetTarget(connectionString);
+
+const EXECUTE = process.argv.slice(2).includes('--execute');
+
 const adapter = new PrismaPg({
   connectionString,
 });
@@ -47,6 +84,26 @@ function addDays(date: Date, days: number) {
 }
 
 async function main() {
+  const host = effectiveResetHost(connectionString!);
+  const port = effectiveResetPort(connectionString!);
+  const database = decodeURIComponent(
+    new URL(connectionString!).pathname.replace(/^\//, ''),
+  );
+  console.log(
+    `[seed] escopo=tenant=${SEED_TENANT_SLUG} filial=${SEED_BRANCH_SLUG} ` +
+      `banco=${database}@${host}${port ? `:${port}` : ''} ` +
+      `modo=${EXECUTE ? 'EXECUTAR' : 'DRY-RUN'}`,
+  );
+
+  if (!EXECUTE) {
+    console.log(
+      '[seed] DRY-RUN: nada foi escrito. Este seed cria contas de senha conhecida ' +
+        'e apaga objetos do mapa e movimentos de caixa marcados como "seed". ' +
+        'Repita com --execute para aplicar.',
+    );
+    return;
+  }
+
   console.log('Iniciando seed completo do Restaurant OS...');
 
   const passwordHash = await argon2.hash('admin123');

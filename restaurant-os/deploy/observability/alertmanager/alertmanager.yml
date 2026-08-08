@@ -1,7 +1,22 @@
 global:
   resolve_timeout: 5m
 
+# ESCALONAMENTO.
+#
+# Um cano unico com um `repeat_interval` unico erra nos dois sentidos ao mesmo
+# tempo, e nenhum valor resolve os dois: 4h e tarde demais para uma violacao de
+# isolamento entre clientes (o dado ja vazou e o proximo pedido tambem vaza), e
+# frequente demais para latencia alta — que, repetida a noite toda, ensina o
+# plantao a ignorar a notificacao. O ruido nao apaga so a si mesmo: apaga o
+# sinal que importa, porque chegam pelo mesmo lugar.
+#
+# A ordem das sub-rotas e significativa: o Alertmanager entrega ao PRIMEIRO
+# `matchers` que casar. Batimento e falha de entrega antes de gravidade (as duas
+# rotas que vigiam o proprio aviso seriam engolidas pelo matcher de `severity`),
+# gravidade alta antes de baixa.
 route:
+  # Rede de seguranca: alerta sem `severity` reconhecida cai aqui em vez de
+  # desaparecer. Rota-pai que nao notifica e como nao ter alerta.
   receiver: plantao-webhook
   group_by:
     - alertname
@@ -9,25 +24,112 @@ route:
   group_wait: 15s
   group_interval: 5m
   repeat_interval: 4h
+  routes:
+    # 1. O batimento. Precisa de rota propria porque nao e incidente: agrupado
+    #    com os outros ele herdaria `group_interval` e ficaria minutos sem
+    #    aparecer, o que a sonda externa leria como pipeline morto. E precisa de
+    #    destino proprio porque o endpoint que recebe heartbeat NAO e uma caixa
+    #    de plantao — e um monitor que reclama do silencio, o oposto.
+    - receiver: heartbeat-watchdog
+      matchers:
+        - alertname = "Watchdog"
+      group_wait: 0s
+      group_interval: 1m
+      # Bem abaixo de qualquer janela de tolerancia externa razoavel (>= 5m):
+      # batimento mais lento que a janela produz alarme falso todo ciclo.
+      repeat_interval: 1m
 
+    # 2. Falha de ENTREGA. Precisa vir antes da rota de gravidade, senao o
+    #    matcher de gravidade a engole — e, sobretudo, precisa de destino
+    #    proprio: um alerta que denuncia cano quebrado nao pode sair pelo cano
+    #    que ele denuncia. `entrega-degradada` fala nos dois canais de plantao
+    #    ao mesmo tempo, entao basta um sobreviver para a noticia chegar. Se
+    #    nenhum sobreviver, o batimento tambem morreu e a sonda externa alarma.
+    - receiver: entrega-degradada
+      matchers:
+        - alertname = "MaWallAlertDeliveryFailing"
+      group_wait: 10s
+      group_interval: 5m
+      repeat_interval: 1h
+
+    # 3. Gravidade alta: dinheiro, dado de cliente ou pedido parando. Repeticao
+    #    curta porque o custo de insistir e menor que o de um alerta visto,
+    #    esquecido e nunca reaberto.
+    - receiver: plantao-critico
+      matchers:
+        - severity =~ "critical|sev0|sev1"
+      group_wait: 10s
+      group_interval: 2m
+      repeat_interval: 30m
+
+    # 4. Degradacao: precisa ser vista no expediente, nao as 3h da manha.
+    #    Repeticao longa e o que mantem o canal critico acima como sinal.
+    - receiver: plantao-webhook
+      matchers:
+        - severity =~ "warning|info"
+      group_wait: 60s
+      group_interval: 10m
+      repeat_interval: 12h
+
+# Os destinos reais moram em ARQUIVO, nunca aqui: `url_file` e lido no envio,
+# entao rotacionar o webhook nao exige rebuild nem commit — e colar a URL
+# literal reprovaria o gate de higiene de segredo, que varre deploy/observability.
+#
+# Enquanto ninguem preencher os arquivos, os placeholders apontam para
+# 127.0.0.1:5001, que nao existe dentro do container. A entrega falha ALTO no log
+# do Alertmanager em vez de sumir: e a diferenca entre "ninguem foi avisado" e
+# "ninguem percebeu que ninguem foi avisado".
+#
+# PAREDE EXTERNA (BLK-ALERT-OWNER-001): apontar estes tres arquivos para um
+# destino humano real depende de conta de provedor, que e decisao do dono. O
+# roteamento abaixo esta completo e testado; so o endereco final falta.
 receivers:
-  # O destino real mora em ARQUIVO, nunca aqui: `url_file` e lido no envio, entao
-  # rotacionar o webhook nao exige rebuild nem commit — e colar a URL literal
-  # reprovaria o gate de higiene de segredo, que varre deploy/observability.
-  #
-  # Enquanto ninguem preencher o arquivo apontado por ALERT_WEBHOOK_URL_FILE, o
-  # placeholder aponta para 127.0.0.1:5001, que nao existe dentro do container.
-  # A entrega falha ALTO no log do Alertmanager em vez de sumir: e a diferenca
-  # entre "ninguem foi avisado" e "ninguem percebeu que ninguem foi avisado".
+  # Plantao padrao: warning, info e qualquer coisa sem gravidade reconhecida.
   - name: plantao-webhook
     webhook_configs:
-      # `resolved` tambem: sem ele o plantao e acordado e nunca informado de que
-      # o incidente terminou — e a proxima ocorrencia vira ruido ignorado.
+      # `send_resolved` tambem: sem ele o plantao e acordado e nunca informado
+      # de que o incidente terminou — e a proxima ocorrencia vira ruido ignorado.
       - send_resolved: true
         url_file: /run/secrets/alert_webhook_url
         max_alerts: 20
 
-  # Receiver sem integracao, para a maquina que deliberadamente nao deve
-  # notificar ninguem (revisao de regra, demo). Apontar `route.receiver` para ca
-  # e uma decisao explicita e reversivel; deixou de ser o default.
-  - name: null-local
+  # Gravidade alta. Destino SEPARADO de proposito: e o unico que justifica
+  # acordar alguem, e separa-lo permite que o dono escolha um canal mais
+  # barulhento (telefone, push) sem transformar todo warning em ligacao.
+  - name: plantao-critico
+    webhook_configs:
+      - send_resolved: true
+        url_file: /run/secrets/alert_webhook_url_critical
+        # Teto menor que o do plantao padrao: numa tempestade de alertas
+        # criticos, entregar 5 rapido vale mais que montar um lote de 20.
+        max_alerts: 5
+
+  # Batimento. NAO e canal de plantao: quem recebe aqui e um monitor externo
+  # que alarma quando o POST PARA de chegar. Ver docs/resposta-a-incidentes.md#watchdog.
+  - name: heartbeat-watchdog
+    webhook_configs:
+      # `send_resolved: false` de proposito: o Watchdog nunca resolve, entao a
+      # notificacao de resolucao so poluiria a sonda.
+      - send_resolved: false
+        url_file: /run/secrets/alert_heartbeat_url
+        max_alerts: 1
+
+  # Falha de entrega, em difusao. Os dois canais de plantao de proposito: o
+  # alerta esta dizendo que ALGUM destino parou de aceitar POST, e mandar essa
+  # noticia por um destino so e apostar que nao foi justo aquele. O batimento
+  # fica de fora — quem recebe la e uma sonda, nao uma pessoa.
+  - name: entrega-degradada
+    webhook_configs:
+      - send_resolved: true
+        url_file: /run/secrets/alert_webhook_url_critical
+        max_alerts: 5
+      - send_resolved: true
+        url_file: /run/secrets/alert_webhook_url
+        max_alerts: 5
+
+# Nao existe receiver mudo aqui de proposito. Um `- name: null-local` sem
+# integracao e sintaxe valida que entrega ZERO, e apontar a rota-pai para ele
+# desmonta o escalonamento inteiro com uma linha — sem quebrar nada que se possa
+# ver. O gate (`check-operations-contract.mjs`) exige bloco de entrega em todo
+# receiver alcancavel por roteamento: silenciar um canal passou a ser uma
+# mudanca de contrato, que aparece no diff, em vez de um ajuste de config.

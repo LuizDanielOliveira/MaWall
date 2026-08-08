@@ -90,6 +90,8 @@ services:
       - alertmanager_data:/alertmanager
     secrets:
       - alert_webhook_url
+      - alert_webhook_url_critical
+      - alert_heartbeat_url
     tmpfs:
       - /tmp:size=16m,mode=1777
     networks:
@@ -257,3 +259,11 @@ secrets:
   # nao com a ilusao de que o plantao esta coberto.
   alert_webhook_url:
     file: ${ALERT_WEBHOOK_URL_FILE:-./secrets/alert-webhook-url.dev}
+  # Destino de gravidade alta, separado do plantao padrao para que o dono possa
+  # escolher um canal mais barulhento sem transformar todo warning em ligacao.
+  alert_webhook_url_critical:
+    file: ${ALERT_WEBHOOK_URL_CRITICAL_FILE:-./secrets/alert-webhook-url-critical.dev}
+  # Batimento do dead-man switch. Este NAO e um canal de plantao: quem recebe e
+  # uma sonda externa que alarma quando o POST para de chegar.
+  alert_heartbeat_url:
+    file: ${ALERT_HEARTBEAT_URL_FILE:-./secrets/alert-heartbeat-url.dev}

@@ -29,7 +29,13 @@ fi
 
 echo "==> construindo a imagem do ambiente do CI"
 docker build -t "$IMAGE" -f - "$REPO_ROOT" <<'DOCKERFILE'
-FROM node:22-bookworm-slim
+# Mesma versao EXATA de package.json#engines e dos workflows. A tag flutuante
+# da major deixava a imagem que grava a baseline andar sozinha: a baseline
+# compara geometria com tolerancia de 8px, entao trocar a minor do runtime por
+# baixo dos panos vira vermelho de CI que nao aponta para nenhuma mudanca de
+# codigo. `pnpm check:deploy-contract` reprova a divergencia — inclusive a tag
+# escrita em comentario, como este bloco descobriu ao ser escrito.
+FROM node:22.23.1-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl gnupg fonts-liberation libasound2 libatk-bridge2.0-0 \
       libatk1.0-0 libcups2 libdbus-1-3 libdrm2 libgbm1 libgtk-3-0 libnspr4 \

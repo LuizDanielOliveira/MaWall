@@ -20,6 +20,7 @@ import { RedisRealtimeEffectPublisher } from '../domain-events/redis-realtime-ef
 import { AlertsEngineService } from '../operational-alerts/alerts-engine.service';
 import { LoadMonitorService } from '../operational-load/load-monitor.service';
 import { ProjectionScheduler } from '../projections/projection.scheduler';
+import { PublicOrderExpiryService } from '../public-store/public-order-expiry.service';
 import { WebhookDeliveryService } from '../webhooks/webhook-delivery.service';
 import { IntegrationSyncService } from '../integrations/integration-sync.service';
 import {
@@ -61,6 +62,8 @@ export class BackgroundJobProcessor {
     private readonly webhookDelivery?: WebhookDeliveryService,
     @Optional()
     private readonly integrationSync?: IntegrationSyncService,
+    @Optional()
+    private readonly publicOrderExpiry?: PublicOrderExpiryService,
   ) {}
 
   async process(
@@ -250,6 +253,18 @@ export class BackgroundJobProcessor {
         }
         return { ...result };
       }
+      case BackgroundJobName.PublicOrderExpire: {
+        if (!this.publicOrderExpiry) {
+          throw new Error('Public order expiry worker is unavailable');
+        }
+        // `scheduledAt`, nao `new Date()`: o instante logico do slot e o mesmo
+        // para todas as filiais da varredura.
+        const result = await this.publicOrderExpiry.expireDue(
+          scheduledAt,
+          execution,
+        );
+        return { ...result };
+      }
       case BackgroundJobName.SinapsePatternRefresh: {
         return {
           ...(await this.patternCycle.tick(scheduledAt, {
@@ -309,6 +324,13 @@ export class BackgroundJobProcessor {
         return shouldScheduleLoadMonitor(this.config);
       case BackgroundJobName.OperationalAlertsScan:
         return shouldScheduleAlertsEngine(this.config);
+      case BackgroundJobName.PublicOrderExpire:
+        // `auto` liga: um ticket que nunca expira e pior que uma varredura que
+        // roda para nada. Desligar exige dizer `false`.
+        return (
+          this.config.get<string>('PUBLIC_ORDER_EXPIRY_ENABLED', 'auto') !==
+          'false'
+        );
       case BackgroundJobName.SinapsePatternRefresh:
         return shouldSchedulePatternMonitor(this.config);
       case BackgroundJobName.SinapseOutcomeEvaluate:

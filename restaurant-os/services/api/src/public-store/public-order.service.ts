@@ -31,7 +31,14 @@ import {
 
 /** Tempo mínimo de preenchimento aceito. Ver `elapsedMs` no DTO. */
 const MIN_FILL_MS = 3_000;
-/** Ticket não revisado neste prazo vira EXPIRED por job. */
+/**
+ * Ticket não revisado neste prazo vira EXPIRED.
+ *
+ * Quem faz isso acontecer é `PublicOrderExpiryService`, registrado como o job
+ * de fundo `public-order.expire`. A frase esteve aqui por meses descrevendo um
+ * job que não existia em nenhum arquivo do repositório: `expiresAt` era gravado
+ * e ninguém lia a coluna.
+ */
 const TICKET_TTL_HOURS = 6;
 
 export type PublicOrderAccepted = {
@@ -321,26 +328,91 @@ export class PublicOrderService {
         error.code === 'P2002'
       ) {
         // Duplo-toque ou reenvio: devolve o pedido que já existe em vez de
-        // criar um segundo. O token não é reemitido — quem tem o original
-        // continua acompanhando; quem não tem não deveria receber um.
-        const existing = await this.prisma.publicOrderTicket.findFirst({
-          where: {
-            tenantId: store.tenantId,
-            branchId: store.branchId,
-            clientRequestId: dto.clientRequestId,
-          },
-          select: { status: true, totalCents: true },
-        });
-        if (existing) {
-          return {
-            trackingToken: token,
-            status: existing.status,
-            totalCents: existing.totalCents,
-          };
-        }
+        // criar um segundo.
+        return this.resumeExistingTicket(store, dto, hash, token, totalCents);
       }
       throw error;
     }
+  }
+
+  /**
+   * O retry devolve um token VIVO — não um token de aparência perfeita.
+   *
+   * O defeito que isto corrige: a colisão da unique abortava a transação, então
+   * o hash do token recém-sorteado nunca chegava ao banco; mesmo assim a
+   * resposta devolvia esse token. O cliente recebia 202 e um 404 garantido em
+   * `GET /t/:token`, e o comentário desta linha afirmava "o token não é
+   * reemitido" — descrevendo uma intenção que o código não implementava.
+   *
+   * O token original NÃO é recuperável: a coluna guarda o SHA-256, de propósito.
+   * Então a saída honesta é REEMITIR: a linha passa a guardar o hash do token
+   * que está sendo devolvido agora. Consequência declarada: a coluna é única, um
+   * ticket tem UM token vivo, e o último envio bem-sucedido é quem fica com o
+   * link. Numa dupla submissão simultânea do mesmo aparelho, quem perder a
+   * corrida fica com um token morto — situação estritamente melhor que a
+   * anterior, em que TODO retry saía com um.
+   *
+   * Duas condições antes de reemitir:
+   *
+   *   - o ticket alvo é o do MESMO tenant e da MESMA filial (o `where` carrega
+   *     os dois, como todo acesso deste módulo);
+   *   - o total recalculado bate com o total gravado. `clientRequestId` vem do
+   *     navegador do cliente e a tela sorteia um novo a cada envio concluído,
+   *     então um retry legítimo reproduz a mesma sacola. Quem chegar com o id de
+   *     outra pessoa e uma sacola diferente não gira o token dela: recebe 409.
+   */
+  private async resumeExistingTicket(
+    store: ResolvedStore,
+    dto: CreatePublicOrderDto,
+    hash: string,
+    token: string,
+    totalCents: number,
+  ): Promise<PublicOrderAccepted> {
+    const existing = await this.prisma.publicOrderTicket.findFirst({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        clientRequestId: dto.clientRequestId,
+      },
+      select: { id: true, status: true, totalCents: true },
+    });
+
+    // A unique disparou e a linha não está lá: só acontece se algo a removeu
+    // entre o INSERT e esta leitura. Não há caminho que remova, e inventar uma
+    // resposta de sucesso aqui devolveria de novo um token morto.
+    if (!existing) {
+      throw new ConflictException(
+        'Nao foi possivel confirmar este pedido. Tente novamente.',
+      );
+    }
+
+    if (existing.totalCents !== totalCents) {
+      throw new ConflictException(
+        'Este pedido ja foi enviado com outro conteudo',
+      );
+    }
+
+    const rotated = await this.prisma.publicOrderTicket.updateMany({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        clientRequestId: dto.clientRequestId,
+        id: existing.id,
+      },
+      data: { trackingTokenHash: hash },
+    });
+
+    if (rotated.count === 0) {
+      throw new ConflictException(
+        'Nao foi possivel confirmar este pedido. Tente novamente.',
+      );
+    }
+
+    return {
+      trackingToken: token,
+      status: existing.status,
+      totalCents: existing.totalCents,
+    };
   }
 
   /**

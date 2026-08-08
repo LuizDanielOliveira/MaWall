@@ -69,7 +69,10 @@
     "check:web:i18n:update": "node ./scripts/check-i18n-adoption.mjs --update-baseline",
     "check:web:i18n:rebaseline": "node ./scripts/check-i18n-adoption.mjs --update-baseline --allow-regression",
     "check:public-store-isolation": "node scripts/check-public-store-isolation.mjs",
-    "check:prod:headers": "node ./scripts/check-production-headers.mjs"
+    "check:prod:headers": "node ./scripts/check-production-headers.mjs",
+    "check:release:identity": "node ./scripts/check-release-identity.mjs",
+    "check:published-sha": "node ./scripts/check-published-sha.mjs",
+    "check:published-sha:strict": "node ./scripts/check-published-sha.mjs --strict"
   },
   "devDependencies": {
     "prettier": "latest",

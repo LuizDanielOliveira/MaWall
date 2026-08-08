@@ -10,6 +10,7 @@ import { ObservabilityModule } from '../observability/observability.module';
 import { OperationalAlertsModule } from '../operational-alerts/operational-alerts.module';
 import { OperationalLoadModule } from '../operational-load/operational-load.module';
 import { ProjectionsModule } from '../projections/projections.module';
+import { PublicStoreModule } from '../public-store/public-store.module';
 import { WebhooksModule } from '../webhooks/webhooks.module';
 import { IntegrationsModule } from '../integrations/integrations.module';
 import { BackgroundJobLeaseService } from './background-job-lease.service';
@@ -34,6 +35,7 @@ import { BackgroundJobsService } from './background-jobs.service';
     CoreAiModule,
     WebhooksModule,
     IntegrationsModule,
+    PublicStoreModule,
   ],
   controllers: [
     BackgroundJobsController,

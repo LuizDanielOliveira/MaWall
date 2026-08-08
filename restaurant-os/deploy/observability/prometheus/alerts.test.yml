@@ -4,6 +4,78 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
+  # O dead-man switch e o unico alerta cujo teste precisa provar que ele
+  # DISPARA — e que continua disparando. Um Watchdog quebrado nao produz erro:
+  # produz silencio permanente, que o destino externo leria como "pipeline
+  # morto" para sempre (alarme falso eterno, logo silenciado) ou, se ninguem
+  # armou a sonda, como "tudo bem" para sempre.
+  #
+  # A serie de entrada e um enchimento inerte, com nome que nenhuma regra deste
+  # arquivo referencia: nenhuma metrica REAL do MaWall existe neste cenario. E
+  # essa ausencia que da valor ao teste — se alguem trocar `vector(1)` por
+  # qualquer expressao sobre serie de aplicacao, ela nao existe aqui, o alerta
+  # nao dispara e o teste fica vermelho na hora.
+  - name: the dead-man switch fires without any application metric and never stops
+    interval: 1m
+    input_series:
+      - series: promtool_watchdog_placeholder
+        values: "0x35"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels:
+              severity: none
+            exp_annotations:
+              summary: MaWall alert pipeline is alive
+              description: This alert always fires and never indicates a problem. Its ABSENCE at the external heartbeat endpoint is the alarm - it means Prometheus, Alertmanager or the delivery route stopped working, and no other alert in this file can be trusted while it is missing.
+              runbook: docs/resposta-a-incidentes.md#watchdog
+      - eval_time: 30m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels:
+              severity: none
+            exp_annotations:
+              summary: MaWall alert pipeline is alive
+              description: This alert always fires and never indicates a problem. Its ABSENCE at the external heartbeat endpoint is the alarm - it means Prometheus, Alertmanager or the delivery route stopped working, and no other alert in this file can be trusted while it is missing.
+              runbook: docs/resposta-a-incidentes.md#watchdog
+
+  # O complemento do batimento. O Watchdog sai por outra rota e outra URL, entao
+  # ele continua verde enquanto o canal de plantao devolve 404 em todo POST — e
+  # a falha so existe no log do container, que e onde as coisas vao para nao
+  # serem lidas. Este teste prova as DUAS metades: um cano que falhou duas vezes
+  # e retentativa (nao alarma) e um cano morto (alarma).
+  - name: one retried notification failure does not page anybody
+    interval: 1m
+    input_series:
+      # Uma falha isolada e o contador parado: a retentativa do Alertmanager
+      # entregou. Acordar o plantao por isso e o comeco da fadiga que faz o
+      # SEV0 seguinte ser ignorado.
+      - series: 'alertmanager_notifications_failed_total{integration="webhook"}'
+        values: "0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: MaWallAlertDeliveryFailing
+        exp_alerts: []
+
+  - name: a dead notification channel is reported even with the heartbeat green
+    interval: 1m
+    input_series:
+      # Cano morto: toda tentativa falha, inclusive as do proprio batimento.
+      - series: 'alertmanager_notifications_failed_total{integration="webhook"}'
+        values: "0+1x20"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: MaWallAlertDeliveryFailing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              integration: webhook
+            exp_annotations:
+              summary: MaWall cannot deliver alerts to an on-call destination
+              description: Alertmanager has failed to deliver notifications repeatedly in the last ten minutes. Some incident channel is accepting no POST - the heartbeat can stay green while nobody is being paged.
+              runbook: docs/resposta-a-incidentes.md#mawallalertdeliveryfailing
+
   - name: critical platform and queue alerts fire after their hold periods
     interval: 1m
     input_series:
