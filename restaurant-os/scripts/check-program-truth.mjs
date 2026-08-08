@@ -158,8 +158,17 @@ if (readme) {
   const declaredTotal = Number(metadata(readme, "p0_total"));
   const declaredOpen = Number(metadata(readme, "p0_open"));
 
+  // O padrao e montado a partir de string, e nao escrito como literal, porque
+  // a sequencia `--` seguida de `>` dentro do fonte faz o parser do semgrep
+  // ler o resto da linha como comentario HTML legado do JavaScript: o arquivo
+  // vira "PartialParsing" e, com `--strict`, reprova o job de seguranca
+  // inteiro (custou um ciclo em 08/08/2026). `new RegExp` sobre string
+  // constante nao e avaliacao dinamica de codigo — nao ha `eval` nem
+  // `Function` aqui.
+  const MARK_OPEN = "<!-- p0-table:start --" + ">";
+  const MARK_CLOSE = "<!-- p0-table:end --" + ">";
   const table = readme.match(
-    /<!-- p0-table:start -->([\s\S]*?)<!-- p0-table:end -->/u,
+    new RegExp(`${MARK_OPEN}([\\s\\S]*?)${MARK_CLOSE}`, "u"),
   );
 
   if (!table) {
