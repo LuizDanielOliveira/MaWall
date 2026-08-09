@@ -43,6 +43,14 @@
  * `apps/web/src/lib/web-quality-aggregator.test.mjs` congela a lista de gates
  * soft e exige motivo escrito em cada um, então adicionar o segundo é um ato
  * deliberado e revisável.
+ *
+ * ESTADO EM 09/08/2026: a lista está VAZIA — os doze gates reprovam. `journey` e
+ * `firefox`, os dois que nasceram soft, foram promovidos depois de passarem no
+ * runner de verdade (journey em três execuções consecutivas do CI, firefox em
+ * duas — duas porque o modo de falha temido nele era ambiental, e ambiente que
+ * funciona uma vez ainda pode ser sorte). A máquina do `soft` continua aqui,
+ * testada, porque ela é a porta certa para o PRÓXIMO gate novo; o que acabou
+ * foi o estoque, não o mecanismo.
  */
 
 import { spawn } from "node:child_process";
@@ -86,28 +94,31 @@ export const GATES = [
   // do salão no navegador — abrir mesa, lançar item, pedir conta, receber,
   // fechar — em pt-BR e en-US, e passa pelas telas SEM dado. Um viewport e um
   // tema por decisão de custo (a razão está no cabeçalho do script).
+  // PROMOVIDO A BLOQUEANTE EM 09/08/2026. Ele nasceu `soft` porque nunca tinha
+  // rodado no runner: o Chromium de lá é outro binário, em outra janela, e este
+  // gate depende de geometria de ponteiro (converte cliente→janela visual a
+  // cada toque). Estrear bloqueando faria a primeira execução no ambiente real
+  // acontecer no merge. Já não é o caso — `PASS journey` em TRÊS execuções
+  // consecutivas do CI (`9dbe043c` 12.2s, `49f6d7b6` 12.4s, `8dcc130b` 11.6s,
+  // Chrome/150.0.7871.128 no runner). A condição de promoção escrita aqui era
+  // "depois do primeiro PASS no CI"; ela foi cumprida com folga.
   {
     id: "journey",
     script: "check-web-journey-smoke.mjs",
     slow: true,
-    soft:
-      "Verde localmente cinco execuções seguidas (~15s cada, Chrome/151 em Windows), mas nunca " +
-      "executado no runner do CI: o Chromium de lá é outro binário, em outra janela, e este gate " +
-      "depende de geometria de ponteiro (converte cliente→janela visual a cada toque). Estrear " +
-      "bloqueando faria a PRIMEIRA execução no ambiente real acontecer no merge, e CI vermelho aqui " +
-      "é bloqueio de deploy (o Railway só promove com check suite verde). Promova apagando este " +
-      "campo depois do primeiro `PASS journey` no CI.",
   },
+  // PROMOVIDO A BLOQUEANTE EM 09/08/2026, um passo atrás do journey e por isso
+  // com a régua igual: ele nasceu `soft` por nunca ter falado com um Gecko de
+  // verdade — nem o dialeto BiDi (session.new, browsingContext.*,
+  // script.addPreloadScript/evaluate) nem a presença do binário no runner. Em
+  // `9dbe043c` ele ERA o único soft vermelho; depois do provisionamento
+  // explícito no ci.yml passou em DUAS execuções seguidas (`49f6d7b6` 26.5s,
+  // `8dcc130b` 9.5s). Duas, e não uma, porque o modo de falha que se temia aqui
+  // era ambiental — e ambiente que funciona uma vez ainda pode ser sorte.
   {
     id: "firefox",
     script: "check-web-firefox-smoke.mjs",
     slow: true,
-    soft:
-      "Nunca executado contra um Gecko real: nem o dialeto BiDi (session.new, browsingContext.*, " +
-      "script.addPreloadScript/evaluate), nem a presenca do binario no runner — a maquina de " +
-      "desenvolvimento onde ele foi escrito nao tem Firefox. Estrear bloqueando faria a PRIMEIRA " +
-      "execucao acontecer no merge, e CI vermelho aqui e bloqueio de deploy (o Railway so promove " +
-      "com check suite verde). Promova apagando este campo depois do primeiro `PASS firefox` no CI.",
   },
 ];
 

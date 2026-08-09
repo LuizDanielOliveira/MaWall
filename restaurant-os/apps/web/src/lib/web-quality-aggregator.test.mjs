@@ -17,6 +17,24 @@ const gate = (id) => GATES.find((candidate) => candidate.id === id);
 const result = (id, code) => ({ ...gate(id), code, durationMs: 1 });
 
 /**
+ * Um gate soft SINTETICO para os testes da maquinaria.
+ *
+ * Ate 09/08/2026 esses testes usavam o `firefox` real como cobaia — e quando ele
+ * foi promovido a bloqueante, quatro testes de maquinaria quebraram junto,
+ * sem que a maquinaria tivesse mudado nada. Amarrar a prova de "soft vermelho
+ * nao reprova" a qual gate por acaso esta soft hoje e o mesmo erro que este
+ * arquivo existe para nao repetir: prova acoplada ao acaso da configuracao.
+ * A catraca (qual gate e soft) continua congelada abaixo, e separada.
+ */
+const softSintetico = (code) => ({
+  id: "cobaia",
+  script: "nao-existe.mjs",
+  soft: "gate sintetico dos testes de maquinaria — nunca entra em GATES",
+  code,
+  durationMs: 1,
+});
+
+/**
  * ─────────────────────────────────────────────────────────────────────────────
  * POR QUE ESTE ARQUIVO EXISTE
  *
@@ -37,10 +55,8 @@ const result = (id, code) => ({ ...gate(id), code, durationMs: 1 });
 
 test("todo gate soft carrega o motivo escrito de ainda nao bloquear", () => {
   const soft = GATES.filter((candidate) => candidate.soft);
-  assert.ok(
-    soft.length > 0,
-    "nenhum gate soft: este contrato ficou sem objeto",
-  );
+  // A lista pode estar VAZIA — e desde 09/08/2026 ela esta. O que a regra
+  // manda e que, se alguem voltar a adicionar um, venha com motivo escrito.
   for (const candidate of soft) {
     assert.equal(
       typeof candidate.soft,
@@ -55,28 +71,28 @@ test("todo gate soft carrega o motivo escrito de ainda nao bloquear", () => {
 });
 
 /**
- * O orcamento de gates nao-bloqueantes e uma catraca que so encolhe. Se
- * `soft` virar um lugar confortavel para deixar gate quebrado, o agregador
- * inteiro perde sentido.
+ * O orcamento de gates nao-bloqueantes e uma catraca que so encolhe, e em
+ * 09/08/2026 ela chegou a ZERO: `journey` e `firefox` foram promovidos depois de
+ * passarem no runner de verdade (journey em tres execucoes consecutivas,
+ * firefox em duas). A partir daqui, adicionar um gate soft e um ato deliberado
+ * que precisa MEXER nesta lista — nao um efeito colateral de esquecer o campo.
  */
 test("a lista de gates soft e exatamente a que foi justificada", () => {
   assert.deepEqual(
     GATES.filter((candidate) => candidate.soft).map(
       (candidate) => candidate.id,
     ),
-    ["journey", "firefox"],
+    [],
   );
 });
 
 /**
- * O smoke de JORNADA entra pela mesma porta e pela mesma razao: ele ja rodou
- * verde cinco vezes seguidas na maquina onde foi escrito, e nenhuma vez no
- * runner do CI — que tem outro binario de Chromium, outra janela e, portanto,
- * outra geometria de ponteiro. A diferenca para o Firefox e que aqui o gate
- * cobre um bloco INTEIRO do veredito (jornada em navegador, pt-BR/en-US e
- * estado vazio), entao deixa-lo de fora custaria mais que deixa-lo soft.
+ * O smoke de JORNADA cobre um bloco INTEIRO do veredito (jornada em navegador,
+ * pt-BR/en-US e estado vazio), e desde 09/08/2026 ele REPROVA. Nasceu soft
+ * porque depende de geometria de ponteiro e nunca tinha visto o Chromium do
+ * runner; passou la em `9dbe043c`, `49f6d7b6` e `8dcc130b`.
  */
-test("o smoke de jornada esta registrado — e ainda nao bloqueia", () => {
+test("o smoke de jornada bloqueia — ja passou no runner", () => {
   const journey = gate("journey");
   assert.ok(journey, "gate journey sumiu do agregador");
   assert.equal(journey.script, "check-web-journey-smoke.mjs");
@@ -84,9 +100,10 @@ test("o smoke de jornada esta registrado — e ainda nao bloqueia", () => {
     journey.slow,
     "a jornada roda navegador: precisa estar marcada como lenta",
   );
-  assert.ok(
+  assert.equal(
     journey.soft,
-    "journey voltou a bloquear sem ter passado uma vez no CI",
+    undefined,
+    "journey voltou a ser soft: so volte com motivo escrito e uma execucao vermelha que justifique",
   );
 });
 
@@ -96,40 +113,51 @@ test("a jornada roda ANTES do segundo motor, e depois dos gates estaticos", () =
   assert.ok(ids.indexOf("journey") < ids.indexOf("firefox"));
 });
 
-test("o smoke de Firefox esta registrado — e ainda nao bloqueia", () => {
+/**
+ * O Firefox foi o caso que deu origem a este arquivo: entrou bloqueando sem
+ * nunca ter falado com um Gecko real. Ele volta a bloquear agora pelo caminho
+ * certo — depois de DUAS execucoes verdes no runner, e nao uma, porque o modo
+ * de falha temido aqui era ambiental, e ambiente que funciona uma vez ainda
+ * pode ser sorte.
+ */
+test("o smoke de Firefox bloqueia — ja passou no runner, duas vezes", () => {
   const firefox = gate("firefox");
   assert.ok(firefox, "gate firefox sumiu do agregador");
   assert.equal(firefox.script, "check-web-firefox-smoke.mjs");
-  assert.ok(firefox.soft, "firefox voltou a bloquear sem ter passado uma vez");
+  assert.equal(
+    firefox.soft,
+    undefined,
+    "firefox voltou a ser soft: so volte com motivo escrito e uma execucao vermelha que justifique",
+  );
 });
 
 test("gate soft vermelho NAO reprova a execucao", () => {
   const summary = summarizeGateResults(
-    [result("bundle", 0), result("firefox", 1)],
+    [result("bundle", 0), softSintetico(1)],
     new Set(),
   );
 
   assert.equal(summary.exitCode, 0);
   assert.deepEqual(
     summary.softFailures.map((row) => row.id),
-    ["firefox"],
+    ["cobaia"],
   );
   assert.deepEqual(summary.hardFailures, []);
 });
 
 test("gate soft vermelho continua VISIVEL — nao vira verde", () => {
   const summary = summarizeGateResults(
-    [result("bundle", 0), result("firefox", 1)],
+    [result("bundle", 0), softSintetico(1)],
     new Set(),
   );
 
-  assert.equal(summary.marks.firefox, "SOFT");
+  assert.equal(summary.marks.cobaia, "SOFT");
   assert.equal(summary.marks.bundle, "PASS");
 });
 
 test("gate bloqueante vermelho reprova, como sempre reprovou", () => {
   const summary = summarizeGateResults(
-    [result("bundle", 1), result("firefox", 0)],
+    [result("bundle", 1), softSintetico(0)],
     new Set(),
   );
 
@@ -142,7 +170,7 @@ test("gate bloqueante vermelho reprova, como sempre reprovou", () => {
 
 test("soft nao mascara bloqueante: os dois aparecem, e a saida e nao-zero", () => {
   const summary = summarizeGateResults(
-    [result("a11y", 1), result("firefox", 1)],
+    [result("a11y", 1), softSintetico(1)],
     new Set(),
   );
 
@@ -153,33 +181,31 @@ test("soft nao mascara bloqueante: os dois aparecem, e a saida e nao-zero", () =
   );
   assert.deepEqual(
     summary.softFailures.map((row) => row.id),
-    ["firefox"],
+    ["cobaia"],
   );
 });
 
 /**
- * A PROMOCAO. Depois da primeira execucao verde contra um Gecko real, tirar o
- * `soft` da entrada e o passo definitivo; ate la, esta variavel permite exigir
- * o gate num job especifico (ou num rerun) sem editar o codigo.
+ * A PROMOCAO PONTUAL. Apagar o campo `soft` e o passo definitivo (foi o que
+ * `journey` e `firefox` receberam em 09/08/2026); esta variavel continua sendo
+ * o caminho para exigir um gate soft NOVO num job especifico ou num rerun, sem
+ * editar codigo — e por isso ela segue provada mesmo com a lista vazia.
  */
 test("WEB_QUALITY_ENFORCE promove um gate soft a bloqueante", () => {
-  const enforced = enforcedGateIds({ WEB_QUALITY_ENFORCE: "firefox" });
-  const summary = summarizeGateResults([result("firefox", 1)], enforced);
+  const enforced = enforcedGateIds({ WEB_QUALITY_ENFORCE: "cobaia" });
+  const summary = summarizeGateResults([softSintetico(1)], enforced);
 
   assert.equal(summary.exitCode, 1);
   assert.deepEqual(
     summary.hardFailures.map((row) => row.id),
-    ["firefox"],
+    ["cobaia"],
   );
   assert.deepEqual(summary.softFailures, []);
 });
 
 test("WEB_QUALITY_ENFORCE=all promove todos de uma vez", () => {
   const enforced = enforcedGateIds({ WEB_QUALITY_ENFORCE: "all" });
-  assert.equal(
-    summarizeGateResults([result("firefox", 1)], enforced).exitCode,
-    1,
-  );
+  assert.equal(summarizeGateResults([softSintetico(1)], enforced).exitCode, 1);
 });
 
 test("sem a variavel, nada e promovido por acidente", () => {
