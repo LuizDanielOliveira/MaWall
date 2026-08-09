@@ -754,8 +754,11 @@ const enUS: TranslationResource = {
     conn: {
       demo: "Demo",
       live: "Realtime active",
-      reconnecting: "Reconnecting · orders preserved",
-      offline: "No connection · queue preserved",
+      // Ver o comentario longo no catalogo pt-BR: estes dois textos prometiam
+      // uma fila offline que o KDS nao tem. Traduzir uma promessa falsa para o
+      // ingles so faz a mentira viajar mais longe.
+      reconnecting: "Reconnecting · the board stays on screen",
+      offline: "No connection · nothing is saved now",
       stale: "Last update {{minutes}} min ago",
     },
     snd: {

@@ -747,8 +747,18 @@ const ptBR = {
     conn: {
       demo: "Demonstração",
       live: "Tempo real ativo",
-      reconnecting: "Reconectando · pedidos preservados",
-      offline: "Sem conexão · fila preservada",
+      // ESTES DOIS TEXTOS MENTIAM, e a mentira era cara. Diziam "pedidos
+      // preservados" e "fila preservada" para o cozinheiro — mas o KDS NAO tem
+      // fila offline: cada toque (iniciar, pronto, entregar, passe por item) e
+      // um fetch direto que, sem rede, morre num toast. Quem lia "fila
+      // preservada" continuava batendo nos cartoes acreditando que o trabalho
+      // seria enviado depois, e ele nao era. Uma tela que promete durabilidade
+      // que nao tem e pior que uma tela que admite estar offline.
+      // A fila de verdade e trabalho em aberto (o kernel @restaurant-os/
+      // offline-sync existe, mas so o modo garcom o instancia); ate ela chegar,
+      // o texto diz o que e verdade hoje.
+      reconnecting: "Reconectando · o painel segue na tela",
+      offline: "Sem conexão · nada é salvo agora",
       stale: "Última atualização há {{minutes}} min",
     },
     snd: {
