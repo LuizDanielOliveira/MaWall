@@ -1,7 +1,7 @@
 # Paredes externas — 20 blockers, agrupados por quem age
 
 ```yaml
-generated_at: 2026-08-08
+generated_at: 2026-08-09
 blockers_total: 20
 source: blockers.yml (control plane, somente leitura)
 source_snapshot_sha: d303acceccaf5fd116e986909709a283d9aa2390

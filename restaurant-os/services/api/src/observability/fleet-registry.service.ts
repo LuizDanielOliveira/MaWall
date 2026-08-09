@@ -1,0 +1,254 @@
+import {
+  Injectable,
+  Logger,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import Redis from 'ioredis';
+import { randomUUID } from 'node:crypto';
+import {
+  computeConfigFingerprint,
+  resolveBuildIdentity,
+} from '../config/build-identity';
+import {
+  FLEET_KEY_PATTERN,
+  type FleetMember,
+  HEARTBEAT_INTERVAL_MS,
+  MEMBER_TTL_SECONDS,
+  fleetMemberKey,
+  parseFleetMember,
+  serializeFleetMember,
+} from './fleet-registry';
+
+/**
+ * O lado com efeito colateral do registro de frota: cada processo escreve quem
+ * e, com TTL, e a API le todos.
+ *
+ * MORA NO `AppModule`, QUE E COMPARTILHADO — e essa e a decisao central. A API e
+ * os quatro workers sobem do MESMO modulo raiz, entao registrar aqui faz os
+ * cinco aparecerem sem que nenhum deles precise de codigo proprio. Um provider
+ * so no lado da API, com os workers registrando por um caminho separado, seria
+ * a receita conhecida para os dois caminhos divergirem — que e o defeito que
+ * `build-identity.ts` ja evitou uma vez, ao ser o dono unico da resposta
+ * "qual commit?".
+ *
+ * DEGRADA CALADO, DE PROPOSITO. Sem `REDIS_URL` (o `pnpm dev`, os testes) o
+ * servico nao registra nada e nao reclama: a ausencia do registro nao pode
+ * derrubar um processo cujo trabalho de verdade e outro. O que NAO degrada
+ * calado e a leitura: `readFleet` distingue "nao ha Redis configurado" de
+ * "Redis configurado e mudo", porque a sonda precisa saber se esta olhando um
+ * ambiente sem registro ou um registro vazio — sao diagnosticos opostos.
+ */
+@Injectable()
+export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(FleetRegistryService.name);
+  private readonly redis: Redis | null;
+  private readonly component: string;
+  private readonly instance: string;
+  private readonly startedAt = new Date().toISOString();
+  private heartbeat: NodeJS.Timeout | null = null;
+  private connecting: Promise<void> | null = null;
+
+  constructor(private readonly config: ConfigService) {
+    const redisUrl = this.config.get<string>('REDIS_URL', '');
+    this.component = resolveComponent(process.env);
+    // Uma instancia por PROCESSO, nao por deploy: duas replicas do mesmo worker
+    // precisam aparecer como duas linhas, senao a segunda sobrescreveria a
+    // primeira e a frota pareceria menor do que e.
+    this.instance =
+      process.env.RAILWAY_REPLICA_ID?.trim() || randomUUID().slice(0, 8);
+    this.redis = redisUrl
+      ? new Redis(redisUrl, {
+          lazyConnect: true,
+          maxRetriesPerRequest: 1,
+          // Sem fila offline: uma batida atrasada nao vale nada, e enfileirar
+          // batidas faria o processo acumular escrita morta enquanto o Redis
+          // esta fora.
+          enableOfflineQueue: false,
+        })
+      : null;
+  }
+
+  async onModuleInit() {
+    if (!this.redis) return;
+    await this.announce();
+    this.heartbeat = setInterval(() => {
+      void this.announce();
+    }, HEARTBEAT_INTERVAL_MS);
+    // Sem `unref` um processo que so tinha este timer ficaria vivo para sempre
+    // apos o resto encerrar.
+    this.heartbeat.unref?.();
+  }
+
+  async onModuleDestroy() {
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    if (!this.redis) return;
+    try {
+      // Saida limpa apaga a propria linha: esperar o TTL faria a frota parecer
+      // ter um membro a mais durante ate 90s depois de um shutdown ordenado.
+      await this.redis.del(fleetMemberKey(this.component, this.instance));
+    } catch {
+      // O TTL resolve. Falhar aqui atrasaria o shutdown por nada.
+    }
+    try {
+      await this.redis.quit();
+    } catch {
+      this.redis.disconnect();
+    }
+  }
+
+  /** O que ESTE processo declara. Publico para o log de boot e para o teste. */
+  describeSelf(): FleetMember {
+    const identity = resolveBuildIdentity({
+      APP_GIT_SHA: this.config.get<string>('APP_GIT_SHA', ''),
+      RAILWAY_GIT_COMMIT_SHA: this.config.get<string>(
+        'RAILWAY_GIT_COMMIT_SHA',
+        '',
+      ),
+      APP_BUILD_AT: this.config.get<string>('APP_BUILD_AT', ''),
+    });
+    return {
+      component: this.component,
+      instance: this.instance,
+      commit: identity.commit,
+      commitSource: identity.commitSource,
+      builtAt: identity.builtAt,
+      configFingerprint: computeConfigFingerprint(process.env),
+      startedAt: this.startedAt,
+      seenAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Le a frota inteira.
+   *
+   * `configured: false` NAO e um erro — e "este ambiente nao tem registro". A
+   * sonda usa essa diferenca para nao acusar frota vazia num ambiente que nunca
+   * teve Redis.
+   */
+  async readFleet(): Promise<{
+    configured: boolean;
+    members: FleetMember[];
+    error: string | null;
+  }> {
+    if (!this.redis) {
+      return { configured: false, members: [], error: null };
+    }
+    try {
+      await this.connected();
+      const keys = await this.scanKeys();
+      if (keys.length === 0) {
+        return { configured: true, members: [], error: null };
+      }
+      const raw = await this.redis.mget(keys);
+      const members: FleetMember[] = [];
+      for (const value of raw) {
+        const member = parseFleetMember(value);
+        if (member) members.push(member);
+      }
+      members.sort((left, right) =>
+        `${left.component}:${left.instance}`.localeCompare(
+          `${right.component}:${right.instance}`,
+        ),
+      );
+      return { configured: true, members, error: null };
+    } catch (error) {
+      return {
+        configured: true,
+        members: [],
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
+  private async announce() {
+    if (!this.redis) return;
+    try {
+      await this.connected();
+      await this.redis.set(
+        fleetMemberKey(this.component, this.instance),
+        serializeFleetMember(this.describeSelf()),
+        'EX',
+        MEMBER_TTL_SECONDS,
+      );
+    } catch (error) {
+      // Nivel debug: um Redis piscando nao pode encher o log de um worker cujo
+      // trabalho real nao depende disto. A ausencia ja aparece, alto, no lugar
+      // certo — no veredito da sonda.
+      this.logger.debug(
+        `Registro de frota nao escrito: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * `SCAN` e nao `KEYS`: `KEYS` percorre o keyspace inteiro bloqueando o Redis,
+   * e este Redis e o mesmo do BullMQ — travar a fila para responder uma sonda
+   * seria trocar observabilidade por incidente.
+   */
+  private async scanKeys(): Promise<string[]> {
+    if (!this.redis) return [];
+    const found = new Set<string>();
+    let cursor = '0';
+    // Teto de iteracoes: um cursor que nunca fecha (keyspace enorme, ou um
+    // Redis se comportando mal) nao pode segurar a requisicao para sempre.
+    for (let round = 0; round < 50; round += 1) {
+      const [next, keys] = await this.redis.scan(
+        cursor,
+        'MATCH',
+        FLEET_KEY_PATTERN,
+        'COUNT',
+        100,
+      );
+      for (const key of keys) found.add(key);
+      cursor = next;
+      if (cursor === '0') break;
+    }
+    return [...found].sort();
+  }
+
+  private async connected() {
+    if (!this.redis) return;
+    if (this.redis.status === 'ready') return;
+    // Mesma forma do `quote-quota.store.ts`: uma unica conexao para todos os
+    // chamadores, e a falha limpa a promessa para que a proxima tentativa
+    // reconecte em vez de herdar o erro para sempre.
+    this.connecting ??= this.redis.connect().catch((error: unknown) => {
+      this.connecting = null;
+      throw error;
+    });
+    await this.connecting;
+  }
+}
+
+/**
+ * Qual componente ESTE processo e.
+ *
+ * Derivado do mesmo par de variaveis que os manifestos da Railway ja escrevem
+ * nos `startCommand` — nao de uma variavel nova que alguem teria de lembrar de
+ * configurar por servico. `BACKGROUND_JOBS_ROLE` diz se e worker; as lanes
+ * dizem qual worker; `KAFKA_CONSUMER_ENABLED` identifica o consumidor.
+ */
+export function resolveComponent(environment: NodeJS.ProcessEnv): string {
+  const isWorker = environment.BACKGROUND_JOBS_ROLE === 'worker';
+  // As DUAS condicoes, e nao so a do Kafka: `KAFKA_CONSUMER_ENABLED` e uma
+  // variavel de servico que pode acabar ligada na API (ela tambem fala com o
+  // broker). Identificar o processo so por ela faria a API se declarar
+  // "kafka-consumer" — e a frota ficaria com dois consumidores e nenhuma API,
+  // sem que nada acusasse.
+  if (isWorker && environment.KAFKA_CONSUMER_ENABLED === 'true') {
+    return 'kafka-consumer';
+  }
+  if (!isWorker) return 'api';
+  const lanes = (environment.BACKGROUND_JOBS_WORKER_LANES ?? '')
+    .split(',')
+    .map((lane) => lane.trim())
+    .filter(Boolean)
+    .sort()
+    .join('+');
+  // Sem lanes declaradas o processo e um worker generico; nomea-lo "worker" (em
+  // vez de "worker-") deixa o problema visivel no elenco em vez de produzir um
+  // componente com nome quebrado.
+  return lanes ? `worker-${lanes}` : 'worker';
+}

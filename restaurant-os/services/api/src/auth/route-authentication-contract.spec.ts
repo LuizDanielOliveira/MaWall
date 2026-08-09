@@ -53,6 +53,11 @@ type PublicRoute = {
 const EXPECTED_PUBLIC_ROUTES = [
   'GET /health',
   'GET /health/background-jobs',
+  // Identidade de release da FROTA (API + os quatro workers) numa resposta só.
+  // Mesma justificativa e mesmo METRICS_TOKEN de `/health/version`, com um
+  // agravante que vale escrito: aqui uma única resposta descreve a topologia
+  // inteira do parque, e não a versão de um processo.
+  'GET /health/fleet',
   'GET /health/operations/outbox',
   'GET /health/ready',
   // Rastreabilidade de release. Aberta ao guard de JWT porque a sonda de deploy

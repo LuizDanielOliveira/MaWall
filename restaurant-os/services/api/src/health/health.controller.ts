@@ -15,13 +15,15 @@ import {
 } from '../config/build-identity';
 import { PrismaService } from '../database/prisma.service';
 import { OutboxObservabilityService } from '../domain-events/outbox-observability.service';
+import { FLEET_ROSTER, fleetVerdict } from '../observability/fleet-registry';
+import { FleetRegistryService } from '../observability/fleet-registry.service';
 import { MetricsService } from '../observability/metrics.service';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
 
 @PublicRoute(
   'Sondas de liveness/readiness do balanceador, que consulta antes de existir sessao. ' +
-    'Nao expoem dado de tenant; /health/operations/outbox e /health/version exigem ' +
-    'METRICS_TOKEN internamente.',
+    'Nao expoem dado de tenant; /health/operations/outbox, /health/version e ' +
+    '/health/fleet exigem METRICS_TOKEN internamente.',
 )
 @Controller('health')
 export class HealthController {
@@ -30,6 +32,7 @@ export class HealthController {
     private readonly metrics: MetricsService,
     private readonly config: ConfigService,
     private readonly outboxObservability: OutboxObservabilityService,
+    private readonly fleetRegistry: FleetRegistryService,
   ) {}
 
   /** Liveness: responde sem tocar no banco (barato, para load balancers). */
@@ -131,6 +134,60 @@ export class HealthController {
       // Responde "o container mudou de configuracao desde ontem?" sem revelar
       // qual configuracao e.
       configFingerprint: computeConfigFingerprint(configValues),
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * A FROTA INTEIRA num pedido so: cada processo vivo, o commit que ele serve, e
+   * o veredito de "todos no mesmo SHA".
+   *
+   * POR QUE ELA PRECISOU EXISTIR. `/health/version` responde por UM processo. A
+   * API tem dominio publico; os quatro workers nao — a porta de health deles so
+   * existe na rede privada da Railway. Entao a pergunta que importa depois de um
+   * deploy ("os sete processos estao no mesmo commit?") so tinha uma resposta
+   * manual: abrir o painel e olhar servico por servico. A reauditoria de
+   * 08/08/2026 registrou isso como lacuna, e ela e do tipo que so aparece no
+   * pior momento — um deploy parcial as 2h de domingo tem exatamente a mesma
+   * aparencia de um deploy inteiro.
+   *
+   * Cada processo escreve quem e num registro com TTL curto
+   * (`FleetRegistryService`), e esta rota le. Nenhum worker ganhou porta
+   * publica, e a sonda cobre os cinco processos de backend com uma requisicao.
+   *
+   * Mesmo METRICS_TOKEN de `/health/version`, pela mesma razao — aqui com mais
+   * forca ainda: uma unica resposta descreve a topologia inteira do parque.
+   */
+  @Get('fleet')
+  async fleet(@Headers('authorization') authorization: string | undefined) {
+    this.assertObservabilityAuthorized(authorization);
+    const snapshot = await this.fleetRegistry.readFleet();
+    const verdict = fleetVerdict({
+      members: snapshot.members,
+      now: new Date(),
+    });
+    return {
+      service: 'restaurant-os-api',
+      // `registryConfigured: false` nao e falha: e "este ambiente nao tem
+      // registro" (o `pnpm dev` sem Redis). Sem esta distincao a sonda leria
+      // frota vazia como frota derivada, que e o oposto do diagnostico.
+      registryConfigured: snapshot.configured,
+      registryError: snapshot.error,
+      ok: snapshot.configured && snapshot.error === null && verdict.ok,
+      commit: verdict.commit ? verdict.commit.slice(0, 12) : null,
+      commits: verdict.commits.map((commit) => commit.slice(0, 12)),
+      expected: FLEET_ROSTER.map((entry) => entry.component),
+      members: verdict.members.map((member) => ({
+        component: member.component,
+        instance: member.instance,
+        commit: member.commit ? member.commit.slice(0, 12) : null,
+        commitSource: member.commitSource,
+        builtAt: member.builtAt,
+        configFingerprint: member.configFingerprint,
+        startedAt: member.startedAt,
+        seenAt: member.seenAt,
+      })),
+      problems: verdict.problems,
       timestamp: new Date().toISOString(),
     };
   }

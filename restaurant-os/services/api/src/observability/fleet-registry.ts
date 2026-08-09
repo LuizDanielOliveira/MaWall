@@ -1,0 +1,328 @@
+/**
+ * REGISTRO DE FROTA — a parte pura: quem deveria estar no ar, como cada
+ * processo se declara, e o veredito de "todos no mesmo SHA".
+ *
+ * POR QUE ISTO EXISTE. `check-published-sha.mjs` pergunta a duas origens
+ * publicas (`web` e `menu`) qual commit elas servem — e so a elas, porque so
+ * elas tem dominio publico. Os outros cinco processos (a API e os quatro
+ * workers) respondem `/health/version` numa porta que so existe dentro da rede
+ * privada da Railway, entao a unica forma de o CI saber o commit deles era
+ * alguem abrir o painel e olhar. Foi exatamente o que a reauditoria de
+ * 08/08/2026 apontou: "nao existe prova automatica de mesmo-SHA; existe uma
+ * conferencia manual do operador". Conferencia manual nao sobrevive a um
+ * domingo de madrugada.
+ *
+ * A SAIDA ESCOLHIDA, E POR QUE NAO A OBVIA. O obvio seria dar dominio publico
+ * a cada worker e sondar cinco URLs. Isso troca um problema de observabilidade
+ * por uma superficie de ataque: cinco processos que hoje nao aceitam conexao da
+ * internet passariam a aceitar. Em vez disso, cada processo ESCREVE quem e num
+ * registro compartilhado que todos ja alcancam (o mesmo Redis do BullMQ), com
+ * TTL curto, e a API — que ja tem dominio publico e ja tem a politica de
+ * METRICS_TOKEN — publica a leitura agregada numa unica rota. A frota inteira
+ * cabe numa requisicao, e nenhum processo novo fica exposto.
+ *
+ * TTL, E POR QUE ELE E A PARTE IMPORTANTE. Um registro sem expiracao vira um
+ * cemiterio: o worker que morreu ontem continua declarando o commit de ontem, e
+ * o veredito passa a descrever um mundo que nao existe. Aqui o membro EXPIRA
+ * sozinho (`MEMBER_TTL_SECONDS`) e e reescrito a cada batida
+ * (`HEARTBEAT_INTERVAL_MS`, folgadamente menor que o TTL). Logo "presente no
+ * registro" significa "vivo agora", e ausencia e um fato positivo — e por isso
+ * que `fleetVerdict` trata membro faltando como REPROVACAO e nao como silencio.
+ *
+ * O QUE ESTE ARQUIVO NAO FAZ: nao fala com Redis, nao le process.env, nao
+ * imprime. Recebe fotografia e devolve julgamento, para que o julgamento seja
+ * provado sem infraestrutura.
+ */
+
+/**
+ * Prefixo de chave. O mesmo namespace do BullMQ (`restaurant-os`) de proposito:
+ * quem abre o Redis em producao ja sabe que tudo sob esse prefixo e desta
+ * aplicacao, e um prefixo novo so criaria uma segunda coisa para explicar.
+ */
+export const FLEET_KEY_PREFIX = 'restaurant-os:fleet:';
+
+/**
+ * Quanto tempo o registro de um processo sobrevive sem ser reescrito.
+ *
+ * 90s e o teto da janela em que um processo morto ainda aparece vivo. Escolhido
+ * contra o `drainingSeconds: 60` dos manifestos da Railway: durante um deploy
+ * normal o processo velho drena por ate 60s, e um TTL menor que isso o faria
+ * sumir do registro ENQUANTO ainda trabalha — a sonda acusaria "membro
+ * ausente" em todo deploy, e alarme que sempre toca e igual a nao ter alarme.
+ */
+export const MEMBER_TTL_SECONDS = 90;
+
+/**
+ * Intervalo entre batidas. Um terco do TTL: duas batidas podem se perder (rede,
+ * failover do Redis, pausa de GC) sem que um processo vivo seja declarado
+ * morto. Com metade do TTL, UMA batida perdida ja bastaria.
+ */
+export const HEARTBEAT_INTERVAL_MS = 30_000;
+
+/**
+ * ELENCO ESPERADO — um por processo que roda codigo deste repositorio.
+ *
+ * `component` e o que o processo escreve de si mesmo; `railwayService` amarra a
+ * linha ao manifesto que a cria. A amarra nao e decorativa: `check-fleet-roster`
+ * reprova quando existe `deploy/railway/<servico>/` sem linha aqui, para que um
+ * worker novo nao nasca invisivel para a sonda — que e precisamente o modo de
+ * falha que o incidente do `menu` (fora dos watchPatterns, quatro commits
+ * atrasado, ninguem sabendo) ensinou.
+ *
+ * `web` e `menu` NAO estao aqui: eles nao alcancam este Redis nem deveriam
+ * (sao contêineres que servem estatico). A prova deles e `/version.json`, que a
+ * sonda ja consulta. Os dois caminhos se somam para cobrir os sete.
+ */
+export type FleetRosterEntry = {
+  component: string;
+  railwayService: string;
+  description: string;
+};
+
+export const FLEET_ROSTER: readonly FleetRosterEntry[] = [
+  {
+    component: 'api',
+    railwayService: 'api',
+    description: 'API HTTP + realtime',
+  },
+  {
+    component: 'worker-critical',
+    railwayService: 'worker',
+    description: 'Fila critica (lanes=critical) + drenagem legada',
+  },
+  {
+    component: 'worker-outbound',
+    railwayService: 'worker-outbound',
+    description: 'Outbox relay e webhooks de saida',
+  },
+  {
+    component: 'worker-analytics',
+    railwayService: 'worker-analytics',
+    description: 'Projecoes, analitico e monitores',
+  },
+  {
+    component: 'kafka-consumer',
+    railwayService: 'kafka-consumer',
+    description: 'Inbox de Kafka/Redpanda',
+  },
+];
+
+/**
+ * Serviços da Railway que NAO participam do registro, com o motivo. Existe para
+ * que `check-fleet-roster` distinga "faltou cadastrar" de "nao se aplica" — sem
+ * esta lista, a unica forma de o gate passar seria afrouxar a regra.
+ */
+export const FLEET_ROSTER_EXEMPT: Readonly<Record<string, string>> = {
+  web: 'Contêiner que serve estatico; a prova dele e /version.json, lido pela sonda.',
+  menu: 'Contêiner que serve estatico; a prova dele e /version.json, lido pela sonda.',
+  redpanda: 'Broker de terceiros; nao roda codigo deste repositorio.',
+};
+
+export type FleetMember = {
+  component: string;
+  /** Instancia concreta: distingue duas replicas do mesmo componente. */
+  instance: string;
+  /** Commit COMPLETO ou truncado, como o processo o conhece. */
+  commit: string | null;
+  commitSource: string | null;
+  builtAt: string | null;
+  configFingerprint: string | null;
+  /** Quando o processo subiu (ISO-8601). Nao e o instante do build. */
+  startedAt: string;
+  /** Quando esta declaracao foi escrita (ISO-8601). */
+  seenAt: string;
+};
+
+export function fleetMemberKey(component: string, instance: string): string {
+  return `${FLEET_KEY_PREFIX}${component}:${instance}`;
+}
+
+/** `SCAN`/`KEYS` pattern que pega todos os membros e nada mais. */
+export const FLEET_KEY_PATTERN = `${FLEET_KEY_PREFIX}*`;
+
+export function serializeFleetMember(member: FleetMember): string {
+  return JSON.stringify(member);
+}
+
+/**
+ * Le uma declaracao do registro. Devolve `null` para qualquer coisa que nao
+ * seja um membro reconhecivel — lixo no Redis (chave de outra versao, escrita
+ * manual, valor truncado) nao pode virar um membro com campos `undefined` que
+ * o veredito depois trataria como "commit desconhecido, mas presente".
+ */
+export function parseFleetMember(raw: string | null): FleetMember | null {
+  if (!raw) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object') return null;
+  const record = parsed as Record<string, unknown>;
+  const component = text(record.component);
+  const instance = text(record.instance);
+  const seenAt = text(record.seenAt);
+  if (!component || !instance || !seenAt) return null;
+  return {
+    component,
+    instance,
+    commit: text(record.commit) || null,
+    commitSource: text(record.commitSource) || null,
+    builtAt: text(record.builtAt) || null,
+    configFingerprint: text(record.configFingerprint) || null,
+    startedAt: text(record.startedAt) || seenAt,
+    seenAt,
+  };
+}
+
+export type FleetProblem =
+  | { kind: 'missing'; component: string; detail: string }
+  | { kind: 'stale'; component: string; instance: string; detail: string }
+  | { kind: 'no-commit'; component: string; instance: string; detail: string }
+  | { kind: 'commit-drift'; component: string; detail: string }
+  | { kind: 'unexpected'; component: string; detail: string };
+
+export type FleetVerdict = {
+  /** Todos os membros esperados presentes, frescos e no MESMO commit. */
+  ok: boolean;
+  /** Commits distintos observados, ordenados. Mais de um = deriva. */
+  commits: string[];
+  members: FleetMember[];
+  problems: FleetProblem[];
+  /** Commit unico da frota quando ha exatamente um; `null` caso contrario. */
+  commit: string | null;
+};
+
+/**
+ * O julgamento.
+ *
+ * DUAS DECISOES QUE NAO SAO OBVIAS:
+ *
+ * 1. COMPARACAO POR PREFIXO. Um processo pode conhecer o commit completo (40
+ *    hex, via RAILWAY_GIT_COMMIT_SHA) e outro so os 12 primeiros (o que a rota
+ *    HTTP publica). Comparar as strings cruas acusaria deriva entre dois
+ *    processos identicos. Entao a igualdade e "um e prefixo do outro", com piso
+ *    de 7 hex — abaixo disso a coincidencia deixa de ser evidencia.
+ * 2. AUSENCIA E REPROVACAO. Um componente esperado que nao aparece nao e
+ *    "desconhecido": e um processo que nao esta batendo, e portanto nao esta
+ *    vivo ou nao esta neste build. Tratar isso como silencio faria a sonda ficar
+ *    verde exatamente no caso em que um worker morreu.
+ */
+export function fleetVerdict(input: {
+  members: readonly FleetMember[];
+  now: Date;
+  roster?: readonly FleetRosterEntry[];
+  ttlSeconds?: number;
+}): FleetVerdict {
+  const roster = input.roster ?? FLEET_ROSTER;
+  const ttlSeconds = input.ttlSeconds ?? MEMBER_TTL_SECONDS;
+  const nowMs = input.now.getTime();
+  const problems: FleetProblem[] = [];
+
+  const fresh: FleetMember[] = [];
+  for (const member of input.members) {
+    const seenMs = Date.parse(member.seenAt);
+    const ageSeconds = Number.isFinite(seenMs)
+      ? Math.round((nowMs - seenMs) / 1000)
+      : Number.POSITIVE_INFINITY;
+    if (ageSeconds > ttlSeconds) {
+      // O Redis deveria ter expirado esta chave sozinho. Ver isso significa
+      // relogio torto ou TTL nao aplicado — e um membro velho travestido de
+      // vivo e pior que membro ausente, porque mente com aparencia de prova.
+      problems.push({
+        kind: 'stale',
+        component: member.component,
+        instance: member.instance,
+        detail: `declaracao de ${ageSeconds}s atras, acima do TTL de ${ttlSeconds}s — o registro deveria ter expirado sozinho`,
+      });
+      continue;
+    }
+    fresh.push(member);
+  }
+
+  const byComponent = new Map<string, FleetMember[]>();
+  for (const member of fresh) {
+    const list = byComponent.get(member.component) ?? [];
+    list.push(member);
+    byComponent.set(member.component, list);
+  }
+
+  for (const entry of roster) {
+    if (!byComponent.has(entry.component)) {
+      problems.push({
+        kind: 'missing',
+        component: entry.component,
+        detail: `nenhum processo vivo declarando "${entry.component}" (${entry.description}, servico Railway "${entry.railwayService}")`,
+      });
+    }
+  }
+
+  const expected = new Set(roster.map((entry) => entry.component));
+  for (const component of byComponent.keys()) {
+    if (!expected.has(component)) {
+      problems.push({
+        kind: 'unexpected',
+        component,
+        detail: `componente "${component}" esta no registro mas nao no elenco — ou nasceu sem cadastro, ou o cadastro mudou de nome`,
+      });
+    }
+  }
+
+  const commits: string[] = [];
+  for (const member of fresh) {
+    if (!member.commit) {
+      problems.push({
+        kind: 'no-commit',
+        component: member.component,
+        instance: member.instance,
+        detail:
+          'processo vivo sem procedencia de build (nem APP_GIT_SHA, nem RAILWAY_GIT_COMMIT_SHA, nem build-info.json)',
+      });
+      continue;
+    }
+    if (!commits.some((known) => sameCommit(known, member.commit as string))) {
+      commits.push(member.commit);
+    }
+  }
+  commits.sort();
+
+  if (commits.length > 1) {
+    const detalhe = fresh
+      .filter((member) => member.commit)
+      .map((member) => `${member.component}=${member.commit?.slice(0, 12)}`)
+      .sort()
+      .join(', ');
+    problems.push({
+      kind: 'commit-drift',
+      component: '*',
+      detail: `a frota serve ${commits.length} commits distintos ao mesmo tempo: ${detalhe}`,
+    });
+  }
+
+  return {
+    ok: problems.length === 0,
+    commits,
+    members: fresh,
+    problems,
+    commit: commits.length === 1 ? commits[0] : null,
+  };
+}
+
+/**
+ * Igualdade de commit tolerante a truncamento, com piso de 7 hex. Sete e o
+ * tamanho curto do proprio git e o piso que `build-identity.ts` ja aceita; abaixo
+ * disso duas strings coincidem por acaso com frequencia demais para valer como
+ * prova.
+ */
+export function sameCommit(left: string, right: string): boolean {
+  const a = left.toLowerCase();
+  const b = right.toLowerCase();
+  const shortest = Math.min(a.length, b.length);
+  if (shortest < 7) return false;
+  return a.slice(0, shortest) === b.slice(0, shortest);
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}

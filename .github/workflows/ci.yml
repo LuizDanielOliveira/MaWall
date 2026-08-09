@@ -286,8 +286,20 @@ jobs:
       # `continue-on-error` cobre ate uma falha de rede do runner. Como portao
       # de promocao, depois de um deploy deliberado:
       # `pnpm check:published-sha:strict --sha=<commit deployado>`.
+      # A FROTA. As duas origens acima sao os contêineres que servem estatico;
+      # os cinco processos de backend (API + quatro workers) nao tem dominio
+      # publico e ate 08/08/2026 so podiam ser conferidos a mao, no painel. A
+      # sonda agora le `/health/fleet` da API, que agrega o registro que cada
+      # processo escreve de si. Ela exige `METRICS_TOKEN`; SEM o segredo ela nao
+      # cala — imprime `frota: unconfigured` e um `::notice::` dizendo que os 5
+      # ficaram fora desta execucao, para que cobertura parcial nunca se pareca
+      # com cobertura total. Enquanto o segredo nao existir, este passo continua
+      # provando exatamente o que provava antes, e nada a mais.
       - name: Probe published SHA against production origins (informative)
         continue-on-error: true
+        env:
+          PUBLISHED_API_ORIGIN: https://intelligent-charm-production-277c.up.railway.app
+          METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
         run: pnpm check:published-sha
 
       - name: Prove Onda 2C bootstrap, migrations and strict catalog

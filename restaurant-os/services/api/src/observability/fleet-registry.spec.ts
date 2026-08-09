@@ -1,0 +1,275 @@
+import {
+  FLEET_KEY_PREFIX,
+  FLEET_ROSTER,
+  type FleetMember,
+  MEMBER_TTL_SECONDS,
+  fleetMemberKey,
+  fleetVerdict,
+  parseFleetMember,
+  sameCommit,
+  serializeFleetMember,
+} from './fleet-registry';
+import { resolveComponent } from './fleet-registry.service';
+
+const AGORA = new Date('2026-08-08T23:00:00.000Z');
+const COMMIT = '8dcc130b0f5a4c1e7d2b9a6e3f8c4d1b2a7e5c90';
+
+function membro(overrides: Partial<FleetMember> = {}): FleetMember {
+  return {
+    component: 'api',
+    instance: 'i-1',
+    commit: COMMIT,
+    commitSource: 'RAILWAY_GIT_COMMIT_SHA',
+    builtAt: '2026-08-08T22:00:00.000Z',
+    configFingerprint: 'abc123def4567890',
+    startedAt: '2026-08-08T22:30:00.000Z',
+    seenAt: AGORA.toISOString(),
+    ...overrides,
+  };
+}
+
+/** A frota inteira viva e no mesmo commit — o caso que precisa passar. */
+function frotaSaudavel(): FleetMember[] {
+  return FLEET_ROSTER.map((entry, index) =>
+    membro({ component: entry.component, instance: `i-${index}` }),
+  );
+}
+
+describe('veredito da frota', () => {
+  it('frota completa, fresca e no mesmo commit passa', () => {
+    const verdict = fleetVerdict({ members: frotaSaudavel(), now: AGORA });
+
+    expect(verdict.ok).toBe(true);
+    expect(verdict.problems).toEqual([]);
+    expect(verdict.commit).toBe(COMMIT);
+    expect(verdict.commits).toHaveLength(1);
+  });
+
+  it('processo ausente REPROVA — silencio nao pode virar aprovacao', () => {
+    const semAnalytics = frotaSaudavel().filter(
+      (member) => member.component !== 'worker-analytics',
+    );
+
+    const verdict = fleetVerdict({ members: semAnalytics, now: AGORA });
+
+    expect(verdict.ok).toBe(false);
+    expect(verdict.problems).toEqual([
+      expect.objectContaining({
+        kind: 'missing',
+        component: 'worker-analytics',
+      }),
+    ]);
+    // O commit continua unico: a frota que sobrou concorda. A reprovacao vem da
+    // AUSENCIA, e essa e a distincao que o teste existe para travar.
+    expect(verdict.commit).toBe(COMMIT);
+  });
+
+  it('deriva de commit entre processos REPROVA e nomeia os dois lados', () => {
+    const outro = 'aaaa1111bbbb2222cccc3333dddd4444eeee5555';
+    const frota = frotaSaudavel();
+    frota[1] = { ...frota[1], commit: outro };
+
+    const verdict = fleetVerdict({ members: frota, now: AGORA });
+
+    expect(verdict.ok).toBe(false);
+    expect(verdict.commit).toBeNull();
+    expect(verdict.commits).toHaveLength(2);
+    const drift = verdict.problems.find((p) => p.kind === 'commit-drift');
+    expect(drift?.detail).toContain('worker-critical=aaaa1111bbbb');
+    expect(drift?.detail).toContain('api=8dcc130b0f5a');
+  });
+
+  it('commit truncado nao e deriva: 12 hex contra 40 do mesmo build', () => {
+    const frota = frotaSaudavel();
+    // A rota HTTP publica 12 caracteres; a variavel da plataforma traz 40. Dois
+    // processos do MESMO build responderiam strings diferentes.
+    frota[2] = { ...frota[2], commit: COMMIT.slice(0, 12) };
+
+    const verdict = fleetVerdict({ members: frota, now: AGORA });
+
+    expect(verdict.ok).toBe(true);
+    expect(verdict.commits).toHaveLength(1);
+  });
+
+  it('declaracao mais velha que o TTL e descartada e vira problema', () => {
+    const frota = frotaSaudavel();
+    frota[0] = {
+      ...frota[0],
+      seenAt: new Date(
+        AGORA.getTime() - (MEMBER_TTL_SECONDS + 30) * 1000,
+      ).toISOString(),
+    };
+
+    const verdict = fleetVerdict({ members: frota, now: AGORA });
+
+    expect(verdict.ok).toBe(false);
+    // Duas reprovacoes, e as duas importam: o membro velho foi descartado
+    // (stale) e, por ter sido descartado, o componente ficou ausente.
+    expect(verdict.problems.map((p) => p.kind).sort()).toEqual([
+      'missing',
+      'stale',
+    ]);
+    expect(verdict.members).toHaveLength(FLEET_ROSTER.length - 1);
+  });
+
+  it('processo vivo sem procedencia de build REPROVA', () => {
+    const frota = frotaSaudavel();
+    frota[3] = { ...frota[3], commit: null, commitSource: null };
+
+    const verdict = fleetVerdict({ members: frota, now: AGORA });
+
+    expect(verdict.ok).toBe(false);
+    expect(verdict.problems).toEqual([
+      expect.objectContaining({ kind: 'no-commit' }),
+    ]);
+    // Sem commit ele nao entra na contagem de commits distintos — senao um
+    // `null` viraria um "segundo commit" e o diagnostico apontaria deriva onde
+    // o defeito e outro.
+    expect(verdict.commits).toHaveLength(1);
+  });
+
+  it('componente fora do elenco aparece como inesperado, nao como silencio', () => {
+    const frota = [
+      ...frotaSaudavel(),
+      membro({ component: 'worker-relatorios', instance: 'i-9' }),
+    ];
+
+    const verdict = fleetVerdict({ members: frota, now: AGORA });
+
+    expect(verdict.ok).toBe(false);
+    expect(verdict.problems).toEqual([
+      expect.objectContaining({
+        kind: 'unexpected',
+        component: 'worker-relatorios',
+      }),
+    ]);
+  });
+
+  it('duas replicas do mesmo componente sao uma frota valida', () => {
+    const frota = [
+      ...frotaSaudavel(),
+      membro({ component: 'worker-critical', instance: 'i-replica-2' }),
+    ];
+
+    const verdict = fleetVerdict({ members: frota, now: AGORA });
+
+    expect(verdict.ok).toBe(true);
+    expect(verdict.members).toHaveLength(FLEET_ROSTER.length + 1);
+  });
+
+  it('frota vazia reprova por elenco inteiro, nao por engano de leitura', () => {
+    const verdict = fleetVerdict({ members: [], now: AGORA });
+
+    expect(verdict.ok).toBe(false);
+    expect(verdict.problems).toHaveLength(FLEET_ROSTER.length);
+    expect(verdict.commit).toBeNull();
+  });
+});
+
+describe('igualdade de commit', () => {
+  it('aceita prefixo a partir de 7 hex e recusa abaixo disso', () => {
+    expect(sameCommit(COMMIT, COMMIT.slice(0, 7))).toBe(true);
+    expect(sameCommit(COMMIT, COMMIT.slice(0, 12))).toBe(true);
+    expect(sameCommit(COMMIT.toUpperCase(), COMMIT)).toBe(true);
+    // Seis caracteres coincidem com frequencia demais para valer como prova.
+    expect(sameCommit(COMMIT, COMMIT.slice(0, 6))).toBe(false);
+    expect(sameCommit(COMMIT, 'aaaa1111bbbb')).toBe(false);
+  });
+});
+
+describe('codec do registro', () => {
+  it('ida e volta preserva o membro', () => {
+    const original = membro();
+    expect(parseFleetMember(serializeFleetMember(original))).toEqual(original);
+  });
+
+  it('lixo no Redis vira null, nunca um membro com campos vazios', () => {
+    expect(parseFleetMember(null)).toBeNull();
+    expect(parseFleetMember('')).toBeNull();
+    expect(parseFleetMember('nao é json')).toBeNull();
+    expect(parseFleetMember('"texto"')).toBeNull();
+    expect(parseFleetMember('{"component":"api"}')).toBeNull();
+    expect(parseFleetMember('{"component":"api","instance":"i-1"}')).toBeNull();
+  });
+
+  it('a chave carrega componente e instancia sob o prefixo da aplicacao', () => {
+    const key = fleetMemberKey('worker-critical', 'i-1');
+    expect(key).toBe(`${FLEET_KEY_PREFIX}worker-critical:i-1`);
+    expect(key.startsWith(FLEET_KEY_PREFIX)).toBe(true);
+  });
+});
+
+describe('identidade do processo', () => {
+  it('cada startCommand da Railway produz o componente do elenco', () => {
+    // Os valores vem dos `startCommand` reais em deploy/railway/*/railway.json.
+    expect(resolveComponent({})).toBe('api');
+    expect(
+      resolveComponent({
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_WORKER_LANES: 'critical',
+      }),
+    ).toBe('worker-critical');
+    expect(
+      resolveComponent({
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_WORKER_LANES: 'outbound',
+      }),
+    ).toBe('worker-outbound');
+    expect(
+      resolveComponent({
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_WORKER_LANES: 'analytics',
+      }),
+    ).toBe('worker-analytics');
+    expect(
+      resolveComponent({
+        BACKGROUND_JOBS_ROLE: 'worker',
+        KAFKA_CONSUMER_ENABLED: 'true',
+      }),
+    ).toBe('kafka-consumer');
+  });
+
+  it('todo componente derivado existe no elenco — nenhum nasce invisivel', () => {
+    const doElenco = new Set(FLEET_ROSTER.map((entry) => entry.component));
+    for (const environment of [
+      {},
+      {
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_WORKER_LANES: 'critical',
+      },
+      {
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_WORKER_LANES: 'outbound',
+      },
+      {
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_WORKER_LANES: 'analytics',
+      },
+      { BACKGROUND_JOBS_ROLE: 'worker', KAFKA_CONSUMER_ENABLED: 'true' },
+    ]) {
+      expect(doElenco).toContain(resolveComponent(environment));
+    }
+  });
+
+  it('a API nao se disfarca de consumidor por causa de uma variavel de Kafka', () => {
+    // `KAFKA_CONSUMER_ENABLED` e variavel de servico e pode acabar ligada na
+    // API. Sem a exigencia de BACKGROUND_JOBS_ROLE=worker, a frota ficaria com
+    // dois consumidores e nenhuma API — sem nada acusando.
+    expect(resolveComponent({ KAFKA_CONSUMER_ENABLED: 'true' })).toBe('api');
+  });
+
+  it('lanes multiplas viram um nome estavel, independente da ordem escrita', () => {
+    const a = resolveComponent({
+      BACKGROUND_JOBS_ROLE: 'worker',
+      BACKGROUND_JOBS_WORKER_LANES: 'outbound,analytics',
+    });
+    const b = resolveComponent({
+      BACKGROUND_JOBS_ROLE: 'worker',
+      BACKGROUND_JOBS_WORKER_LANES: 'analytics, outbound',
+    });
+    expect(a).toBe(b);
+    // E ele NAO esta no elenco de proposito: uma topologia nova precisa passar
+    // pelo cadastro, e o veredito a marca como `unexpected` ate que passe.
+    expect(FLEET_ROSTER.map((entry) => entry.component)).not.toContain(a);
+  });
+});

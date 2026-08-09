@@ -43,6 +43,18 @@
  * com os enderecos de producao como padrao. Elas nao sao segredo: sao paginas
  * publicas, e `/version.json` e servido com `no-store` justamente para a sonda
  * nunca ler um carimbo congelado em cache (apps/*&#47;serve.mjs e o Caddyfile).
+ *
+ * A FROTA — a metade que faltava. As duas origens acima sao os dois contêineres
+ * que servem estatico. Os outros CINCO processos (API e os quatro workers) nao
+ * tem dominio publico: a porta de health deles so existe na rede privada da
+ * Railway. Ate 08/08/2026 isso significava que "producao inteira no mesmo SHA"
+ * so podia ser afirmado por alguem abrindo o painel e olhando servico por
+ * servico — e a reauditoria registrou, com razao, que conferencia manual nao e
+ * prova. Agora cada processo escreve sua identidade num registro com TTL curto
+ * e a API publica a leitura agregada em `/health/fleet`; a sonda le essa rota
+ * com `PUBLISHED_API_ORIGIN` + `METRICS_TOKEN` e cobre os sete de uma vez.
+ * Sem o token ela NAO cala: reporta `unconfigured`, porque uma execucao que
+ * olhou 2 de 7 processos nao pode imprimir o mesmo PASS de uma que olhou 7.
  */
 
 import { appendFile } from "node:fs/promises";
@@ -109,6 +121,30 @@ const drifted = results.filter((result) =>
 const consistency = crossOriginConsistency(results);
 const blockers = releasePromotionBlockers({ targets: results, consistency });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// A FROTA. As duas origens acima sao os dois contêineres que servem estatico;
+// os outros CINCO processos (API e os quatro workers) nao tem dominio publico,
+// e ate 08/08/2026 a unica forma de saber o commit deles era abrir o painel da
+// Railway e olhar servico por servico. `/health/fleet` agrega o registro que
+// cada processo escreve de si (services/api/src/observability/fleet-registry.ts)
+// e responde pelos cinco de uma vez.
+//
+// EXIGE METRICS_TOKEN, e a ausencia dele NAO e verde: e "frota nao consultada",
+// dito em voz alta. Uma sonda que ficasse silenciosa sem o token daria a
+// aparencia de cobertura completa justamente onde a cobertura some.
+const fleet = await probeFleet();
+if (fleet.status === "drifted" || fleet.status === "incomplete") {
+  blockers.push(`frota: ${fleet.detail}`);
+} else if (strict && fleet.status !== "aligned") {
+  // Em `--strict` a sonda e portao de PROMOCAO, e ali "nao olhei" nao pode
+  // valer como "esta tudo bem": promover sem ter visto 5 dos 7 processos e
+  // exatamente o buraco que este bloco fecha. No modo informativo a mesma
+  // situacao vira aviso, porque la a sonda descreve, nao decide.
+  blockers.push(
+    `frota: ${fleet.detail} — em --strict, frota nao verificada bloqueia a promocao`,
+  );
+}
+
 console.log(
   JSON.stringify(
     {
@@ -119,6 +155,7 @@ console.log(
       ciCommit: expectation.ciCommit || null,
       crossOriginConsistency: consistency,
       targets: results,
+      fleet,
     },
     null,
     2,
@@ -148,6 +185,20 @@ const consistencyMark =
 console.log(
   `${consistencyMark} ${"entre origens".padEnd(11)} ${consistency.status.padEnd(20)} ${consistency.detail}`,
 );
+const fleetMark =
+  fleet.status === "drifted" || fleet.status === "incomplete"
+    ? "FAIL"
+    : fleet.status === "aligned"
+      ? "OK  "
+      : "NOTE";
+console.log(
+  `${fleetMark} ${"frota".padEnd(11)} ${fleet.status.padEnd(20)} ${fleet.detail}`,
+);
+for (const member of fleet.members) {
+  console.log(
+    `     ${" ".repeat(11)} ${member.component.padEnd(17)} ${(member.commit ?? "sem-commit").padEnd(14)} visto ${member.seenAt}`,
+  );
+}
 if (expectation.source === "none" && expectation.ciCommit) {
   console.log(
     `     ${" ".repeat(11)} contexto: o CI avalia ${expectation.ciCommit} — commit em avaliacao NAO e expectativa de publicacao`,
@@ -161,7 +212,7 @@ await writeJobSummary(results, consistency).catch(() => {});
 if (strict) {
   if (blockers.length === 0) {
     console.log(
-      `\nPASS published SHA (strict): ${results.length} origem(ns) coerentes entre si e com o carimbo integro.`,
+      `\nPASS published SHA (strict): ${results.length} origem(ns) coerentes entre si e com o carimbo integro; frota=${fleet.status} (${fleet.members.length} processo(s) de backend).`,
     );
     process.exit(0);
   }
@@ -211,11 +262,33 @@ if (driftedFromExpectation.length > 0 && expectation.source !== "none") {
   );
 }
 
-if (drifted.length === 0 && consistency.status !== "inconsistent") {
+const fleetReprova =
+  fleet.status === "drifted" || fleet.status === "incomplete";
+if (fleetReprova) {
+  console.log(
+    `::warning title=Frota fora do mesmo SHA::published SHA: ${fleet.detail}`,
+  );
+} else if (fleet.status === "unconfigured" || fleet.status === "no-registry") {
+  // Cobertura PARCIAL dita em voz alta. Sem esta linha, uma execucao que olhou
+  // 2 de 7 processos e uma que olhou os 7 imprimem exatamente o mesmo PASS.
+  console.log(
+    `::notice title=Frota fora desta execucao::published SHA: ${fleet.detail}`,
+  );
+}
+
+if (
+  drifted.length === 0 &&
+  consistency.status !== "inconsistent" &&
+  !fleetReprova
+) {
+  const cobertura =
+    fleet.status === "aligned"
+      ? `${results.length} origem(ns) + ${fleet.members.length} processo(s) de backend`
+      : `${results.length} origem(ns) (frota: ${fleet.status})`;
   console.log(
     expectedCommit
-      ? `\nPASS published SHA: ${results.length} origem(ns) servindo ${expectedCommit}.`
-      : `\nINFO published SHA: ${results.length} origem(ns) consultadas; sem SHA esperado, a sonda afirma so a coerencia entre origens (${consistency.status}).`,
+      ? `\nPASS published SHA: ${cobertura} servindo ${expectedCommit}.`
+      : `\nINFO published SHA: ${cobertura} consultada(s); sem SHA esperado, a sonda afirma so a coerencia entre origens (${consistency.status}) e dentro da frota (${fleet.status}).`,
   );
   process.exit(0);
 }
@@ -249,6 +322,144 @@ async function fetchManifest(url, timeout) {
   }
 }
 
+/**
+ * Pergunta a API pela frota inteira. Cinco estados, e nenhum deles e silencio:
+ *
+ *   `unconfigured`  faltou origem ou METRICS_TOKEN — a frota NAO foi olhada.
+ *   `unreachable`   a rota nao respondeu (ou respondeu 404, que e o que ela faz
+ *                   quando o token esta errado — de proposito, para nao revelar
+ *                   a um terceiro que o alvo existe).
+ *   `no-registry`   respondeu, mas o ambiente nao tem registro (sem REDIS_URL).
+ *   `incomplete`    processo faltando, velho, ou sem procedencia de build.
+ *   `drifted`       processos vivos servindo commits diferentes.
+ *   `aligned`       os cinco vivos, frescos, no mesmo commit — e, quando ha SHA
+ *                   esperado, nesse commit.
+ *
+ * A diferenca entre `unconfigured` e `aligned` e a razao de este bloco existir:
+ * uma sonda que calasse sem token pareceria cobrir sete processos enquanto
+ * cobria dois.
+ */
+async function probeFleet() {
+  const origin = (process.env.PUBLISHED_API_ORIGIN ?? "").trim();
+  const token = (process.env.METRICS_TOKEN ?? "").trim();
+  const vazio = { members: [], commit: null, expected: [], problems: [] };
+
+  if (!origin || !token) {
+    const faltando = [
+      origin ? null : "PUBLISHED_API_ORIGIN",
+      token ? null : "METRICS_TOKEN",
+    ].filter(Boolean);
+    return {
+      ...vazio,
+      status: "unconfigured",
+      detail: `frota nao consultada: falta ${faltando.join(" e ")} — os 5 processos de backend ficaram FORA desta execucao`,
+    };
+  }
+
+  const url = `${origin.replace(/\/+$/, "")}/health/fleet`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let payload;
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      redirect: "follow",
+      headers: {
+        accept: "application/json",
+        "cache-control": "no-cache",
+        authorization: `Bearer ${token}`,
+      },
+    });
+    if (!response.ok) {
+      return {
+        ...vazio,
+        status: "unreachable",
+        detail:
+          response.status === 404
+            ? `HTTP 404 em ${url} — a rota some quando o METRICS_TOKEN nao confere; verifique o segredo antes de suspeitar do deploy`
+            : `HTTP ${response.status} em ${url}`,
+      };
+    }
+    payload = await response.json();
+  } catch (error) {
+    return {
+      ...vazio,
+      status: "unreachable",
+      detail: `${error instanceof Error ? error.message : String(error)} em ${url}`,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const members = Array.isArray(payload?.members) ? payload.members : [];
+  const problems = Array.isArray(payload?.problems) ? payload.problems : [];
+  const base = {
+    members,
+    commit: payload?.commit ?? null,
+    expected: Array.isArray(payload?.expected) ? payload.expected : [],
+    problems,
+  };
+
+  if (payload?.registryConfigured === false) {
+    return {
+      ...base,
+      status: "no-registry",
+      detail: `${url} respondeu, mas o ambiente nao tem registro de frota (sem REDIS_URL) — nada a afirmar sobre os workers`,
+    };
+  }
+  if (payload?.registryError) {
+    return {
+      ...base,
+      status: "unreachable",
+      detail: `registro de frota ilegivel: ${payload.registryError}`,
+    };
+  }
+
+  const drift = problems.some((problem) => problem?.kind === "commit-drift");
+  if (drift) {
+    return {
+      ...base,
+      status: "drifted",
+      detail: problems
+        .filter((problem) => problem?.kind === "commit-drift")
+        .map((problem) => problem.detail)
+        .join("; "),
+    };
+  }
+  if (problems.length > 0) {
+    return {
+      ...base,
+      status: "incomplete",
+      detail: problems
+        .map((problem) => `${problem?.kind}: ${problem?.detail}`)
+        .join("; "),
+    };
+  }
+
+  // A frota concorda consigo mesma. Falta a pergunta que so existe quando
+  // alguem informou um SHA de proposito: ela concorda com o commit ESPERADO?
+  if (expectedCommit && base.commit) {
+    const menor = Math.min(expectedCommit.length, base.commit.length);
+    const igual =
+      menor >= 7 &&
+      expectedCommit.slice(0, menor).toLowerCase() ===
+        base.commit.slice(0, menor).toLowerCase();
+    if (!igual) {
+      return {
+        ...base,
+        status: "drifted",
+        detail: `os ${members.length} processos concordam em ${base.commit}, que NAO e o esperado ${expectedCommit}`,
+      };
+    }
+  }
+
+  return {
+    ...base,
+    status: "aligned",
+    detail: `${members.length} processo(s) vivo(s) no mesmo commit ${base.commit ?? "(sem procedencia)"}`,
+  };
+}
+
 async function writeJobSummary(rows, crossOrigin) {
   const summaryFile = process.env.GITHUB_STEP_SUMMARY;
   if (!summaryFile) return;
@@ -270,6 +481,19 @@ async function writeJobSummary(rows, crossOrigin) {
         `| ${row.id} | ${row.status} | \`${row.publishedCommit ?? "—"}\` | \`${row.publishedConfigFingerprint ?? "—"}\` |`,
     ),
     "",
+    `Frota de backend: **${fleet.status}** — ${fleet.detail}`,
+    "",
+    ...(fleet.members.length > 0
+      ? [
+          "| processo | commit | visto em |",
+          "| --- | --- | --- |",
+          ...fleet.members.map(
+            (member) =>
+              `| ${member.component} | \`${member.commit ?? "—"}\` | ${member.seenAt} |`,
+          ),
+          "",
+        ]
+      : []),
   ];
   await appendFile(summaryFile, `${lines.join("\n")}\n`, "utf8");
 }

@@ -2,6 +2,8 @@ import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { PrismaService } from '../database/prisma.service';
 import type { OutboxObservabilityService } from '../domain-events/outbox-observability.service';
+import type { FleetMember } from '../observability/fleet-registry';
+import type { FleetRegistryService } from '../observability/fleet-registry.service';
 import {
   MetricsService,
   type OutboxReadinessStatus,
@@ -12,6 +14,23 @@ describe('HealthController', () => {
   const config = {
     get: (_key: string, fallback: number) => fallback,
   } as ConfigService;
+
+  /**
+   * Registro de frota vazio: os testes abaixo julgam readiness e outbox, e para
+   * eles a frota e so uma dependencia do construtor. Os testes que julgam a
+   * frota de verdade passam o proprio dublê.
+   */
+  function fleetFixture(
+    snapshot: {
+      configured: boolean;
+      members: FleetMember[];
+      error: string | null;
+    } = { configured: false, members: [], error: null },
+  ) {
+    return {
+      readFleet: jest.fn(() => Promise.resolve(snapshot)),
+    } as unknown as FleetRegistryService;
+  }
 
   function outboxFixture(
     status: OutboxReadinessStatus = {
@@ -44,6 +63,8 @@ describe('HealthController', () => {
       metrics,
       config,
       outbox.service,
+
+      fleetFixture(),
     );
 
     const result = await controller.ready();
@@ -69,6 +90,8 @@ describe('HealthController', () => {
       metrics,
       config,
       outbox.service,
+
+      fleetFixture(),
     );
 
     await expect(controller.ready()).rejects.toBeInstanceOf(
@@ -96,6 +119,8 @@ describe('HealthController', () => {
       metrics,
       config,
       outbox.service,
+
+      fleetFixture(),
     );
 
     let failure: unknown;
@@ -136,6 +161,7 @@ describe('HealthController', () => {
           new MetricsService(),
           scopedConfig,
           outbox.service,
+          fleetFixture(),
         ),
         outbox,
       };
@@ -313,6 +339,154 @@ describe('HealthController', () => {
 
       expect(withOtherConfig).not.toBe(baseline);
       expect(withSecrets).toBe(baseline);
+    });
+  });
+
+  /**
+   * A FROTA. Esta rota responde por CINCO processos de uma vez, e por isso a
+   * politica de acesso dela nao pode ser mais frouxa que a de /health/version —
+   * uma resposta descreve a topologia inteira do parque, nao a versao de um
+   * container.
+   */
+  describe('rota da frota', () => {
+    const COMMIT = '8dcc130b0f5a4c1e7d2b9a6e3f8c4d1b2a7e5c90';
+    const TODOS = [
+      'api',
+      'worker-critical',
+      'worker-outbound',
+      'worker-analytics',
+      'kafka-consumer',
+    ];
+
+    const membro = (component: string, commit: string): FleetMember => ({
+      component,
+      instance: `i-${component}`,
+      commit,
+      commitSource: 'RAILWAY_GIT_COMMIT_SHA',
+      builtAt: '2026-08-08T22:00:00.000Z',
+      configFingerprint: 'abc123def4567890',
+      startedAt: '2026-08-08T22:30:00.000Z',
+      seenAt: new Date().toISOString(),
+    });
+
+    function controllerComFrota(
+      environment: Record<string, string>,
+      snapshot: {
+        configured: boolean;
+        members: FleetMember[];
+        error: string | null;
+      },
+    ) {
+      const prisma = {
+        $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+      } as unknown as PrismaService;
+      const scopedConfig = {
+        get: (key: string, fallback: unknown) => environment[key] ?? fallback,
+      } as unknown as ConfigService;
+      return new HealthController(
+        prisma,
+        new MetricsService(),
+        scopedConfig,
+        outboxFixture().service,
+        fleetFixture(snapshot),
+      );
+    }
+
+    it('em producao sem METRICS_TOKEN a rota SOME, como /health/version', async () => {
+      const controller = controllerComFrota(
+        { NODE_ENV: 'production' },
+        { configured: true, members: [], error: null },
+      );
+
+      await expect(controller.fleet(undefined)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it('token errado responde 404, nao 401 — o alvo nao se revela', async () => {
+      const controller = controllerComFrota(
+        { NODE_ENV: 'production', METRICS_TOKEN: 'certo' },
+        { configured: true, members: [], error: null },
+      );
+
+      await expect(controller.fleet('Bearer errado')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(controller.fleet('Bearer certo')).resolves.toMatchObject({
+        service: 'restaurant-os-api',
+      });
+    });
+
+    it('frota completa no mesmo commit responde ok com o commit truncado', async () => {
+      const controller = controllerComFrota(
+        { NODE_ENV: 'development' },
+        {
+          configured: true,
+          members: TODOS.map((component) => membro(component, COMMIT)),
+          error: null,
+        },
+      );
+
+      const resposta = await controller.fleet(undefined);
+
+      expect(resposta.ok).toBe(true);
+      expect(resposta.commit).toBe(COMMIT.slice(0, 12));
+      expect(resposta.problems).toEqual([]);
+      expect(resposta.members).toHaveLength(5);
+      // Truncado na resposta HTTP: o commit inteiro nao acrescenta nada ao
+      // diagnostico e alarga o que viaja por log de terceiro.
+      expect(resposta.members[0].commit).toHaveLength(12);
+    });
+
+    it('ambiente sem registro nao e frota derivada — a distincao e a resposta', async () => {
+      const controller = controllerComFrota(
+        { NODE_ENV: 'development' },
+        { configured: false, members: [], error: null },
+      );
+
+      const resposta = await controller.fleet(undefined);
+
+      // `ok: false` com cinco ausencias, lido sozinho, faria o `pnpm dev`
+      // parecer producao quebrada. O que separa os dois casos e este campo, e e
+      // por ele que a sonda decide entre "nao ha registro" e "frota derivada".
+      expect(resposta.registryConfigured).toBe(false);
+      expect(resposta.registryError).toBeNull();
+      expect(resposta.ok).toBe(false);
+    });
+
+    it('registro ilegivel nunca vira frota vazia silenciosa', async () => {
+      const controller = controllerComFrota(
+        { NODE_ENV: 'development' },
+        { configured: true, members: [], error: 'ECONNREFUSED 10.0.0.2:6379' },
+      );
+
+      const resposta = await controller.fleet(undefined);
+
+      expect(resposta.ok).toBe(false);
+      expect(resposta.registryError).toContain('ECONNREFUSED');
+    });
+
+    it('deriva entre processos aparece como problema nomeado', async () => {
+      const outro = 'aaaa1111bbbb2222cccc3333dddd4444eeee5555';
+      const controller = controllerComFrota(
+        { NODE_ENV: 'development' },
+        {
+          configured: true,
+          members: TODOS.map((component, index) =>
+            membro(component, index === 2 ? outro : COMMIT),
+          ),
+          error: null,
+        },
+      );
+
+      const resposta = await controller.fleet(undefined);
+
+      expect(resposta.ok).toBe(false);
+      expect(resposta.commit).toBeNull();
+      expect(resposta.commits).toHaveLength(2);
+      expect(resposta.problems).toContainEqual(
+        expect.objectContaining({ kind: 'commit-drift' }),
+      );
     });
   });
 });
