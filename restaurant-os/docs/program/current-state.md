@@ -9,7 +9,7 @@
 baseline_sha: 9dbe043c906b61556b6820a12e6bc0c832d168b8
 baseline_short: 9dbe043c
 generated_at: 2026-08-09
-derived_digest: be1dfbb37914b48d
+derived_digest: 792abdc892317ba5
 ledger_run: 20260807-0045-claude-5630e08b
 ledger_file: ledger/events/w0-run-20260806.jsonl
 ledger_events: 107
