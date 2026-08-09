@@ -520,6 +520,23 @@ const ptBR = {
     },
   },
   kds: {
+    // Rótulos da FILA OFFLINE do passe. Eles aparecem no aviso do que ficou
+    // preso, então nomeiam a AÇÃO que o cozinheiro fez — não a rota técnica:
+    // quem lê está com a comanda na mão, não com o código aberto.
+    offline: {
+      ticketStart: "Iniciar preparo",
+      ticketReady: "Marcar como pronto",
+      itemReady: "Item pronto",
+      ticketDeliver: "Entregar",
+      invalidPayload: "Ação guardada em formato inválido",
+      held: "Sem conexão — o toque ficou guardado e será enviado sozinho.",
+      pending_one: "{{count}} ação guardada",
+      pending_other: "{{count}} ações guardadas",
+      dropped_one:
+        "{{count}} ação não pôde ser enviada. Refaça o toque no cartão.",
+      dropped_other:
+        "{{count}} ações não puderam ser enviadas. Refaça os toques nos cartões.",
+    },
     pulse: {
       kitchen: "Pulso da cozinha",
       bar: "Pulso do bar",

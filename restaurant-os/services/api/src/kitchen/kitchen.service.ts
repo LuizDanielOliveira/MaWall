@@ -170,6 +170,12 @@ export class KitchenService {
       });
       if (!ticket) throw new NotFoundException('Ticket não encontrado');
 
+      // Reenvio da fila offline sobre um preparo que ja comecou: sucesso vazio.
+      // Ver `jaCumprido`.
+      if (this.jaCumprido(ticket.status, KitchenTicketStatus.IN_PREPARATION)) {
+        return { jaCumprido: true as const };
+      }
+
       if (ticket.status !== KitchenTicketStatus.OPEN) {
         throw new BadRequestException(
           'Apenas tickets OPEN podem iniciar preparo',
@@ -225,8 +231,16 @@ export class KitchenService {
       // O status ANTERIOR sai da transacao junto: ele foi lido DEPOIS da trava,
       // e e o unico valor confiavel para a auditoria dizer de onde o ticket
       // veio. Reler aqui fora devolveria o estado ja alterado.
-      return { updatedTicket, statusAnterior: ticket.status };
+      return {
+        jaCumprido: false as const,
+        updatedTicket,
+        statusAnterior: ticket.status,
+      };
     });
+
+    // Nada mudou: sem trilha de auditoria e sem realtime. Emitir os dois aqui
+    // faria cada reenvio parecer uma acao nova para quem le a trilha.
+    if (updated.jaCumprido) return this.findOne(user, scope, ticketId);
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -276,6 +290,12 @@ export class KitchenService {
         ticketId,
       });
       if (!ticket) throw new NotFoundException('Ticket não encontrado');
+
+      // Reenvio da fila offline sobre um ticket que ja ficou pronto (ou ja
+      // saiu): sucesso vazio. Ver `jaCumprido`.
+      if (this.jaCumprido(ticket.status, KitchenTicketStatus.READY)) {
+        return { jaCumprido: true as const };
+      }
 
       const canMarkReady =
         ticket.status === KitchenTicketStatus.OPEN ||
@@ -373,8 +393,15 @@ export class KitchenService {
 
       // Mesma razao do `startTicket`: o status anterior foi lido depois da
       // trava e e o unico confiavel para a trilha.
-      return { updatedTicket, statusAnterior: ticket.status };
+      return {
+        jaCumprido: false as const,
+        updatedTicket,
+        statusAnterior: ticket.status,
+      };
     });
+
+    // Nada mudou — ver o mesmo trecho em `startTicket`.
+    if (updated.jaCumprido) return this.findOne(user, scope, ticketId);
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -407,7 +434,7 @@ export class KitchenService {
   ) {
     const branchId = this.getBranchId(user);
 
-    await this.prisma.$transaction(async (tx) => {
+    const resultado = await this.prisma.$transaction(async (tx) => {
       // TRAVA, RELE, JULGA. Este e o gesto MAIS FREQUENTE do passe e era o
       // unico dos tres sem guarda nenhuma sobre o ITEM — ver o bloco abaixo.
       const locked = await this.lockTicketForUpdate(tx, {
@@ -431,8 +458,23 @@ export class KitchenService {
       if (!ticketItem) {
         throw new BadRequestException('Item não pertence a este ticket.');
       }
-      if (ticket.status === KitchenTicketStatus.DELIVERED) {
-        throw new BadRequestException('Ticket já entregue.');
+      // TICKET FORA DE JOGO — sai antes de qualquer efeito, e o `return` aqui
+      // faz DOIS trabalhos:
+      //
+      //  1. reenvio da fila offline nao vira carta morta. Um `readyItem` cuja
+      //     resposta se perdeu e cujo ticket foi entregue no meio tempo levava
+      //     400 no replay, e a tela mandava o cozinheiro refazer o gesto;
+      //  2. impede a RESSURREICAO do cartao. A recontagem la embaixo escreve
+      //     `status: READY` sempre que todos os itens estao terminais — e itens
+      //     CANCELLED contam como terminais. Num ticket CANCELLED isso o
+      //     devolvia para a fila como pronto; num DELIVERED, o puxava de volta.
+      //     Era o `throw` que segurava o caso entregue, e nada segurava o
+      //     cancelado.
+      if (
+        ticket.status === KitchenTicketStatus.DELIVERED ||
+        ticket.status === KitchenTicketStatus.CANCELLED
+      ) {
+        return { jaCumprido: true as const };
       }
 
       // A GUARDA QUE FALTAVA, e o cuidado de NAO tirar junto uma coisa util.
@@ -542,7 +584,11 @@ export class KitchenService {
       }
 
       await this.recalculateOrderStatus(tx, ticket.orderId);
+      return { jaCumprido: false as const };
     });
+
+    // Nada mudou: devolve a verdade do ticket sem anunciar mudanca no realtime.
+    if (resultado.jaCumprido) return this.findOne(user, scope, ticketId);
 
     const fullTicket = await this.findOne(user, scope, ticketId);
     this.emitTicketRealtime(
@@ -618,13 +664,14 @@ export class KitchenService {
           'O ticket mudou. Atualize a fila antes de entregar.',
         );
       }
-      if (
-        expectedTableSessionId &&
-        ticket.status === KitchenTicketStatus.DELIVERED
-      ) {
-        // O modo garcom pode repetir a mesma entrega quando a resposta 2xx se
-        // perde ou quando um lote teve sucesso parcial. Para a mesma sessao, o
-        // estado terminal ja confirmado e um sucesso idempotente sem efeitos.
+      // Repetir uma entrega ja confirmada e sucesso idempotente sem efeitos.
+      //
+      // Ate 09/08/2026 isso valia SO para o modo garcom (`expectedTableSessionId`
+      // presente), e o passe do KDS levava 409 no reenvio. Com a fila offline o
+      // KDS reenvia pelos mesmos motivos que o garcom — resposta 2xx perdida no
+      // caminho de volta — entao a regra vale para os dois. `jaCumprido` cobre
+      // tambem o cartao cancelado depois do toque.
+      if (this.jaCumprido(ticket.status, KitchenTicketStatus.DELIVERED)) {
         return {
           alreadyDelivered: true as const,
           ticket,
@@ -1003,6 +1050,49 @@ export class KitchenService {
           FOR UPDATE OF ticket, restaurant_order
         `);
     return locked.length > 0;
+  }
+
+  /**
+   * O comando JA FOI CUMPRIDO — o ticket esta no estado pedido ou depois dele.
+   *
+   * POR QUE ISSO EXISTE. A fila offline do KDS (09/08/2026) so guarda o toque
+   * quando NAO houve resposta do servidor. O caso classico e o pior: a
+   * requisicao chegou, o servidor gravou, e a resposta se perdeu no caminho de
+   * volta. No reenvio, a guarda de estado estrita respondia 4xx — e como as
+   * rotas do passe rodam com `@SkipHttpIdempotency`, nao ha camada HTTP para
+   * devolver o resultado guardado. O item virava carta morta e a tela mandava o
+   * cozinheiro REFAZER um trabalho que ja estava feito.
+   *
+   * Entao a transicao converge em vez de recusar: pedir o que ja aconteceu e
+   * sucesso sem efeito nenhum — sem escrita, sem evento, sem trilha. Recusa
+   * continua valendo para transicao que nao aconteceu (entregar um ticket que
+   * nunca ficou pronto segue sendo erro).
+   *
+   * CANCELLED conta como cumprido de proposito: o cartao foi cancelado depois
+   * do toque, o comando perdeu o objeto, e insistir nele so criaria um ticket
+   * zumbi. E a mesma regra que `readyItem` ja usa desde 63a5835b.
+   *
+   * FALHA FECHADA para status DESCONHECIDO. Um estado que nao esteja em `ORDEM`
+   * responde `false`, e a guarda estrita de cada transicao volta a valer — e
+   * por isso aqueles `throw` continuam la, mesmo hoje inalcancaveis pelos cinco
+   * status existentes. Quem acrescentar um status novo ao enum vai bater na
+   * recusa, que e o lado seguro de errar.
+   */
+  private jaCumprido(
+    status: KitchenTicketStatus,
+    alvo: KitchenTicketStatus,
+  ): boolean {
+    const ORDEM: KitchenTicketStatus[] = [
+      KitchenTicketStatus.OPEN,
+      KitchenTicketStatus.IN_PREPARATION,
+      KitchenTicketStatus.READY,
+      KitchenTicketStatus.DELIVERED,
+    ];
+    if (status === KitchenTicketStatus.CANCELLED) return true;
+    const atual = ORDEM.indexOf(status);
+    const desejado = ORDEM.indexOf(alvo);
+    if (atual < 0 || desejado < 0) return false;
+    return atual >= desejado;
   }
 
   /**

@@ -28,10 +28,19 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useBranchSettingsContext } from "../app/settings-context";
+import { useAuth } from "../auth/auth-context";
 import { getProductionErrorMessage } from "../components/production/production.utils";
 import { api, type KitchenTicket } from "../lib/api";
 import { useRealtime } from "../realtime/RealtimeProvider";
-import { kdsQueueApi } from "./kds-api";
+import { kdsPassMutation, kdsQueueApi, type KdsPassAction } from "./kds-api";
+import {
+  clearKdsDroppedCount,
+  executeKdsMutation,
+  flushKdsQueue,
+  kdsOfflineScopeFor,
+  registerKdsFlushToken,
+  useKdsOfflineQueue,
+} from "./offline-queue";
 import { useKdsWallClock } from "./kds-clock";
 import { buildDemoRanking, buildDemoTickets } from "./kds-demo";
 import {
@@ -166,9 +175,18 @@ export function KdsBoard({
   const { t } = useTranslation();
   const realtime = useRealtime();
   const { settings } = useBranchSettingsContext();
+  const { user } = useAuth();
   const boardRef = useRef<HTMLElement | null>(null);
   const prefs = useRef(loadKdsPrefs(kind));
   const queue = useMemo(() => kdsQueueApi(kind), [kind]);
+
+  // ---- Fila offline do passe ------------------------------------------------
+  // A cozinha e o pior lugar de rede do sistema e o gesto e POR PRATO. O escopo
+  // amarra a fila a tenant+filial+usuario: um cozinheiro nunca reenvia o toque
+  // de outro, nem depois da troca de turno no mesmo aparelho.
+  const offlineScope = useMemo(() => kdsOfflineScopeFor(user), [user]);
+  const offline = useKdsOfflineQueue(offlineScope);
+  const filaPendente = offline.pending.length;
 
   const [view, setViewState] = useState<KdsView>(
     () =>
@@ -426,6 +444,52 @@ export function KdsBoard({
   );
 
   // ---- Ações ---------------------------------------------------------------
+  /**
+   * Envia a transicao do passe PELA FILA OFFLINE.
+   *
+   * `queued: true` significa que nao houve resposta do servidor e o toque ficou
+   * guardado com a chave de idempotencia da tentativa original — nao e erro, e
+   * por isso nao toca o som de erro nem escreve mensagem de falha. Recusa do
+   * dominio (4xx) continua subindo como excecao, que e o comportamento correto:
+   * "apenas tickets OPEN podem iniciar preparo" nao melhora esperando.
+   *
+   * Sem identidade resolvida (janela de renovacao de token) cai na chamada
+   * direta de sempre — a fila precisa saber DE QUEM e o toque para nao reenviar
+   * o trabalho de um cozinheiro com o cracha de outro.
+   */
+  const enviarPasse = useCallback(
+    async (
+      autorizacao: string,
+      action: KdsPassAction,
+      ticketId: string,
+      orderItemId?: string,
+    ): Promise<{ queued: boolean }> => {
+      if (!offlineScope) {
+        if (action === "start") await queue.start(autorizacao, ticketId);
+        if (action === "ready") await queue.ready(autorizacao, ticketId);
+        if (action === "deliver") await queue.deliver(autorizacao, ticketId);
+        if (action === "itemReady") {
+          await queue.itemReady(autorizacao, ticketId, orderItemId as string);
+        }
+        return { queued: false };
+      }
+      const { labelKey, spec } = kdsPassMutation(
+        kind,
+        action,
+        ticketId,
+        orderItemId,
+      );
+      const resultado = await executeKdsMutation<KitchenTicket>(
+        autorizacao,
+        offlineScope,
+        labelKey,
+        spec,
+      );
+      return { queued: resultado.queued };
+    },
+    [offlineScope, queue, kind],
+  );
+
   const commitAction = useCallback(
     async (vm: KdsTicketVM, action: "start" | "ready" | "deliver") => {
       if (demo) return;
@@ -435,9 +499,11 @@ export function KdsBoard({
       }
       setBusyTicketId(vm.id);
       try {
-        if (action === "start") await queue.start(token, vm.id);
-        if (action === "ready") await queue.ready(token, vm.id);
-        if (action === "deliver") await queue.deliver(token, vm.id);
+        const { queued } = await enviarPasse(token, action, vm.id);
+        if (queued) {
+          setMessage(t("kds.offline.held"));
+          return;
+        }
         await onRefresh();
       } catch (error) {
         setMessage(getProductionErrorMessage(t, error));
@@ -446,7 +512,7 @@ export function KdsBoard({
         setBusyTicketId(null);
       }
     },
-    [demo, token, queue, onRefresh, t],
+    [demo, token, enviarPasse, onRefresh, t],
   );
 
   // Espelho das ações pendentes: se o board desmontar no meio da janela de
@@ -545,7 +611,16 @@ export function KdsBoard({
       if (demo || !token) return;
       setBusyTicketId(vm.id);
       try {
-        await queue.itemReady(token, vm.id, orderItemId);
+        const { queued } = await enviarPasse(
+          token,
+          "itemReady",
+          vm.id,
+          orderItemId,
+        );
+        if (queued) {
+          setMessage(t("kds.offline.held"));
+          return;
+        }
         await onRefresh();
       } catch (error) {
         setMessage(getProductionErrorMessage(t, error));
@@ -553,7 +628,7 @@ export function KdsBoard({
         setBusyTicketId(null);
       }
     },
-    [demo, token, queue, onRefresh, t],
+    [demo, token, enviarPasse, onRefresh, t],
   );
 
   useEffect(() => {
@@ -704,9 +779,44 @@ export function KdsBoard({
     permissions,
   ]);
 
+  // ---- Reenvio da fila -----------------------------------------------------
+  // O kernel dispara o flush sozinho no evento `online` do navegador; aqui
+  // cobrimos os dois casos que esse evento NAO cobre: a tela que abre ja com
+  // fila guardada do turno anterior, e o realtime que volta sem que o navegador
+  // tenha considerado a maquina offline (wifi que responde mas nao entrega).
+  useEffect(() => {
+    registerKdsFlushToken(token ?? null, offlineScope);
+    return () => registerKdsFlushToken(null, null);
+  }, [token, offlineScope]);
+
+  useEffect(() => {
+    if (demo || !token || !offlineScope || filaPendente === 0) return;
+    if (!realtime.connected) return;
+    void flushKdsQueue(token, offlineScope);
+  }, [demo, token, offlineScope, filaPendente, realtime.connected]);
+
+  // Quando a fila esvazia, o quadro precisa RELER: os cartoes que mudaram de
+  // estado pelo reenvio ainda estao na tela com o estado antigo.
+  const filaAnterior = useRef(filaPendente);
+  useEffect(() => {
+    if (filaAnterior.current > 0 && filaPendente === 0) {
+      void onRefresh();
+    }
+    filaAnterior.current = filaPendente;
+  }, [filaPendente, onRefresh]);
+
   // ---- Estado de conexão ---------------------------------------------------
+  // A fila guardada VENCE o rotulo de conexao, inclusive quando o realtime ja
+  // voltou: enquanto houver toque preso, o que o cozinheiro precisa saber nao e
+  // se ha sinal, e se o trabalho dele ja saiu daqui.
   const connection = useMemo(() => {
     if (demo) return { tone: "ok" as const, label: t("kds.conn.demo") };
+    if (filaPendente > 0) {
+      return {
+        tone: "warn" as const,
+        label: t("kds.offline.pending", { count: filaPendente }),
+      };
+    }
     if (realtime.connected) {
       return { tone: "ok" as const, label: t("kds.conn.live") };
     }
@@ -721,7 +831,15 @@ export function KdsBoard({
       };
     }
     return { tone: "bad" as const, label: t("kds.conn.offline") };
-  }, [demo, realtime.connected, realtime.connecting, coarseNow, dataUpdatedAt, t]);
+  }, [
+    demo,
+    filaPendente,
+    realtime.connected,
+    realtime.connecting,
+    coarseNow,
+    dataUpdatedAt,
+    t,
+  ]);
 
   const audioBlocked = soundEnabled && !soundSettings.muted && isKdsAudioBlocked();
 
@@ -1140,6 +1258,25 @@ export function KdsBoard({
             type="button"
             aria-label={t("kds.board.closeMessage")}
             onClick={() => setMessage(null)}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/*
+        Toque DESCARTADO — o servidor recusou o reenvio, ou a fila estourou.
+        Este aviso exige um clique de proposito: e trabalho que nunca vai sair
+        daqui, e o cozinheiro precisa refazer o gesto na tela em vez de
+        descobrir na expedicao que o prato nunca foi marcado.
+      */}
+      {offline.droppedCount > 0 && (
+        <div className="kds-message" role="alert">
+          {t("kds.offline.dropped", { count: offline.droppedCount })}
+          <button
+            type="button"
+            aria-label={t("kds.board.closeMessage")}
+            onClick={() => offlineScope && clearKdsDroppedCount(offlineScope)}
           >
             <X size={14} />
           </button>

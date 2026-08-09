@@ -116,13 +116,18 @@ describe('KitchenService delivery concurrency guards', () => {
     return { prisma, service };
   }
 
-  it('rechecks READY after locking and prevents duplicate delivery effects', async () => {
+  it('rechecks READY after locking and refuses a ticket that never got there', async () => {
+    // Ate 09/08/2026 este teste usava um ticket DELIVERED. Ele passou a usar
+    // IN_PREPARATION porque a REPETICAO da entrega deixou de ser recusa e virou
+    // sucesso vazio (ver o teste logo abaixo e `jaCumprido` no servico). O que
+    // este caso prova continua sendo o mesmo e continua valendo: transicao que
+    // AINDA NAO aconteceu e recusada depois da trava, sem escrever nada.
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
       kitchenTicket: {
         findFirst: jest.fn().mockResolvedValue({
           id: 'ticket-1',
-          status: KitchenTicketStatus.DELIVERED,
+          status: KitchenTicketStatus.IN_PREPARATION,
         }),
         update: jest.fn(),
       },
@@ -136,6 +141,35 @@ describe('KitchenService delivery concurrency guards', () => {
 
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
     expect(tx.kitchenTicket.findFirst).toHaveBeenCalled();
+    expect(tx.kitchenTicket.update).not.toHaveBeenCalled();
+    expect(tx.orderItem.updateMany).not.toHaveBeenCalled();
+  });
+
+  /**
+   * A mesma tolerancia que o garcom ja tinha, agora tambem para o passe do KDS
+   * — que nao passa `expectedTableSessionId`. Com a fila offline, o KDS reenvia
+   * pelo motivo de sempre: a resposta 2xx que se perdeu no caminho de volta.
+   */
+  it('treats a repeated KDS delivery (no expected session) as success', async () => {
+    const deliveredTicket = {
+      id: 'ticket-1',
+      status: KitchenTicketStatus.DELIVERED,
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
+      kitchenTicket: {
+        findFirst: jest.fn().mockResolvedValue(deliveredTicket),
+        update: jest.fn(),
+      },
+      orderItem: { updateMany: jest.fn() },
+    };
+    const { service } = createService(tx);
+    jest.spyOn(service, 'findOne').mockResolvedValue(deliveredTicket as never);
+
+    await expect(
+      service.deliverTicket(user as never, 'kitchen', 'ticket-1', {}),
+    ).resolves.toBe(deliveredTicket);
+
     expect(tx.kitchenTicket.update).not.toHaveBeenCalled();
     expect(tx.orderItem.updateMany).not.toHaveBeenCalled();
   });
@@ -225,27 +259,47 @@ describe('KitchenService: trava e guarda do passe', () => {
     branchId: 'branch-1',
   };
 
-  function build(tx: Record<string, unknown>) {
+  function build(tx: Record<string, unknown>, ticketDepois?: unknown) {
+    const auditLog = { create: jest.fn() };
+    const realtime = { emitToBranch: jest.fn() };
     const prisma = {
       $transaction: jest
         .fn()
         .mockImplementation(
           (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
         ),
+      // A releitura de `findOne`, FORA da transacao. Ela existe no dublê porque
+      // o caminho idempotente termina exatamente ali: sem escrever nada, o
+      // servico ainda devolve a verdade atual do ticket para a tela.
+      kitchenTicket: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(ticketDepois ?? { id: 'ticket-1' }),
+      },
     };
     const service = new KitchenService(
       prisma as never,
-      { create: jest.fn() } as never,
-      { emitToBranch: jest.fn() } as never,
+      auditLog as never,
+      realtime as never,
       {
         consumeOrderItemsAtTiming: jest.fn(),
         auditConsumption: jest.fn(),
       } as never,
     );
-    return { prisma, service };
+    return { prisma, service, auditLog, realtime };
   }
 
-  it('startTicket TRAVA antes de julgar, e recusa o ticket que ja saiu de OPEN', async () => {
+  /**
+   * CONVERGENCIA DO PASSE — o contrato mudou em 09/08/2026, junto com a fila
+   * offline do KDS, e estes testes existem para travar o novo.
+   *
+   * Antes, pedir o que ja aconteceu era 4xx. Isso quebrava o reenvio no caso
+   * que a fila mais produz: a requisicao chegou, o servidor gravou, e a
+   * RESPOSTA se perdeu. Como as rotas do passe rodam com `@SkipHttpIdempotency`,
+   * nao havia camada HTTP para devolver o resultado guardado — o item da fila
+   * virava carta morta e a tela mandava o cozinheiro refazer trabalho feito.
+   */
+  it('startTicket sobre preparo JA iniciado converge: sem escrita, sem trilha', async () => {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
       kitchenTicket: {
@@ -261,20 +315,32 @@ describe('KitchenService: trava e guarda do passe', () => {
       orderItem: { updateMany: jest.fn() },
       order: { update: jest.fn() },
     };
-    const { service } = build(tx);
+    const { service, auditLog, realtime } = build(tx, {
+      id: 'ticket-1',
+      status: KitchenTicketStatus.IN_PREPARATION,
+    });
 
-    await expect(
-      service.startTicket(user as never, 'kitchen', 'ticket-1', {}),
-    ).rejects.toThrow('Apenas tickets OPEN podem iniciar preparo');
+    const devolvido = await service.startTicket(
+      user as never,
+      'kitchen',
+      'ticket-1',
+      {},
+    );
 
-    // A ORDEM e o ponto: travou, releu, e so entao recusou — sem escrever nada.
+    expect(devolvido).toMatchObject({
+      status: KitchenTicketStatus.IN_PREPARATION,
+    });
+    // A ORDEM continua sendo o ponto: travou, releu, e so entao decidiu.
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
     expect(tx.kitchenTicket.findFirst).toHaveBeenCalled();
+    // E o silencio e o resto: repetir nao escreve, nao audita e nao anuncia.
     expect(tx.kitchenTicket.update).not.toHaveBeenCalled();
     expect(tx.orderItem.updateMany).not.toHaveBeenCalled();
+    expect(auditLog.create).not.toHaveBeenCalled();
+    expect(realtime.emitToBranch).not.toHaveBeenCalled();
   });
 
-  it('readyTicket TRAVA antes de julgar, e recusa o ticket ja entregue', async () => {
+  it('readyTicket sobre ticket ja entregue converge: sem escrita, sem trilha', async () => {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
       kitchenTicket: {
@@ -290,14 +356,95 @@ describe('KitchenService: trava e guarda do passe', () => {
       branchSettings: { findUnique: jest.fn() },
       orderItem: { updateMany: jest.fn() },
     };
+    const { service, auditLog, realtime } = build(tx, {
+      id: 'ticket-1',
+      status: KitchenTicketStatus.DELIVERED,
+    });
+
+    await service.readyTicket(user as never, 'kitchen', 'ticket-1', {});
+
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.kitchenTicket.update).not.toHaveBeenCalled();
+    expect(auditLog.create).not.toHaveBeenCalled();
+    expect(realtime.emitToBranch).not.toHaveBeenCalled();
+    // A config da filial nem chega a ser consultada: a decisao ja acabou antes.
+    expect(tx.branchSettings.findUnique).not.toHaveBeenCalled();
+  });
+
+  /**
+   * A recusa NAO virou permissiva no que importa: pedir uma transicao que ainda
+   * NAO aconteceu continua sendo erro. Aqui o ticket esta OPEN e a filial nao
+   * permite pular o preparo.
+   */
+  it('readyTicket sobre ticket OPEN sem permissao da filial continua sendo recusa', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
+      kitchenTicket: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'ticket-1',
+          status: KitchenTicketStatus.OPEN,
+          items: [],
+          order: {},
+          kitchenStation: { name: 'Cozinha' },
+        }),
+        update: jest.fn(),
+      },
+      branchSettings: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ allowDirectReadyFromOpen: false }),
+      },
+      orderItem: { updateMany: jest.fn() },
+    };
     const { service } = build(tx);
 
     await expect(
       service.readyTicket(user as never, 'kitchen', 'ticket-1', {}),
-    ).rejects.toThrow('Apenas tickets OPEN ou IN_PREPARATION');
+    ).rejects.toThrow('Inicie o preparo antes de marcar como pronto.');
 
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
     expect(tx.kitchenTicket.update).not.toHaveBeenCalled();
+  });
+
+  /**
+   * A RESSURREICAO DO CARTAO, que estava aberta e ninguem via.
+   *
+   * A recontagem de `readyItem` escreve `status: READY` sempre que todos os
+   * itens estao terminais — e item CANCELLED conta como terminal. Num ticket
+   * CANCELLED isso o devolvia para a fila da cozinha como pronto para sair. O
+   * `throw` que existia so cobria o ticket ENTREGUE; o cancelado passava.
+   */
+  it('readyItem em ticket CANCELLED nao ressuscita o cartao', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
+      kitchenTicket: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'ticket-1',
+          orderId: 'order-1',
+          status: KitchenTicketStatus.CANCELLED,
+          order: { tableSessionId: 'sessao-1' },
+          kitchenStation: { name: 'Cozinha' },
+          items: [
+            {
+              orderItemId: 'item-1',
+              orderItem: { id: 'item-1', status: OrderItemStatus.CANCELLED },
+            },
+          ],
+        }),
+        update: jest.fn(),
+      },
+      orderItem: { updateMany: jest.fn(), findMany: jest.fn() },
+    };
+    const { service, realtime } = build(tx, {
+      id: 'ticket-1',
+      status: KitchenTicketStatus.CANCELLED,
+    });
+
+    await service.readyItem(user as never, 'kitchen', 'ticket-1', 'item-1');
+
+    expect(tx.kitchenTicket.update).not.toHaveBeenCalled();
+    // A recontagem nem roda: era ela que escrevia o READY.
+    expect(tx.orderItem.findMany).not.toHaveBeenCalled();
+    expect(realtime.emitToBranch).not.toHaveBeenCalled();
   });
 
   /**

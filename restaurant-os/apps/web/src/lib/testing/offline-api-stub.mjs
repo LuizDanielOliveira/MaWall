@@ -53,3 +53,25 @@ export async function replayQueuedMutation(token, spec, idempotencyKey) {
   state.calls.push(call);
   return state.implementation(call);
 }
+
+/**
+ * `api` existe aqui porque `src/kds/kds-api.ts` — que o teste de wiring importa
+ * para provar que o caminho montado bate com a allowlist — tambem importa
+ * `../lib/api`, e um import nomeado ausente quebra na LIGACAO do modulo, antes
+ * de qualquer teste rodar.
+ *
+ * Cada metodo EXPLODE de proposito: nada nos testes da fila deveria chamar a
+ * api real. Se algum caminho escapar da fila e cair na chamada direta, o teste
+ * falha alto, dizendo qual metodo foi — em vez de passar em silencio sobre um
+ * `undefined`.
+ */
+export const api = new Proxy(
+  {},
+  {
+    get(_target, prop) {
+      return () => {
+        throw new Error(`offline_api_stub_metodo_direto_chamado:${String(prop)}`);
+      };
+    },
+  },
+);

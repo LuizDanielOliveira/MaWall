@@ -529,6 +529,20 @@ const enUS: TranslationResource = {
     },
   },
   kds: {
+    // Ver o catálogo pt-BR: são os rótulos da FILA OFFLINE do passe.
+    offline: {
+      ticketStart: "Start preparing",
+      ticketReady: "Mark as ready",
+      itemReady: "Item ready",
+      ticketDeliver: "Deliver",
+      invalidPayload: "Queued action has an invalid shape",
+      held: "No connection — the tap was held and will be sent automatically.",
+      pending_one: "{{count}} action held",
+      pending_other: "{{count}} actions held",
+      dropped_one: "{{count}} action could not be sent. Tap the card again.",
+      dropped_other:
+        "{{count}} actions could not be sent. Tap those cards again.",
+    },
     pulse: {
       kitchen: "Kitchen pulse",
       bar: "Bar pulse",

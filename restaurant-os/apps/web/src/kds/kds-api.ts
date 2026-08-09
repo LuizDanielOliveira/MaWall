@@ -40,6 +40,41 @@ export function kdsQueueApi(kind: KdsKind): KdsQueueApi {
   return kind === "bar" ? BAR_QUEUE : KITCHEN_QUEUE;
 }
 
+/** Transicoes do passe que a fila offline sabe reenviar. */
+export type KdsPassAction = "start" | "ready" | "deliver" | "itemReady";
+
+const PASS_LABEL_KEYS: Record<KdsPassAction, string> = {
+  start: "kds.offline.ticketStart",
+  ready: "kds.offline.ticketReady",
+  deliver: "kds.offline.ticketDeliver",
+  itemReady: "kds.offline.itemReady",
+};
+
+/**
+ * Mesma transicao, escrita como REQUISICAO em vez de chamada de metodo — e o
+ * formato que a fila offline guarda no localStorage e reenvia depois.
+ *
+ * Mora aqui, e nao no board, porque este arquivo ja e o unico lugar do KDS que
+ * conhece a diferenca entre `/kitchen` e `/bar`. Uma segunda copia do caminho
+ * dentro do componente seria a forma mais provavel de a fila e a chamada direta
+ * divergirem — e o item guardado bateria numa rota que a allowlist recusa so
+ * depois, quando a rede voltasse.
+ */
+export function kdsPassMutation(
+  kind: KdsKind,
+  action: KdsPassAction,
+  ticketId: string,
+  orderItemId?: string,
+): { labelKey: string; spec: { path: string; method: "PATCH"; body: object } } {
+  const posto = kind === "bar" ? "bar" : "kitchen";
+  const base = `/${posto}/tickets/${ticketId}`;
+  const path =
+    action === "itemReady"
+      ? `${base}/items/${orderItemId as string}/ready`
+      : `${base}/${action}`;
+  return { labelKey: PASS_LABEL_KEYS[action], spec: { path, method: "PATCH", body: {} } };
+}
+
 /** Prefixo do React Query — invalidação realtime cobre ["kitchen"]/["bar"]. */
 export function kdsQueueKey(kind: KdsKind): "kitchen" | "bar" {
   return kind === "bar" ? "bar" : "kitchen";

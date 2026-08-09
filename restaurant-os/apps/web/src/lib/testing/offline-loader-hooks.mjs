@@ -14,11 +14,16 @@ const stubUrl = new URL("./offline-api-stub.mjs", import.meta.url).href;
 
 export async function resolve(specifier, context, nextResolve) {
   const parentUrl = context.parentURL ?? "";
-  if (
-    specifier === "../lib/api" &&
-    (parentUrl.includes("/src/waiter/") ||
-      parentUrl.includes("\\src\\waiter\\"))
-  ) {
+  // KDS entrou junto com o garcom em 09/08/2026: a fila offline deixou de ser
+  // exclusiva do modo garcom, e sem esta linha um adapter em `src/kds` receberia
+  // o modulo REAL de api — que le `import.meta.env` no topo e explode em Node
+  // puro, com um erro que parece bug do teste e e ausencia de dublê.
+  const deModoOffline =
+    parentUrl.includes("/src/waiter/") ||
+    parentUrl.includes("\\src\\waiter\\") ||
+    parentUrl.includes("/src/kds/") ||
+    parentUrl.includes("\\src\\kds\\");
+  if (specifier === "../lib/api" && deModoOffline) {
     return { shortCircuit: true, url: stubUrl };
   }
 
