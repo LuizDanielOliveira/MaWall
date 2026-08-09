@@ -159,6 +159,35 @@ guard), depois `BLK-BACKUP-001` e `BLK-DLQ-AUTH-001`.
 > de exemplo e passo a passo em
 > [`../segregacao-caixa-migracao-de-papeis.md`](../segregacao-caixa-migracao-de-papeis.md).
 
+> **Ação de dono, descoberta em 09/08/2026 — o storefront público sobe SEM
+> esperar o CI.** Não é blocker do control plane e não muda a contagem de 20;
+> está aqui porque é configuração de painel da Railway, que só o administrador
+> do projeto altera.
+>
+> **Medido, não inferido.** No commit `0e360c4c`: o deploy do serviço
+> `storefront` foi criado às `05:25:10Z` e o `restaurant-os-ci` concluiu como
+> **failure** às `05:43:13Z` — dezoito minutos depois. No MESMO commit, API,
+> workers e web não subiram: ficaram para trás, corretamente barrados pelo check
+> suite vermelho. Só o storefront passou, o que indica que `checkSuites` está
+> desligado nesse serviço.
+>
+> **Por que este é o pior lugar para essa lacuna existir:** o storefront é a
+> **única superfície de escrita anônima** do sistema (a loja pública onde o
+> cliente final faz pedido, cuja única escrita anônima é o `PublicOrderTicket`). É
+> exatamente onde um deploy ruim atinge gente de fora do restaurante — e é o
+> único dos oito serviços sem a trava.
+>
+> **Ação humana exata:** no painel da Railway, serviço `storefront`, ligar a
+> espera por check suite (o mesmo ajuste que os outros seis já têm). **Evidência
+> que fecha:** um commit com CI vermelho que resulte em deploy `SKIPPED` no
+> storefront, como já acontece nos demais.
+>
+> Nota de honestidade sobre o registro anterior: este diretório vinha tratando
+> "dois serviços fora do gate" como consequência de `watchPatterns`, o que é
+> outra coisa. A causa aqui é a configuração de espera por CI, e a distinção
+> importa porque `watchPatterns` mora no repositório (e é testado por
+> `check-deploy-contract.mjs`) enquanto esta não.
+
 ---
 
 ## C — Plataforma e integrações

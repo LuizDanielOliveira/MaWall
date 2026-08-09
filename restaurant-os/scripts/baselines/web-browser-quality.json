@@ -1537,7 +1537,7 @@
       }
     },
     "compact:/app/bar": {
-      "signatureSha256": "e7b4291f71b94f1648a64da2c5e9c979d676c24d8b841db18ea00b6c0b2561f5",
+      "signatureSha256": "628105d1f07b5396c8d5d7006114e065b20352ae0795128acba17e2881a739b3",
       "contract": {
         "path": "/app/bar",
         "viewport": "compact",
@@ -1552,7 +1552,7 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 704,
+        "stableVisibleTextLengthBand": 736,
         "visibleInteractiveCount": 34,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
@@ -2014,7 +2014,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 160,
+              "x": 144,
               "y": 164,
               "width": 136,
               "height": 36
@@ -2031,7 +2031,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 304,
+              "x": 284,
               "y": 164,
               "width": 76,
               "height": 36
@@ -2048,7 +2048,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 388,
+              "x": 372,
               "y": 168,
               "width": 64,
               "height": 28
@@ -2063,7 +2063,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 456,
+              "x": 440,
               "y": 168,
               "width": 84,
               "height": 28
@@ -2078,7 +2078,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 544,
+              "x": 524,
               "y": 168,
               "width": 68,
               "height": 28
@@ -2093,7 +2093,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 616,
+              "x": 596,
               "y": 168,
               "width": 68,
               "height": 28
@@ -2111,7 +2111,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 692,
+              "x": 672,
               "y": 164,
               "width": 144,
               "height": 36
@@ -6312,7 +6312,7 @@
       }
     },
     "compact:/app/kitchen": {
-      "signatureSha256": "3c7f34b375be497490b0598c706be69ce73ecc7c0b29e1fb80ad04cca1694f07",
+      "signatureSha256": "0c9f6e33794077e1ca2070451737104ff643f23509f45973aea9be1a5df77ee9",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "compact",
@@ -6789,7 +6789,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 160,
+              "x": 144,
               "y": 164,
               "width": 136,
               "height": 36
@@ -6806,7 +6806,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 304,
+              "x": 284,
               "y": 164,
               "width": 76,
               "height": 36
@@ -6823,7 +6823,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 388,
+              "x": 372,
               "y": 168,
               "width": 64,
               "height": 28
@@ -6838,7 +6838,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 456,
+              "x": 440,
               "y": 168,
               "width": 84,
               "height": 28
@@ -6853,7 +6853,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 544,
+              "x": 524,
               "y": 168,
               "width": 68,
               "height": 28
@@ -6868,7 +6868,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 616,
+              "x": 596,
               "y": 168,
               "width": 68,
               "height": 28
@@ -6886,7 +6886,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 692,
+              "x": 672,
               "y": 164,
               "width": 144,
               "height": 36
@@ -17936,7 +17936,7 @@
       }
     },
     "desktop:/app/bar": {
-      "signatureSha256": "0944d2273234cd101da927894c1b7a413755c3fc336ae96dab0a366a0dc2386b",
+      "signatureSha256": "d3a4362bf448ce97c18f59d69d08c33b4bb787b7d34f98b9c300817344baf088",
       "contract": {
         "path": "/app/bar",
         "viewport": "desktop",
@@ -17951,7 +17951,7 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 704,
+        "stableVisibleTextLengthBand": 736,
         "visibleInteractiveCount": 34,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
@@ -18413,7 +18413,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 232,
+              "x": 216,
               "y": 168,
               "width": 136,
               "height": 36
@@ -18430,7 +18430,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 376,
+              "x": 356,
               "y": 168,
               "width": 76,
               "height": 36
@@ -18447,7 +18447,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 460,
+              "x": 444,
               "y": 168,
               "width": 64,
               "height": 28
@@ -18462,7 +18462,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 528,
+              "x": 512,
               "y": 168,
               "width": 84,
               "height": 28
@@ -18477,7 +18477,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 616,
+              "x": 596,
               "y": 168,
               "width": 68,
               "height": 28
@@ -18492,7 +18492,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 688,
+              "x": 668,
               "y": 168,
               "width": 68,
               "height": 28
@@ -18510,7 +18510,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 764,
+              "x": 744,
               "y": 168,
               "width": 144,
               "height": 36
@@ -22711,7 +22711,7 @@
       }
     },
     "desktop:/app/kitchen": {
-      "signatureSha256": "a12033b6f9ef8ffe40775f5035b69b06c8fc77bb84e1db88dd40105fd871c69a",
+      "signatureSha256": "f3584f5fa4f355cf90e9070e65f8153917ff703d4647cba1e1b2cec783405af7",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "desktop",
@@ -23188,7 +23188,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 232,
+              "x": 216,
               "y": 168,
               "width": 136,
               "height": 36
@@ -23205,7 +23205,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 376,
+              "x": 356,
               "y": 168,
               "width": 76,
               "height": 36
@@ -23222,7 +23222,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 460,
+              "x": 444,
               "y": 168,
               "width": 64,
               "height": 28
@@ -23237,7 +23237,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 528,
+              "x": 512,
               "y": 168,
               "width": 84,
               "height": 28
@@ -23252,7 +23252,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 616,
+              "x": 596,
               "y": 168,
               "width": 68,
               "height": 28
@@ -23267,7 +23267,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 688,
+              "x": 668,
               "y": 168,
               "width": 68,
               "height": 28
@@ -23285,7 +23285,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 764,
+              "x": 744,
               "y": 168,
               "width": 144,
               "height": 36
@@ -39830,7 +39830,7 @@
       }
     },
     "short:/app/bar": {
-      "signatureSha256": "c951c54472e5ad3ee5f0f52a73e2677a1d1dcb2a4c2aea8858259240d81a98f0",
+      "signatureSha256": "1c5b014cafc4f33b4247d1d9fc3c35c034bf849d3fff483c87404921d493dc54",
       "contract": {
         "path": "/app/bar",
         "viewport": "short",
@@ -40307,7 +40307,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 272,
+              "x": 252,
               "y": 164,
               "width": 136,
               "height": 36
@@ -40324,7 +40324,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 412,
+              "x": 396,
               "y": 164,
               "width": 76,
               "height": 36
@@ -40341,7 +40341,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 500,
+              "x": 480,
               "y": 164,
               "width": 32,
               "height": 28
@@ -40356,7 +40356,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 532,
+              "x": 516,
               "y": 164,
               "width": 32,
               "height": 28
@@ -40371,7 +40371,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 568,
+              "x": 548,
               "y": 164,
               "width": 32,
               "height": 28
@@ -40386,7 +40386,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 600,
+              "x": 584,
               "y": 164,
               "width": 32,
               "height": 28
@@ -40404,7 +40404,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 644,
+              "x": 624,
               "y": 164,
               "width": 108,
               "height": 36
@@ -44605,7 +44605,7 @@
       }
     },
     "short:/app/kitchen": {
-      "signatureSha256": "4aba7d8f4fd2657d1a8a81e25857e730665a1a60026167260f60dbb0b65557fd",
+      "signatureSha256": "33642cda3e5603d9b07be9ff52c18787a96c608f4e727868dd728d416f851a09",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "short",
@@ -45082,7 +45082,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 272,
+              "x": 252,
               "y": 164,
               "width": 136,
               "height": 36
@@ -45099,7 +45099,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 412,
+              "x": 396,
               "y": 164,
               "width": 76,
               "height": 36
@@ -45116,7 +45116,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 500,
+              "x": 480,
               "y": 164,
               "width": 32,
               "height": 28
@@ -45131,7 +45131,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 532,
+              "x": 516,
               "y": 164,
               "width": 32,
               "height": 28
@@ -45146,7 +45146,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 568,
+              "x": 548,
               "y": 164,
               "width": 32,
               "height": 28
@@ -45161,7 +45161,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 600,
+              "x": 584,
               "y": 164,
               "width": 32,
               "height": 28
@@ -45179,7 +45179,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 644,
+              "x": 624,
               "y": 164,
               "width": 108,
               "height": 36
@@ -93705,7 +93705,7 @@
       }
     },
     "wide:/app/bar": {
-      "signatureSha256": "d524156c0df52d52fb1be76e948f3ec40a5876dedda7f4d61efedaef068bfc9b",
+      "signatureSha256": "519db61b69ce35447a5c056977880c9065a63732c743d952c0b82d0289d66b8c",
       "contract": {
         "path": "/app/bar",
         "viewport": "wide",
@@ -93720,7 +93720,7 @@
         },
         "mainVisible": true,
         "h1Text": "Bar",
-        "stableVisibleTextLengthBand": 704,
+        "stableVisibleTextLengthBand": 736,
         "visibleInteractiveCount": 34,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
@@ -94182,7 +94182,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 712,
+              "x": 692,
               "y": 128,
               "width": 136,
               "height": 36
@@ -94199,7 +94199,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 852,
+              "x": 836,
               "y": 128,
               "width": 76,
               "height": 36
@@ -94216,7 +94216,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 940,
+              "x": 920,
               "y": 128,
               "width": 64,
               "height": 28
@@ -94231,7 +94231,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1008,
+              "x": 988,
               "y": 128,
               "width": 84,
               "height": 28
@@ -94246,7 +94246,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1092,
+              "x": 1076,
               "y": 128,
               "width": 68,
               "height": 28
@@ -94261,7 +94261,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1164,
+              "x": 1148,
               "y": 128,
               "width": 68,
               "height": 28
@@ -94279,7 +94279,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 1240,
+              "x": 1224,
               "y": 128,
               "width": 144,
               "height": 36
@@ -98480,7 +98480,7 @@
       }
     },
     "wide:/app/kitchen": {
-      "signatureSha256": "821b3f399551a1ce3ad25272fcc727e4bb50cdb27a9c7cca4f9bf4482672be95",
+      "signatureSha256": "212872bcf43e038c171536ba61beea24ecf25bf2ff579cbb484d9b922ce3684e",
       "contract": {
         "path": "/app/kitchen",
         "viewport": "wide",
@@ -98957,7 +98957,7 @@
               "kds-station-select"
             ],
             "rect4": {
-              "x": 712,
+              "x": 692,
               "y": 128,
               "width": 136,
               "height": 36
@@ -98974,7 +98974,7 @@
               "kds-tool"
             ],
             "rect4": {
-              "x": 852,
+              "x": 836,
               "y": 128,
               "width": 76,
               "height": 36
@@ -98991,7 +98991,7 @@
               "is-active"
             ],
             "rect4": {
-              "x": 940,
+              "x": 920,
               "y": 128,
               "width": 64,
               "height": 28
@@ -99006,7 +99006,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1008,
+              "x": 988,
               "y": 128,
               "width": 84,
               "height": 28
@@ -99021,7 +99021,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1092,
+              "x": 1076,
               "y": 128,
               "width": 68,
               "height": 28
@@ -99036,7 +99036,7 @@
             "id": null,
             "classes": [],
             "rect4": {
-              "x": 1164,
+              "x": 1148,
               "y": 128,
               "width": 68,
               "height": 28
@@ -99054,7 +99054,7 @@
               "level-low"
             ],
             "rect4": {
-              "x": 1240,
+              "x": 1224,
               "y": 128,
               "width": 144,
               "height": 36
