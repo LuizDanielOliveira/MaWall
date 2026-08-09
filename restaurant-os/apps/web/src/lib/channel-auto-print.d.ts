@@ -37,3 +37,10 @@ export function planChannelAutoPrint(input: {
   canPrintKitchen: boolean;
   canPrintBar: boolean;
 }): ChannelAutoPrintJob[];
+
+export function podeCarimbarImpressao(input: {
+  /** A impressao chegou a acontecer? Falso em Esc/X/clique no fundo. */
+  impresso: boolean;
+  /** O MESMO pedido ainda tem outra comanda na fila (cozinha + bar)? */
+  aindaNaFila: boolean;
+}): boolean;

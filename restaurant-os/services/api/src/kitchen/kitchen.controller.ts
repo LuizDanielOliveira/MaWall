@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -50,6 +51,7 @@ export class KitchenController {
   }
 
   @RequirePermissions('kitchen.item.start')
+  @SkipHttpIdempotency()
   @Patch('tickets/:id/start')
   start(
     @CurrentUser() user: JwtPayload,
@@ -70,6 +72,7 @@ export class KitchenController {
   }
 
   @RequirePermissions('kitchen.item.ready')
+  @SkipHttpIdempotency()
   @Patch('tickets/:id/ready')
   ready(
     @CurrentUser() user: JwtPayload,
@@ -80,6 +83,7 @@ export class KitchenController {
   }
 
   @RequirePermissions('kitchen.item.ready')
+  @SkipHttpIdempotency()
   @Patch('tickets/:id/items/:itemId/ready')
   readyItem(
     @CurrentUser() user: JwtPayload,
@@ -90,6 +94,7 @@ export class KitchenController {
   }
 
   @RequirePermissions('kitchen.item.ready')
+  @SkipHttpIdempotency()
   @Patch('tickets/:id/deliver')
   deliver(
     @CurrentUser() user: JwtPayload,

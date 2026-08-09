@@ -36,7 +36,9 @@ const apiSource = read("./api.ts");
 const center = read("../components/integrations/IntegrationCenter.tsx");
 const ordersCenter = read("../components/orders/OrdersCenter.tsx");
 const autoPrint = read("./channel-auto-print.js");
-const productionCard = read("../components/production/ProductionTicketCard.tsx");
+const productionCard = read(
+  "../components/production/ProductionTicketCard.tsx",
+);
 const printButton = read("../components/documents/PrintButton.tsx");
 const ptBR = readCatalogSource("pt-BR");
 const enUS = readCatalogSource("en-US");
@@ -44,14 +46,20 @@ const enUS = readCatalogSource("en-US");
 test("api.ts declares the six merchant routes exactly as the backend serves them", () => {
   const base = String.raw`\/integrations\/connections\/\$\{encodeURIComponent\(publicId\)\}\/merchant`;
 
-  assert.match(apiSource, /fetchMerchantStatus\(\s*token: string,\s*publicId: string,/);
+  assert.match(
+    apiSource,
+    /fetchMerchantStatus\(\s*token: string,\s*publicId: string,/,
+  );
   assert.match(apiSource, new RegExp(base + "\\/status`"));
   // A releitura FORCADA e uma QUERY na mesma rota: o cache do status e por
   // PROCESSO, e sem ela o painel podia responder do cache de uma replica que
   // nunca soube da pausa (ou do cache negativo de um blip ja resolvido).
   assert.match(apiSource, /options\.refresh \? `\$\{path\}\?refresh=1` : path/);
 
-  assert.match(apiSource, /listMerchantInterruptions\(token: string, publicId: string\)/);
+  assert.match(
+    apiSource,
+    /listMerchantInterruptions\(token: string, publicId: string\)/,
+  );
   assert.match(apiSource, new RegExp(base + "\\/interruptions`"));
 
   assert.match(apiSource, /createMerchantInterruption\(/);
@@ -59,10 +67,16 @@ test("api.ts declares the six merchant routes exactly as the backend serves them
   // O id da pausa tambem viaja escapado: vem do parceiro, nao e nosso.
   assert.match(
     apiSource,
-    new RegExp(base + "\\/interruptions\\/\\$\\{encodeURIComponent\\(interruptionId\\)\\}`"),
+    new RegExp(
+      base +
+        "\\/interruptions\\/\\$\\{encodeURIComponent\\(interruptionId\\)\\}`",
+    ),
   );
 
-  assert.match(apiSource, /fetchMerchantOpeningHours\(token: string, publicId: string\)/);
+  assert.match(
+    apiSource,
+    /fetchMerchantOpeningHours\(token: string, publicId: string\)/,
+  );
   assert.match(apiSource, /saveMerchantOpeningHours\(/);
   assert.match(apiSource, new RegExp(base + "\\/opening-hours`"));
 });
@@ -118,7 +132,10 @@ test("the pause list is filtered by `end > now` and the panel derives 'paused no
     center,
     /function formatDateTime\(value: string \| null \| undefined\)/,
   );
-  assert.match(center, /if \(!Number\.isFinite\(parsed\.getTime\(\)\)\) return "—";/);
+  assert.match(
+    center,
+    /if \(!Number\.isFinite\(parsed\.getTime\(\)\)\) return "—";/,
+  );
 });
 
 test("the penalty warning reads `reopenable` where the partner actually emits it", () => {
@@ -132,7 +149,10 @@ test("the penalty warning reads `reopenable` where the partner actually emits it
     "o sinal de penalidade tem que existir no tipo do STATUS, nao so na pausa",
   );
   assert.match(center, /operation\.reopenable === false/);
-  assert.match(center, /operation\.state === "CLOSED" \|\| operation\.state === "ERROR"/);
+  assert.match(
+    center,
+    /operation\.state === "CLOSED" \|\| operation\.state === "ERROR"/,
+  );
   assert.match(center, /!partnerLocked && \(/);
 });
 
@@ -141,7 +161,10 @@ test("writes reconcile LATER: the partner list is eventually consistent", () => 
   // Re-listar na hora mostrava o CONTRARIO do que acabou de acontecer — o
   // dono pausava, lia "Nenhuma pausa ativa" e pausava de novo (409).
   assert.match(center, /MERCHANT_RECONCILE_DELAY_MS = 12_000/);
-  assert.match(center, /window\.setTimeout\([\s\S]*?MERCHANT_RECONCILE_DELAY_MS/);
+  assert.match(
+    center,
+    /window\.setTimeout\([\s\S]*?MERCHANT_RECONCILE_DELAY_MS/,
+  );
   assert.match(center, /function patchInterruptions\(/);
   assert.doesNotMatch(
     center,
@@ -203,7 +226,10 @@ test("every merchant string exists in BOTH catalogs", () => {
   ]) {
     const block = source.split(/\r?\n/);
     const start = block.findIndex((line) => /^ {6}merchant: \{$/.test(line));
-    assert.ok(start >= 0, `${name}: bloco merchant ausente em integrations.center`);
+    assert.ok(
+      start >= 0,
+      `${name}: bloco merchant ausente em integrations.center`,
+    );
 
     const leaves = new Set();
     const stack = [];
@@ -224,7 +250,10 @@ test("every merchant string exists in BOTH catalogs", () => {
     }
 
     for (const key of used) {
-      assert.ok(leaves.has(key), `${name}: falta integrations.center.merchant.${key}`);
+      assert.ok(
+        leaves.has(key),
+        `${name}: falta integrations.center.merchant.${key}`,
+      );
     }
     // As chaves montadas por template literal tambem precisam existir.
     for (const dynamic of [
@@ -247,8 +276,14 @@ test("the channel auto-print switch lives on the DEVICE, never on the server", (
     autoPrint,
     /AUTO_PRINT_ENABLED_KEY = "mawall\.orders\.channel-auto-print"/,
   );
-  assert.match(ordersCenter, /window\.localStorage\.getItem\(AUTO_PRINT_ENABLED_KEY\)/);
-  assert.match(ordersCenter, /window\.localStorage\.setItem\(AUTO_PRINT_ENABLED_KEY/);
+  assert.match(
+    ordersCenter,
+    /window\.localStorage\.getItem\(AUTO_PRINT_ENABLED_KEY\)/,
+  );
+  assert.match(
+    ordersCenter,
+    /window\.localStorage\.setItem\(AUTO_PRINT_ENABLED_KEY/,
+  );
   // A chave de FILIAL (`settings.autoPrint*OnOrderSent`) manda nas telas de
   // producao/KDS; a da central e do aparelho e nao pode ser lida de la.
   assert.doesNotMatch(
@@ -268,7 +303,10 @@ test("the channel auto-print switch lives on the DEVICE, never on the server", (
 });
 
 test("auto-print reuses the existing document pipeline instead of a raw window.print()", () => {
-  assert.match(ordersCenter, /import \{ PrintButton \} from "\.\.\/documents\/PrintButton"/);
+  assert.match(
+    ordersCenter,
+    /import \{ PrintButton \} from "\.\.\/documents\/PrintButton"/,
+  );
   assert.match(ordersCenter, /api\.documents\.(barTicket|kitchenTicket)\(/);
   assert.doesNotMatch(
     ordersCenter,
@@ -285,11 +323,18 @@ test("only ONE preview at a time, and the stamp comes AFTER the preview", () => 
   assert.match(ordersCenter, /const printJob = printQueue\[0\] \?\? null;/);
   assert.match(
     ordersCenter,
-    /onClosed=\{\(\) => \{[\s\S]*?setPrintQueue\(remaining\);/,
+    /onClosed=\{\(\{ impresso \}\) => \{[\s\S]*?setPrintQueue\(remaining\);/,
     "sem avancar no fechamento, duas .print-area sairiam sobrepostas no papel",
   );
-  assert.match(printButton, /onClosed\?: \(\) => void/);
-  assert.match(printButton, /onClosed\?\.\(\)/);
+  // O DESFECHO VIAJA NO FECHAMENTO. Ate 09/08/2026 `onClosed` nao recebia
+  // argumento nenhum, e o consumidor gravava o carimbo permanente em QUALQUER
+  // fechamento — Esc, X ou clique no fundo. Este contrato agora exige que a
+  // previa DIGA se imprimiu.
+  assert.match(
+    printButton,
+    /onClosed\?: \(resultado: \{ impresso: boolean \}\)/,
+  );
+  assert.match(printButton, /onClosed\?\.\(\{ impresso: printedOnce \}\)/);
 
   // Dedupe por id de PEDIDO, persistido no proprio aparelho — e carimbado
   // DEPOIS de a previa fechar. O carimbo no enfileiramento era gravado no
@@ -299,9 +344,14 @@ test("only ONE preview at a time, and the stamp comes AFTER the preview", () => 
     autoPrint,
     /AUTO_PRINT_DONE_KEY = "mawall\.orders\.channel-auto-print\.done"/,
   );
+  // E O CARIMBO SO COM PAPEL. A gravacao passa pela regra pura
+  // `podeCarimbarImpressao`, que exige `impresso` — e que tem teste proprio em
+  // `channel-auto-print.test.mjs`. Antes de 09/08/2026 este bloco rodava em
+  // qualquer fechamento: fechar a previa com Esc marcava a comanda de um
+  // pedido de delivery como impressa PARA SEMPRE naquele aparelho.
   assert.match(
     ordersCenter,
-    /onClosed=\{\(\) => \{[\s\S]*?printedRef\.current\.add\(printJob\.orderId\);[\s\S]*?writeAutoPrintDone\(printedRef\.current\);/,
+    /podeCarimbarImpressao\(\{[\s\S]*?impresso,[\s\S]*?aindaNaFila:[\s\S]*?printedRef\.current\.add\(printJob\.orderId\);[\s\S]*?writeAutoPrintDone\(printedRef\.current\);/,
   );
 });
 
@@ -339,8 +389,14 @@ test("the print moment follows the TICKET, so scheduled orders still print", () 
   // O agendado e aceito de manha e so ganha comanda quando o tick dos
   // agendados abre a producao, horas depois: medindo pelo `sentAt`, o pedido
   // que ninguem tem na cabeca era o unico que nunca imprimia.
-  assert.match(autoPrint, /const created = Date\.parse\(ticket\?\.createdAt \?\? ""\);/);
-  assert.match(autoPrint, /moment = moment === null \? created : Math\.max\(moment, created\);/);
+  assert.match(
+    autoPrint,
+    /const created = Date\.parse\(ticket\?\.createdAt \?\? ""\);/,
+  );
+  assert.match(
+    autoPrint,
+    /moment = moment === null \? created : Math\.max\(moment, created\);/,
+  );
 });
 
 test("two tabs of the same browser never print the same order twice", () => {
@@ -390,7 +446,11 @@ test("the auto-print strings exist in BOTH catalogs", () => {
       );
     }
     // O aviso de "so neste aparelho" e o que evita o suporte de segunda-feira.
-    assert.match(chunk, /(aparelho|device)/i, `${name}: o aviso "por aparelho" sumiu`);
+    assert.match(
+      chunk,
+      /(aparelho|device)/i,
+      `${name}: o aviso "por aparelho" sumiu`,
+    );
   }
 });
 

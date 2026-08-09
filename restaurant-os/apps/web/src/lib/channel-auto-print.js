@@ -126,3 +126,28 @@ export function planChannelAutoPrint({
   }
   return jobs;
 }
+
+/**
+ * O carimbo PERMANENTE pode ser gravado agora?
+ *
+ * POR QUE ESTA DECISAO SAIU DA TELA. Ate 09/08/2026 ela morava dentro do
+ * `onClosed` do `OrdersCenter`, e estava errada: gravava `done` em QUALQUER
+ * fechamento da previa — Esc, X ou clique no fundo. Fechar sem imprimir
+ * marcava o pedido como impresso para sempre NESTE aparelho, e o planejador
+ * nunca mais o oferecia. Comanda de delivery perdida em silencio, com o
+ * relogio de SLA do parceiro correndo.
+ *
+ * O cabecalho deste modulo ja descrevia exatamente esse modo de falha como o
+ * que a separacao `done`/`claims` existe para impedir. Quem nao honrava a
+ * distincao era o consumidor — entao a regra veio para ca, onde ha teste.
+ *
+ * DUAS CONDICOES, e as duas importam:
+ *  - `impresso`: sem papel nao ha carimbo. Quando falso, NADA e gravado: nem
+ *    `done` nem a baixa do `claim`. O claim vence em AUTO_PRINT_CLAIM_TTL_MS e
+ *    o pedido volta a fila sozinho — o caminho de recuperacao ja desenhado.
+ *  - `aindaNaFila`: o mesmo pedido pode ter mais de uma comanda (cozinha e
+ *    bar). Carimbar na primeira esconderia a segunda, que ainda nao saiu.
+ */
+export function podeCarimbarImpressao({ impresso, aindaNaFila }) {
+  return Boolean(impresso) && !aindaNaFila;
+}

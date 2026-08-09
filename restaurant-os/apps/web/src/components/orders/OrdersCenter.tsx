@@ -1,12 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "../../features/commerce/commerce-v2.css";
-import {
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -37,6 +31,7 @@ import {
   AUTO_PRINT_ENABLED_KEY,
   AUTO_PRINT_SINCE_KEY,
   planChannelAutoPrint,
+  podeCarimbarImpressao,
   pruneAutoPrintClaims,
   type ChannelAutoPrintJob,
 } from "../../lib/channel-auto-print";
@@ -644,14 +639,35 @@ export function OrdersCenter({
               printJob.isBar ? "document.print_bar" : "document.print_kitchen"
             }
             autoOpen
-            onClosed={() => {
+            onClosed={({ impresso }) => {
               const remaining = printQueue.slice(1);
               // Carimbo DEPOIS da previa, nunca no enfileiramento: o carimbo
               // antecipado era persistido no mesmo instante em que o trabalho
               // so entrava na fila, entao um F5 (ou uma previa que ninguem
               // fechou) descartava em silencio comandas que nunca sairam.
+              //
+              // E CARIMBO SO COM PAPEL. Ate 09/08/2026 este bloco rodava em
+              // QUALQUER fechamento — Esc, X ou clique no fundo. Fechar a
+              // previa sem imprimir gravava `done`, que e permanente, e o
+              // planejador nunca mais oferecia aquele pedido NESTE aparelho:
+              // comanda de delivery perdida em silencio, com o relogio de SLA
+              // do parceiro correndo. O proprio cabecalho de
+              // `channel-auto-print.js` descreve esse modo de falha como o que
+              // a separacao done/claims existe para impedir — o consumidor e
+              // que nao honrava a distincao.
+              //
+              // Quando NAO imprimiu, nao gravamos nada: nem `done`, nem a
+              // baixa do `claim`. O claim tem validade de 2 minutos
+              // (AUTO_PRINT_CLAIM_TTL_MS), entao o pedido volta a fila sozinho
+              // dentro da janela de 15 minutos — que e exatamente o caminho de
+              // recuperacao que aquele modulo desenhou.
               if (
-                !remaining.some((next) => next.orderId === printJob.orderId)
+                podeCarimbarImpressao({
+                  impresso,
+                  aindaNaFila: remaining.some(
+                    (next) => next.orderId === printJob.orderId,
+                  ),
+                })
               ) {
                 printedRef.current.add(printJob.orderId);
                 writeAutoPrintDone(printedRef.current);

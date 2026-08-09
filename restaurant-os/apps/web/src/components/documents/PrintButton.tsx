@@ -37,7 +37,13 @@ type PrintButtonProps = {
    * sobrepostas. Quem enfileira precisa deste sinal para so montar a proxima
    * depois que esta sair da tela.
    */
-  onClosed?: () => void;
+  /**
+   * Fechamento da previa, com o DESFECHO. O booleano nao e enfeite: quem
+   * consome isto grava carimbo PERMANENTE de "comanda ja saiu", e ate
+   * 09/08/2026 esse carimbo era gravado em QUALQUER fechamento — Esc, X ou
+   * clique no fundo — sem papel nenhum ter saido.
+   */
+  onClosed?: (resultado: { impresso: boolean }) => void;
   /**
    * M4: caminho do documento nos endpoints /documents/<path>/escpos
    * (ex.: `kitchen-ticket/${id}`). Com WebSerial disponivel, habilita o
@@ -204,7 +210,9 @@ export function PrintButton({
             document.body.classList.remove("printing-document");
             setThermalState("idle");
             setOpen(false);
-            onClosed?.();
+            // `printedOnce` so vira true depois de um envio que NAO lancou —
+            // no caminho termico, depois de o `write` na porta resolver.
+            onClosed?.({ impresso: printedOnce });
           }}
         />
       )}

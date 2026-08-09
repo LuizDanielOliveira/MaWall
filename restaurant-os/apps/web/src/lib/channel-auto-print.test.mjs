@@ -6,6 +6,7 @@ import {
   AUTO_PRINT_MAX_AGE_MS,
   channelPrintMoment,
   planChannelAutoPrint,
+  podeCarimbarImpressao,
   pruneAutoPrintClaims,
 } from "./channel-auto-print.js";
 
@@ -155,4 +156,48 @@ test("reserva VENCIDA devolve a comanda para a fila", () => {
     pruneAutoPrintClaims(new Map([["order-1", NOW + 1]]), NOW).size,
     1,
   );
+});
+
+/**
+ * O CARIMBO SO COM PAPEL.
+ *
+ * Estes casos existem porque o consumidor (OrdersCenter) gravava o carimbo
+ * permanente em QUALQUER fechamento da previa. Fechar com Esc marcava a
+ * comanda de um pedido de delivery como impressa para sempre naquele aparelho,
+ * sem papel nenhum ter saido — e o planejador nunca mais a oferecia.
+ */
+test("fechar a previa SEM imprimir nao carimba (comanda volta pela reserva)", () => {
+  assert.equal(
+    podeCarimbarImpressao({ impresso: false, aindaNaFila: false }),
+    false,
+  );
+});
+
+test("imprimiu e nao ha outra comanda do mesmo pedido: carimba", () => {
+  assert.equal(
+    podeCarimbarImpressao({ impresso: true, aindaNaFila: false }),
+    true,
+  );
+});
+
+test("imprimiu a comanda da cozinha, mas a do bar ainda esta na fila: NAO carimba", () => {
+  // Um pedido pode ter duas comandas. Carimbar na primeira esconderia a
+  // segunda, que ainda nao saiu — o pedido sumiria do planejador pela metade.
+  assert.equal(
+    podeCarimbarImpressao({ impresso: true, aindaNaFila: true }),
+    false,
+  );
+});
+
+test("o pedido nao carimbado volta a fila quando a reserva vence", () => {
+  // Prova o caminho de recuperacao inteiro: sem carimbo e sem baixa do claim,
+  // o planejador reoferece assim que a reserva de 2 minutos expira.
+  assert.equal(
+    podeCarimbarImpressao({ impresso: false, aindaNaFila: false }),
+    false,
+  );
+  const claims = new Map([["order-1", NOW - 1]]);
+  assert.deepEqual(plan([order()], { claims }), [
+    { orderId: "order-1", ticketId: "ticket-1", isBar: false },
+  ]);
 });

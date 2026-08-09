@@ -1,4 +1,8 @@
-import { KitchenTicketStatus, StationType } from '@prisma/client';
+import {
+  KitchenTicketStatus,
+  OrderItemStatus,
+  StationType,
+} from '@prisma/client';
 import { KitchenService } from './kitchen.service';
 
 describe('KitchenService ticket filters', () => {
@@ -204,5 +208,225 @@ describe('KitchenService delivery concurrency guards', () => {
     expect(findOne).toHaveBeenCalledWith(user, 'kitchen', 'ticket-1');
     expect(tx.kitchenTicket.update).not.toHaveBeenCalled();
     expect(tx.orderItem.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * O PASSE SOB CONCORRENCIA — as tres transicoes que ate 09/08/2026 liam o
+ * ticket FORA de transacao, por um `findFirst` sem trava, e so entao avaliavam
+ * a guarda de estado. Guarda sobre leitura sem trava nao garante nada, e a
+ * cozinha e o lugar do sistema onde dois monitores tocam o mesmo cartao ao
+ * mesmo tempo o tempo todo.
+ */
+describe('KitchenService: trava e guarda do passe', () => {
+  const user = {
+    sub: 'cozinheiro-1',
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+  };
+
+  function build(tx: Record<string, unknown>) {
+    const prisma = {
+      $transaction: jest
+        .fn()
+        .mockImplementation(
+          (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        ),
+    };
+    const service = new KitchenService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      { emitToBranch: jest.fn() } as never,
+      {
+        consumeOrderItemsAtTiming: jest.fn(),
+        auditConsumption: jest.fn(),
+      } as never,
+    );
+    return { prisma, service };
+  }
+
+  it('startTicket TRAVA antes de julgar, e recusa o ticket que ja saiu de OPEN', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
+      kitchenTicket: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'ticket-1',
+          status: KitchenTicketStatus.IN_PREPARATION,
+          items: [],
+          order: {},
+          kitchenStation: { name: 'Cozinha' },
+        }),
+        update: jest.fn(),
+      },
+      orderItem: { updateMany: jest.fn() },
+      order: { update: jest.fn() },
+    };
+    const { service } = build(tx);
+
+    await expect(
+      service.startTicket(user as never, 'kitchen', 'ticket-1', {}),
+    ).rejects.toThrow('Apenas tickets OPEN podem iniciar preparo');
+
+    // A ORDEM e o ponto: travou, releu, e so entao recusou — sem escrever nada.
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.kitchenTicket.findFirst).toHaveBeenCalled();
+    expect(tx.kitchenTicket.update).not.toHaveBeenCalled();
+    expect(tx.orderItem.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('readyTicket TRAVA antes de julgar, e recusa o ticket ja entregue', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
+      kitchenTicket: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'ticket-1',
+          status: KitchenTicketStatus.DELIVERED,
+          items: [],
+          order: {},
+          kitchenStation: { name: 'Cozinha' },
+        }),
+        update: jest.fn(),
+      },
+      branchSettings: { findUnique: jest.fn() },
+      orderItem: { updateMany: jest.fn() },
+    };
+    const { service } = build(tx);
+
+    await expect(
+      service.readyTicket(user as never, 'kitchen', 'ticket-1', {}),
+    ).rejects.toThrow('Apenas tickets OPEN ou IN_PREPARATION');
+
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.kitchenTicket.update).not.toHaveBeenCalled();
+  });
+
+  /**
+   * O caso mais frequente do passe, e o unico que nao tinha guarda nenhuma
+   * sobre o ITEM. O `updateMany` ja filtrava status, entao a linha nao era
+   * reescrita — mas o evento de dominio saia INCONDICIONALMENTE, e
+   * `appendWithin` nao tem dedupe: cada repeticao virava um EventStoreEntry e
+   * um OutboxEvent que PUBLICA. Com fila offline, replay deixa de ser excecao.
+   */
+  it('readyItem nao reemite evento para item que ja estava pronto', async () => {
+    let statusEscritoNoTicket: KitchenTicketStatus | undefined;
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
+      kitchenTicket: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'ticket-1',
+          orderId: 'order-1',
+          status: KitchenTicketStatus.IN_PREPARATION,
+          startedAt: new Date(),
+          order: { tableSessionId: 'sessao-1' },
+          kitchenStation: { name: 'Cozinha' },
+          items: [
+            {
+              orderItemId: 'item-1',
+              orderItem: { id: 'item-1', status: OrderItemStatus.READY },
+            },
+          ],
+        }),
+        update: jest.fn((args: { data?: { status?: KitchenTicketStatus } }) => {
+          statusEscritoNoTicket = args.data?.status;
+        }),
+      },
+      orderItem: {
+        updateMany: jest.fn(),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ status: OrderItemStatus.READY }]),
+      },
+    };
+    const { service } = build(tx);
+    const emit = jest
+      .spyOn(
+        service as unknown as { emitItemsBatch: () => Promise<void> },
+        'emitItemsBatch',
+      )
+      .mockResolvedValue(undefined);
+    jest
+      .spyOn(
+        service as unknown as { recalculateOrderStatus: () => Promise<void> },
+        'recalculateOrderStatus',
+      )
+      .mockResolvedValue(undefined);
+    jest
+      .spyOn(
+        service as unknown as { findOne: () => Promise<unknown> },
+        'findOne',
+      )
+      .mockResolvedValue({ id: 'ticket-1' });
+
+    await service.readyItem(user as never, 'kitchen', 'ticket-1', 'item-1');
+
+    // Nem evento, nem reescrita da linha do item.
+    expect(emit).not.toHaveBeenCalled();
+    expect(tx.orderItem.updateMany).not.toHaveBeenCalled();
+
+    // MAS a recontagem rodou: e ela que cura um ticket preso em preparo com
+    // todos os itens prontos. Um `return` cedo mataria essa cura junto com o
+    // evento duplicado — e este teste existe para impedir essa "simplificacao".
+    expect(tx.orderItem.findMany).toHaveBeenCalled();
+    // O dublê REGISTRA em vez de a assercao inspecionar `.mock`: ler
+    // `.mock.calls` de um `jest.fn()` solto devolve `any`, e `any` entra no
+    // orcamento de lint como acesso inseguro. O teto so desce — divida nova
+    // nao pode nascer de um teste.
+    expect(statusEscritoNoTicket).toBe(KitchenTicketStatus.READY);
+  });
+
+  it('readyItem ainda emite normalmente para item que NAO estava pronto', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
+      kitchenTicket: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'ticket-1',
+          orderId: 'order-1',
+          status: KitchenTicketStatus.IN_PREPARATION,
+          startedAt: new Date(),
+          order: { tableSessionId: 'sessao-1' },
+          kitchenStation: { name: 'Cozinha' },
+          items: [
+            {
+              orderItemId: 'item-1',
+              orderItem: {
+                id: 'item-1',
+                status: OrderItemStatus.IN_PREPARATION,
+              },
+            },
+          ],
+        }),
+        update: jest.fn(),
+      },
+      orderItem: {
+        updateMany: jest.fn(),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ status: OrderItemStatus.READY }]),
+      },
+    };
+    const { service } = build(tx);
+    const emit = jest
+      .spyOn(
+        service as unknown as { emitItemsBatch: () => Promise<void> },
+        'emitItemsBatch',
+      )
+      .mockResolvedValue(undefined);
+    jest
+      .spyOn(
+        service as unknown as { recalculateOrderStatus: () => Promise<void> },
+        'recalculateOrderStatus',
+      )
+      .mockResolvedValue(undefined);
+    jest
+      .spyOn(
+        service as unknown as { findOne: () => Promise<unknown> },
+        'findOne',
+      )
+      .mockResolvedValue({ id: 'ticket-1' });
+
+    await service.readyItem(user as never, 'kitchen', 'ticket-1', 'item-1');
+
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(tx.orderItem.updateMany).toHaveBeenCalledTimes(1);
   });
 });
