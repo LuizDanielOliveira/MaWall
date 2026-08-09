@@ -339,6 +339,86 @@ test("origens no MESMO commit ficam quietas, mesmo sem expectativa nenhuma", () 
   assert.deepEqual(consistency.commits, [OLDER]);
 });
 
+/**
+ * ───────────────────────────────────────────────────────────────────────────
+ * O ALARME FALSO QUE A IGUALDADE CRUA PRODUZIA
+ *
+ * Em 09/08/2026 a sonda gritou FAIL com `admin` em f25f9af2 e `storefront` em
+ * 9dbe043c. Medido em seguida: NENHUM dos commits do intervalo tocou um so dos
+ * `watchPatterns` do menu — o storefront servia o artefato CERTO, porque a
+ * Railway nao reconstroi o que nao mudou, que e todo o proposito daqueles
+ * padroes. O alarme estava errado, e alarme que dispara em quase todo commit
+ * treina o time a ignorar alarmes: exatamente o modo de falha que ESTE arquivo
+ * existe para impedir.
+ *
+ * A invariante exata nao e "todos no mesmo SHA" — e "cada servico serve o
+ * ultimo commit que tocou as ENTRADAS dele". Ela e mais silenciosa E mais
+ * forte: pega o servico parado no passado ate quando os outros tambem estao
+ * parados, caso em que a igualdade crua ficaria muda.
+ */
+test("SHA diferente NAO e deriva quando cada origem esta no ultimo commit das proprias entradas", () => {
+  const consistency = crossOriginConsistency([
+    { id: "admin", publishedCommit: HEAD, expectedFromInputs: HEAD },
+    { id: "storefront", publishedCommit: OLDER, expectedFromInputs: OLDER },
+  ]);
+
+  assert.equal(consistency.status, "consistent-by-inputs");
+  assert.match(consistency.detail, /entradas/i);
+  // E o mais importante: nao bloqueia promocao. Antes desta regra, o mesmo
+  // estado — que e o estado NORMAL de qualquer commit que nao toca o menu —
+  // reprovava o `--strict`.
+  assert.deepEqual(
+    releasePromotionBlockers({
+      targets: [
+        { id: "admin", status: "match", manifestProblems: [] },
+        { id: "storefront", status: "match", manifestProblems: [] },
+      ],
+      consistency,
+    }),
+    [],
+  );
+});
+
+test("origem parada atras das PROPRIAS entradas reprova, e e ela que e nomeada", () => {
+  const consistency = crossOriginConsistency([
+    { id: "admin", publishedCommit: OLDER, expectedFromInputs: HEAD },
+    { id: "storefront", publishedCommit: HEAD, expectedFromInputs: HEAD },
+  ]);
+
+  assert.equal(consistency.status, "inconsistent");
+  assert.match(consistency.detail, /^admin serve /);
+  // A origem em dia nao aparece como culpada: acusar as duas e o que fazia o
+  // diagnostico apontar para o servico errado.
+  assert.doesNotMatch(consistency.detail, /storefront serve/);
+});
+
+test("sem entrada esperada a regra CAI para igualdade crua — e diz que caiu", () => {
+  // Clone raso, sem git, ou manifesto ilegivel. Nao saber nao pode virar
+  // "esta tudo bem": vira o comportamento antigo, anunciado.
+  const consistency = crossOriginConsistency([
+    { id: "admin", publishedCommit: HEAD, expectedFromInputs: HEAD },
+    { id: "storefront", publishedCommit: OLDER },
+  ]);
+
+  assert.equal(consistency.status, "inconsistent");
+  assert.match(consistency.detail, /igualdade crua/);
+  assert.match(consistency.detail, /storefront/);
+});
+
+test("o incidente original continua reprovando com a regra nova", () => {
+  // 07/08/2026: o menu ficou fora dos watchPatterns e parou de receber build,
+  // enquanto a marca de release passava. Com os padroes corrigidos (o que
+  // `check-deploy-contract.mjs` cobra), o commit esperado do storefront e o
+  // mesmo do admin — e servir outro reprova, que e o que se quer.
+  const consistency = crossOriginConsistency([
+    { id: "admin", publishedCommit: HEAD, expectedFromInputs: HEAD },
+    { id: "storefront", publishedCommit: OLDER, expectedFromInputs: HEAD },
+  ]);
+
+  assert.equal(consistency.status, "inconsistent");
+  assert.match(consistency.detail, /storefront serve /);
+});
+
 test("origem ilegivel ou fora do ar nao inventa desacordo", () => {
   assert.equal(
     crossOriginConsistency([

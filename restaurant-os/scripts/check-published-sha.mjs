@@ -32,8 +32,11 @@
  *
  * O SHA esperado vem de `--sha=` ou de `PUBLISHED_SHA_EXPECTED` — e SO. Sem
  * nenhum dos dois a sonda ainda roda, relata o que esta publicado e afirma a
- * invariante que nao precisa de expectativa nenhuma: que as origens sirvam o
- * MESMO commit entre si. `GITHUB_SHA` aparece como contexto ("o CI esta
+ * invariante que nao precisa de expectativa nenhuma: que cada origem sirva o
+ * ULTIMO COMMIT QUE TOCOU AS ENTRADAS DELA (os `watchPatterns` do manifesto da
+ * Railway — ver `ultimoCommitDasEntradas`). Nao e "todas no mesmo SHA": em
+ * 09/08/2026 essa versao mais crua produziu um FAIL falso contra o storefront,
+ * que estava servindo exatamente o artefato certo. `GITHUB_SHA` aparece como contexto ("o CI esta
  * avaliando X") e nunca como expectativa: em `pull_request` ele e o commit de
  * MERGE, que jamais existiu em producao, e em `push` e um commit ainda nao
  * publicado — usa-lo acusaria deriva em toda execucao. Ver
@@ -57,7 +60,10 @@
  * olhou 2 de 7 processos nao pode imprimir o mesmo PASS de uma que olhou 7.
  */
 
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { appendFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 import {
   NON_CONFORMING_STATUSES,
@@ -80,6 +86,10 @@ const TARGETS = [
   {
     id: "admin",
     service: "restaurant-os-web",
+    // Diretorio do manifesto da Railway. E dele que sai a resposta para "qual
+    // commit ESTE servico deveria estar servindo": o ultimo que tocou os
+    // `watchPatterns` dele. Ver `ultimoCommitDasEntradas`.
+    manifesto: "web",
     origin:
       process.env.PUBLISHED_WEB_ORIGIN ??
       "https://restaurant-os.up.railway.app",
@@ -87,6 +97,7 @@ const TARGETS = [
   {
     id: "storefront",
     service: "restaurant-os-menu",
+    manifesto: "menu",
     origin:
       process.env.PUBLISHED_STOREFRONT_ORIGIN ??
       "https://storefront-production-aa20.up.railway.app",
@@ -110,6 +121,7 @@ for (const target of TARGETS) {
     publishedCommit: fetched.manifest?.commit ?? null,
     publishedConfigFingerprint: fetched.manifest?.configFingerprint ?? null,
     publishedBuiltAt: fetched.manifest?.builtAt ?? null,
+    expectedFromInputs: ultimoCommitDasEntradas(target.manifesto),
   });
 }
 
@@ -179,7 +191,8 @@ for (const result of results) {
 const consistencyMark =
   consistency.status === "inconsistent"
     ? "FAIL"
-    : consistency.status === "consistent"
+    : consistency.status === "consistent" ||
+        consistency.status === "consistent-by-inputs"
       ? "OK  "
       : "NOTE";
 console.log(
@@ -319,6 +332,97 @@ async function fetchManifest(url, timeout) {
     return { error: `${reason} em ${url}` };
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * O ultimo commit que tocou as ENTRADAS de um servico — isto e, os
+ * `watchPatterns` do manifesto dele. E a resposta para "qual commit este
+ * servico DEVERIA estar servindo agora".
+ *
+ * POR QUE ISTO PRECISOU EXISTIR. A sonda comparava as origens entre si por
+ * igualdade crua de SHA. Em 09/08/2026 isso produziu um FAIL falso: `admin` em
+ * f25f9af2 e `storefront` em 9dbe043c, com NENHUM dos commits do intervalo
+ * tocando um so dos padroes do menu. O storefront servia o artefato certo — a
+ * Railway simplesmente nao reconstruiu o que nao mudou, que e o proposito dos
+ * `watchPatterns`. Um alarme que dispara em quase todo commit e treinamento
+ * para ignorar alarmes.
+ *
+ * DEVOLVE STRING VAZIA QUANDO NAO SABE, e a regra em `crossOriginConsistency`
+ * cai para igualdade crua nesse caso — nunca para "esta tudo bem". Nao saber
+ * acontece de verdade: clone raso (o CI usa `fetch-depth: 100`) pode nao conter
+ * o commit que tocou aquele caminho, e responder o commit-limite como se fosse
+ * a ultima mudanca seria inventar procedencia.
+ */
+function ultimoCommitDasEntradas(diretorioDoManifesto) {
+  if (!diretorioDoManifesto) return "";
+  try {
+    const manifesto = JSON.parse(
+      readFileSync(
+        new URL(
+          `../deploy/railway/${diretorioDoManifesto}/railway.json`,
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    const padroes = manifesto?.build?.watchPatterns;
+    if (!Array.isArray(padroes) || padroes.length === 0) return "";
+
+    // `/restaurant-os/apps/menu/**` -> `restaurant-os/apps/menu`. O pathspec do
+    // git ja e recursivo por diretorio, entao o `/**` sai; a barra inicial sai
+    // porque os caminhos do manifesto sao absolutos a partir da raiz do repo.
+    const pathspecs = padroes
+      .map((padrao) =>
+        String(padrao)
+          .replace(/^\/+/, "")
+          .replace(/\/\*\*$/, "")
+          .trim(),
+      )
+      .filter(Boolean);
+    if (pathspecs.length === 0) return "";
+
+    const raizDoRepo = fileURLToPath(new URL("../..", import.meta.url));
+    const encontrado = execFileSync(
+      "git",
+      ["log", "-1", "--format=%H", "--", ...pathspecs],
+      {
+        cwd: raizDoRepo,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    ).trim();
+    if (!/^[0-9a-f]{40}$/.test(encontrado)) return "";
+
+    // O commit-limite de um clone raso e indistinguivel, para o `git log`, de
+    // "a ultima vez que este caminho mudou". Se o que achamos E o limite, a
+    // resposta honesta e nao saber.
+    const raso =
+      execFileSync("git", ["rev-parse", "--is-shallow-repository"], {
+        cwd: raizDoRepo,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim() === "true";
+    if (raso) {
+      const maisAntigo = execFileSync(
+        "git",
+        ["rev-list", "--max-parents=0", "HEAD"],
+        {
+          cwd: raizDoRepo,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        },
+      )
+        .trim()
+        .split("\n")
+        .map((linha) => linha.trim());
+      if (maisAntigo.includes(encontrado)) return "";
+    }
+    return encontrado;
+  } catch {
+    // Sem git, sem manifesto, ou manifesto ilegivel: nao sabemos, e dizer isso
+    // e o comportamento correto.
+    return "";
   }
 }
 

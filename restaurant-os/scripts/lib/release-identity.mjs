@@ -216,25 +216,50 @@ export function resolveExpectedCommit({ flag, expectedEnv, githubSha } = {}) {
 }
 
 /**
- * A invariante que de fato quebrou no incidente: as origens do MESMO release
- * precisam servir o MESMO commit ENTRE SI.
+ * A invariante que de fato quebrou no incidente — em DUAS versoes, e a segunda
+ * so existe porque a primeira produziu um alarme falso.
  *
- * Ela nao depende de saber qual e o SHA certo — e verdadeira sempre que o
- * release esta coerente e falsa so no estado ruim, o que a torna o sinal mais
- * barato que a sonda pode emitir. Em 07/08/2026 ela teria acusado, sozinha,
+ * VERSAO 1 (07/08/2026): "as origens do MESMO release servem o MESMO commit
+ * ENTRE SI". Ela nao precisa saber qual e o SHA certo, e teria acusado sozinha
  * `admin=a65a8a70` contra `storefront=5630e08b`.
+ *
+ * VERSAO 2 (09/08/2026): a versao 1 e um PROXY, e ele erra para os dois lados.
+ * Com `admin` em f25f9af2 e `storefront` em 9dbe043c ela gritou FAIL — e,
+ * medido, nenhum dos commits do intervalo tocou um so dos `watchPatterns` do
+ * menu. O storefront servia o artefato certo: a Railway nao reconstroi o que
+ * nao mudou, que e o proposito daqueles padroes. Alarme que dispara em quase
+ * todo commit e operacionalmente igual a nao ter alarme.
+ *
+ * A invariante EXATA sob `watchPatterns` e: cada servico serve o ULTIMO COMMIT
+ * QUE TOCOU AS ENTRADAS DELE. Quando o chamador informa `expectedFromInputs`
+ * por origem, e essa a regra aplicada — mais silenciosa e mais forte, porque
+ * pega o servico parado no passado ate quando os outros tambem estao parados
+ * (caso em que a versao 1 fica muda).
+ *
+ * O QUE ELA DEPENDE DE FORA: `watchPatterns` completos em cada manifesto. Padrao
+ * faltando faz o "esperado" ser calculado errado e o servico parecer em dia —
+ * que e literalmente a causa do incidente de julho. Isso nao fica solto:
+ * `check-deploy-contract.mjs` reprova manifesto sem os padroes obrigatorios. As
+ * duas checagens so valem juntas.
+ *
+ * Sem `expectedFromInputs` em TODAS as origens legiveis, a regra cai para a
+ * versao 1 e ANUNCIA que caiu — nao saber nunca vira "esta tudo bem".
  *
  * `insufficient` (menos de duas origens legiveis) nunca vira acusacao: uma
  * origem fora do ar ou com carimbo ilegivel nao afirma desacordo nenhum.
  *
- * @param {ReadonlyArray<{ id: string, publishedCommit?: string | null }>} targets
- * @returns {{ status: "consistent" | "inconsistent" | "insufficient", commits: string[], detail: string }}
+ * @param {ReadonlyArray<{ id: string, publishedCommit?: string | null, expectedFromInputs?: string | null }>} targets
+ * @returns {{ status: "consistent" | "consistent-by-inputs" | "inconsistent" | "insufficient", commits: string[], detail: string }}
  */
 export function crossOriginConsistency(targets = []) {
   const readable = targets
     .map((target) => ({
       id: target.id,
       commit: normalizeCommit(target.publishedCommit),
+      // O ultimo commit que tocou as ENTRADAS deste servico (watchPatterns).
+      // Opcional: quando ausente, a regra cai para igualdade crua, que era todo
+      // o comportamento anterior.
+      expected: normalizeCommit(target.expectedFromInputs),
     }))
     .filter((target) => target.commit);
 
@@ -254,12 +279,65 @@ export function crossOriginConsistency(targets = []) {
       detail: `${readable.length} origens servindo ${commits[0]}`,
     };
   }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // SHA DIFERENTE NAO E, POR SI, DERIVA — e essa distincao custou um alarme
+  // falso para ser aprendida.
+  //
+  // Em 09/08/2026, com `admin` em f25f9af2 e `storefront` em 9dbe043c, a regra
+  // de igualdade crua gritou "inconsistent". Medido: NENHUM dos tres commits do
+  // intervalo tocou um so dos `watchPatterns` do menu. O storefront servia o
+  // artefato CERTO — construir de novo produziria bytes identicos. O alarme
+  // estava errado, e um alarme que toca em quase todo commit ensina a ignorar
+  // alarmes, que e exatamente como a deriva original viveu quatro commits.
+  //
+  // A invariante exata sob `watchPatterns` nao e "todos no mesmo SHA": e CADA
+  // SERVICO SERVE O ULTIMO COMMIT QUE TOCOU AS ENTRADAS DELE. Ela e mais
+  // silenciosa e mais forte — pega o servico parado no passado mesmo quando os
+  // outros tambem estao parados, caso em que a igualdade crua ficaria muda.
+  //
+  // O QUE ELA IMPORTA DE FORA: que os `watchPatterns` de cada manifesto sejam
+  // completos. Se faltar uma linha la, o "esperado" e calculado por um padrao
+  // incompleto e o servico parece em dia. Isso NAO fica no ar: e precisamente o
+  // que `check-deploy-contract.mjs` reprova, exigindo os padroes obrigatorios em
+  // cada `deploy/railway/<servico>/railway.json`. As duas checagens so valem
+  // juntas, e por isso esta dependencia esta escrita aqui e nao subentendida.
+  const semEsperado = readable.filter((target) => !target.expected);
+  if (semEsperado.length > 0) {
+    return {
+      status: "inconsistent",
+      commits,
+      detail:
+        readable.map((target) => `${target.id}=${target.commit}`).join(" != ") +
+        ` (sem entrada esperada para ${semEsperado
+          .map((target) => target.id)
+          .join(", ")}: caindo para igualdade crua)`,
+    };
+  }
+
+  const atrasados = readable.filter(
+    (target) => target.commit !== target.expected,
+  );
+  if (atrasados.length > 0) {
+    return {
+      status: "inconsistent",
+      commits,
+      detail: atrasados
+        .map(
+          (target) =>
+            `${target.id} serve ${target.commit} mas a ultima mudanca nas entradas dele foi ${target.expected}`,
+        )
+        .join("; "),
+    };
+  }
+
   return {
-    status: "inconsistent",
+    status: "consistent-by-inputs",
     commits,
-    detail: readable
-      .map((target) => `${target.id}=${target.commit}`)
-      .join(" != "),
+    detail:
+      `${readable.length} origens em commits diferentes, cada uma no ultimo que tocou as ENTRADAS dela ` +
+      `(${readable.map((target) => `${target.id}=${target.commit}`).join(", ")}) — ` +
+      "sob watchPatterns isto e o estado correto, nao deriva",
   };
 }
 
