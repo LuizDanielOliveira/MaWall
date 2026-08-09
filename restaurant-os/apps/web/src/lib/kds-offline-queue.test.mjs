@@ -16,14 +16,28 @@ import test from "node:test";
  *  1. recusa do DOMINIO nao entra na fila. "Apenas tickets OPEN podem iniciar
  *     preparo" e uma decisao do servidor; enfileirar isso faria a tela reenviar
  *     para sempre um comando ja recusado;
- *  2. o replay usa a MESMA chave de idempotencia da tentativa original — e o
- *     que faz o servidor responder o resultado em vez de repetir o efeito;
+ *  2. o replay reenvia com a MESMA chave de idempotencia da tentativa original;
  *  3. a fila do KDS e SEPARADA da do garcom. O mesmo navegador abre as duas
  *     telas; chave compartilhada faria o flush de um posto reenviar o trabalho
  *     do outro, com a identidade de outro usuario;
  *  4. so as quatro transicoes do passe passam pela allowlist. Um item
  *     adulterado no localStorage nao vira um PATCH arbitrario com a sessao
  *     ativa.
+ *
+ * O QUE A CHAVE DE IDEMPOTENCIA NAO FAZ, e a primeira versao deste arquivo
+ * afirmava que fazia: nas QUATRO rotas do passe ela nao protege nada, porque
+ * elas carregam `@SkipHttpIdempotency` (kitchen.controller.ts / bar.controller.ts)
+ * — o interceptor nem olha o cabecalho. Foi uma decisao deliberada: o 4xx do
+ * passe e o resultado NORMAL de dois cozinheiros disputando o mesmo cartao, e
+ * cada um deixava uma chave ambigua permanente contando para o teto de 10.000
+ * que trava o registro de pagamento da conta inteira.
+ *
+ * Quem torna o replay seguro e o SERVIDOR: trava por ticket dentro da transacao
+ * mais `jaCumprido` (kitchen.service.ts), que responde sucesso vazio quando o
+ * ticket ja esta no estado pedido. A chave continua sendo reenviada porque e o
+ * contrato do kernel e porque vale para qualquer rota que volte a honra-la —
+ * mas ela nao e a protecao aqui, e chamar ela de protecao esconderia onde a
+ * protecao realmente mora.
  */
 
 function createLocalStorageFake() {
@@ -133,10 +147,10 @@ test("recusa do DOMINIO nao entra na fila — ela nao mascara regra de negocio",
 test("o replay reenvia com a MESMA chave de idempotencia da primeira tentativa", async () => {
   const { scope } = escopo("chave");
   apiStub.resetReplayCalls();
-  let chaves = [];
-  apiStub.setReplayImplementation((_token, _spec, idempotencyKey) => {
-    chaves.push(idempotencyKey);
-    if (chaves.length === 1) throw new apiStub.ApiError("sem rede", 0, null);
+  let tentativas = 0;
+  apiStub.setReplayImplementation(() => {
+    tentativas += 1;
+    if (tentativas === 1) throw new apiStub.ApiError("sem rede", 0, null);
     return {};
   });
 
@@ -148,16 +162,39 @@ test("o replay reenvia com a MESMA chave de idempotencia da primeira tentativa",
   );
   await kdsQueue.flushKdsQueue("token-1", scope);
 
-  assert.equal(chaves.length, 2, "houve a tentativa e o replay");
+  // A chave sai de `replayCalls()`, e NAO dos argumentos da implementacao.
+  //
+  // A primeira versao deste teste lia `(_token, _spec, idempotencyKey)` e
+  // passava por engano: o stub chama a implementacao com UM UNICO argumento —
+  // o objeto `{token, spec, idempotencyKey}` (offline-api-stub.mjs) — entao o
+  // terceiro parametro era sempre `undefined`, e a assercao comparava
+  // `undefined` com `undefined`. Ela teria passado ate se o adapter gerasse uma
+  // chave nova a cada reenvio, que e exatamente o que ela existe para impedir.
+  const chamadas = apiStub.replayCalls();
+  assert.equal(chamadas.length, 2, "houve a tentativa e o replay");
+  // Guarda contra a assercao vazia voltar: chave ausente reprova aqui.
+  assert.ok(
+    typeof chamadas[0].idempotencyKey === "string" &&
+      chamadas[0].idempotencyKey.length > 0,
+    "sem chave nao ha o que comparar — a assercao abaixo seria vazia",
+  );
   assert.equal(
-    chaves[0],
-    chaves[1],
-    "chave diferente no replay faria o servidor tratar como comando NOVO e repetir o efeito",
+    chamadas[0].idempotencyKey,
+    chamadas[1].idempotencyKey,
+    "chave nova no replay quebraria o contrato do kernel e qualquer rota que ainda honre o cabecalho",
   );
 });
 
 test("a fila do KDS e SEPARADA da do garcom — mesmo navegador, duas telas", async () => {
+  // AS DUAS FILAS SAO CARREGADAS DE VERDADE neste processo.
+  //
+  // A primeira versao deste teste so conferia que a chave `ros-waiter-*` estava
+  // ausente — e ela estava ausente porque o modulo do garcom NUNCA era
+  // importado. Provava que um modulo que nao roda nao escreve, o que e verdade
+  // sobre qualquer modulo do repositorio e nada diz sobre separacao.
+  const filaDoGarcom = await import("../waiter/offline-queue.ts");
   const { scope, queueKey } = escopo("separacao");
+  const chaveDoGarcom = queueKey.replace("ros-kds-", "ros-waiter-");
   apiStub.resetReplayCalls();
   apiStub.setReplayImplementation(() => {
     throw new apiStub.ApiError("sem rede", 0, null);
@@ -169,12 +206,38 @@ test("a fila do KDS e SEPARADA da do garcom — mesmo navegador, duas telas", as
     "kds.offline.itemReady",
     passeItemPronto,
   );
+  // O MESMO escopo — mesmo tenant, mesma filial, mesmo usuario — pelo garcom.
+  await filaDoGarcom.executeOfflineMutation(
+    "token-1",
+    scope,
+    "waiter.offline.tableStatus",
+    {
+      path: "/tables/mesa-1/status",
+      method: "PATCH",
+      // `reason` vai junto porque a allowlist do garcom exige texto seguro no
+      // campo — omiti-lo faz `validateInput` recusar antes de enfileirar.
+      body: { status: "DIRTY", reason: "mesa liberada" },
+    },
+  );
 
-  assert.equal(filaPersistida(queueKey).length, 1);
-  // A chave do garcom para o MESMO escopo nao pode ter sido tocada: um flush
-  // do garcom reenviaria o passe da cozinha, com outra identidade.
-  const chaveDoGarcom = queueKey.replace("ros-kds-", "ros-waiter-");
-  assert.equal(localStorageFake.getItem(chaveDoGarcom), null);
+  const noKds = filaPersistida(queueKey);
+  const noGarcom = filaPersistida(chaveDoGarcom);
+  assert.equal(noKds.length, 1, "o toque do passe ficou na fila do KDS");
+  assert.equal(noGarcom.length, 1, "a acao do garcom ficou na fila DELE");
+  // O que importa nao e a contagem, e o CONTEUDO: cada fila guardou o seu.
+  assert.match(noKds[0].spec.path, /^\/kitchen\/tickets\//);
+  assert.match(noGarcom[0].spec.path, /^\/tables\//);
+
+  // E o flush de um posto nao pode carregar o trabalho do outro: esvaziar a
+  // fila do garcom deixa a do KDS intacta.
+  apiStub.setReplayImplementation(() => ({}));
+  await filaDoGarcom.flushOfflineQueue("token-1", scope);
+  assert.equal(filaPersistida(chaveDoGarcom).length, 0, "o garcom esvaziou");
+  assert.equal(
+    filaPersistida(queueKey).length,
+    1,
+    "o passe da cozinha continua guardado — flush de um posto nao mexe no outro",
+  );
 });
 
 test("rota fora da allowlist NAO e enfileirada, mesmo pedindo bonito", async () => {

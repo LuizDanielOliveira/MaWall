@@ -102,9 +102,21 @@ export function enqueueKdsMutation(
 }
 
 /**
- * Primeira tentativa e replay com a MESMA chave: se o servidor concluiu o passe
- * mas a resposta se perdeu, a reconexao recebe o resultado idempotente em vez
- * de repetir o efeito.
+ * Primeira tentativa e replay com a MESMA chave de idempotencia.
+ *
+ * MAS A CHAVE NAO E O QUE PROTEGE ESTAS QUATRO ROTAS, e vale ser exato porque a
+ * primeira versao deste comentario dizia que era. `start`, `ready`,
+ * `items/:id/ready` e `deliver` carregam `@SkipHttpIdempotency`, entao o
+ * interceptor nem le o cabecalho — foi escolha deliberada, porque o 4xx do
+ * passe e o resultado NORMAL de dois cozinheiros no mesmo cartao e cada um
+ * deixava uma chave ambigua permanente contando para o teto de 10.000 que trava
+ * o registro de pagamento da conta.
+ *
+ * Quem sustenta o replay e o SERVIDOR: trava por ticket dentro da transacao e
+ * `jaCumprido` (kitchen.service.ts), que devolve sucesso vazio quando o ticket
+ * ja esta no estado pedido — sem escrita, sem evento, sem trilha. A chave segue
+ * sendo reenviada porque e o contrato do kernel e porque vale para qualquer
+ * rota que ainda honre o cabecalho.
  */
 export function executeKdsMutation<T>(
   token: string,
