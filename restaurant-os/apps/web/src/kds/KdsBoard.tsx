@@ -791,8 +791,18 @@ export function KdsBoard({
 
   useEffect(() => {
     if (demo || !token || !offlineScope || filaPendente === 0) return;
-    if (!realtime.connected) return;
-    void flushKdsQueue(token, offlineScope);
+
+    // Tenta na hora quando o realtime volta, e SEGUE tentando enquanto houver
+    // fila. O periodico nao e redundancia: o evento `online` do navegador so
+    // dispara quando ele mesmo se considerou offline, e o caso mais comum na
+    // cozinha nao e esse — e o wifi que responde ao roteador e nao alcanca o
+    // servidor. Sem este intervalo, um monitor que nunca "caiu" para o
+    // navegador ficaria com o trabalho preso ate alguem tocar na tela.
+    if (realtime.connected) void flushKdsQueue(token, offlineScope);
+    const timer = window.setInterval(() => {
+      void flushKdsQueue(token, offlineScope);
+    }, 30_000);
+    return () => window.clearInterval(timer);
   }, [demo, token, offlineScope, filaPendente, realtime.connected]);
 
   // Quando a fila esvazia, o quadro precisa RELER: os cartoes que mudaram de
