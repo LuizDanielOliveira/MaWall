@@ -46,6 +46,8 @@ describe('AlertsEngineService queue semantics', () => {
       _min: { createdAt: Date | null };
       _count: { _all: number };
     }>;
+    /** Comandos ambiguos da CONTA. Ver `checkIdempotencyPressure`. */
+    ambiguousCount?: number;
   }) {
     const databaseNow = new Date('2026-07-13T11:59:00.000Z');
     let watermark: Watermark | null = null;
@@ -267,14 +269,28 @@ describe('AlertsEngineService queue semantics', () => {
         return Promise.resolve({});
       }),
     };
+    // Dublê da carga de comandos ambiguos. Sem pressao por padrao, de
+    // proposito: os outros testes deste arquivo julgam OUTRAS regras, e uma
+    // conta sob pressao criaria um alerta a mais dentro de cada um deles. Quem
+    // exercita a regra nova passa o proprio numero.
+    const idempotency = {
+      ambiguousLoad: jest.fn(() =>
+        Promise.resolve({
+          count: options.ambiguousCount ?? 0,
+          limit: 10_000,
+          ratio: (options.ambiguousCount ?? 0) / 10_000,
+        }),
+      ),
+    };
     const service = new AlertsEngineService(
       { get: jest.fn((_key: string, fallback: unknown) => fallback) } as never,
       prisma as never,
       settingsService as never,
       alerts as never,
       audit as never,
+      idempotency as never,
     );
-    return { service, prisma, tx, audit, alerts };
+    return { service, prisma, tx, audit, alerts, idempotency };
   }
 
   it('faz CAS e auditoria atomica uma unica vez em dupla execucao', async () => {
@@ -495,6 +511,96 @@ describe('AlertsEngineService queue semantics', () => {
               input.type === 'CHANNEL_INTEGRATION_DEGRADED',
           ),
       ).toBe(false);
+    });
+  });
+
+  /**
+   * O teto de comandos ambiguos e a unica coisa neste motor que, ao fechar,
+   * impede o restaurante de RECEBER PAGAMENTO — `IdempotencyService` recusa
+   * qualquer comando idempotente novo da conta, e `bill.register-payment` e um
+   * deles. Estes testes existem para que o aviso chegue ANTES disso, e para que
+   * ele nao vire ruido nos 99% do tempo em que nao ha pressao nenhuma.
+   */
+  describe('pressao de comandos ambiguos', () => {
+    const pressao = (alerts: {
+      createOrUpdate: { mock: { calls: [{ type: string }][] } };
+    }) =>
+      alerts.createOrUpdate.mock.calls
+        .map(([input]) => input)
+        .find((input) => input.type === 'IDEMPOTENCY_PRESSURE');
+
+    it('fica CALADO com a conta folgada — o caso de 99% do tempo', async () => {
+      const { service, alerts } = build({
+        reservationCounts: [],
+        ambiguousCount: 120,
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      expect(pressao(alerts)).toBeUndefined();
+    });
+
+    it('avisa em 70% dizendo o numero, o teto e o que acontece no limite', async () => {
+      const { service, alerts } = build({
+        reservationCounts: [],
+        ambiguousCount: 7_000,
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      const alerta = pressao(alerts);
+      expect(alerta).toMatchObject({
+        severity: 'WARNING',
+        entity: 'IdempotencyKey',
+      });
+      // A mensagem precisa dizer a CONSEQUENCIA, nao so o numero: quem le a
+      // central nao sabe de cor o que e "comando ambiguo", mas sabe muito bem o
+      // que e parar de registrar pagamento.
+      expect((alerta as { message: string }).message).toMatch(
+        /registrar pagamento/,
+      );
+      expect((alerta as { message: string }).message).toMatch(/7000 de 10000/);
+    });
+
+    it('vira CRITICO em 90%, porque a taxa de chegada nao cai sozinha', async () => {
+      const { service, alerts } = build({
+        reservationCounts: [],
+        ambiguousCount: 9_100,
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      expect(pressao(alerts)).toMatchObject({ severity: 'CRITICAL' });
+    });
+
+    it('e SEMPRE a mesma linha por conta — a central nao vira carrossel', async () => {
+      const { service, alerts } = build({
+        reservationCounts: [],
+        ambiguousCount: 9_500,
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      // `entityId` fixo por tenant: duas varreduras seguidas atualizam o MESMO
+      // alerta em vez de empilhar um por minuto.
+      const alerta = pressao(alerts) as { entityId: string };
+      expect(alerta.entityId).toMatch(/^tenant:/);
+    });
+
+    it('a carga medida e a da CONTA, nunca a da filial', async () => {
+      // O teto que bloqueia e cobrado sobre o tenant inteiro. Medir por filial
+      // daria um numero que nunca bate com o que recusa — e o alerta estaria
+      // descrevendo outra coisa.
+      const { service, idempotency } = build({
+        reservationCounts: [],
+        ambiguousCount: 8_000,
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      for (const call of idempotency.ambiguousLoad.mock.calls) {
+        expect(call.length).toBe(1);
+      }
     });
   });
 });

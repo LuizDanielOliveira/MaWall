@@ -21,6 +21,7 @@ import { AuditLogService } from '../audit/audit.service';
 import type { BackgroundJobLeaseExecutionContext } from '../background-jobs/background-job-lease.service';
 import { shouldRunAlertsEngine } from '../config/runtime-flags';
 import { PrismaService } from '../database/prisma.service';
+import { IdempotencyService } from '../domain-events/idempotency.service';
 import {
   opaqueOperationalRef,
   safeErrorDescriptor,
@@ -44,6 +45,16 @@ const STALE_OPERATIONAL_MIN = 6 * 60;
  * mais cedo seria ruido de um ciclo de rede, mais tarde seria luto.
  */
 const CHANNEL_COMMAND_STUCK_MIN = 4;
+/**
+ * Patamares da pressao de comandos ambiguos, em fracao do teto do tenant.
+ *
+ * 70% ainda cabe numa reconciliacao tranquila durante a semana; 90% ja e
+ * urgente, porque a taxa de chegada nao cai sozinha e o teto e duro. Nao existe
+ * patamar em 100% de proposito: la o alerta chegaria junto com o bloqueio, e
+ * aviso que so aparece depois do dano nao e aviso, e laudo.
+ */
+const IDEMPOTENCY_PRESSURE_WARNING = 0.7;
+const IDEMPOTENCY_PRESSURE_CRITICAL = 0.9;
 const ALERTS_ENGINE_BOOT_DELAY_MS = 8_000;
 const MAX_ALERTS_ENGINE_BACKOFF_MS = 10 * 60_000;
 
@@ -99,6 +110,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     private readonly settingsService: SettingsService,
     private readonly alerts: OperationalAlertsService,
     private readonly audit: AuditLogService,
+    private readonly idempotency: IdempotencyService,
   ) {}
 
   onModuleInit() {
@@ -253,6 +265,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.checkReservations(ctx, settings, now, claim);
           await this.checkWaitlist(ctx, settings, now, claim);
           await this.checkChannelIntegration(ctx, now, claim);
+          await this.checkIdempotencyPressure(ctx, claim);
           await this.completeBranchScan(claim);
           result.checked += 1;
         } catch (error) {
@@ -930,6 +943,71 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       degraded,
     );
     await this.resolveStaleAlerts(claim, ['CHANNEL_COMMAND_STUCK'], stuck);
+  }
+
+  // ---- Pressao de comandos ambiguos --------------------------------------
+
+  /**
+   * AVISA ANTES DE O RESTAURANTE PARAR DE RECEBER PAGAMENTO.
+   *
+   * `IdempotencyService` recusa QUALQUER comando idempotente novo do tenant
+   * quando ele acumula 10.000 comandos com resultado desconhecido — e "qualquer"
+   * inclui `bill.register-payment`. O 429 chega no caixa, no meio do expediente,
+   * sem que nada antes tenha piscado.
+   *
+   * O desenho que produz esse acumulo esta CERTO: uma chave ambigua nao pode ser
+   * reusada, porque ninguem sabe se o efeito aconteceu, e reusar duplicaria
+   * recurso. O dreno tambem existe — `POST /idempotency/commands/:id/reconcile`,
+   * com step-up e auditoria. O que faltava era alguem saber que precisa drenar:
+   * o contador so sobe sozinho (a retencao nunca poda IN_PROGRESS/FAILED, por
+   * decisao escrita em retention-policy.ts) e nao havia metrica, alerta nem
+   * runbook. Medido em 09/08/2026 no banco local: 68 linhas nao-COMPLETED, todas
+   * de escopo `http:`, nascidas de 4xx comuns.
+   *
+   * DOIS PATAMARES, e a distancia entre eles e proposital. Em 70% ainda da para
+   * reconciliar com calma durante a semana; em 90% o assunto vira urgente,
+   * porque a taxa de chegada nao cai sozinha. Nao existe patamar em 100%: la o
+   * alerta chega junto com o bloqueio, e alerta que so avisa depois do dano nao
+   * e alerta, e laudo.
+   *
+   * A CARGA E DO TENANT, o alerta e da filial. Nao ha contradicao, e ela merece
+   * ficar escrita: o teto que bloqueia e cobrado sobre o tenant inteiro, entao
+   * medir por filial daria um numero que nunca bate com o que recusa. O alerta
+   * nasce na filial porque e la que existe gente para agir — e o texto diz que o
+   * numero e da conta.
+   */
+  private async checkIdempotencyPressure(ctx: Ctx, claim: BranchScanClaim) {
+    const load = await this.idempotency.ambiguousLoad(ctx.tenantId);
+    const percentual = Math.round(load.ratio * 100);
+
+    if (load.ratio < IDEMPOTENCY_PRESSURE_WARNING) {
+      await this.resolveStaleAlerts(claim, ['IDEMPOTENCY_PRESSURE'], []);
+      return;
+    }
+
+    const critico = load.ratio >= IDEMPOTENCY_PRESSURE_CRITICAL;
+    await this.upsertAlert(claim, {
+      ...ctx,
+      type: 'IDEMPOTENCY_PRESSURE',
+      severity: critico ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
+      title: critico
+        ? 'Comandos sem confirmação perto do limite da conta'
+        : 'Comandos sem confirmação acumulando',
+      message:
+        `Esta conta tem ${load.count} de ${load.limit} comandos com resultado desconhecido (${percentual}%). ` +
+        'Ao atingir o limite, o sistema passa a recusar comandos novos — inclusive registrar pagamento. ' +
+        'Abra Configurações → Comandos pendentes e reconcilie os mais antigos.',
+      // `entityId` fixo e de proposito: a pressao e UMA por conta, entao o
+      // alerta precisa ser sempre a MESMA linha — senao cada varredura criaria
+      // um alerta novo e a central viraria um carrossel do mesmo aviso.
+      entity: 'IdempotencyKey',
+      entityId: `tenant:${ctx.tenantId}`,
+      metadata: {
+        ambiguousCount: load.count,
+        ambiguousLimit: load.limit,
+        ambiguousRatio: Number(load.ratio.toFixed(4)),
+      },
+    });
   }
 
   // ---- Reservas ----------------------------------------------------------

@@ -182,6 +182,53 @@ export class IdempotencyService {
    * do banco; a confirmação é vinculada ao estado observado para evitar que um
    * operador reconcilie outra linha por engano.
    */
+  /**
+   * QUANTO FALTA PARA O TETO DE COMANDOS AMBIGUOS DESTA CONTA.
+   *
+   * POR QUE ISTO PRECISOU EXISTIR. `MAX_AMBIGUOUS_KEYS_PER_TENANT` e um teto
+   * duro: alcancado, `run()` recusa QUALQUER comando idempotente novo do tenant
+   * com 429 — inclusive `bill.register-payment`. O restaurante para de receber
+   * pagamento.
+   *
+   * O desenho esta certo onde importa. Uma chave ambigua nao pode ser reusada,
+   * porque ninguem sabe se o efeito aconteceu; reusar duplicaria recurso. E o
+   * dreno existe: `reconcileAmbiguous` marca COMPLETED, com step-up e auditoria.
+   *
+   * O que faltava era ENXERGAR. O contador so sobe sozinho — a retencao nunca
+   * poda IN_PROGRESS/FAILED (retention-policy.ts exige `status = 'COMPLETED'`)
+   * — e nada avisava. Medido no banco local em 09/08/2026: 68 linhas
+   * nao-COMPLETED, 100% delas com escopo `http:`, todas nascidas de 4xx comuns
+   * do caminho HTTP generico. O primeiro sinal do teto seria o caixa nao
+   * conseguindo fechar conta, e ninguem liga um 429 no pagamento a um numero
+   * que ninguem mede.
+   *
+   * Este metodo nao muda semantica nenhuma: so LE. Quem transforma o numero em
+   * aviso e o motor de alertas.
+   */
+  async ambiguousLoad(
+    tenantId: string,
+    branchId?: string | null,
+  ): Promise<{ count: number; limit: number; ratio: number }> {
+    // O teto e cobrado por TENANT INTEIRO (ver a contagem em `run`), entao a
+    // carga tambem e do tenant. `branchId` so restringe quando o chamador quer
+    // saber de onde vem — nunca muda o denominador, senao o aviso mediria uma
+    // coisa e o bloqueio outra.
+    const count = await this.prisma.idempotencyKey.count({
+      where: {
+        tenantId,
+        ...(branchId ? { branchId } : {}),
+        status: {
+          in: [IdempotencyKeyStatus.IN_PROGRESS, IdempotencyKeyStatus.FAILED],
+        },
+      },
+    });
+    return {
+      count,
+      limit: MAX_AMBIGUOUS_KEYS_PER_TENANT,
+      ratio: count / MAX_AMBIGUOUS_KEYS_PER_TENANT,
+    };
+  }
+
   async listAmbiguous(tenantId: string, branchId: string, limit = 50) {
     const take = Math.min(Math.max(Math.trunc(limit), 1), 100);
     const rows = await this.prisma.idempotencyKey.findMany({

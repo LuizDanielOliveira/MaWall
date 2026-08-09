@@ -34,6 +34,11 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // certo aqui: pedido do marketplace expirando nao e assunto de um cargo so.
   CHANNEL_INTEGRATION_DEGRADED: 'SYSTEM',
   CHANNEL_COMMAND_STUCK: 'SYSTEM',
+  // Pressao de comandos ambiguos e 'SYSTEM' pela mesma razao dos de canal: o
+  // teto e da CONTA, nao de um cargo. E quando ele fecha, quem descobre e o
+  // caixa — entao o aviso nao pode ficar visivel so para quem cuida de
+  // integracao.
+  IDEMPOTENCY_PRESSURE: 'SYSTEM',
 };
 
 /** Permissões que liberam ver alertas de cada módulo (qualquer uma basta). */

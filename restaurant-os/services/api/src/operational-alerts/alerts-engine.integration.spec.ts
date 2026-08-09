@@ -418,6 +418,15 @@ describe('AlertsEngine transactional database boundary', () => {
       settings as never,
       alerts,
       audit as AuditLogService,
+      // Conta sem pressao de comandos ambiguos: este arquivo julga a FRONTEIRA
+      // TRANSACIONAL da varredura (rollback, cerca, exclusividade de slot), e um
+      // alerta a mais nascendo no meio mudaria o que cada teste conta.
+      // `checkIdempotencyPressure` tem prova propria no spec unitario.
+      {
+        ambiguousLoad: jest.fn(() =>
+          Promise.resolve({ count: 0, limit: 10_000, ratio: 0 }),
+        ),
+      } as never,
     );
     Object.defineProperty(engine, '__integrationAlerts', { value: alerts });
     return engine;
