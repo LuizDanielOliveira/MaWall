@@ -690,11 +690,33 @@ export function WaiterOrder() {
           })}
         </div>
       )}
-      {detailLoading && (
-        <div className="wt-order-sync-note" role="status">
-          {t("waiter.order.loadingDraft")}
-        </div>
-      )}
+      {/*
+        AQUI MORAVA UMA FAIXA "Sincronizando o rascunho da mesa...", e ela era o
+        deslocamento que sobrava nesta tela.
+
+        A correcao anterior (711def0c, na tela de MESAS) reservou o painel do
+        rascunho para ele nao empurrar o cardapio — ver o comentario logo abaixo.
+        Mas esqueceu o que ficava ACIMA do painel: esta faixa de ~38px nascia
+        dentro do root JA PRONTO (`.wt-page-cart`), num frame, e morria no
+        seguinte, quando o detalhe da sessao chegava. Ao morrer ela puxava para
+        cima o painel do rascunho E a lista inteira de produtos.
+
+        Ela nao virou CSS (`display:none` em `.wt-order-sync-note`) de proposito:
+        a MESMA classe carrega o aviso da fila offline, oito linhas acima, que
+        precisa continuar visivel.
+
+        Medido em waiter-360, seis rodadas por braco: COM a faixa 0,0833 /
+        0,0649 / 0,0833 / 0,0693 / 0,0649 / 0,0833; SEM ela 0,0292 / 0,0228 /
+        0,0292. E bimodal, nao deterministico — o mesmo carregamento cai em dois
+        regimes conforme a segunda onda de rede chegue antes ou depois da
+        primeira pintura. Nos dois regimes o teto de 0,1 ja estava sendo
+        cumprido: isto e FOLGA, nao desbloqueio. A folga importa porque 0,0833 e
+        83% do orcamento, e uma linha a mais no cardapio reprovaria.
+
+        A informacao nao se perdeu: ela passou para dentro da caixa de altura
+        fixa do painel (`.wt-cart-panel .wt-hint`, 6.6rem em waiter-v3.css), onde
+        trocar o texto custa zero pixel de layout.
+      */}
       {isLoading && (
         <div className="wt-empty">{t("waiter.order.loadingMenu")}</div>
       )}
@@ -713,7 +735,25 @@ export function WaiterOrder() {
             <span>{t("waiter.common.items", { count: cartCount })}</span>
           </div>
           {cartItems.length === 0 ? (
-            <p className="wt-hint">{t("waiter.order.draftEmpty")}</p>
+            /*
+              A caixa de altura fixa e onde o "sincronizando" passou a morar. Ela
+              JA existe e ja esta vazia enquanto o detalhe carrega (a condicao do
+              painel e `draftOrder || detailLoading`), e `.wt-cart-panel .wt-hint`
+              fixa 6.6rem — entao trocar o texto aqui nao move um pixel.
+
+              `role="status"` NAO esta preservando um anuncio antigo: a faixa que
+              saiu daqui nascia com o texto ja dentro dela, e leitor de tela so
+              anuncia live region quando o texto MUDA depois de a regiao existir.
+              Ou seja, aquele anuncio provavelmente nunca aconteceu. O que esta
+              caixa faz e novo e melhor: ela nasce dizendo "sincronizando" e
+              TROCA para "rascunho vazio" quando o pedido chega — e essa troca e
+              a chegada do rascunho, que e exatamente o que vale anunciar.
+            */
+            <p className="wt-hint" role="status">
+              {detailLoading
+                ? t("waiter.order.loadingDraft")
+                : t("waiter.order.draftEmpty")}
+            </p>
           ) : (
             <div className="wt-cart-list">
               {cartItems.map((item) => {
