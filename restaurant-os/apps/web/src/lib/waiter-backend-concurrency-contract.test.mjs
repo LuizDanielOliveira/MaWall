@@ -137,17 +137,40 @@ test("retry da entrega do garcom e idempotente na mesma sessao", () => {
     /ticket\.status !== KitchenTicketStatus\.READY[\s\S]*?ticket\.status !== KitchenTicketStatus\.DELIVERED/,
   );
 
+  // A ORDEM e o contrato, e ela nao mudou: a convergencia (repetir o que ja
+  // aconteceu) tem de ser decidida ANTES da guarda estrita. Invertidas, um
+  // retry legitimo levaria 409 e a tela mandaria refazer trabalho ja feito.
+  //
+  // O que mudou em 09/08/2026 foi a EXPRESSAO da convergencia: era a
+  // comparacao literal `ticket.status === KitchenTicketStatus.DELIVERED`
+  // condicionada a `expectedTableSessionId` (so o modo garcom); virou
+  // `jaCumprido`, sem condicao de origem, porque o passe do KDS ganhou fila
+  // offline e reenvia pelo mesmo motivo — a resposta 2xx que se perdeu.
   const deliver = section(kitchen, /async deliverTicket\(/, /\n\s*\/\*\*/);
   const idempotent = deliver.indexOf(
-    "ticket.status === KitchenTicketStatus.DELIVERED",
+    "this.jaCumprido(ticket.status, KitchenTicketStatus.DELIVERED)",
   );
   const readyGuard = deliver.indexOf(
     "ticket.status !== KitchenTicketStatus.READY",
   );
 
   assert.ok(idempotent >= 0 && readyGuard >= 0 && idempotent < readyGuard);
-  assert.match(deliver, /expectedTableSessionId &&/);
+  // A trava do garcom continua escopada pela sessao esperada quando ela vem —
+  // e o que prova que o ticket nao trocou de mesa no meio do caminho.
+  assert.match(deliver, /expectedTableSessionId\s*$/m);
+  assert.match(deliver, /restaurant_order\."tableSessionId" = \$\{expectedTableSessionId\}/);
   assert.match(deliver, /if \(result\.alreadyDelivered\)/);
+
+  // `jaCumprido` so pode responder "ja aconteceu" para quem chegou ao alvo ou
+  // passou dele. Se ele virasse um "sempre true", a guarda estrita acima nunca
+  // seria alcancada e nao haveria teste aqui para perceber.
+  const convergencia = section(
+    kitchen,
+    /private jaCumprido\(/,
+    /\n\s*\/\*\*/,
+  );
+  assert.match(convergencia, /return atual >= desejado;/);
+  assert.match(convergencia, /if \(atual < 0 \|\| desejado < 0\) return false;/);
 });
 
 test("fechamento e retomada revalidam estado terminal sob lock", () => {
