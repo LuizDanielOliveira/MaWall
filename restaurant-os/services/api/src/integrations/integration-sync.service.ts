@@ -2280,8 +2280,7 @@ export async function drainProviderCommands(
         externalId: command.externalId,
         idempotencyKey: command.idempotencyKey,
         payload: (command.payload ?? undefined) as
-          | Record<string, unknown>
-          | undefined,
+          Record<string, unknown> | undefined,
       });
     } catch (error) {
       // Excecao do transporte nao diz se o provedor aplicou: `UNKNOWN`

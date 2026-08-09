@@ -110,8 +110,7 @@ export function extractPrepDurations(events: SimEvent[]): number[] {
     if (e.eventType === 'order.sent') {
       const items =
         (e.payload.items as
-          | Array<{ orderItemId: string; status: string }>
-          | undefined) ?? [];
+          Array<{ orderItemId: string; status: string }> | undefined) ?? [];
       for (const item of items) {
         if (item.status === 'IN_PREPARATION')
           sentAt.set(item.orderItemId, e.occurredAt);

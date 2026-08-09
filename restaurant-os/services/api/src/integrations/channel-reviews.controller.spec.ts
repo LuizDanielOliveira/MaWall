@@ -24,8 +24,7 @@ describe('ChannelReviewsController', () => {
 
   const permissionFor = (method: keyof ChannelReviewsController) =>
     Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler(method)) as
-      | string[]
-      | undefined;
+      string[] | undefined;
 
   it('listar avaliacoes exige report.view', () => {
     expect(permissionFor('list')).toEqual(['report.view']);

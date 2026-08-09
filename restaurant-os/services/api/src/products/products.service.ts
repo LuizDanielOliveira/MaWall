@@ -730,9 +730,7 @@ export class ProductsService {
     user: JwtPayload,
     branchId: string,
     event:
-      | 'product.created'
-      | 'product.updated'
-      | 'product.availability_changed',
+      'product.created' | 'product.updated' | 'product.availability_changed',
     product: unknown,
   ) {
     this.realtimeService.emitToBranch(user.tenantId, branchId, event, {

@@ -188,8 +188,7 @@ export function createFakeResolutionStore() {
     begin: (input: Record<string, unknown>) => {
       sequence += 1;
       const actor = input.actor as
-        | { tenantId?: unknown; userId?: unknown }
-        | undefined;
+        { tenantId?: unknown; userId?: unknown } | undefined;
       const record: FakeResolutionRecord = {
         id: `resolution-${sequence}`,
         groupKey: String(input.groupKey),
@@ -417,9 +416,10 @@ export function createFakeDeadLetterWorld(
       Promise.resolve(
         [...deadLetters.values()]
           .slice(start, end + 1)
-          .map(
-            (job): DrainInventoryEnvelope => ({ id: job.id, data: job.data }),
-          ),
+          .map((job): DrainInventoryEnvelope => ({
+            id: job.id,
+            data: job.data,
+          })),
       ),
   };
 

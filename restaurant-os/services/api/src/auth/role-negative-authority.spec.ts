@@ -510,8 +510,7 @@ function rbacGuardsOf(
 ): CanActivate[] {
   const declared =
     (Reflect.getMetadata(GUARDS_METADATA, handlerOf(controller, handler)) as
-      | unknown[]
-      | undefined) ?? [];
+      unknown[] | undefined) ?? [];
   const guards: CanActivate[] = [];
   for (const guard of declared) {
     if (guard === CashMovementAuthorityGuard) {

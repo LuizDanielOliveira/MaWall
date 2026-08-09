@@ -37,8 +37,7 @@ describe('IntegrationAuthorityController', () => {
 
   const permissionFor = (method: keyof IntegrationAuthorityController) =>
     Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler(method)) as
-      | string[]
-      | undefined;
+      string[] | undefined;
 
   it.each([
     ['find', 'settings.view'],

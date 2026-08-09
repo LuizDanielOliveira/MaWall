@@ -572,10 +572,7 @@ export class KafkaInboxConsumerService
 
   private kafkaSasl(): SASLOptions | undefined {
     const mechanism = this.raw('KAFKA_SASL_MECHANISM') as
-      | 'plain'
-      | 'scram-sha-256'
-      | 'scram-sha-512'
-      | '';
+      'plain' | 'scram-sha-256' | 'scram-sha-512' | '';
     if (!mechanism) return undefined;
     return {
       mechanism,

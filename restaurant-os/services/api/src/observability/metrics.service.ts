@@ -51,10 +51,7 @@ type DependencySeries = {
 };
 
 export type InboxDeliveryOutcome =
-  | 'processed'
-  | 'duplicate'
-  | 'conflict'
-  | 'failed';
+  'processed' | 'duplicate' | 'conflict' | 'failed';
 
 /**
  * O que aconteceu com uma cotacao publica de entrega diante do teto agregado

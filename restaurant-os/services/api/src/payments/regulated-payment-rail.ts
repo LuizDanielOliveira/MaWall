@@ -1,8 +1,6 @@
 export type RegulatedRailEnvironment = 'homologation' | 'production';
 export type RailCertificationState =
-  | 'UNVERIFIED'
-  | 'HOMOLOGATION_CERTIFIED'
-  | 'PRODUCTION_CERTIFIED';
+  'UNVERIFIED' | 'HOMOLOGATION_CERTIFIED' | 'PRODUCTION_CERTIFIED';
 
 export interface RegulatedRailProfile {
   enabled: boolean;

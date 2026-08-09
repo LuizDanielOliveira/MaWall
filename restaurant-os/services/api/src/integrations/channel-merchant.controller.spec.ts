@@ -22,8 +22,7 @@ describe('ChannelMerchantController', () => {
 
   const permissionFor = (method: keyof ChannelMerchantController) =>
     Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler(method)) as
-      | string[]
-      | undefined;
+      string[] | undefined;
 
   it.each([
     ['status', 'settings.view'],

@@ -18,10 +18,7 @@
  */
 
 export type ReadinessStatus =
-  | 'READY'
-  | 'BLOCKED'
-  | 'ACTION_REQUIRED'
-  | 'UNKNOWN';
+  'READY' | 'BLOCKED' | 'ACTION_REQUIRED' | 'UNKNOWN';
 
 export type ReadinessOwner = 'SYSTEM' | 'MERCHANT';
 

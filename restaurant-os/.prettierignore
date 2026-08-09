@@ -1,0 +1,46 @@
+# O que o Prettier NAO pode tocar.
+#
+# POR QUE ESTE ARQUIVO PRECISOU EXISTIR. O script `format` da raiz e
+# `prettier --write .`, e ate 09/08/2026 nao havia ignore nenhum. Medido antes
+# de escrever este arquivo: `prettier --list-different .` apontava 2.305
+# arquivos, e a esmagadora maioria era `.turbo/cache/**` — o CACHE DE BUILD do
+# turbo. Ou seja, `pnpm format` reescrevia o proprio cache, invalidava tudo e
+# ainda mexia em `dist/` e em baselines geradas de centenas de milhares de
+# linhas. Um comando que qualquer pessoa razoavelmente supoe ser inofensivo.
+#
+# A regra aqui e simples: o Prettier so cuida de FONTE que uma pessoa escreve.
+# Artefato gerado tem a forma que o gerador deu — reformata-lo nao melhora
+# revisao nenhuma e quebra a comparacao com o que o gerador produziria de novo.
+#
+# OS DOIS SCRIPTS, E POR QUE SAO DOIS. Mesmo com este arquivo, `prettier .`
+# ainda reescreveria 404 arquivos — quase todos em apps/web, que NAO tem gate de
+# prettier (o unico `eslint-plugin-prettier` do workspace esta em
+# services/api/eslint.config.mjs). Reformatar codigo nao-gateado e churn
+# cosmetico que colide com todo branch aberto e nao torna nenhum gate mais
+# verde. Entao:
+#   pnpm format       -> services/api, a superficie onde a formatacao E COBRADA
+#   pnpm format:all   -> o repositorio inteiro, quando alguem decidir pagar
+#                        essa divida de proposito e num commit sozinho
+
+# Cache e saida de build
+.turbo/
+**/dist/
+**/build/
+**/coverage/
+**/.vite/
+**/playwright-report/
+
+# Gerados por ferramenta: a forma e do gerador, nao nossa
+pnpm-lock.yaml
+**/*.min.js
+**/*.min.css
+services/api/prisma/generated/
+
+# BASELINES DE GATE. Sao fotografias que os proprios gates comparam byte a byte
+# (scripts/baselines/web-browser-quality.json passa de 88 mil linhas). Reformatar
+# uma baseline e reescrever a prova sem ter medido nada — exatamente o gesto que
+# os gates existem para impedir.
+scripts/baselines/
+
+# Fixtures que valem pelo conteudo LITERAL: reformatar muda o que o teste mede.
+**/__fixtures__/

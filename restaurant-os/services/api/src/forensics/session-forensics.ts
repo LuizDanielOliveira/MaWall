@@ -15,9 +15,7 @@ export interface ForensicEvent {
 }
 
 export type FindingKind =
-  | 'item_prep_late'
-  | 'payment_latency'
-  | 'session_duration';
+  'item_prep_late' | 'payment_latency' | 'session_duration';
 
 export interface Finding {
   kind: FindingKind;

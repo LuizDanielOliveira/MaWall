@@ -115,12 +115,7 @@ export type ChannelReviewSummary = PartnerReviewSummary;
  * homologacao do modulo nao sai.
  */
 export type ChannelReviewAnswerDelivery =
-  | 'PENDING'
-  | 'IN_FLIGHT'
-  | 'SENT'
-  | 'REJECTED'
-  | 'FAILED'
-  | 'ABANDONED';
+  'PENDING' | 'IN_FLIGHT' | 'SENT' | 'REJECTED' | 'FAILED' | 'ABANDONED';
 
 export type ChannelReviewListItem = {
   id: string;

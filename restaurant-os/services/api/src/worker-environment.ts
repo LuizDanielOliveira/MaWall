@@ -13,10 +13,7 @@ export function configureWorkerEnvironment(
 }
 
 export type WorkerProfile =
-  | 'critical'
-  | 'outbound'
-  | 'analytics'
-  | 'kafka-consumer';
+  'critical' | 'outbound' | 'analytics' | 'kafka-consumer';
 
 /** Aplica o profile antes de AppModule/ConfigModule serem importados. */
 export function configureWorkerProfileFromArguments(

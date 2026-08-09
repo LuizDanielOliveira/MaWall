@@ -322,11 +322,7 @@ export class LoadMonitorService {
       select: { riskLevel: true },
     });
     return last?.riskLevel as
-      | 'NORMAL'
-      | 'ATTENTION'
-      | 'OVERLOAD'
-      | 'CRITICAL'
-      | undefined;
+      'NORMAL' | 'ATTENTION' | 'OVERLOAD' | 'CRITICAL' | undefined;
   }
 
   private toLoadSnapshot(value: {

@@ -27,6 +27,4 @@ export interface DocumentEnvelope<T = unknown> {
 }
 
 export type PrintLogAction =
-  | 'document.previewed'
-  | 'document.printed'
-  | 'document.reprinted';
+  'document.previewed' | 'document.printed' | 'document.reprinted';

@@ -14,9 +14,7 @@ export const RETENTION_DATA_CLASSES = [
 
 export type RetentionDataClass = (typeof RETENTION_DATA_CLASSES)[number];
 export type RetentionDisposition =
-  | 'DELETE'
-  | 'ARCHIVE_ONLY'
-  | 'KEEP_REBUILDABLE';
+  'DELETE' | 'ARCHIVE_ONLY' | 'KEEP_REBUILDABLE';
 
 export type PartitionStrategy = 'MONTHLY_CANDIDATE' | 'NOT_APPLICABLE';
 

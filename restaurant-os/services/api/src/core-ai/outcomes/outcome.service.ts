@@ -475,8 +475,7 @@ export function aggregateResolution(dataList: unknown[]): ResolutionSummary {
 
   for (const raw of dataList) {
     const outcome = (raw as StoredDecisionData | null)?.outcome as
-      | DecisionOutcome
-      | undefined;
+      DecisionOutcome | undefined;
     if (!outcome || !Array.isArray(outcome.perRef)) continue;
     for (const entry of outcome.perRef) {
       observed += 1;

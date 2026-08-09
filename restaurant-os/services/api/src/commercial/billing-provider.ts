@@ -1,10 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 
 export type BillingEventType =
-  | 'invoice.opened'
-  | 'invoice.voided'
-  | 'payment.succeeded'
-  | 'payment.failed';
+  'invoice.opened' | 'invoice.voided' | 'payment.succeeded' | 'payment.failed';
 
 export interface NormalizedBillingEvent {
   type: BillingEventType;

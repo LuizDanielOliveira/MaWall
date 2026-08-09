@@ -504,8 +504,7 @@ describe('ChannelReviewsService.syncDueConnections', () => {
     await h.service.syncDueConnections(new Date());
 
     const args = prisma.channelReview.findFirst.mock.calls.at(-1)?.[0] as
-      | AnyRecord
-      | undefined;
+      AnyRecord | undefined;
     expect(args?.orderBy).toEqual({
       publishedAt: { sort: 'desc', nulls: 'last' },
     });

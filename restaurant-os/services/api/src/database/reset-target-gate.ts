@@ -90,9 +90,7 @@ export class DestructiveScriptGateError extends Error {
  * AFIRMOU isso.
  */
 export type DestructiveScriptScope =
-  | 'tenant-branch'
-  | 'tenant'
-  | 'whole-environment';
+  'tenant-branch' | 'tenant' | 'whole-environment';
 
 /** A flag adicional que declara "quero apagar TODOS os tenants deste banco". */
 export const WHOLE_ENVIRONMENT_FLAG = '--whole-environment';

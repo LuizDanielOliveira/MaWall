@@ -25,8 +25,7 @@ describe('ChannelShippingController', () => {
 
   const permissionFor = (method: keyof ChannelShippingController) =>
     Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler(method)) as
-      | string[]
-      | undefined;
+      string[] | undefined;
 
   it.each([
     ['quote', 'delivery.manage'],

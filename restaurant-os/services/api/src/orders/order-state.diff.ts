@@ -21,10 +21,7 @@ export interface OrderSourceRow {
 }
 
 export type OrderStateDriftKind =
-  | 'missing_in_source'
-  | 'item_count'
-  | 'cancelled_count'
-  | 'status';
+  'missing_in_source' | 'item_count' | 'cancelled_count' | 'status';
 
 export interface OrderStateDrift {
   orderId: string;

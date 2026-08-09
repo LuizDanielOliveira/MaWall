@@ -34,11 +34,11 @@ function buildPrisma() {
       return Promise.resolve({ count: 1 });
     },
   );
-  const findExposures = jest.fn(
-    (): Promise<ExposureRow[]> => Promise.resolve([]),
+  const findExposures = jest.fn((): Promise<ExposureRow[]> =>
+    Promise.resolve([]),
   );
-  const findRecommendations = jest.fn(
-    (): Promise<RecommendationRow[]> => Promise.resolve([]),
+  const findRecommendations = jest.fn((): Promise<RecommendationRow[]> =>
+    Promise.resolve([]),
   );
   return {
     aiInterventionExposure: {

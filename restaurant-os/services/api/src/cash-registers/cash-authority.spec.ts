@@ -227,16 +227,14 @@ function handlerOf(name: string): (...args: never[]) => unknown {
 function handlerPermissions(name: string): string[] {
   return (
     (Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handlerOf(name)) as
-      | string[]
-      | undefined) ?? []
+      string[] | undefined) ?? []
   );
 }
 
 function handlerGuards(name: string): unknown[] {
   return (
     (Reflect.getMetadata(GUARDS_METADATA, handlerOf(name)) as
-      | unknown[]
-      | undefined) ?? []
+      unknown[] | undefined) ?? []
   );
 }
 

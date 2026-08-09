@@ -109,8 +109,7 @@ export function deadLetterJobId(
  * por envelopes legados e por jobs cujo nome saiu do contrato.
  */
 export const DEAD_LETTER_SOURCE_JOB_NAMES: readonly (
-  | BackgroundJobName
-  | 'unknown'
+  BackgroundJobName | 'unknown'
 )[] = [...Object.values(BackgroundJobName), 'unknown'];
 
 /**

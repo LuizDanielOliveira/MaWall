@@ -13,10 +13,7 @@ export const IMPACT_METRIC_KEYS = [
 
 export type ImpactMetricKey = (typeof IMPACT_METRIC_KEYS)[number];
 export type ImpactQualityGrade =
-  | 'EXCELLENT'
-  | 'GOOD'
-  | 'LIMITED'
-  | 'INSUFFICIENT';
+  'EXCELLENT' | 'GOOD' | 'LIMITED' | 'INSUFFICIENT';
 
 export interface ImpactQuality {
   grade: ImpactQualityGrade;

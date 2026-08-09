@@ -951,10 +951,7 @@ export type JourneyWorldOptions = {
    * recebimento na porta — e a reconciliação prove exatamente isso.
    */
   stockConsumptionTiming?:
-    | 'ON_ORDER_SENT'
-    | 'ON_ITEM_READY'
-    | 'ON_ITEM_DELIVERED'
-    | 'ON_BILL_CLOSED';
+    'ON_ORDER_SENT' | 'ON_ITEM_READY' | 'ON_ITEM_DELIVERED' | 'ON_BILL_CLOSED';
 };
 
 export async function createJourneyWorld(

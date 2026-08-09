@@ -334,8 +334,7 @@ export class CatalogPublicationService {
     const deadlineAt = startedAt.getTime() + PUBLICATION_DEADLINE_MS;
 
     let leased:
-      | { acquired: false }
-      | { acquired: true; value: CatalogPublicationResult };
+      { acquired: false } | { acquired: true; value: CatalogPublicationResult };
     try {
       // Exclusao por lease duravel, nao por advisory lock: publicar faz N
       // chamadas de rede, e `pg_advisory_xact_lock` exigiria manter uma

@@ -49,12 +49,7 @@ export interface FiscalSaleItem {
 }
 
 export type FiscalPaymentMethod =
-  | 'CASH'
-  | 'DEBIT'
-  | 'CREDIT'
-  | 'PIX'
-  | 'VOUCHER'
-  | 'OTHER';
+  'CASH' | 'DEBIT' | 'CREDIT' | 'PIX' | 'VOUCHER' | 'OTHER';
 
 export interface FiscalSalePayment {
   method: FiscalPaymentMethod;

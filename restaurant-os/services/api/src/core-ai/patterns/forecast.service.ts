@@ -268,12 +268,10 @@ export class ForecastService {
         // Com update vazio, duas transações que observaram ausência podem tentar
         // CREATE simultaneamente. A UNIQUE escolhe o vencedor; a perdedora lê o
         // efeito já confirmado em vez de sobrescrevê-lo ou falhar o retry.
-        if (
-          !(
-            error instanceof Prisma.PrismaClientKnownRequestError &&
-            error.code === 'P2002'
-          )
-        ) {
+        if (!(
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        )) {
           throw error;
         }
         const concurrentWinner = await this.prisma.aiForecast.findUnique({

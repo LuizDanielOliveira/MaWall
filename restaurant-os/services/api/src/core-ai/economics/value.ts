@@ -153,8 +153,7 @@ export function aggregateEconomics(
 /** Ticket médio real da casa (média ponderada por amostra dos períodos). */
 export function overallAvgTicketCents(
   ticketByDaypart:
-    | Record<string, { avgCents: number; sample: number }>
-    | undefined,
+    Record<string, { avgCents: number; sample: number }> | undefined,
 ): number | null {
   if (!ticketByDaypart) return null;
   let weighted = 0;

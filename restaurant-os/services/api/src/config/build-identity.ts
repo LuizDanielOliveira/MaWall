@@ -14,9 +14,7 @@ import { join } from 'node:path';
  */
 
 export type BuildIdentitySource =
-  | 'APP_GIT_SHA'
-  | 'RAILWAY_GIT_COMMIT_SHA'
-  | 'build-info.json';
+  'APP_GIT_SHA' | 'RAILWAY_GIT_COMMIT_SHA' | 'build-info.json';
 
 export type BuildIdentity = {
   /** Commit COMPLETO como declarado; quem responde HTTP encurta para 12. */

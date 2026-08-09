@@ -75,7 +75,8 @@
     "test:outbox-kafka:process": "pnpm --filter api test:outbox-kafka:process",
     "test:e2e": "pnpm --filter api test:e2e",
     "ci:static": "pnpm check:tenant-isolation && pnpm check:tenant-query-scoping && pnpm check:mfa-runtime && pnpm check:scientific-language && pnpm check:deploy-contract && pnpm check:operations-contract && pnpm check:recovery-coverage && pnpm check:recovery-contract && pnpm lint:check && pnpm typecheck && pnpm build && pnpm test:unit",
-    "format": "prettier --write .",
+    "format": "prettier --end-of-line auto --write services/api",
+    "format:all": "prettier --end-of-line auto --write .",
     "check:web:i18n": "node ./scripts/check-i18n-adoption.mjs",
     "check:web:i18n:update": "node ./scripts/check-i18n-adoption.mjs --update-baseline",
     "check:web:i18n:rebaseline": "node ./scripts/check-i18n-adoption.mjs --update-baseline --allow-regression",
@@ -86,7 +87,7 @@
     "check:published-sha:strict": "node ./scripts/check-published-sha.mjs --strict"
   },
   "devDependencies": {
-    "prettier": "latest",
+    "prettier": "3.9.6",
     "turbo": "2.10.0",
     "typescript": "5.9.3"
   }

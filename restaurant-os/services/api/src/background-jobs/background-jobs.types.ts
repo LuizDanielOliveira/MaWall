@@ -234,11 +234,7 @@ export function isBackgroundJobWatermarked(name: BackgroundJobName): boolean {
 }
 
 export type BackgroundJobsConnectionState =
-  | 'not-applicable'
-  | 'connecting'
-  | 'up'
-  | 'down'
-  | 'closing';
+  'not-applicable' | 'connecting' | 'up' | 'down' | 'closing';
 
 export interface BackgroundJobsStatus {
   ready: boolean;
@@ -264,11 +260,7 @@ export interface BackgroundJobsStatus {
 }
 
 export type BackgroundJobsOperationalState =
-  | 'not-applicable'
-  | 'pending'
-  | 'up'
-  | 'down'
-  | 'stale';
+  'not-applicable' | 'pending' | 'up' | 'down' | 'stale';
 
 export interface BackgroundJobsOperationalSnapshot {
   state: BackgroundJobsOperationalState;
@@ -380,9 +372,7 @@ export interface DiscardDeadLetterBatchRequest extends DeadLetterBatchRequestBas
 }
 
 export type DeadLetterBatchItemStatus =
-  | 'RESOLVED'
-  | 'ALREADY_RESOLVED'
-  | 'FAILED';
+  'RESOLVED' | 'ALREADY_RESOLVED' | 'FAILED';
 
 export interface DeadLetterBatchItemReport {
   deadLetterJobId: string;

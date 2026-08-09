@@ -106,8 +106,7 @@ export interface MerchantOperationState {
  * declarados em apps/web/src/lib/api.ts: os dois lados sao um contrato so.
  */
 export type MerchantStatusResult =
-  | MerchantOperationState[]
-  | MerchantUnavailable;
+  MerchantOperationState[] | MerchantUnavailable;
 
 export interface MerchantInterruption {
   id: string;
@@ -130,8 +129,7 @@ export interface MerchantInterruption {
 }
 
 export type MerchantInterruptionsResult =
-  | MerchantInterruption[]
-  | MerchantUnavailable;
+  MerchantInterruption[] | MerchantUnavailable;
 
 // `type` e nao `interface` de proposito: interface nao ganha index signature
 // implicita, e sem ela o turno nao entra no Json da auditoria (o `before`/

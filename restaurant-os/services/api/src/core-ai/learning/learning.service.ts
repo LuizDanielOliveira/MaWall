@@ -14,12 +14,7 @@ import {
  */
 
 export type LearningKind =
-  | 'load'
-  | 'deadline_breach'
-  | 'ranking'
-  | 'table'
-  | 'salon'
-  | 'other';
+  'load' | 'deadline_breach' | 'ranking' | 'table' | 'salon' | 'other';
 
 export interface KindLearning {
   kind: LearningKind;
