@@ -110,6 +110,16 @@ export const envSchema = z
     // S1 fase 2 — guard runtime de isolamento de tenant no Prisma.
     // Ausente: 'enforce' em dev/test, 'log' em produção (rollout seguro).
     TENANT_GUARD_MODE: z.enum(['off', 'log', 'enforce']).optional(),
+    // ENTREGA DE ALERTA fora da tela (Web Push). As tres sao opcionais e o canal
+    // fica DESLIGADO sem elas — de propósito: um servidor sem chave nao deve
+    // fingir que avisa. Gere o par com `pnpm --filter api gerar:chaves-vapid`;
+    // nao existe conta, cadastro nem provedor por tras disso.
+    //
+    // A privada e SEGREDO: quem a tiver pode enviar aviso em nome do sistema
+    // para qualquer aparelho inscrito.
+    VAPID_PUBLIC_KEY: z.string().min(80).optional(),
+    VAPID_PRIVATE_KEY: z.string().min(40).optional(),
+    VAPID_SUBJECT: z.string().min(5).optional(),
     DATABASE_POOL_SIZE: z.coerce.number().int().positive().default(10),
     // Teto por statement na conexão. 0 desliga (padrão do PostgreSQL), o que
     // deixa uma query patológica segurar um slot do pool indefinidamente —

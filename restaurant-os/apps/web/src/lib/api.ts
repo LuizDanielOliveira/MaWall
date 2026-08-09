@@ -6871,6 +6871,48 @@ export const api = {
   alertSummary(token: string) {
     return apiFetch<AlertSummary>("/operational-alerts/summary", { token });
   },
+
+  // ---- Aviso de alerta fora da tela (Web Push) ------------------------------
+  // `configured: false` é resposta legítima e precisa chegar à tela: sem chave
+  // VAPID o servidor não tem canal, e oferecer o botão assim mesmo criaria a
+  // impressão de que alguém vai ser avisado.
+  alertPushPublicKey(token: string) {
+    return apiFetch<{ configured: boolean; publicKey: string | null }>(
+      "/alerts/push/public-key",
+      { token },
+    );
+  },
+  alertPushSubscribe(
+    token: string,
+    body: {
+      endpoint: string;
+      p256dh: string;
+      auth: string;
+      deviceLabel?: string;
+    },
+  ) {
+    return apiFetch<{ subscribed: boolean; reason?: string }>(
+      "/alerts/push/subscribe",
+      { method: "POST", token, body },
+    );
+  },
+  alertPushUnsubscribe(token: string, body: { endpoint: string }) {
+    return apiFetch<{ unsubscribed: boolean }>("/alerts/push/unsubscribe", {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+  alertPushDevices(token: string) {
+    return apiFetch<{
+      devices: {
+        endpoint: string;
+        deviceLabel: string | null;
+        lastSuccessAt: string | null;
+        createdAt: string;
+      }[];
+    }>("/alerts/push/devices", { token });
+  },
   alertContext(token: string, id: string) {
     return apiFetch<OperationalAlertContext>(
       `/operational-alerts/${id}/context`,

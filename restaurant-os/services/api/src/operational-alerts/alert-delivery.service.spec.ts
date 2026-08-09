@@ -1,0 +1,235 @@
+import { AlertSeverity, UserStatus } from '@prisma/client';
+import { AlertDeliveryService } from './alert-delivery.service';
+
+/**
+ * O ATO de interromper — a parte que fala com o mundo.
+ *
+ * A decisao de quem acordar mora em `alert-delivery.policy.ts` e tem spec
+ * propria. Aqui provamos o que so aparece quando ha banco e rede no caminho:
+ * canal desligado que se ANUNCIA desligado, inscricao morta que some, e o
+ * carimbo que impede a varredura de virar uma tempestade de avisos.
+ */
+
+const ALERTA = {
+  id: 'alerta-1',
+  tenantId: 'tenant-1',
+  branchId: 'branch-1',
+  severity: AlertSeverity.CRITICAL,
+  title: 'Caixa nao fechou',
+  message: 'Diferenca de R$ 120,00 no fechamento.',
+};
+
+function montar(opcoes: {
+  configurado?: boolean;
+  aparelhos?: { id: string; endpoint: string; p256dh: string; auth: string }[];
+  destinatarios?: { id: string }[];
+  jaEntregue?: { severity: AlertSeverity }[];
+  enviar?: jest.Mock;
+}) {
+  const enviar = opcoes.enviar ?? jest.fn().mockResolvedValue('ENTREGUE');
+  const transporte = {
+    nome: 'WEB_PUSH',
+    configurado: opcoes.configurado ?? true,
+    enviar,
+  };
+  const prisma = {
+    branchSettings: { findUnique: jest.fn().mockResolvedValue(null) },
+    branch: {
+      findFirst: jest.fn().mockResolvedValue({ timezone: 'America/Sao_Paulo' }),
+    },
+    user: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue(opcoes.destinatarios ?? [{ id: 'dono-1' }]),
+    },
+    alertNotification: {
+      findMany: jest.fn().mockResolvedValue(opcoes.jaEntregue ?? []),
+      create: jest.fn().mockResolvedValue({}),
+    },
+    pushSubscription: {
+      findMany: jest.fn().mockResolvedValue(opcoes.aparelhos ?? []),
+      update: jest.fn().mockResolvedValue({}),
+      delete: jest.fn().mockResolvedValue({}),
+    },
+  };
+  const service = new AlertDeliveryService(
+    prisma as never,
+    transporte as never,
+  );
+  return { service, prisma, enviar };
+}
+
+const APARELHO = {
+  id: 'aparelho-1',
+  endpoint: 'https://push.exemplo/abc',
+  p256dh: 'chave-publica',
+  auth: 'segredo',
+};
+
+/**
+ * Le um argumento gravado COM TIPO.
+ *
+ * `mock.calls[0][0]` e `any`, e encadear `.where.status` a partir dali faz duas
+ * coisas ruins de uma vez: infla a divida de acesso inseguro do orcamento de
+ * lint e, pior, esconde erro de digitacao no nome do campo — a assercao passaria
+ * lendo `undefined` e ninguem notaria.
+ */
+function argumento<T>(
+  mock: { mock: { calls: unknown[][] } },
+  chamada = 0,
+  indice = 0,
+): T {
+  return mock.mock.calls[chamada][indice] as T;
+}
+
+type FiltroDeUsuario = {
+  where: {
+    tenantId: string;
+    status: UserStatus;
+    OR: { branchId: string | null }[];
+    roles: unknown;
+  };
+};
+
+describe('AlertDeliveryService', () => {
+  /**
+   * Canal desligado tem de DIZER que esta desligado.
+   *
+   * Sem VAPID nao ha como avisar ninguem — e ate aqui tudo bem. O que nao pode
+   * e o sistema seguir em frente calado, porque ai o dono acredita que sera
+   * avisado e nao sera. O motivo explicito e a diferenca entre "nao configurado"
+   * e "configurado e falhou".
+   */
+  it('sem chave configurada, reporta o motivo em vez de calar', async () => {
+    const { service, prisma } = montar({ configurado: false });
+
+    const resumo = await service.entregar(ALERTA);
+
+    expect(resumo.motivo).toBe('TRANSPORTE_NAO_CONFIGURADO');
+    expect(resumo.entregue).toBe(0);
+    // E nao gasta consulta nenhuma: sem canal, nao ha o que resolver.
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
+  });
+
+  it('so procura destinatario com a permissao de alerta, ativo e da filial', async () => {
+    const { service, prisma } = montar({ aparelhos: [APARELHO] });
+
+    await service.entregar(ALERTA);
+
+    const filtro = argumento<FiltroDeUsuario>(prisma.user.findMany).where;
+    expect(filtro.tenantId).toBe('tenant-1');
+    expect(filtro.status).toBe(UserStatus.ACTIVE);
+    // O dono de rede tem `branchId: null` e precisa saber de todas as unidades.
+    expect(filtro.OR).toEqual([{ branchId: 'branch-1' }, { branchId: null }]);
+    expect(JSON.stringify(filtro.roles)).toContain('alert.manage');
+  });
+
+  it('entrega ao aparelho e registra o sucesso', async () => {
+    const { service, prisma, enviar } = montar({ aparelhos: [APARELHO] });
+
+    const resumo = await service.entregar(ALERTA);
+
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(argumento<Record<string, unknown>>(enviar, 0, 1)).toMatchObject({
+      title: ALERTA.title,
+      alertId: ALERTA.id,
+      severity: AlertSeverity.CRITICAL,
+    });
+    expect(resumo).toMatchObject({ entregue: 1, aparelhos: 1 });
+    expect(prisma.pushSubscription.update).toHaveBeenCalled();
+  });
+
+  /**
+   * 404/410 do servico de push nao e falha transitoria: e o aparelho dizendo que
+   * a inscricao nao existe mais. Mante-la viva faria TODO alerta futuro gastar
+   * uma chamada de rede para um endereco morto, para sempre.
+   */
+  it('inscricao morta e APAGADA, nao contada como falha', async () => {
+    const { service, prisma } = montar({
+      aparelhos: [APARELHO],
+      enviar: jest.fn().mockResolvedValue('INSCRICAO_MORTA'),
+    });
+
+    await service.entregar(ALERTA);
+
+    expect(prisma.pushSubscription.delete).toHaveBeenCalledWith({
+      where: { id: 'aparelho-1' },
+    });
+    expect(prisma.pushSubscription.update).not.toHaveBeenCalled();
+  });
+
+  it('falha transitoria conta, e nao apaga o aparelho', async () => {
+    const { service, prisma } = montar({
+      aparelhos: [APARELHO],
+      enviar: jest.fn().mockResolvedValue('FALHOU'),
+    });
+
+    await service.entregar(ALERTA);
+
+    expect(prisma.pushSubscription.delete).not.toHaveBeenCalled();
+    expect(
+      argumento<{ data: unknown }>(prisma.pushSubscription.update).data,
+    ).toMatchObject({
+      failureCount: { increment: 1 },
+    });
+  });
+
+  /**
+   * O CARIMBO SAI MESMO COM ZERO APARELHOS, e este e o teste que impede uma
+   * tempestade: a varredura reencontra o mesmo alerta aberto segundos depois, e
+   * sem o carimbo ela tentaria de novo, e de novo, para sempre.
+   */
+  it('carimba a entrega mesmo quando nenhum aparelho aceitou', async () => {
+    const { service, prisma } = montar({
+      aparelhos: [APARELHO],
+      enviar: jest.fn().mockResolvedValue('FALHOU'),
+    });
+
+    const resumo = await service.entregar(ALERTA);
+
+    expect(prisma.alertNotification.create).toHaveBeenCalled();
+    expect(
+      argumento<{ data: unknown }>(prisma.alertNotification.create).data,
+    ).toMatchObject({
+      alertId: ALERTA.id,
+      userId: 'dono-1',
+      severity: AlertSeverity.CRITICAL,
+      deviceCount: 0,
+    });
+    expect(resumo.motivo).toBe('SEM_APARELHO');
+  });
+
+  it('nao interrompe de novo quem ja foi interrompido nesta gravidade', async () => {
+    const { service, prisma, enviar } = montar({
+      aparelhos: [APARELHO],
+      jaEntregue: [{ severity: AlertSeverity.CRITICAL }],
+    });
+
+    const resumo = await service.entregar(ALERTA);
+
+    expect(enviar).not.toHaveBeenCalled();
+    expect(prisma.alertNotification.create).not.toHaveBeenCalled();
+    expect(resumo.motivo).toBe('POLITICA');
+  });
+
+  it('sem ninguem com a permissao, diz que nao ha destinatario', async () => {
+    const { service } = montar({ destinatarios: [] });
+
+    const resumo = await service.entregar(ALERTA);
+
+    expect(resumo.motivo).toBe('SEM_DESTINATARIO');
+  });
+
+  /**
+   * Entrega e efeito de borda. Se o banco cair no meio, o alerta ainda tem de
+   * existir e aparecer na tela — quem chamou nao pode receber a excecao.
+   */
+  it('falha interna vira resumo vazio, nunca excecao para quem chamou', async () => {
+    const { service, prisma } = montar({ aparelhos: [APARELHO] });
+    prisma.user.findMany.mockRejectedValue(new Error('banco fora'));
+
+    await expect(service.entregar(ALERTA)).resolves.toMatchObject({
+      entregue: 0,
+    });
+  });
+});

@@ -240,7 +240,10 @@ export default defineConfig(({ mode }) => {
         // Injeta um registerSW.js EXTERNO (de 'self') — respeita a CSP e dispensa
         // o virtual:pwa-register (que puxaria workbox-window pro bundle).
         injectRegister: 'script',
-        includeAssets: ['icons/*.svg'],
+        // `push-sw.js` entra aqui porque o importScripts o busca em runtime: se
+        // ele não estiver publicado ao lado do sw.js, o worker inteiro falha ao
+        // instalar — e o app perde o offline junto com o aviso.
+        includeAssets: ['icons/*.svg', 'push-sw.js'],
         manifest: {
           name: 'MaWall Garçom',
           short_name: 'MaWall',
@@ -257,6 +260,11 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
+          // O handler de Push mora fora daqui porque este service worker é
+          // GERADO, e arquivo gerado não aceita código escrito à mão. O
+          // importScripts o traz para dentro do MESMO worker — que é o que o
+          // Push exige: a inscrição pertence ao registro, não à aba.
+          importScripts: ['/push-sw.js'],
           // O install baixa apenas o shell e o grafo estático do garçom.
           // Outras áreas autenticadas entram no cache quando forem usadas.
           globPatterns: [

@@ -143,6 +143,24 @@ const enUS: TranslationResource = {
       print: "Printing",
       security: "Security & alerts",
       personalization: "Personalization",
+      alertDelivery: "Alert delivery",
+    },
+    alertDelivery: {
+      title: "Alert delivery on this device",
+      subtitle:
+        "The system warns on screen. Turn this on to be reached with the device in your pocket and the app closed.",
+      on: "On for this device. Critical alerts will arrive even with the app closed.",
+      off: "Off for this device. Alerts still show in the operations center.",
+      enable: "Turn on for this device",
+      disable: "Turn off for this device",
+      unsupported:
+        "This browser cannot receive alerts outside the screen. On iPhone, add the app to the home screen first.",
+      serverMissingKey:
+        "The server has no sending key configured yet. Without it nobody is reached outside the screen.",
+      permissionDenied:
+        "Notifications are blocked for this site. Allow them in the browser settings and come back.",
+      scopeHint:
+        "Recipients are this branch managers — whoever can manage alerts. Turning it on here applies to this device only.",
     },
     personalization: {
       kicker: "Personalization",

@@ -2,17 +2,33 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { SettingsModule } from '../settings/settings.module';
 import { DomainEventsModule } from '../domain-events/domain-events.module';
+import { AlertDeliveryService } from './alert-delivery.service';
+import { WebPushTransport } from './alert-push.transport';
 import { AlertsEngineService } from './alerts-engine.service';
 import { OperationalAlertsController } from './operational-alerts.controller';
 import { OperationalAlertsService } from './operational-alerts.service';
+import { PushSubscriptionController } from './push-subscription.controller';
 
 @Module({
   // DomainEventsModule entra por causa de `checkIdempotencyPressure`: o motor
   // precisa ler quantos comandos ambiguos a conta acumulou para avisar ANTES de
   // o teto recusar registro de pagamento.
   imports: [AuthModule, SettingsModule, DomainEventsModule],
-  controllers: [OperationalAlertsController],
-  providers: [OperationalAlertsService, AlertsEngineService],
-  exports: [OperationalAlertsService, AlertsEngineService],
+  controllers: [OperationalAlertsController, PushSubscriptionController],
+  providers: [
+    OperationalAlertsService,
+    AlertsEngineService,
+    // O transporte e o servico de entrega SAO do modulo de alertas de proposito:
+    // avisar um humano e parte do alerta, nao um anexo opcional. Quando o
+    // provedor de e-mail chegar, ele entra aqui como outra implementacao da
+    // mesma porta e nada mais muda.
+    WebPushTransport,
+    AlertDeliveryService,
+  ],
+  exports: [
+    OperationalAlertsService,
+    AlertsEngineService,
+    AlertDeliveryService,
+  ],
 })
 export class OperationalAlertsModule {}

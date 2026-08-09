@@ -5,6 +5,7 @@ import "../../customers.css";
 import {
   AlertTriangle,
   Banknote,
+  BellRing,
   CalendarClock,
   ChefHat,
   CreditCard,
@@ -31,6 +32,7 @@ import {
   parseDashboardRoute,
 } from "../../lib/dashboard-route";
 import { AdminCenter } from "../admin/AdminCenter";
+import { AlertDeliveryPanel } from "./AlertDeliveryPanel";
 import { SubscriptionPanel } from "../commercial/SubscriptionPanel";
 import { DeliveryLocationCard } from "../delivery/DeliveryLocationCard";
 import { MfaSecurityPanel } from "./MfaSecurityPanel";
@@ -154,6 +156,21 @@ export function SettingsCenter({
               {t("settings.tabs.personalization", "Personalização")}
             </button>
           )}
+          {/*
+            Fica atras de `canView` (alert.view), e nao de `canManage`: ligar o
+            aviso NO PROPRIO APARELHO e decisao de quem recebe, nao de quem
+            administra a filial. Quem de fato e avisado continua sendo decidido
+            no servidor pela permissao de gerenciar alertas.
+          */}
+          {canView && (
+            <button
+              className={active === "alert-delivery" ? "is-active" : ""}
+              onClick={() => selectPanel("alert-delivery")}
+            >
+              <BellRing size={16} />
+              {t("settings.tabs.alertDelivery", "Aviso de alerta")}
+            </button>
+          )}
           {canManageStorefront && (
             <button
               className={active === "storefront" ? "is-active" : ""}
@@ -193,6 +210,8 @@ export function SettingsCenter({
               token={token as string}
               canManage={canManage}
             />
+          ) : active === "alert-delivery" ? (
+            <AlertDeliveryPanel />
           ) : active === "personal-security" ? (
             <MfaSecurityPanel token={token as string} />
           ) : active === "users" ? (

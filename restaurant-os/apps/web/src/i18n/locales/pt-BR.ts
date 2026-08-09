@@ -142,6 +142,24 @@ const ptBR = {
       print: "Impressão",
       security: "Segurança e alertas",
       personalization: "Personalização",
+      alertDelivery: "Aviso de alerta",
+    },
+    alertDelivery: {
+      title: "Aviso de alerta neste aparelho",
+      subtitle:
+        "O sistema avisa na tela. Ligue aqui para ser avisado também com o aparelho no bolso e o sistema fechado.",
+      on: "Ligado neste aparelho. Alertas graves vão chegar mesmo com o sistema fechado.",
+      off: "Desligado neste aparelho. Os alertas continuam aparecendo na Central Operacional.",
+      enable: "Ligar neste aparelho",
+      disable: "Desligar neste aparelho",
+      unsupported:
+        "Este navegador não recebe aviso fora da tela. Em iPhone, adicione o sistema à tela de início primeiro.",
+      serverMissingKey:
+        "O servidor ainda não tem a chave de envio configurada. Sem ela ninguém é avisado fora da tela.",
+      permissionDenied:
+        "As notificações estão bloqueadas para este site. Libere nas configurações do navegador e volte aqui.",
+      scopeHint:
+        "Quem recebe são os responsáveis desta filial — quem tem permissão para gerenciar alertas. Ligar aqui vale só para este aparelho.",
     },
     personalization: {
       kicker: "Personalização",

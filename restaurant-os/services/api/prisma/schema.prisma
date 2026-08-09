@@ -606,6 +606,7 @@ model Branch {
 
   operationalAlerts  OperationalAlert[]
   notifications      Notification[]
+  pushSubscriptions  PushSubscription[]
   auditLogs          AuditLog[]
   outboxEvents       OutboxEvent[]
   inboxMessages      InboxMessage[]
@@ -961,6 +962,23 @@ model BranchSettings {
   /// na fatura. `<= 0` desliga, igual ao `publicOrderHourlyCap`.
   publicQuoteHourlyCap            Int @default(240)
 
+  /// ENTREGA DE ALERTA — a partir de qual gravidade o sistema INTERROMPE alguem.
+  ///
+  /// Ate 09/08/2026 o motor de alertas detectava, gravava no banco e mostrava na
+  /// Central Operacional. E so. Se o estoque zerasse as 21h de sabado e ninguem
+  /// estivesse com a tela aberta, o alerta ficava sozinho ate a segunda.
+  ///
+  /// O padrao e CRITICAL, e nao WARNING, por um motivo operacional: aviso que
+  /// toca o tempo todo deixa de ser aviso. Quem quiser mais barulho sobe o nivel
+  /// de proposito; ninguem sobe por acidente.
+  alertDeliveryMinSeverity AlertSeverity @default(CRITICAL)
+  /// Silencio noturno em minutos desde a meia-noite da filial (0..1439). Alerta
+  /// dentro da janela NAO interrompe — continua na Central e no som da tela.
+  /// `null` nos dois campos desliga o silencio. A janela pode cruzar a
+  /// meia-noite (inicio 1320 = 22h, fim 420 = 7h), que e o caso comum.
+  alertQuietHoursStart     Int?
+  alertQuietHoursEnd       Int?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -968,6 +986,81 @@ model BranchSettings {
 
   @@unique([tenantId, branchId])
   @@index([tenantId])
+}
+
+/**
+ * Aparelho inscrito para receber alerta fora da tela.
+ *
+ * POR QUE WEB PUSH, e nao e-mail ou WhatsApp. Os dois dependem de provedor com
+ * conta e credencial que ainda nao existem (BLK-EMAIL-001, BLK-META-001). Web
+ * Push nao depende de conta nenhuma: as chaves VAPID sao geradas localmente e o
+ * servico de push do proprio navegador entrega. E o unico canal que alcanca uma
+ * pessoa com o aparelho no bolso e o sistema fechado, hoje, sem terceiro.
+ *
+ * A inscricao e POR APARELHO, nao por usuario: o mesmo dono tem o celular e o
+ * computador do escritorio, e desligar num nao pode desligar no outro.
+ *
+ * `endpoint` e unico globalmente porque e o que o navegador emite — o mesmo
+ * aparelho reinscrito devolve o mesmo endpoint, e gravar duas linhas faria a
+ * pessoa receber o alerta duplicado.
+ */
+model PushSubscription {
+  id       String @id @default(uuid())
+  tenantId String
+  branchId String
+  userId   String
+
+  endpoint String @unique
+  /// Chaves da inscricao. Sao publicas por natureza (o navegador as entrega ao
+  /// site), mas o par so serve para ESTE endpoint — nao dao acesso a nada.
+  p256dh   String
+  auth     String
+
+  /// Para a tela dizer QUAL aparelho e, na hora de descadastrar.
+  deviceLabel String?
+
+  lastSuccessAt DateTime?
+  /// Erro 404/410 do servico de push significa inscricao morta (app desinstalado,
+  /// permissao revogada). A contagem existe para a limpeza ser por evidencia, e
+  /// nao por palpite.
+  failureCount  Int       @default(0)
+  lastFailureAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, branchId])
+  @@index([userId])
+}
+
+/**
+ * O registro de que um alerta JA interrompeu alguem.
+ *
+ * Sem isto, a varredura que roda a cada poucos segundos reencontra o mesmo
+ * alerta aberto e acorda a pessoa de novo, e de novo. Um alerta interrompe UMA
+ * vez por destinatario — a nao ser que a gravidade suba, que e informacao nova.
+ */
+model AlertNotification {
+  id       String @id @default(uuid())
+  tenantId String
+  branchId String
+  alertId  String
+  userId   String
+
+  /// Gravidade no momento do envio. Se o alerta escalar de WARNING para
+  /// CRITICAL, a comparacao com este valor e o que autoriza interromper de novo.
+  severity  AlertSeverity
+  channel   String   @default("WEB_PUSH")
+  deliveredAt DateTime @default(now())
+  /// Quantos aparelhos aceitaram. Zero e um fato util: significa que o alerta
+  /// foi considerado entregue e ninguem recebeu nada.
+  deviceCount Int      @default(0)
+
+  @@unique([alertId, userId, severity])
+  @@index([tenantId, branchId, deliveredAt])
 }
 
 /**
@@ -1006,6 +1099,7 @@ model User {
   roles               UserRole[]
   refreshTokens       RefreshToken[]
   notifications       Notification[]
+  pushSubscriptions   PushSubscription[]
   mfaCredential       MultiFactorCredential?
   mfaEnrollment       MfaEnrollment?
   mfaRecoveryCodes    MfaRecoveryCode[]

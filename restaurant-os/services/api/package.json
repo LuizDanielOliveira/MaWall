@@ -59,7 +59,8 @@
     "test:outbox-kafka:process": "node ./test/outbox-kafka-process-proof.mjs",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --config ./test/jest-unit.json --runInBand",
     "test:e2e": "node ./test/run-db-suite.mjs ./test/jest-e2e.json",
-    "lint:raw": "eslint \"{src,apps,libs,test}/**/*.ts\""
+    "lint:raw": "eslint \"{src,apps,libs,test}/**/*.ts\"",
+    "gerar:chaves-vapid": "ts-node -r tsconfig-paths/register prisma/gerar-chaves-vapid.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.107.0",
@@ -107,6 +108,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.3",
+    "web-push": "^3.6.7",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -125,6 +127,7 @@
     "@types/passport-jwt": "^4.0.1",
     "@types/pg": "^8.20.0",
     "@types/supertest": "^7.0.0",
+    "@types/web-push": "^3.6.4",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",
     "eslint-plugin-prettier": "^5.2.2",

@@ -16,6 +16,7 @@ import {
   WaitlistStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
+import { AlertDeliveryService } from './alert-delivery.service';
 import type { AssignAlertDto } from './dto/assign-alert.dto';
 import type { NoteAlertDto } from './dto/note-alert.dto';
 import type { SnoozeAlertDto } from './dto/snooze-alert.dto';
@@ -82,6 +83,15 @@ export class OperationalAlertsService {
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
     private readonly settingsService: SettingsService,
+    /**
+     * OPCIONAL de proposito. Dezenas de specs constroem este servico com quatro
+     * argumentos; exigir o quinto quebraria todas elas e, pior, o conserto
+     * seria mecanico — cada spec ganharia um dublê vazio, e um dublê vazio em
+     * massa e como nao ter o campo. Ausente, `interromperQuemPrecisaSaber`
+     * simplesmente nao avisa ninguem, que e o comportamento correto para um
+     * teste que nao esta olhando para entrega.
+     */
+    private readonly alertDelivery?: AlertDeliveryService,
   ) {}
 
   /** Cria, ou atualiza se já existe um alerta ativo igual (anti-duplicidade). */
@@ -143,6 +153,7 @@ export class OperationalAlertsService {
               type: created.type,
             },
           );
+          this.interromperQuemPrecisaSaber(created);
         }
         return created;
       } catch (error) {
@@ -183,6 +194,7 @@ export class OperationalAlertsService {
       this.emit(input.tenantId, input.branchId, 'operational_alert.updated', {
         alertId: updated.id,
       });
+      this.interromperQuemPrecisaSaber(updated);
     }
     return updated;
   }
@@ -193,6 +205,39 @@ export class OperationalAlertsService {
       severity: alert.severity,
       type: alert.type,
     });
+    this.interromperQuemPrecisaSaber(alert);
+  }
+
+  /**
+   * Avisa um HUMANO fora da tela — se a politica da filial mandar.
+   *
+   * MORA AQUI, e nao em cada motor que cria alerta, porque este e o unico ponto
+   * por onde os quatro criadores passam (caixa, IA, prazos e o motor de
+   * varredura). Espalhar a chamada faria um deles nascer mudo no dia em que um
+   * quinto aparecesse.
+   *
+   * DEPOIS DO COMMIT, SEMPRE. Os chamadores que escrevem dentro de transacao
+   * passam `publishRealtime = false` e chamam `publishUpsert` depois que ela
+   * fecha; os que escrevem direto ja estao fora. Mandar pacote pela rede com
+   * transacao aberta prenderia a linha do alerta esperando a internet.
+   *
+   * SEM `await` DE PROPOSITO: entrega e efeito de borda. Se o servico de push
+   * estiver fora do ar, o alerta ainda precisa ser criado, aparecer na tela e
+   * tocar o som. O `catch` existe porque promessa solta que rejeita derruba o
+   * processo no Node.
+   */
+  private interromperQuemPrecisaSaber(alerta: OperationalAlertRecord): void {
+    if (!this.alertDelivery) return;
+    void this.alertDelivery
+      .entregar({
+        id: alerta.id,
+        tenantId: alerta.tenantId,
+        branchId: alerta.branchId,
+        severity: alerta.severity,
+        title: alerta.title,
+        message: alerta.message,
+      })
+      .catch(() => undefined);
   }
 
   publishResolvedStale(
