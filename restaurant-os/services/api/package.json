@@ -46,6 +46,7 @@
     "dlq:drain": "tsx src/background-jobs/dead-letter-drain.cli.ts",
     "secrets:rewrap": "tsx src/secrets/secret-rewrap.cli.ts",
     "reset:operational": "tsx prisma/reset-operational-data.ts",
+    "rbac:segregate-cash": "tsx prisma/segregate-cash-duty.ts",
     "test": "jest --config ./test/jest-unit.json --runInBand",
     "test:unit": "jest --config ./test/jest-unit.json --runInBand",
     "test:watch": "jest --config ./test/jest-unit.json --watch",

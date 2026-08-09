@@ -145,6 +145,20 @@ guard), depois `BLK-BACKUP-001` e `BLK-DLQ-AUTH-001`.
 - **Urgência medida:** RPO de hoje é de ~15 dias e crescendo; RTO nunca foi
   exercitado contra produção.
 
+> **Ação de dono que não é blocker do control plane — segregação de função no
+> caixa em conta ANTIGA.** Ela não entra na contagem de 20 porque não existe em
+> `blockers.yml`: nenhuma capability está travada por ela e nenhum gate a
+> espera. Ainda assim é a única linha desta seção em que o trabalho de
+> engenharia já acabou e só falta alguém dizer sim. A migração que partiu
+> `cash_register.manage` em três chaves concedeu `withdraw` e `adjust` a quem já
+> tinha `manage`, para não interromper turno no deploy — logo **conta criada
+> hoje nasce segregada e conta que já existia, não**. Quem perde qual poder é
+> decisão do dono de cada conta, uma a uma. O diagnóstico é leitura e pode ser
+> rodado agora (`pnpm --filter api rbac:segregate-cash`); a escrita exige
+> `--execute --tenant=<slug> --actor --reason`. Texto pronto do pedido, matriz
+> de exemplo e passo a passo em
+> [`../segregacao-caixa-migracao-de-papeis.md`](../segregacao-caixa-migracao-de-papeis.md).
+
 ---
 
 ## C — Plataforma e integrações

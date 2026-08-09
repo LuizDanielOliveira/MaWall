@@ -49,6 +49,7 @@
     "<rootDir>/database/financial-cascade.integration.spec.ts",
     "<rootDir>/database/channel-bill-subtotal-backfill.integration.spec.ts",
     "<rootDir>/database/cash-register-duty-segregation.integration.spec.ts",
+    "<rootDir>/database/cash-duty-segregation-cli.integration.spec.ts",
     "<rootDir>/tenants/tenant-provision-idempotency.integration.spec.ts",
     "<rootDir>/secrets/secret-vault-rotation.integration.spec.ts",
     "<rootDir>/payments/pix-charge-lifecycle.integration.spec.ts",
