@@ -108,6 +108,7 @@ const results = [];
 for (const target of TARGETS) {
   const url = `${target.origin.replace(/\/+$/, "")}/version.json`;
   const fetched = await fetchManifest(url, timeoutMs);
+  const esperado = ultimoCommitDasEntradas(target.manifesto);
   const verdict = publishedShaVerdict({
     expectedCommit,
     manifest: fetched.manifest,
@@ -121,7 +122,10 @@ for (const target of TARGETS) {
     publishedCommit: fetched.manifest?.commit ?? null,
     publishedConfigFingerprint: fetched.manifest?.configFingerprint ?? null,
     publishedBuiltAt: fetched.manifest?.builtAt ?? null,
-    expectedFromInputs: ultimoCommitDasEntradas(target.manifesto),
+    expectedFromInputs: esperado,
+    // Servir um commit MAIS NOVO que a ultima mudanca de entrada e normal, nao
+    // atraso. Quem decide isso e a ancestralidade, nao a igualdade.
+    inputsIncluded: contemAsEntradas(esperado, fetched.manifest?.commit),
   });
 }
 
@@ -423,6 +427,44 @@ function ultimoCommitDasEntradas(diretorioDoManifesto) {
     // Sem git, sem manifesto, ou manifesto ilegivel: nao sabemos, e dizer isso
     // e o comportamento correto.
     return "";
+  }
+}
+
+/**
+ * O artefato SERVIDO contem a ultima mudanca das entradas?
+ *
+ * `true` quando o commit esperado e ancestral (ou igual) do servido — inclusive
+ * quando o servido e MAIS NOVO, que e o caso normal: basta um commit posterior
+ * tocar as entradas de outro servico e reconstruir este junto. `false` quando o
+ * servico ficou para tras de verdade. `null` quando nao da para saber (sem git,
+ * clone raso, commit fora do historico local), e ai a regra la em cima cai para
+ * igualdade crua e diz que caiu.
+ */
+function contemAsEntradas(esperado, servido) {
+  const alvo = String(servido ?? "").toLowerCase();
+  if (!esperado || !/^[0-9a-f]{40}$/.test(alvo)) return null;
+  if (esperado === alvo) return true;
+  try {
+    const raizDoRepo = fileURLToPath(new URL("../..", import.meta.url));
+    // `cat-file -e` primeiro: num clone raso o commit servido pode nem existir
+    // localmente, e `merge-base` responderia "nao e ancestral" — que seria uma
+    // acusacao construida sobre ignorancia.
+    for (const sha of [esperado, alvo]) {
+      execFileSync("git", ["cat-file", "-e", `${sha}^{commit}`], {
+        cwd: raizDoRepo,
+        stdio: ["ignore", "ignore", "ignore"],
+      });
+    }
+    execFileSync("git", ["merge-base", "--is-ancestor", esperado, alvo], {
+      cwd: raizDoRepo,
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    return true;
+  } catch (error) {
+    // `merge-base --is-ancestor` sai 1 quando NAO e ancestral (resposta) e
+    // outra coisa quando falhou (ignorancia). Misturar os dois transformaria
+    // "nao sei" em "esta atrasado".
+    return error?.status === 1 ? false : null;
   }
 }
 

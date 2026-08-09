@@ -358,8 +358,18 @@ test("origens no MESMO commit ficam quietas, mesmo sem expectativa nenhuma", () 
  */
 test("SHA diferente NAO e deriva quando cada origem esta no ultimo commit das proprias entradas", () => {
   const consistency = crossOriginConsistency([
-    { id: "admin", publishedCommit: HEAD, expectedFromInputs: HEAD },
-    { id: "storefront", publishedCommit: OLDER, expectedFromInputs: OLDER },
+    {
+      id: "admin",
+      publishedCommit: HEAD,
+      expectedFromInputs: HEAD,
+      inputsIncluded: true,
+    },
+    {
+      id: "storefront",
+      publishedCommit: OLDER,
+      expectedFromInputs: OLDER,
+      inputsIncluded: true,
+    },
   ]);
 
   assert.equal(consistency.status, "consistent-by-inputs");
@@ -381,8 +391,18 @@ test("SHA diferente NAO e deriva quando cada origem esta no ultimo commit das pr
 
 test("origem parada atras das PROPRIAS entradas reprova, e e ela que e nomeada", () => {
   const consistency = crossOriginConsistency([
-    { id: "admin", publishedCommit: OLDER, expectedFromInputs: HEAD },
-    { id: "storefront", publishedCommit: HEAD, expectedFromInputs: HEAD },
+    {
+      id: "admin",
+      publishedCommit: OLDER,
+      expectedFromInputs: HEAD,
+      inputsIncluded: false,
+    },
+    {
+      id: "storefront",
+      publishedCommit: HEAD,
+      expectedFromInputs: HEAD,
+      inputsIncluded: true,
+    },
   ]);
 
   assert.equal(consistency.status, "inconsistent");
@@ -392,11 +412,79 @@ test("origem parada atras das PROPRIAS entradas reprova, e e ela que e nomeada",
   assert.doesNotMatch(consistency.detail, /storefront serve/);
 });
 
+/**
+ * O SEGUNDO alarme falso, no mesmo dia do primeiro. A regra passou a comparar
+ * o SHA servido com o ultimo que tocou as entradas — e reprovava quando eles
+ * eram DIFERENTES. Em 09/08/2026 o `admin` servia 481e3a1d enquanto a ultima
+ * mudanca nas entradas dele fora 0e360c4c, e 481e3a1d e DESCENDENTE de
+ * 0e360c4c: o artefato continha a mudanca, e ainda era mais novo. Servir mais
+ * novo e o caso NORMAL — basta um commit posterior tocar as entradas de outro
+ * servico e reconstruir este junto.
+ *
+ * A pergunta certa nao e "sao iguais?", e "o servido CONTEM o esperado?".
+ */
+test("servir um commit MAIS NOVO que a ultima mudanca de entrada nao e atraso", () => {
+  const consistency = crossOriginConsistency([
+    {
+      id: "admin",
+      publishedCommit: HEAD,
+      expectedFromInputs: OLDER,
+      inputsIncluded: true,
+    },
+    {
+      id: "storefront",
+      publishedCommit: OLDER,
+      expectedFromInputs: OLDER,
+      inputsIncluded: true,
+    },
+  ]);
+
+  assert.equal(consistency.status, "consistent-by-inputs");
+  assert.deepEqual(
+    releasePromotionBlockers({
+      targets: [
+        { id: "admin", status: "match", manifestProblems: [] },
+        { id: "storefront", status: "match", manifestProblems: [] },
+      ],
+      consistency,
+    }),
+    [],
+  );
+});
+
+test("ancestralidade DESCONHECIDA nao vira acusacao: cai para igualdade crua", () => {
+  // Clone raso onde o commit servido nem existe no historico local. Responder
+  // "atrasado" ali seria construir acusacao sobre ignorancia.
+  const consistency = crossOriginConsistency([
+    {
+      id: "admin",
+      publishedCommit: HEAD,
+      expectedFromInputs: OLDER,
+      inputsIncluded: null,
+    },
+    {
+      id: "storefront",
+      publishedCommit: OLDER,
+      expectedFromInputs: OLDER,
+      inputsIncluded: true,
+    },
+  ]);
+
+  assert.equal(consistency.status, "inconsistent");
+  assert.match(consistency.detail, /igualdade crua/);
+  assert.match(consistency.detail, /admin/);
+});
+
 test("sem entrada esperada a regra CAI para igualdade crua — e diz que caiu", () => {
   // Clone raso, sem git, ou manifesto ilegivel. Nao saber nao pode virar
   // "esta tudo bem": vira o comportamento antigo, anunciado.
   const consistency = crossOriginConsistency([
-    { id: "admin", publishedCommit: HEAD, expectedFromInputs: HEAD },
+    {
+      id: "admin",
+      publishedCommit: HEAD,
+      expectedFromInputs: HEAD,
+      inputsIncluded: true,
+    },
     { id: "storefront", publishedCommit: OLDER },
   ]);
 
@@ -411,8 +499,18 @@ test("o incidente original continua reprovando com a regra nova", () => {
   // `check-deploy-contract.mjs` cobra), o commit esperado do storefront e o
   // mesmo do admin — e servir outro reprova, que e o que se quer.
   const consistency = crossOriginConsistency([
-    { id: "admin", publishedCommit: HEAD, expectedFromInputs: HEAD },
-    { id: "storefront", publishedCommit: OLDER, expectedFromInputs: HEAD },
+    {
+      id: "admin",
+      publishedCommit: HEAD,
+      expectedFromInputs: HEAD,
+      inputsIncluded: true,
+    },
+    {
+      id: "storefront",
+      publishedCommit: OLDER,
+      expectedFromInputs: HEAD,
+      inputsIncluded: false,
+    },
   ]);
 
   assert.equal(consistency.status, "inconsistent");

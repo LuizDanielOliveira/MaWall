@@ -260,6 +260,14 @@ export function crossOriginConsistency(targets = []) {
       // Opcional: quando ausente, a regra cai para igualdade crua, que era todo
       // o comportamento anterior.
       expected: normalizeCommit(target.expectedFromInputs),
+      // O artefato servido CONTEM aquela mudanca de entrada? `true` quando o
+      // commit esperado e ancestral (ou igual) do servido; `false` quando o
+      // servico ficou para tras; `null` quando nao deu para saber (sem git,
+      // clone raso, commit ausente do historico local).
+      contem:
+        typeof target.inputsIncluded === "boolean"
+          ? target.inputsIncluded
+          : null,
     }))
     .filter((target) => target.commit);
 
@@ -302,7 +310,9 @@ export function crossOriginConsistency(targets = []) {
   // que `check-deploy-contract.mjs` reprova, exigindo os padroes obrigatorios em
   // cada `deploy/railway/<servico>/railway.json`. As duas checagens so valem
   // juntas, e por isso esta dependencia esta escrita aqui e nao subentendida.
-  const semEsperado = readable.filter((target) => !target.expected);
+  const semEsperado = readable.filter(
+    (target) => !target.expected || target.contem === null,
+  );
   if (semEsperado.length > 0) {
     return {
       status: "inconsistent",
@@ -315,9 +325,21 @@ export function crossOriginConsistency(targets = []) {
     };
   }
 
-  const atrasados = readable.filter(
-    (target) => target.commit !== target.expected,
-  );
+  // ATRASADO E "NAO CONTEM", NAO "E DIFERENTE" — e a diferenca entre as duas
+  // frases custou um segundo alarme falso, no MESMO dia em que o primeiro foi
+  // corrigido. Em 09/08/2026 o `admin` servia 481e3a1d enquanto a ultima
+  // mudanca nas entradas dele fora 0e360c4c: a regra de igualdade acusou
+  // "atrasado", e 481e3a1d e DESCENDENTE de 0e360c4c — o artefato continha a
+  // mudanca e ainda por cima era mais novo. Servir mais novo e o caso NORMAL:
+  // basta um commit posterior tocar as entradas de outro servico e reconstruir
+  // este junto.
+  //
+  // A pergunta certa e de ANCESTRALIDADE: o commit esperado esta CONTIDO no que
+  // foi servido? Quem responde e o `git merge-base --is-ancestor` do chamador,
+  // porque esta funcao e pura de proposito. Quando ele nao sabe responder
+  // (`null`), a regra cai para igualdade crua e anuncia — nunca para "esta tudo
+  // bem".
+  const atrasados = readable.filter((target) => target.contem === false);
   if (atrasados.length > 0) {
     return {
       status: "inconsistent",
@@ -325,7 +347,7 @@ export function crossOriginConsistency(targets = []) {
       detail: atrasados
         .map(
           (target) =>
-            `${target.id} serve ${target.commit} mas a ultima mudanca nas entradas dele foi ${target.expected}`,
+            `${target.id} serve ${target.commit}, que NAO contem a ultima mudanca nas entradas dele (${target.expected})`,
         )
         .join("; "),
     };
