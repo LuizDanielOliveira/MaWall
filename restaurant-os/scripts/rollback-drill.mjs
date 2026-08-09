@@ -58,6 +58,13 @@ import process from "node:process";
 import { planMigrationRollback } from "./lib/migration-rollback.mjs";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
+
+// Cache do modo de acesso ao psql (local x container). Declarado AQUI, e nao
+// junto das funcoes que o usam la embaixo: o bloco `try` de topo deste arquivo
+// executa antes do fim do modulo, entao um `let` declarado depois dele cai na
+// zona morta temporal e o script morre com "Cannot access before
+// initialization" — que nao parece, de longe, um problema de ordem de linhas.
+let psqlModeCache = null;
 const migrationsDirectory = join(
   projectRoot,
   "services",
@@ -406,10 +413,14 @@ async function writeDrillReport(report) {
 }
 
 async function readSchemaFingerprint(databaseUrl) {
-  const result = await runCaptured(
-    "psql",
-    [databaseUrl, "-tA", "-v", "ON_ERROR_STOP=1", "-f", "-"],
-    { stdin: SCHEMA_FINGERPRINT_SQL },
+  // Passa por `psql()` como as outras duas: esta era a terceira chamada direta
+  // e a mais importante — e ela que PROVA o rollback. Deixa-la fora do seletor
+  // local/container faria o ensaio morrer justo depois de aplicar o down, com o
+  // banco descartavel ja mexido e sem veredito.
+  const result = await psql(
+    databaseUrl,
+    ["-tA", "-v", "ON_ERROR_STOP=1"],
+    SCHEMA_FINGERPRINT_SQL,
   );
   if (result.code !== 0) {
     throw new Error(
@@ -835,27 +846,100 @@ async function fetchPublishedCommit(origin) {
   }
 }
 
-function executeSql(databaseUrl, sql) {
-  return runCaptured(
-    "psql",
-    [databaseUrl, "-v", "ON_ERROR_STOP=1", "-f", "-"],
-    {
+/**
+ * COMO ESTE SCRIPT ALCANCA O POSTGRES — e por que precisou de dois caminhos.
+ *
+ * Ele nasceu chamando `psql` direto, assumindo o binario no PATH. Em 09/08/2026
+ * isso apareceu como `spawn psql ENOENT` na maquina de desenvolvimento — e nao
+ * era falta de configuracao: o `docker-compose.yml` do repositorio E a forma
+ * documentada de ter Postgres aqui, e nele o `psql` mora DENTRO do container.
+ * `postgres-backup.mjs`, o script irmao, sempre soube disso e fala por
+ * `docker compose exec -T postgres psql`.
+ *
+ * O efeito pratico dessa assimetria nao foi pequeno: o ENSAIO de rollback de
+ * migration ficou impossivel de executar na unica maquina onde ele seria
+ * executado, e por isso o item continuou "parcial — o executavel existe, a
+ * execucao nao" no veredito da auditoria. A lacuna era de FERRAMENTA, nao de
+ * autorizacao nem de infraestrutura.
+ *
+ * A escolha e automatica e nesta ordem: `psql` local se existir (mais rapido, e
+ * o caso do CI e de quem tem o cliente instalado); senao, o container do
+ * compose. `DRILL_PSQL=docker|local` forca um dos dois — util para provar, no
+ * CI, que o caminho do container tambem funciona.
+ *
+ * O SQL vai sempre por STDIN, nunca por `-c`: o SQL de volta de uma migration
+ * passa de 15 KB e o limite de linha de comando do Windows quebraria de forma
+ * intermitente, que e a pior forma de quebrar.
+ */
+async function resolvePsqlMode() {
+  if (psqlModeCache) return psqlModeCache;
+  const forced = (process.env.DRILL_PSQL ?? "").trim().toLowerCase();
+  if (forced === "docker" || forced === "local") {
+    psqlModeCache = forced;
+    return psqlModeCache;
+  }
+  const probe = await runCaptured("psql", ["--version"], {}).catch(() => null);
+  psqlModeCache = probe && probe.code === 0 ? "local" : "docker";
+  return psqlModeCache;
+}
+
+/**
+ * Dentro do container o `psql` nao alcanca `127.0.0.1:5432` do HOST — ali
+ * `localhost` e o proprio container. Como o servico do compose E o Postgres, a
+ * URL vira `localhost` de dentro dele, preservando usuario, senha e nome do
+ * banco que o chamador escolheu. Host remoto NAO e reescrito: se alguem apontar
+ * o ensaio para fora, tem de falhar em vez de silenciosamente bater no banco
+ * local errado.
+ */
+function databaseUrlInsideContainer(databaseUrl) {
+  const url = new URL(databaseUrl);
+  const local = [
+    "127.0.0.1",
+    "localhost",
+    "::1",
+    "[::1]",
+    "host.docker.internal",
+  ];
+  if (!local.includes(url.hostname)) return databaseUrl;
+  url.hostname = "localhost";
+  url.port = "5432";
+  return url.toString();
+}
+
+async function psql(databaseUrl, extraArgs, sql) {
+  const mode = await resolvePsqlMode();
+  if (mode === "local") {
+    return runCaptured("psql", [databaseUrl, ...extraArgs, "-f", "-"], {
       stdin: sql,
-    },
-  ).then((result) => {
-    if (result.code !== 0) {
-      throw new Error(`psql falhou: ${result.stderr.trim()}`);
-    }
-    return result.stdout;
-  });
+    });
+  }
+  return runCaptured(
+    "docker",
+    [
+      "compose",
+      "exec",
+      "-T",
+      "postgres",
+      "psql",
+      databaseUrlInsideContainer(databaseUrl),
+      ...extraArgs,
+      "-f",
+      "-",
+    ],
+    { stdin: sql },
+  );
+}
+
+async function executeSql(databaseUrl, sql) {
+  const result = await psql(databaseUrl, ["-v", "ON_ERROR_STOP=1"], sql);
+  if (result.code !== 0) {
+    throw new Error(`psql falhou: ${result.stderr.trim()}`);
+  }
+  return result.stdout;
 }
 
 async function queryScalar(databaseUrl, sql) {
-  const result = await runCaptured(
-    "psql",
-    [databaseUrl, "-tA", "-v", "ON_ERROR_STOP=1", "-c", sql],
-    {},
-  );
+  const result = await psql(databaseUrl, ["-tA", "-v", "ON_ERROR_STOP=1"], sql);
   if (result.code !== 0) {
     throw new Error(`psql falhou: ${result.stderr.trim()}`);
   }
@@ -899,13 +983,29 @@ function runCaptured(command, args, { stdin } = {}) {
   });
 }
 
+/**
+ * `pnpm` no Windows e um shim `.cmd`, e `spawn` com `shell: false` nao executa
+ * shim — morre com `ENOENT`, que parece "nao instalado" e e outra coisa. O
+ * ensaio batia nisso DEPOIS de ja ter aplicado o down, com o banco descartavel
+ * mexido e sem o veredito que so a reaplicacao forward da.
+ *
+ * O `shell: true` fica restrito ao Windows e a comandos SEM argumento vindo do
+ * usuario (aqui e sempre a constante `pnpm --filter api db:migrate:deploy`);
+ * ligar shell com argumento externo seria abrir injecao por aspas.
+ *
+ * A decisao e calculada DENTRO da funcao, e nao numa constante de modulo, de
+ * proposito: o bloco `try` de topo deste arquivo roda antes do fim do modulo,
+ * entao toda constante declarada aqui embaixo cai na zona morta temporal e
+ * estoura com "Cannot access before initialization" — um erro que nao se parece
+ * nem um pouco com o que e. Aconteceu duas vezes ao escrever esta correcao.
+ */
 function run(command, args, options = {}) {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(command, args, {
       cwd: projectRoot,
       env: options.env ?? process.env,
       stdio: "inherit",
-      shell: false,
+      shell: process.platform === "win32",
     });
     child.once("error", rejectPromise);
     child.once("exit", (code) => {
