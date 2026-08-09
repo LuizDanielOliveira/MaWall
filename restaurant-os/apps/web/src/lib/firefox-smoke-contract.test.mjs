@@ -150,18 +150,31 @@ test("o CI procura o Firefox de proposito, antes do agregador", async () => {
 });
 
 /**
- * Enquanto o smoke nunca tiver rodado contra um Gecko de verdade, ele NAO pode
- * reprovar o merge: a primeira execucao aconteceria justamente ali, e neste
- * repositorio CI vermelho e bloqueio de deploy (o Railway so promove com check
- * suite verde). Quando este teste comecar a incomodar, e porque chegou a hora
- * de promover — ver `web-quality-aggregator.test.mjs`.
+ * ESTE TESTE JA COBROU A PROMOCAO — e ela aconteceu em 09/08/2026.
+ *
+ * A versao anterior exigia `soft:` na entrada do agregador, com a nota "quando
+ * este teste comecar a incomodar, e porque chegou a hora de promover". Ele
+ * incomodou exatamente assim: o Firefox passou em duas execucoes seguidas no
+ * runner (`49f6d7b6` 26,5s e `8dcc130b` 9,5s), o campo `soft` foi apagado — e
+ * ESTE arquivo continuou exigindo o campo, deixando o CI vermelho no HEAD.
+ *
+ * A licao que fica escrita aqui: um contrato que congela "ainda nao promovido"
+ * precisa ser invertido no MESMO commit da promocao, senao ele vira o unico
+ * obstaculo ao proprio sucesso que anunciava. A afirmacao agora e a oposta, e
+ * `web-quality-aggregator.test.mjs` guarda a mesma invariante do outro lado —
+ * duas leituras do mesmo fato, que agora concordam.
  */
-test("o gate roda como soft ate a primeira execucao verde", () => {
+test("o gate ja NAO e soft: ele reprova, e voltar atras precisa de motivo escrito", () => {
   const entry = aggregatorSource.match(
     /\{[^{}]*check-web-firefox-smoke\.mjs[\s\S]*?\n  \},/,
   )?.[0];
   assert.ok(entry, "entrada do gate firefox nao encontrada no agregador");
-  assert.match(entry, /soft:/);
+  assert.doesNotMatch(
+    entry,
+    /soft:/,
+    "o firefox voltou a ser soft. Se foi de proposito, o motivo escrito e obrigatorio " +
+      "(web-quality-aggregator.test.mjs cobra) e ESTE teste precisa mudar junto — nao depois",
+  );
 });
 
 /**
