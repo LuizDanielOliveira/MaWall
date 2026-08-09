@@ -3,6 +3,7 @@ import { PATH_METADATA, METHOD_METADATA } from '@nestjs/common/constants';
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { handlerOf } from '../testing/controller-metadata';
 import { ChannelMerchantController } from './channel-merchant.controller';
 
 /**
@@ -18,7 +19,7 @@ import { ChannelMerchantController } from './channel-merchant.controller';
  */
 describe('ChannelMerchantController', () => {
   const handler = (method: keyof ChannelMerchantController) =>
-    ChannelMerchantController.prototype[method] as unknown as object;
+    handlerOf(ChannelMerchantController.prototype, method);
 
   const permissionFor = (method: keyof ChannelMerchantController) =>
     Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler(method)) as

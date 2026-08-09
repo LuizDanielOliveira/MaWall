@@ -7,6 +7,7 @@ import {
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { handlerOf } from '../testing/controller-metadata';
 import { ChannelReviewsController } from './channel-reviews.controller';
 
 /**
@@ -20,7 +21,7 @@ import { ChannelReviewsController } from './channel-reviews.controller';
  */
 describe('ChannelReviewsController', () => {
   const handler = (method: keyof ChannelReviewsController) =>
-    ChannelReviewsController.prototype[method] as unknown as object;
+    handlerOf(ChannelReviewsController.prototype, method);
 
   const permissionFor = (method: keyof ChannelReviewsController) =>
     Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler(method)) as

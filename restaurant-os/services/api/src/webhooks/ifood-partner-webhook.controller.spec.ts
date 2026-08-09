@@ -1,5 +1,6 @@
 import { HTTP_CODE_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import type { Request } from 'express';
+import { handlerOf } from '../testing/controller-metadata';
 import { PUBLIC_ROUTE_KEY } from '../auth/decorators/public-route.decorator';
 import {
   IfoodPartnerWebhookController,
@@ -29,7 +30,7 @@ describe('contrato da rota do webhook do iFood', () => {
   it('responde 202, que e o que mantem a loja marcada como online', () => {
     const code = Reflect.getMetadata(
       HTTP_CODE_METADATA,
-      IfoodPartnerWebhookController.prototype.receive,
+      handlerOf(IfoodPartnerWebhookController.prototype, 'receive'),
     );
 
     expect(code).toBe(202);
@@ -42,7 +43,7 @@ describe('contrato da rota do webhook do iFood', () => {
     );
     const handler = Reflect.getMetadata(
       PATH_METADATA,
-      IfoodPartnerWebhookController.prototype.receive,
+      handlerOf(IfoodPartnerWebhookController.prototype, 'receive'),
     );
 
     expect(`${controller}/${handler}`).toBe(

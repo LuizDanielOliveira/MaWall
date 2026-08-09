@@ -8,5 +8,18 @@
   // usa globals do jest e carrega o cleanup em massa por tenant — NUNCA pode
   // entrar no artefato de produção. O runner de integração compila direto de
   // src via ts-jest (tsconfig.json), então não depende deste build.
-  "exclude": ["node_modules", "test", "dist", "**/*spec.ts", "src/journey/**"]
+  // `src/testing` segue a mesma regra de `src/journey`: e infraestrutura de
+  // teste (leitura de metadado de decorator para as specs de contrato de rota) e
+  // so e importada por `*.spec.ts`, que ja esta excluido. Sem esta linha ela
+  // seria compilada para `dist` como codigo morto — pequeno, mas codigo de
+  // teste dentro do artefato de producao e exatamente o que a exclusao de
+  // `src/journey` existe para impedir.
+  "exclude": [
+    "node_modules",
+    "test",
+    "dist",
+    "**/*spec.ts",
+    "src/journey/**",
+    "src/testing/**"
+  ]
 }

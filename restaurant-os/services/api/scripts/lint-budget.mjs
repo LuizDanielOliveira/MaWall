@@ -42,7 +42,14 @@ const ruleBudgets = Object.freeze({
   '@typescript-eslint/no-unsafe-call': 58,
   '@typescript-eslint/no-unsafe-return': 34,
   '@typescript-eslint/no-base-to-string': 15,
-  '@typescript-eslint/unbound-method': 5,
+  // ZERO desde 09/08/2026. Os 5 sites (11 com typescript-eslint 8.66) eram
+  // todos a MESMA coisa: `Reflect.getMetadata(CHAVE, Controller.prototype.m)`
+  // em spec de contrato de rota, lendo metadado de decorator. A regra procura
+  // `this` perdido em callback; ali o metodo nunca e chamado, e o conserto que
+  // ela sugere (`.bind()`) quebraria os testes de verdade — bind devolve outra
+  // funcao e o metadado ficou na original. A intencao virou um helper unico com
+  // um disable justificado (test/controller-metadata.ts).
+  '@typescript-eslint/unbound-method': 0,
   '@typescript-eslint/no-unused-vars': 3,
   '@typescript-eslint/no-floating-promises': 3,
   '@typescript-eslint/only-throw-error': 1,

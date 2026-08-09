@@ -1,5 +1,6 @@
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import { PERMISSION_KEYS, seedRolePermissionKeys } from '../auth/rbac-catalog';
+import { requiredPermissions } from '../testing/controller-metadata';
 import { ChannelOrdersController } from './channel-orders.controller';
 
 /**
@@ -10,10 +11,11 @@ import { ChannelOrdersController } from './channel-orders.controller';
  */
 describe('ChannelOrdersController permissions', () => {
   const permissionFor = (method: keyof ChannelOrdersController) =>
-    Reflect.getMetadata(
+    requiredPermissions(
       REQUIRED_PERMISSIONS_KEY,
-      ChannelOrdersController.prototype[method],
-    ) as string[] | undefined;
+      ChannelOrdersController.prototype,
+      method,
+    );
 
   it('verify-delivery-code exige a permissao de concluir entrega, nunca order.view', () => {
     expect(permissionFor('verifyDeliveryCode')).toEqual(['delivery.deliver']);

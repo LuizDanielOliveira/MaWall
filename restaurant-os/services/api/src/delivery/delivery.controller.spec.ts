@@ -1,12 +1,14 @@
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
+import { requiredPermissions } from '../testing/controller-metadata';
 import { DeliveryController } from './delivery.controller';
 
 describe('DeliveryController permissions', () => {
   const permissionFor = (method: keyof DeliveryController) =>
-    Reflect.getMetadata(
+    requiredPermissions(
       REQUIRED_PERMISSIONS_KEY,
-      DeliveryController.prototype[method],
-    ) as string[] | undefined;
+      DeliveryController.prototype,
+      method,
+    );
 
   it.each([
     ['overview', 'delivery.view'],

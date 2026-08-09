@@ -1,4 +1,5 @@
 import { PATH_METADATA } from '@nestjs/common/constants';
+import { handlerOf } from '../testing/controller-metadata';
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import { PUBLIC_ROUTE_KEY } from '../auth/decorators/public-route.decorator';
 import { IntegrationProductionReadinessController } from './integration-production-readiness.controller';
@@ -11,7 +12,7 @@ describe('rota do checklist de prontidao', () => {
     );
     const handler = Reflect.getMetadata(
       PATH_METADATA,
-      IntegrationProductionReadinessController.prototype.get,
+      handlerOf(IntegrationProductionReadinessController.prototype, 'get'),
     );
 
     expect(`${controller}/${handler}`).toBe('integrations/readiness');
@@ -20,7 +21,7 @@ describe('rota do checklist de prontidao', () => {
   it('exige permissao explicita de leitura de configuracao', () => {
     const permissions = Reflect.getMetadata(
       REQUIRED_PERMISSIONS_KEY,
-      IntegrationProductionReadinessController.prototype.get,
+      handlerOf(IntegrationProductionReadinessController.prototype, 'get'),
     );
 
     expect(permissions).toEqual(['settings.view']);
@@ -38,7 +39,7 @@ describe('rota do checklist de prontidao', () => {
     expect(
       Reflect.getMetadata(
         PUBLIC_ROUTE_KEY,
-        IntegrationProductionReadinessController.prototype.get,
+        handlerOf(IntegrationProductionReadinessController.prototype, 'get'),
       ),
     ).toBeUndefined();
   });

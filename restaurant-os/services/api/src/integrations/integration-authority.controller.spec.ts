@@ -9,6 +9,7 @@ import { Test } from '@nestjs/testing';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import request from 'supertest';
+import { handlerOf } from '../testing/controller-metadata';
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
@@ -33,7 +34,7 @@ import {
  */
 describe('IntegrationAuthorityController', () => {
   const handler = (method: keyof IntegrationAuthorityController) =>
-    IntegrationAuthorityController.prototype[method] as unknown as object;
+    handlerOf(IntegrationAuthorityController.prototype, method);
 
   const permissionFor = (method: keyof IntegrationAuthorityController) =>
     Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler(method)) as
