@@ -504,6 +504,31 @@ function smokeAudit(readySelector) {
   });
 }
 
+/**
+ * A ESPERA PRECISA COBRIR O QUE A AUDITORIA MEDE — e nao cobria.
+ *
+ * O DEFEITO, medido em 09/08/2026. Este gate esperava apenas o `readySelector`
+ * ficar visivel (em `/login`, `main h1`) e entao auditava, entre outras coisas,
+ * a existencia de CONTROLE INTERATIVO. Sao duas coisas diferentes: o React pinta
+ * o titulo antes de hidratar o formulario, e existe uma janela real em que o
+ * `h1` ja tem area e os campos ainda nao. O Chromium quase sempre vence essa
+ * corrida; o Gecko as vezes nao.
+ *
+ * O resultado era reprovacao por SORTEIO: em `311a7e8f` o gate falhou com
+ * "pagina renderizada sem nenhum controle interativo visivel" em
+ * `desktop/login`, enquanto o commit anterior — com o bundle de frontend
+ * BYTE A BYTE IDENTICO, porque aquele commit so tocou arquivos da API — passara
+ * minutos antes. Gate que reprova por sorteio e pior que gate vermelho: ensina
+ * a rodar de novo ate passar, e este aqui bloqueia deploy.
+ *
+ * A CORRECAO NAO AFROUXA NADA. A espera passou a exigir as DUAS condicoes que a
+ * auditoria depois afirma — seletor de prontidao visivel E pelo menos um
+ * controle interativo visivel — usando a MESMA definicao de interativo do
+ * `smokeAudit` (o seletor abaixo e copia literal dele; divergir aqui reintroduz
+ * a mesma classe de bug, so que invertida). Pagina que de fato nao tem controle
+ * nenhum continua reprovando: a espera estoura o prazo e a mensagem diz qual das
+ * duas condicoes faltou.
+ */
 async function waitForSelector(client, context, selector) {
   const deadline = Date.now() + SELECTOR_TIMEOUT_MS;
   let lastState = "nunca consultado";
@@ -513,22 +538,37 @@ async function waitForSelector(client, context, selector) {
       context,
       (candidate) => {
         const element = document.querySelector(candidate);
+        // MESMO seletor e MESMO filtro de `smokeAudit`. Mantidos em duas copias
+        // porque cada um roda num `evaluate` isolado no navegador — se um dia
+        // divergirem, a espera passa a garantir uma coisa e a auditoria a cobrar
+        // outra, que e exatamente o defeito que este bloco conserta.
+        const interactive = [
+          ...document.querySelectorAll(
+            'a[href], button, input, select, textarea, [role="button"], [tabindex]:not([tabindex="-1"])',
+          ),
+        ].filter((node) => {
+          if (node.hasAttribute("disabled")) return false;
+          const box = node.getBoundingClientRect();
+          return box.width > 0 && box.height > 0;
+        });
         if (!element)
           return JSON.stringify({
             found: false,
+            interactive: interactive.length,
             readyState: document.readyState,
           });
         const rect = element.getBoundingClientRect();
         return JSON.stringify({
           found: true,
           visible: rect.width > 0 && rect.height > 0,
+          interactive: interactive.length,
           readyState: document.readyState,
         });
       },
       selector,
     ).catch((error) => ({ error: String(error?.message ?? error) }));
 
-    if (state?.found && state.visible) return null;
+    if (state?.found && state.visible && state.interactive > 0) return null;
     lastState = JSON.stringify(state);
     await delay(200);
   }

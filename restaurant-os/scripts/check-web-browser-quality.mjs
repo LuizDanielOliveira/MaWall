@@ -550,7 +550,12 @@ async function auditPage({
     // provadas e o relatorio mostra o que segue coberto. So o timeout de
     // seletor e capturado; qualquer outro erro continua subindo.
     try {
-      await waitForSelector(cdp, readySelector, 12_000);
+      await waitForSelector(
+        cdp,
+        readySelector,
+        12_000,
+        minimumInteractiveControls,
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (!message.startsWith("WEB_READY_SELECTOR_TIMEOUT")) throw error;
@@ -858,7 +863,12 @@ async function auditPage({
         for (let sample = 0; sample < 2; sample += 1) {
           await cdp.send("Page.navigate", { url: `${previewUrl}${path}` });
           await waitForDocument(cdp, 12_000);
-          await waitForSelector(cdp, readySelector, 12_000);
+          await waitForSelector(
+            cdp,
+            readySelector,
+            12_000,
+            minimumInteractiveControls,
+          );
           await waitForSettledLcp(cdp);
           const resample = await evaluate(cdp, browserPerformanceAudit);
           timeSamples.largestContentfulPaintMs.push(
@@ -6291,11 +6301,67 @@ async function waitForDocument(cdp, timeoutMs) {
   throw new Error("WEB_DOCUMENT_LOAD_TIMEOUT");
 }
 
-async function waitForSelector(cdp, selector, timeoutMs) {
+/**
+ * A ESPERA PRECISA COBRIR O QUE A AUDITORIA DEPOIS AFIRMA.
+ *
+ * Ate 09/08/2026 esta funcao esperava apenas o `readySelector` EXISTIR — nem
+ * visivel — e a auditoria seguinte cobrava area visivel, texto minimo e um
+ * numero minimo de controles interativos (2 em `/login`). Sao coisas
+ * diferentes, e a distancia entre elas e uma corrida: o React pinta o `h1`
+ * antes de hidratar o formulario, entao ha uma janela real em que o seletor ja
+ * existe e nao ha um unico controle.
+ *
+ * O gate gemeo de Firefox reprovou por isso em `311a7e8f`, com o bundle de
+ * frontend BYTE A BYTE IDENTICO ao do commit anterior, que passara minutos
+ * antes — porque aquele commit so tocou arquivos da API. Aqui a corrida NAO
+ * tinha disparado ainda, so porque o Chromium hidrata mais rapido; o defeito
+ * era o mesmo e estava esperando um runner mais lento.
+ *
+ * A correcao nao afrouxa nada: a espera passou a exigir as MESMAS condicoes que
+ * a auditoria cobra, com a MESMA definicao de interativo (o seletor e o filtro
+ * abaixo sao copia literal do bloco da auditoria). Pagina que de fato nao
+ * renderiza controle continua reprovando — pelo estouro do prazo, com o
+ * diagnostico completo que ja existia embaixo.
+ */
+async function waitForSelector(
+  cdp,
+  selector,
+  timeoutMs,
+  minimumInteractive = 0,
+) {
   const deadline = Date.now() + timeoutMs;
+  const expression = `(() => {
+    const alvo = document.querySelector(${JSON.stringify(selector)});
+    if (!alvo) return false;
+    const caixa = alvo.getBoundingClientRect();
+    if (!(caixa.width > 0 && caixa.height > 0)) return false;
+    const minimo = ${Number(minimumInteractive) || 0};
+    if (minimo <= 0) return true;
+    const visivel = (element) => {
+      if (!(element instanceof HTMLElement)) return false;
+      const estilo = getComputedStyle(element);
+      const limites = element.getBoundingClientRect();
+      return (
+        limites.width > 0 &&
+        limites.height > 0 &&
+        estilo.display !== "none" &&
+        estilo.visibility !== "hidden"
+      );
+    };
+    const interativos = [
+      ...document.querySelectorAll(
+        "a[href],button,input,select,textarea,summary,[role='button'],[role='link'],[tabindex]:not([tabindex='-1'])",
+      ),
+    ].filter(
+      (element) =>
+        visivel(element) &&
+        !element.matches(":disabled, [aria-disabled='true']"),
+    ).length;
+    return interativos >= minimo;
+  })()`;
   while (Date.now() < deadline) {
     const response = await cdp.send("Runtime.evaluate", {
-      expression: `Boolean(document.querySelector(${JSON.stringify(selector)}))`,
+      expression,
       returnByValue: true,
     });
     if (response.exceptionDetails) {
