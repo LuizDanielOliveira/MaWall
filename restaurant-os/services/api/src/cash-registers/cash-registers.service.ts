@@ -25,6 +25,10 @@ import {
 import { RealtimeService } from '../realtime/realtime.service';
 import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 import { SettingsService } from '../settings/settings.service';
+import {
+  PAYMENT_WITHOUT_DESTINATION,
+  claimPaymentDestination,
+} from './payment-destination';
 import { CashRegisterQueryDto } from './dto/cash-register-query.dto';
 import { CloseCashRegisterDto } from './dto/close-cash-register.dto';
 import { CreateCashMovementDto } from './dto/create-cash-movement.dto';
@@ -44,31 +48,6 @@ const reconciliationMethods: PaymentMethod[] = [
   PaymentMethod.PIX_EXTERNAL,
   PaymentMethod.VOUCHER,
 ];
-
-/**
- * DINHEIRO SEM DESTINO — a definição, num lugar só.
- *
- * Um pagamento tem QUATRO destinos mutuamente exclusivos: vinculado a um caixa,
- * conferido fora do caixa, ignorado com justificativa, ou guardado na carteira
- * da filial. Os três primeiros moram em colunas deste registro; o quarto mora
- * numa linha de `CashWalletEntry`, e por isso escapava de quem só olhava as
- * colunas: o dinheiro guardado na carteira continuava aparecendo como "sem
- * destino" na mesma caixa de diálogo que tem o botão de guardar na carteira, e
- * dali aceitava um SEGUNDO destino. O mesmo dinheiro entrava na conferência de
- * gaveta e no relatório de conferido-fora — contado duas vezes, sem corrida
- * nenhuma, com auditoria dos dois lados.
- *
- * A entrada da carteira conta em QUALQUER estado: `HELD` é dinheiro esperando,
- * `SETTLED` já foi para uma gaveta pela varredura e `WITHDRAWN` saiu para o
- * cofre. Nos três casos o destino já foi decidido — e a única porta de volta é
- * a própria carteira.
- */
-const PAYMENT_WITHOUT_DESTINATION = {
-  cashRegisterId: null,
-  reviewedOutsideCashAt: null,
-  ignoredAt: null,
-  walletEntry: { is: null },
-} satisfies Prisma.ExternalPaymentRecordWhereInput;
 
 @Injectable()
 export class CashRegistersService {
@@ -222,7 +201,16 @@ export class CashRegistersService {
     };
   }
 
-  /** Vincula pagamentos órfãos (sem caixa) a um caixa para conferência. */
+  /**
+   * Vincula pagamentos órfãos (sem caixa) a um caixa para conferência.
+   *
+   * A escrita passa por `claimPaymentDestination` porque o filtro de relação
+   * (`walletEntry is null`) NÃO sobrevive à concorrência dentro de um
+   * `updateMany`: ele vira subconsulta, e o Postgres reexecuta subconsulta com
+   * o snapshot antigo quando reavalia o `WHERE` de uma linha que estava
+   * travada. Traduzindo: sem o primitivo, este vínculo carimbava a gaveta num
+   * dinheiro que outra transação acabara de guardar na carteira.
+   */
   async linkPayments(
     user: JwtPayload,
     cashRegisterId: string,
@@ -235,7 +223,7 @@ export class CashRegistersService {
       return { linked: 0, cashRegisterId };
     }
 
-    const { result, statusAtLink } = await this.prisma.$transaction(
+    const { claimed, statusAtLink } = await this.prisma.$transaction(
       async (tx) => {
         const locked = await lockCashRegisterForUpdate(
           tx,
@@ -253,20 +241,17 @@ export class CashRegistersService {
         if (!current) {
           throw new NotFoundException('Caixa não encontrado.');
         }
-        const result = await tx.externalPaymentRecord.updateMany({
-          where: {
-            ...PAYMENT_WITHOUT_DESTINATION,
-            id: { in: paymentIds },
-            tenantId: user.tenantId,
-            branchId,
-          },
-          data: { cashRegisterId },
+        const claimed = await claimPaymentDestination(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          paymentIds,
+          destination: { kind: 'CASH_REGISTER', cashRegisterId },
         });
-        return { result, statusAtLink: current.status };
+        return { claimed, statusAtLink: current.status };
       },
     );
 
-    if (result.count > 0) {
+    if (claimed.length > 0) {
       // Vincular a um caixa já fechado muda a conferência de gaveta: recalcula
       // o esperado/diferença para o resumo não ficar inconsistente (drift).
       if (statusAtLink === CashRegisterStatus.CLOSED) {
@@ -281,19 +266,26 @@ export class CashRegistersService {
         entityId: cashRegisterId,
         metadata: {
           cashRegisterName: cashRegister.name,
-          paymentIds,
-          linkedCount: result.count,
+          // Os pagamentos CONQUISTADOS, não os pedidos: o livro registra o que
+          // entrou nesta gaveta, e o que perdeu a corrida está no livro de
+          // quem venceu.
+          paymentIds: claimed.map((payment) => payment.paymentId),
+          linkedCount: claimed.length,
+          amountCents: claimed.reduce(
+            (total, payment) => total + payment.amountCents,
+            0,
+          ),
         },
       });
       this.realtimeService.emitToBranch(
         user.tenantId,
         branchId,
         'cash_register.updated',
-        { cashRegisterId, linkedPayments: result.count },
+        { cashRegisterId, linkedPayments: claimed.length },
       );
     }
 
-    return { linked: result.count, cashRegisterId };
+    return { linked: claimed.length, cashRegisterId };
   }
 
   /** Recalcula esperado/diferença de um caixa fechado após mudança de vínculos. */
@@ -343,37 +335,40 @@ export class CashRegistersService {
       return { reviewed: 0 };
     }
 
-    const result = await this.prisma.externalPaymentRecord.updateMany({
-      where: {
-        ...PAYMENT_WITHOUT_DESTINATION,
-        id: { in: paymentIds },
+    const claimed = await this.prisma.$transaction((tx) =>
+      claimPaymentDestination(tx, {
         tenantId: user.tenantId,
         branchId,
-      },
-      data: {
-        reviewedOutsideCashAt: new Date(),
-        reviewedOutsideCashBy: user.sub,
-      },
-    });
+        paymentIds,
+        destination: { kind: 'REVIEWED_OUTSIDE', reviewedBy: user.sub },
+      }),
+    );
 
-    if (result.count > 0) {
+    if (claimed.length > 0) {
       await this.auditLogService.create({
         tenantId: user.tenantId,
         branchId,
         userId: user.sub,
         action: 'cash_register.payments_reviewed_outside',
         entity: 'ExternalPaymentRecord',
-        metadata: { paymentIds, reviewedCount: result.count },
+        metadata: {
+          paymentIds: claimed.map((payment) => payment.paymentId),
+          reviewedCount: claimed.length,
+          amountCents: claimed.reduce(
+            (total, payment) => total + payment.amountCents,
+            0,
+          ),
+        },
       });
       this.realtimeService.emitToBranch(
         user.tenantId,
         branchId,
         'cash_register.updated',
-        { reviewedOutsidePayments: result.count },
+        { reviewedOutsidePayments: claimed.length },
       );
     }
 
-    return { reviewed: result.count };
+    return { reviewed: claimed.length };
   }
 
   /** Ignora pagamentos órfãos com justificativa (saem da pendência). */
@@ -387,38 +382,41 @@ export class CashRegistersService {
       return { ignored: 0 };
     }
 
-    const result = await this.prisma.externalPaymentRecord.updateMany({
-      where: {
-        ...PAYMENT_WITHOUT_DESTINATION,
-        id: { in: paymentIds },
+    const claimed = await this.prisma.$transaction((tx) =>
+      claimPaymentDestination(tx, {
         tenantId: user.tenantId,
         branchId,
-      },
-      data: {
-        ignoredAt: new Date(),
-        ignoredBy: user.sub,
-        reviewNote: reason,
-      },
-    });
+        paymentIds,
+        destination: { kind: 'IGNORED', ignoredBy: user.sub, reason },
+      }),
+    );
 
-    if (result.count > 0) {
+    if (claimed.length > 0) {
       await this.auditLogService.create({
         tenantId: user.tenantId,
         branchId,
         userId: user.sub,
         action: 'cash_register.payments_ignored',
         entity: 'ExternalPaymentRecord',
-        metadata: { paymentIds, ignoredCount: result.count, reason },
+        metadata: {
+          paymentIds: claimed.map((payment) => payment.paymentId),
+          ignoredCount: claimed.length,
+          amountCents: claimed.reduce(
+            (total, payment) => total + payment.amountCents,
+            0,
+          ),
+          reason,
+        },
       });
       this.realtimeService.emitToBranch(
         user.tenantId,
         branchId,
         'cash_register.updated',
-        { ignoredPayments: result.count },
+        { ignoredPayments: claimed.length },
       );
     }
 
-    return { ignored: result.count };
+    return { ignored: claimed.length };
   }
 
   async findAll(

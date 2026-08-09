@@ -41,6 +41,7 @@
     "<rootDir>/delivery/delivery-settlement-concurrency.integration.spec.ts",
     "<rootDir>/delivery/delivery-close-hook.integration.spec.ts",
     "<rootDir>/cash-registers/cash-wallet-settlement.integration.spec.ts",
+    "<rootDir>/cash-registers/cash-wallet-hold-race.integration.spec.ts",
     "<rootDir>/public-store/public-order-claim.integration.spec.ts",
     "<rootDir>/inventory/stock-negative-guard.integration.spec.ts",
     "<rootDir>/inventory/order-item-cost-snapshot.integration.spec.ts",

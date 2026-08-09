@@ -1091,6 +1091,13 @@ function PaymentsPanel({ d }: { d: ReportData["payments"] }) {
             { label: t("reports.payments.inCash"), value: money(rec.inCashRegisterCents) },
             { label: t("reports.payments.outCash"), value: money(rec.outsideCashCents) },
             {
+              // Fora da gaveta, mas COM destino: a carteira da filial. Somado ao
+              // pendente, virava alarme de um dinheiro que ninguem conseguia
+              // resolver — a tela de pendencias ja mostra zero para ele.
+              label: t("reports.payments.inWallet"),
+              value: money(rec.inWalletCents),
+            },
+            {
               label: t("reports.payments.pendingOutside"),
               value: money(rec.pendingOutsideCents),
             },

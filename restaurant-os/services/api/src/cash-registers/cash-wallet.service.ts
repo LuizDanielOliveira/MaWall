@@ -15,6 +15,10 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { lockOpenCashRegisterForPayment } from '../database/transaction-locks';
 import { RealtimeService } from '../realtime/realtime.service';
+import {
+  claimPaymentDestination,
+  lockPaymentsWithoutDestination,
+} from './payment-destination';
 
 /** As linhas que uma reivindicação de fato conquistou (`RETURNING`). */
 type ClaimedEntry = {
@@ -199,10 +203,24 @@ export class CashWalletService {
   /**
    * Manda pagamentos órfãos para a carteira.
    *
-   * Só entra o que ainda não tem destino: já vinculado a um caixa, já conferido
-   * fora, já ignorado ou já na carteira não entra de novo. A verificação é uma
-   * consulta, e a garantia de verdade é o índice único em `paymentId` — dois
-   * cliques simultâneos no mesmo botão não podem dobrar o saldo.
+   * ISTO É UMA REIVINDICAÇÃO, não uma consulta seguida de escrita.
+   *
+   * A versão anterior lia os pagamentos elegíveis com um `findMany` FORA de
+   * qualquer transação e inseria as entradas em seguida. Entre a leitura e a
+   * escrita cabia o expediente inteiro: o mesmo pagamento podia ser vinculado a
+   * um caixa, assinado como conferido fora, ou ignorado com justificativa — e a
+   * inserção acontecia assim mesmo, deixando o dinheiro com DOIS destinos, cada
+   * um com a sua auditoria, contado duas vezes no fechamento.
+   *
+   * Pior no relatório do que no banco: o valor era somado sobre as linhas
+   * PRÉ-LIDAS enquanto a contagem vinha do que o `skipDuplicates` de fato
+   * inseriu. Um segundo clique auditava `held: 0` com valor positivo — o livro
+   * registrava uma guarda de mil reais que não guardou nada.
+   *
+   * Agora quem decide é `claimPaymentDestination`: trava o pagamento em ordem
+   * determinística, relê o destino sob a trava e insere numa escrita condicional
+   * única. Contagem, valor, retorno e auditoria saem TODOS das linhas
+   * devolvidas por essa escrita.
    */
   async hold(user: JwtPayload, paymentIds: string[], reason: string) {
     const branchId = this.getBranchId(user);
@@ -214,39 +232,26 @@ export class CashWalletService {
     }
     if (paymentIds.length === 0) return { held: 0, amountCents: 0 };
 
-    const payments = await this.prisma.externalPaymentRecord.findMany({
-      where: {
-        id: { in: paymentIds },
+    const claimed = await this.prisma.$transaction((tx) =>
+      claimPaymentDestination(tx, {
         tenantId: user.tenantId,
         branchId,
-        cashRegisterId: null,
-        reviewedOutsideCashAt: null,
-        ignoredAt: null,
-        walletEntry: { is: null },
-      },
-      select: { id: true, method: true, amountCents: true },
-    });
-    if (payments.length === 0) {
+        paymentIds,
+        destination: {
+          kind: 'WALLET',
+          reason: trimmed,
+          createdBy: user.sub,
+        },
+      }),
+    );
+    if (claimed.length === 0) {
       throw new BadRequestException(
         'Nenhum destes pagamentos está sem destino. Recarregue a lista.',
       );
     }
 
-    const created = await this.prisma.cashWalletEntry.createMany({
-      data: payments.map((payment) => ({
-        tenantId: user.tenantId,
-        branchId,
-        paymentId: payment.id,
-        method: payment.method,
-        amountCents: payment.amountCents,
-        reason: trimmed,
-        createdBy: user.sub,
-      })),
-      skipDuplicates: true,
-    });
-
-    const amountCents = payments.reduce(
-      (total, payment) => total + payment.amountCents,
+    const amountCents = claimed.reduce(
+      (total, entry) => total + entry.amountCents,
       0,
     );
 
@@ -257,15 +262,15 @@ export class CashWalletService {
       action: 'cash_wallet.held',
       entity: 'CashWalletEntry',
       metadata: {
-        paymentIds: payments.map((payment) => payment.id),
-        heldCount: created.count,
+        paymentIds: claimed.map((entry) => entry.paymentId),
+        heldCount: claimed.length,
         amountCents,
         reason: trimmed,
       },
     });
     this.emit(user.tenantId, branchId);
 
-    return { held: created.count, amountCents };
+    return { held: claimed.length, amountCents };
   }
 
   /**
@@ -273,6 +278,12 @@ export class CashWalletService {
    * há caixa aberto. Chamado de dentro da transação que cria o pagamento, para
    * que dinheiro e destino nasçam juntos: um `create` solto depois deixaria uma
    * janela em que o pagamento existe sem lugar nenhum.
+   *
+   * ESTE É O ÚNICO CAMINHO QUE ESCREVE NA CARTEIRA SEM TRAVAR O PAGAMENTO, e
+   * pode: o pagamento está sendo criado NESTA transação, então nenhuma outra o
+   * enxerga para disputar destino. Qualquer escrita futura de carteira sobre
+   * pagamento que já existe tem de passar por `claimPaymentDestination` — é a
+   * trava dele que faz a leitura da carteira, lá dentro, valer alguma coisa.
    */
   async holdWithin(
     tx: Prisma.TransactionClient,
@@ -314,6 +325,11 @@ export class CashWalletService {
    * outra gaveta. Sem isso, uma varredura pendurada na virada de turno carimba
    * a entrada no caixa que fechou enquanto o dinheiro ficou no que abriu, e as
    * DUAS varreduras reportam o valor inteiro.
+   *
+   * O vínculo do pagamento entra pela MESMA porta dos outros quatro escritores
+   * de destino (`lockPaymentsWithoutDestination`): a ordem determinística de id
+   * só evita deadlock se for global, e a varredura era o único escritor que
+   * travava `ExternalPaymentRecord` na ordem que o plano decidisse.
    *
    * E a gaveta tem de estar aberta na hora da ESCRITA, não na hora da leitura:
    * a checagem de fora da transação decidia com um estado que o fechamento
@@ -382,7 +398,33 @@ export class CashWalletService {
       // sido assinado como conferido em outro lugar — sem corrida nenhuma, com
       // auditoria dos dois lados, contando o MESMO dinheiro duas vezes no
       // fechamento.
-      const linked = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+      //
+      // A TRAVA VEM ANTES DA ESCRITA, e pela mesma porta dos outros quatro
+      // escritores. Um `UPDATE ... WHERE "id" IN (...)` cru é atômico, mas trava
+      // as linhas na ordem que o plano emitir — num Bitmap Heap Scan, a ordem
+      // FÍSICA, que para ids aleatórios não tem relação nenhuma com a ordem dos
+      // ids. Bastavam dois pagamentos, uma varredura e um clique de pendências
+      // com a lista velha para as duas transações travarem em ordens opostas e
+      // uma morrer com 40P01 — um 500 na tela de Caixa. Nenhum destes caminhos
+      // segura a trava do caixa, então não havia mais nada os serializando.
+      //
+      // A carteira NÃO entra no predicado desta trava, ao contrário de
+      // `claimPaymentDestination`: aqui o dinheiro vem de dentro dela, e a
+      // entrada correspondente acabou de ser conquistada acima nesta mesma
+      // transação.
+      const lockedPaymentIds = await lockPaymentsWithoutDestination(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        paymentIds,
+      });
+      // O `UPDATE` só toca linhas que esta transação JÁ segura: assim ele não
+      // adquire trava nenhuma fora de ordem. O predicado é repetido de propósito
+      // — a trava já garante a exclusão, o predicado garante que ela continue
+      // garantida no dia em que alguém mexer aqui sem ler este comentário.
+      const linked =
+        lockedPaymentIds.length === 0
+          ? []
+          : await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
         UPDATE "ExternalPaymentRecord"
            SET "cashRegisterId" = ${cashRegisterId}
          WHERE "tenantId" = ${user.tenantId}
@@ -390,7 +432,7 @@ export class CashWalletService {
            AND "cashRegisterId" IS NULL
            AND "reviewedOutsideCashAt" IS NULL
            AND "ignoredAt" IS NULL
-           AND "id" IN (${Prisma.join(paymentIds)})
+           AND "id" IN (${Prisma.join(lockedPaymentIds)})
         RETURNING "id"
       `);
 

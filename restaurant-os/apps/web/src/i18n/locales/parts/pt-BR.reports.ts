@@ -327,6 +327,7 @@ const ptBRReports = {
       received: "Recebido no sistema",
       inCash: "Conferido em caixa",
       outCash: "Fora de caixa",
+      inWallet: "Carteira da filial",
       pendingOutside: "Fora · pendente de revisão",
       empty: "Nenhum pagamento registrado neste período.",
     },

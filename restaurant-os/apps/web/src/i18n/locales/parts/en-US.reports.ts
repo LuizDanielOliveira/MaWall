@@ -320,6 +320,7 @@ const enUSReports: ReportsResource = {
       received: "Received in the system",
       inCash: "Checked in register",
       outCash: "Outside register",
+      inWallet: "Branch wallet",
       pendingOutside: "Outside · pending review",
       empty: "No payments recorded in this period.",
     },

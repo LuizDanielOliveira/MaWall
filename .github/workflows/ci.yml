@@ -80,10 +80,13 @@ jobs:
         with:
           # `check:program-truth` pergunta ao git se o baseline declarado em
           # `docs/program/current-state.md` existe e a quantos commits do HEAD
-          # ele esta. No clone raso padrao (profundidade 1) NENHUM commit antigo
-          # existe localmente, e o gate acusaria o documento por um defeito do
-          # checkout. 100 e o dobro do teto de deriva que o gate aceita (50),
-          # entao a janela sempre cobre a decisao.
+          # ele esta, e le a VERSAO ANTERIOR do mesmo arquivo para saber se o SHA
+          # foi trocado sem que as tabelas derivadas fossem refeitas. No clone
+          # raso padrao (profundidade 1) NENHUM commit antigo existe localmente,
+          # e o gate acusaria o documento por um defeito do checkout. 100 e folga
+          # LARGA sobre o teto de deriva (25) de proposito: um documento atrasado
+          # precisa receber o veredito verdadeiro ("esta 40 commits atras") e nao
+          # "este commit nao existe".
           fetch-depth: 100
 
       - name: Install pnpm
@@ -125,8 +128,20 @@ jobs:
 
       # G-1 (Program Truth): impede que `docs/program/` envelheca em silencio.
       # Reprova se o `baseline_sha` declarado nao existir no historico, nao for
-      # ancestral do HEAD, estiver mais de 50 commits atras, ou se o README
-      # resumir um numero de P0 abertos que a propria tabela dele desmente.
+      # ancestral do HEAD ou estiver mais de 25 commits atras; se `generated_at`
+      # (nos TRES documentos) estiver mais de 7 dias antes da data do commit
+      # julgado; se o README resumir um numero de P0 abertos que a propria tabela
+      # dele desmente, ou `blockers.md` um total que ele mesmo nao escreve; e se
+      # o `baseline_sha` mudar sem que o `derived_digest` das tabelas mude.
+      #
+      # Ate 08/08/2026 o teto era 50 commits e nao havia data nenhuma, quando uma
+      # auditoria independente achou este diretorio com baseline de 9 commits
+      # atras listando como ABERTO um item ja implementado — dentro do teto, com
+      # o gate verde. Cuidado com a licao errada: 9 tambem passaria num teto de
+      # 15, entao apertar a deriva nao era o conserto. Quem responde por aquele
+      # modo de falha e o `derived_digest`; o teto responde por documento
+      # abandonado. A calibracao medida de cada numero esta no cabecalho do
+      # script.
       - name: Enforce program truth anchoring and self-consistency
         run: pnpm check:program-truth
 

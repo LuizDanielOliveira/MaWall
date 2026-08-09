@@ -41,13 +41,63 @@ const OPEN_REGISTER = [{ id: 'reg-1' }];
 
 /**
  * A varredura abre travando o caixa aberto (`FOR SHARE`) e só então reivindica.
- * O mock responde na ordem real: trava, entrada, pagamento.
+ * O mock responde na ordem real: trava do caixa, entrada da carteira, TRAVA dos
+ * pagamentos dessas entradas, vínculo do pagamento.
+ *
+ * A trava e o vínculo devolvem as MESMAS linhas de propósito — é exatamente
+ * isso que a trava compra: entre uma e outra, ninguém mais pode mexer nelas.
+ * Por isso o helper recebe `locked` uma vez e responde as duas: um teste não
+ * consegue descrever um estado que o banco não produziria.
  */
-function settleQueries(...results: unknown[][]) {
+function settleQueries(claimed?: unknown[], locked?: unknown[]) {
   const mock = jest.fn().mockResolvedValue([]);
   mock.mockResolvedValueOnce(OPEN_REGISTER);
-  for (const result of results) mock.mockResolvedValueOnce(result);
+  if (!claimed) return mock;
+  mock.mockResolvedValueOnce(claimed);
+  mock.mockResolvedValueOnce(locked ?? []);
+  mock.mockResolvedValueOnce(locked ?? []);
   return mock;
+}
+
+/**
+ * Guardar na carteira também reivindica, em DUAS instruções: trava os
+ * pagamentos em ordem determinística e insere condicionado aos mesmos
+ * predicados. `locked` é o que a trava devolveu; `created` é o que o banco de
+ * fato inseriu — e os dois podem divergir, que é justamente o defeito medido
+ * aqui.
+ */
+function holdQueries(locked: unknown[], created: unknown[]) {
+  return jest
+    .fn()
+    .mockResolvedValueOnce(locked)
+    .mockResolvedValueOnce(created)
+    .mockResolvedValue([]);
+}
+
+const PAYMENT = { id: 'pay-1' };
+const HELD_ENTRY = {
+  id: 'entry-1',
+  paymentId: 'pay-1',
+  amountCents: 1_000,
+};
+
+type MockDelegate = { findMany: jest.Mock };
+type MockAudit = { create: jest.Mock };
+
+/** A consulta que perguntou pelo quarto destino, tipada. */
+function walletLookup(prisma: { cashWalletEntry: MockDelegate }) {
+  const [query] = prisma.cashWalletEntry.findMany.mock.calls[0] as [
+    { where: Record<string, unknown> },
+  ];
+  return query;
+}
+
+/** A entrada que a auditoria recebeu, tipada. */
+function auditedEntry(audit: MockAudit) {
+  const [entry] = audit.create.mock.calls[0] as [
+    { action: string; metadata: Record<string, unknown> },
+  ];
+  return entry;
 }
 
 /**
@@ -123,45 +173,117 @@ describe('CashWalletService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
+    it('trava o pagamento em ordem determinista ANTES de escrever', async () => {
+      const { prisma, service } = createService({
+        $queryRaw: holdQueries([PAYMENT], [HELD_ENTRY]),
+      });
+
+      await service.hold(user as never, ['pay-2', 'pay-1'], 'Fora do horario');
+
+      // Sem a trava, a decisão de destino é "ler agora, escrever depois": entre
+      // as duas cabe o vínculo ao caixa, o conferido-fora e o ignorado.
+      const [lock] = statements(prisma);
+      expect(lock).toContain('FROM "ExternalPaymentRecord"');
+      expect(lock).toContain('FOR UPDATE');
+      // Ordem determinística: duas chamadas com conjuntos que se cruzam
+      // travariam em ordens opostas e uma morreria de deadlock.
+      expect(lock).toContain('ORDER BY "id"');
+    });
+
     it('so aceita pagamento que ainda nao tem destino', async () => {
-      const { prisma, service } = createService();
+      const { prisma, service } = createService({
+        $queryRaw: holdQueries([PAYMENT], [HELD_ENTRY]),
+      });
+
       await service.hold(user as never, ['pay-1'], 'Fora do horario');
 
-      const where =
-        prisma.externalPaymentRecord.findMany.mock.calls[0][0].where;
-      // Cada uma destas condições exclui um destino já decidido. Sem elas, um
-      // pagamento já conferido entraria de novo e o saldo contaria em dobro.
-      expect(where.cashRegisterId).toBeNull();
-      expect(where.reviewedOutsideCashAt).toBeNull();
-      expect(where.ignoredAt).toBeNull();
-      expect(where.walletEntry).toEqual({ is: null });
+      // Cada uma destas condições exclui um destino já decidido — e elas moram
+      // na TRAVA e na ESCRITA. Só na leitura, elas decidem sobre um passado.
+      for (const sql of [
+        statementMatching(prisma, /FOR UPDATE/),
+        statementMatching(prisma, /INSERT INTO "CashWalletEntry"/),
+      ]) {
+        expect(sql).toContain('"cashRegisterId" IS NULL');
+        expect(sql).toContain('"reviewedOutsideCashAt" IS NULL');
+        expect(sql).toContain('"ignoredAt" IS NULL');
+      }
+      // O quarto destino mora em outra tabela: é consultado DEPOIS da trava, e
+      // só sobre os pagamentos que a trava de fato conquistou.
+      expect(prisma.cashWalletEntry.findMany).toHaveBeenCalledTimes(1);
+      expect(walletLookup(prisma).where).toEqual({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        paymentId: { in: ['pay-1'] },
+      });
+    });
+
+    it('nao escreve quando o pagamento ja esta na carteira', async () => {
+      const { prisma, service } = createService({
+        $queryRaw: holdQueries([PAYMENT], [HELD_ENTRY]),
+        cashWalletEntry: {
+          findMany: jest.fn().mockResolvedValue([{ paymentId: 'pay-1' }]),
+          createMany: jest.fn(),
+          groupBy: jest.fn().mockResolvedValue([]),
+        },
+      });
+
+      await expect(
+        service.hold(user as never, ['pay-1'], 'Fora do horario'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      // A trava aconteceu; a inserção, não. Dobrar a entrada dobraria o saldo.
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('conta e valor saem das linhas CONQUISTADAS, nunca das lidas', async () => {
+      const { audit, service } = createService({
+        // A trava enxergou dois pagamentos sem destino; entre a trava e a
+        // escrita, um deles perdeu a corrida para outro destino e a inserção
+        // condicional só criou UMA entrada.
+        $queryRaw: holdQueries(
+          [PAYMENT, { id: 'pay-2' }],
+          [{ id: 'entry-1', paymentId: 'pay-1', amountCents: 400 }],
+        ),
+      });
+
+      const result = await service.hold(
+        user as never,
+        ['pay-1', 'pay-2'],
+        'Fora do horario',
+      );
+
+      // Somar as linhas lidas auditava R$ 14,00 guardados quando só R$ 4,00
+      // foram — e um retry chegava a auditar `held: 0` com valor positivo.
+      expect(result).toEqual({ held: 1, amountCents: 400 });
+      expect(auditedEntry(audit).metadata).toEqual({
+        paymentIds: ['pay-1'],
+        heldCount: 1,
+        amountCents: 400,
+        reason: 'Fora do horario',
+      });
     });
 
     it('avisa quando nenhum dos pagamentos esta sem destino', async () => {
-      const { service } = createService({
-        externalPaymentRecord: {
-          findMany: jest.fn().mockResolvedValue([]),
-          updateMany: jest.fn(),
-        },
+      const { audit, service } = createService({
+        $queryRaw: holdQueries([], []),
       });
       await expect(
         service.hold(user as never, ['pay-1'], 'Fora do horario'),
       ).rejects.toBeInstanceOf(BadRequestException);
+      expect(audit.create).not.toHaveBeenCalled();
     });
 
     it('registra o motivo na auditoria', async () => {
-      const { audit, service } = createService();
+      const { audit, service } = createService({
+        $queryRaw: holdQueries([PAYMENT], [HELD_ENTRY]),
+      });
       await service.hold(user as never, ['pay-1'], 'Entrega apos o fechamento');
 
-      expect(audit.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          action: 'cash_wallet.held',
-          metadata: expect.objectContaining({
-            reason: 'Entrega apos o fechamento',
-            amountCents: 1_000,
-          }),
-        }),
-      );
+      const entry = auditedEntry(audit);
+      expect(entry.action).toBe('cash_wallet.held');
+      expect(entry.metadata).toMatchObject({
+        reason: 'Entrega apos o fechamento',
+        amountCents: 1_000,
+      });
     });
   });
 
@@ -261,6 +383,66 @@ describe('CashWalletService', () => {
       expect(link).toContain('"cashRegisterId" IS NULL');
       expect(link).toContain('"reviewedOutsideCashAt" IS NULL');
       expect(link).toContain('"ignoredAt" IS NULL');
+    });
+
+    it('trava o pagamento em ordem determinista ANTES de vincular', async () => {
+      const { prisma, service } = createService({
+        $queryRaw: settleQueries(
+          [{ id: 'entry-1', paymentId: 'pay-1', amountCents: 1_000 }],
+          [{ id: 'pay-1' }],
+        ),
+      });
+
+      await service.settle(user as never, 'reg-1', ['entry-1']);
+
+      // Um `UPDATE ... WHERE "id" IN (...)` cru é atômico, mas trava na ordem
+      // que o plano emitir — num Bitmap Heap Scan, a ordem FÍSICA das linhas.
+      // Duas transações com conjuntos que se cruzam travariam em ordens opostas
+      // e uma morreria com 40P01: um 500 na tela de Caixa.
+      const lock = statementMatching(prisma, /FOR UPDATE/);
+      expect(lock).toContain('FROM "ExternalPaymentRecord"');
+      expect(lock).toContain('ORDER BY "id"');
+
+      const order = statements(prisma);
+      const lockAt = order.findIndex((sql) => sql.includes('FOR UPDATE'));
+      const linkAt = order.findIndex((sql) =>
+        sql.includes('UPDATE "ExternalPaymentRecord"'),
+      );
+      // Travar DEPOIS do vínculo não trava nada: só constata o que já foi feito.
+      expect(lockAt).toBeGreaterThanOrEqual(0);
+      expect(lockAt).toBeLessThan(linkAt);
+    });
+
+    it('nao emite o vinculo quando a trava nao conquistou o pagamento', async () => {
+      const { prisma, service } = createService({
+        $queryRaw: settleQueries(
+          [{ id: 'entry-1', paymentId: 'pay-1', amountCents: 1_000 }],
+          [],
+        ),
+        externalPaymentRecord: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              id: 'pay-1',
+              cashRegisterId: 'reg-9',
+              reviewedOutsideCashAt: null,
+              ignoredAt: null,
+            },
+          ]),
+          updateMany: jest.fn(),
+        },
+      });
+
+      await expect(
+        service.settle(user as never, 'reg-1', ['entry-1']),
+      ).rejects.toBeInstanceOf(ConflictException);
+      // O vínculo só toca linhas que esta transação JÁ segura. Emiti-lo sobre
+      // uma linha não travada é adquirir trava fora de ordem — a ordem de que o
+      // deadlock precisa.
+      expect(
+        statements(prisma).some((sql) =>
+          sql.includes('UPDATE "ExternalPaymentRecord"'),
+        ),
+      ).toBe(false);
     });
 
     it.each([

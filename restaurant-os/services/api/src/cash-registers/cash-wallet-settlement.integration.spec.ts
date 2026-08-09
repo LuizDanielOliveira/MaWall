@@ -10,6 +10,8 @@ import { IdempotencyService } from '../domain-events/idempotency.service';
 import type { StockService } from '../inventory/stock.service';
 import type { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 import type { RealtimeService } from '../realtime/realtime.service';
+import { OperationalConsistencyService } from '../reports/operational-consistency.service';
+import { ReportsService } from '../reports/reports.service';
 import type { SettingsService } from '../settings/settings.service';
 import { CashRegistersService } from './cash-registers.service';
 import { CashWalletService } from './cash-wallet.service';
@@ -300,6 +302,52 @@ describe('Cash wallet settlement', () => {
     expect(payment.cashRegisterId).toBeNull();
     expect(payment.reviewedOutsideCashAt).toBeNull();
     expect(payment.ignoredAt).toBeNull();
+  });
+
+  it('dinheiro na carteira sai das leituras de pendência e TROCA de coluna ao ser varrido', async () => {
+    const fixture = await seedWallet(prismaControl);
+    tenantIds.add(fixture.tenantId);
+    const registers = buildRegisters(prismaControl);
+    const consistency = new OperationalConsistencyService(prismaControl);
+    const reports = new ReportsService(prismaControl);
+    const { wallet } = buildWallet(prismaControl);
+    const user = actor(fixture, 'gerente');
+
+    // A lista de pendências da tela de Caixa já enxergava a carteira — e ela é
+    // a ÚNICA ação que os outros avisos oferecem. Enquanto os outros contavam
+    // só as três colunas, acendiam apontando para uma caixa de diálogo vazia:
+    // alarme que nenhum gesto do operador apaga, exceto dar ao mesmo dinheiro
+    // um SEGUNDO destino — que é o que esta camada passou a impedir.
+    await expect(registers.findUnlinkedPayments(user)).resolves.toMatchObject({
+      count: 0,
+    });
+
+    const laudo = await consistency.check(user);
+    const semCaixa = laudo.checks.find(
+      (check) => check.key === 'payments_without_cash',
+    );
+    expect(semCaixa?.count).toBe(0);
+
+    const antes = (await reports.payments(user, {})).reconciliation;
+    expect(antes.pendingOutsideCents).toBe(0);
+    // Tirar do pendente sem dar linha própria seria o dinheiro SUMIR do
+    // relatório em vez de mudar de coluna — mentira pior que a original.
+    expect(antes.inWalletCents).toBe(AMOUNT_CENTS);
+    expect(antes.receivedCents).toBe(
+      antes.inCashRegisterCents + antes.outsideCashCents,
+    );
+
+    // E a varredura é uma TROCA de coluna: nem some das duas, nem soma nas
+    // duas. É a mesma exclusão mútua, vista pelo relatório.
+    await wallet.settle(user, fixture.registerAId, [fixture.entryId]);
+
+    const depois = (await reports.payments(user, {})).reconciliation;
+    expect(depois.inWalletCents).toBe(0);
+    expect(depois.pendingOutsideCents).toBe(0);
+    expect(depois.inCashRegisterCents).toBe(AMOUNT_CENTS);
+    expect(depois.receivedCents).toBe(
+      depois.inCashRegisterCents + depois.outsideCashCents,
+    );
   });
 
   it('entrada retirada não pode ser varrida para a gaveta', async () => {

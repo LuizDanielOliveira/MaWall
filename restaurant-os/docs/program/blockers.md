@@ -1,11 +1,36 @@
 # Paredes externas — 20 blockers, agrupados por quem age
 
+```yaml
+generated_at: 2026-08-08
+blockers_total: 20
+source: blockers.yml (control plane, somente leitura)
+source_snapshot_sha: d303acceccaf5fd116e986909709a283d9aa2390
+source_snapshot_drift: 33
+```
+
 > **Projeção, não fonte.** A fonte é `blockers.yml` do control plane
-> (`\\wsl.localhost\Ubuntu\home\luiz\mawall-programa-mestre-v3\blockers.yml`,
-> `snapshot_sha: d303acce`), que é uma **lista plana ordenada por onda** — útil
-> para o scheduler, inútil para uma pessoa que quer saber "o que eu preciso
-> fazer". Aqui os mesmos 20 blockers estão agrupados por **dono**, porque é o
-> dono, e não a onda, que decide quando cada um cai.
+> (`\\wsl.localhost\Ubuntu\home\luiz\mawall-programa-mestre-v3\blockers.yml`),
+> que é uma **lista plana ordenada por onda** — útil para o scheduler, inútil
+> para uma pessoa que quer saber "o que eu preciso fazer". Aqui os mesmos 20
+> blockers estão agrupados por **dono**, porque é o dono, e não a onda, que
+> decide quando cada um cai.
+
+**As duas datas do bloco acima não são a mesma coisa, e confundi-las é o erro
+que este diretório existe para impedir.** `generated_at` é quando esta projeção
+foi relida contra a fonte — é o que `pnpm check:program-truth` mede, com teto de
+7 dias. `source_snapshot_sha` é o SHA que a **própria fonte** declara no topo
+dela: `d303acce`, hoje 33 commits atrás do HEAD. O segundo número não melhora
+regenerando este arquivo; ele só melhora quando alguém regravar `blockers.yml`
+no control plane, que é escrita fora deste repositório. Enquanto isso, tudo aqui
+deve ser lido como _"a fonte, ancorada em `d303acce`, dizia isto quando foi lida
+em 08/08/2026"_.
+
+Releitura de 08/08/2026, feita item a item contra `blockers.yml`: **20 ids**,
+os mesmos 20 desta página, todos com `resolution_state: OPEN` e todos com o
+mesmo `state` transcrito abaixo. Nenhuma divergência. O que **não** foi
+reverificado nesta passada é o texto longo de cada campo (`next_human_action`,
+`completion_evidence`) palavra por palavra — foram conferidos id, `state`,
+`resolution_state` e `owner_role`.
 
 Nenhum destes 20 fecha escrevendo código. Todos os 20 têm `resolution_state:
 OPEN`. Enquanto abertos, eles bloqueiam apenas os **descendentes**: trabalho
@@ -16,17 +41,17 @@ independente continua permitido dentro do `independent_work` de cada um.
 observabilidade em produção, drill de alerta e a janela de observação do tenant
 guard), depois `BLK-BACKUP-001` e `BLK-DLQ-AUTH-001`.
 
-| Grupo | Dono | Blockers |
-|---|---|---|
-| [A](#a--administrador-do-repositório) | Administrador do repositório | 1 |
-| [B](#b--operação-e-infraestrutura) | Operação e infraestrutura | 4 |
-| [C](#c--plataforma-e-integrações) | Plataforma e integrações | 5 |
-| [D](#d--financeiro-e-pagamentos) | Financeiro e pagamentos | 4 |
-| [E](#e--fiscal-e-contábil) | Fiscal e contábil | 1 |
-| [F](#f--jurídico-e-privacidade) | Jurídico e privacidade | 1 |
-| [G](#g--negócio-e-comercial) | Negócio e comercial | 2 |
-| [H](#h--hardware-e-device-lab) | Hardware e device lab | 1 |
-| [I](#i--segurança-externa) | Segurança externa | 1 |
+| Grupo                                 | Dono                         | Blockers |
+| ------------------------------------- | ---------------------------- | -------- |
+| [A](#a--administrador-do-repositório) | Administrador do repositório | 1        |
+| [B](#b--operação-e-infraestrutura)    | Operação e infraestrutura    | 4        |
+| [C](#c--plataforma-e-integrações)     | Plataforma e integrações     | 5        |
+| [D](#d--financeiro-e-pagamentos)      | Financeiro e pagamentos      | 4        |
+| [E](#e--fiscal-e-contábil)            | Fiscal e contábil            | 1        |
+| [F](#f--jurídico-e-privacidade)       | Jurídico e privacidade       | 1        |
+| [G](#g--negócio-e-comercial)          | Negócio e comercial          | 2        |
+| [H](#h--hardware-e-device-lab)        | Hardware e device lab        | 1        |
+| [I](#i--segurança-externa)            | Segurança externa            | 1        |
 
 ---
 
@@ -39,14 +64,14 @@ guard), depois `BLK-BACKUP-001` e `BLK-DLQ-AUTH-001`.
   consequência, **toda promoção acima de `LOCALLY_PROVEN`**, porque a prova
   exigida vem do CI rodando no SHA candidato sob revisão imposta.
 - **Gates:** `G-1` (`C05`), `G1` (`C08`)
-- **Ação humana exata:** GitHub → *Settings* → *Branches/Rulesets/Actions*.
+- **Ação humana exata:** GitHub → _Settings_ → _Branches/Rulesets/Actions_.
   Habilitar proteção de `main`, definir required checks (`CI`, `Security`) e
   exigir revisão independente. Conceder ao auditor permissão de ler os checks.
   Pré-requisito descoberto em 06/08/2026: exige **plano pago** (GitHub Pro,
   ~US$ 4/mês) ou repositório público — ver
   [`../programa-mestre/protecao-de-branch.md`](../programa-mestre/protecao-de-branch.md).
 - **Por que código não fecha:** `CODEOWNERS` é um arquivo e já existe; settings
-  e *enforcement* pertencem ao administrador. Sem o ruleset, `CODEOWNERS` é
+  e _enforcement_ pertencem ao administrador. Sem o ruleset, `CODEOWNERS` é
   **advisory** — sugere revisor, não impede merge.
 - **Evidência que fecha:** export/screenshot sanitizado do ruleset **mais** um
   PR de teste efetivamente bloqueado por falta de reviewer/checks.
@@ -109,7 +134,7 @@ guard), depois `BLK-BACKUP-001` e `BLK-DLQ-AUTH-001`.
 - **Estado:** `BLOCKED_BACKUP_OWNER` · Onda W0
 - **Destrava:** `OPS-BACKUP-001`, `REL-ROLLBACK-001`, `PILOT-JOURNEY-001`,
   `CERT-RELIABILITY-001`
-- **Gates:** `G1` (`C06` — ***hard stop***), `G2`, `G6`
+- **Gates:** `G1` (`C06` — **_hard stop_**), `G2`, `G6`
 - **Ação humana exata:** selecionar/confirmar o provider (plano Pro da Railway
   ou externo), definir retenção e custódia das credenciais, autorizar o drill em
   ambiente isolado e nomear o observer. **Nunca** incluir segredo no ledger.
@@ -130,7 +155,7 @@ guard), depois `BLK-BACKUP-001` e `BLK-DLQ-AUTH-001`.
 - **Destrava:** `SEC-MAPBOX-001`, `DEL-DISPATCH-001`, `DEL-GPS-001`
 - **Gates:** `G1`, `G2`
 - **Ação humana exata:** criar/rotacionar tokens `pk.*` separados com restrição
-  de URL no dashboard Mapbox; decidir a política de *permanent geocoding* e o
+  de URL no dashboard Mapbox; decidir a política de _permanent geocoding_ e o
   budget. O frontend recebe **somente** token público restrito.
 - **Por que código não fecha:** licença, custo e token real pertencem à conta do
   dono.
@@ -258,7 +283,7 @@ guard), depois `BLK-BACKUP-001` e `BLK-DLQ-AUTH-001`.
 - **Estado:** `BLOCKED_EXTERNAL_CONTRACT` · Onda W5
 - **Destrava:** `FISC-DISCOVERY-001`, `FISC-CORE-001`, `FISC-PROVIDER-001`,
   `FISC-TAX-REFORM-001`, `INV-PROCUREMENT-001`
-- **Gates:** `G6` (com o *hard stop* `uncontrolled fiscal numbering`)
+- **Gates:** `G6` (com o _hard stop_ `uncontrolled fiscal numbering`)
 - **Ação humana exata:** selecionar provider e especialista, definir a primeira
   UF e o regime, fornecer CNPJ/emitente, CRT, CSC e a matriz tributária, e
   habilitar o ambiente de homologação. **Certificado A1 somente em custódia
@@ -268,7 +293,7 @@ guard), depois `BLK-BACKUP-001` e `BLK-DLQ-AUTH-001`.
 - **Evidência que fecha:** matriz assinada; rejeições, contingência e numeração
   homologadas; XML reconciliado.
 - **Restrição de escopo:** enquanto `GATE-SUITE-001` estiver `CLOSED`, só
-  *discovery* é permitido — build fiscal amplo é proibido por contrato.
+  _discovery_ é permitido — build fiscal amplo é proibido por contrato.
 
 ---
 
@@ -319,9 +344,9 @@ guard), depois `BLK-BACKUP-001` e `BLK-DLQ-AUTH-001`.
   `COM-SUPPORT-001` (ambas exigidas por `G3`), `BILL-SAAS-001`,
   `BIZ-UNIT-ECONOMICS-001`, `FIN-APAR-001`
 - **Gates:** `G3`, `G4`
-- **Ação humana exata:** aprovar, numa *packaging sheet* versionada, as
+- **Ação humana exata:** aprovar, numa _packaging sheet_ versionada, as
   hipóteses de oferta (Design Partner, Ops Visibility, Sinapse Assist,
-  Multiunit Govern): implantação, mensalidade, limites, *pass-through* e
+  Multiunit Govern): implantação, mensalidade, limites, _pass-through_ e
   suporte.
 - **Por que código não fecha:** preço e risco comercial são decisão de negócio.
 - **Evidência que fecha:** propostas e pilotos, CAC/payback, margem e suporte
@@ -354,8 +379,8 @@ guard), depois `BLK-BACKUP-001` e `BLK-DLQ-AUTH-001`.
 - **Estado:** `BLOCKED_EXTERNAL_CONTRACT` · Onda W9
 - **Destrava:** `CERT-SECURITY-001`
 - **Gates:** `G6` (`C03`)
-- **Ação humana exata:** contratar o auditor e aprovar escopo, janela, *rules of
-  engagement* e budget; disponibilizar o ambiente.
+- **Ação humana exata:** contratar o auditor e aprovar escopo, janela, _rules of
+  engagement_ e budget; disponibilizar o ambiente.
 - **Por que código não fecha:** scanner interno não substitui pentest
   autenticado independente.
 - **Evidência que fecha:** relatório, reteste e zero crítico/alto não aceito.

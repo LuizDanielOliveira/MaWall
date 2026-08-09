@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
+import { PAYMENT_WITHOUT_DESTINATION } from '../cash-registers/payment-destination';
 import { PrismaService } from '../database/prisma.service';
 
 type Severity = 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
@@ -119,13 +120,15 @@ export class OperationalConsistencyService {
       action: 'billing',
     });
 
+    // A MESMA definição de "sem destino" que a tela de Caixa usa, e não uma
+    // cópia das três colunas. Este laudo aponta para a ação `cash`, que abre
+    // exatamente a lista de `findUnlinkedPayments`: enquanto ele contava o
+    // dinheiro guardado na carteira e aquela lista não, o alerta ficava ligado
+    // apontando para uma caixa de diálogo vazia. O operador não tinha gesto
+    // nenhum capaz de apagá-lo — a não ser dar um SEGUNDO destino ao mesmo
+    // dinheiro, que é justamente o que o sistema passou a impedir.
     const pending = await this.prisma.externalPaymentRecord.aggregate({
-      where: {
-        ...where,
-        cashRegisterId: null,
-        reviewedOutsideCashAt: null,
-        ignoredAt: null,
-      },
+      where: { ...where, ...PAYMENT_WITHOUT_DESTINATION },
       _count: { _all: true },
       _sum: { amountCents: true },
     });

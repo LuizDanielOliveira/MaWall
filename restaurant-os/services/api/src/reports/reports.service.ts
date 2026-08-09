@@ -12,6 +12,10 @@ import {
   TableSessionStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
+import {
+  PAYMENT_IN_WALLET,
+  PAYMENT_WITHOUT_DESTINATION,
+} from '../cash-registers/payment-destination';
 import { ORDER_ITEM_COGS_SELECT, resolveOrderItemCogs } from '../costing/cogs';
 import { PrismaService } from '../database/prisma.service';
 import { ReportQueryDto } from './dto/report-query.dto';
@@ -227,7 +231,7 @@ export class ReportsService {
       branchId,
       createdAt: this.between(range),
     };
-    const [grouped, inCash, reviewedOutside, pendingOutside] =
+    const [grouped, inCash, reviewedOutside, inWallet, pendingOutside] =
       await Promise.all([
         this.prisma.externalPaymentRecord.groupBy({
           by: ['method'],
@@ -250,19 +254,27 @@ export class ReportsService {
           },
           _sum: { amountCents: true },
         }),
+        // A CARTEIRA DA FILIAL É UMA LINHA, não um resto. Enquanto ela caía
+        // dentro de `pendingOutsideCents`, o dono lia como "pendente de revisão"
+        // um dinheiro que já tinha destino declarado — e a única tela capaz de
+        // apagar essa pendência mostrava zero. Fora dali sem linha própria seria
+        // pior ainda: o dinheiro sumiria da soma em vez de mudar de coluna.
         this.prisma.externalPaymentRecord.aggregate({
-          where: {
-            ...base,
-            cashRegisterId: null,
-            reviewedOutsideCashAt: null,
-            ignoredAt: null,
-          },
+          // `tenantId` explícito, além do que `base` já traz: o gate de escopo
+          // de tenant lê o call site e não resolve spread. Consulta de dinheiro
+          // é o último lugar onde vale "confie no spread".
+          where: { ...base, ...PAYMENT_IN_WALLET, tenantId: user.tenantId },
+          _sum: { amountCents: true },
+        }),
+        this.prisma.externalPaymentRecord.aggregate({
+          where: { ...base, ...PAYMENT_WITHOUT_DESTINATION },
           _sum: { amountCents: true },
         }),
       ]);
     const total = grouped.reduce((t, g) => t + (g._sum.amountCents ?? 0), 0);
     const inCashCents = inCash._sum.amountCents ?? 0;
     const reviewedOutsideCents = reviewedOutside._sum.amountCents ?? 0;
+    const inWalletCents = inWallet._sum.amountCents ?? 0;
     const pendingOutsideCents = pendingOutside._sum.amountCents ?? 0;
     return {
       period: { from: range.from, to: range.to },
@@ -271,8 +283,15 @@ export class ReportsService {
       reconciliation: {
         receivedCents: total,
         inCashRegisterCents: inCashCents,
-        outsideCashCents: reviewedOutsideCents + pendingOutsideCents,
+        // Os quatro destinos particionam o recebido: gaveta, conferido/ignorado
+        // fora, carteira e ainda-sem-destino. `outsideCashCents` continua sendo
+        // TUDO que não está numa gaveta, para que `recebido = em caixa + fora`
+        // continue fechando; a carteira só deixou de se esconder dentro do
+        // pendente.
+        outsideCashCents:
+          reviewedOutsideCents + inWalletCents + pendingOutsideCents,
         reviewedOutsideCents,
+        inWalletCents,
         pendingOutsideCents,
       },
       methods: Object.values(PaymentMethod)
@@ -1311,14 +1330,12 @@ export class ReportsService {
         orderBy: { openedAt: 'desc' },
       }),
       // Dinheiro que entrou sem caixa aberto e ainda não foi resolvido. É a
-      // linha que mais some de relatório e mais aparece na conferência.
+      // linha que mais some de relatório e mais aparece na conferência — e por
+      // isso ela usa a MESMA definição de "sem destino" da tela de Caixa. O
+      // dinheiro guardado na carteira JÁ foi resolvido: contá-lo aqui acendia um
+      // vermelho permanente no painel do dono, sem gesto nenhum capaz de apagá-lo.
       this.prisma.externalPaymentRecord.aggregate({
-        where: {
-          ...where,
-          cashRegisterId: null,
-          reviewedOutsideCashAt: null,
-          ignoredAt: null,
-        },
+        where: { ...where, ...PAYMENT_WITHOUT_DESTINATION },
         _sum: { amountCents: true },
         _count: true,
       }),

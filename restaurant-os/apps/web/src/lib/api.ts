@@ -1603,6 +1603,12 @@ export type PaymentsReport = {
     inCashRegisterCents: number;
     outsideCashCents: number;
     reviewedOutsideCents: number;
+    /**
+     * Dinheiro cujo destino foi a carteira da filial. Sai de dentro de
+     * `pendingOutsideCents` — dinheiro com destino nao e pendencia — e continua
+     * somando em `outsideCashCents`, que e tudo o que nao esta numa gaveta.
+     */
+    inWalletCents: number;
     pendingOutsideCents: number;
   };
   methods: Array<{

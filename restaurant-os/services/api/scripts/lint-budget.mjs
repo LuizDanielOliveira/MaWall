@@ -36,9 +36,9 @@ const projectDirectory = fileURLToPath(new URL('../', import.meta.url));
 
 const ruleBudgets = Object.freeze({
   '@typescript-eslint/no-unsafe-argument': 235,
-  '@typescript-eslint/no-unsafe-member-access': 290,
+  '@typescript-eslint/no-unsafe-member-access': 285,
   '@typescript-eslint/require-await': 230,
-  '@typescript-eslint/no-unsafe-assignment': 150,
+  '@typescript-eslint/no-unsafe-assignment': 148,
   '@typescript-eslint/no-unsafe-call': 58,
   '@typescript-eslint/no-unsafe-return': 34,
   '@typescript-eslint/no-base-to-string': 15,
