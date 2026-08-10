@@ -5,6 +5,7 @@ import {
   paymentIntentIdempotencyKey,
 } from "./payment-intent-idempotency.js";
 import { shouldEndSessionAfterRefreshFailure } from "./auth-refresh-policy.js";
+import type { EffectiveFeatureFlagsResponse } from "./effective-feature-flags.js";
 
 type QueryPrimitive = string | number | boolean | null | undefined;
 type QueryParams = Record<string, QueryPrimitive>;
@@ -679,13 +680,103 @@ export type IntegrationConnectionStatus =
 export type IntegrationSyncStatus =
   "PENDING" | "RUNNING" | "SUCCEEDED" | "PARTIAL" | "FAILED" | "CANCELLED";
 
+export type CursorPage<T> = {
+  items: T[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  /** Snapshot boundary held stable across every page in the cursor chain. */
+  asOf: string;
+};
+
+type CursorCompatiblePayload<T> = CursorPage<T> | T[] | { data: T[] };
+
+/**
+ * Keeps additive cursor reads compatible with the immediately previous API
+ * during an API-first rolling deploy. The fallback is deliberately one page:
+ * it never invents a continuation token or claims a server snapshot it did
+ * not receive.
+ */
+function normalizeCursorPage<T>(
+  payload: CursorCompatiblePayload<T>,
+): CursorPage<T> {
+  const fallbackAsOf = new Date().toISOString();
+  if (Array.isArray(payload)) {
+    return {
+      items: payload,
+      nextCursor: null,
+      hasMore: false,
+      asOf: fallbackAsOf,
+    };
+  }
+
+  if (payload && typeof payload === "object" && "items" in payload) {
+    const page = payload as Partial<CursorPage<T>>;
+    if (!Array.isArray(page.items)) {
+      throw new ApiError("Invalid cursor response", 502, payload);
+    }
+    const nextCursor =
+      typeof page.nextCursor === "string" ? page.nextCursor : null;
+    return {
+      items: page.items,
+      nextCursor,
+      hasMore:
+        typeof page.hasMore === "boolean" ? page.hasMore : nextCursor !== null,
+      asOf: typeof page.asOf === "string" ? page.asOf : fallbackAsOf,
+    };
+  }
+
+  if (payload && typeof payload === "object" && "data" in payload) {
+    const data = (payload as { data?: unknown }).data;
+    if (Array.isArray(data)) {
+      return {
+        items: data as T[],
+        nextCursor: null,
+        hasMore: false,
+        asOf: fallbackAsOf,
+      };
+    }
+  }
+
+  throw new ApiError("Invalid cursor response", 502, payload);
+}
+
+export type CursorQuery = {
+  pagination: "cursor";
+  limit?: number;
+  cursor?: string;
+};
+
+export type IntegrationProviderCapability =
+  | "orders"
+  | "store"
+  | "catalog"
+  | "reviews"
+  | "activity"
+  | "health"
+  | "settings";
+
+export type IntegrationProviderSetupField = {
+  key: string;
+  label: string;
+  type: "text" | "secret" | "select" | "multiline";
+  required: boolean;
+  configTarget: "config" | "secret";
+  options?: Array<{ value: string; label: string }>;
+};
+
 export type IntegrationProvider = {
   provider: string;
+  displayName: string;
   contractVersion: number;
   supportedVersions: number[];
   streams: string[];
   baselineStreams: string[];
   mode: IntegrationMode;
+  capabilities: IntegrationProviderCapability[];
+  setupSchema: {
+    version: 1;
+    fields: IntegrationProviderSetupField[];
+  };
 };
 
 export type IntegrationConnection = {
@@ -752,6 +843,37 @@ export type IntegrationSyncRun = {
   errorMessage: string | null;
   startedAt: string | null;
   finishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type IntegrationInboundReceipt = {
+  id: string;
+  providerEventId: string;
+  source: string;
+  status: string;
+  attempts: number;
+  errorCode: string | null;
+  receivedAt: string;
+  processedAt: string | null;
+  updatedAt: string;
+};
+
+export type IntegrationProviderCommand = {
+  id: string;
+  merchantRef: string | null;
+  externalId: string | null;
+  type: string;
+  status: string;
+  attempts: number;
+  maxAttempts: number;
+  lastError: string | null;
+  lastErrorAt: string | null;
+  nextAttemptAt: string | null;
+  providerRef: string | null;
+  respondedAt: string | null;
+  abandonReason: string | null;
+  requestedBy: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -945,9 +1067,7 @@ export type MerchantOpeningHours = {
  * rollback de deploy.
  */
 export type IntegrationAuthorityMode =
-  | "CONTROL_PLANE_READ"
-  | "ASSISTED_WRITE"
-  | "RESTAURANT_OS_SOR";
+  "CONTROL_PLANE_READ" | "ASSISTED_WRITE" | "RESTAURANT_OS_SOR";
 
 /**
  * O que a politica PRODUZ hoje, calculado no servidor pela MESMA funcao que o
@@ -1164,12 +1284,7 @@ export type CatalogPublicationPreview = {
  * parceiro NAO processou; desconhecido significa que pode ter processado.
  */
 export type CatalogPublicationOutcome =
-  | "PUBLISHED"
-  | "UNCHANGED"
-  | "REJECTED"
-  | "RETRYABLE"
-  | "UNKNOWN"
-  | "SKIPPED";
+  "PUBLISHED" | "UNCHANGED" | "REJECTED" | "RETRYABLE" | "UNKNOWN" | "SKIPPED";
 
 export type CatalogPublicationCategoryResult = {
   name: string;
@@ -2392,6 +2507,29 @@ export type Order = {
   channelLink?: OrderChannelSchedule | null;
 };
 
+/**
+ * Minimal, PII-free order projection used by the bounded auto-print feed.
+ * It intentionally is not an `Order`: callers must not assume that customer,
+ * totals, items, tenant or branch fields were transferred just to print a
+ * kitchen ticket.
+ */
+export type AutoPrintCandidateOrder = Pick<
+  Order,
+  "id" | "origin" | "status" | "sentAt"
+> & {
+  kitchenTickets: Array<{
+    id: string;
+    createdAt: string;
+    kitchenStation: { type: string } | null;
+  }>;
+};
+
+export type AutoPrintCandidate = {
+  ticketId: string;
+  candidateAt: string;
+  order: AutoPrintCandidateOrder;
+};
+
 /** Agendamento do pedido de canal, como a lista de pedidos o recebe. */
 export type OrderChannelSchedule = {
   /** 'IMMEDIATE' | 'SCHEDULED' do parceiro. Null = nao informado. */
@@ -2419,6 +2557,24 @@ export type OrdersPage = {
 };
 
 export type OrderOrigin = "INTERNAL" | "PUBLIC_LINK" | "IFOOD";
+
+export type OrdersSummary = {
+  asOf: string;
+  total: number;
+  byStatus: Partial<Record<OrderStatus, number>>;
+  byOrigin: Partial<Record<OrderOrigin, number>>;
+  awaitingChannel: number;
+  lateCount: number;
+};
+
+export type AwaitingChannelOrdersPage = CursorPage<AwaitingChannelOrder> & {
+  summary: {
+    total: number;
+    oldestCreatedAt: string | null;
+    overdueCount: number;
+    overdueAfterSeconds: number;
+  };
+};
 
 /** Lastro de estoque de um produto do cardapio. */
 export type StockCoverage = "OK" | "AT_RISK" | "OUT" | "UNTRACKED";
@@ -2690,12 +2846,7 @@ export type ChannelReview = {
  * aceita uma tentativa nova nesses tres, e so nesses tres.
  */
 export type ChannelReviewAnswerDelivery =
-  | "PENDING"
-  | "IN_FLIGHT"
-  | "SENT"
-  | "REJECTED"
-  | "FAILED"
-  | "ABANDONED";
+  "PENDING" | "IN_FLIGHT" | "SENT" | "REJECTED" | "FAILED" | "ABANDONED";
 
 /**
  * Resumo das avaliacoes. Todos os campos anulaveis: quando o parceiro nao
@@ -2783,11 +2934,7 @@ export type ChannelShippingQuote =
  * entregador que talvez nunca apareca.
  */
 export type ChannelDriverRequestStatus =
-  | "QUOTED"
-  | "REQUESTED"
-  | "ASSIGNED"
-  | "FAILED"
-  | "CANCELLED";
+  "QUOTED" | "REQUESTED" | "ASSIGNED" | "FAILED" | "CANCELLED";
 
 export type ChannelDriverRequest = {
   id: string;
@@ -2909,6 +3056,8 @@ export type IntegrationReadiness = {
 export type OrdersQuery = {
   status?: OrderStatus;
   origin?: OrderOrigin;
+  /** Public ID only; tenant/branch remain server-authoritative. */
+  connectionPublicId?: string;
   tableId?: string;
   tableSessionId?: string;
   search?: string;
@@ -2918,7 +3067,14 @@ export type OrdersQuery = {
   limit?: number;
   sort?: "recent" | "oldest" | "late" | "table" | "status";
   lateOnly?: boolean;
+  pagination?: "cursor" | "offset";
+  cursor?: string;
 };
+
+export type OrdersSummaryQuery = Pick<
+  OrdersQuery,
+  "status" | "origin" | "connectionPublicId" | "from" | "to" | "lateOnly"
+>;
 
 export type BillItem = {
   id: string;
@@ -4763,9 +4919,7 @@ export const api = {
       body: { email, password, remember },
     }).then(async (response) => {
       resetAuthSessionState();
-      return response.mfaRequired
-        ? response
-        : confirmCookieSession(response);
+      return response.mfaRequired ? response : confirmCookieSession(response);
     });
   },
 
@@ -4844,6 +4998,13 @@ export const api = {
 
   me(token?: string) {
     return apiFetch<AuthUser>("/auth/me", { token });
+  },
+
+  effectiveFeatureFlags(token: string) {
+    return apiFetch<EffectiveFeatureFlagsResponse>("/feature-flags/effective", {
+      token,
+      cache: "no-store",
+    });
   },
 
   logout() {
@@ -5530,6 +5691,27 @@ export const api = {
     return apiFetch<OrdersPage>("/orders", { token, query });
   },
 
+  ordersCursor(token: string, query: OrdersQuery = {}) {
+    return apiFetch<CursorCompatiblePayload<Order>>("/orders", {
+      token,
+      query: { ...query, pagination: "cursor" },
+    }).then((payload) => normalizeCursorPage(payload));
+  },
+
+  orderAutoPrintCandidates(
+    token: string,
+    query: { since: string; limit?: number; cursor?: string },
+  ) {
+    return apiFetch<CursorPage<AutoPrintCandidate>>(
+      "/orders/auto-print-candidates",
+      { token, query },
+    );
+  },
+
+  ordersSummary(token: string, query?: OrdersSummaryQuery) {
+    return apiFetch<OrdersSummary>("/orders/summary", { token, query });
+  },
+
   order(token: string, id: string) {
     return apiFetch<Order>(`/orders/${id}`, { token });
   },
@@ -5546,6 +5728,18 @@ export const api = {
   channelOrdersAwaiting(token: string) {
     return apiFetch<AwaitingChannelOrder[]>("/channel-orders/awaiting", {
       token,
+    });
+  },
+
+  channelOrdersAwaitingCursor(
+    token: string,
+    query: Omit<CursorQuery, "pagination"> & {
+      sort?: "oldest" | "recent";
+    } = {},
+  ) {
+    return apiFetch<AwaitingChannelOrdersPage>("/channel-orders/awaiting", {
+      token,
+      query: { ...query, pagination: "cursor" },
     });
   },
 
@@ -5716,10 +5910,13 @@ export const api = {
    * ASSINCRONO: o retorno REQUESTED significa "procurando", e so o evento
    * REQUEST_DRIVER_SUCCESS promove para ASSIGNED.
    */
-  requestChannelDriver(token: string, body: {
-    deliveryOrderId: string;
-    quoteId: string;
-  }) {
+  requestChannelDriver(
+    token: string,
+    body: {
+      deliveryOrderId: string;
+      quoteId: string;
+    },
+  ) {
     return apiFetch<ChannelDriverRequestResult>("/channel-shipping/requests", {
       method: "POST",
       token,
@@ -7147,10 +7344,50 @@ export const api = {
       { token },
     );
   },
+  integrationRunsCursor(
+    token: string,
+    publicId: string,
+    query: Omit<CursorQuery, "pagination"> = {},
+  ) {
+    return apiFetch<CursorCompatiblePayload<IntegrationSyncRun>>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/runs`,
+      { token, query: { ...query, pagination: "cursor" } },
+    ).then((payload) => normalizeCursorPage(payload));
+  },
   integrationReconciliationIssues(token: string, publicId: string) {
     return apiFetch<IntegrationReconciliationIssue[]>(
       `/integrations/connections/${encodeURIComponent(publicId)}/reconciliation/issues`,
       { token },
+    );
+  },
+  integrationReconciliationIssuesCursor(
+    token: string,
+    publicId: string,
+    query: Omit<CursorQuery, "pagination"> = {},
+  ) {
+    return apiFetch<CursorCompatiblePayload<IntegrationReconciliationIssue>>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/reconciliation/issues`,
+      { token, query: { ...query, pagination: "cursor" } },
+    ).then((payload) => normalizeCursorPage(payload));
+  },
+  integrationReceiptsCursor(
+    token: string,
+    publicId: string,
+    query: Omit<CursorQuery, "pagination"> = {},
+  ) {
+    return apiFetch<CursorPage<IntegrationInboundReceipt>>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/receipts`,
+      { token, query: { ...query, pagination: "cursor" } },
+    );
+  },
+  integrationCommandsCursor(
+    token: string,
+    publicId: string,
+    query: Omit<CursorQuery, "pagination"> = {},
+  ) {
+    return apiFetch<CursorPage<IntegrationProviderCommand>>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/commands`,
+      { token, query: { ...query, pagination: "cursor" } },
     );
   },
   integrationMappingSuggestions(token: string, publicId: string) {
@@ -7444,6 +7681,18 @@ export const api = {
       `/webhook-endpoints/${encodeURIComponent(endpointId)}/deliveries`,
       { token, query: { limit: 50, status } },
     );
+  },
+  webhookDeliveriesCursor(
+    token: string,
+    endpointId: string,
+    query: Omit<CursorQuery, "pagination"> & {
+      status?: WebhookDeliveryStatus;
+    } = {},
+  ) {
+    return apiFetch<CursorCompatiblePayload<WebhookDelivery>>(
+      `/webhook-endpoints/${encodeURIComponent(endpointId)}/deliveries`,
+      { token, query: { ...query, pagination: "cursor" } },
+    ).then((payload) => normalizeCursorPage(payload));
   },
   updateWebhookEndpoint(
     token: string,
@@ -8134,10 +8383,7 @@ export const api = {
 // ── Link publico de pedidos ────────────────────────────────────────────────
 
 export type PublicOrderTicketStatus =
-  | "PENDING_REVIEW"
-  | "ACCEPTED"
-  | "REJECTED"
-  | "EXPIRED";
+  "PENDING_REVIEW" | "ACCEPTED" | "REJECTED" | "EXPIRED";
 
 /** Uma linha do que o cliente montou, com preco CONGELADO no momento do pedido. */
 export type PublicOrderSnapshotLine = {

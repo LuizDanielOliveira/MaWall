@@ -232,8 +232,12 @@ export function StorefrontAlert({
   });
 
   const { data: channelData } = useQuery({
-    queryKey: ["channel-orders", "awaiting"],
-    queryFn: () => api.channelOrdersAwaiting(token as string),
+    queryKey: ["channel-orders", "awaiting", "cursor-v1", "oldest", 100],
+    queryFn: () =>
+      api.channelOrdersAwaitingCursor(token as string, {
+        limit: 100,
+        sort: "oldest",
+      }),
     enabled: Boolean(token) && canReview && canAcceptChannel,
     // Mesma rede de segurança do link: a materialização emite `order.created`
     // e o roteador de realtime invalida `orders`, mas o marketplace cancela
@@ -243,7 +247,7 @@ export function StorefrontAlert({
 
   const pending: IncomingCall[] = [
     ...(data ?? []).map(fromTicket),
-    ...(channelData ?? []).map(fromChannelOrder),
+    ...(channelData?.items ?? []).map(fromChannelOrder),
   ]
     // Mais antigo primeiro: quem espera há mais tempo é quem está mais perto de
     // ser cancelado pelo parceiro.
@@ -251,7 +255,16 @@ export function StorefrontAlert({
   const pendingIds = pending.map((call) => call.id).join(",");
   const waiting = pending.filter((call) => !answered.includes(call.id));
   const current = waiting[0] ?? null;
-  const queued = waiting.length - 1;
+  const pendingTotal =
+    (data?.length ?? 0) +
+    (channelData?.summary.total ?? channelData?.items.length ?? 0);
+  const answeredPending = pending.filter((call) =>
+    answered.includes(call.id),
+  ).length;
+  const queued = Math.max(
+    0,
+    pendingTotal - answeredPending - (current ? 1 : 0),
+  );
 
   // Poda: lembrar de bilhete que já saiu da fila só faria a lista crescer sem
   // fim numa tela que fica aberta o dia inteiro.

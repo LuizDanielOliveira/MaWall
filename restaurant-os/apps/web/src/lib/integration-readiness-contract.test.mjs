@@ -372,7 +372,13 @@ test("every widget string exists in BOTH catalogues", () => {
 test("every --ros token used by the readiness and widget styles flips in dark", () => {
   const tokens = read("../design-system/v2/tokens.css");
   const darkBlock = tokens.slice(tokens.indexOf('[data-theme="dark"]'));
-  const section = css.slice(css.indexOf(".integration-readiness {"));
+  const start = css.indexOf(".integration-readiness {");
+  const end = css.indexOf(".integration-authority > header > div {", start);
+  assert.ok(
+    start > -1 && end > start,
+    "secoes de prontidao e widget sem limite valido",
+  );
+  const section = css.slice(start, end);
   const used = new Set(
     [...section.matchAll(/var\(\s*(--ros-[a-z0-9-]+)/g)].map(
       (match) => match[1],
@@ -407,24 +413,32 @@ test("readiness comes before every other panel of the connection", () => {
   const authorityAt = center.indexOf("<IntegrationAuthorityPanel");
   const feesAt = center.indexOf("<ChannelFeesPanel");
   assert.ok(readinessAt > 0, "o centro precisa renderizar o checklist");
+  assert.match(
+    center,
+    /\{\(!hubExperience \|\|\s*activeTab === "overview" \|\|\s*activeTab === "health"\) &&\s*selected\.provider === "ifood" &&\s*selectedManifest\.capabilities\.has\("health"\) && \(\s*<IntegrationReadinessPanel/,
+    "o checklist iFood so pode montar nas superficies overview/health com capability health",
+  );
   assert.ok(
     readinessAt < authorityAt && readinessAt < feesAt,
     "o checklist tem que vir antes de autoridade e taxas: e ele que diz se algo funciona",
   );
 });
 
-test("the header badge carries readiness, not just connection status", () => {
-  // O badge le o MESMO checklist do painel (uma consulta, duas leituras).
-  assert.match(center, /useIntegrationReadiness\(\s*token,/);
+test("the header derives stalled state from selected health without an eager readiness query", () => {
+  // O checklist consulta sua rota apenas quando o painel iFood esta montado.
+  assert.doesNotMatch(center, /useIntegrationReadiness\(/);
   assert.match(panel, /useIntegrationReadiness\(token\)/);
   assert.match(readinessLib, /queryKey: \["integrations", "readiness"\]/);
-  // Canal que autentica mas nao recebe evento nao pode se anunciar saudavel.
+  // O header usa a saude ja carregada da conexao selecionada. Canal que
+  // autentica mas nao recebe evento nao pode se anunciar saudavel.
+  assert.match(center, /const selectedHealth =\s*health\.data\?\.find/);
+  assert.match(
+    center,
+    /selectedHealth &&\s*canRunIntegrationOperations\(selected\.status\) &&\s*isIntegrationDataStale\(selectedHealth\.lastSuccessfulSyncAt\)/,
+  );
   assert.match(center, /integrations\.center\.status\.notReceiving/);
-  assert.match(center, /readiness\.notReceiving/);
   assert.match(center, /is-stalled/);
   assert.match(css, /\.integration-status\.is-stalled \{/);
-  // O placar so aparece onde o checklist existe.
-  assert.match(center, /selected\.provider === "ifood" && readiness\.totalCount/);
   for (const [name, catalog] of [
     ["pt-BR", ptBR],
     ["en-US", enUS],

@@ -24,22 +24,29 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ApiError,
   api,
+  type CursorPage,
   type IntegrationConnection,
   type IntegrationAuthorityMode,
   type IntegrationAuthorityPolicy,
   type IntegrationDataHealth,
+  type IntegrationInboundReceipt,
   type IntegrationProvider,
+  type IntegrationProviderCommand,
+  type IntegrationReconciliationIssue,
+  type IntegrationSyncRun,
   type MerchantInterruption,
   type MerchantStatus,
   type MerchantStatusValidation,
   type MerchantUnavailable,
   type OpeningHoursDayOfWeek,
   type OpeningHoursShift,
+  type Order,
+  type OrdersSummary,
 } from "../../lib/api";
 import {
   buildChannelFeeConfigPatch,
@@ -64,17 +71,31 @@ import { CatalogPublicationPanel } from "./CatalogPublicationPanel";
 import { ChannelReviewsPanel } from "./ChannelReviewsPanel";
 import { ChannelWidgetSlot } from "./ChannelWidgetSlot";
 import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
-import {
-  useIntegrationReadiness,
-  type ReadinessAction,
-} from "../../lib/integration-readiness";
+import type { ReadinessAction } from "../../lib/integration-readiness";
 import { WebhookDeliveryPortal } from "./WebhookDeliveryPortal";
+import { IntegrationTabNav } from "./IntegrationTabNav";
+import { CursorPager } from "./CursorPager";
+import {
+  advanceCursor,
+  currentCursor,
+  INITIAL_CURSOR_WINDOW,
+  retreatCursor,
+  type CursorWindow,
+} from "./cursor-window";
+import {
+  coerceIntegrationTab,
+  resolveIntegrationProviderManifest,
+  type IntegrationTab,
+} from "./integration-hub-manifest";
+import { normalizeLegacyCursorPage } from "./legacy-cursor-page.js";
 import "../commercial/commercial.css";
 import "./integrations.css";
 
 type Props = {
   token: string | null;
   canManage: boolean;
+  /** Default is the proven legacy surface; Hub V2 is an explicit canary. */
+  experience?: "legacy" | "hub-v2";
   /**
    * Autoridade de CARDAPIO (menu.manage + product.view), distinta da de
    * configuracao: publicar muda preco e disponibilidade na loja do cliente, e
@@ -82,7 +103,11 @@ type Props = {
    * integracoes percorreria o ritual inteiro para receber 403 no fim.
    */
   canPublishMenu: boolean;
+  initialIntegrationPublicId?: string | null;
+  initialIntegrationTab?: IntegrationTab | null;
+  onRouteChange?: (publicId: string, tab: IntegrationTab) => void;
 };
+type ActivityView = "summary" | "receipts" | "commands" | "webhooks";
 type WizardDraft = {
   provider: string;
   displayName: string;
@@ -151,10 +176,45 @@ const providerPresentationKeys: Record<
   },
 };
 
-export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
+export function IntegrationCenter({
+  token,
+  canManage,
+  canPublishMenu,
+  experience = "legacy",
+  initialIntegrationPublicId = null,
+  initialIntegrationTab = null,
+  onRouteChange,
+}: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const hubExperience = experience === "hub-v2";
+  const [selectedId, setSelectedId] = useState<string | null>(
+    hubExperience ? initialIntegrationPublicId : null,
+  );
+  const [activeTab, setActiveTab] = useState<IntegrationTab>(
+    initialIntegrationTab ?? "overview",
+  );
+  const initialRouteRef = useRef({
+    publicId: initialIntegrationPublicId,
+    tab: initialIntegrationTab,
+  });
+  const [activityView, setActivityView] = useState<ActivityView>("summary");
+  const [runsWindow, setRunsWindow] = useState<CursorWindow>(() => ({
+    ...INITIAL_CURSOR_WINDOW,
+  }));
+  const [issuesWindow, setIssuesWindow] = useState<CursorWindow>(() => ({
+    ...INITIAL_CURSOR_WINDOW,
+  }));
+  const [receiptsWindow, setReceiptsWindow] = useState<CursorWindow>(() => ({
+    ...INITIAL_CURSOR_WINDOW,
+  }));
+  const [commandsWindow, setCommandsWindow] = useState<CursorWindow>(() => ({
+    ...INITIAL_CURSOR_WINDOW,
+  }));
+  const [ordersWindow, setOrdersWindow] = useState<CursorWindow>(() => ({
+    ...INITIAL_CURSOR_WINDOW,
+  }));
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState(1);
   const [draft, setDraft] = useState<WizardDraft>(emptyDraft);
@@ -164,6 +224,16 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
     connectionId: string;
     reason: string;
   } | null>(null);
+
+  const resetConnectionWindows = useCallback(() => {
+    setActivityView("summary");
+    setRunsWindow({ ...INITIAL_CURSOR_WINDOW });
+    setIssuesWindow({ ...INITIAL_CURSOR_WINDOW });
+    setReceiptsWindow({ ...INITIAL_CURSOR_WINDOW });
+    setCommandsWindow({ ...INITIAL_CURSOR_WINDOW });
+    setOrdersWindow({ ...INITIAL_CURSOR_WINDOW });
+    setSelectedOrderId(null);
+  }, []);
 
   const providers = useQuery({
     queryKey: ["integrations", "providers"],
@@ -183,19 +253,6 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
     enabled: Boolean(token && canManage),
     staleTime: 30_000,
   });
-  /**
-   * O MESMO checklist que o painel de prontidao mostra, lido aqui para o badge
-   * do cabecalho. Mesma `queryKey`, entao e uma requisicao so.
-   *
-   * Existe porque "Ativa" sozinho ja enganou o dono desta conta: o badge ficou
-   * verde por horas enquanto o canal nao recebia um evento sequer. Status de
-   * conexao e credencial que autentica; nao e loja funcionando.
-   */
-  const readiness = useIntegrationReadiness(
-    token,
-    Boolean(connections.data?.some((item) => item.provider === "ifood")),
-  );
-
   const selected = useMemo(
     () =>
       connections.data?.find((item) => item.publicId === selectedId) ?? null,
@@ -203,34 +260,285 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
   );
   const selectedHealth =
     health.data?.find((item) => item.publicId === selectedId) ?? null;
+  const selectedManifest = useMemo(
+    () =>
+      selected
+        ? resolveIntegrationProviderManifest(
+            selected.provider,
+            providers.data ?? [],
+          )
+        : null,
+    [providers.data, selected],
+  );
+  const runsCursor = currentCursor(runsWindow);
+  const issuesCursor = currentCursor(issuesWindow);
+  const receiptsCursor = currentCursor(receiptsWindow);
+  const commandsCursor = currentCursor(commandsWindow);
+  const ordersCursor = currentCursor(ordersWindow);
+  const activityAvailable =
+    selectedManifest?.capabilities.has("activity") ?? false;
+  const ordersAvailable = selectedManifest?.capabilities.has("orders") ?? false;
+  const activityViews: readonly ActivityView[] =
+    selectedManifest?.source === "server"
+      ? ["summary", "receipts", "commands", "webhooks"]
+      : ["summary", "webhooks"];
+  const replaceHubRoot = useCallback(() => {
+    if (window.location.pathname !== "/app/integrations") {
+      window.history.replaceState(
+        { restaurantOsDashboard: true },
+        "",
+        "/app/integrations",
+      );
+      window.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: { restaurantOsDashboard: true },
+        }),
+      );
+    }
+  }, []);
 
   useEffect(() => {
+    // So uma resposta autoritativa pode declarar que o publicId nao existe.
+    // Pending/error preservam o deep link para nao transformar falha de rede
+    // em navegacao destrutiva.
+    if (!connections.isSuccess) return;
     if (!connections.data?.length) {
+      resetConnectionWindows();
       setSelectedId(null);
+      setActiveTab("overview");
+      if (hubExperience && initialIntegrationPublicId) replaceHubRoot();
+      return;
+    }
+    if (!hubExperience && !selectedId) {
+      resetConnectionWindows();
+      setSelectedId(connections.data[0]?.publicId ?? null);
       return;
     }
     if (
-      !selectedId ||
+      selectedId &&
       !connections.data.some((item) => item.publicId === selectedId)
     ) {
-      setSelectedId(connections.data[0]?.publicId ?? null);
+      resetConnectionWindows();
+      setSelectedId(null);
+      setActiveTab("overview");
+      if (hubExperience) replaceHubRoot();
     }
-  }, [connections.data, selectedId]);
+  }, [
+    connections.data,
+    connections.isSuccess,
+    hubExperience,
+    initialIntegrationPublicId,
+    replaceHubRoot,
+    resetConnectionWindows,
+    selectedId,
+  ]);
+
+  useEffect(() => {
+    if (!hubExperience) return;
+    const previous = initialRouteRef.current;
+    if (previous.publicId !== initialIntegrationPublicId) {
+      resetConnectionWindows();
+      setSelectedId(initialIntegrationPublicId);
+    }
+    if (previous.tab !== initialIntegrationTab && initialIntegrationTab) {
+      setActiveTab(initialIntegrationTab);
+    }
+    initialRouteRef.current = {
+      publicId: initialIntegrationPublicId,
+      tab: initialIntegrationTab,
+    };
+  }, [
+    initialIntegrationPublicId,
+    initialIntegrationTab,
+    hubExperience,
+    resetConnectionWindows,
+  ]);
+
+  useEffect(() => {
+    if (!hubExperience || !selected || !selectedManifest) return;
+    const requested = initialIntegrationTab ?? activeTab;
+    const nextTab = coerceIntegrationTab(requested, selectedManifest);
+    if (activeTab !== nextTab) setActiveTab(nextTab);
+    if (requested === nextTab) return;
+
+    const canonicalPath = `/app/integrations/${encodeURIComponent(
+      selected.publicId,
+    )}/${nextTab}`;
+    if (window.location.pathname !== canonicalPath) {
+      window.history.replaceState(
+        { restaurantOsDashboard: true },
+        "",
+        canonicalPath,
+      );
+      window.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: { restaurantOsDashboard: true },
+        }),
+      );
+    }
+  }, [
+    activeTab,
+    hubExperience,
+    initialIntegrationTab,
+    selected,
+    selectedManifest,
+  ]);
 
   const runs = useQuery({
-    queryKey: ["integrations", selectedId, "runs"],
-    queryFn: () => api.integrationRuns(token as string, selectedId as string),
-    enabled: Boolean(token && canManage && selectedId),
+    queryKey: [
+      "integrations",
+      selectedId,
+      "runs",
+      experience,
+      runsCursor ?? "first",
+    ],
+    queryFn: async () =>
+      hubExperience
+        ? api.integrationRunsCursor(token as string, selectedId as string, {
+            limit: 25,
+            cursor: runsCursor ?? undefined,
+          })
+        : normalizeLegacyCursorPage(
+            await api.integrationRuns(token as string, selectedId as string),
+          ),
+    enabled: Boolean(
+      token &&
+      canManage &&
+      selectedId &&
+      (!hubExperience ||
+        (activityAvailable &&
+          activeTab === "activity" &&
+          activityView === "summary")),
+    ),
     staleTime: 15_000,
   });
   const issues = useQuery({
-    queryKey: ["integrations", selectedId, "issues"],
+    queryKey: [
+      "integrations",
+      selectedId,
+      "issues",
+      experience,
+      issuesCursor ?? "first",
+    ],
+    queryFn: async () =>
+      hubExperience
+        ? api.integrationReconciliationIssuesCursor(
+            token as string,
+            selectedId as string,
+            { limit: 25, cursor: issuesCursor ?? undefined },
+          )
+        : normalizeLegacyCursorPage(
+            await api.integrationReconciliationIssues(
+              token as string,
+              selectedId as string,
+            ),
+          ),
+    enabled: Boolean(
+      token &&
+      canManage &&
+      selectedId &&
+      (!hubExperience ||
+        (activityAvailable &&
+          activeTab === "activity" &&
+          activityView === "summary")),
+    ),
+    staleTime: 15_000,
+  });
+  const receipts = useQuery({
+    queryKey: [
+      "integrations",
+      selectedId,
+      "receipts",
+      receiptsCursor ?? "first",
+    ],
     queryFn: () =>
-      api.integrationReconciliationIssues(
-        token as string,
-        selectedId as string,
-      ),
-    enabled: Boolean(token && canManage && selectedId),
+      api.integrationReceiptsCursor(token as string, selectedId as string, {
+        limit: 25,
+        cursor: receiptsCursor ?? undefined,
+      }),
+    enabled: Boolean(
+      token &&
+      canManage &&
+      selectedId &&
+      hubExperience &&
+      activityAvailable &&
+      selectedManifest?.source === "server" &&
+      activeTab === "activity" &&
+      activityView === "receipts",
+    ),
+    staleTime: 15_000,
+  });
+  const commands = useQuery({
+    queryKey: [
+      "integrations",
+      selectedId,
+      "commands",
+      commandsCursor ?? "first",
+    ],
+    queryFn: () =>
+      api.integrationCommandsCursor(token as string, selectedId as string, {
+        limit: 25,
+        cursor: commandsCursor ?? undefined,
+      }),
+    enabled: Boolean(
+      token &&
+      canManage &&
+      selectedId &&
+      hubExperience &&
+      activityAvailable &&
+      selectedManifest?.source === "server" &&
+      activeTab === "activity" &&
+      activityView === "commands",
+    ),
+    staleTime: 15_000,
+  });
+  const integrationOrders = useQuery({
+    queryKey: ["integrations", selectedId, "orders", ordersCursor ?? "first"],
+    queryFn: () =>
+      api.ordersCursor(token as string, {
+        connectionPublicId: selectedId as string,
+        limit: 25,
+        sort: "recent",
+        cursor: ordersCursor ?? undefined,
+      }),
+    enabled: Boolean(
+      token &&
+      canManage &&
+      selectedId &&
+      hubExperience &&
+      ordersAvailable &&
+      activeTab === "orders",
+    ),
+    staleTime: 15_000,
+  });
+  const integrationOrdersSummary = useQuery({
+    queryKey: ["integrations", selectedId, "orders-summary"],
+    queryFn: () =>
+      api.ordersSummary(token as string, {
+        connectionPublicId: selectedId as string,
+      }),
+    enabled: Boolean(
+      token &&
+      canManage &&
+      selectedId &&
+      hubExperience &&
+      ordersAvailable &&
+      activeTab === "orders",
+    ),
+    staleTime: 15_000,
+  });
+  const integrationOrderDetail = useQuery({
+    queryKey: ["integrations", selectedId, "order-detail", selectedOrderId],
+    queryFn: () => api.order(token as string, selectedOrderId as string),
+    enabled: Boolean(
+      token &&
+      canManage &&
+      selectedId &&
+      hubExperience &&
+      ordersAvailable &&
+      activeTab === "orders" &&
+      selectedOrderId,
+    ),
     staleTime: 15_000,
   });
 
@@ -269,6 +577,7 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
       setWizardOpen(false);
       setWizardStep(1);
       setDraft(emptyDraft);
+      resetConnectionWindows();
       setSelectedId(created.publicId);
       invalidate();
     },
@@ -409,7 +718,40 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
   });
 
   function invalidate() {
-    void queryClient.invalidateQueries({ queryKey: ["integrations"] });
+    const exactKeys: Array<readonly unknown[]> = [
+      ["integrations", "connections"],
+      ["integrations", "data-health"],
+      ["integrations", "readiness"],
+    ];
+    if (selectedId) {
+      exactKeys.push(["integrations", selectedId, "orders-summary"]);
+      exactKeys.push(["integrations", selectedId, "mapping-suggestions"]);
+    }
+    const pagedPrefixes: Array<readonly unknown[]> = selectedId
+      ? [
+          ["integrations", selectedId, "runs"],
+          ["integrations", selectedId, "issues"],
+          ["integrations", selectedId, "receipts"],
+          ["integrations", selectedId, "commands"],
+          ["integrations", selectedId, "orders"],
+        ]
+      : [];
+    void Promise.all([
+      ...exactKeys.map((queryKey) =>
+        queryClient.invalidateQueries({
+          queryKey,
+          exact: true,
+          refetchType: "active",
+        }),
+      ),
+      ...pagedPrefixes.map((queryKey) =>
+        queryClient.invalidateQueries({
+          queryKey,
+          exact: false,
+          refetchType: "active",
+        }),
+      ),
+    ]);
   }
   function showError(value: unknown) {
     setNotice(null);
@@ -424,6 +766,47 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
     setWizardStep(1);
     setError(null);
     setWizardOpen(true);
+  }
+
+  function openConnection(publicId: string, requestedTab: IntegrationTab) {
+    const connection = connections.data?.find(
+      (item) => item.publicId === publicId,
+    );
+    if (!connection) return;
+    const manifest = resolveIntegrationProviderManifest(
+      connection.provider,
+      providers.data ?? [],
+    );
+    const nextTab = coerceIntegrationTab(requestedTab, manifest);
+    if (publicId !== selectedId) resetConnectionWindows();
+    setSelectedId(publicId);
+    setActiveTab(nextTab);
+    if (!hubExperience) return;
+    if (onRouteChange) {
+      onRouteChange(publicId, nextTab);
+      return;
+    }
+    const nextPath = `/app/integrations/${encodeURIComponent(publicId)}/${nextTab}`;
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({ restaurantOsDashboard: true }, "", nextPath);
+    }
+  }
+
+  function openHub() {
+    if (!hubExperience) return;
+    resetConnectionWindows();
+    setSelectedId(null);
+    setActiveTab("overview");
+    setReplayDraft(null);
+    const nextPath = "/app/integrations";
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({ restaurantOsDashboard: true }, "", nextPath);
+      window.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: { restaurantOsDashboard: true },
+        }),
+      );
+    }
   }
 
   if (!canManage) {
@@ -466,7 +849,7 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
     (item) =>
       item.status === "ACTIVE" &&
       item.openIssues === 0 &&
-      item.reconciliation.status === "PASSED",
+      item.reconciliation?.status === "PASSED",
   ).length;
 
   return (
@@ -565,44 +948,86 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
           </button>
         </section>
       ) : (
-        <div className="integration-shell">
-          <nav
-            className="integration-list"
-            aria-label={t("integrations.center.connectionsNavAria")}
-          >
-            {connections.data?.map((connection) => (
-              <button
-                key={connection.publicId}
-                className={
-                  selectedId === connection.publicId ? "is-active" : ""
-                }
-                aria-current={
-                  selectedId === connection.publicId ? "true" : undefined
-                }
-                onClick={() => setSelectedId(connection.publicId)}
-              >
-                <span
-                  className={`integration-dot is-${connection.status.toLowerCase()}`}
-                />
-                <span>
-                  <strong>{connection.displayName}</strong>
-                  <small>{providerTitle(t, connection.provider)}</small>
-                </span>
-                <em>{connectionStatus(t, connection.status)}</em>
-              </button>
-            ))}
-          </nav>
+        <div
+          className={`integration-shell ${
+            hubExperience
+              ? selected
+                ? "is-detail"
+                : "is-hub"
+              : "is-detail is-legacy"
+          }`}
+        >
+          {(!hubExperience || !selected) && (
+            <nav
+              className="integration-list"
+              aria-label={t("integrations.center.connectionsNavAria")}
+            >
+              {connections.data?.map((connection) => {
+                const manifest = resolveIntegrationProviderManifest(
+                  connection.provider,
+                  providers.data ?? [],
+                );
+                return (
+                  <button
+                    key={connection.publicId}
+                    className={
+                      !hubExperience && selectedId === connection.publicId
+                        ? "is-active"
+                        : undefined
+                    }
+                    aria-current={
+                      !hubExperience && selectedId === connection.publicId
+                        ? "true"
+                        : undefined
+                    }
+                    onClick={() =>
+                      openConnection(connection.publicId, "overview")
+                    }
+                  >
+                    <span
+                      className={`integration-dot is-${connection.status.toLowerCase()}`}
+                    />
+                    <span>
+                      <strong>{connection.displayName}</strong>
+                      <small>
+                        {manifest.displayName ??
+                          providerTitle(t, connection.provider)}
+                      </small>
+                    </span>
+                    <em>{connectionStatus(t, connection.status)}</em>
+                    {hubExperience && (
+                      <span className="integration-list-open">
+                        {t("integrations.center.hub.openConnection")}
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
 
-          {selected && (
+          {selected && selectedManifest && (
             <section
               className="integration-detail"
               aria-labelledby="integration-detail-title"
             >
               <header>
                 <div>
+                  {hubExperience && (
+                    <button
+                      type="button"
+                      className="integration-back-link"
+                      onClick={openHub}
+                    >
+                      <ArrowLeft size={14} aria-hidden="true" />
+                      {t("integrations.center.hub.backToHub")}
+                    </button>
+                  )}
                   <span>
-                    {providerTitle(t, selected.provider)} · adapter v
-                    {selected.adapterVersion} ·{" "}
+                    {selectedManifest.displayName ??
+                      providerTitle(t, selected.provider)}{" "}
+                    · adapter v{selected.adapterVersion} ·{" "}
                     {selected.mode === "SHADOW_READ_ONLY"
                       ? t("integrations.center.detail.shadowReadOnly")
                       : t("integrations.center.detail.readOnly")}
@@ -617,19 +1042,12 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
                       : t("integrations.center.detail.defaultReadiness")}
                   </p>
                 </div>
-                {/* O badge carrega PRONTIDAO, nao so estado de conexao.
-                    "Ativa" e verdade sobre a credencial e mentira sobre a
-                    loja quando nao entra evento ha horas — foi exatamente
-                    assim que esta tela enganou o dono. O placar so aparece
-                    onde o checklist existe (iFood), senao seria um numero
-                    inventado para os outros provedores. */}
                 {(() => {
-                  const hasChecklist =
-                    selected.provider === "ifood" && readiness.totalCount > 0;
-                  const stalled =
-                    hasChecklist &&
-                    readiness.notReceiving &&
-                    canRunIntegrationOperations(selected.status);
+                  const stalled = Boolean(
+                    selectedHealth &&
+                    canRunIntegrationOperations(selected.status) &&
+                    isIntegrationDataStale(selectedHealth.lastSuccessfulSyncAt),
+                  );
                   return (
                     <div className="integration-status-stack">
                       <span
@@ -643,155 +1061,164 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
                             })
                           : connectionStatus(t, selected.status)}
                       </span>
-                      {hasChecklist && (
-                        <span className="integration-status-score">
-                          {t("integrations.center.readiness.score", {
-                            ready: readiness.readyCount,
-                            total: readiness.totalCount,
-                          })}
-                        </span>
-                      )}
                     </div>
                   );
                 })()}
               </header>
 
-              <div className="integration-actions">
-                {selected.status === "DRAFT" ? (
-                  <>
-                    <button
-                      className="cust-primary"
-                      onClick={() => testConnection.mutate(selected)}
-                      disabled={testConnection.isPending}
-                    >
-                      <Gauge size={14} />{" "}
-                      {testConnection.isPending
-                        ? t("integrations.center.actions.testing")
-                        : t("integrations.center.actions.testBeforeActivate")}
-                    </button>
+              {hubExperience && (
+                <IntegrationTabNav
+                  activeTab={activeTab}
+                  tabs={selectedManifest.tabs}
+                  hrefFor={(tab) =>
+                    `/app/integrations/${encodeURIComponent(
+                      selected.publicId,
+                    )}/${tab}`
+                  }
+                  onSelect={(tab) => openConnection(selected.publicId, tab)}
+                />
+              )}
+
+              {(!hubExperience ||
+                activeTab === "overview" ||
+                activeTab === "settings") && (
+                <div className="integration-actions">
+                  {selected.status === "DRAFT" ? (
+                    <>
+                      <button
+                        className="cust-primary"
+                        onClick={() => testConnection.mutate(selected)}
+                        disabled={testConnection.isPending}
+                      >
+                        <Gauge size={14} />{" "}
+                        {testConnection.isPending
+                          ? t("integrations.center.actions.testing")
+                          : t("integrations.center.actions.testBeforeActivate")}
+                      </button>
+                      <div className="integration-operation-lock" role="status">
+                        <AlertTriangle size={14} />
+                        <span>
+                          <strong>
+                            {t(
+                              "integrations.center.actions.validationRequired",
+                            )}
+                          </strong>
+                          {t(
+                            "integrations.center.actions.validationRequiredBody",
+                          )}
+                        </span>
+                      </div>
+                    </>
+                  ) : canRunIntegrationOperations(selected.status) ? (
+                    <>
+                      <button
+                        className="cust-ghost"
+                        onClick={() => testConnection.mutate(selected)}
+                        disabled={testConnection.isPending}
+                      >
+                        <Gauge size={14} />{" "}
+                        {testConnection.isPending
+                          ? t("integrations.center.actions.testing")
+                          : t("integrations.center.actions.testConnection")}
+                      </button>
+                      <button
+                        className="cust-primary"
+                        onClick={() => sync.mutate(selected)}
+                        disabled={sync.isPending}
+                      >
+                        <RotateCw size={14} />{" "}
+                        {sync.isPending
+                          ? t("integrations.center.actions.syncing")
+                          : t("integrations.center.actions.sync", {
+                              stream: streamLabel(t, selected.provider),
+                            })}
+                      </button>
+                      <button
+                        className="cust-ghost"
+                        onClick={() =>
+                          setReplayDraft({
+                            connectionId: selected.publicId,
+                            reason: "",
+                          })
+                        }
+                        disabled={replay.isPending}
+                      >
+                        <RefreshCcw size={14} />{" "}
+                        {t("integrations.center.actions.fullReplay")}
+                      </button>
+                    </>
+                  ) : (
                     <div className="integration-operation-lock" role="status">
                       <AlertTriangle size={14} />
                       <span>
                         <strong>
-                          {t(
-                            "integrations.center.actions.validationRequired",
-                          )}
+                          {selected.status === "PAUSED"
+                            ? t("integrations.center.actions.pausedLock")
+                            : t("integrations.center.actions.disconnectedLock")}
                         </strong>
-                        {t(
-                          "integrations.center.actions.validationRequiredBody",
-                        )}
+                        {t("integrations.center.actions.lockBody")}
                       </span>
                     </div>
-                  </>
-                ) : canRunIntegrationOperations(selected.status) ? (
-                  <>
-                    <button
-                      className="cust-ghost"
-                      onClick={() => testConnection.mutate(selected)}
-                      disabled={testConnection.isPending}
-                    >
-                      <Gauge size={14} />{" "}
-                      {testConnection.isPending
-                        ? t("integrations.center.actions.testing")
-                        : t("integrations.center.actions.testConnection")}
-                    </button>
+                  )}
+                  {selected.status === "PAUSED" && (
                     <button
                       className="cust-primary"
-                      onClick={() => sync.mutate(selected)}
-                      disabled={sync.isPending}
-                    >
-                      <RotateCw size={14} />{" "}
-                      {sync.isPending
-                        ? t("integrations.center.actions.syncing")
-                        : t("integrations.center.actions.sync", {
-                            stream: streamLabel(t, selected.provider),
-                          })}
-                    </button>
-                    <button
-                      className="cust-ghost"
-                      onClick={() =>
-                        setReplayDraft({
-                          connectionId: selected.publicId,
-                          reason: "",
-                        })
-                      }
-                      disabled={replay.isPending}
-                    >
-                      <RefreshCcw size={14} />{" "}
-                      {t("integrations.center.actions.fullReplay")}
-                    </button>
-                  </>
-                ) : (
-                  <div className="integration-operation-lock" role="status">
-                    <AlertTriangle size={14} />
-                    <span>
-                      <strong>
-                        {selected.status === "PAUSED"
-                          ? t("integrations.center.actions.pausedLock")
-                          : t("integrations.center.actions.disconnectedLock")}
-                      </strong>
-                      {t("integrations.center.actions.lockBody")}
-                    </span>
-                  </div>
-                )}
-                {selected.status === "PAUSED" && (
-                  <button
-                    className="cust-primary"
-                    onClick={() =>
-                      updateStatus.mutate({
-                        connection: selected,
-                        status: "DRAFT",
-                      })
-                    }
-                    disabled={updateStatus.isPending}
-                  >
-                    <RotateCw size={14} />{" "}
-                    {t("integrations.center.actions.prepareResume")}
-                  </button>
-                )}
-                <button
-                  className="cust-ghost"
-                  onClick={() => reconcile.mutate(selected)}
-                  disabled={reconcile.isPending}
-                >
-                  <ShieldCheck size={14} />{" "}
-                  {t("integrations.center.actions.reconcile")}
-                </button>
-                {selected.status !== "PAUSED" &&
-                  selected.status !== "DISCONNECTED" && (
-                    <button
-                      className="cust-ghost"
                       onClick={() =>
                         updateStatus.mutate({
                           connection: selected,
-                          status: "PAUSED",
+                          status: "DRAFT",
                         })
                       }
                       disabled={updateStatus.isPending}
                     >
-                      <Pause size={14} />{" "}
-                      {t("integrations.center.actions.pause")}
+                      <RotateCw size={14} />{" "}
+                      {t("integrations.center.actions.prepareResume")}
                     </button>
                   )}
-                {selected.status !== "DISCONNECTED" && (
                   <button
-                    className="cust-danger"
-                    onClick={() =>
-                      window.confirm(
-                        t("integrations.center.actions.disconnectConfirm"),
-                      ) &&
-                      updateStatus.mutate({
-                        connection: selected,
-                        status: "DISCONNECTED",
-                      })
-                    }
-                    disabled={updateStatus.isPending}
+                    className="cust-ghost"
+                    onClick={() => reconcile.mutate(selected)}
+                    disabled={reconcile.isPending}
                   >
-                    <Unplug size={14} />{" "}
-                    {t("integrations.center.actions.disconnect")}
+                    <ShieldCheck size={14} />{" "}
+                    {t("integrations.center.actions.reconcile")}
                   </button>
-                )}
-              </div>
+                  {selected.status !== "PAUSED" &&
+                    selected.status !== "DISCONNECTED" && (
+                      <button
+                        className="cust-ghost"
+                        onClick={() =>
+                          updateStatus.mutate({
+                            connection: selected,
+                            status: "PAUSED",
+                          })
+                        }
+                        disabled={updateStatus.isPending}
+                      >
+                        <Pause size={14} />{" "}
+                        {t("integrations.center.actions.pause")}
+                      </button>
+                    )}
+                  {selected.status !== "DISCONNECTED" && (
+                    <button
+                      className="cust-danger"
+                      onClick={() =>
+                        window.confirm(
+                          t("integrations.center.actions.disconnectConfirm"),
+                        ) &&
+                        updateStatus.mutate({
+                          connection: selected,
+                          status: "DISCONNECTED",
+                        })
+                      }
+                      disabled={updateStatus.isPending}
+                    >
+                      <Unplug size={14} />{" "}
+                      {t("integrations.center.actions.disconnect")}
+                    </button>
+                  )}
+                </div>
+              )}
 
               {replayDraft?.connectionId === selected.publicId && (
                 <section
@@ -862,23 +1289,31 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
 
                   E leitura do TENANT (nao da conexao selecionada), entao nao
                   leva `key`: trocar de conexao nao invalida o checklist. */}
-              {selected.provider === "ifood" && (
-                <IntegrationReadinessPanel
-                  token={token as string}
-                  busyAction={
-                    sync.isPending ? "sync" : testConnection.isPending ? "test" : null
-                  }
-                  onAction={(action: ReadinessAction) => {
-                    // O checklist propoe; quem decide se a operacao pode rodar
-                    // continua sendo a mesma regra dos botoes de cima. Sem
-                    // isto, um atalho daqui furaria a trava de conexao
-                    // pausada/desconectada.
-                    if (!canRunIntegrationOperations(selected.status)) return;
-                    if (action === "sync") sync.mutate(selected);
-                    if (action === "test") testConnection.mutate(selected);
-                  }}
-                />
-              )}
+              {(!hubExperience ||
+                activeTab === "overview" ||
+                activeTab === "health") &&
+                selected.provider === "ifood" &&
+                selectedManifest.capabilities.has("health") && (
+                  <IntegrationReadinessPanel
+                    token={token as string}
+                    busyAction={
+                      sync.isPending
+                        ? "sync"
+                        : testConnection.isPending
+                          ? "test"
+                          : null
+                    }
+                    onAction={(action: ReadinessAction) => {
+                      // O checklist propoe; quem decide se a operacao pode rodar
+                      // continua sendo a mesma regra dos botoes de cima. Sem
+                      // isto, um atalho daqui furaria a trava de conexao
+                      // pausada/desconectada.
+                      if (!canRunIntegrationOperations(selected.status)) return;
+                      if (action === "sync") sync.mutate(selected);
+                      if (action === "test") testConnection.mutate(selected);
+                    }}
+                  />
+                )}
 
               {/* "Quem manda em que": a matriz de autoridade DESTA conexao.
                   Vem primeiro porque e ela que decide se qualquer coisa
@@ -887,42 +1322,9 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
                   iFood: a matriz e consultada no caminho generico de pedidos
                   (linkChannelOrders), que serve qualquer provedor. `key` zera
                   o rascunho ao trocar de conexao, como nos outros paineis. */}
-              <IntegrationAuthorityPanel
-                key={`authority-${selected.publicId}`}
-                token={token as string}
-                connection={selected}
-                onNotice={(message) => {
-                  setNotice(message);
-                  setError(null);
-                }}
-                onError={showError}
-              />
-
-              {/* Taxas so fazem sentido onde ha marketplace cobrando: para o
-                  iFood elas alimentam a estimativa financeira do relatorio de
-                  canais. `key` zera o rascunho ao trocar de conexao — sem
-                  isso o texto digitado numa loja vazaria para a outra. */}
-              {selected.provider === "ifood" && (
-                <ChannelFeesPanel
-                  key={selected.publicId}
-                  token={token as string}
-                  connection={selected}
-                  onSaved={(message) => {
-                    setNotice(message);
-                    setError(null);
-                    invalidate();
-                  }}
-                  onError={showError}
-                />
-              )}
-
-              {/* "Loja no iFood": estado, pausa e horarios DA LOJA no
-                  parceiro — leitura ao vivo por conexao. `key` zera rascunho
-                  de pausa/horarios ao trocar de conexao, pelo mesmo motivo do
-                  painel de taxas. */}
-              {selected.provider === "ifood" && (
-                <ChannelMerchantPanel
-                  key={`merchant-${selected.publicId}`}
+              {(!hubExperience || activeTab === "settings") && (
+                <IntegrationAuthorityPanel
+                  key={`authority-${selected.publicId}`}
                   token={token as string}
                   connection={selected}
                   onNotice={(message) => {
@@ -933,7 +1335,48 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
                 />
               )}
 
-              <DataHealthCard health={selectedHealth} connection={selected} />
+              {/* Taxas so fazem sentido onde ha marketplace cobrando: para o
+                  iFood elas alimentam a estimativa financeira do relatorio de
+                  canais. `key` zera o rascunho ao trocar de conexao — sem
+                  isso o texto digitado numa loja vazaria para a outra. */}
+              {(!hubExperience || activeTab === "settings") &&
+                selectedManifest.capabilities.has("store") && (
+                  <ChannelFeesPanel
+                    key={selected.publicId}
+                    token={token as string}
+                    connection={selected}
+                    onSaved={(message) => {
+                      setNotice(message);
+                      setError(null);
+                      invalidate();
+                    }}
+                    onError={showError}
+                  />
+                )}
+
+              {/* "Loja no iFood": estado, pausa e horarios DA LOJA no
+                  parceiro — leitura ao vivo por conexao. `key` zera rascunho
+                  de pausa/horarios ao trocar de conexao, pelo mesmo motivo do
+                  painel de taxas. */}
+              {(!hubExperience || activeTab === "store") &&
+                selectedManifest.capabilities.has("store") && (
+                  <ChannelMerchantPanel
+                    key={`merchant-${selected.publicId}`}
+                    token={token as string}
+                    connection={selected}
+                    onNotice={(message) => {
+                      setNotice(message);
+                      setError(null);
+                    }}
+                    onError={showError}
+                  />
+                )}
+
+              {(!hubExperience ||
+                activeTab === "overview" ||
+                activeTab === "health") && (
+                <DataHealthCard health={selectedHealth} connection={selected} />
+              )}
 
               {/* A URL que o lojista precisa CADASTRAR no Portal. Vem antes
                   do checklist porque e o item que o checklist manda fazer e
@@ -941,26 +1384,32 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
                   primeiro evento chegar, e sem esta caixa nenhuma tela do
                   sistema dizia QUAL e a URL — nem o host, nem o publicId da
                   conexao. O dono ia ao Portal sem ter o que colar. */}
-              {selected.provider === "ifood" && (
-                <ChannelWebhookUrlCard publicId={selected.publicId} />
-              )}
+              {(!hubExperience || activeTab === "settings") &&
+                selectedManifest.capabilities.has("store") && (
+                  <ChannelWebhookUrlCard
+                    provider={selected.provider}
+                    publicId={selected.publicId}
+                  />
+                )}
 
               {/* Avaliacoes da loja no parceiro: ler e responder sem abrir o
                   app do iFood. Tambem e leitura do branch, nao da conexao. */}
-              {selected.provider === "ifood" && (
-                <ChannelReviewsPanel token={token as string} />
-              )}
+              {(!hubExperience || activeTab === "reviews") &&
+                selectedManifest.capabilities.has("reviews") && (
+                  <ChannelReviewsPanel token={token as string} />
+                )}
 
               {/* Widget oficial (chat/notificacao/rastreio): so aparece
                   configurado no Portal do Desenvolvedor. `key` por conexao
                   porque a URL vive no config DELA. */}
-              {selected.provider === "ifood" && (
-                <ChannelWidgetSlot
-                  key={`widget-${selected.publicId}`}
-                  token={token as string}
-                  connection={selected}
-                />
-              )}
+              {(!hubExperience || activeTab === "settings") &&
+                selectedManifest.capabilities.has("store") && (
+                  <ChannelWidgetSlot
+                    key={`widget-${selected.publicId}`}
+                    token={token as string}
+                    connection={selected}
+                  />
+                )}
 
               {/* Publicar cardapio e a unica operacao desta tela que ESCREVE na
                   loja do cliente. Fica depois do diagnostico — que e a leitura
@@ -968,57 +1417,250 @@ export function IntegrationCenter({ token, canManage, canPublishMenu }: Props) {
                   de proposito: em meia largura a tabela de revisao esconderia a
                   coluna de variacao de preco, que e justamente o campo que
                   impede publicar preco errado. */}
-              {providerSupportsCatalogPublication(selected.provider) && (
-                <CatalogPublicationPanel
-                  token={token as string}
-                  connection={selected}
-                  canPublishMenu={canPublishMenu}
-                  onPublished={(result) => {
-                    // Falhas contadas da LISTA, nao de um numero do payload: o
-                    // aviso do topo nao pode discordar do relatorio item por
-                    // item logo abaixo.
-                    setNotice(
-                      t("integrations.center.publication.notices.published", {
-                        count: result.summary.published,
-                        failed: countPublicationFailures(result.items),
-                      }),
-                    );
-                    setError(null);
-                    invalidate();
-                  }}
-                />
+              {(!hubExperience || activeTab === "catalog") &&
+                selectedManifest.capabilities.has("catalog") &&
+                providerSupportsCatalogPublication(selected.provider) && (
+                  <CatalogPublicationPanel
+                    token={token as string}
+                    connection={selected}
+                    canPublishMenu={canPublishMenu}
+                    onPublished={(result) => {
+                      // Falhas contadas da LISTA, nao de um numero do payload: o
+                      // aviso do topo nao pode discordar do relatorio item por
+                      // item logo abaixo.
+                      setNotice(
+                        t("integrations.center.publication.notices.published", {
+                          count: result.summary.published,
+                          failed: countPublicationFailures(result.items),
+                        }),
+                      );
+                      setError(null);
+                      invalidate();
+                    }}
+                  />
+                )}
+
+              {hubExperience &&
+                activeTab === "catalog" &&
+                selectedManifest.capabilities.has("catalog") &&
+                !providerSupportsCatalogPublication(selected.provider) && (
+                  <div className="commerce-state" role="status">
+                    <strong>
+                      {t("integrations.center.catalogUnavailable.title")}
+                    </strong>
+                    <span>
+                      {t("integrations.center.catalogUnavailable.body")}
+                    </span>
+                  </div>
+                )}
+
+              {hubExperience &&
+                activeTab === "orders" &&
+                selectedManifest.capabilities.has("orders") && (
+                  <IntegrationOrdersPanel
+                    page={integrationOrders.data}
+                    summary={integrationOrdersSummary.data}
+                    detail={integrationOrderDetail.data}
+                    selectedOrderId={selectedOrderId}
+                    loading={
+                      integrationOrders.isLoading ||
+                      integrationOrdersSummary.isLoading
+                    }
+                    error={
+                      integrationOrders.isError ||
+                      integrationOrdersSummary.isError
+                    }
+                    detailLoading={integrationOrderDetail.isLoading}
+                    window={ordersWindow}
+                    onSelect={setSelectedOrderId}
+                    onRetry={() =>
+                      void Promise.all([
+                        integrationOrders.refetch(),
+                        integrationOrdersSummary.refetch(),
+                      ])
+                    }
+                    onPrevious={() => {
+                      setSelectedOrderId(null);
+                      setOrdersWindow((current) => retreatCursor(current));
+                    }}
+                    onNext={() => {
+                      setSelectedOrderId(null);
+                      setOrdersWindow((current) =>
+                        advanceCursor(
+                          current,
+                          integrationOrders.data?.nextCursor ?? null,
+                        ),
+                      );
+                    }}
+                  />
+                )}
+
+              {!hubExperience && (
+                <div className="integration-columns">
+                  <SyncTimeline
+                    loading={runs.isLoading}
+                    error={runs.isError}
+                    page={runs.data}
+                    window={runsWindow}
+                    paginated={false}
+                    onRetry={() => runs.refetch()}
+                    onPrevious={() => undefined}
+                    onNext={() => undefined}
+                  />
+                  <IssueList
+                    token={token as string}
+                    publicId={selected.publicId}
+                    loading={issues.isLoading}
+                    error={issues.isError}
+                    page={issues.data}
+                    window={issuesWindow}
+                    paginated={false}
+                    onRetry={() => issues.refetch()}
+                    onPrevious={() => undefined}
+                    onNext={() => undefined}
+                    onMapped={(coverage) => {
+                      setNotice(
+                        t("integrations.center.notices.mappingSaved", {
+                          coverage: Math.round(coverage * 100),
+                        }),
+                      );
+                      setError(null);
+                      invalidate();
+                    }}
+                  />
+                </div>
               )}
 
-              <div className="integration-columns">
-                <SyncTimeline
-                  loading={runs.isLoading}
-                  error={runs.isError}
-                  runs={runs.data ?? []}
-                  onRetry={() => runs.refetch()}
-                />
-                <IssueList
-                  token={token as string}
-                  publicId={selected.publicId}
-                  loading={issues.isLoading}
-                  error={issues.isError}
-                  issues={issues.data ?? []}
-                  onRetry={() => issues.refetch()}
-                  onMapped={(coverage) => {
-                    setNotice(
-                      t("integrations.center.notices.mappingSaved", {
-                        coverage: Math.round(coverage * 100),
-                      }),
-                    );
-                    setError(null);
-                    invalidate();
-                  }}
-                />
-              </div>
+              {hubExperience && activeTab === "activity" && (
+                <>
+                  <nav
+                    className="integration-activity-nav"
+                    aria-label={t("integrations.center.activity.navAria")}
+                  >
+                    {activityViews.map((view) => (
+                      <button
+                        key={view}
+                        type="button"
+                        data-activity-view={view}
+                        className={activityView === view ? "is-active" : ""}
+                        aria-current={
+                          activityView === view ? "page" : undefined
+                        }
+                        onClick={() => setActivityView(view)}
+                      >
+                        {t(`integrations.center.activity.${view}`)}
+                      </button>
+                    ))}
+                  </nav>
+
+                  {activityView === "summary" && (
+                    <div className="integration-columns">
+                      <SyncTimeline
+                        loading={runs.isLoading}
+                        error={runs.isError}
+                        page={runs.data}
+                        window={runsWindow}
+                        onRetry={() => runs.refetch()}
+                        onPrevious={() =>
+                          setRunsWindow((current) => retreatCursor(current))
+                        }
+                        onNext={() =>
+                          setRunsWindow((current) =>
+                            advanceCursor(
+                              current,
+                              runs.data?.nextCursor ?? null,
+                            ),
+                          )
+                        }
+                      />
+                      <IssueList
+                        token={token as string}
+                        publicId={selected.publicId}
+                        loading={issues.isLoading}
+                        error={issues.isError}
+                        page={issues.data}
+                        window={issuesWindow}
+                        onRetry={() => issues.refetch()}
+                        onPrevious={() =>
+                          setIssuesWindow((current) => retreatCursor(current))
+                        }
+                        onNext={() =>
+                          setIssuesWindow((current) =>
+                            advanceCursor(
+                              current,
+                              issues.data?.nextCursor ?? null,
+                            ),
+                          )
+                        }
+                        onMapped={(coverage) => {
+                          setNotice(
+                            t("integrations.center.notices.mappingSaved", {
+                              coverage: Math.round(coverage * 100),
+                            }),
+                          );
+                          setError(null);
+                          invalidate();
+                        }}
+                      />
+                    </div>
+                  )}
+                  {activityView === "receipts" && (
+                    <IntegrationJournalPanel
+                      kind="receipts"
+                      loading={receipts.isLoading}
+                      error={receipts.isError}
+                      page={receipts.data}
+                      window={receiptsWindow}
+                      onRetry={() => receipts.refetch()}
+                      onPrevious={() =>
+                        setReceiptsWindow((current) => retreatCursor(current))
+                      }
+                      onNext={() =>
+                        setReceiptsWindow((current) =>
+                          advanceCursor(
+                            current,
+                            receipts.data?.nextCursor ?? null,
+                          ),
+                        )
+                      }
+                    />
+                  )}
+                  {activityView === "commands" && (
+                    <IntegrationJournalPanel
+                      kind="commands"
+                      loading={commands.isLoading}
+                      error={commands.isError}
+                      page={commands.data}
+                      window={commandsWindow}
+                      onRetry={() => commands.refetch()}
+                      onPrevious={() =>
+                        setCommandsWindow((current) => retreatCursor(current))
+                      }
+                      onNext={() =>
+                        setCommandsWindow((current) =>
+                          advanceCursor(
+                            current,
+                            commands.data?.nextCursor ?? null,
+                          ),
+                        )
+                      }
+                    />
+                  )}
+                  {activityView === "webhooks" && (
+                    <WebhookDeliveryPortal
+                      token={token as string}
+                      experience="hub-v2"
+                    />
+                  )}
+                </>
+              )}
             </section>
           )}
         </div>
       )}
-      <WebhookDeliveryPortal token={token as string} />
+      {!hubExperience && (connections.data?.length ?? 0) > 0 && (
+        <WebhookDeliveryPortal token={token as string} experience="legacy" />
+      )}
     </section>
   );
 }
@@ -1104,9 +1746,7 @@ function ConnectionWizard({
               >
                 <Icon size={22} />
                 <span>
-                  <strong>
-                    {meta ? t(meta.titleKey) : provider.provider}
-                  </strong>
+                  <strong>{meta ? t(meta.titleKey) : provider.provider}</strong>
                   <em>{meta ? t(meta.badgeKey) : provider.mode}</em>
                 </span>
                 <p>
@@ -1445,7 +2085,8 @@ const AUTHORITY_CAPABILITIES = [
   },
 ] as const;
 
-type AuthorityCapabilityField = (typeof AUTHORITY_CAPABILITIES)[number]["field"];
+type AuthorityCapabilityField =
+  (typeof AUTHORITY_CAPABILITIES)[number]["field"];
 
 /**
  * Efeitos que sao consequencia DE UM PEDIDO — espelho de
@@ -1494,7 +2135,9 @@ type AuthorityDraft = {
   ownsFiscal: boolean;
 };
 
-function authorityDraftFrom(policy: IntegrationAuthorityPolicy): AuthorityDraft {
+function authorityDraftFrom(
+  policy: IntegrationAuthorityPolicy,
+): AuthorityDraft {
   return {
     authorityMode: policy.authorityMode,
     ownsOrderLifecycle: policy.ownsOrderLifecycle,
@@ -1669,8 +2312,8 @@ function IntegrationAuthorityPanel({
   // e guardado — mas dizer que "vai acontecer" seria mentira.
   const inertCapabilities = Boolean(
     draft &&
-      draft.authorityMode !== "RESTAURANT_OS_SOR" &&
-      AUTHORITY_CAPABILITIES.some((capability) => draft[capability.field]),
+    draft.authorityMode !== "RESTAURANT_OS_SOR" &&
+    AUTHORITY_CAPABILITIES.some((capability) => draft[capability.field]),
   );
   const blocked = orphans.length > 0;
 
@@ -1757,7 +2400,9 @@ function IntegrationAuthorityPanel({
 
           {/* ----------------------------------------------- capacidades */}
           <div className="integration-authority-caps">
-            <strong>{t("integrations.center.authority.capabilities.title")}</strong>
+            <strong>
+              {t("integrations.center.authority.capabilities.title")}
+            </strong>
             {AUTHORITY_CAPABILITIES.map((capability) => (
               <label
                 key={capability.field}
@@ -1815,15 +2460,36 @@ function IntegrationAuthorityPanel({
             <ul>
               {(
                 [
-                  ["mayMaterializeOrder", "integrations.center.authority.effects.order"],
-                  ["mayCreateKitchenTickets", "integrations.center.authority.effects.kitchen"],
-                  ["mayApplyStockEffects", "integrations.center.authority.effects.stock"],
-                  ["mayCreateBilling", "integrations.center.authority.effects.billing"],
-                  ["mayIssueFiscal", "integrations.center.authority.effects.fiscal"],
-                  ["mayCommandProvider", "integrations.center.authority.effects.command"],
+                  [
+                    "mayMaterializeOrder",
+                    "integrations.center.authority.effects.order",
+                  ],
+                  [
+                    "mayCreateKitchenTickets",
+                    "integrations.center.authority.effects.kitchen",
+                  ],
+                  [
+                    "mayApplyStockEffects",
+                    "integrations.center.authority.effects.stock",
+                  ],
+                  [
+                    "mayCreateBilling",
+                    "integrations.center.authority.effects.billing",
+                  ],
+                  [
+                    "mayIssueFiscal",
+                    "integrations.center.authority.effects.fiscal",
+                  ],
+                  [
+                    "mayCommandProvider",
+                    "integrations.center.authority.effects.command",
+                  ],
                 ] as const
               ).map(([key, labelKey]) => (
-                <li key={key} className={policy.data.effects[key] ? "is-on" : "is-off"}>
+                <li
+                  key={key}
+                  className={policy.data.effects[key] ? "is-on" : "is-off"}
+                >
                   {policy.data.effects[key] ? (
                     <Check size={12} aria-hidden="true" />
                   ) : (
@@ -1842,7 +2508,9 @@ function IntegrationAuthorityPanel({
                 rascunho exigiria repetir a regra do servidor aqui — e duas
                 copias da mesma regra divergem no primeiro caso torto. */}
             {(changed || policy.data.isDefault) && (
-              <small>{t("integrations.center.authority.effects.pending")}</small>
+              <small>
+                {t("integrations.center.authority.effects.pending")}
+              </small>
             )}
           </div>
 
@@ -1857,7 +2525,9 @@ function IntegrationAuthorityPanel({
               rows={2}
               maxLength={AUTHORITY_REASON_MAX}
               value={reason}
-              placeholder={t("integrations.center.authority.reason.placeholder")}
+              placeholder={t(
+                "integrations.center.authority.reason.placeholder",
+              )}
               disabled={save.isPending}
               onChange={(event) => setReason(event.target.value)}
             />
@@ -1879,7 +2549,9 @@ function IntegrationAuthorityPanel({
 
           <div className="integration-authority-actions">
             {hasDecision && reasonTooShort && (
-              <small>{t("integrations.center.authority.reason.tooShort")}</small>
+              <small>
+                {t("integrations.center.authority.reason.tooShort")}
+              </small>
             )}
             <button
               type="button"
@@ -2255,9 +2927,7 @@ function buildWeekOpeningHours(
 }
 
 /** `{unavailable, reason}` do backend → motivo; dado bom → null. */
-function merchantUnavailableReason(
-  data: unknown,
-): string | null {
+function merchantUnavailableReason(data: unknown): string | null {
   if (!data || Array.isArray(data) || typeof data !== "object") return null;
   const candidate = data as Partial<MerchantUnavailable>;
   return candidate.unavailable === true ? (candidate.reason ?? "") : null;
@@ -2414,9 +3084,11 @@ function ChannelMerchantPanel({
   useEffect(() => {
     const data = hours.data;
     if (!data || merchantUnavailableReason(data) !== null) return;
-    const shifts =
-      (data as { shifts?: OpeningHoursShift[] }).shifts ?? [];
-    if (weekBaseline && weekFingerprint(weekBaseline) === weekFingerprint(shifts)) {
+    const shifts = (data as { shifts?: OpeningHoursShift[] }).shifts ?? [];
+    if (
+      weekBaseline &&
+      weekFingerprint(weekBaseline) === weekFingerprint(shifts)
+    ) {
       return;
     }
     if (week === null || !weekTouched) {
@@ -2527,7 +3199,11 @@ function ChannelMerchantPanel({
 
   const reopen = useMutation({
     mutationFn: (interruptionId: string) =>
-      api.deleteMerchantInterruption(token, connection.publicId, interruptionId),
+      api.deleteMerchantInterruption(
+        token,
+        connection.publicId,
+        interruptionId,
+      ),
     onSuccess: (result, interruptionId) => {
       // `removed:false` = o iFood respondeu 404: a pausa ja nao existia e
       // NINGUEM reabriu nada. Dizer "Loja reaberta" aqui e confirmar uma
@@ -2714,7 +3390,9 @@ function ChannelMerchantPanel({
         ) : (
           <ul className="integration-merchant-operations">
             {(status.data as MerchantStatus[]).map((operation) => (
-              <li key={`${operation.operation}:${operation.salesChannel ?? ""}`}>
+              <li
+                key={`${operation.operation}:${operation.salesChannel ?? ""}`}
+              >
                 <div className="integration-merchant-opline">
                   <strong>
                     {merchantOperationLabel(t, operation.operation)}
@@ -2784,9 +3462,7 @@ function ChannelMerchantPanel({
                     pauseDraft.minutes === minutes ? "is-active" : undefined
                   }
                   aria-pressed={pauseDraft.minutes === minutes}
-                  onClick={() =>
-                    setPauseDraft({ ...pauseDraft, minutes })
-                  }
+                  onClick={() => setPauseDraft({ ...pauseDraft, minutes })}
                 >
                   {t(`integrations.center.merchant.pause.preset${minutes}`)}
                 </button>
@@ -2823,8 +3499,7 @@ function ChannelMerchantPanel({
                 className="cust-danger"
                 onClick={() => createPause.mutate()}
                 disabled={
-                  createPause.isPending ||
-                  pauseDraft.reason.trim().length < 3
+                  createPause.isPending || pauseDraft.reason.trim().length < 3
                 }
               >
                 {createPause.isPending
@@ -3079,9 +3754,7 @@ function ChannelMerchantPanel({
       <div className="integration-merchant-autoaccept">
         <div className="integration-merchant-blockhead">
           <Zap size={14} aria-hidden="true" />
-          <strong>
-            {t("integrations.center.merchant.autoAccept.title")}
-          </strong>
+          <strong>{t("integrations.center.merchant.autoAccept.title")}</strong>
           <label className="integration-merchant-switch">
             <input
               type="checkbox"
@@ -3118,7 +3791,8 @@ function DataHealthCard({
   const stale = isIntegrationDataStale(
     health?.lastSuccessfulSyncAt ?? connection.lastSuccessfulSyncAt,
   );
-  const reconciliationStatus = health?.reconciliation.status ?? "NOT_EVALUATED";
+  const reconciliationStatus =
+    health?.reconciliation?.status ?? "NOT_EVALUATED";
   const reconciliationTone =
     reconciliationStatus === "PASSED"
       ? "is-good"
@@ -3135,9 +3809,7 @@ function DataHealthCard({
     }[reconciliationStatus],
   );
   return (
-    <section
-      className={`data-health-card ${reconciliationTone}`}
-    >
+    <section className={`data-health-card ${reconciliationTone}`}>
       <header>
         <Gauge size={18} />
         <strong>{t("integrations.center.health.title")}</strong>
@@ -3173,23 +3845,24 @@ function DataHealthCard({
           {t("integrations.center.health.reconciliation")}
         </span>
       </div>
-      {health && health.reconciliation.status !== "NOT_EVALUATED" && (
-        <p>
-          {t("integrations.center.health.overallCoverage", {
-            coverage: Math.round(health.reconciliation.coverage * 100),
-          })}
-          {health.reconciliation.fiscalSampleSufficient
-            ? t("integrations.center.health.fiscalCoverage", {
-                coverage: Math.round(
-                  health.reconciliation.fiscalCoverage * 100,
-                ),
-              })
-            : t("integrations.center.health.noFiscalSample")}
-          {health.reconciliation.baselineComplete
-            ? t("integrations.center.health.baselineComplete")
-            : t("integrations.center.health.baselineIncomplete")}
-        </p>
-      )}
+      {health?.reconciliation &&
+        health.reconciliation.status !== "NOT_EVALUATED" && (
+          <p>
+            {t("integrations.center.health.overallCoverage", {
+              coverage: Math.round(health.reconciliation.coverage * 100),
+            })}
+            {health.reconciliation.fiscalSampleSufficient
+              ? t("integrations.center.health.fiscalCoverage", {
+                  coverage: Math.round(
+                    health.reconciliation.fiscalCoverage * 100,
+                  ),
+                })
+              : t("integrations.center.health.noFiscalSample")}
+            {health.reconciliation.baselineComplete
+              ? t("integrations.center.health.baselineComplete")
+              : t("integrations.center.health.baselineIncomplete")}
+          </p>
+        )}
       {connection.lastErrorCode && (
         <p>
           <AlertTriangle size={14} /> {connection.lastErrorCode}
@@ -3202,18 +3875,265 @@ function DataHealthCard({
   );
 }
 
+function IntegrationOrdersPanel({
+  page,
+  summary,
+  detail,
+  selectedOrderId,
+  loading,
+  error,
+  detailLoading,
+  window,
+  onSelect,
+  onRetry,
+  onPrevious,
+  onNext,
+}: {
+  page: CursorPage<Order> | undefined;
+  summary: OrdersSummary | undefined;
+  detail: Order | undefined;
+  selectedOrderId: string | null;
+  loading: boolean;
+  error: boolean;
+  detailLoading: boolean;
+  window: CursorWindow;
+  onSelect: (orderId: string) => void;
+  onRetry: () => void;
+  onPrevious: () => void;
+  onNext: () => void;
+}) {
+  const { t } = useTranslation();
+  const orders = page?.items ?? [];
+  const active = [
+    "DRAFT",
+    "SENT",
+    "IN_PREPARATION",
+    "PARTIALLY_READY",
+    "READY",
+  ].reduce(
+    (total, status) =>
+      total + (summary?.byStatus[status as Order["status"]] ?? 0),
+    0,
+  );
+
+  return (
+    <section
+      className="integration-orders-panel"
+      aria-labelledby="integration-orders-title"
+    >
+      <header>
+        <div>
+          <strong id="integration-orders-title">
+            {t("integrations.center.orders.title")}
+          </strong>
+          <span>{t("integrations.center.orders.subtitle")}</span>
+        </div>
+      </header>
+      <dl className="integration-orders-summary">
+        <div>
+          <dt>{t("integrations.center.orders.total")}</dt>
+          <dd>{summary?.total ?? "—"}</dd>
+        </div>
+        <div>
+          <dt>{t("integrations.center.orders.active")}</dt>
+          <dd>{summary ? active : "—"}</dd>
+        </div>
+        <div>
+          <dt>{t("integrations.center.orders.awaiting")}</dt>
+          <dd>{summary?.awaitingChannel ?? "—"}</dd>
+        </div>
+        <div>
+          <dt>{t("integrations.center.orders.late")}</dt>
+          <dd>{summary?.lateCount ?? "—"}</dd>
+        </div>
+      </dl>
+      {loading ? (
+        <p role="status">{t("integrations.center.orders.loading")}</p>
+      ) : error ? (
+        <button type="button" className="cust-ghost" onClick={onRetry}>
+          {t("integrations.center.orders.reload")}
+        </button>
+      ) : orders.length === 0 ? (
+        <p>{t("integrations.center.orders.empty")}</p>
+      ) : (
+        <div className="integration-orders-workspace">
+          <ol className="integration-order-list">
+            {orders.map((order) => (
+              <li key={order.id}>
+                <button
+                  type="button"
+                  aria-current={
+                    selectedOrderId === order.id ? "true" : undefined
+                  }
+                  onClick={() => onSelect(order.id)}
+                >
+                  <span>
+                    <strong>{order.code ?? order.id.slice(0, 8)}</strong>
+                    <small>
+                      {order.customerName ??
+                        t("integrations.center.orders.customerUnknown")}
+                    </small>
+                  </span>
+                  <span>
+                    <em>{order.status}</em>
+                    <small>{formatDateTime(order.createdAt)}</small>
+                  </span>
+                  <strong>{formatCents(order.totalCents)}</strong>
+                </button>
+              </li>
+            ))}
+          </ol>
+          {selectedOrderId && (
+            <aside className="integration-order-detail" aria-live="polite">
+              {detailLoading || !detail ? (
+                <p role="status">
+                  {t("integrations.center.orders.detailLoading")}
+                </p>
+              ) : (
+                <>
+                  <span>{detail.origin ?? "INTERNAL"}</span>
+                  <h3>{detail.code ?? detail.id.slice(0, 8)}</h3>
+                  <dl>
+                    <div>
+                      <dt>{t("integrations.center.orders.status")}</dt>
+                      <dd>{detail.status}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("integrations.center.orders.total")}</dt>
+                      <dd>{formatCents(detail.totalCents)}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("integrations.center.orders.items")}</dt>
+                      <dd>{detail.items?.length ?? 0}</dd>
+                    </div>
+                  </dl>
+                </>
+              )}
+            </aside>
+          )}
+        </div>
+      )}
+      <CursorPager
+        hasPrevious={window.index > 0}
+        hasMore={page?.hasMore ?? false}
+        loading={loading}
+        asOf={page?.asOf ?? summary?.asOf ?? null}
+        onPrevious={onPrevious}
+        onNext={onNext}
+      />
+    </section>
+  );
+}
+
+type JournalPanelCommon = {
+  loading: boolean;
+  error: boolean;
+  window: CursorWindow;
+  onRetry: () => unknown;
+  onPrevious: () => void;
+  onNext: () => void;
+};
+
+type IntegrationJournalPanelProps = JournalPanelCommon &
+  (
+    | {
+        kind: "receipts";
+        page: CursorPage<IntegrationInboundReceipt> | undefined;
+      }
+    | {
+        kind: "commands";
+        page: CursorPage<IntegrationProviderCommand> | undefined;
+      }
+  );
+
+function IntegrationJournalPanel(props: IntegrationJournalPanelProps) {
+  const { t } = useTranslation();
+  const rows =
+    props.kind === "receipts"
+      ? (props.page?.items ?? []).map((item) => ({
+          id: item.id,
+          title: item.providerEventId,
+          status: item.status,
+          at: item.receivedAt,
+          meta: `${item.source} · ${item.attempts}`,
+        }))
+      : (props.page?.items ?? []).map((item) => ({
+          id: item.id,
+          title: item.type,
+          status: item.status,
+          at: item.createdAt,
+          meta: `${item.externalId ?? item.merchantRef ?? item.id.slice(0, 8)} · ${item.attempts}/${item.maxAttempts}`,
+        }));
+
+  return (
+    <section className="integration-subpanel integration-journal-panel">
+      <header>
+        <Database size={16} />
+        <div>
+          <strong>
+            {t(`integrations.center.activity.${props.kind}Title`)}
+          </strong>
+          <span>{t("integrations.center.activity.filteredJournal")}</span>
+        </div>
+      </header>
+      {props.loading ? (
+        <p role="status">{t("integrations.center.activity.loading")}</p>
+      ) : props.error ? (
+        <button type="button" className="cust-ghost" onClick={props.onRetry}>
+          {t("integrations.center.activity.reload")}
+        </button>
+      ) : rows.length === 0 ? (
+        <p>{t("integrations.center.activity.empty")}</p>
+      ) : (
+        <ol className="integration-journal-list">
+          {rows.map((row) => (
+            <li key={row.id}>
+              <span
+                className={`integration-dot is-${row.status.toLowerCase()}`}
+              />
+              <span>
+                <strong>{row.title}</strong>
+                <small>{row.meta}</small>
+              </span>
+              <em>{row.status}</em>
+              <time dateTime={row.at}>{formatDateTime(row.at)}</time>
+            </li>
+          ))}
+        </ol>
+      )}
+      <CursorPager
+        hasPrevious={props.window.index > 0}
+        hasMore={props.page?.hasMore ?? false}
+        loading={props.loading}
+        asOf={props.page?.asOf ?? null}
+        onPrevious={props.onPrevious}
+        onNext={props.onNext}
+      />
+    </section>
+  );
+}
+
 function SyncTimeline({
   loading,
   error,
-  runs,
+  page,
+  window,
+  paginated = true,
   onRetry,
+  onPrevious,
+  onNext,
 }: {
   loading: boolean;
   error: boolean;
-  runs: Awaited<ReturnType<typeof api.integrationRuns>>;
+  page: CursorPage<IntegrationSyncRun> | undefined;
+  window: CursorWindow;
+  paginated?: boolean;
   onRetry: () => unknown;
+  onPrevious: () => void;
+  onNext: () => void;
 }) {
   const { t } = useTranslation();
+  const runs = page?.items ?? [];
   return (
     <section className="integration-subpanel">
       <header>
@@ -3255,6 +4175,16 @@ function SyncTimeline({
           ))}
         </ol>
       )}
+      {paginated && (
+        <CursorPager
+          hasPrevious={window.index > 0}
+          hasMore={page?.hasMore ?? false}
+          loading={loading}
+          asOf={page?.asOf ?? null}
+          onPrevious={onPrevious}
+          onNext={onNext}
+        />
+      )}
     </section>
   );
 }
@@ -3264,19 +4194,28 @@ function IssueList({
   publicId,
   loading,
   error,
-  issues,
+  page,
+  window,
+  paginated = true,
   onRetry,
+  onPrevious,
+  onNext,
   onMapped,
 }: {
   token: string;
   publicId: string;
   loading: boolean;
   error: boolean;
-  issues: Awaited<ReturnType<typeof api.integrationReconciliationIssues>>;
+  page: CursorPage<IntegrationReconciliationIssue> | undefined;
+  window: CursorWindow;
+  paginated?: boolean;
   onRetry: () => unknown;
+  onPrevious: () => void;
+  onNext: () => void;
   onMapped: (coverage: number) => void;
 }) {
   const { t } = useTranslation();
+  const issues = page?.items ?? [];
   const [mapping, setMapping] = useState<{
     issueId: string;
     entityType: string;
@@ -3291,6 +4230,9 @@ function IssueList({
   const suggestions = useQuery({
     queryKey: ["integrations", publicId, "mapping-suggestions"],
     queryFn: () => api.integrationMappingSuggestions(token, publicId),
+    enabled: issues.some(
+      (issue) => issue.status === "OPEN" || issue.status === "ACKNOWLEDGED",
+    ),
     staleTime: 15_000,
   });
   const targets = useQuery({
@@ -3432,7 +4374,9 @@ function IssueList({
                 </strong>
                 {issue.entityType ??
                   t("integrations.center.issues.entityFallback")}{" "}
-                · {issue.externalId ?? t("integrations.center.issues.noExternalId")}
+                ·{" "}
+                {issue.externalId ??
+                  t("integrations.center.issues.noExternalId")}
                 {issue.expected?.productName && (
                   <small>
                     {t("integrations.center.issues.productEvidence", {
@@ -3575,6 +4519,16 @@ function IssueList({
           ))}
         </ul>
       )}
+      {paginated && (
+        <CursorPager
+          hasPrevious={window.index > 0}
+          hasMore={page?.hasMore ?? false}
+          loading={loading}
+          asOf={page?.asOf ?? null}
+          onPrevious={onPrevious}
+          onNext={onNext}
+        />
+      )}
     </section>
   );
 }
@@ -3655,6 +4609,14 @@ function connectionStatus(
   );
 }
 
+function formatCents(value: number | null | undefined) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "—";
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  }).format(value / 100);
+}
+
 /**
  * Data legivel — ou "—".
  *
@@ -3689,10 +4651,16 @@ import "../../customers.css";
  * clientSecret, que continua fora daqui) — por isso pode ser exibida e
  * copiada.
  */
-function ChannelWebhookUrlCard({ publicId }: { publicId: string }) {
+function ChannelWebhookUrlCard({
+  provider,
+  publicId,
+}: {
+  provider: string;
+  publicId: string;
+}) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
-  const url = `${config.apiUrl}/webhooks/providers/ifood/${publicId}`;
+  const url = `${config.apiUrl}/webhooks/providers/${encodeURIComponent(provider)}/${encodeURIComponent(publicId)}`;
 
   async function copy() {
     try {
@@ -3722,7 +4690,11 @@ function ChannelWebhookUrlCard({ publicId }: { publicId: string }) {
       </header>
       <p className="integration-webhook-url-value">
         <code>{url}</code>
-        <button type="button" className="cust-ghost" onClick={() => void copy()}>
+        <button
+          type="button"
+          className="cust-ghost"
+          onClick={() => void copy()}
+        >
           <ClipboardCopy size={14} aria-hidden="true" />{" "}
           {copied
             ? t("integrations.center.webhookUrl.copied")

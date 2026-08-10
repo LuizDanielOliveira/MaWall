@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
+  type AutoPrintCandidate,
   type Order,
   type OrdersQuery,
   type RestaurantTable,
@@ -29,10 +30,14 @@ import {
   AUTO_PRINT_DONE_KEY,
   AUTO_PRINT_DONE_LIMIT,
   AUTO_PRINT_ENABLED_KEY,
+  AUTO_PRINT_MAX_CURSOR_PAGES,
+  AUTO_PRINT_MAX_AGE_MS,
+  AUTO_PRINT_PAGE_SIZE,
   AUTO_PRINT_SINCE_KEY,
   planChannelAutoPrint,
   podeCarimbarImpressao,
   pruneAutoPrintClaims,
+  pruneAutoPrintDone,
   type ChannelAutoPrintJob,
 } from "../../lib/channel-auto-print";
 
@@ -76,28 +81,91 @@ function writeAutoPrintEnabled(value: boolean) {
   }
 }
 
-function readAutoPrintDone(): string[] {
-  try {
-    const raw = window.localStorage.getItem(AUTO_PRINT_DONE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((item): item is string => typeof item === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
+type AutoPrintDoneState = {
+  tickets: Map<string, number>;
+  legacyOrders: Set<string>;
+  legacyCutoff: number | null;
+};
 
-function writeAutoPrintDone(ids: Set<string>) {
+function persistAutoPrintDone(state: AutoPrintDoneState, now: number) {
   try {
+    const tickets = pruneAutoPrintDone(state.tickets, now);
     window.localStorage.setItem(
       AUTO_PRINT_DONE_KEY,
-      JSON.stringify([...ids].slice(-AUTO_PRINT_DONE_LIMIT)),
+      JSON.stringify({
+        version: 2,
+        tickets: Object.fromEntries(tickets),
+        legacyOrders: [...state.legacyOrders].slice(-AUTO_PRINT_DONE_LIMIT),
+        legacyCutoff: state.legacyCutoff,
+      }),
     );
   } catch {
     /* sem persistencia: a dedupe vale so nesta aba */
   }
+}
+
+function readAutoPrintDone(now = Date.now()): AutoPrintDoneState {
+  const empty = {
+    tickets: new Map<string, number>(),
+    legacyOrders: new Set<string>(),
+    legacyCutoff: null,
+  };
+  try {
+    const raw = window.localStorage.getItem(AUTO_PRINT_DONE_KEY);
+    if (!raw) return empty;
+    const parsed: unknown = JSON.parse(raw);
+    // Formato V1: IDs de pedido sem timestamp. O corte de migracao garante
+    // que eles protejam apenas comandas que ja existiam agora; ticket criado
+    // depois passa, e o legado expira junto com a janela de 15 minutos.
+    if (Array.isArray(parsed)) {
+      const migrated = {
+        tickets: new Map<string, number>(),
+        legacyOrders: new Set(
+          parsed.filter((item): item is string => typeof item === "string"),
+        ),
+        legacyCutoff: now,
+      };
+      persistAutoPrintDone(migrated, now);
+      return migrated;
+    }
+    if (!parsed || typeof parsed !== "object") return empty;
+    const record = parsed as Record<string, unknown>;
+    if (record.version !== 2) return empty;
+    const tickets = new Map<string, number>();
+    if (
+      record.tickets &&
+      typeof record.tickets === "object" &&
+      !Array.isArray(record.tickets)
+    ) {
+      for (const [ticketId, printedAt] of Object.entries(
+        record.tickets as Record<string, unknown>,
+      )) {
+        if (typeof printedAt === "number") tickets.set(ticketId, printedAt);
+      }
+    }
+    const legacyCutoff =
+      typeof record.legacyCutoff === "number" ? record.legacyCutoff : null;
+    const keepLegacy =
+      legacyCutoff !== null && now - legacyCutoff <= AUTO_PRINT_MAX_AGE_MS;
+    return {
+      tickets: pruneAutoPrintDone(tickets, now),
+      legacyOrders: new Set(
+        keepLegacy && Array.isArray(record.legacyOrders)
+          ? record.legacyOrders.filter(
+              (item): item is string => typeof item === "string",
+            )
+          : [],
+      ),
+      legacyCutoff: keepLegacy ? legacyCutoff : null,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function writeAutoPrintDone(state: AutoPrintDoneState, now = Date.now()) {
+  state.tickets = pruneAutoPrintDone(state.tickets, now);
+  persistAutoPrintDone(state, now);
 }
 
 /** Reservas de impressao em andamento, com validade (`id` -> vence em). */
@@ -201,6 +269,10 @@ export function OrdersCenter({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const { can } = usePermissions();
+  const canPrintKitchen = can("document.print_kitchen");
+  const canPrintBar = can("document.print_bar");
+  const canAutoPrint = canPrintKitchen || canPrintBar;
   const [filters, setFilters] = useState(initialFilters);
   const [page, setPage] = useState(1);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
@@ -214,9 +286,9 @@ export function OrdersCenter({
   >(null);
   const [autoPrint, setAutoPrint] = useState(readAutoPrintEnabled);
   const [printQueue, setPrintQueue] = useState<ChannelAutoPrintJob[]>([]);
-  /** Pedidos cuja comanda JA saiu neste aparelho (rastro persistido). */
-  const printedRef = useRef<Set<string>>(new Set(readAutoPrintDone()));
-  /** Pedidos que alguma aba esta imprimindo agora (reserva com validade). */
+  /** Comandas que JA sairam neste aparelho (rastro persistido e temporal). */
+  const printedRef = useRef<AutoPrintDoneState>(readAutoPrintDone());
+  /** Comandas que alguma aba esta imprimindo agora (reserva com validade). */
   const claimsRef = useRef<Map<string, number>>(readAutoPrintClaims());
   /**
    * Desde quando este aparelho imprime. Nasce agora na primeira vez e
@@ -258,17 +330,75 @@ export function OrdersCenter({
     refetchInterval: realtimeActive ? false : 5_000,
   });
 
-  const metricsQuery = useQuery({
-    queryKey: ["orders", "metrics", periodRange],
-    queryFn: () =>
-      api.orders(token as string, {
-        ...periodRange,
-        page: 1,
-        limit: 200,
-        sort: "recent",
-      }),
+  const summaryQuery = useQuery({
+    queryKey: ["orders", "summary", periodRange],
+    queryFn: () => api.ordersSummary(token as string, periodRange),
     enabled: Boolean(token && canView),
-    refetchInterval: realtimeActive ? false : 5_000,
+    // `lateCount` changes when the wall clock crosses the SLA even when no
+    // order event is emitted. Realtime alone therefore cannot keep it fresh.
+    refetchInterval: 30_000,
+  });
+
+  // Auto-print is ticket-root and cursor-drained. Pages remain bounded at 100
+  // and are fetched sequentially (natural backpressure), while the server
+  // holds one `asOf` snapshot across the chain. This prevents a burst above
+  // 100 tickets from silently losing every command after the first page.
+  const autoPrintQuery = useQuery({
+    queryKey: ["orders", "auto-print", watchingSince],
+    queryFn: async () => {
+      const requestedAt = Date.now();
+      const since = new Date(
+        Math.min(
+          requestedAt,
+          Math.max(watchingSince, requestedAt - AUTO_PRINT_MAX_AGE_MS),
+        ),
+      ).toISOString();
+      const byTicketId = new Map<string, AutoPrintCandidate>();
+      let cursor: string | undefined;
+      let snapshot: string | null = null;
+      let exhausted = false;
+      const seenCursors = new Set<string>();
+
+      for (
+        let pageIndex = 0;
+        pageIndex < AUTO_PRINT_MAX_CURSOR_PAGES;
+        pageIndex += 1
+      ) {
+        const page = await api.orderAutoPrintCandidates(token as string, {
+          since,
+          limit: AUTO_PRINT_PAGE_SIZE,
+          cursor,
+        });
+        if (snapshot !== null && page.asOf !== snapshot) {
+          throw new Error("Auto-print cursor snapshot changed between pages");
+        }
+        snapshot = page.asOf;
+
+        for (const candidate of page.items) {
+          byTicketId.set(candidate.ticketId, candidate);
+        }
+
+        const nextCursor = page.nextCursor ?? undefined;
+        if (!nextCursor) {
+          exhausted = true;
+          break;
+        }
+        if (seenCursors.has(nextCursor)) {
+          throw new Error("Auto-print cursor repeated between pages");
+        }
+        seenCursors.add(nextCursor);
+        cursor = nextCursor;
+      }
+      if (!exhausted) {
+        throw new Error("Auto-print cursor page budget exceeded");
+      }
+
+      return [...byTicketId.values()];
+    },
+    enabled: Boolean(token && canView && canAutoPrint && autoPrint),
+    // Scheduled production can create a ticket without changing `sentAt`.
+    // Keep a temporal safety refresh even while the socket is healthy.
+    refetchInterval: realtimeActive ? 30_000 : 5_000,
   });
 
   const detailQuery = useQuery({
@@ -310,14 +440,18 @@ export function OrdersCenter({
   // observador a mais, zero requisicao a mais. Daqui sai o chip AGENDADO da
   // fila: pedido com hora marcada nao pode ser tratado como "atrasando".
   const awaitingQuery = useQuery({
-    queryKey: ["channel-orders", "awaiting"],
-    queryFn: () => api.channelOrdersAwaiting(token as string),
+    queryKey: ["channel-orders", "awaiting", "cursor-v1", "oldest", 100],
+    queryFn: () =>
+      api.channelOrdersAwaitingCursor(token as string, {
+        limit: 100,
+        sort: "oldest",
+      }),
     enabled: Boolean(token && canView && canReview),
     refetchInterval: 30_000,
   });
   const scheduledByOrderId = useMemo(() => {
     const map = new Map<string, string | null>();
-    for (const awaiting of awaitingQuery.data ?? []) {
+    for (const awaiting of awaitingQuery.data?.items ?? []) {
       if (awaiting.orderTiming === "SCHEDULED") {
         map.set(awaiting.id, awaiting.scheduledTo ?? null);
       }
@@ -329,10 +463,6 @@ export function OrdersCenter({
   const total = listQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 30));
 
-  const { can } = usePermissions();
-  const canPrintKitchen = can("document.print_kitchen");
-  const canPrintBar = can("document.print_bar");
-  const canAutoPrint = canPrintKitchen || canPrintBar;
   // Uma previa por vez: `documents.print.css` isola UMA `.print-area` por
   // impressao. Duas abertas juntas sairiam sobrepostas no mesmo papel.
   const printJob = printQueue[0] ?? null;
@@ -364,15 +494,15 @@ export function OrdersCenter({
   /*
    * Impressao automatica da comanda do pedido de canal.
    *
-   * A fonte e a consulta AMPLA que ja alimenta as metricas (200 pedidos do
-   * periodo, sem filtro de status nem de origem) — assim um pedido aceito
+   * A fonte e uma pagina cursor limitada; as metricas vem de /orders/summary.
+   * Ela nao depende dos filtros visiveis, assim um pedido aceito
    * aqui, aceito por outro operador ou aceito sozinho pelo aceite automatico
    * do servidor chega pelo mesmo caminho, e o realtime invalida a chave em
    * todo `order.*`. Usar a lista da esquerda seria pior: ela e paginada e
    * filtrada, e o pedido novo pode nascer fora da pagina que esta na tela.
    */
   useEffect(() => {
-    const recent = metricsQuery.data?.data;
+    const recent = autoPrintQuery.data;
     if (!recent || !autoPrint) return;
 
     const nowTs = Date.now();
@@ -380,8 +510,28 @@ export function OrdersCenter({
     // navegador pode ter impresso este pedido meio segundo atras, e um Set
     // congelado na montagem so descobriria isso no proximo F5 — duas comandas
     // identicas saindo da mesma impressora termica.
-    const done = new Set([...printedRef.current, ...readAutoPrintDone()]);
-    printedRef.current = done;
+    const persistedDone = readAutoPrintDone(nowTs);
+    const inMemoryDone = printedRef.current;
+    const memoryLegacyAlive =
+      inMemoryDone.legacyCutoff !== null &&
+      nowTs - inMemoryDone.legacyCutoff <= AUTO_PRINT_MAX_AGE_MS;
+    const legacyCutoffs = [
+      memoryLegacyAlive ? inMemoryDone.legacyCutoff : null,
+      persistedDone.legacyCutoff,
+    ].filter((value): value is number => value !== null);
+    const doneState: AutoPrintDoneState = {
+      tickets: pruneAutoPrintDone(
+        new Map([...inMemoryDone.tickets, ...persistedDone.tickets]),
+        nowTs,
+      ),
+      legacyOrders: new Set([
+        ...(memoryLegacyAlive ? inMemoryDone.legacyOrders : []),
+        ...persistedDone.legacyOrders,
+      ]),
+      legacyCutoff:
+        legacyCutoffs.length > 0 ? Math.max(...legacyCutoffs) : null,
+    };
+    printedRef.current = doneState;
     const claims = pruneAutoPrintClaims(
       new Map([...claimsRef.current, ...readAutoPrintClaims()]),
       nowTs,
@@ -390,20 +540,22 @@ export function OrdersCenter({
     // aberta aqui, nenhuma outra aba imprime o mesmo pedido — e se ESTA aba
     // morrer, a reserva vence e a comanda volta para a fila de alguem.
     for (const job of printQueue) {
-      claims.set(job.orderId, nowTs + AUTO_PRINT_CLAIM_TTL_MS);
+      claims.set(job.ticketId, nowTs + AUTO_PRINT_CLAIM_TTL_MS);
     }
 
     const fresh = planChannelAutoPrint({
-      orders: recent,
+      candidates: recent,
       now: nowTs,
       watchingSince,
-      done,
+      done: new Set(doneState.tickets.keys()),
       claims,
+      legacyDoneOrders: doneState.legacyOrders,
+      legacyCutoff: doneState.legacyCutoff,
       canPrintKitchen,
       canPrintBar,
     });
     for (const job of fresh) {
-      claims.set(job.orderId, nowTs + AUTO_PRINT_CLAIM_TTL_MS);
+      claims.set(job.ticketId, nowTs + AUTO_PRINT_CLAIM_TTL_MS);
     }
     claimsRef.current = claims;
     if (fresh.length > 0 || printQueue.length > 0) {
@@ -414,7 +566,7 @@ export function OrdersCenter({
     autoPrint,
     canPrintBar,
     canPrintKitchen,
-    metricsQuery.data,
+    autoPrintQuery.data,
     // O relogio de 30s tambem e o batimento das reservas: sem ele, a comanda
     // perdida num F5 so voltaria a fila quando chegasse dado novo.
     now,
@@ -665,13 +817,13 @@ export function OrdersCenter({
                 podeCarimbarImpressao({
                   impresso,
                   aindaNaFila: remaining.some(
-                    (next) => next.orderId === printJob.orderId,
+                    (next) => next.ticketId === printJob.ticketId,
                   ),
                 })
               ) {
-                printedRef.current.add(printJob.orderId);
+                printedRef.current.tickets.set(printJob.ticketId, Date.now());
                 writeAutoPrintDone(printedRef.current);
-                claimsRef.current.delete(printJob.orderId);
+                claimsRef.current.delete(printJob.ticketId);
                 writeAutoPrintClaims(claimsRef.current);
               }
               setPrintQueue(remaining);
@@ -718,7 +870,7 @@ export function OrdersCenter({
         onRefresh={() => void refresh()}
       />
 
-      <OrdersMetrics orders={metricsQuery.data?.data ?? []} now={now} />
+      <OrdersMetrics summary={summaryQuery.data} now={now} />
 
       <div className="orders-workspace">
         <div className="orders-list-panel">

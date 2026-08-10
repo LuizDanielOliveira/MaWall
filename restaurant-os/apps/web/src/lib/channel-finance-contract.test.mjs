@@ -173,10 +173,12 @@ test("the estimate note and both warnings are wired with i18n in both catalogues
 });
 
 test("the connection screen edits only the changed fee keys and the server really merges", () => {
-  // Painel de edicao existe, restrito ao provider que cobra comissao.
+  // Painel de edicao existe apenas quando o manifest declara a superficie de
+  // loja. O guard por capability mantem o Hub extensivel sem liberar o painel
+  // em adapters que nao implementam esse contrato.
   assert.match(
     integrations,
-    /selected\.provider === "ifood" && \(\s*<ChannelFeesPanel/,
+    /\(!hubExperience \|\| activeTab === "settings"\) &&\s*selectedManifest\.capabilities\.has\("store"\) && \(\s*<ChannelFeesPanel/,
   );
   // O PATCH manda SO as chaves ALTERADAS (montadas pelo helper testado em
   // integration-ui.test.mjs): reenviar merchantId/clientId daqui arriscaria

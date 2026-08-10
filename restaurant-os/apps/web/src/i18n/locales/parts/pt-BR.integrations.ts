@@ -7,6 +7,61 @@
 const ptBRIntegrations = {
   integrations: {
     center: {
+      hub: {
+        connectionsTitle: "Conexões",
+        openConnection: "Abrir conexão",
+        backToHub: "Voltar ao Hub",
+        tabNavAria: "Áreas da conexão",
+        genericProvider: "Provedor genérico",
+        unavailableTab: "Área não oferecida por este adapter",
+        asOf: "Leitura consistente em {{value}}",
+        asOfUnavailable: "Snapshot ainda não disponível",
+        tabs: {
+          overview: "Visão geral",
+          orders: "Pedidos",
+          store: "Loja",
+          catalog: "Cardápio",
+          reviews: "Avaliações",
+          activity: "Atividade",
+          health: "Saúde",
+          settings: "Configurações",
+        },
+      },
+      catalogUnavailable: {
+        title: "Catálogo disponível, publicação não suportada",
+        body:
+          "Este adapter declara recursos de catálogo, mas ainda não possui uma operação segura de publicação nesta tela.",
+      },
+      orders: {
+        title: "Pedidos desta conexão",
+        subtitle:
+          "Resumo agregado e página estável; o detalhe só é carregado ao selecionar.",
+        total: "Total",
+        active: "Ativos",
+        awaiting: "Aguardando aceite",
+        late: "Atrasados",
+        status: "Status",
+        items: "Itens",
+        customerUnknown: "Cliente não informado",
+        loading: "Carregando pedidos…",
+        reload: "Tentar novamente",
+        empty: "Nenhum pedido nesta conexão.",
+        detailLoading: "Carregando detalhe do pedido…",
+      },
+      activity: {
+        navAria: "Jornais de atividade da conexão",
+        summary: "Resumo",
+        receipts: "Eventos recebidos",
+        commands: "Comandos enviados",
+        webhooks: "Webhooks públicos",
+        receiptsTitle: "Eventos recebidos do provedor",
+        commandsTitle: "Comandos enviados ao provedor",
+        filteredJournal:
+          "Journal sanitizado, limitado a 25 itens por snapshot.",
+        loading: "Carregando journal…",
+        reload: "Tentar novamente",
+        empty: "Nenhum registro nesta página.",
+      },
       reviews: {
         title: "Avaliações da loja",
         subtitle: "Leia e responda as avaliações do iFood sem sair daqui.",

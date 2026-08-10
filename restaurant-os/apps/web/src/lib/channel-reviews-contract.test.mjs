@@ -218,11 +218,11 @@ test("`count` is never the interpolation variable (i18next reserves it)", () => 
   }
 });
 
-test("the center mounts the panel only for the iFood provider", () => {
+test("the center mounts the review panel only on the reviews capability surface", () => {
   assert.match(center, /import \{ ChannelReviewsPanel \} from "\.\/ChannelReviewsPanel";/);
   assert.match(
     center,
-    /\{selected\.provider === "ifood" && \(\s*<ChannelReviewsPanel token=\{token as string\} \/>\s*\)\}/,
+    /\{\(!hubExperience \|\| activeTab === "reviews"\) &&\s*selectedManifest\.capabilities\.has\("reviews"\) && \(\s*<ChannelReviewsPanel token=\{token as string\} \/>\s*\)\}/,
   );
 });
 
@@ -292,7 +292,10 @@ test("every review string exists in BOTH catalogues", () => {
 test("every --ros token used by the review styles exists and flips in dark", () => {
   const tokens = read("../design-system/v2/tokens.css");
   const darkBlock = tokens.slice(tokens.indexOf('[data-theme="dark"]'));
-  const section = css.slice(css.indexOf(".channel-reviews {"));
+  const start = css.indexOf(".channel-reviews {");
+  const end = css.indexOf(".integration-readiness {", start);
+  assert.ok(start > -1 && end > start, "secao de avaliacoes sem limite valido");
+  const section = css.slice(start, end);
   const used = new Set(
     [...section.matchAll(/var\(\s*(--ros-[a-z0-9-]+)/g)].map(
       (match) => match[1],

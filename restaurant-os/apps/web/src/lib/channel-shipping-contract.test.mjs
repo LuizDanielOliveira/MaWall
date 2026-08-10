@@ -132,7 +132,7 @@ test("the api types keep money in integer cents and nulls that mean 'unknown'", 
   );
   assert.match(
     apiSource,
-    /export type ChannelDriverRequestStatus =\s*\| "QUOTED"\s*\| "REQUESTED"\s*\| "ASSIGNED"\s*\| "FAILED"\s*\| "CANCELLED";/,
+    /export type ChannelDriverRequestStatus =\s*\|?\s*"QUOTED"\s*\| "REQUESTED"\s*\| "ASSIGNED"\s*\| "FAILED"\s*\| "CANCELLED";/,
   );
   for (const field of [
     "deliveryOrderId: string | null;",

@@ -27,15 +27,23 @@
 
 /** Interruptor do aparelho (nunca do servidor: quem imprime e o navegador). */
 export const AUTO_PRINT_ENABLED_KEY = "mawall.orders.channel-auto-print";
-/** Rastro permanente: pedido cuja comanda JA saiu neste aparelho. */
+/** Rastro temporal: comandas que JA sairam neste aparelho. */
 export const AUTO_PRINT_DONE_KEY = "mawall.orders.channel-auto-print.done";
-/** Reserva temporaria: pedido que ALGUMA aba esta imprimindo agora. */
+/** Reserva temporaria: comanda que ALGUMA aba esta imprimindo agora. */
 export const AUTO_PRINT_CLAIM_KEY = "mawall.orders.channel-auto-print.claim";
 /** Desde quando este aparelho e responsavel por imprimir. */
 export const AUTO_PRINT_SINCE_KEY = "mawall.orders.channel-auto-print.since";
 
-/** Teto do rastro de deduplicacao: ids sao ~25 chars, 200 cabem folgados. */
-export const AUTO_PRINT_DONE_LIMIT = 200;
+/** Uma pagina e pequena; o drain tem teto para nunca virar request storm. */
+export const AUTO_PRINT_PAGE_SIZE = 100;
+export const AUTO_PRINT_MAX_CURSOR_PAGES = 100;
+
+/**
+ * O rastro cobre todo o maior feed que uma rodada aceita (10 mil comandas).
+ * Assim o limite de persistencia nunca e menor que o budget de leitura.
+ */
+export const AUTO_PRINT_DONE_LIMIT =
+  AUTO_PRINT_PAGE_SIZE * AUTO_PRINT_MAX_CURSOR_PAGES;
 
 /**
  * So imprime comanda que nasceu HA POUCO. E o cinto contra ressuscitar o
@@ -81,12 +89,33 @@ export function channelPrintMoment(order) {
 /** Reservas vencidas somem: elas so existem para durar a impressao. */
 export function pruneAutoPrintClaims(claims, now) {
   const alive = new Map();
-  for (const [orderId, expiresAt] of claims) {
+  for (const [ticketId, expiresAt] of claims) {
     if (typeof expiresAt === "number" && expiresAt > now) {
-      alive.set(orderId, expiresAt);
+      alive.set(ticketId, expiresAt);
     }
   }
   return alive;
+}
+
+/**
+ * O feed so oferece comandas dos ultimos 15 minutos. Guardar o carimbo pelo
+ * mesmo periodo DEPOIS da impressao cobre remontagens sem reter IDs para
+ * sempre. O teto e o mesmo budget maximo que o drain aceita.
+ */
+export function pruneAutoPrintDone(done, now) {
+  const minimumPrintedAt = now - AUTO_PRINT_MAX_AGE_MS;
+  return new Map(
+    [...done]
+      .filter(
+        ([ticketId, printedAt]) =>
+          typeof ticketId === "string" &&
+          typeof printedAt === "number" &&
+          Number.isFinite(printedAt) &&
+          printedAt >= minimumPrintedAt,
+      )
+      .sort((left, right) => left[1] - right[1])
+      .slice(-AUTO_PRINT_DONE_LIMIT),
+  );
 }
 
 /**
@@ -98,31 +127,47 @@ export function pruneAutoPrintClaims(claims, now) {
  * quando a previa fecha.
  */
 export function planChannelAutoPrint({
-  orders,
+  candidates,
   now,
   watchingSince,
   done,
   claims,
+  legacyDoneOrders = new Set(),
+  legacyCutoff = null,
   canPrintKitchen,
   canPrintBar,
 }) {
   const jobs = [];
-  for (const order of orders ?? []) {
-    const moment = channelPrintMoment(order);
-    if (moment === null) continue;
+  for (const candidate of candidates ?? []) {
+    const order = candidate?.order;
+    if (!order || !order.origin || order.origin === "INTERNAL") continue;
+    if (order.status === "DRAFT" || order.status === "CANCELLED") continue;
+    const ticket = (order.kitchenTickets ?? []).find(
+      (item) => item?.id === candidate.ticketId,
+    );
+    if (!ticket) continue;
+    const moment = Date.parse(candidate.candidateAt ?? "");
+    if (Number.isNaN(moment)) continue;
     // Comanda anterior a este aparelho assumir a impressao: abrir a central
     // no meio do turno nao pode cuspir o turno inteiro em papel.
     if (moment <= watchingSince) continue;
     if (now - moment > AUTO_PRINT_MAX_AGE_MS) continue;
-    if (done.has(order.id)) continue;
-    const claimedUntil = claims.get(order.id);
+    if (done.has(ticket.id)) continue;
+    // Migracao do antigo rastro por pedido: ele protege somente comandas que
+    // ja existiam quando o formato V2 foi criado. Ticket posterior passa.
+    if (
+      legacyDoneOrders.has(order.id) &&
+      typeof legacyCutoff === "number" &&
+      moment <= legacyCutoff
+    ) {
+      continue;
+    }
+    const claimedUntil = claims.get(ticket.id);
     if (typeof claimedUntil === "number" && claimedUntil > now) continue;
 
-    for (const ticket of order.kitchenTickets ?? []) {
-      const isBar = ticket?.kitchenStation?.type === "BAR";
-      if (isBar ? !canPrintBar : !canPrintKitchen) continue;
-      jobs.push({ orderId: order.id, ticketId: ticket.id, isBar });
-    }
+    const isBar = ticket?.kitchenStation?.type === "BAR";
+    if (isBar ? !canPrintBar : !canPrintKitchen) continue;
+    jobs.push({ orderId: order.id, ticketId: ticket.id, isBar });
   }
   return jobs;
 }

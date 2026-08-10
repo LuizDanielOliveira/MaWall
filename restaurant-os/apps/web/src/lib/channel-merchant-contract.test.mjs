@@ -351,7 +351,7 @@ test("only ONE preview at a time, and the stamp comes AFTER the preview", () => 
   // pedido de delivery como impressa PARA SEMPRE naquele aparelho.
   assert.match(
     ordersCenter,
-    /podeCarimbarImpressao\(\{[\s\S]*?impresso,[\s\S]*?aindaNaFila:[\s\S]*?printedRef\.current\.add\(printJob\.orderId\);[\s\S]*?writeAutoPrintDone\(printedRef\.current\);/,
+    /podeCarimbarImpressao\(\{[\s\S]*?impresso,[\s\S]*?aindaNaFila:[\s\S]*?next\.ticketId === printJob\.ticketId[\s\S]*?printedRef\.current\.tickets\.set\(printJob\.ticketId, Date\.now\(\)\);[\s\S]*?writeAutoPrintDone\(printedRef\.current\);/,
   );
 });
 
@@ -399,7 +399,7 @@ test("the print moment follows the TICKET, so scheduled orders still print", () 
   );
 });
 
-test("two tabs of the same browser never print the same order twice", () => {
+test("two tabs of the same browser never print the same ticket twice", () => {
   // O interruptor e por ORIGEM: as duas abas estao ligadas juntas e enxergam
   // o mesmo localStorage. Um Set congelado na montagem so descobriria a
   // impressao da outra aba no proximo F5 — duas comandas identicas no papel.
@@ -409,7 +409,7 @@ test("two tabs of the same browser never print the same order twice", () => {
   );
   assert.match(
     ordersCenter,
-    /new Set\(\[\.\.\.printedRef\.current, \.\.\.readAutoPrintDone\(\)\]\)/,
+    /const persistedDone = readAutoPrintDone\(nowTs\);[\s\S]*?new Map\(\[\.\.\.inMemoryDone\.tickets, \.\.\.persistedDone\.tickets\]\)/,
     "o rastro do aparelho precisa ser RELIDO a cada passada",
   );
   assert.match(

@@ -146,11 +146,14 @@ test("a URL de webhook aparece em tela, com o publicId da conexao", () => {
   assert.ok(
     has(
       integrationCenter,
-      "`${config.apiUrl}/webhooks/providers/ifood/${publicId}`",
+      "`${config.apiUrl}/webhooks/providers/${encodeURIComponent(provider)}/${encodeURIComponent(publicId)}`",
     ),
-    "a URL precisa ser a MESMA que o controller serve",
+    "a URL precisa usar o provider e o publicId da mesma rota generica do controller",
   );
-  assert.ok(has(integrationCenter, "<ChannelWebhookUrlCard publicId={selected.publicId} />"));
+  assert.match(
+    integrationCenter,
+    /<ChannelWebhookUrlCard\s+provider=\{selected\.provider\}\s+publicId=\{selected\.publicId\}\s*\/>/,
+  );
   assert.ok(has(integrationCenter, "navigator.clipboard.writeText(url)"));
 });
 

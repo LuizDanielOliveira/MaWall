@@ -4,6 +4,61 @@ import type { IntegrationsResource } from "./pt-BR.integrations";
 const enUSIntegrations: IntegrationsResource = {
   integrations: {
     center: {
+      hub: {
+        connectionsTitle: "Connections",
+        openConnection: "Open connection",
+        backToHub: "Back to Hub",
+        tabNavAria: "Connection areas",
+        genericProvider: "Generic provider",
+        unavailableTab: "Area not offered by this adapter",
+        asOf: "Consistent snapshot at {{value}}",
+        asOfUnavailable: "Snapshot not available yet",
+        tabs: {
+          overview: "Overview",
+          orders: "Orders",
+          store: "Store",
+          catalog: "Catalog",
+          reviews: "Reviews",
+          activity: "Activity",
+          health: "Health",
+          settings: "Settings",
+        },
+      },
+      catalogUnavailable: {
+        title: "Catalog available, publishing not supported",
+        body:
+          "This adapter declares catalog capabilities, but it does not yet provide a safe publishing operation on this screen.",
+      },
+      orders: {
+        title: "Orders for this connection",
+        subtitle:
+          "Aggregated summary and stable page; details load only after selection.",
+        total: "Total",
+        active: "Active",
+        awaiting: "Awaiting review",
+        late: "Late",
+        status: "Status",
+        items: "Items",
+        customerUnknown: "Customer not provided",
+        loading: "Loading orders…",
+        reload: "Try again",
+        empty: "No orders for this connection.",
+        detailLoading: "Loading order details…",
+      },
+      activity: {
+        navAria: "Connection activity journals",
+        summary: "Summary",
+        receipts: "Inbound events",
+        commands: "Outbound commands",
+        webhooks: "Public webhooks",
+        receiptsTitle: "Events received from the provider",
+        commandsTitle: "Commands sent to the provider",
+        filteredJournal:
+          "Sanitized journal, limited to 25 items per snapshot.",
+        loading: "Loading journal…",
+        reload: "Try again",
+        empty: "No records on this page.",
+      },
       reviews: {
         title: "Store reviews",
         subtitle: "Read and answer iFood reviews without leaving this screen.",

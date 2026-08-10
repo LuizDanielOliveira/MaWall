@@ -3,11 +3,13 @@ import test from "node:test";
 
 import {
   AUTO_PRINT_CLAIM_TTL_MS,
+  AUTO_PRINT_DONE_LIMIT,
   AUTO_PRINT_MAX_AGE_MS,
   channelPrintMoment,
   planChannelAutoPrint,
   podeCarimbarImpressao,
   pruneAutoPrintClaims,
+  pruneAutoPrintDone,
 } from "./channel-auto-print.js";
 
 /**
@@ -37,8 +39,20 @@ function order(overrides = {}) {
 }
 
 function plan(orders, options = {}) {
+  const candidates = orders.flatMap((item) =>
+    item.kitchenTickets.map((ticket) => ({
+      ticketId: ticket.id,
+      candidateAt: new Date(
+        Math.max(
+          Date.parse(item.sentAt ?? "") || 0,
+          Date.parse(ticket.createdAt ?? "") || 0,
+        ),
+      ).toISOString(),
+      order: item,
+    })),
+  );
   return planChannelAutoPrint({
-    orders,
+    candidates,
     now: NOW,
     watchingSince: NOW - minutes(60),
     done: new Set(),
@@ -133,27 +147,88 @@ test("uma entrada por COMANDA, so das estacoes que o operador pode imprimir", ()
   ]);
 });
 
-test("pedido ja impresso NESTE aparelho nao sai de novo", () => {
-  assert.deepEqual(plan([order()], { done: new Set(["order-1"]) }), []);
+test("comanda ja impressa NESTE aparelho nao sai de novo", () => {
+  assert.deepEqual(plan([order()], { done: new Set(["ticket-1"]) }), []);
 });
 
-test("pedido reservado por OUTRA aba nao sai em dobro", () => {
+test("ticket novo do mesmo pedido imprime mesmo depois do primeiro", () => {
+  const doisTickets = order({
+    kitchenTickets: [
+      {
+        id: "ticket-1",
+        createdAt: new Date(NOW - minutes(2)).toISOString(),
+        kitchenStation: { type: "KITCHEN" },
+      },
+      {
+        id: "ticket-2",
+        createdAt: new Date(NOW - minutes(1)).toISOString(),
+        kitchenStation: { type: "BAR" },
+      },
+    ],
+  });
+  assert.deepEqual(plan([doisTickets], { done: new Set(["ticket-1"]) }), [
+    { orderId: "order-1", ticketId: "ticket-2", isBar: true },
+  ]);
+});
+
+test("migracao por pedido bloqueia so tickets anteriores ao corte", () => {
+  const cutoff = NOW - minutes(1.5);
+  const doisTickets = order({
+    sentAt: new Date(NOW - minutes(10)).toISOString(),
+    kitchenTickets: [
+      {
+        id: "ticket-antigo",
+        createdAt: new Date(NOW - minutes(2)).toISOString(),
+        kitchenStation: { type: "KITCHEN" },
+      },
+      {
+        id: "ticket-novo",
+        createdAt: new Date(NOW - minutes(1)).toISOString(),
+        kitchenStation: { type: "KITCHEN" },
+      },
+    ],
+  });
+  assert.deepEqual(
+    plan([doisTickets], {
+      legacyDoneOrders: new Set(["order-1"]),
+      legacyCutoff: cutoff,
+    }),
+    [{ orderId: "order-1", ticketId: "ticket-novo", isBar: false }],
+  );
+});
+
+test("rastro temporal preserva mais de 200 comandas e respeita o budget", () => {
+  const done = new Map(
+    Array.from({ length: 201 }, (_, index) => [`ticket-${index}`, NOW - index]),
+  );
+  assert.equal(pruneAutoPrintDone(done, NOW).size, 201);
+
+  const overflow = new Map(
+    Array.from({ length: AUTO_PRINT_DONE_LIMIT + 1 }, (_, index) => [
+      `ticket-${index}`,
+      NOW - index,
+    ]),
+  );
+  assert.equal(pruneAutoPrintDone(overflow, NOW).size, AUTO_PRINT_DONE_LIMIT);
+});
+
+test("comanda reservada por OUTRA aba nao sai em dobro", () => {
   // As duas abas do mesmo navegador enxergam o mesmo localStorage; sem a
   // reserva, as duas imprimiam a mesma comanda na mesma impressora termica.
-  const claims = new Map([["order-1", NOW + AUTO_PRINT_CLAIM_TTL_MS]]);
+  const claims = new Map([["ticket-1", NOW + AUTO_PRINT_CLAIM_TTL_MS]]);
   assert.deepEqual(plan([order()], { claims }), []);
 });
 
 test("reserva VENCIDA devolve a comanda para a fila", () => {
   // E o que faz a comanda perdida num F5 no meio da fila voltar a ser
   // impressa, em vez de sumir para sempre com o carimbo antecipado.
-  const claims = new Map([["order-1", NOW - 1]]);
+  const claims = new Map([["ticket-1", NOW - 1]]);
   assert.deepEqual(plan([order()], { claims }), [
     { orderId: "order-1", ticketId: "ticket-1", isBar: false },
   ]);
   assert.equal(pruneAutoPrintClaims(claims, NOW).size, 0);
   assert.equal(
-    pruneAutoPrintClaims(new Map([["order-1", NOW + 1]]), NOW).size,
+    pruneAutoPrintClaims(new Map([["ticket-1", NOW + 1]]), NOW).size,
     1,
   );
 });
@@ -196,7 +271,7 @@ test("o pedido nao carimbado volta a fila quando a reserva vence", () => {
     podeCarimbarImpressao({ impresso: false, aindaNaFila: false }),
     false,
   );
-  const claims = new Map([["order-1", NOW - 1]]);
+  const claims = new Map([["ticket-1", NOW - 1]]);
   assert.deepEqual(plan([order()], { claims }), [
     { orderId: "order-1", ticketId: "ticket-1", isBar: false },
   ]);

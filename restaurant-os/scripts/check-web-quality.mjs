@@ -73,6 +73,10 @@ export const GATES = [
   { id: "design", script: "check-web-design-contract.mjs" },
   { id: "tokens", script: "check-token-adoption.mjs" },
   { id: "i18n", script: "check-i18n-adoption.mjs" },
+  {
+    id: "integration-budget",
+    script: "check-integration-request-budget.mjs",
+  },
   { id: "browser", script: "check-web-browser-quality.mjs", slow: true },
   {
     id: "browser:dark",

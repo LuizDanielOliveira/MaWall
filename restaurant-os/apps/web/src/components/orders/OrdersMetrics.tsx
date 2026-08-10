@@ -1,48 +1,68 @@
 import { useTranslation } from "react-i18next";
-import type { Order } from "../../lib/api";
+import type { Order, OrderStatus } from "../../lib/api";
 import { activeOrderStatuses, isOrderLate } from "./orders.utils";
 
+export type OrdersMetricSummary = {
+  byStatus: Partial<Record<OrderStatus, number>>;
+  lateCount: number;
+};
+
 export function OrdersMetrics({
-  orders,
+  orders = [],
+  summary,
   now,
 }: {
-  orders: Order[];
+  /** Legacy/local fallback kept for isolated stories and callers. */
+  orders?: Order[];
+  /** Server-authoritative aggregate; avoids downloading orders for counters. */
+  summary?: OrdersMetricSummary;
   now: number;
 }) {
   const { t } = useTranslation();
+  const countStatuses = (statuses: ReadonlySet<OrderStatus>) =>
+    summary
+      ? [...statuses].reduce(
+          (total, status) => total + (summary.byStatus[status] ?? 0),
+          0,
+        )
+      : orders.filter((order) => statuses.has(order.status)).length;
+  const preparingStatuses = new Set<OrderStatus>([
+    "SENT",
+    "IN_PREPARATION",
+    "PARTIALLY_READY",
+  ]);
   const metrics = [
     {
       id: "active",
       label: t("orders.metrics.active"),
-      value: orders.filter((order) => activeOrderStatuses.has(order.status))
-        .length,
+      value: countStatuses(activeOrderStatuses),
     },
     {
       id: "preparing",
       label: t("orders.metrics.preparing"),
-      value: orders.filter((order) =>
-        ["SENT", "IN_PREPARATION", "PARTIALLY_READY"].includes(order.status),
-      ).length,
+      value: countStatuses(preparingStatuses),
     },
     {
       id: "ready",
       label: t("orders.metrics.ready"),
-      value: orders.filter((order) => order.status === "READY").length,
+      value: countStatuses(new Set<OrderStatus>(["READY"])),
     },
     {
       id: "delivered",
       label: t("orders.metrics.delivered"),
-      value: orders.filter((order) => order.status === "DELIVERED").length,
+      value: countStatuses(new Set<OrderStatus>(["DELIVERED"])),
     },
     {
       id: "cancelled",
       label: t("orders.metrics.cancelled"),
-      value: orders.filter((order) => order.status === "CANCELLED").length,
+      value: countStatuses(new Set<OrderStatus>(["CANCELLED"])),
     },
     {
       id: "late",
       label: t("orders.metrics.late"),
-      value: orders.filter((order) => isOrderLate(order, now)).length,
+      value:
+        summary?.lateCount ??
+        orders.filter((order) => isOrderLate(order, now)).length,
       alert: true,
     },
   ];
