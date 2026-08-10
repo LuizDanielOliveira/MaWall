@@ -11,8 +11,14 @@ import { EFFECTIVE_FEATURE_FLAG_KEYS } from "../../lib/effective-feature-flags.j
  * POR QUE ELE EXISTE. A rota `PATCH /feature-flags/:key` foi escrita em
  * 10/08/2026 e nenhuma tela a chamava. O resultado pratico: a chave do GPT
  * estava paga e configurada no servidor, e a IA aparecia como "Degradada" —
- * porque o flag por conta `AI_OPENAI_ENABLED` nasce fechado e nao havia botao
+ * porque o flag por conta `AI_OPENAI_ENABLED` nascia fechado e nao havia botao
  * nenhum para abri-lo. Capacidade sem interruptor e capacidade que nao existe.
+ *
+ * O QUE MUDOU DEPOIS (mesmo dia). O padrao deixou de ser `false` cravado e
+ * passou a seguir a configuracao do servidor — ver `defaultFeatureFlags` na
+ * API. Com `AI_PROVIDER` apontando para a OpenAI, a IA ja nasce ligada, e a
+ * Central de Ajuda tambem. Este painel continua sendo o lugar de DESLIGAR, e
+ * essa decisao explicita vence o padrao — por isso ele nao ficou obsoleto.
  *
  * CADA FLAG TEM TEXTO PROPRIO, e nao um rotulo generico com a chave crua. Quem
  * liga isto e o dono do restaurante, nao quem escreveu o codigo: ele precisa

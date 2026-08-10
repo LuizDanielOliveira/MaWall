@@ -1,10 +1,14 @@
 import { BadRequestException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import type { AuditLogService } from '../audit/audit.service';
 import type { PrismaService } from '../database/prisma.service';
-import { disabledFeatureFlags } from './feature-flags.constants';
+import { defaultFeatureFlags } from './feature-flags.constants';
 import { FeatureFlagsService } from './feature-flags.service';
 
 const RECORDED_AT = new Date('2026-08-10T03:40:00.000Z');
+
+// Servidor com provedor de IA configurado — a condicao de producao.
+const PADRAO = defaultFeatureFlags({ aiProvider: 'openai' });
 
 type LatestReadQuery = {
   where: { tenantId: string; key: string };
@@ -50,13 +54,44 @@ describe('FeatureFlagsService', () => {
     });
   });
 
-  it('returns false only when the tenant/key has no event', async () => {
+  it('falls back to the server default — not to false — when the tenant has no event', async () => {
     const harness = setup();
 
+    // Rollout de verdade continua fechado.
     await expect(
       harness.service.isEnabled('tenant-a', 'AI_CONVERSATIONS_V2_ENABLED'),
     ).resolves.toBe(false);
-    expect(harness.readLatest).toHaveBeenCalledTimes(1);
+    // A chave paga configurada no servidor vale sem ninguem clicar em nada.
+    await expect(
+      harness.service.isEnabled('tenant-a', 'AI_OPENAI_ENABLED'),
+    ).resolves.toBe(true);
+    expect(harness.readLatest).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the AI closed when the server has no provider configured', async () => {
+    // O padrao segue a maquina: sem provedor, ligar a flag so produziria a
+    // mesma tela quebrada por outro caminho.
+    const harness = setup({ aiProvider: null });
+
+    await expect(
+      harness.service.isEnabled('tenant-a', 'AI_OPENAI_ENABLED'),
+    ).resolves.toBe(false);
+  });
+
+  it('lets an explicit tenant decision override the server default in both directions', async () => {
+    const harness = setup();
+    harness.readLatest.mockResolvedValue({ afterEnabled: false });
+
+    // Padrao ligado, evento desligado: o evento vence.
+    await expect(
+      harness.service.isEnabled('tenant-a', 'AI_OPENAI_ENABLED'),
+    ).resolves.toBe(false);
+
+    harness.readLatest.mockResolvedValue({ afterEnabled: true });
+    // Padrao desligado, evento ligado: o evento vence.
+    await expect(
+      harness.service.isEnabled('tenant-a', 'INTEGRATION_HUB_V2_ENABLED'),
+    ).resolves.toBe(true);
   });
 
   it('propagates an isEnabled database failure instead of enabling', async () => {
@@ -77,7 +112,7 @@ describe('FeatureFlagsService', () => {
     );
 
     await expect(harness.service.getEffective('tenant-a')).resolves.toEqual({
-      flags: { ...disabledFeatureFlags(), HELP_CENTER_ENABLED: true },
+      flags: { ...PADRAO, HELP_CENTER_ENABLED: true },
     });
     expect(harness.readLatest).toHaveBeenCalledTimes(5);
     expect(
@@ -218,7 +253,9 @@ describe('FeatureFlagsService', () => {
   });
 });
 
-function setup() {
+function setup(ambiente: { aiProvider?: string | null } = {}) {
+  const aiProvider =
+    ambiente.aiProvider === undefined ? 'openai' : ambiente.aiProvider;
   const readLatest = jest.fn(
     (query: LatestReadQuery): Promise<LatestReadResult> => {
       void query;
@@ -265,8 +302,11 @@ function setup() {
     },
   );
   const audit = { createWithin: auditWithin } as unknown as AuditLogService;
+  const config = {
+    get: jest.fn((key: string) => (key === 'AI_PROVIDER' ? aiProvider : null)),
+  } as unknown as ConfigService;
   return {
-    service: new FeatureFlagsService(prisma, audit),
+    service: new FeatureFlagsService(prisma, audit, config),
     readLatest,
     txLatest,
     createEvent,

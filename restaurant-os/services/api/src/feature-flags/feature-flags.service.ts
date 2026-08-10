@@ -1,9 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import {
-  disabledFeatureFlags,
+  defaultFeatureFlags,
   isTenantFeatureFlagKey,
   TENANT_FEATURE_FLAG_KEYS,
   type EffectiveFeatureFlags,
@@ -26,7 +27,18 @@ export class FeatureFlagsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogService,
+    private readonly config: ConfigService,
   ) {}
+
+  /**
+   * O padrao do servidor para quem nunca decidiu. Ver `defaultFeatureFlags`:
+   * chave paga configurada em producao e declaracao de intencao, nao enfeite.
+   */
+  private padroes(): EffectiveFeatureFlags {
+    return defaultFeatureFlags({
+      aiProvider: this.config.get<string>('AI_PROVIDER') ?? null,
+    });
+  }
 
   async isEnabled(
     tenantId: string,
@@ -41,7 +53,9 @@ export class FeatureFlagsService {
       orderBy: { revision: 'desc' },
       select: { afterEnabled: true },
     });
-    return latest?.afterEnabled ?? false;
+    // A decisao do tenant vence nos DOIS sentidos; o padrao so responde por
+    // quem nunca opinou.
+    return latest?.afterEnabled ?? this.padroes()[key];
   }
 
   async getEffective(tenantId: string): Promise<EffectiveFeatureFlagsResponse> {
@@ -55,7 +69,7 @@ export class FeatureFlagsService {
         }),
       ),
     );
-    const flags = disabledFeatureFlags();
+    const flags = this.padroes();
     for (const event of latest) {
       if (event) flags[event.key] = event.afterEnabled;
     }
@@ -93,7 +107,11 @@ export class FeatureFlagsService {
         orderBy: { revision: 'desc' },
         select: { afterEnabled: true, revision: true },
       });
-      const beforeEnabled = previous?.afterEnabled ?? false;
+      // O estado anterior e o que ESTAVA VALENDO, nao o zero do banco. Com o
+      // padrao do servidor ligado, ler `?? false` aqui faria o primeiro
+      // desligamento pelo painel ser gravado como `feature_flag.noop` — a
+      // trilha diria que nada mudou justamente no evento que apagou a IA.
+      const beforeEnabled = previous?.afterEnabled ?? this.padroes()[key];
       const changed = beforeEnabled !== input.enabled;
 
       // No-op e uma tentativa administrativa auditavel, nao um silencio. O

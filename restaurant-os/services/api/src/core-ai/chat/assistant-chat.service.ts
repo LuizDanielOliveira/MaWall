@@ -15,7 +15,10 @@ import { EconomicsService } from '../economics/economics.service';
 import { normalizeConfig } from '../../delivery/delivery-zones';
 import { redactAiText, sanitizeAiPayload } from '../common/ai-privacy';
 import { AiProviderGateway } from '../providers/ai-provider.gateway';
-import { AiProviderError } from '../providers/ai-provider.errors';
+import {
+  AiProviderError,
+  type AiProviderErrorCode,
+} from '../providers/ai-provider.errors';
 import type {
   AiProviderInputItem,
   AiToolDefinition,
@@ -69,6 +72,50 @@ export interface ChatHistoryItem {
 
 const MAX_TOOL_ROUNDS = 5;
 const MAX_HISTORY = 6;
+
+/**
+ * Por que o fallback aconteceu, em portugues, dizendo ONDE mexer.
+ *
+ * O texto anterior era um so — "IA textual indisponivel (sem chave de LLM)" —
+ * para todas as causas. Na mais comum delas a chave EXISTIA: o que faltava era
+ * a flag do tenant. Quem lia a tela ia conferir a variavel de ambiente,
+ * encontrava a chave la, e concluia que o sistema estava quebrado. Uma causa
+ * que aponta para o lugar errado custa mais caro que causa nenhuma.
+ *
+ * `Record` e nao `switch` de proposito: se alguem acrescentar um codigo em
+ * `AiProviderErrorCode`, o compilador exige a frase aqui em vez de deixar o
+ * caso novo cair num `default` generico — que e como o texto unico nasceu.
+ */
+export const MOTIVO_DO_FALLBACK: Readonly<Record<AiProviderErrorCode, string>> =
+  {
+    // O caminho abaixo e conferido pelo teste `motivo do fallback aponta para uma
+    // aba e um item que existem no catalogo pt-BR` — se a aba ou o item forem
+    // renomeados na interface, o teste quebra em vez de a frase virar mentira.
+    disabled:
+      'A IA textual está desligada para esta conta. Ligue em Administração › ' +
+      'Recursos › IA com modelo de linguagem.',
+    misconfigured:
+      'O servidor não tem provedor de IA configurado: faltam as variáveis ' +
+      'AI_PROVIDER e OPENAI_API_KEY.',
+    budget_exceeded:
+      'O orçamento de IA desta conta se esgotou no período. Ele volta na ' +
+      'virada, ou pode ser ampliado nas configurações.',
+    quota_denied:
+      'A cota de IA desta conta foi negada para esta chamada — normalmente o ' +
+      'limite por usuário ou por hora.',
+    rate_limited:
+      'O provedor de IA recusou por excesso de chamadas. Tente de novo em ' +
+      'alguns instantes.',
+    timeout: 'O provedor de IA demorou demais para responder a esta pergunta.',
+    upstream_failure:
+      'O provedor de IA falhou ao responder. O resumo abaixo vem direto dos ' +
+      'dados, sem passar por ele.',
+    invalid_response:
+      'O provedor de IA respondeu em um formato que não foi possível ler.',
+    invalid_tool:
+      'A IA pediu uma ferramenta que não existe — a resposta foi recusada por ' +
+      'segurança.',
+  };
 
 const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
   customer: 'customer.view',
@@ -499,11 +546,17 @@ export class AssistantChatService {
         this.logger.warn(
           JSON.stringify({ event: 'ai_chat_provider_fallback', providerError }),
         );
-        answer = await this.deterministicAnswer(runTool);
+        answer = await this.deterministicAnswer(
+          runTool,
+          this.motivoDoFallback(providerError),
+        );
         source = 'deterministic';
       }
     } else {
-      answer = await this.deterministicAnswer(runTool);
+      answer = await this.deterministicAnswer(
+        runTool,
+        this.motivoDoFallback('misconfigured'),
+      );
       source = 'deterministic';
     }
 
@@ -672,9 +725,15 @@ export class AssistantChatService {
     };
   }
 
+  /** Ver `MOTIVO_DO_FALLBACK`. */
+  private motivoDoFallback(codigo: AiProviderErrorCode): string {
+    return MOTIVO_DO_FALLBACK[codigo];
+  }
+
   /** Fallback sem LLM: resume a situação a partir das ferramentas (honesto). */
   private async deterministicAnswer(
     runTool: (name: string) => Promise<unknown>,
+    motivo: string,
   ): Promise<string> {
     const situation = (await runTool('get_current_situation')) as {
       riskLevel: string;
@@ -685,7 +744,7 @@ export class AssistantChatService {
       .map((e) => `• ${e.summary}`)
       .join('\n');
     return (
-      `IA textual indisponível (sem chave de LLM). Situação atual — risco ${situation.riskLevel}:\n` +
+      `${motivo}\n\nSituação atual — risco ${situation.riskLevel}:\n` +
       (top || 'Sem sinais operacionais no momento.')
     );
   }

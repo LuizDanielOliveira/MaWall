@@ -5,8 +5,14 @@ import type { ConfigService } from '@nestjs/config';
 import { Client } from 'pg';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
-import { disabledFeatureFlags } from './feature-flags.constants';
+import { defaultFeatureFlags } from './feature-flags.constants';
 import { FeatureFlagsService } from './feature-flags.service';
+
+// O ambiente destes testes declara um provedor de IA, como producao. E sob essa
+// condicao que o padrao de `AI_OPENAI_ENABLED` vale, e e ela que precisa ser
+// exercitada — um teste que rodasse sem provedor provaria o caso trivial.
+const AMBIENTE = { aiProvider: 'openai' };
+const PADRAO = defaultFeatureFlags(AMBIENTE);
 
 jest.setTimeout(20_000);
 
@@ -27,8 +33,16 @@ describe('tenant feature flag database invariants', () => {
     prismaA = new PrismaService(config);
     prismaB = new PrismaService(config);
     await Promise.all([prismaA.onModuleInit(), prismaB.onModuleInit()]);
-    serviceA = new FeatureFlagsService(prismaA, new AuditLogService(prismaA));
-    serviceB = new FeatureFlagsService(prismaB, new AuditLogService(prismaB));
+    serviceA = new FeatureFlagsService(
+      prismaA,
+      new AuditLogService(prismaA),
+      config,
+    );
+    serviceB = new FeatureFlagsService(
+      prismaB,
+      new AuditLogService(prismaB),
+      config,
+    );
 
     const pgUrl = new URL(databaseUrl);
     pgUrl.searchParams.delete('schema');
@@ -45,23 +59,66 @@ describe('tenant feature flag database invariants', () => {
     ]);
   });
 
-  it('defaults all keys false and never reads another tenant event', async () => {
+  it('applies the server default to a tenant that never decided, without reading another tenant event', async () => {
+    // Sem esta guarda a asserticao de isolamento seria vazia: se o padrao fosse
+    // tudo-ligado, `getEffective` acertaria o esperado mesmo vazando o evento do
+    // vizinho. Exige-se um padrao MISTO para que a comparacao signifique algo.
+    expect(PADRAO.AI_OPENAI_ENABLED).toBe(true);
+    expect(PADRAO.INTEGRATION_HUB_V2_ENABLED).toBe(false);
+
     const tenantA = await createTenant(prismaA, 'flags-a');
     const tenantB = await createTenant(prismaA, 'flags-b');
     await serviceB.recordMutation({
       tenantId: tenantB,
       actorId: 'actor-b',
-      key: 'AI_OPENAI_ENABLED',
+      key: 'INTEGRATION_HUB_V2_ENABLED',
       enabled: true,
       reason: 'tenant B canary',
     });
 
     await expect(serviceA.getEffective(tenantA)).resolves.toEqual({
-      flags: disabledFeatureFlags(),
+      flags: PADRAO,
     });
     await expect(serviceB.getEffective(tenantB)).resolves.toEqual({
-      flags: { ...disabledFeatureFlags(), AI_OPENAI_ENABLED: true },
+      flags: { ...PADRAO, INTEGRATION_HUB_V2_ENABLED: true },
     });
+  });
+
+  it('records turning off a default-on flag as a real change, not a no-op', async () => {
+    // Esta e a regressao que o padrao ligado introduziria se `recordMutation`
+    // continuasse lendo `?? false` como estado anterior: o dono desliga a IA, o
+    // sistema desliga de fato, e a auditoria registra `feature_flag.noop` —
+    // exatamente o evento que alguem procuraria depois para entender o apagao.
+    const tenantId = await createTenant(prismaA, 'flags-default-off');
+
+    await expect(
+      serviceA.isEnabled(tenantId, 'AI_OPENAI_ENABLED'),
+    ).resolves.toBe(true);
+
+    const resultado = await serviceA.recordMutation({
+      tenantId,
+      actorId: 'actor-a',
+      key: 'AI_OPENAI_ENABLED',
+      enabled: false,
+      reason: 'dono desligou a IA pelo painel',
+    });
+    expect(resultado.changed).toBe(true);
+
+    await expect(
+      serviceA.isEnabled(tenantId, 'AI_OPENAI_ENABLED'),
+    ).resolves.toBe(false);
+
+    const [evento] = await prismaA.tenantFeatureFlagEvent.findMany({
+      where: { tenantId, key: 'AI_OPENAI_ENABLED' },
+      select: { beforeEnabled: true, afterEnabled: true },
+    });
+    expect(evento).toMatchObject({ beforeEnabled: true, afterEnabled: false });
+
+    const [auditoria] = await prismaA.auditLog.findMany({
+      where: { tenantId, entity: 'TenantFeatureFlag' },
+      select: { action: true },
+    });
+    expect(auditoria?.action).toBe('feature_flag.changed');
   });
 
   it('serializes concurrent attempts and records the second as an audited no-op', async () => {
@@ -70,14 +127,14 @@ describe('tenant feature flag database invariants', () => {
       serviceA.recordMutation({
         tenantId,
         actorId: 'actor-a',
-        key: 'HELP_CENTER_ENABLED',
+        key: 'INTEGRATION_HUB_V2_ENABLED',
         enabled: true,
         reason: 'enable from replica A',
       }),
       serviceB.recordMutation({
         tenantId,
         actorId: 'actor-b',
-        key: 'HELP_CENTER_ENABLED',
+        key: 'INTEGRATION_HUB_V2_ENABLED',
         enabled: true,
         reason: 'enable from replica B',
       }),
@@ -85,7 +142,7 @@ describe('tenant feature flag database invariants', () => {
 
     expect(results.map(({ changed }) => changed).sort()).toEqual([false, true]);
     const events = await prismaA.tenantFeatureFlagEvent.findMany({
-      where: { tenantId, key: 'HELP_CENTER_ENABLED' },
+      where: { tenantId, key: 'INTEGRATION_HUB_V2_ENABLED' },
       orderBy: { revision: 'asc' },
       select: {
         revision: true,
@@ -216,6 +273,7 @@ function configService(databaseUrl: string): ConfigService {
       if (key === 'DATABASE_URL') return databaseUrl;
       if (key === 'DATABASE_POOL_SIZE') return 2;
       if (key === 'NODE_ENV') return 'test';
+      if (key === 'AI_PROVIDER') return AMBIENTE.aiProvider;
       return fallback;
     }),
     getOrThrow: jest.fn((key: string) => {
