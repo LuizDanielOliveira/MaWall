@@ -516,8 +516,24 @@ export function TableOperationModal({
     ? formatTimeWithSeconds(sessionQuery.dataUpdatedAt)
     : null;
 
+  /**
+   * A ATUALIZACAO DEPOIS DA ACAO — em duas velocidades, de proposito.
+   *
+   * O QUE ESTAVA ERRADO. `runAction` fazia `await refreshAll()` antes de
+   * liberar o botao, e `refreshAll` esperava `onRefresh()`, que invalida 24
+   * prefixos de query do painel inteiro (estoque, fornecedores, compras,
+   * turnos, caixa, cerebro...). No react-query o `invalidateQueries` so
+   * resolve quando os refetches ATIVOS terminam — entao o garcom ficava
+   * olhando o botao travado esperando a lista de fornecedores voltar do
+   * servidor. Nada disso muda o que ele esta vendo na mesa.
+   *
+   * AGORA: o que a mesa MOSTRA e esperado (essas quatro chaves alimentam o
+   * proprio modal); o resto do painel e invalidado sem espera. A tela do
+   * garcom volta a responder no tempo da acao dele, e as outras telas se
+   * atualizam quando o usuario chegar nelas.
+   */
   async function refreshAll() {
-    await Promise.all([
+    const daMesa = [
       tableSessionId
         ? queryClient.invalidateQueries({
             queryKey: ["table-session-detail", tableSessionId],
@@ -526,10 +542,20 @@ export function TableOperationModal({
       queryClient.invalidateQueries({ queryKey: ["tables"] }),
       queryClient.invalidateQueries({ queryKey: ["orders"] }),
       queryClient.invalidateQueries({ queryKey: ["bills"] }),
-      queryClient.invalidateQueries({ queryKey: ["kitchen"] }),
-      queryClient.invalidateQueries({ queryKey: ["bar"] }),
-      onRefresh(),
-    ]);
+    ];
+
+    // Cozinha, bar e o resto do painel: importam, mas nao para desbloquear o
+    // proximo toque. Vao sem `await` — e o `catch` existe porque promessa
+    // solta que rejeita derruba o processo.
+    void queryClient
+      .invalidateQueries({ queryKey: ["kitchen"] })
+      .catch(() => undefined);
+    void queryClient
+      .invalidateQueries({ queryKey: ["bar"] })
+      .catch(() => undefined);
+    void Promise.resolve(onRefresh()).catch(() => undefined);
+
+    await Promise.all(daMesa);
   }
 
   // Feedback IMPLICITO para a IA: se a abertura veio de uma recomendacao do

@@ -96,6 +96,26 @@ export type AutoPrintCandidateCursorRow = AutoPrintCandidate & {
   cursorPosition: { createdAt: Date; id: string };
 };
 
+/**
+ * Devolve a timeline da sessao a ordem CRESCENTE.
+ *
+ * A consulta busca os eventos em ordem decrescente porque so as ultimas linhas
+ * interessam e trazer a sessao inteira custava caro a cada toque. Inverter aqui
+ * mantem o contrato da API exatamente como estava — a tela continua recebendo
+ * do mais antigo para o mais novo e nao precisa saber de nada disso.
+ *
+ * Muta o objeto do Prisma de proposito: ele acabou de ser criado por esta
+ * consulta e nao e compartilhado com ninguem; clonar a arvore inteira so para
+ * virar um array seria pagar de novo o custo que este ajuste veio economizar.
+ */
+function reverterEventosDaSessao<
+  T extends { session?: { events?: unknown[] } | null },
+>(pedido: T): T {
+  const eventos = pedido.session?.events;
+  if (Array.isArray(eventos)) eventos.reverse();
+  return pedido;
+}
+
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
@@ -549,10 +569,22 @@ export class OrdersService {
                 items: true,
               },
             },
+            // A TIMELINE E LIMITADA — antes vinha a sessao INTEIRA.
+            //
+            // A tela mostra os 5 eventos mais recentes
+            // (TableActionDrawer: `.slice(-5).reverse()`), e este `findOne` roda
+            // depois de CADA item lancado e de CADA envio para a cozinha. Numa
+            // mesa aberta desde o almoco isso trazia centenas de linhas por
+            // toque, todas para exibir cinco.
+            //
+            // `desc` + `take` pega as mais novas; `reverterEventosDaSessao`
+            // devolve a ordem crescente logo depois, para o contrato da API
+            // continuar exatamente o mesmo.
             events: {
               orderBy: {
-                createdAt: 'asc',
+                createdAt: 'desc',
               },
+              take: 20,
             },
           },
         },
@@ -597,7 +629,7 @@ export class OrdersService {
       throw new NotFoundException('Pedido não encontrado');
     }
 
-    return order;
+    return reverterEventosDaSessao(order);
   }
 
   async create(user: JwtPayload, dto: CreateOrderDto) {
