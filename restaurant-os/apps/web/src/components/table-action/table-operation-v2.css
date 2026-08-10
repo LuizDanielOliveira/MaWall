@@ -17,19 +17,37 @@
   --to-green-200: color-mix(in srgb, var(--ros-brand-action) 30%, var(--to-paper));
   --to-green-100: color-mix(in srgb, var(--ros-brand-action) 15%, var(--to-paper));
   --to-green-050: color-mix(in srgb, var(--ros-brand-action) 8%, var(--to-paper));
-  --to-ivory-100: #f3f0e8;
-  --to-ivory-050: #faf8f3;
-  --to-paper: #fffefa;
-  --to-ink: #101b16;
-  --to-ink-soft: #415047;
-  --to-muted: #6b776f;
-  --to-line: rgb(16 27 22 / 13%);
-  --to-line-strong: rgb(16 27 22 / 22%);
+  /*
+   * A TINTA DEIXOU DE SER VERDE POR DENTRO.
+   *
+   * O dono disse "esta com esse verde" e nao havia um bloco verde na tela — o
+   * verde estava na TINTA de cada palavra e em cada fio da malha. `--to-ink`
+   * era #101b16 (matiz 153°), `--to-ink-soft` 144°, `--to-muted` 140°, e as
+   * linhas saiam de rgb(16 27 22). Somados a um scrim esverdeado por cima de
+   * tudo, davam o veu que ele viu e nao conseguiu apontar com o dedo.
+   *
+   * Cada um destes apontava para um literal fixo, entao NAO virava no tema
+   * escuro nem seguia a cor escolhida em Personalizacao. Apontando para o
+   * sistema, a tela passa a ser coral como o resto e flipa sozinha.
+   *
+   * `--to-ivory-100` saiu: zero consumos em todo `apps/web/src`.
+   * `--to-ivory-050` NAO vira `--ros-color-ivory-100`: no escuro esse
+   * primitivo vale #2c2c31, identico ao novo `--to-paper`, e as duas
+   * superficies ficariam indistinguiveis uma da outra.
+   */
+  --to-ivory-050: var(--ros-surface-soft);
+  --to-paper: var(--ros-surface-raised);
+  --to-ink: var(--ros-text);
+  --to-ink-soft: var(--ros-text-soft);
+  --to-muted: var(--ros-text-muted);
+  --to-line: var(--ros-border);
+  --to-line-strong: var(--ros-border-strong);
   --to-danger: #b63735;
   --to-danger-soft: #fbeceb;
-  --to-warning: #9b6416;
+  /* 4,43:1 sobre o suave reprovava o AA por pouco; -0,3 de luminancia resolve. */
+  --to-warning: #8e5c12;
   --to-warning-soft: #fbf1dc;
-  --to-shadow: 0 32px 96px rgb(4 31 21 / 26%);
+  --to-shadow: var(--ros-shadow-lg);
   /* Foco sólido AA (>=3:1), sem transparência: usa o token de foco Aurora. */
   --to-focus: 0 0 0 2px var(--to-paper), 0 0 0 5px var(--ros-focus-color);
   position: fixed;
@@ -46,7 +64,10 @@
   margin: 0;
   padding: clamp(12px, 2vw, 28px);
   overflow: hidden;
-  background: rgb(4 24 17 / 66%);
+  /* Era `rgb(4 24 17 / 66%)` — matiz 159°. Ver a nota em `operations-v2.css`:
+     o mesmo scrim era pintado em tres arquivos, e trocar so um nao mudava
+     pixel nenhum porque a especificidade decidia por outro. */
+  background: var(--ros-overlay);
   backdrop-filter: blur(10px) saturate(80%);
   overscroll-behavior: contain;
   contain: strict;
@@ -81,13 +102,13 @@
   max-inline-size: none;
   max-block-size: min(850px, calc(100dvh - clamp(24px, 4vw, 56px)));
   min-block-size: 0;
-  border: 1px solid rgb(255 255 255 / 72%);
+  border: 1px solid var(--ros-border);
   border-radius: 24px;
   background: var(--to-paper);
   color: var(--to-ink);
   box-shadow:
     var(--to-shadow),
-    0 0 0 1px rgb(6 41 29 / 10%);
+    0 0 0 1px rgba(24, 16, 8, 0.10);
   isolation: isolate;
   overflow: hidden;
   animation: table-operation-enter 240ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -655,7 +676,7 @@
   border: 1px solid
     color-mix(in srgb, var(--tone, var(--to-green-500)) 35%, var(--to-line));
   border-radius: 17px;
-  background: color-mix(in srgb, var(--tone, var(--to-green-500)) 12%, #fff);
+  background: color-mix(in srgb, var(--tone, var(--to-green-500)) 8%, var(--to-paper));
   color: color-mix(
     in srgb,
     var(--tone, var(--to-forest-800)) 82%,
@@ -693,7 +714,7 @@
   padding: 4px 9px;
   border: 1px solid
     color-mix(in srgb, var(--tone, var(--to-green-500)) 27%, transparent);
-  background: color-mix(in srgb, var(--tone, var(--to-green-500)) 10%, #fff);
+  background: color-mix(in srgb, var(--tone, var(--to-green-500)) 10%, var(--to-paper));
   color: color-mix(
     in srgb,
     var(--tone, var(--to-forest-800)) 80%,
@@ -734,7 +755,7 @@
   border-color: var(--to-line);
   border-radius: 15px;
   background: var(--to-ivory-050);
-  box-shadow: inset 0 1px rgb(255 255 255 / 72%);
+  box-shadow: var(--ros-inset-hairline);
 }
 
 .table-operation-v2 .salon-stat-trio > div {
@@ -867,7 +888,7 @@
   border-radius: 22px;
   background: var(--to-green-100);
   color: var(--to-forest-700);
-  box-shadow: 0 12px 30px rgb(18 107 67 / 10%);
+  box-shadow: var(--ros-shadow-md);
 }
 
 .table-operation-v2 .salon-abrir-kicker,
@@ -965,7 +986,7 @@
   border: 1px solid var(--to-line);
   border-radius: 18px;
   background: var(--to-ivory-050);
-  box-shadow: inset 0 1px #fff;
+  box-shadow: var(--ros-inset-hairline);
   animation: table-operation-section-in 200ms ease-out;
 }
 
@@ -995,7 +1016,7 @@
     var(--tone, var(--to-warning)) 26%,
     transparent
   );
-  background: color-mix(in srgb, var(--tone, var(--to-warning)) 10%, #fff);
+  background: color-mix(in srgb, var(--tone, var(--to-warning)) 10%, var(--to-paper));
   color: color-mix(in srgb, var(--tone, var(--to-warning)) 82%, var(--to-ink));
 }
 
@@ -1036,7 +1057,7 @@
 .table-operation-v2 .salon-work-tabs .ds-tab.is-active {
   background: var(--ros-surface-raised);
   color: var(--to-forest-700);
-  box-shadow: 0 3px 12px rgb(6 41 29 / 8%);
+  box-shadow: 0 3px 12px rgba(24, 16, 8, 0.08);
 }
 
 .table-operation-v2 .salon-work-time {
@@ -1134,7 +1155,7 @@
   border: 1px solid var(--to-line);
   border-radius: 16px;
   background: var(--ros-surface-raised);
-  box-shadow: 0 5px 16px rgb(6 41 29 / 4%);
+  box-shadow: 0 5px 16px rgba(24, 16, 8, 0.04);
   transition:
     border-color 150ms ease,
     box-shadow 150ms ease,
@@ -1143,7 +1164,7 @@
 
 .table-operation-v2 .salon-prod:hover {
   border-color: var(--to-green-200);
-  box-shadow: 0 12px 26px rgb(6 41 29 / 9%);
+  box-shadow: 0 12px 26px rgba(24, 16, 8, 0.09);
   translate: 0 -2px;
 }
 
@@ -1325,7 +1346,7 @@
   margin: 6px 0 12px;
   border: 1px dashed var(--to-line-strong);
   border-radius: 18px;
-  background: rgb(255 255 255 / 66%);
+  background: var(--ros-surface-raised);
 }
 
 .table-operation-v2 .salon-cart-empty-icon {
@@ -1354,7 +1375,7 @@
   border-color: var(--to-line);
   border-radius: 15px;
   background: var(--ros-surface-raised);
-  box-shadow: 0 4px 14px rgb(6 41 29 / 5%);
+  box-shadow: 0 4px 14px rgba(24, 16, 8, 0.05);
 }
 
 .table-operation-v2 .salon-cart-line-tile {
@@ -1395,7 +1416,7 @@
   padding: 15px 18px 16px;
   border-color: var(--to-line);
   background: var(--ros-surface-raised);
-  box-shadow: 0 -10px 26px rgb(6 41 29 / 5%);
+  box-shadow: 0 -10px 26px rgba(24, 16, 8, 0.05);
 }
 
 .table-operation-v2 .salon-cart-total span {
@@ -1526,7 +1547,7 @@
   padding: 14px 18px 16px;
   border-color: var(--to-line);
   background: var(--ros-surface-raised);
-  box-shadow: 0 -10px 26px rgb(6 41 29 / 5%);
+  box-shadow: 0 -10px 26px rgba(24, 16, 8, 0.05);
 }
 
 .table-operation-v2 .salon-conta-hint {
@@ -1564,7 +1585,9 @@
   .table-operation-v2-backdrop {
     align-items: end;
     padding: 0;
-    background: rgb(4 24 17 / 58%);
+    /* A declaracao de fundo saiu: era o mesmo verde da base, so que 8% mais
+       claro, e esta e a faixa onde o garcom mais usa o sistema. Sem ela, a
+       regra base vale, que agora e o token do sistema. */
   }
 
   .table-operation-v2.salon-modal,
@@ -1576,7 +1599,7 @@
     border-inline: 0;
     border-block-end: 0;
     border-radius: 22px 22px 0 0;
-    box-shadow: 0 -18px 60px rgb(4 31 21 / 24%);
+    box-shadow: 0 -18px 60px rgba(24, 16, 8, 0.24);
   }
 
   .table-operation-v2 .salon-modal-head {
@@ -1922,24 +1945,30 @@
   }
 }
 
-/* Tema escuro do modal de mesa: forests continuam escuros (funcionam sobre
-   dark); papel/ivory/ink/softs flipam. */
-[data-theme="dark"] .table-operation-v2-backdrop {
-  /* --to-green-* derivam do acento sobre --to-paper (escuro aqui) — sem override. */
-  --to-ivory-100: #1d2a23;
-  --to-ivory-050: #17211c;
-  --to-paper: #141d18;
-  --to-ink: #e7efe9;
-  --to-ink-soft: #c2cec7;
-  /* Texto secundário no escuro em graphite-700 (AA sobre cards elevados). */
-  --to-muted: #a4a2a6;
-  --to-line: rgb(231 239 233 / 14%);
-  --to-line-strong: rgb(231 239 233 / 26%);
-  --to-danger: #ef8b8d;
-  --to-danger-soft: #351718;
-  --to-warning: #e2b53e;
-  --to-warning-soft: #33270b;
-  --to-shadow: 0 32px 96px rgb(0 0 0 / 55%);
+/*
+ * Tema escuro do modal de mesa — o que sobrou dele.
+ *
+ * Papel, ivory, ink, softs, linhas e sombra SUMIRAM daqui: agora que os tokens
+ * locais apontam para os do sistema, eles ja flipam sozinhos. Repetir os
+ * valores aqui nao era so redundante — era onde o verde voltava no escuro
+ * (#141d18, #17211c, #1d2a23 sao todos esverdeados) e onde a paleta do modal
+ * podia divergir da do resto do sistema sem ninguem notar.
+ *
+ * Ficaram apenas danger e warning, que ainda sao literais no tema claro.
+ *
+ * `@media screen` pelo mesmo motivo dos outros tres lugares que declaram tema
+ * escuro: sem a guarda, este bloco imprimia a comanda com papel #141d18 e
+ * tinta clara — a mesma folha branca no branco que foi corrigida em
+ * `tokens.css`, escondida num quarto arquivo. `print-theme-contract` cobra
+ * este agora.
+ */
+@media screen {
+  [data-theme="dark"] .table-operation-v2-backdrop {
+    --to-danger: #ef8b8d;
+    --to-danger-soft: #351718;
+    --to-warning: #e2b53e;
+    --to-warning-soft: #33270b;
+  }
 }
 
 /* ==== Workspace PDV (redesign operacional) ================================= */

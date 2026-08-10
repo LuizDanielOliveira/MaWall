@@ -6114,6 +6114,9 @@ const ptBR = {
       created: "Usuário criado.",
       lastLogin: "Último acesso: {{date}}",
       password: "Senha",
+      block: "Bloquear",
+      blockHint:
+        "Suspende o acesso por segurança. Diferente de desativar: fica registrado como bloqueio na trilha. Para liberar, use Ativar.",
       revokeSessions: "Encerrar sessões",
       streetViewOn: "Ligar visão de rua",
       streetViewOff: "Desligar visão de rua",

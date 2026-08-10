@@ -7027,6 +7027,22 @@ export const api = {
     );
   },
 
+  /**
+   * BLOQUEAR e diferente de desativar, e a lista conta essa diferenca depois.
+   *
+   * Desativar e administrativo e rotineiro (saiu da empresa, esta de licenca).
+   * Bloquear e suspensao deliberada, normalmente por seguranca. Para o login os
+   * dois barram igual; o que muda e o que a trilha diz a quem investigar. O
+   * estado `BLOCKED` existia no banco e na tela desde sempre — faltava a rota
+   * que o escrevesse. Voltar de bloqueado usa `setUserActive(true)`.
+   */
+  blockUser(token: string, id: string) {
+    return apiFetch<AdminUserDetail>(`/users/${id}/block`, {
+      method: "PATCH",
+      token,
+    });
+  },
+
   resetUserPassword(token: string, id: string, newPassword: string) {
     return apiFetch<{ success: boolean }>(`/users/${id}/password`, {
       method: "PATCH",

@@ -80,6 +80,31 @@ export class UsersController {
     return this.usersService.setStatus(user, id, UserStatus.INACTIVE);
   }
 
+  /**
+   * BLOQUEIA o acesso, que e diferente de desativar.
+   *
+   * `UserStatus.BLOCKED` existia no schema desde sempre, a tela ja desenhava a
+   * pilula "Bloqueado", e NENHUMA rota escrevia esse valor — era promessa que o
+   * banco guardava e o sistema nunca cumpria. O dono pediu "liberar, ativar,
+   * bloquear"; faltava justamente o terceiro.
+   *
+   * A DIFERENCA PARA `deactivate` e de intencao, e ela importa na leitura da
+   * lista: INACTIVE e administrativo e rotineiro (nao trabalha mais aqui, esta
+   * de licenca); BLOCKED e uma suspensao deliberada, normalmente por seguranca.
+   * Para o login os dois barram igual — quem nao esta ACTIVE nao entra. O que
+   * muda e o que a lista conta a quem olha depois, e isso e metade do valor de
+   * uma trilha de auditoria.
+   *
+   * Voltar de BLOCKED usa a mesma rota de ativar: reduzir acesso deve ser
+   * barato, devolver acesso deve ser deliberado.
+   */
+  @RequirePermissions('user.manage')
+  @UseGuards(StepUpGuard)
+  @Patch(':id/block')
+  block(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.usersService.setStatus(user, id, UserStatus.BLOCKED);
+  }
+
   @RequirePermissions('user.manage')
   @UseGuards(StepUpGuard)
   @Patch(':id/password')

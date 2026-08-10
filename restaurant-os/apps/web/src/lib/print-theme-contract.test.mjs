@@ -72,6 +72,118 @@ for (const [rotulo, caminho] of [
   });
 }
 
+/**
+ * A REGRA GERAL, e por que ela não é "nenhuma regra escura fora de @media".
+ *
+ * Regra escura que só aponta para token é INÓCUA no papel: o token já virou
+ * claro, porque as declarações de tema escuro dos tokens estão escopadas à
+ * tela. O que envenena a impressão é a regra escura com COR LITERAL — um
+ * `#ffffff` de cabeçalho, um `rgb(20 29 24)` de fundo — porque literal não
+ * flipa e sai no papel exatamente como está.
+ *
+ * Um contrato que exigisse @media screen em TODA regra escura reprovaria 91
+ * regras hoje, quase todas inofensivas, e seria desligado na primeira semana.
+ * Este mede o que machuca.
+ */
+
+/** Corpo do bloco que começa no índice dado, com chaves balanceadas. */
+function corpoDoBloco(css, indice) {
+  const abre = css.indexOf("{", indice);
+  if (abre < 0) return "";
+  let saldo = 0;
+  for (let i = abre; i < css.length; i += 1) {
+    if (css[i] === "{") saldo += 1;
+    else if (css[i] === "}") {
+      saldo -= 1;
+      if (saldo === 0) return css.slice(abre, i + 1);
+    }
+  }
+  return css.slice(abre);
+}
+
+const COR_LITERAL = /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i;
+
+/**
+ * Remove comentários preservando o comprimento do arquivo.
+ *
+ * Sem isto o contrato acusa a si mesmo: vários blocos trazem uma nota
+ * explicando POR QUE não há mais `[data-theme="dark"]` ali, e a menção dentro
+ * do comentário casava com a busca. O primeiro achado deste teste foi um falso
+ * positivo desses. Substituir por espaços em vez de recortar mantém todos os
+ * índices válidos, então a contagem de linha do erro continua apontando para o
+ * lugar certo.
+ */
+function semComentarios(css) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, (trecho) => " ".repeat(trecho.length));
+}
+
+function vazamentosLiterais(cssBruto) {
+  const css = semComentarios(cssBruto);
+  let total = 0;
+  for (const ocorrencia of css.matchAll(/\[data-theme="dark"\]/g)) {
+    if (envolvidoPorMediaScreen(css, ocorrencia.index)) continue;
+    if (COR_LITERAL.test(corpoDoBloco(css, ocorrencia.index))) total += 1;
+  }
+  return total;
+}
+
+/**
+ * Superfícies que vão ao PAPEL hoje. Estas têm de estar em zero — não é
+ * catraca, é requisito: alguém imprime relatório, comanda e conta todo dia.
+ */
+const IMPRIMEM = [
+  "reports.css",
+  "documents.print.css",
+  "components/table-action/table-operation-v2.css",
+  "components/table-action/payment-panel.css",
+  "features/operations/operations-v2.css",
+];
+
+for (const caminho of IMPRIMEM) {
+  test(`${caminho} não leva cor escura literal para o papel`, () => {
+    assert.equal(
+      vazamentosLiterais(ler(caminho)),
+      0,
+      `${caminho} tem regra [data-theme="dark"] com cor literal fora de @media screen. Esta tela é impressa: a cor sairia no papel como está, e foi assim que a comanda saiu com fundo #141d18.`,
+    );
+  });
+}
+
+/**
+ * O resto do sistema: telas que hoje ninguém imprime (mapa do salão, login,
+ * abertura, KDS). O número não pode CRESCER — quem adicionar regra escura com
+ * literal numa tela nova precisa saber que está criando dívida de impressão,
+ * mesmo que a tela ainda não seja impressa.
+ */
+const TETO_DE_VAZAMENTO = 42;
+
+test("a dívida de impressão do resto do sistema não cresce", () => {
+  const arquivos = [
+    "components/boot/restaurant-boot-screen.css",
+    "components/brain/sinapse-command-center.css",
+    "components/layout/small-screen-gate.css",
+    "design-system/v2/theme-transition.css",
+    "features/floor/editor-shell.css",
+    "features/floor/floor-v2.css",
+    "features/overview/overview-v2.css",
+    "features/platform/platform-v2.css",
+    "kds/kds.css",
+    "login.css",
+    "waiter/waiter.css",
+  ];
+  const total = arquivos.reduce((soma, f) => soma + vazamentosLiterais(ler(f)), 0);
+
+  assert.ok(
+    total <= TETO_DE_VAZAMENTO,
+    `dívida de impressão subiu para ${total} (teto ${TETO_DE_VAZAMENTO}). Escope a regra nova em @media screen ou aponte para token em vez de literal.`,
+  );
+  // Melhorou? Aperte o teto, senão a catraca vira enfeite.
+  assert.ok(
+    total >= TETO_DE_VAZAMENTO - 5,
+    `dívida caiu para ${total}: baixe TETO_DE_VAZAMENTO para ${total} neste commit.`,
+  );
+});
+
 test("o tema escuro injetado em runtime só vale na tela", () => {
   const fonte = ler(RUNTIME);
 

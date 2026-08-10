@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDateTime as fmtDateTime } from "../../ui/formatters";
 import {
+  Ban,
   KeyRound,
   Lock,
   LogOut,
@@ -393,6 +394,22 @@ function UserDetail({
             >
               {user.status === "ACTIVE" ? t("admin.users.deactivate") : t("admin.users.activate")}
             </button>
+            {/* BLOQUEAR so aparece para quem ainda nao esta bloqueado — para
+                voltar, o botao acima ja e "Ativar". O estado BLOCKED existia no
+                banco e a pilula ja era desenhada aqui, mas nenhuma rota o
+                escrevia: a tela sabia mostrar um estado que o sistema nao sabia
+                atingir. */}
+            {user.status !== "BLOCKED" && (
+              <button
+                className="adm-danger"
+                onClick={() =>
+                  action.mutate(() => api.blockUser(token, user.id))
+                }
+                title={t("admin.users.blockHint")}
+              >
+                <Ban size={14} /> {t("admin.users.block")}
+              </button>
+            )}
           </div>
         )}
       </div>

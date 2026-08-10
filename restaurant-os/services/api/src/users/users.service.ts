@@ -668,12 +668,25 @@ export class UsersService {
       }
       return result;
     });
-    await this.audit(
-      actor,
-      status === UserStatus.ACTIVE ? 'user.activated' : 'user.deactivated',
-      id,
-      { before: this.safe(user), after: this.safe(updated) },
-    );
+    /*
+     * A TRILHA PRECISA DIZER QUAL DOS TRES ACONTECEU.
+     *
+     * Enquanto so existiam ativar e desativar, um ternario bastava. Com o
+     * bloqueio alcancavel, o mesmo ternario passaria a gravar `user.deactivated`
+     * para toda suspensao — e quem fosse investigar meses depois leria "fulano
+     * foi desativado" no evento que na verdade cortou o acesso dele por
+     * seguranca. Registro que descreve errado e pior que registro nenhum,
+     * porque parece confiavel.
+     */
+    const ACAO_POR_ESTADO: Readonly<Record<UserStatus, string>> = {
+      [UserStatus.ACTIVE]: 'user.activated',
+      [UserStatus.INACTIVE]: 'user.deactivated',
+      [UserStatus.BLOCKED]: 'user.blocked',
+    };
+    await this.audit(actor, ACAO_POR_ESTADO[status], id, {
+      before: this.safe(user),
+      after: this.safe(updated),
+    });
     this.realtimeService.disconnectUser(id, 'status_changed');
     this.emit(actor, 'user.updated', { userId: id });
     return this.findOneDetail(actor.tenantId, id);

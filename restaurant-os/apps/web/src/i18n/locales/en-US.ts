@@ -6090,6 +6090,9 @@ const enUS: TranslationResource = {
       created: "User created.",
       lastLogin: "Last sign-in: {{date}}",
       password: "Password",
+      block: "Block",
+      blockHint:
+        "Suspends access for security. Different from deactivating: it is recorded as a block in the audit trail. To restore, use Activate.",
       revokeSessions: "End sessions",
       streetViewOn: "Enable street view",
       streetViewOff: "Disable street view",

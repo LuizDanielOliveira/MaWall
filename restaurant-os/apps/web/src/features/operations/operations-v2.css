@@ -758,7 +758,10 @@
   [data-ui-version="2"] .salon-modal-backdrop {
     z-index: var(--ros-z-modal);
     padding: clamp(.5rem, 2vw, 1.5rem);
-    background: rgba(4, 17, 11, .68);
+    /* Era `rgba(4, 17, 11, .68)` — matiz 152°, verde. Como esta regra tem a
+       maior especificidade das tres que pintam este scrim, era ELA que dava o
+       veu esverdeado sobre a tela inteira de operacao de mesa. */
+    background: var(--ros-overlay);
     backdrop-filter: blur(12px) saturate(90%);
   }
 
@@ -1709,8 +1712,11 @@
  * é fixo-escuro nos dois temas (igual à production-toolbar), então o texto
  * deve ser claro fixo.
  */
+/* `#ffffff` cravado sobrevivia a impressao: cabecalho branco sobre papel
+   branco. `--ros-text` ja e branco no escuro e escuro no claro — e no papel
+   vale o claro, porque o tema escuro agora e escopado a tela. */
 [data-theme="dark"] [data-ui-version="2"] .table-directory-panel > .panel-header {
-  color: #ffffff;
+  color: var(--ros-text);
 }
 
 /*

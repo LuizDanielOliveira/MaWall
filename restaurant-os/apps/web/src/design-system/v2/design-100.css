@@ -171,7 +171,9 @@
   .rd-modal-backdrop,
   .doc-modal-backdrop
 ) {
-  background: rgb(7 19 14 / 58%);
+  /* Era `rgb(7 19 14 / 58%)` — verde, e nao so no salao: este seletor pinta 7
+     modais do sistema. O verde nunca foi da mesa, era do substrato. */
+  background: var(--ros-overlay);
   background-image: none;
   backdrop-filter: blur(4px);
 }
