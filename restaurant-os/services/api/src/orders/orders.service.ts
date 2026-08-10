@@ -205,58 +205,72 @@ export class OrdersService {
             },
           }
         : {}),
+      // A BUSCA VIVE DENTRO DE `AND`, e nao no topo. Isto conserta uma
+      // regressao real: `statusFilter` ja traz a chave `OR` (a guarda de
+      // pedido agendado, logo acima), e espalhar um segundo `OR` no MESMO
+      // literal fazia o segundo VENCER — semantica de spread, o ultimo ganha.
+      //
+      // O efeito era exatamente o que o comentario da guarda diz ter vindo
+      // impedir: marcar "So atrasados" E digitar qualquer coisa na busca
+      // descartava a guarda, e um pedido agendado para amanha as 20h voltava a
+      // aparecer como atraso. As duas condicoes precisam valer JUNTAS —
+      // (guarda) E (busca) —, que e o que o `AND` expressa sem poder colidir.
       ...(search
         ? {
-            OR: [
+            AND: [
               {
-                id: {
-                  contains: search,
-                  mode: 'insensitive',
-                },
-              },
-              {
-                code: {
-                  contains: search,
-                  mode: 'insensitive',
-                },
-              },
-              {
-                customerName: {
-                  contains: search,
-                  mode: 'insensitive',
-                },
-              },
-              {
-                session: {
-                  table: {
-                    OR: [
-                      {
-                        code: {
-                          contains: search,
-                          mode: 'insensitive',
-                        },
-                      },
-                      {
-                        name: {
-                          contains: search,
-                          mode: 'insensitive',
-                        },
-                      },
-                    ],
+                OR: [
+                  {
+                    id: {
+                      contains: search,
+                      mode: 'insensitive',
+                    },
                   },
-                },
-              },
-              {
-                items: {
-                  some: {
-                    product: {
-                      name: {
-                        contains: search,
-                        mode: 'insensitive',
+                  {
+                    code: {
+                      contains: search,
+                      mode: 'insensitive',
+                    },
+                  },
+                  {
+                    customerName: {
+                      contains: search,
+                      mode: 'insensitive',
+                    },
+                  },
+                  {
+                    session: {
+                      table: {
+                        OR: [
+                          {
+                            code: {
+                              contains: search,
+                              mode: 'insensitive',
+                            },
+                          },
+                          {
+                            name: {
+                              contains: search,
+                              mode: 'insensitive',
+                            },
+                          },
+                        ],
                       },
                     },
                   },
-                },
+                  {
+                    items: {
+                      some: {
+                        product: {
+                          name: {
+                            contains: search,
+                            mode: 'insensitive',
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
               },
             ],
           }
@@ -2232,30 +2246,38 @@ export class OrdersService {
             },
           }
         : {}),
+      // Mesma correcao do caminho por offset (ver `findAll`): a busca entra em
+      // `AND` porque o topo ja pode ter um `OR` — a guarda de pedido agendado.
+      // Dois `OR` espalhados no mesmo literal fazem o segundo apagar o
+      // primeiro, e a guarda sumia sempre que alguem digitava na busca.
       ...(search
         ? {
-            OR: [
-              { id: { contains: search, mode: 'insensitive' } },
-              { code: { contains: search, mode: 'insensitive' } },
-              { customerName: { contains: search, mode: 'insensitive' } },
+            AND: [
               {
-                session: {
-                  table: {
-                    OR: [
-                      { code: { contains: search, mode: 'insensitive' } },
-                      { name: { contains: search, mode: 'insensitive' } },
-                    ],
-                  },
-                },
-              },
-              {
-                items: {
-                  some: {
-                    product: {
-                      name: { contains: search, mode: 'insensitive' },
+                OR: [
+                  { id: { contains: search, mode: 'insensitive' } },
+                  { code: { contains: search, mode: 'insensitive' } },
+                  { customerName: { contains: search, mode: 'insensitive' } },
+                  {
+                    session: {
+                      table: {
+                        OR: [
+                          { code: { contains: search, mode: 'insensitive' } },
+                          { name: { contains: search, mode: 'insensitive' } },
+                        ],
+                      },
                     },
                   },
-                },
+                  {
+                    items: {
+                      some: {
+                        product: {
+                          name: { contains: search, mode: 'insensitive' },
+                        },
+                      },
+                    },
+                  },
+                ],
               },
             ],
           }

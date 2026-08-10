@@ -1176,6 +1176,7 @@ export function OperationalDashboard() {
             canManageRoles={permissions.includes("role.manage")}
             canViewDelivery={permissions.includes("delivery.view")}
             canManageDelivery={permissions.includes("delivery.config.manage")}
+            canManageTenant={permissions.includes("tenant.manage")}
           />
         );
 

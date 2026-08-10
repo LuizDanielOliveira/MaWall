@@ -182,12 +182,24 @@ html {
   min-width: 320px;
   min-height: 100%;
   background: var(--bg);
+  /* A barra de rolagem passa a ocupar espaço SEMPRE, apareça ela ou não.
+     Sem isto, uma tela que cresce além da dobra faz a barra surgir e encolher
+     a página em ~15px — e todo o conteúdo salta lateralmente de uma vez. */
+  scrollbar-gutter: stable;
+  /* Mata o efeito elástico no fim do scroll. Ele é a causa direta do tremor
+     que a barra de cima faz ao encostar no fundo: a topbar é `sticky` com
+     `backdrop-filter`, e cada quadro do elástico obriga o navegador a
+     reamostrar o desfoque do que está atrás dela. */
+  overscroll-behavior-y: none;
 }
 
 body {
   margin: 0;
   min-width: 320px;
-  min-height: 100vh;
+  /* `dvh` e não `vh`: em `vh` a altura é a da viewport com a barra do navegador
+     RETRAÍDA, então rolar até o fim muda a altura da página no meio do gesto —
+     e o layout inteiro reflui enquanto o dedo ainda está na tela. */
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
   text-rendering: geometricPrecision;
@@ -557,7 +569,9 @@ textarea:focus-visible {
 /* -------------------------------------------------------------------------- */
 
 .app-shell {
-  min-height: 100vh;
+  /* Ver a nota em `body`: `dvh` acompanha a barra do navegador em vez de
+     assumir que ela não existe. */
+  min-height: 100dvh;
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   background: var(--bg);
@@ -566,7 +580,7 @@ textarea:focus-visible {
 .app-sidebar {
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: 100dvh;
   background:
     linear-gradient(
       180deg,

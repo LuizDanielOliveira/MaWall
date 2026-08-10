@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { KitchenTicket } from "../lib/api";
 import { trapTabKey } from "../lib/focus-trap";
@@ -129,18 +130,35 @@ export function KdsSection({
   return (
     <div className="page-stack kds-page-stack">
       {!kioskOpen && board("integrated")}
-      {kioskOpen && (
-        <div
-          className="kds-kiosk-takeover"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("kds.kiosk.brand")}
-          tabIndex={-1}
-          onKeyDown={trapTabKey}
-        >
-          {board("kiosk")}
-        </div>
-      )}
+      {/*
+        O takeover vai para o BODY por portal, e isto nao e preferencia de
+        organizacao — e a correcao de um bug real.
+
+        `.kds-kiosk-takeover` e `position: fixed; inset: 0`, o que deveria cobrir
+        a tela inteira. So que o container de troca de secao (`.app-section-swap`)
+        anima `transform: translateY()` com `fill-mode: both`, e o transform
+        final PERMANECE aplicado. Elemento com transform diferente de `none` vira
+        bloco de contencao para descendentes `fixed` — entao o "tela cheia" do
+        modo cozinha passava a ser relativo a coluna de conteudo, e a barra
+        lateral continuava aparecendo ao lado, como se o kiosk fosse um painel.
+
+        Sair para o body devolve a viewport como referencia sem custar a animacao
+        de troca de secao, que continua valendo para o resto do app.
+      */}
+      {kioskOpen &&
+        createPortal(
+          <div
+            className="kds-kiosk-takeover"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("kds.kiosk.brand")}
+            tabIndex={-1}
+            onKeyDown={trapTabKey}
+          >
+            {board("kiosk")}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

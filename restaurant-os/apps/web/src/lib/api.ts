@@ -5007,6 +5007,36 @@ export const api = {
     });
   },
 
+  /**
+   * Liga e desliga um recurso para a conta inteira.
+   *
+   * A rota existia desde 10/08/2026 e NENHUMA tela a chamava: a chave do GPT
+   * estava paga e parada atrás de um botão que ninguém tinha construído. O
+   * `reason` não é enfeite — ele entra na trilha de auditoria e é a única forma
+   * de, meses depois, saber por que um recurso foi desligado.
+   */
+  setFeatureFlag(
+    token: string,
+    key: string,
+    body: { enabled: boolean; reason?: string },
+  ) {
+    return apiFetch<{ key: string; enabled: boolean }>(
+      `/feature-flags/${encodeURIComponent(key)}`,
+      { method: "PATCH", token, body },
+    );
+  },
+
+  /**
+   * Corta as sessões do usuário sem desativar a conta — o gesto do meio entre
+   * "não fazer nada" e "tirar a pessoa do sistema".
+   */
+  revokeUserSessions(token: string, userId: string) {
+    return apiFetch<{ revoked: boolean }>(
+      `/users/${encodeURIComponent(userId)}/revoke-sessions`,
+      { method: "POST", token },
+    );
+  },
+
   logout() {
     return apiFetch<{ success: boolean }>("/auth/logout", {
       method: "POST",

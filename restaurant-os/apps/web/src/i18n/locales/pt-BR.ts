@@ -6016,6 +6016,44 @@ const ptBR = {
     tabs: {
       users: "Usuários",
       roles: "Cargos e permissões",
+      flags: "Recursos",
+    },
+    flags: {
+      title: "Recursos da conta",
+      subtitle:
+        "Ligue e desligue recursos para toda a empresa. A mudança vale na hora, para todos os usuários.",
+      on: "Ligado",
+      off: "Desligado",
+      confirm: "Ligar mesmo?",
+      confirmYes: "Ligar",
+      turnedOn: "{{feature}} ligado.",
+      turnedOff: "{{feature}} desligado.",
+      needsTenantManage:
+        "Só quem gerencia a empresa pode ligar e desligar recursos.",
+      items: {
+        AI_OPENAI_ENABLED: {
+          title: "IA com modelo de linguagem",
+          what: "A Sinapse passa a interpretar a operação com o modelo de linguagem. Desligada, ela continua funcionando em modo determinístico — com regras fixas, sem redação própria.",
+          warn: "Consome a chave paga do provedor a cada leitura. O teto diário do servidor continua valendo e corta o gasto antes de estourar.",
+        },
+        AI_CONVERSATIONS_V2_ENABLED: {
+          title: "Conversas da Sinapse",
+          what: "Habilita o histórico de conversa com a IA em vez de perguntas soltas e independentes.",
+          warn: "Depende da IA com modelo de linguagem estar ligada.",
+        },
+        AI_CONTEXTUAL_DRAWER_ENABLED: {
+          title: "Painel da IA no contexto",
+          what: "Abre a Sinapse ao lado da tela em que você está, com o contexto daquela tela, em vez de levar para outra página.",
+        },
+        INTEGRATION_HUB_V2_ENABLED: {
+          title: "Central de integrações nova",
+          what: "Substitui a tela de integrações pela versão com paginação por cursor e portal de webhooks.",
+        },
+        HELP_CENTER_ENABLED: {
+          title: "Central de Ajuda",
+          what: "Mostra o botão de ajuda no cabeçalho e a busca por tela, superfície e ação.",
+        },
+      },
     },
     common: {
       new: "Novo",
@@ -6070,6 +6108,7 @@ const ptBR = {
       created: "Usuário criado.",
       lastLogin: "Último acesso: {{date}}",
       password: "Senha",
+      revokeSessions: "Encerrar sessões",
       streetViewOn: "Ligar visão de rua",
       streetViewOff: "Desligar visão de rua",
       deactivate: "Desativar",

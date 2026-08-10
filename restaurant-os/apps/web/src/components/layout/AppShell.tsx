@@ -864,11 +864,28 @@ export function AppShell({
 
   // Topbar condensa ao rolar (76 → 64px), sem esconder controles. O scroll
   // pode viver na janela ou no main, conforme a seção — escuta os dois.
+  //
+  // A BANDA MORTA NAO E REFINAMENTO, E O CONSERTO DE UMA OSCILACAO INFINITA.
+  //
+  // Condensar muda `min-height` de 78 para 64 com o topbar EM FLUXO, entao
+  // `document.scrollHeight` encolhe 14px junto. Numa tela cujo scroll total
+  // caiba na janela (24, 38] — e a de rotas e entregas tinha exatamente 32px —
+  // acontecia isto, medido: scrollY 32 → condensa → o documento encolhe →
+  // o navegador clampa scrollY para 18 → 18 ≤ 24 → descondensa → o documento
+  // cresce → a ancoragem de scroll do Chrome devolve 32 → condensa de novo.
+  // 32 → 18 → 32 → 18, para sempre. E esse o tremor que aparecia ao encostar
+  // no fim do scroll.
+  //
+  // Com 16px de banda (desce em 24, sobe em 8), o clamp de 14px nao alcanca
+  // mais o limiar de volta e a realimentacao fica impossivel por aritmetica,
+  // nao por sorte de timing.
   useEffect(() => {
     const main = mainRef.current;
     const onScroll = () => {
       const top = Math.max(window.scrollY, main?.scrollTop ?? 0);
-      setCondensed(top > 24);
+      setCondensed((estavaCondensado) =>
+        estavaCondensado ? top > 8 : top > 24,
+      );
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     main?.addEventListener("scroll", onScroll, { passive: true });

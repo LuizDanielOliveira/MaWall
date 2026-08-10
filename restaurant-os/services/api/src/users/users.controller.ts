@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Patch,
   Post,
@@ -98,5 +100,24 @@ export class UsersController {
     @Body() dto: SetUserRolesDto,
   ) {
     return this.usersService.setRoles(user, id, dto);
+  }
+
+  /**
+   * DERRUBA AS SESSOES sem desativar a conta.
+   *
+   * Desativar ja derrubava tudo — mas desativar tira a pessoa do ar. Faltava o
+   * gesto do meio, que e o mais comum na vida real: o celular do garcom sumiu, o
+   * gerente esqueceu a conta aberta no computador do salao, alguem emprestou o
+   * login. Nesses casos o dono quer cortar as sessoes AGORA e deixar a pessoa
+   * entrar de novo com a mesma senha, sem virar um incidente de RH.
+   *
+   * Nao exige step-up: e uma acao RESTRITIVA. Exigir segundo fator para reduzir
+   * acesso e o tipo de atrito que faz o dono desistir e simplesmente nao cortar.
+   */
+  @RequirePermissions('user.manage')
+  @Post(':id/revoke-sessions')
+  @HttpCode(HttpStatus.OK)
+  revokeSessions(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.usersService.revokeSessions(user, id);
   }
 }

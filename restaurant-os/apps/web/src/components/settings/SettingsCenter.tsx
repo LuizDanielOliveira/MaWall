@@ -54,6 +54,8 @@ type Props = {
   canManageRoles: boolean;
   canViewDelivery: boolean;
   canManageDelivery: boolean;
+  /** `tenant.manage`: ligar e desligar recurso da conta inteira. */
+  canManageTenant: boolean;
 };
 
 const groupIcons: Record<string, ReactNode> = {
@@ -81,6 +83,7 @@ export function SettingsCenter({
   canManageRoles,
   canViewDelivery,
   canManageDelivery,
+  canManageTenant,
 }: Props) {
   const { t } = useTranslation();
   const showAdmin = canViewUsers || canViewRoles;
@@ -221,6 +224,7 @@ export function SettingsCenter({
               canManageUsers={canManageUsers}
               canViewRoles={canViewRoles}
               canManageRoles={canManageRoles}
+              canManageTenant={canManageTenant}
             />
           ) : (
             <>

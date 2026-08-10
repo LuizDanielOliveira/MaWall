@@ -1,5 +1,9 @@
 {
-  "moduleFileExtensions": ["js", "json", "ts"],
+  "moduleFileExtensions": [
+    "js",
+    "json",
+    "ts"
+  ],
   "rootDir": "../src",
   "testEnvironment": "node",
   "testMatch": [
@@ -57,7 +61,8 @@
     "<rootDir>/onboarding/self-signup.integration.spec.ts",
     "<rootDir>/journey/salon-journey.integration.spec.ts",
     "<rootDir>/journey/delivery-journey.integration.spec.ts",
-    "<rootDir>/journey/journey-matrix.integration.spec.ts"
+    "<rootDir>/journey/journey-matrix.integration.spec.ts",
+    "<rootDir>/feature-flags/feature-flags.integration.spec.ts"
   ],
   "transform": {
     "offline-sync[\\\\/]src[\\\\/].+\\.ts$": "<rootDir>/../test/offline-sync-cjs-transform.cjs",

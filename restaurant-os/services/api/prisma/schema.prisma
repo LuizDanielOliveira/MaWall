@@ -2054,6 +2054,17 @@ model KitchenTicket {
   items KitchenTicketItem[]
 
   @@index([tenantId, branchId])
+  /// Leitura por cursor da fila de impressao automatica
+  /// (`OrdersService.findAutoPrintCandidatePage`). Ela filtra por
+  /// tenant+filial e ordena por (createdAt, id) — a mesma chave composta que
+  /// as outras seis tabelas do lote de paginacao ganharam, e que esta ficou
+  /// sem. Sem o indice o Postgres so podia entrar por (tenantId, branchId) e
+  /// ordenar o historico INTEIRO de comandas da filial para devolver 101
+  /// linhas: o custo crescia com a idade do restaurante, nao com a janela de
+  /// 15 minutos que a rota realmente quer. E ela e a rota mais quente do
+  /// sistema — refeita a cada 30s com socket vivo e a cada 5s sem ele, por aba
+  /// aberta.
+  @@index([tenantId, branchId, createdAt, id])
   @@index([orderId])
   @@index([kitchenStationId])
   @@index([status])

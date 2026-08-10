@@ -321,3 +321,162 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------------------------------------------------- Recursos da conta ---
+ * O painel que liga e desliga recurso para a empresa inteira.
+ *
+ * A linha inteira NAO e clicavel de proposito: so o botao da direita alterna.
+ * Estes interruptores mudam o comportamento de todos os usuarios ao mesmo
+ * tempo — e um deles gasta dinheiro por leitura. Alvo grande demais convida ao
+ * clique distraido, que e exatamente o que nao se quer aqui.
+ */
+.adm-flags-head h3 {
+  margin: 0 0 var(--ros-space-1);
+  font-size: var(--ros-text-lg);
+  color: var(--ros-text);
+}
+
+.adm-flags-head p {
+  margin: 0 0 var(--ros-space-4);
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text-muted);
+  max-width: 62ch;
+}
+
+.adm-flag-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--ros-space-2);
+}
+
+.adm-flag {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ros-space-4);
+  padding: var(--ros-space-4);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+}
+
+/* A borda esquerda e o unico sinal de estado: quem varre a lista precisa ver
+ * o que esta ligado sem ler cada rotulo. */
+.adm-flag[data-on="true"] {
+  border-left: 3px solid var(--ros-success);
+}
+
+.adm-flag-text {
+  display: grid;
+  gap: var(--ros-space-1);
+  min-width: 0;
+}
+
+.adm-flag-text strong {
+  font-size: var(--ros-text-md);
+  color: var(--ros-text);
+}
+
+.adm-flag-text p {
+  margin: 0;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text-muted);
+  max-width: 68ch;
+}
+
+.adm-flag-warn {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-1);
+  color: var(--ros-warning);
+}
+
+.adm-flag-text code {
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-soft);
+}
+
+.adm-flag-action {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  flex-shrink: 0;
+}
+
+.adm-flag-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  cursor: pointer;
+}
+
+.adm-flag-toggle[aria-pressed="true"] {
+  color: var(--ros-success);
+  border-color: color-mix(in oklab, var(--ros-success) 40%, transparent);
+}
+
+.adm-flag-toggle:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.adm-flag-ask {
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text);
+}
+
+.adm-btn {
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  cursor: pointer;
+}
+
+.adm-btn.is-primary {
+  background: var(--ros-brand);
+  border-color: transparent;
+  color: var(--ros-text-inverse);
+}
+
+.adm-loading {
+  display: grid;
+  place-items: center;
+  padding: var(--ros-space-8);
+  color: var(--ros-text-soft);
+}
+
+.adm-spin {
+  animation: adm-spin 900ms linear infinite;
+}
+
+@keyframes adm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Movimento e informacao aqui (algo esta em curso), mas quem pediu menos
+ * movimento no sistema recebe o estado sem a rotacao. */
+@media (prefers-reduced-motion: reduce) {
+  .adm-spin {
+    animation: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .adm-flag {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

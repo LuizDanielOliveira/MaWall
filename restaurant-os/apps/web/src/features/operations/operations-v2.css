@@ -1618,8 +1618,22 @@
  * Mobile continua rolando normalmente.
  */
 @media (min-width: 900px) {
+  /* Entregas entrou nesta regra, e a cadeia ganhou o elo que faltava.
+   *
+   * A tela de rotas descontava uma constante fixa da altura
+   * (`calc(100dvh - 7.4rem)`) para "caber sozinha". A constante não podia
+   * bater: o chrome real varia com a largura (o padding do conteúdo é um
+   * `clamp`) e com o estado do topbar (78px expandido, 64px condensado). A
+   * 1440x900 sobravam 32px de scroll — e 32 cai exatamente na faixa que fazia
+   * o topbar oscilar para sempre. Os dois bugs que o dono relatou eram o mesmo
+   * sistema.
+   *
+   * `.app-section-swap` estava FORA da cadeia flex. Sem ele o `flex: 1` do
+   * conteúdo morria num filho de altura automática, e a regra da cozinha só
+   * funcionava por acidente das alturas internas. */
   .ros-operations-shell .app-main[data-active-section="kitchen"],
-  .ros-operations-shell .app-main[data-active-section="bar"] {
+  .ros-operations-shell .app-main[data-active-section="bar"],
+  .ros-operations-shell .app-main[data-active-section="delivery"] {
     display: flex;
     flex-direction: column;
     max-block-size: 100dvh;
@@ -1627,7 +1641,10 @@
   }
 
   .ros-operations-shell .app-main[data-active-section="kitchen"] .app-content,
-  .ros-operations-shell .app-main[data-active-section="bar"] .app-content {
+  .ros-operations-shell .app-main[data-active-section="bar"] .app-content,
+  .ros-operations-shell
+    .app-main[data-active-section="delivery"]
+    .app-content {
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -1635,6 +1652,20 @@
     overflow: hidden;
   }
 
+  /* O elo que faltava: sem ele a altura não desce do conteúdo para a página. */
+  .app-main[data-active-section="kitchen"] .app-section-swap,
+  .app-main[data-active-section="bar"] .app-section-swap,
+  .app-main[data-active-section="delivery"] .app-section-swap {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-block-size: 0;
+  }
+
+  /* `.kds-page-stack` é o nó real do KDS de hoje; `.production-page-stack` é o
+   * do componente antigo e continua aqui só enquanto ele existir no repo. */
+  .app-main[data-active-section="kitchen"] .kds-page-stack,
+  .app-main[data-active-section="bar"] .kds-page-stack,
   .app-main[data-active-section="kitchen"] .production-page-stack,
   .app-main[data-active-section="bar"] .production-page-stack {
     display: flex;
@@ -1643,6 +1674,8 @@
     min-block-size: 0;
   }
 
+  .app-main[data-active-section="kitchen"] .kds-board,
+  .app-main[data-active-section="bar"] .kds-board,
   .app-main[data-active-section="kitchen"] .production-board-kds,
   .app-main[data-active-section="bar"] .production-board-kds {
     flex: 1;
@@ -1651,6 +1684,14 @@
 
   .app-main[data-active-section="kitchen"] .production-stage,
   .app-main[data-active-section="bar"] .production-stage {
+    min-block-size: 0;
+  }
+
+  /* A página de entregas para de calcular a própria altura e passa a receber
+   * a que sobrou — que é o único número que não erra. */
+  .app-main[data-active-section="delivery"] .rd-page {
+    block-size: auto;
+    flex: 1;
     min-block-size: 0;
   }
 }

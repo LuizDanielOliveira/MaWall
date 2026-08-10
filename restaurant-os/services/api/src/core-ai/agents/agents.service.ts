@@ -11,6 +11,7 @@ import {
 import { FeedbackService } from '../feedback/feedback.service';
 import { AutopilotService } from '../actions/autopilot.service';
 import { ActionService } from '../actions/action.service';
+import { ProviderRouterService } from '../providers/provider-router.service';
 
 /**
  * SINAPSE — a inteligência viva do Restaurant OS. NÃO é um rótulo cosmético:
@@ -51,10 +52,21 @@ export function isForecastDegraded(
 export class AgentsService {
   private readonly logger = new Logger(AgentsService.name);
 
-  /** A Sinapse só pensa "de verdade" (Claude) com a chave configurada.
-   * Sem ela, cai em modo determinístico — é o que faz "a IA não ficar boa
-   * no deploy" quando ANTHROPIC_API_KEY não está setada no Railway. */
-  private readonly llmConfigured: boolean;
+  /**
+   * O provedor de linguagem ATIVO, perguntado ao roteador.
+   *
+   * Antes de 10/08/2026 isto era `Boolean(config.get('ANTHROPIC_API_KEY'))` — a
+   * chave de UM fornecedor, escolhida a dedo. Quando a operação passou a rodar
+   * com OpenAI (`AI_PROVIDER=openai`, chave presente e válida), o zelador
+   * continuou olhando para a Anthropic, não encontrou nada e anunciou "IA em
+   * modo local". A tela lê esse texto e mostra "Degradada". Ou seja: o painel
+   * de saúde da IA reprovava a IA por checar o fornecedor errado.
+   *
+   * Perguntar ao roteador é a única resposta que não envelhece: quem decide o
+   * provedor é ele, e um fornecedor novo entra sem precisar lembrar de mexer
+   * aqui.
+   */
+  private readonly provedorAtivo: string | null;
 
   constructor(
     config: ConfigService,
@@ -66,8 +78,14 @@ export class AgentsService {
     private readonly feedback: FeedbackService,
     private readonly autopilot: AutopilotService,
     private readonly actions: ActionService,
+    private readonly router: ProviderRouterService,
   ) {
-    this.llmConfigured = Boolean(config.get<string>('ANTHROPIC_API_KEY'));
+    void config;
+    this.provedorAtivo = this.router.descriptor('default')?.id ?? null;
+  }
+
+  private get llmConfigured(): boolean {
+    return this.provedorAtivo !== null;
   }
 
   async roster(tenantId: string, branchId: string): Promise<AgentStatus[]> {
@@ -310,7 +328,7 @@ export class AgentsService {
                 ? 'tudo saudável'
                 : 'aquecendo',
         detail: !this.llmConfigured
-          ? 'Sem ANTHROPIC_API_KEY — a Sinapse responde por regras. Configure a chave no deploy (Railway) para ligar o raciocínio do Claude.'
+          ? 'Nenhum provedor de linguagem ativo — a Sinapse responde por regras. Defina AI_PROVIDER e a chave correspondente no deploy, e ligue o recurso em Configurações › Usuários › Recursos.'
           : promptErrors > 0
             ? 'Chamadas de IA falharam nas últimas 24h — vigiando'
             : forecastDegraded

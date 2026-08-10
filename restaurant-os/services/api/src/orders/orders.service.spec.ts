@@ -132,7 +132,11 @@ describe('OrdersService workflow guards', () => {
           session: {
             tableId: 'table-1',
           },
-          OR: expect.any(Array) as unknown,
+          // A busca saiu do topo e passou a viver em `AND`. Antes ela ocupava a
+          // chave `OR` do literal — a mesma que a guarda de pedido agendado usa
+          // —, e quem chegasse por ultimo apagava o outro. Ver o teste
+          // '"so atrasados" MAIS busca' logo abaixo.
+          AND: expect.any(Array) as unknown,
         }) as unknown,
       }),
     );
@@ -273,6 +277,66 @@ describe('OrdersService workflow guards', () => {
       { channelLink: { preparationStartAt: null } },
       { channelLink: { preparationStartAt: { lte: expect.any(Date) } } },
     ]);
+  });
+
+  /**
+   * O CASO QUE FALTAVA, e sem ele o teste acima passava enquanto a protecao
+   * estava quebrada na tela.
+   *
+   * O teste anterior chama `findAll` SEM busca. Com busca, o filtro montava dois
+   * `OR` espalhados no mesmo literal — a guarda de agendado e as clausulas de
+   * texto — e a semantica de spread faz o SEGUNDO vencer: a guarda simplesmente
+   * desaparecia. E as duas coisas moram na mesma barra de ferramentas, entao
+   * marcar "So atrasados" e digitar o nome de um cliente era o caminho normal
+   * de uso, nao um caso de borda.
+   *
+   * Consequencia real: um pedido agendado para amanha as 20h, aceito hoje as
+   * 10h, reaparecia na fila de atrasados — e alguem mandava a cozinha produzir
+   * um pedido de amanha.
+   */
+  it('"so atrasados" MAIS busca: a guarda de agendado sobrevive as duas juntas', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const count = jest.fn().mockResolvedValue(0);
+    const prisma = {
+      order: { findMany, count },
+      $transaction: jest
+        .fn()
+        .mockImplementation((operations: Array<Promise<unknown>>) =>
+          Promise.all(operations),
+        ),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      {} as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
+    );
+
+    await service.findAll(
+      user as never,
+      {
+        lateOnly: true,
+        search: 'mesa 4',
+      } as never,
+    );
+
+    const where = findMany.mock.calls[0][0].where as Record<string, unknown>;
+
+    // A guarda continua no topo, intacta.
+    expect(where.OR).toEqual([
+      { channelLink: { is: null } },
+      { channelLink: { preparationStartAt: null } },
+      { channelLink: { preparationStartAt: { lte: expect.any(Date) } } },
+    ]);
+
+    // E a busca existe, num ramo proprio — as duas valem JUNTAS.
+    const conjuncao = where.AND as Array<{ OR?: unknown[] }>;
+    expect(Array.isArray(conjuncao)).toBe(true);
+    expect(conjuncao[0]?.OR?.length).toBe(5);
   });
 
   it('a lista carrega o agendamento do vinculo de canal (o chip sobrevive ao aceite)', async () => {

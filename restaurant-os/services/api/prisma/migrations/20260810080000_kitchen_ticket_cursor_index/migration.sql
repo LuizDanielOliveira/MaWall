@@ -1,0 +1,23 @@
+-- O indice que faltou no lote de paginacao por cursor.
+--
+-- A migration 20260809233000_integration_cursor_read_indexes criou o indice
+-- (escopo, data, id) para Order, IntegrationSyncRun,
+-- IntegrationReconciliationIssue, IntegrationWebhookReceipt,
+-- ProviderCommandJournal e WebhookDelivery — seis tabelas. KitchenTicket ficou
+-- de fora, e e justamente a rota mais quente:
+-- `OrdersService.findAutoPrintCandidatePage` filtra por tenant+filial e ordena
+-- por (createdAt, id), e a tela de pedidos a refaz a cada 30s com socket vivo,
+-- a cada 5s sem ele, por aba aberta, drenando o cursor em laco.
+--
+-- Sem este indice o planejador so pode entrar por (tenantId, branchId) e
+-- ordenar o historico INTEIRO de comandas da filial para devolver 101 linhas.
+-- O custo cresce com a idade do restaurante, nao com o tamanho da janela que a
+-- consulta quer — ou seja, piora sozinho com o tempo, sem ninguem mexer em
+-- nada.
+--
+-- CONCURRENTLY nao e usado aqui de proposito: `prisma migrate deploy` roda cada
+-- migration dentro de uma transacao, e CREATE INDEX CONCURRENTLY e proibido em
+-- bloco transacional. Em restaurante o volume de comandas por filial e da ordem
+-- de milhares, entao o lock de escrita dura frações de segundo.
+CREATE INDEX IF NOT EXISTS "KitchenTicket_tenantId_branchId_createdAt_id_idx"
+  ON "KitchenTicket" ("tenantId", "branchId", "createdAt", "id");

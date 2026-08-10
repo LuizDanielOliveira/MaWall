@@ -5992,6 +5992,44 @@ const enUS: TranslationResource = {
     tabs: {
       users: "Users",
       roles: "Roles and permissions",
+      flags: "Features",
+    },
+    flags: {
+      title: "Account features",
+      subtitle:
+        "Turn features on and off for the whole company. The change applies immediately, for every user.",
+      on: "On",
+      off: "Off",
+      confirm: "Turn it on?",
+      confirmYes: "Turn on",
+      turnedOn: "{{feature}} turned on.",
+      turnedOff: "{{feature}} turned off.",
+      needsTenantManage:
+        "Only who manages the company can turn features on and off.",
+      items: {
+        AI_OPENAI_ENABLED: {
+          title: "AI with a language model",
+          what: "Sinapse starts reading the operation with the language model. Off, it keeps working deterministically — fixed rules, no wording of its own.",
+          warn: "Spends the paid provider key on every read. The server daily cap still applies and cuts spending before it overruns.",
+        },
+        AI_CONVERSATIONS_V2_ENABLED: {
+          title: "Sinapse conversations",
+          what: "Enables conversation history with the AI instead of loose, independent questions.",
+          warn: "Requires the language model AI to be on.",
+        },
+        AI_CONTEXTUAL_DRAWER_ENABLED: {
+          title: "AI panel in context",
+          what: "Opens Sinapse beside the screen you are on, with that screen's context, instead of taking you to another page.",
+        },
+        INTEGRATION_HUB_V2_ENABLED: {
+          title: "New integrations center",
+          what: "Replaces the integrations screen with the cursor-paginated version and the webhook portal.",
+        },
+        HELP_CENTER_ENABLED: {
+          title: "Help Center",
+          what: "Shows the help button in the header and the search by screen, surface and action.",
+        },
+      },
     },
     common: {
       new: "New",
@@ -6046,6 +6084,7 @@ const enUS: TranslationResource = {
       created: "User created.",
       lastLogin: "Last sign-in: {{date}}",
       password: "Password",
+      revokeSessions: "End sessions",
       streetViewOn: "Enable street view",
       streetViewOff: "Disable street view",
       deactivate: "Deactivate",

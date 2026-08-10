@@ -581,6 +581,54 @@ export class UsersService {
     return true;
   }
 
+  /**
+   * Corta TODAS as sessoes do usuario sem tirar a conta do ar.
+   *
+   * O GESTO QUE FALTAVA. Desativar ja derrubava tudo — mas desativar tira a
+   * pessoa do sistema, e o caso mais comum na vida real e outro: o celular do
+   * garcom sumiu, o gerente esqueceu a conta aberta no computador do salao,
+   * alguem emprestou o login. O dono precisa cortar AGORA e deixar a pessoa
+   * voltar com a mesma senha, sem transformar isso num incidente de RH.
+   *
+   * DUAS COISAS, e as duas sao necessarias:
+   *  - apagar os refresh tokens impede renovar a sessao;
+   *  - incrementar `authVersion` invalida NA HORA todo access token ja emitido,
+   *    porque o JwtAuthGuard compara a versao contra o banco a cada requisicao.
+   * So a primeira deixaria a pessoa trabalhando ate o access token expirar — e
+   * "bloqueei mas ele continua lancando pedido" e pior do que nao bloquear,
+   * porque o dono acredita que resolveu.
+   */
+  async revokeSessions(actor: JwtPayload, id: string) {
+    const user = await this.getUser(actor.tenantId, id);
+    await this.authorization.assertCanManageUser(actor, id);
+
+    // `updateMany` COM tenantId, e nao `update` por id puro.
+    //
+    // `getUser` acima ja provou que o usuario pertence a este tenant, entao na
+    // pratica o efeito e o mesmo — mas a leitura e a escrita sao dois momentos,
+    // e escopo que existe so na leitura nao protege a escrita. Foi exatamente
+    // este descuido que abriu um buraco no codigo de entrega de alerta em
+    // 09/08/2026 (corrigido em 712fbf95): `delete({ where: { id } })` aceitava
+    // um id de outro tenant. A catraca de escopo pegou a repeticao aqui.
+    await this.prisma.$transaction([
+      this.prisma.refreshToken.deleteMany({ where: { userId: id } }),
+      this.prisma.user.updateMany({
+        where: { id, tenantId: actor.tenantId },
+        data: { authVersion: { increment: 1 } },
+      }),
+    ]);
+
+    await this.audit(actor, 'user.sessions_revoked', id, {
+      before: this.safe(user),
+      after: this.safe(user),
+    });
+    // Derruba o socket junto: sem isto a tela do aparelho perdido continuaria
+    // recebendo evento de mesa e comanda ate a proxima requisicao HTTP falhar.
+    this.realtimeService.disconnectUser(id, 'sessions_revoked');
+    this.emit(actor, 'user.updated', { userId: id });
+    return { revoked: true };
+  }
+
   async setStatus(actor: JwtPayload, id: string, status: UserStatus) {
     const user = await this.getUser(actor.tenantId, id);
     await this.authorization.assertCanManageUser(actor, id);

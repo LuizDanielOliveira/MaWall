@@ -3,9 +3,11 @@ import { formatDateTime as fmtDateTime } from "../../ui/formatters";
 import {
   KeyRound,
   Lock,
+  LogOut,
   Plus,
   Shield,
   ShieldAlert,
+  ToggleRight,
   UserPlus,
   Users,
   ShoppingBag,
@@ -26,6 +28,7 @@ import {
   groupPermissionsByModule,
   sensitivePermissions,
 } from "./admin.utils";
+import { FeatureFlagsPanel } from "./FeatureFlagsPanel";
 import { Modal } from "../../ui/components";
 
 type Props = {
@@ -34,9 +37,11 @@ type Props = {
   canManageUsers: boolean;
   canViewRoles: boolean;
   canManageRoles: boolean;
+  /** `tenant.manage`: ligar e desligar recurso da conta inteira. */
+  canManageTenant: boolean;
 };
 
-type Tab = "users" | "roles";
+type Tab = "users" | "roles" | "flags";
 
 export function AdminCenter({
   token,
@@ -44,9 +49,12 @@ export function AdminCenter({
   canManageUsers,
   canViewRoles,
   canManageRoles,
+  canManageTenant,
 }: Props) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<Tab>(canViewUsers ? "users" : "roles");
+  const [tab, setTab] = useState<Tab>(
+    canViewUsers ? "users" : canViewRoles ? "roles" : "flags",
+  );
   const [banner, setBanner] = useState<string | null>(null);
 
   function notify(message: string) {
@@ -54,7 +62,7 @@ export function AdminCenter({
     window.setTimeout(() => setBanner(null), 4000);
   }
 
-  if (!canViewUsers && !canViewRoles) {
+  if (!canViewUsers && !canViewRoles && !canManageTenant) {
     return (
       <div className="cc-empty-card">
         <Lock size={26} />
@@ -96,6 +104,20 @@ export function AdminCenter({
             {t("admin.tabs.roles")}
           </button>
         )}
+        {/*
+          Recursos fica atras de `tenant.manage`, a mesma permissao que o
+          backend exige no PATCH. Mostrar a aba para quem levaria 403 ao clicar
+          seria pior do que esconde-la: o dono aprenderia que o botao mente.
+        */}
+        {canManageTenant && (
+          <button
+            className={tab === "flags" ? "is-active" : ""}
+            onClick={() => setTab("flags")}
+          >
+            <ToggleRight size={15} />
+            {t("admin.tabs.flags")}
+          </button>
+        )}
       </div>
 
       {banner && <div className="rsv-banner">{banner}</div>}
@@ -104,6 +126,12 @@ export function AdminCenter({
         <UsersPanel
           token={token as string}
           canManage={canManageUsers}
+          onNotify={notify}
+        />
+      ) : tab === "flags" ? (
+        <FeatureFlagsPanel
+          token={token as string}
+          canManage={canManageTenant}
           onNotify={notify}
         />
       ) : (
@@ -320,6 +348,19 @@ function UserDetail({
           <div className="adm-detail-actions">
             <button className="cust-ghost" onClick={() => setPwOpen((v) => !v)}>
               <KeyRound size={14} /> {t("admin.users.password")}
+            </button>
+            {/* O GESTO DO MEIO entre nao fazer nada e tirar a pessoa do
+                sistema. Desativar ja derrubava as sessoes, mas desativar tira
+                a pessoa do ar; o caso comum e outro — o celular sumiu, a conta
+                ficou aberta no computador do salao, alguem emprestou o login.
+                Corta agora e a pessoa volta com a mesma senha. */}
+            <button
+              className="cust-ghost"
+              onClick={() =>
+                action.mutate(() => api.revokeUserSessions(token, user.id))
+              }
+            >
+              <LogOut size={14} /> {t("admin.users.revokeSessions")}
             </button>
             {/* Visao de rua: recorte de TELA, nao de autoridade. Fica junto de
                 Ativar/Desativar porque e a mesma natureza de decisao (muda o

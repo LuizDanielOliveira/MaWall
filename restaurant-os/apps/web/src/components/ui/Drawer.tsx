@@ -15,8 +15,8 @@ type DrawerProps = Readonly<{
 }>;
 
 /**
- * Drawer base: o mesmo lifecycle acessível dos modais existentes, com geometria
- * lateral própria. Não implementa um segundo focus trap.
+ * Drawer base: o mesmo lifecycle acessivel dos modais existentes, com geometria
+ * lateral propria. Nao implementa um segundo focus trap.
  */
 export function Drawer({
   open,
