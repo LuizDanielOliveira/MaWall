@@ -505,6 +505,23 @@ export class PublicOrderService {
         tenantId: store.tenantId,
         branchId: store.branchId,
         createdAt: { gte: new Date(Date.now() - 3_600_000) },
+        status: {
+          // MESMO FILTRO DO TETO DE TROCO LOGO ABAIXO, e pelo mesmo motivo.
+          //
+          // Sem ele a defesa virava arma: 120 trotes recusados pelo operador
+          // continuavam ocupando a cota e fechavam a loja para o cliente REAL
+          // ate a virada da hora, com "A loja recebeu muitos pedidos agora".
+          // O prejuizo deixava de ser comida e virava venda perdida — e quanto
+          // mais o sistema se defendia, mais o restaurante perdia.
+          //
+          // Recusado e expirado nao encheram caixa de entrada nenhuma: alguem
+          // ja os tirou de la. So ocupa cota o que esta esperando decisao ou o
+          // que virou pedido.
+          in: [
+            PublicOrderTicketStatus.PENDING_REVIEW,
+            PublicOrderTicketStatus.ACCEPTED,
+          ],
+        },
       },
     });
 
@@ -575,9 +592,28 @@ export class PublicOrderService {
     return openShifts > 0;
   }
 
+  /**
+   * A BARREIRA DEIXOU DE SER OPCIONAL PARA QUEM ENVIA.
+   *
+   * O QUE ESTAVA ERRADO. As duas condicoes so rodavam se o campo VIESSE:
+   * `elapsedMs` ausente nao era "sem tempo medido", era `false` — a checagem
+   * inteira pulava. Omitir dois campos do JSON desligava a isca e a barreira de
+   * tres segundos de uma vez. Ou seja, ela pegava exatamente quem NAO estava
+   * atacando (o robo de formulario generico, que preenche todo o HTML) e
+   * passava batido por quem leu a requisicao uma vez.
+   *
+   * AGORA AUSENTE E SUSPEITO. O cliente vivo sempre manda `elapsedMs`: a
+   * chamada em `App.tsx` e incondicional, calculada da abertura da tela. Quem
+   * nao manda ou e uma tela velha em cache, ou nao e o cliente.
+   *
+   * A RESPOSTA CONTINUA OPACA — 202 com token que nao resolve, nada gravado. E
+   * de proposito: responder "voce foi barrado" ensina o autor do robo qual
+   * campo forjar. Ver o comentario do `website` no DTO.
+   */
   private looksAutomated(dto: CreatePublicOrderDto) {
     if (typeof dto.website === 'string' && dto.website.length > 0) return true;
-    return typeof dto.elapsedMs === 'number' && dto.elapsedMs < MIN_FILL_MS;
+    if (typeof dto.elapsedMs !== 'number') return true;
+    return dto.elapsedMs < MIN_FILL_MS;
   }
 
   /**

@@ -66,7 +66,7 @@ export class PublicOrderInboxService {
 
   async list(user: JwtPayload, status?: PublicOrderTicketStatus) {
     const branchId = this.requireBranch(user);
-    return this.prisma.publicOrderTicket.findMany({
+    const tickets = await this.prisma.publicOrderTicket.findMany({
       where: {
         tenantId: user.tenantId,
         branchId,
@@ -79,6 +79,9 @@ export class PublicOrderInboxService {
       select: {
         id: true,
         status: true,
+        // O remetente hasheado sai daqui para virar contagem de reincidência
+        // logo abaixo — e NUNCA para a resposta. Ver `marcarReincidencia`.
+        sourceIpHash: true,
         // Sem o canal, entrega e retirada chegam na fila com a mesma cara e o
         // operador só descobre a diferença depois de aceitar.
         channel: true,
@@ -108,6 +111,72 @@ export class PublicOrderInboxService {
         expiresAt: true,
       },
     });
+
+    return this.marcarReincidencia(tickets);
+  }
+
+  /**
+   * O SINAL DE REINCIDENCIA QUE O BANCO JA GUARDAVA E NINGUEM LIA.
+   *
+   * `sourceIpHash` era escrito em todo ticket desde o primeiro dia, e as unicas
+   * outras ocorrencias dele no repositorio eram a coluna no schema e um
+   * fixture de teste. O comentario do schema prometia "permite bloquear
+   * repetidor sem guardar o endereco" — e nao havia bloqueio, contagem nem
+   * aviso. O unico sinal de reincidencia que o sistema coleta morria no banco.
+   *
+   * O QUE ISTO MUDA NA MESA DO OPERADOR. Ele recebe a fila ordenada por tempo e
+   * nao tem NADA para separar trote de pedido real: telefone nao e verificado,
+   * nao ha historico, nao ha score. Duas contagens — quantos vieram do mesmo
+   * remetente e quantos do mesmo telefone na ultima hora — sao a maior melhora
+   * de decisao por menor esforco do plano inteiro, e nao recusam nada sozinhas.
+   *
+   * MARCA, NAO BARRA. Familia que pede duas vezes, escritorio e wi-fi
+   * compartilhado caem no mesmo balde; recusa automatica aqui puniria cliente
+   * honesto de forma invisivel. Quem decide continua sendo quem esta olhando.
+   *
+   * O HASH NAO SAI NA RESPOSTA. Ele entra so como numero: devolve-lo daria a
+   * qualquer operador um identificador estavel de dispositivo, que e
+   * exatamente o dado que hashear existiu para nao expor.
+   */
+  private marcarReincidencia<
+    T extends {
+      sourceIpHash: string | null;
+      customerPhone: string | null;
+      createdAt: Date;
+    },
+  >(tickets: readonly T[]) {
+    const umaHoraAtras = Date.now() - 3_600_000;
+    const recentes = tickets.filter(
+      (ticket) => ticket.createdAt.getTime() >= umaHoraAtras,
+    );
+    const porRemetente = new Map<string, number>();
+    const porTelefone = new Map<string, number>();
+    for (const ticket of recentes) {
+      if (ticket.sourceIpHash) {
+        porRemetente.set(
+          ticket.sourceIpHash,
+          (porRemetente.get(ticket.sourceIpHash) ?? 0) + 1,
+        );
+      }
+      if (ticket.customerPhone) {
+        porTelefone.set(
+          ticket.customerPhone,
+          (porTelefone.get(ticket.customerPhone) ?? 0) + 1,
+        );
+      }
+    }
+
+    return tickets.map(({ sourceIpHash, ...resto }) => ({
+      ...resto,
+      /** Quantos pedidos vieram do mesmo remetente na ultima hora, este incluso. */
+      repeatFromSender: sourceIpHash
+        ? (porRemetente.get(sourceIpHash) ?? 0)
+        : 0,
+      /** O mesmo, pelo telefone informado — pega quem troca de rede. */
+      repeatFromPhone: resto.customerPhone
+        ? (porTelefone.get(resto.customerPhone) ?? 0)
+        : 0,
+    }));
   }
 
   /**

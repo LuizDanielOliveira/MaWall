@@ -158,6 +158,11 @@ export class CreatePublicOrderDto {
    * É uma barreira de custo, não uma prova: dá para forjar. Vale porque robô de
    * formulário genérico envia em menos de um segundo, e três segundos não
    * atrapalham ninguém que realmente escolheu comida.
+   *
+   * CONTINUA `@IsOptional` NO DTO, E ISSO É PROPOSITAL. Recusar aqui devolveria
+   * 400 com a lista de campos faltando — que é um mapa de como passar. A
+   * ausência é tratada em `looksAutomated`, onde a resposta é indistinguível
+   * de sucesso. A validação diz o formato; a decisão é do serviço.
    */
   @IsOptional()
   @IsInt()
