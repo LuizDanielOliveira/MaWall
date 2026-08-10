@@ -669,7 +669,21 @@
   border-radius: 11px;
   background: var(--pp-raised);
   color: var(--pp-ink);
-  font-size: 15px;
+  /*
+   * 16px NAO E ESCOLHA ESTETICA — E O QUE IMPEDE O IPAD DE DAR ZOOM.
+   *
+   * Safari do iOS amplia a pagina quando um campo com fonte MENOR que 16px
+   * recebe foco. Este campo estava em 15px: o caixa tocava no valor a receber,
+   * a tela pulava de escala com o teclado ja aberto, e ele digitava dinheiro
+   * dentro de um viewport deslocado. Um pixel de diferenca, e o efeito e a tela
+   * inteira se mexendo na hora de cobrar.
+   *
+   * NAO BAIXE ESTE VALOR numa consolidacao de escala tipografica. O reset
+   * global de `styles.css` aplica `font: inherit` em `input`, entao apagar esta
+   * linha por parecer redundante faz o campo herdar o corpo do painel (12-13px)
+   * e o zoom volta. Ha teste amarrando o minimo.
+   */
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
   transition: border-color var(--pp-ease);
 }
