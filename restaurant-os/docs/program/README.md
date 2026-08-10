@@ -5,7 +5,7 @@
 > decide qual é o candidato; o evaluator decide se alguma prova ainda é ativa.
 
 ```yaml
-baseline_sha: 712fbf958bf99cfeaec9bee6026007c1c0069420
+baseline_sha: 6f73c8f8eac3271577515e3c72a8bcbd6522bded
 generated_at: 2026-08-10
 p0_total: 26
 p0_open: 26
@@ -13,8 +13,9 @@ p0_open: 26
 
 | Fonte canônica | Retrato relido em 10/08/2026 |
 | --- | --- |
-| Candidato Git | `712fbf958bf99cfeaec9bee6026007c1c0069420` (`712fbf95`), branch `codex/gpt-sinapse-help-integration-hub` |
-| Control plane externo | baseline `2864e6a8d1e93f0aad27672c94d3366317cbda55`, 5 commits atrás do candidato |
+| Candidato técnico de produto (pré-projeção) | `6f73c8f8eac3271577515e3c72a8bcbd6522bded` (`6f73c8f8`), branch `codex/gpt-sinapse-help-integration-hub` |
+| Control plane externo observado nesta releitura | baseline `ef8301e98b48172972ceaf602707c9d0c79bc9cb`, 1 commit atrás do candidato |
+| Snapshot histórico de registry, blockers e drift | `2864e6a8d1e93f0aad27672c94d3366317cbda55`, 7 commits atrás do candidato |
 | Registry | 119 capabilities |
 | Blockers | 25, todos `resolution_state: OPEN` |
 | Risks | 12: 8 P0 e 4 P1, todos ativos (`OPEN` ou `BLOCKED`) |
@@ -52,9 +53,9 @@ primeiro sem fingir o segundo.
 
 ---
 
-## (a) Qual é o SHA candidato
+## (a) Qual é o SHA candidato técnico
 
-**`712fbf958bf99cfeaec9bee6026007c1c0069420`** (`712fbf95`), na branch
+**`6f73c8f8eac3271577515e3c72a8bcbd6522bded`** (`6f73c8f8`), na branch
 `codex/gpt-sinapse-help-integration-hub`, em 10/08/2026.
 
 ```powershell
@@ -63,13 +64,20 @@ git log -1 --format=%cs
 git rev-list --count 2864e6a8d1e93f0aad27672c94d3366317cbda55..HEAD
 ```
 
-Os cinco commits após o baseline do control plane implementam fundações
-governadas de IA/feature flags, leituras limitadas de integrações/pedidos,
-Central de Ajuda, Integration Hub e escopo de tenant no envio de alertas. Isso
-é evidência de mudança de código, não promoção de maturidade. O evaluator foi
-executado contra a árvore final (`subject_tree_hash`
-`sha256:659f784dd8109fe6e43c057b5722000e86cd1cdf260a3825786a8daf0d76d678`)
+Dos sete commits após o snapshot histórico `2864e6a8`, cinco implementam
+fundações governadas de IA/feature flags, leituras limitadas de
+integrações/pedidos, Central de Ajuda, Integration Hub e escopo de tenant no
+envio de alertas. O sexto rederiva a verdade do programa e o sétimo restaura o
+orçamento de lint type-aware nos testes da API. Isso é evidência de mudança de
+código, não promoção de maturidade. O evaluator foi executado contra a árvore
+do candidato técnico (`subject_tree_hash`
+`sha256:cf535696302d22aa5d734ebfc968a7ec740bb8eb96b2b73427673231bfaa100c`)
 e devolveu todas as 119 capabilities como `UNPROVEN`.
+
+O commit que versiona esta projeção fica deliberadamente um commit à frente do
+candidato técnico medido. Ele altera somente estes documentos derivados; não
+transforma a própria projeção em nova prova de produto nem reutiliza o hash da
+árvore anterior como se descrevesse o HEAD documental.
 
 ## (b) Quais P0 estão abertos
 
@@ -93,15 +101,15 @@ avaliação ativa confiável. Ambos contam como abertos; somente o literal
 | `PGM-EVIDENCE-001` | UNPROVEN | G-1 | READY | — | Validar schema e índice de evidências |
 | `PGM-GIT-GOV-001` | UNPROVEN | G-1 | BLOCKED_AUTHORITY | — | `BLK-GITHUB-GOV-001` |
 | `PILOT-JOURNEY-001` | UNPROVEN | G2 | BLOCKED_DEPENDENCY | — | `BLK-BACKUP-001`, `BLK-DESIGN-PARTNERS-001` |
-| `PAY-FINANCIAL-FLOOR-001` | UNPROVEN | G0 | READY | EVIDENCE_ADDED · `c2a6e78d` · Δ59 | Reexecutar e anexar evidence same-tree |
-| `MNY-SEED-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ5 | Revalidar guards/cascatas no candidato |
-| `PAY-DLV-SETTLE-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ5 | Revalidar concorrência e claim atômico |
-| `INV-DLV-CLOSE-HOOK-001` | UNPROVEN | G0 | BLOCKED_DEPENDENCY | BASELINE_DRIFT · `2864e6a8` · Δ5 | Revalidar fechamento canônico e hook |
-| `PAY-WALLET-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ5 | Revalidar settle/link/reversão concorrentes |
-| `ORD-PUBLIC-CAS-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ5 | Revalidar CAS antes da materialização |
-| `INV-NEGATIVE-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ5 | Revalidar writers e saldo sob corrida |
-| `RBAC-STREET-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ5 | Revalidar ceiling e matriz negativa |
-| `TEN-GUARD-001` | UNPROVEN | G1 | BLOCKED_AUTHORITY | EVIDENCE_ADDED · `c2a6e78d` · Δ59 | `BLK-TENANT-ENFORCE-001` |
+| `PAY-FINANCIAL-FLOOR-001` | UNPROVEN | G0 | READY | EVIDENCE_ADDED · `c2a6e78d` · Δ61 | Reexecutar e anexar evidence same-tree |
+| `MNY-SEED-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar guards/cascatas no candidato |
+| `PAY-DLV-SETTLE-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar concorrência e claim atômico |
+| `INV-DLV-CLOSE-HOOK-001` | UNPROVEN | G0 | BLOCKED_DEPENDENCY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar fechamento canônico e hook |
+| `PAY-WALLET-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar settle/link/reversão concorrentes |
+| `ORD-PUBLIC-CAS-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar CAS antes da materialização |
+| `INV-NEGATIVE-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar writers e saldo sob corrida |
+| `RBAC-STREET-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar ceiling e matriz negativa |
+| `TEN-GUARD-001` | UNPROVEN | G1 | BLOCKED_AUTHORITY | EVIDENCE_ADDED · `c2a6e78d` · Δ61 | `BLK-TENANT-ENFORCE-001` |
 | `OPS-ALERT-001` | UNPROVEN | G1 | BLOCKED_DECISION | — | `BLK-ALERT-OWNER-001` |
 | `OPS-DLQ-001` | UNPROVEN | G1 | BLOCKED_AUTHORITY | — | `BLK-DLQ-AUTH-001` |
 | `OPS-BACKUP-001` | UNPROVEN | G1 | BLOCKED_BACKUP_OWNER | — | `BLK-BACKUP-001` |
@@ -137,8 +145,9 @@ irrecuperável. Hoje as oito estão `UNPROVEN` no evaluator.
 
 ## (d) O que depende de humano ou provider
 
-**25 blockers, todos abertos.** A fonte agora está ancorada em `2864e6a8`, não
-mais em `d303acce`. A projeção completa está em [`blockers.md`](./blockers.md).
+**25 blockers, todos abertos.** O snapshot histórico da fonte de blockers está
+ancorado em `2864e6a8`, não mais em `d303acce`. A projeção completa está em
+[`blockers.md`](./blockers.md).
 Além das paredes já conhecidas de governança, operação, providers, piloto,
 privacidade e certificação, o control plane registra explicitamente:
 
