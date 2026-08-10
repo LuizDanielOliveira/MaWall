@@ -16,6 +16,10 @@
   --pp-action: var(--ros-brand-action);
   --pp-on-action: var(--ros-on-brand);
   --pp-ease: 160ms cubic-bezier(0.2, 0, 0, 1);
+  /* Ver a nota em `table-operation-v2.css`: degrau local abaixo do menor token
+     do sistema, para os rótulos em caixa alta não estourarem as pílulas.
+     Declarado aqui também porque o painel pode ser montado fora do workspace. */
+  --to-text-micro: 10px;
 
   display: flex;
   flex-direction: column;
@@ -23,7 +27,7 @@
   min-inline-size: 0;
   color: var(--pp-ink);
   font-family: var(--ros-font-ui);
-  font-size: 13px;
+  font-size: var(--ros-text-sm);
 }
 
 .paypanel button {
@@ -60,7 +64,7 @@
 
 .paypanel-card-head strong {
   color: var(--pp-ink);
-  font-size: 12px;
+  font-size: var(--ros-text-xs);
   font-weight: 800;
   letter-spacing: 0.02em;
 }
@@ -78,7 +82,7 @@
   border-radius: 999px;
   background: var(--pp-soft);
   color: var(--pp-muted);
-  font-size: 11px;
+  font-size: var(--ros-text-2xs);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
@@ -87,7 +91,7 @@
 
 .paypanel-kicker {
   color: var(--pp-muted);
-  font-size: 10px;
+  font-size: var(--to-text-micro);
   font-weight: 850;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -102,7 +106,7 @@
 .paypanel-figure span {
   display: block;
   color: var(--pp-muted);
-  font-size: 10px;
+  font-size: var(--to-text-micro);
   font-weight: 750;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -144,7 +148,7 @@
   flex-wrap: wrap;
   gap: 4px 12px;
   color: var(--pp-muted);
-  font-size: 11.5px;
+  font-size: var(--ros-text-2xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -170,13 +174,13 @@
 }
 
 .paypanel-settled-copy strong {
-  font-size: 15px;
+  font-size: var(--ros-text-md);
   font-weight: 800;
 }
 
 .paypanel-settled-copy span {
   color: color-mix(in srgb, var(--ros-success-strong) 78%, var(--pp-ink));
-  font-size: 12px;
+  font-size: var(--ros-text-xs);
 }
 
 .paypanel-settled > b {
@@ -233,7 +237,7 @@
 .paypanel-history-main strong {
   overflow: hidden;
   color: var(--pp-ink);
-  font-size: 12.5px;
+  font-size: var(--ros-text-xs);
   font-weight: 750;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -242,7 +246,7 @@
 .paypanel-history-main small {
   overflow: hidden;
   color: var(--pp-muted);
-  font-size: 11px;
+  font-size: var(--ros-text-2xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -261,13 +265,13 @@
 
 .paypanel-history-side b {
   color: var(--pp-ink);
-  font-size: 13px;
+  font-size: var(--ros-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .paypanel-history-side time {
   color: var(--pp-muted);
-  font-size: 10.5px;
+  font-size: var(--to-text-micro);
   font-variant-numeric: tabular-nums;
 }
 
@@ -277,7 +281,7 @@
   border: 1px dashed var(--pp-line-strong);
   border-radius: 12px;
   color: var(--pp-muted);
-  font-size: 12px;
+  font-size: var(--ros-text-xs);
   text-align: center;
 }
 
@@ -333,7 +337,7 @@
   align-items: center;
   gap: 7px;
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: var(--ros-text-xs);
   font-weight: 750;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -347,12 +351,12 @@
 }
 
 .paypanel-part-value b {
-  font-size: 13px;
+  font-size: var(--ros-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .paypanel-part-value em {
-  font-size: 11px;
+  font-size: var(--ros-text-2xs);
   font-style: normal;
   font-variant-numeric: tabular-nums;
   opacity: 0.82;
@@ -393,7 +397,7 @@
 
 .paypanel-preview {
   color: var(--pp-ink-soft);
-  font-size: 12px;
+  font-size: var(--ros-text-xs);
   font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
@@ -438,7 +442,7 @@
 .paypanel-byitem-name strong {
   overflow: hidden;
   color: var(--pp-ink);
-  font-size: 12.5px;
+  font-size: var(--ros-text-xs);
   font-weight: 750;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -446,7 +450,7 @@
 
 .paypanel-byitem-name small {
   color: var(--pp-muted);
-  font-size: 11px;
+  font-size: var(--ros-text-2xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -466,7 +470,7 @@
   align-items: baseline;
   justify-content: space-between;
   color: var(--pp-ink-soft);
-  font-size: 12px;
+  font-size: var(--ros-text-xs);
 }
 
 .paypanel-byitem-groups b {
@@ -483,7 +487,7 @@
 
 .paypanel-units-left {
   color: var(--pp-muted);
-  font-size: 11.5px;
+  font-size: var(--ros-text-2xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -502,7 +506,7 @@
 
 .paypanel-label {
   color: var(--pp-muted);
-  font-size: 10px;
+  font-size: var(--to-text-micro);
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -536,7 +540,7 @@
 .paypanel-method span {
   overflow: hidden;
   max-inline-size: 100%;
-  font-size: 11px;
+  font-size: var(--ros-text-2xs);
   font-weight: 750;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -578,7 +582,7 @@
   background: transparent;
   color: var(--pp-ink-soft);
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: var(--ros-text-2xs);
   font-weight: 750;
   line-height: 1.15;
   text-align: center;
@@ -636,7 +640,7 @@
 .paypanel-stepper strong {
   min-inline-size: 26px;
   color: var(--pp-ink);
-  font-size: 15px;
+  font-size: var(--ros-text-md);
   font-weight: 800;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -656,7 +660,7 @@
 
 .paypanel-field span {
   color: var(--pp-muted);
-  font-size: 10px;
+  font-size: var(--to-text-micro);
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -714,7 +718,7 @@
 
 .paypanel-change span {
   color: var(--pp-muted);
-  font-size: 10px;
+  font-size: var(--to-text-micro);
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -744,7 +748,7 @@
   background: var(--pp-action);
   color: var(--pp-on-action);
   cursor: pointer;
-  font-size: 14px;
+  font-size: var(--ros-text-sm);
   font-weight: 800;
   box-shadow: var(--ros-shadow-brand);
   transition:
@@ -789,7 +793,7 @@
   background: transparent;
   color: var(--pp-ink-soft);
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: var(--ros-text-2xs);
   font-weight: 750;
   white-space: nowrap;
   transition:
@@ -814,7 +818,7 @@
   background: var(--pp-raised);
   color: var(--pp-ink);
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: var(--ros-text-xs);
   font-weight: 800;
   transition:
     background-color var(--pp-ease),
@@ -837,7 +841,7 @@
   border-radius: 11px;
   background: var(--pp-soft);
   color: var(--pp-muted);
-  font-size: 12px;
+  font-size: var(--ros-text-xs);
   line-height: 1.4;
 }
 
@@ -863,7 +867,7 @@
   border-radius: 11px;
   background: var(--pp-soft);
   color: var(--pp-ink);
-  font-size: 12px;
+  font-size: var(--ros-text-xs);
   font-weight: 750;
 }
 

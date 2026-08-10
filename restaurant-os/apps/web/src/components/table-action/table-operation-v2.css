@@ -35,6 +35,18 @@
    * primitivo vale #2c2c31, identico ao novo `--to-paper`, e as duas
    * superficies ficariam indistinguiveis uma da outra.
    */
+  /*
+   * O DEGRAU ABAIXO DO MENOR TOKEN.
+   *
+   * A escala do sistema comeca em 11px (`--ros-text-2xs`), e esta tela usa 18
+   * declaracoes na faixa de 9 a 10,5px — rotulos em caixa alta dentro de
+   * pilulas com `white-space: nowrap`. Subir todos para 11px arriscaria
+   * estourar a pilula, que e uma quebra visivel; entao a faixa inteira colapsa
+   * num degrau local de 10px, em vez de quatro valores separados por meio
+   * pixel. Quatro valores que ninguem distingue nao sao hierarquia, sao ruido.
+   */
+  --to-text-micro: 10px;
+
   --to-ivory-050: var(--ros-surface-soft);
   --to-paper: var(--ros-surface-raised);
   --to-ink: var(--ros-text);
@@ -684,13 +696,13 @@
   );
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 70%);
   font-family: var(--ros-font-display, var(--ros-font-display));
-  font-size: 18px;
+  font-size: var(--ros-text-lg);
   font-weight: 850;
 }
 
 .table-operation-v2 .salon-modal-kicker {
   color: var(--to-forest-700);
-  font-size: 10px;
+  font-size: var(--to-text-micro);
   font-weight: 850;
   letter-spacing: 0.16em;
 }
@@ -720,7 +732,7 @@
     var(--tone, var(--to-forest-800)) 80%,
     var(--to-ink)
   );
-  font-size: 10px;
+  font-size: var(--to-text-micro);
   font-weight: 850;
   letter-spacing: 0.08em;
 }
@@ -734,7 +746,7 @@
   position: relative;
   padding-inline-start: 12px;
   color: var(--to-muted);
-  font-size: 12px;
+  font-size: var(--ros-text-xs);
 }
 
 .table-operation-v2 .salon-modal-area::before {
@@ -769,14 +781,14 @@
 
 .table-operation-v2 .salon-stat-trio span {
   color: var(--to-muted);
-  font-size: 9px;
+  font-size: var(--to-text-micro);
   letter-spacing: 0.12em;
 }
 
 .table-operation-v2 .salon-stat-trio strong {
   margin-block-start: 3px;
   color: var(--to-ink);
-  font-size: 17px;
+  font-size: var(--ros-text-md);
   font-weight: 800;
 }
 
@@ -821,7 +833,7 @@
   border-radius: 13px;
   background: var(--to-green-050);
   color: var(--to-forest-800);
-  font-size: 12px;
+  font-size: var(--ros-text-xs);
 }
 
 .table-operation-v2-query-state > span:not(.table-operation-v2-spinner) {
@@ -833,7 +845,7 @@
 
 .table-operation-v2-query-state strong {
   color: var(--to-ink);
-  font-size: 12.5px;
+  font-size: var(--ros-text-xs);
 }
 
 .table-operation-v2-query-state.is-error {
@@ -894,7 +906,7 @@
 .table-operation-v2 .salon-abrir-kicker,
 .table-operation-v2 .salon-pane-kicker {
   color: var(--to-forest-700);
-  font-size: 10px;
+  font-size: var(--to-text-micro);
   font-weight: 850;
   letter-spacing: 0.16em;
 }
@@ -915,7 +927,7 @@
   max-inline-size: 430px;
   margin-block-start: 10px;
   color: var(--to-ink-soft);
-  font-size: 14px;
+  font-size: var(--ros-text-sm);
   line-height: 1.55;
 }
 
@@ -931,7 +943,7 @@
 
 .table-operation-v2 .salon-stepper-row > span {
   color: var(--to-ink-soft);
-  font-size: 10px;
+  font-size: var(--to-text-micro);
   letter-spacing: 0.13em;
 }
 
@@ -1192,7 +1204,7 @@
   block-size: 48px;
   border: 1px solid rgb(16 27 22 / 6%);
   border-radius: 14px;
-  font-size: 12px;
+  font-size: var(--ros-text-xs);
 }
 
 .table-operation-v2 .salon-prod-copy {
@@ -1202,7 +1214,7 @@
 .table-operation-v2 .salon-prod-copy strong {
   padding-inline-end: 42px;
   color: var(--to-ink);
-  font-size: 13.5px;
+  font-size: var(--ros-text-sm);
   font-weight: 760;
 }
 
@@ -1213,7 +1225,7 @@
 
 .table-operation-v2 .salon-prod-price-row b {
   color: var(--to-forest-800);
-  font-size: 13.5px;
+  font-size: var(--ros-text-sm);
 }
 
 .table-operation-v2 .salon-prod-add {
@@ -1278,7 +1290,7 @@
 
 .table-operation-v2 .salon-customizer-head strong {
   color: var(--to-ink);
-  font-size: 15px;
+  font-size: var(--ros-text-md);
 }
 
 .table-operation-v2 .salon-customizer-body {
@@ -1312,7 +1324,7 @@
 
 .table-operation-v2 .salon-cart-head-id strong {
   color: var(--to-ink);
-  font-size: 14px;
+  font-size: var(--ros-text-sm);
 }
 
 .table-operation-v2 .salon-cart-head-id span,
@@ -1360,7 +1372,7 @@
 
 .table-operation-v2 .salon-cart-empty strong {
   color: var(--to-ink);
-  font-size: 15px;
+  font-size: var(--ros-text-md);
 }
 
 .table-operation-v2 .salon-cart-empty small {
@@ -1421,7 +1433,7 @@
 
 .table-operation-v2 .salon-cart-total span {
   color: var(--to-muted);
-  font-size: 10px;
+  font-size: var(--to-text-micro);
   letter-spacing: 0.12em;
 }
 
@@ -1612,7 +1624,7 @@
     inline-size: 48px;
     block-size: 48px;
     border-radius: 14px;
-    font-size: 16px;
+    font-size: var(--ros-text-md);
   }
 
   .table-operation-v2 .salon-modal-title-row {
@@ -1782,7 +1794,7 @@
 
 @media (max-width: 480px) {
   .table-operation-v2 .salon-modal-kicker {
-    font-size: 9px;
+    font-size: var(--to-text-micro);
   }
 
   .table-operation-v2 .salon-status-pill {
@@ -2068,7 +2080,7 @@
 
 .table-operation-v2 .salon-stat-quad span {
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: var(--to-text-micro);
   font-weight: 720;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -2076,7 +2088,7 @@
 }
 
 .table-operation-v2 .salon-stat-quad strong {
-  font-size: 13.5px;
+  font-size: var(--ros-text-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -2101,7 +2113,7 @@
 
 .table-operation-v2 .salon-rounds-kicker {
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: var(--to-text-micro);
   font-weight: 760;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -2117,7 +2129,7 @@
   align-items: baseline;
   gap: 8px;
   color: var(--ros-text-soft);
-  font-size: 11px;
+  font-size: var(--ros-text-2xs);
   font-weight: 720;
 }
 
@@ -2135,7 +2147,7 @@
   display: flex;
   align-items: baseline;
   gap: 7px;
-  font-size: 12.5px;
+  font-size: var(--ros-text-xs);
 }
 
 .table-operation-v2 .salon-round-item-main b {
@@ -2147,7 +2159,7 @@
   flex-wrap: wrap;
   gap: 4px 8px;
   color: var(--ros-text-muted);
-  font-size: 10.5px;
+  font-size: var(--to-text-micro);
   font-weight: 620;
 }
 
@@ -2186,7 +2198,7 @@
 .table-operation-v2 .salon-send-sub {
   display: block;
   margin-top: 1px;
-  font-size: 10px;
+  font-size: var(--to-text-micro);
   font-weight: 620;
   letter-spacing: 0.02em;
   opacity: 0.85;
@@ -2204,7 +2216,7 @@
   border-radius: 10px;
   background: var(--ros-warning-soft);
   color: var(--ros-text);
-  font-size: 11.5px;
+  font-size: var(--ros-text-2xs);
   font-weight: 650;
 }
 
@@ -2227,7 +2239,7 @@
   min-block-size: 44px;
   padding: 0 12px;
   color: var(--ros-text-soft);
-  font-size: 12px;
+  font-size: var(--ros-text-xs);
   font-weight: 720;
   cursor: pointer;
   list-style: none;
@@ -2257,7 +2269,7 @@
 /* Estacao no card do catalogo. */
 .table-operation-v2 .salon-menu-station {
   color: var(--ros-text-muted);
-  font-size: 9.5px;
+  font-size: var(--to-text-micro);
   font-weight: 680;
   letter-spacing: 0.05em;
   text-transform: uppercase;
