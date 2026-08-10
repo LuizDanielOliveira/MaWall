@@ -1,0 +1,97 @@
+import type { AiProviderErrorCode } from './ai-provider.errors';
+
+/**
+ * Por que o fallback aconteceu, em portugues, dizendo ONDE mexer.
+ *
+ * O texto anterior era um so — "IA textual indisponivel (sem chave de LLM)" —
+ * para todas as causas. Na mais comum delas a chave EXISTIA: o que faltava era
+ * a flag do tenant. Quem lia a tela ia conferir a variavel de ambiente,
+ * encontrava a chave la, e concluia que o sistema estava quebrado. Uma causa
+ * que aponta para o lugar errado custa mais caro que causa nenhuma.
+ *
+ * `Record` e nao `switch` de proposito: se alguem acrescentar um codigo em
+ * `AiProviderErrorCode`, o compilador exige a frase aqui em vez de deixar o
+ * caso novo cair num `default` generico — que e como o texto unico nasceu.
+ *
+ * MORA AQUI, e nao no servico de chat, porque nao e do chat: o briefing da
+ * Sinapse cai pelos MESMOS motivos e precisa dizer o MESMO nome para cada um.
+ * Duas listas paralelas divergiriam na primeira vez que alguem editasse uma.
+ */
+export const MOTIVO_DO_FALLBACK: Readonly<Record<AiProviderErrorCode, string>> =
+  {
+    // O caminho abaixo e conferido pelo teste `motivo do fallback aponta para uma
+    // aba e um item que existem no catalogo pt-BR` — se a aba ou o item forem
+    // renomeados na interface, o teste quebra em vez de a frase virar mentira.
+    disabled:
+      'A IA textual está desligada para esta conta. Ligue em Administração › ' +
+      'Recursos › IA com modelo de linguagem.',
+    misconfigured:
+      'O servidor não tem provedor de IA configurado: faltam as variáveis ' +
+      'AI_PROVIDER e OPENAI_API_KEY.',
+    budget_exceeded:
+      'O orçamento de IA desta conta se esgotou no período. Ele volta na ' +
+      'virada, ou pode ser ampliado nas configurações.',
+    quota_denied:
+      'A cota de IA desta conta foi negada para esta chamada — normalmente o ' +
+      'limite por usuário ou por hora.',
+    rate_limited:
+      'O provedor de IA recusou por excesso de chamadas simultâneas. Isso ' +
+      'passa sozinho: tente de novo em alguns instantes.',
+    // Esta e a unica frase que manda o dono para FORA do sistema, porque o
+    // conserto esta fora dele: nenhuma configuracao daqui repoe saldo.
+    credit_exhausted:
+      'A conta da OpenAI está sem crédito — todas as chamadas voltam com 429 ' +
+      'até alguém adicionar saldo em platform.openai.com › Settings › ' +
+      'Billing. Não é falha do sistema nem excesso de uso: é saldo zerado.',
+    timeout: 'O provedor de IA demorou demais para responder a esta pergunta.',
+    upstream_failure:
+      'O provedor de IA falhou ao responder. O resumo abaixo vem direto dos ' +
+      'dados, sem passar por ele.',
+    invalid_response:
+      'O provedor de IA respondeu em um formato que não foi possível ler.',
+    invalid_tool:
+      'A IA pediu uma ferramenta que não existe — a resposta foi recusada por ' +
+      'segurança.',
+  };
+
+/**
+ * O MESMO motivo em forma curta, para caber num chip de estado.
+ *
+ * A frase longa explica e manda consertar; esta cabe ao lado do rotulo sem
+ * empurrar o resto da tela para fora do campo de visao.
+ */
+export const MOTIVO_CURTO: Readonly<Record<AiProviderErrorCode, string>> = {
+  disabled: 'Desligada para esta conta',
+  misconfigured: 'Servidor sem provedor',
+  budget_exceeded: 'Orçamento do período esgotado',
+  quota_denied: 'Cota negada',
+  rate_limited: 'Provedor congestionado',
+  credit_exhausted: 'Provedor sem crédito',
+  timeout: 'Provedor não respondeu a tempo',
+  upstream_failure: 'Provedor falhou',
+  invalid_response: 'Resposta ilegível do provedor',
+  invalid_tool: 'Ferramenta recusada',
+};
+
+/**
+ * Onde se conserta cada causa. `null` quando nao ha nada a fazer no sistema —
+ * o que ja e uma informacao: evita o dono procurar uma configuracao que nao
+ * existe.
+ */
+export const ONDE_CONSERTAR: Readonly<
+  Record<AiProviderErrorCode, { label: string; href: string } | null>
+> = {
+  disabled: { label: 'Abrir Administração › Recursos', href: '/app/settings' },
+  misconfigured: null,
+  budget_exceeded: { label: 'Ver custo da IA', href: '/app/settings' },
+  quota_denied: { label: 'Ver custo da IA', href: '/app/settings' },
+  rate_limited: null,
+  credit_exhausted: {
+    label: 'Adicionar crédito na OpenAI',
+    href: 'https://platform.openai.com/settings/organization/billing',
+  },
+  timeout: null,
+  upstream_failure: null,
+  invalid_response: null,
+  invalid_tool: null,
+};

@@ -1,0 +1,580 @@
+/* -------------------------------------------------------------------------- */
+/* COMANDA RÁPIDA — layout que CABE, em vez de rolar.                          */
+/*                                                                            */
+/* A regra que manda em tudo aqui é `overflow: hidden` com `min-block-size: 0` */
+/* em cada nível. Sem o `min-block-size: 0`, um filho em grid/flex recusa      */
+/* encolher abaixo do próprio conteúdo, empurra o pai, e o excedente sai pela  */
+/* borda de baixo — que é exatamente o sintoma de "tem conteúdo embaixo e só   */
+/* aparece com zoom out". A única lista que pode rolar é a rodada, porque ela  */
+/* cresce com o que o cliente pede e nenhum layout pode adivinhar o tamanho.   */
+/* -------------------------------------------------------------------------- */
+
+.pad {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 27vw, 380px);
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: hidden;
+  background: var(--to-paper, var(--ros-surface));
+}
+
+.pad-menu,
+.pad-round {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.pad-menu {
+  border-inline-end: 1px solid var(--to-line, var(--ros-border));
+}
+
+/* ---- Barra: busca + categorias + paginador, em UMA faixa ------------------ */
+
+.pad-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  border-block-end: 1px solid var(--to-line, var(--ros-border));
+}
+
+/*
+  44px E O PISO DE TOQUE de todo controle desta tela — o mesmo contrato que o
+  modal ja cobrava do cardapio antigo (`check-web-accessibility-contract`).
+  Num terminal de salao a mao vem molhada, apressada e de lado; alvo menor que
+  isso vira toque errado, e toque errado num cardapio lanca prato errado.
+*/
+.pad-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 264px;
+  min-inline-size: 132px;
+  block-size: 44px;
+  min-block-size: 44px;
+  padding: 0 11px;
+  border: 1px solid var(--to-line, var(--ros-border));
+  border-radius: 11px;
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+}
+
+.pad-search:focus-within {
+  border-color: var(--ros-brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ros-brand) 22%, transparent);
+}
+
+.pad-search input {
+  min-inline-size: 0;
+  flex: 1 1 auto;
+  border: 0;
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  outline: none;
+}
+
+.pad-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.pad-search-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  color: var(--ros-brand-strong);
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/*
+  As categorias rolam na horizontal SE não couberem — e só elas. É a única
+  rolagem tolerável na tela: é um eixo secundário, curto, e a alternativa
+  (quebrar em várias linhas) roubaria altura da grade de produtos, que é
+  justamente o que precisa de espaço.
+*/
+.pad-cats {
+  display: flex;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pad-cats::-webkit-scrollbar {
+  display: none;
+}
+
+.pad-cats button {
+  flex: 0 0 auto;
+  block-size: 44px;
+  min-block-size: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--to-line, var(--ros-border));
+  border-radius: 11px;
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pad-cats button.is-active {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand);
+  color: var(--ros-on-brand, #fff);
+}
+
+.pad-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.pad-pager button {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  border: 1px solid var(--to-line, var(--ros-border));
+  border-radius: 10px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  cursor: pointer;
+}
+
+.pad-pager button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.pad-pager b {
+  min-inline-size: 42px;
+  color: var(--ros-text-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* ---- A grade: exatamente `--pad-cols` × `--pad-rows`, sem sobra ----------- */
+
+.pad-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--pad-cols, 3), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 8px;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding: 10px 14px 14px;
+  /* A trava que faz a promessa valer: o que não coube vai para a próxima
+     página, e nunca para baixo da borda. */
+  overflow: hidden;
+}
+
+.pad-tile {
+  position: relative;
+  min-block-size: 0;
+  border: 1px solid var(--to-line, var(--ros-border));
+  border-radius: 13px;
+  background: var(--ros-surface-raised, var(--ros-surface));
+  overflow: hidden;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.pad-tile:hover {
+  border-color: var(--ros-brand);
+}
+
+.pad-tile-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 11px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/*
+  O TOQUE PRECISA RESPONDER NO DEDO. Como a escrita foi para segundo plano, o
+  único retorno imediato é visual: o botão marca a batida na hora do
+  `:active`, sem esperar estado nenhum do React.
+*/
+.pad-tile-main:active {
+  background: color-mix(in srgb, var(--ros-brand) 16%, transparent);
+  scale: 0.985;
+}
+
+.pad-tile-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.92rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.pad-tile-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.pad-tile-foot b {
+  color: var(--ros-brand-strong);
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pad-tile-foot em {
+  color: var(--ros-danger, #c0392b);
+  font-size: 0.68rem;
+  font-style: normal;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.pad-tile.is-out .pad-tile-name,
+.pad-tile.is-out .pad-tile-foot b {
+  opacity: 0.5;
+}
+
+.pad-tile.is-out .pad-tile-main {
+  cursor: not-allowed;
+}
+
+/*
+  O botao de opcoes tem CHIP pequeno e ALVO grande: 44px de area de toque com
+  um quadrado de 28px desenhado no meio. Desenhar 44px cheios roubaria metade
+  do azulejo do produto; alvo de 28px reprovaria no piso de toque. Separar o
+  que se ve do que se toca resolve os dois.
+*/
+.pad-tile-config {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  border: 0;
+  background: none;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+.pad-tile-config > svg {
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 7px;
+  border: 1px solid var(--to-line, var(--ros-border));
+  border-radius: 8px;
+  background: var(--ros-surface);
+}
+
+.pad-empty,
+.pad-locked {
+  grid-column: 1 / -1;
+  align-self: center;
+  margin: 0;
+  padding: 24px;
+  color: var(--ros-text-muted);
+  text-align: center;
+}
+
+.pad-locked {
+  display: grid;
+  place-items: center;
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+/* ---- A rodada ------------------------------------------------------------ */
+
+.pad-round {
+  background: var(--ros-surface);
+}
+
+.pad-round-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 12px 14px;
+  border-block-end: 1px solid var(--to-line, var(--ros-border));
+}
+
+.pad-round-head strong {
+  display: block;
+  font-size: 0.95rem;
+}
+
+.pad-round-head span {
+  color: var(--ros-text-muted);
+  font-size: 0.78rem;
+}
+
+.pad-round-clear {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  border: 1px solid var(--to-line, var(--ros-border));
+  border-radius: 11px;
+  background: none;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+.pad-line-actions button {
+  min-block-size: 44px;
+}
+
+/* A ÚNICA rolagem da tela, e por um motivo: a rodada cresce com o apetite do
+   cliente. Truncá-la esconderia item pedido, que é pior que rolar. */
+.pad-round-list {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 10px;
+}
+
+.pad-round-empty {
+  margin: 22px 10px;
+  color: var(--ros-text-muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.pad-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-block-end: 1px solid color-mix(in srgb, var(--ros-border) 55%, transparent);
+}
+
+.pad-line-tile {
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ros-brand) 15%, transparent);
+  color: var(--ros-brand-strong);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.pad-line-copy {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.pad-line-copy strong {
+  display: block;
+  overflow: hidden;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pad-line-copy small {
+  display: block;
+  color: var(--ros-text-muted);
+  font-size: 0.71rem;
+}
+
+.pad-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.pad-qty button {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  border: 0;
+  background: none;
+  color: var(--ros-text);
+  cursor: pointer;
+}
+
+.pad-qty button > svg {
+  inline-size: 26px;
+  block-size: 26px;
+  padding: 6px;
+  border: 1px solid var(--to-line, var(--ros-border));
+  border-radius: 8px;
+}
+
+.pad-qty b,
+.pad-line-qty-flat {
+  min-inline-size: 22px;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.pad-line-total {
+  min-inline-size: 62px;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.pad-line.is-pending {
+  opacity: 0.72;
+}
+
+.pad-line.is-failed {
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ros-danger, #c0392b) 9%, transparent);
+}
+
+.pad-line.is-failed .pad-line-copy small {
+  color: var(--ros-danger, #c0392b);
+}
+
+.pad-line-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.pad-line-actions button {
+  padding: 4px 8px;
+  border: 1px solid var(--to-line, var(--ros-border));
+  border-radius: 7px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.pad-round-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 11px 14px 14px;
+  border-block-start: 1px solid var(--to-line, var(--ros-border));
+}
+
+.pad-sent-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ros-brand-strong);
+  font-size: 0.78rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pad-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.pad-total span {
+  color: var(--ros-text-muted);
+  font-size: 0.78rem;
+}
+
+.pad-total strong {
+  font-size: 1.32rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pad-send {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  inline-size: 100%;
+  min-block-size: 54px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--ros-brand);
+  color: var(--ros-on-brand, #fff);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pad-send em {
+  display: block;
+  font-size: 0.72rem;
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.86;
+}
+
+.pad-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---- Telas estreitas: a rodada vira faixa embaixo, e continua cabendo ----- */
+
+@media (max-width: 900px) {
+  .pad {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .pad-menu {
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--to-line, var(--ros-border));
+  }
+
+  /* A rodada perde a lista longa e mantém o essencial: total e envio. Sem
+     este teto ela empurraria a grade de produtos para fora da tela — o
+     defeito original, só que na vertical. */
+  .pad-round-list {
+    max-block-size: 28vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pad-tile,
+  .pad-tile-main {
+    transition: none;
+  }
+
+  .pad-tile-main:active {
+    scale: 1;
+  }
+}

@@ -376,6 +376,14 @@ export function BrainDashboard(props: BrainDashboardProps) {
       (agent) =>
         agent.key === "zelador" && /modo local|local mode/i.test(agent.metric),
     );
+  /**
+   * A CAUSA, vinda do servidor. Sem ela a tela so sabia afirmar o estado
+   * ("Fallback deterministico") e deixava o dono adivinhando entre chave
+   * ausente, recurso desligado, orcamento estourado e provedor sem saldo:
+   * quatro problemas com quatro consertos diferentes, um deles fora do
+   * sistema. O motivo mora no log do servidor, onde quem opera nao chega.
+   */
+  const engine = briefing?.engine ?? null;
   const activeAgents = agents.filter((agent) => agent.state !== "idle");
   const pilotActing = agents.some(
     (agent) => agent.key === "piloto" && agent.state === "working",
@@ -402,6 +410,10 @@ export function BrainDashboard(props: BrainDashboardProps) {
       );
     }
     if (degraded) {
+      // A causa vinda do servidor VENCE a frase generica: ela ja e uma frase
+      // inteira, diz o que esta errado E onde se conserta. A generica fica
+      // como piso para servidor antigo, que ainda nao manda o bloco.
+      if (engine?.reason) return engine.reason;
       return t(
         "brain.sinapse.state.degraded",
         "O motor de linguagem está indisponível. A operação continua protegida pelo modo determinístico.",
@@ -436,6 +448,7 @@ export function BrainDashboard(props: BrainDashboardProps) {
     data.metrics.mesasEmAtencao,
     data.shiftState,
     degraded,
+    engine?.reason,
     forecast?.fillsInMin,
     t,
   ]);
@@ -771,10 +784,10 @@ export function BrainDashboard(props: BrainDashboardProps) {
             <span className={degraded ? "is-degraded" : "is-connected"}>
               <CircleDot size={13} aria-hidden="true" />
               {degraded
-                ? t(
-                    "brain.sinapse.engine.fallback",
-                    "Fallback determinístico",
-                  )
+                ? // O motivo curto no lugar do rotulo: "Fallback determinístico"
+                  // descreve o COMPORTAMENTO, e o que falta saber e a CAUSA.
+                  (engine?.reasonShort ??
+                  t("brain.sinapse.engine.fallback", "Fallback determinístico"))
                 : briefing?.source === "llm"
                   ? t("brain.sinapse.engine.connected", "LLM conectado")
                   : t(
@@ -911,6 +924,25 @@ export function BrainDashboard(props: BrainDashboardProps) {
           </span>
           <p>{statusSentence}</p>
         </div>
+        {/*
+          ONDE SE CONSERTA, ao lado do que esta errado. Sem isto, a causa vira
+          mais um texto para ler: quem descobre que o provedor esta sem credito
+          ainda precisa saber para onde ir. Link externo abre em aba nova para
+          nao derrubar o turno de quem esta operando.
+        */}
+        {degraded && engine?.fix && (
+          <div className="syn-editorial-actions">
+            <a
+              className="syn-link-button is-primary"
+              href={engine.fix.href}
+              {...(engine.fix.href.startsWith("http")
+                ? { target: "_blank", rel: "noreferrer noopener" }
+                : {})}
+            >
+              {engine.fix.label}
+            </a>
+          </div>
+        )}
         {data.shiftState === "closed" && (
           <div className="syn-editorial-actions">
             <button
@@ -2283,7 +2315,8 @@ function HealthPanel({
           <small>{t("brain.sinapse.health.engine", "Motor de linguagem")}</small>
           <strong>
             {degraded
-              ? t("brain.sinapse.engine.fallback", "Fallback determinístico")
+              ? (briefing?.engine?.reasonShort ??
+                t("brain.sinapse.engine.fallback", "Fallback determinístico"))
               : briefing?.source === "llm"
                 ? t("brain.sinapse.engine.connected", "LLM conectado")
                 : t("brain.sinapse.engine.observing", "Motor em observação")}

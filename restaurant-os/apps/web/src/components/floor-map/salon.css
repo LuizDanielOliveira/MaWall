@@ -81,6 +81,20 @@
   font-weight: 700;
 }
 
+/*
+  A FRASE DO EFEITO ocupa a linha inteira do grupo e nao concorre com o
+  seletor: ela precisa ser lida ANTES do clique, e um texto espremido ao lado
+  do botao seria lido depois — ou seja, nunca.
+*/
+.salon-guest-operation-group .salon-operation-effect {
+  flex: 1 0 100%;
+  max-width: 340px;
+  color: var(--ros-text-muted);
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
 .salon-guest-operation-group select,
 .salon-guest-operation-actions button {
   min-height: 38px;

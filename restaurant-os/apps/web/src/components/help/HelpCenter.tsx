@@ -1,8 +1,7 @@
-import { BookOpen, Search, ShieldAlert } from "lucide-react";
+import { BookOpen, ListChecks, Search } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  HELP_CATALOG,
   helpText,
   searchHelp,
   type HelpLocale,
@@ -16,6 +15,31 @@ import { enabledHelpFlags } from "./help-feature";
 import "./help.css";
 
 type Category = "all" | "dashboard" | "waiter" | "kds" | "platform" | "auth";
+
+/**
+ * A ORDEM DO SERVICO, e nao a ordem do alfabeto.
+ *
+ * A lista era ordenada por `pageId`, o que punha `auth.login` no topo — e como
+ * o primeiro item tambem e o artigo que abre por padrao, a Central de Ajuda
+ * abria explicando como fazer LOGIN para alguem que ja esta logado, no meio do
+ * turno. Aqui a ordem segue o dia do restaurante: abrir o caixa, atender a
+ * mesa, mandar para a producao, cobrar, fechar. Quem procura ajuda esta quase
+ * sempre numa dessas cinco.
+ */
+const ORDEM_DE_SERVICO: readonly string[] = [
+  "dashboard.floor",
+  "dashboard.tables",
+  "dashboard.cash",
+  "dashboard.billing",
+  "dashboard.orders",
+  "dashboard.kitchen",
+  "dashboard.bar",
+  "dashboard.sell",
+  "dashboard.alerts",
+  "dashboard.menu",
+  "dashboard.inventory",
+  "dashboard.delivery",
+];
 
 function localeOf(language: string): HelpLocale {
   return language.startsWith("en") ? "en-US" : "pt-BR";
@@ -57,13 +81,35 @@ export function HelpCenter({
       }),
     [deferredQuery, flags, locale, permissions],
   );
-  const results = useMemo(
-    () =>
-      allResults.filter(
-        (hit) => category === "all" || categoryOf(hit.page) === category,
-      ),
-    [allResults, category],
-  );
+  const results = useMemo(() => {
+    const filtered = allResults.filter(
+      (hit) => category === "all" || categoryOf(hit.page) === category,
+    );
+    /*
+      SEM BUSCA, QUEM TEM PASSO A PASSO VEM NA FRENTE.
+
+      A ordem anterior era alfabetica por `pageId`, o que colocava `auth.login`
+      no topo — e como o primeiro item tambem e o artigo que abre por padrao, a
+      Central de Ajuda abria mostrando a pagina de LOGIN, que nao tem
+      procedimento nenhum, para alguem que ja esta logado. A primeira
+      impressao da tela era a frase "o passo a passo desta area ainda nao foi
+      escrito".
+
+      Com busca digitada a ordem do buscador manda: ali o que importa e a
+      relevancia do termo, nao a existencia de procedimento.
+    */
+    if (deferredQuery) return filtered;
+    return [...filtered].sort((a, b) => {
+      const peso = (hit: HelpSearchHit) => {
+        const posicao = ORDEM_DE_SERVICO.indexOf(hit.page.pageId);
+        if (posicao >= 0) return posicao;
+        // Depois das telas de servico vem quem tem passo a passo; por ultimo,
+        // quem ainda so tem referencia estrutural.
+        return hit.page.procedures.length > 0 ? 100 : 200;
+      };
+      return peso(a) - peso(b);
+    });
+  }, [allResults, category, deferredQuery]);
   const categories: readonly Category[] = [
     "all",
     "dashboard",
@@ -103,13 +149,22 @@ export function HelpCenter({
         </label>
       </header>
 
-      <div className="help-review-notice help-review-notice--wide" role="note">
-        <ShieldAlert size={18} aria-hidden="true" />
-        <div>
-          <strong>{t("help.coverageTitle")}</strong>
-          <p>{t("help.coverageDetail")}</p>
-        </div>
-      </div>
+      {/*
+        O AVISO DE COBERTURA SAIU DAQUI — de proposito.
+
+        Ele dizia "Cobertura mensuravel, conteudo humano bloqueado" e explicava
+        que a publicacao dependia de responsavel e revisao por funcao. Isso e
+        metadado do PROCESSO de documentacao, nao ajuda: quem abre esta tela
+        esta no meio do servico procurando como transferir uma mesa, e a
+        primeira coisa que lia era um alerta cor de perigo sobre o fluxo
+        editorial interno. O efeito pratico era transformar a tela de ajuda em
+        uma tela de aviso.
+
+        O DADO NAO FOI PERDIDO: `contentStatus` e `HELP_CATALOG.blockers`
+        continuam no catalogo e continuam alimentando `help-coverage.json`, que
+        e onde a auditoria de cobertura pertence — publico diferente, ferramenta
+        diferente.
+      */}
 
       <nav className="help-categories" aria-label={t("help.categoriesAria")}>
         {categories.map((item) => (
@@ -158,7 +213,26 @@ export function HelpCenter({
                           ? helpText(hit.surface.label, locale)
                           : helpText(hit.page.title, locale)}
                     </strong>
-                    <span>{hit.action?.actionId ?? hit.surface?.surfaceId ?? hit.page.pageId}</span>
+                    {/*
+                      O identificador tecnico (`dashboard.floor`) deixou de ser
+                      a unica legenda: ele nao ajuda quem procura como se faz.
+                      Quando ha passo a passo, a legenda diz isso — e a lista
+                      passa a mostrar onde tem resposta pronta.
+                    */}
+                    <span>
+                      {!hit.action && !hit.surface && hit.page.procedures.length > 0 ? (
+                        <>
+                          <ListChecks size={13} aria-hidden="true" />
+                          {t("help.hasProcedures", {
+                            count: hit.page.procedures.length,
+                          })}
+                        </>
+                      ) : (
+                        (hit.action?.actionId ??
+                        hit.surface?.surfaceId ??
+                        hit.page.pageId)
+                      )}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -190,10 +264,12 @@ export function HelpCenter({
         </div>
       </div>
 
-      <footer className="help-center__status">
-        <strong>{t("help.releaseStatus")}</strong>
-        <span>{HELP_CATALOG.blockers.map((item) => item.blockerId).join(" · ")}</span>
-      </footer>
+      {/*
+        O RODAPE DE BLOQUEADORES SAIU pelo mesmo motivo, e era pior: imprimia
+        `HELP_CONTENT_OWNER_AND_REVIEW_REQUIRED` cru na tela do garcom. Um
+        identificador de backlog nao diz nada a quem opera e ocupa o lugar de
+        algo que diria.
+      */}
     </section>
   );
 }

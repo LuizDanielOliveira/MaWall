@@ -7,6 +7,12 @@ import { BanditService } from '../learning/bandit.service';
 import { ActionService } from '../actions/action.service';
 import { CalibrationService } from '../metacognition/calibration.service';
 import { ProviderComposer } from './provider-composer';
+import type { AiProviderErrorCode } from '../providers/ai-provider.errors';
+import {
+  MOTIVO_CURTO,
+  MOTIVO_DO_FALLBACK,
+  ONDE_CONSERTAR,
+} from '../providers/ai-fallback-reason';
 import {
   guardStatements,
   type Evidence,
@@ -14,11 +20,35 @@ import {
 } from '../guard/truth-guard';
 import { canReuseDecision, evidenceSignatureHash } from './decision-economy';
 
+/**
+ * O ESTADO DO MOTOR, com a CAUSA junto — e nao so o rotulo.
+ *
+ * A tela sabia dizer "Fallback determinístico" e parava ai. Quem opera nao tem
+ * acesso ao log do servidor, entao o unico lugar onde o motivo existia era
+ * justamente o lugar onde ninguem podia ler. Afirmar o estado sem a causa
+ * transforma um problema resolvivel (por exemplo, saldo zerado no provedor)
+ * em "a IA nao funciona e nao sei por que".
+ */
+export interface BriefingEngine {
+  /** Ligado no servidor? Falso = nenhum provedor configurado. */
+  configured: boolean;
+  reasonCode: AiProviderErrorCode | null;
+  /** Frase curta para o chip de estado. */
+  reasonShort: string | null;
+  /** Frase completa, dizendo onde se conserta. */
+  reason: string | null;
+  /** Para onde mandar quem vai consertar, quando ha para onde. */
+  fix: { label: string; href: string } | null;
+  /** Quando o motor caiu pela ultima vez. */
+  since: Date | null;
+}
+
 export interface Briefing {
   decisionId: string;
   riskLevel: string;
   generatedAt: Date;
   source: 'llm' | 'deterministic';
+  engine: BriefingEngine;
   evidenceCount: number;
   recommendations: Statement[];
   refused: Array<{ statement: Statement; reason: string }>;
@@ -254,6 +284,11 @@ export class AssistantService {
       source = 'deterministic';
     }
 
+    // Depois de `source` fechar, e nao antes: quando o provedor responde mas
+    // devolve zero frases, `source` volta para determinístico aqui em cima — e
+    // um estado calculado antes diria "llm" para uma tela em fallback.
+    const engine = this.engineState(source, { tenantId, branchId });
+
     const guarded = guardStatements(candidates, evidence);
 
     // Aprendizado aplicado APÓS o guard: re-ranking por aceitação humana,
@@ -338,10 +373,49 @@ export class AssistantService {
       riskLevel,
       generatedAt: now,
       source,
+      engine,
       evidenceCount: evidence.length,
       recommendations: finalStatements,
       refused: guarded.refused,
       refusedAll: guarded.refusedAll,
+    };
+  }
+
+  /**
+   * O ESTADO DO MOTOR EM UMA FRASE QUE SE PODE AGIR.
+   *
+   * Tres situacoes que a tela antiga confundia numa so:
+   *  - servidor sem provedor → `misconfigured`, conserta-se no deploy;
+   *  - provedor configurado e caiu → o codigo real da ultima queda;
+   *  - provedor configurado e nunca chamado nesta filial → sem motivo, porque
+   *    inventar um seria pior do que dizer que ainda nao houve leitura.
+   */
+  private engineState(
+    source: 'llm' | 'deterministic',
+    context: { tenantId: string; branchId: string },
+  ): BriefingEngine {
+    const configured = this.llm.enabled;
+    if (source === 'llm') {
+      return {
+        configured,
+        reasonCode: null,
+        reasonShort: null,
+        reason: null,
+        fix: null,
+        since: null,
+      };
+    }
+    const failure = configured ? this.llm.lastFailure(context) : null;
+    const code: AiProviderErrorCode | null = configured
+      ? (failure?.code ?? null)
+      : 'misconfigured';
+    return {
+      configured,
+      reasonCode: code,
+      reasonShort: code ? MOTIVO_CURTO[code] : null,
+      reason: code ? MOTIVO_DO_FALLBACK[code] : null,
+      fix: code ? ONDE_CONSERTAR[code] : null,
+      since: failure?.at ?? null,
     };
   }
 

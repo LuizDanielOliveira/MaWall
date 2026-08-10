@@ -3,7 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import type { Evidence, Statement } from '../guard/truth-guard';
 import { redactAiText } from '../common/ai-privacy';
 import { AiProviderGateway } from '../providers/ai-provider.gateway';
-import { AiProviderError } from '../providers/ai-provider.errors';
+import {
+  AiProviderError,
+  type AiProviderErrorCode,
+} from '../providers/ai-provider.errors';
 
 export interface ComposeContext {
   tenantId: string;
@@ -70,6 +73,12 @@ export function evidenceCacheKey(
   return `${hash}:${evidence.length}`;
 }
 
+/** Por que a ultima composicao caiu para o determinístico, e quando. */
+export interface ComposerFailure {
+  code: AiProviderErrorCode;
+  at: Date;
+}
+
 @Injectable()
 export class ProviderComposer {
   private readonly logger = new Logger(ProviderComposer.name);
@@ -78,6 +87,21 @@ export class ProviderComposer {
     string,
     { statements: Statement[]; expiresAt: number }
   >();
+
+  /**
+   * A ULTIMA FALHA, POR FILIAL — para a tela poder dizer o motivo.
+   *
+   * Ate 10/08/2026 o motivo existia apenas no log do servidor: a interface
+   * mostrava "Fallback determinístico" e ponto. Quem opera o restaurante nao
+   * tem acesso ao log do Railway, entao a informacao que explicava tudo ficava
+   * exatamente onde ninguem podia le-la. O painel afirmava um estado sem
+   * nunca dizer a causa — e a unica saida do dono era adivinhar.
+   *
+   * Guardado por `tenant:branch` e nao num campo unico porque o processo
+   * atende varias contas: um campo global faria a filial A ver o motivo da
+   * filial B. So o CODIGO e a hora ficam aqui — nada de conteudo.
+   */
+  private readonly ultimaFalha = new Map<string, ComposerFailure>();
 
   constructor(
     private readonly gateway: AiProviderGateway,
@@ -88,6 +112,29 @@ export class ProviderComposer {
 
   get enabled(): boolean {
     return this.gateway.enabled;
+  }
+
+  /** O motivo da ultima queda desta filial, ou null se nunca caiu. */
+  lastFailure(context: ComposeContext): ComposerFailure | null {
+    return (
+      this.ultimaFalha.get(`${context.tenantId}:${context.branchId}`) ?? null
+    );
+  }
+
+  private registrarFalha(
+    context: ComposeContext,
+    code: AiProviderErrorCode,
+  ): void {
+    this.ultimaFalha.set(`${context.tenantId}:${context.branchId}`, {
+      code,
+      at: new Date(),
+    });
+    this.logger.warn(
+      JSON.stringify({
+        event: 'ai_briefing_provider_fallback',
+        providerError: code,
+      }),
+    );
   }
 
   async compose(
@@ -103,13 +150,9 @@ export class ProviderComposer {
       // even though no new network call or cost occurred.
       await this.gateway.assertEnabled(context);
     } catch (error) {
-      const providerError =
-        error instanceof AiProviderError ? error.code : 'upstream_failure';
-      this.logger.warn(
-        JSON.stringify({
-          event: 'ai_briefing_provider_fallback',
-          providerError,
-        }),
+      this.registrarFalha(
+        context,
+        error instanceof AiProviderError ? error.code : 'upstream_failure',
       );
       return null;
     }
@@ -184,7 +227,10 @@ export class ProviderComposer {
         },
       });
       const statements = parseStatements(response.text);
-      if (!statements || statements.length === 0) return null;
+      if (!statements || statements.length === 0) {
+        this.registrarFalha(context, 'invalid_response');
+        return null;
+      }
       const restored = restoreProviderEvidenceRefs(
         statements,
         providerEvidence.originalRefByAlias,
@@ -193,15 +239,14 @@ export class ProviderComposer {
         statements: restored,
         expiresAt: Date.now() + this.cacheTtlMs,
       });
+      // Deu certo: o motivo antigo deixa de valer, senao a tela continua
+      // acusando uma queda que ja passou.
+      this.ultimaFalha.delete(`${context.tenantId}:${context.branchId}`);
       return restored;
     } catch (error) {
-      const providerError =
-        error instanceof AiProviderError ? error.code : 'upstream_failure';
-      this.logger.warn(
-        JSON.stringify({
-          event: 'ai_briefing_provider_fallback',
-          providerError,
-        }),
+      this.registrarFalha(
+        context,
+        error instanceof AiProviderError ? error.code : 'upstream_failure',
       );
       return null;
     }

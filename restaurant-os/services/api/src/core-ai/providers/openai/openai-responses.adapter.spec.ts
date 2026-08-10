@@ -185,6 +185,47 @@ describe('OpenAiResponsesAdapter', () => {
     );
   });
 
+  /**
+   * O DEFEITO QUE ESTE TESTE PRENDE (visto em producao em 10/08/2026).
+   *
+   * A OpenAI devolveu 429 com `type: insufficient_quota` — conta sem credito.
+   * O adaptador classificava como `rate_limited`, e a Sinapse dizia ao dono
+   * "tente de novo em alguns instantes" para um erro que NUNCA ia passar
+   * sozinho. A IA ficou parada e o painel apontava para a causa errada.
+   *
+   * Os dois casos chegam pela mesma porta (429, `RateLimitError`); so o corpo
+   * distingue. Se alguem simplificar a normalizacao, isto quebra.
+   */
+  it('separa conta sem credito de excesso de chamadas, ambos 429', async () => {
+    const semCredito = new RateLimitError(
+      429,
+      {
+        error: {
+          message: 'You have no credits remaining.',
+          type: 'insufficient_quota',
+          code: 'credit_balance_exhausted',
+        },
+      },
+      undefined,
+      new Headers(),
+    );
+    const { adapter } = harness(Promise.reject(semCredito));
+
+    await expect(adapter.createResponse(invocation)).rejects.toEqual(
+      expect.objectContaining<Partial<AiProviderError>>({
+        code: 'credit_exhausted',
+        provider: 'openai',
+        // Repetir e inutil: so queima latencia enquanto o saldo for zero.
+        retryable: false,
+        status: 429,
+      }),
+    );
+    // O texto do provedor nao vaza: a frase que o dono le vem do catalogo.
+    await expect(adapter.createResponse(invocation)).rejects.not.toThrow(
+      'You have no credits remaining.',
+    );
+  });
+
   it('maps connection timeouts to the shared fault protocol', async () => {
     const { adapter } = harness(
       Promise.reject(

@@ -2750,6 +2750,22 @@ export function SalonView({
                     </span>
                   )}
 
+                {/*
+                  MOVER E JUNTAR SAO COISAS DIFERENTES, E A TELA PRECISA DIZER
+                  QUAL E QUAL ANTES DO CLIQUE.
+
+                  Os rotulos antigos — "Transferir atendimento" e "Consolidar na
+                  mesa" — descreviam o VERBO e escondiam a CONSEQUENCIA, que e o
+                  que muda a decisao: uma preserva duas contas e troca de lugar,
+                  a outra encerra uma conta dentro da outra. Nomes parecidos com
+                  desfechos opostos, e um deles irreversivel. Pior: mover nao
+                  pedia confirmacao nenhuma.
+
+                  Agora cada bloco diz o que vai acontecer com a conta, e a
+                  frase se completa com o numero da mesa escolhida assim que ela
+                  e escolhida — porque "a conta da 4 vai para a 7" e verificavel
+                  antes de agir, e "Transferir" nao e.
+                */}
                 {selectedSessionId && can("table.session.transfer") && (
                   <span className="salon-guest-operation-group">
                     <label>
@@ -2774,17 +2790,52 @@ export function SalonView({
                         ))}
                       </select>
                     </label>
+                    <small className="salon-operation-effect">
+                      {transferTargetId
+                        ? t("floor.operations.transferEffectPicked", {
+                            from: selectedTable.code,
+                            to:
+                              transferTargets.find(
+                                (table) => table.id === transferTargetId,
+                              )?.code ?? "",
+                          })
+                        : t("floor.operations.transferEffect")}
+                    </small>
                     <button
                       type="button"
                       disabled={operationBusy || !transferTargetId}
-                      onClick={() =>
+                      onClick={() => {
+                        const destino = transferTargets.find(
+                          (table) => table.id === transferTargetId,
+                        );
+                        if (!destino) return;
+                        // Mover leva a conta inteira de lugar. Sem confirmacao,
+                        // um toque errado no seletor mudava a mesa de um cliente
+                        // sem ninguem ver — e so o historico contava depois.
+                        if (
+                          !window.confirm(
+                            t("floor.operations.transferConfirm", {
+                              from: selectedTable.code,
+                              to: destino.code,
+                            }),
+                          )
+                        ) {
+                          return;
+                        }
                         transferMutation.mutate({
                           sessionId: selectedSessionId,
                           tableId: transferTargetId,
-                        })
-                      }
+                        });
+                      }}
                     >
-                      {t("floor.operations.transfer")}
+                      {transferTargetId
+                        ? t("floor.operations.transferTo_action", {
+                            to:
+                              transferTargets.find(
+                                (table) => table.id === transferTargetId,
+                              )?.code ?? "",
+                          })
+                        : t("floor.operations.transfer")}
                     </button>
                   </span>
                 )}
@@ -2813,6 +2864,17 @@ export function SalonView({
                         ))}
                       </select>
                     </label>
+                    <small className="salon-operation-effect">
+                      {mergeTargetId
+                        ? t("floor.operations.mergeEffectPicked", {
+                            from: selectedTable.code,
+                            to:
+                              mergeTargets.find(
+                                (table) => table.id === mergeTargetId,
+                              )?.code ?? "",
+                          })
+                        : t("floor.operations.mergeEffect")}
+                    </small>
                     <button
                       type="button"
                       disabled={operationBusy || !mergeTargetId}
@@ -2841,7 +2903,14 @@ export function SalonView({
                         });
                       }}
                     >
-                      {t("floor.operations.merge")}
+                      {mergeTargetId
+                        ? t("floor.operations.merge_action", {
+                            to:
+                              mergeTargets.find(
+                                (table) => table.id === mergeTargetId,
+                              )?.code ?? "",
+                          })
+                        : t("floor.operations.merge")}
                     </button>
                   </span>
                 )}

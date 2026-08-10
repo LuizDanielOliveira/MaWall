@@ -502,6 +502,951 @@ const prepararNaCozinha: HelpProcedure = {
   contentStatus: "STRUCTURAL_ONLY",
 };
 
+const entrarNoTurno: HelpProcedure = {
+  procedureId: "auth.sign-in",
+  title: text("Entrar no seu turno", "Sign in to your shift"),
+  whenToUse: text(
+    "No começo do expediente, ou quando a sessão expira no meio do serviço.",
+    "At the start of the shift, or when the session expires mid-service.",
+  ),
+  preconditions: [
+    text(
+      "Sua conta precisa ter sido criada por quem administra a empresa.",
+      "Your account must have been created by whoever administers the company.",
+    ),
+  ],
+  steps: [
+    step(
+      "Informe o e-mail e a senha da sua conta.",
+      "Enter your account's e-mail and password.",
+      "O botão Entrar libera assim que os dois campos estiverem válidos.",
+      "The Sign in button unlocks once both fields are valid.",
+    ),
+    step(
+      "Marque “Manter conectado neste dispositivo” se o aparelho fica no restaurante.",
+      "Tick “Keep me signed in on this device” if the device stays at the restaurant.",
+      "Sem essa marcação a sessão acaba ao fechar o navegador — que é o certo em aparelho compartilhado com terceiros.",
+      "Without it the session ends when the browser closes — which is right on a device shared with outsiders.",
+    ),
+    step(
+      "Se a sua conta exigir segundo fator, digite o código do aplicativo autenticador.",
+      "If your account requires a second factor, type the code from the authenticator app.",
+      "O acesso conclui e o sistema abre na tela do seu perfil de trabalho.",
+      "Access completes and the system opens on your work profile's screen.",
+    ),
+  ],
+  outcome: text(
+    "A sessão fica aberta com as permissões do seu cargo, e cada ação passa a ser registrada com o seu nome.",
+    "The session is open with your role's permissions, and every action is recorded under your name.",
+  ),
+  troubleshooting: [
+    problema(
+      "A senha está certa e o acesso é recusado.",
+      "The password is right and access is refused.",
+      "Depois de várias tentativas erradas a conta trava por um tempo, de propósito. Espere o prazo indicado ou peça a quem administra para destravar.",
+      "After several wrong attempts the account locks for a while, by design. Wait the stated time or ask an administrator to unlock it.",
+    ),
+    problema(
+      "“O acesso foi aceito, mas este navegador não conseguiu manter a sessão.”",
+      "“Access was accepted, but this browser could not keep the session.”",
+      "O navegador está bloqueando cookies do site. Libere cookies para este endereço — sem eles não há como manter você conectado.",
+      "The browser is blocking the site's cookies. Allow cookies for this address — without them there is no way to keep you signed in.",
+    ),
+    problema(
+      "Esqueceu a senha.",
+      "You forgot the password.",
+      "Use “Esqueci a senha” com o e-mail da conta. Por segurança a tela responde a mesma coisa exista ou não a conta; se ela existir, o e-mail chega.",
+      "Use “I forgot my password” with the account e-mail. For safety the screen answers the same whether or not the account exists; if it does, the e-mail arrives.",
+    ),
+  ],
+  requiredPermissions: [],
+  permissionMode: "all",
+  surfaceIds: ["auth.login", "auth.mfa", "auth.forgot-password"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const definirSenha: HelpProcedure = {
+  procedureId: "auth.set-own-password",
+  title: text("Ativar seu acesso e definir a senha", "Activate your access and set your password"),
+  whenToUse: text(
+    "Ao receber o convite de acesso, ou depois de pedir recuperação de senha.",
+    "When you receive the access invitation, or after requesting a password reset.",
+  ),
+  preconditions: [
+    text(
+      "Abra o link do próprio e-mail: ele é de uso único e tem validade.",
+      "Open the link from the e-mail itself: it is single-use and time-limited.",
+    ),
+  ],
+  steps: [
+    step(
+      "Escolha uma senha que atenda aos requisitos mostrados na tela.",
+      "Choose a password meeting the requirements shown on screen.",
+      "Os requisitos que faltam ficam marcados enquanto você digita.",
+      "Missing requirements stay flagged as you type.",
+    ),
+    step(
+      "Confirme para concluir.",
+      "Confirm to finish.",
+      "Você entra direto, já autenticado, sem precisar digitar de novo.",
+      "You are signed straight in, already authenticated, with no need to type again.",
+    ),
+  ],
+  outcome: text(
+    "A senha passa a ser sua e de mais ninguém: nem quem administra a plataforma consegue vê-la.",
+    "The password becomes yours and nobody else's: not even the platform administrator can see it.",
+  ),
+  troubleshooting: [
+    problema(
+      "O link diz que está inválido ou ausente.",
+      "The link says it is invalid or missing.",
+      "Ele já foi usado ou passou da validade. Peça um novo convite, ou use “Esqueci a senha” na tela de acesso.",
+      "It was already used or has expired. Ask for a new invitation, or use “I forgot my password” on the sign-in screen.",
+    ),
+  ],
+  requiredPermissions: [],
+  permissionMode: "all",
+  surfaceIds: ["auth.set-password"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const venderNoBalcao: HelpProcedure = {
+  procedureId: "sell.counter-sale",
+  title: text("Vender no balcão, sem abrir mesa", "Sell at the counter, with no table"),
+  whenToUse: text(
+    "Venda avulsa que não ocupa mesa: retirada, viagem, balcão. É paga na hora.",
+    "A standalone sale that occupies no table: pickup, takeaway, counter. It is paid on the spot.",
+  ),
+  preconditions: [
+    text("O turno de caixa precisa estar aberto.", "The register shift must be open."),
+  ],
+  steps: [
+    step(
+      "Abra Vender e busque o produto pelo nome.",
+      "Open Sell and search the product by name.",
+      "A lista filtra enquanto você digita; produtos inativos não aparecem.",
+      "The list filters as you type; inactive products do not show.",
+    ),
+    step(
+      "Toque no produto para somar ao carrinho e ajuste a quantidade.",
+      "Tap the product to add it to the cart and adjust the quantity.",
+      "O total da venda soma ao lado, item por item.",
+      "The sale total adds up on the side, item by item.",
+    ),
+    step(
+      "Se quiser vincular a um cliente, informe o nome no campo de cliente.",
+      "To tie it to a customer, enter the name in the customer field.",
+      "O campo é opcional; preenchido, a venda entra no histórico daquela pessoa.",
+      "The field is optional; filled in, the sale joins that person's history.",
+    ),
+    step(
+      "Confirme em Registrar venda.",
+      "Confirm with Register sale.",
+      "A tela devolve o código da venda registrada, e o valor entra no turno.",
+      "The screen returns the registered sale code, and the amount enters the shift.",
+    ),
+  ],
+  outcome: text(
+    "A venda fica registrada no turno, com produto, quantidade e valor — sem passar por mesa nem por comanda.",
+    "The sale is recorded in the shift, with product, quantity and amount — with no table and no tab involved.",
+  ),
+  troubleshooting: [
+    problema(
+      "O produto não aparece na busca.",
+      "The product does not show up in search.",
+      "Ele está inativo ou bloqueado no cardápio. Abra Cardápio: a tela diz qual pendência impede a venda.",
+      "It is inactive or blocked in the menu. Open Menu: the screen states which pending issue blocks selling.",
+    ),
+    problema(
+      "A venda é recusada.",
+      "The sale is refused.",
+      "Quase sempre é turno fechado. Abra o caixa e repita — a venda não se perde, o carrinho continua montado.",
+      "It is almost always a closed shift. Open the register and retry — the sale is not lost, the cart stays assembled.",
+    ),
+  ],
+  requiredPermissions: ["order.create"],
+  permissionMode: "all",
+  surfaceIds: ["dashboard.sell.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const aceitarPedidoDeCanal: HelpProcedure = {
+  procedureId: "orders.accept-channel-order",
+  title: text("Aceitar ou recusar um pedido que chegou de fora", "Accept or refuse an order that arrived from outside"),
+  whenToUse: text(
+    "Quando entra pedido do iFood ou do link público. Enquanto ninguém decide, a cozinha não vê o pedido.",
+    "When an order arrives from iFood or the public link. Until someone decides, the kitchen does not see it.",
+  ),
+  preconditions: [
+    text(
+      "O canal precisa estar conectado em Integrações.",
+      "The channel must be connected under Integrations.",
+    ),
+  ],
+  steps: [
+    step(
+      "Abra Pedidos: o que chegou de fora aparece com a origem marcada.",
+      "Open Orders: what arrived from outside appears with its origin marked.",
+      "O cartão mostra itens, valor e a origem — iFood ou Link público.",
+      "The card shows items, amount and origin — iFood or Public link.",
+    ),
+    step(
+      "Confira se dá para produzir tudo antes de decidir.",
+      "Check whether everything can be produced before deciding.",
+      "Aceitar confirma no aplicativo do parceiro e abre a comanda na cozinha no mesmo movimento.",
+      "Accepting confirms in the partner app and opens the tab in the kitchen in one move.",
+    ),
+    step(
+      "Para recusar, escolha o motivo na lista que o parceiro aceita.",
+      "To refuse, choose the reason from the list the partner accepts.",
+      "O iFood só aceita recusa com motivo da lista dele; a lista é buscada na hora.",
+      "iFood only accepts a refusal with a reason from its own list; the list is fetched on the spot.",
+    ),
+  ],
+  outcome: text(
+    "Aceito, o pedido entra na produção como qualquer outro. Recusado, o cliente é avisado pelo canal e o motivo fica registrado.",
+    "Accepted, the order enters production like any other. Refused, the customer is notified through the channel and the reason is recorded.",
+  ),
+  troubleshooting: [
+    problema(
+      "A lista de motivos do iFood não carrega.",
+      "The iFood reason list does not load.",
+      "É o parceiro fora do ar naquele instante. Use Tentar de novo — recusar sem motivo da lista dele não é aceito, e forçar deixaria o pedido preso.",
+      "That is the partner being unreachable at that moment. Use Retry — refusing without a reason from their list is not accepted, and forcing it would leave the order stuck.",
+    ),
+    problema(
+      "O pedido some da tela antes de alguém decidir.",
+      "The order disappears before anyone decides.",
+      "O cliente cancelou do lado dele. O registro continua no histórico do canal com o cancelamento anotado.",
+      "The customer cancelled on their side. The record stays in the channel history with the cancellation noted.",
+    ),
+  ],
+  requiredPermissions: ["order.view"],
+  permissionMode: "all",
+  surfaceIds: ["dashboard.orders.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const destravarProduto: HelpProcedure = {
+  procedureId: "menu.unblock-product",
+  title: text("Destravar um produto que não vende", "Unblock a product that will not sell"),
+  whenToUse: text(
+    "Quando um item não aparece para lançar, ou aparece marcado como Bloqueado no cardápio.",
+    "When an item does not show up to be ordered, or appears marked Blocked in the menu.",
+  ),
+  preconditions: [
+    text(
+      "Você precisa de permissão para editar o cardápio.",
+      "You need permission to edit the menu.",
+    ),
+  ],
+  steps: [
+    step(
+      "Abra Cardápio e localize o produto.",
+      "Open Menu and find the product.",
+      "Cada produto mostra um selo: Pode vender, Pausado ou Bloqueado.",
+      "Each product shows a badge: Sellable, Paused or Blocked.",
+    ),
+    step(
+      "Leia a pendência escrita ao lado do selo, em vez de sair mexendo.",
+      "Read the pending issue written beside the badge instead of changing things at random.",
+      "A tela nomeia a causa exata: produto inativo, categoria inativa, sem estação de preparo, estação inativa, ou grupo obrigatório sem opção ativa.",
+      "The screen names the exact cause: inactive product, inactive category, no preparation station, inactive station, or a required group with no active option.",
+    ),
+    step(
+      "Corrija a causa apontada e volte ao cardápio.",
+      "Fix the stated cause and return to the menu.",
+      "O selo muda para Pode vender assim que o último bloqueio sai.",
+      "The badge switches to Sellable as soon as the last blocker is gone.",
+    ),
+  ],
+  outcome: text(
+    "O produto volta a aparecer no lançamento e no link público, e cai na praça certa quando for enviado.",
+    "The product shows up again when ordering and on the public link, and lands in the right station when sent.",
+  ),
+  troubleshooting: [
+    problema(
+      "O produto está ativo e continua bloqueado.",
+      "The product is active and still blocked.",
+      "O bloqueio costuma vir de fora dele: categoria inativa ou estação de preparo desligada bloqueiam todos os produtos que dependem delas.",
+      "The block usually comes from outside it: an inactive category or a disabled preparation station blocks every product depending on them.",
+    ),
+    problema(
+      "Item acabou no meio do serviço.",
+      "An item ran out mid-service.",
+      "Pause o produto em vez de apagar. Pausado ele some do lançamento e volta com um clique; apagado leva junto o histórico de vendas.",
+      "Pause the product instead of deleting it. Paused, it leaves the ordering screen and returns with one click; deleted, it takes the sales history with it.",
+    ),
+  ],
+  requiredPermissions: ["product.view"],
+  permissionMode: "any",
+  surfaceIds: ["dashboard.menu.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const movimentarEstoque: HelpProcedure = {
+  procedureId: "inventory.record-movement",
+  title: text("Lançar entrada, perda e ajuste no estoque", "Record stock in, waste and adjustment"),
+  whenToUse: text(
+    "Quando chega mercadoria, quando algo se perde, e quando a contagem física não bate com o sistema.",
+    "When goods arrive, when something is lost, and when the physical count does not match the system.",
+  ),
+  preconditions: [
+    text(
+      "O ingrediente precisa estar cadastrado, com a unidade certa.",
+      "The ingredient must be registered, with the correct unit.",
+    ),
+    text(
+      "Perda pede motivo: vencimento, danificado, erro de produção, devolução, derramamento ou outro.",
+      "Waste requires a reason: expiry, damaged, production error, return, spillage or other.",
+    ),
+  ],
+  steps: [
+    step(
+      "Abra Estoque e escolha o ingrediente.",
+      "Open Inventory and choose the ingredient.",
+      "A ficha mostra saldo atual, estoque mínimo e custo médio.",
+      "The card shows current balance, minimum stock and average cost.",
+    ),
+    step(
+      "Escolha o tipo de movimento: compra, entrada manual, saída manual, perda ou ajuste.",
+      "Choose the movement type: purchase, manual in, manual out, waste or adjustment.",
+      "Cada tipo entra no relatório de um jeito diferente — perda não é a mesma coisa que ajuste.",
+      "Each type enters the report differently — waste is not the same thing as adjustment.",
+    ),
+    step(
+      "Informe a quantidade na unidade cadastrada e confirme.",
+      "Enter the quantity in the registered unit and confirm.",
+      "O saldo muda na hora, e o movimento fica na ficha com autor e horário.",
+      "The balance changes immediately, and the movement stays on the card with author and time.",
+    ),
+  ],
+  outcome: text(
+    "O saldo passa a refletir o mundo real, o custo médio é recalculado nas entradas, e a perda vira número que dá para cobrar depois.",
+    "The balance reflects the real world, average cost is recalculated on inbound movements, and waste becomes a number you can act on later.",
+  ),
+  troubleshooting: [
+    problema(
+      "O consumo por venda não baixou o estoque.",
+      "Sale consumption did not reduce stock.",
+      "Só baixa o que tem receita ligada ao produto. Sem receita, o sistema não tem como saber quanto sai por prato.",
+      "Only items with a recipe linked to the product are reduced. With no recipe, the system cannot know how much leaves per dish.",
+    ),
+    problema(
+      "A contagem física não bate.",
+      "The physical count does not match.",
+      "Lance um ajuste com a quantidade real, não uma entrada. Entrada mente sobre a compra e contamina o custo médio.",
+      "Record an adjustment with the real quantity, not an inbound movement. An inbound movement lies about the purchase and pollutes the average cost.",
+    ),
+  ],
+  requiredPermissions: ["inventory.view"],
+  permissionMode: "any",
+  surfaceIds: ["dashboard.inventory.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const tratarAlerta: HelpProcedure = {
+  procedureId: "alerts.handle",
+  title: text("Assumir e resolver uma ocorrência da central", "Take on and resolve a case in the operations centre"),
+  whenToUse: text(
+    "Durante o serviço, sempre que a Central operacional acusa algo. Ela só interrompe quando há motivo verificável.",
+    "During service, whenever the operations centre flags something. It only interrupts when there is a verifiable reason.",
+  ),
+  preconditions: [
+    text(
+      "Um turno precisa estar aberto — sem turno a central fica em espera.",
+      "A shift must be open — with no shift the centre stays on standby.",
+    ),
+  ],
+  steps: [
+    step(
+      "Abra Central operacional e comece pelos Críticos.",
+      "Open the operations centre and start with the Critical ones.",
+      "O topo separa críticos, ação requerida, em acompanhamento e resolvidos hoje.",
+      "The top separates critical, action required, being followed and resolved today.",
+    ),
+    step(
+      "Abra a ocorrência e leia o contexto antes de agir.",
+      "Open the case and read the context before acting.",
+      "O painel mostra o que foi observado e de onde o dado veio.",
+      "The panel shows what was observed and where the data came from.",
+    ),
+    step(
+      "Assuma com um responsável, ou adie com prazo se não é para agora.",
+      "Assign an owner, or snooze with a deadline if it is not for now.",
+      "Assumida, ela sai da fila dos outros. Adiada, ela volta sozinha no prazo escolhido.",
+      "Assigned, it leaves everyone else's queue. Snoozed, it comes back by itself at the chosen time.",
+    ),
+    step(
+      "Se for ignorar, escreva o motivo.",
+      "If you are dismissing it, write the reason.",
+      "O motivo fica anexado; é o que permite descobrir depois que um alerta acusa demais e precisa ser calibrado.",
+      "The reason is attached; it is what later reveals that an alert over-fires and needs calibrating.",
+    ),
+  ],
+  outcome: text(
+    "Cada ocorrência termina com dono, desfecho e horário. O que se resolveu sozinho fecha automaticamente, com o motivo registrado.",
+    "Every case ends with an owner, an outcome and a time. Anything that resolved itself closes automatically, with the reason recorded.",
+  ),
+  troubleshooting: [
+    problema(
+      "A central diz que está offline.",
+      "The centre says it is offline.",
+      "Ela está com dados limitados por falta de conexão. O que aparecer ali continua verdadeiro, mas pode estar atrasado.",
+      "It is running on limited data because of the connection. What appears is still true, but may be stale.",
+    ),
+    problema(
+      "O mesmo alerta volta o tempo todo.",
+      "The same alert keeps coming back.",
+      "Ignorar com motivo é o registro que sustenta mudar o limite depois. Ignorar sem motivo apaga a evidência de que ele incomoda.",
+      "Dismissing with a reason is the record that supports changing the threshold later. Dismissing without one erases the evidence that it is a nuisance.",
+    ),
+  ],
+  requiredPermissions: ["alert.view"],
+  permissionMode: "all",
+  surfaceIds: ["dashboard.alerts.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const lerASinapse: HelpProcedure = {
+  procedureId: "ai.read-and-decide",
+  title: text("Usar a Sinapse e saber quando ela está limitada", "Use Sinapse and know when it is limited"),
+  whenToUse: text(
+    "Quando quiser saber o que está pressionando a operação agora, e o que fazer a respeito.",
+    "When you want to know what is pressuring operations right now, and what to do about it.",
+  ),
+  preconditions: [
+    text(
+      "A Sinapse só afirma o que a evidência sustenta: sem sinal operacional, ela diz que não há.",
+      "Sinapse only states what the evidence supports: with no operational signal, it says so.",
+    ),
+  ],
+  steps: [
+    step(
+      "Abra IA operacional e leia o estado no topo.",
+      "Open Operational AI and read the state at the top.",
+      "O chip diz se o motor de linguagem está conectado ou se a leitura está saindo por regras determinísticas.",
+      "The chip says whether the language engine is connected or the reading is coming from deterministic rules.",
+    ),
+    step(
+      "Percorra o fluxo de decisões: observado, inferido, proposto, executado.",
+      "Walk the decision flow: observed, inferred, proposed, executed.",
+      "Cada item traz as evidências que o sustentam; abrir a evidência mostra de onde veio o número.",
+      "Each item carries the evidence supporting it; opening the evidence shows where the figure came from.",
+    ),
+    step(
+      "Aceite ou rejeite a recomendação — e é isso que a ensina.",
+      "Accept or reject the recommendation — that is what teaches it.",
+      "O veredito humano entra no aprendizado e muda a ordem das próximas recomendações.",
+      "The human verdict enters the learning loop and changes the order of future recommendations.",
+    ),
+  ],
+  outcome: text(
+    "As decisões ficam auditáveis de ponta a ponta: evento, evidência, proposta, quem decidiu e o que aconteceu depois.",
+    "Decisions become auditable end to end: event, evidence, proposal, who decided and what happened next.",
+  ),
+  troubleshooting: [
+    problema(
+      "O estado aparece como degradado.",
+      "The state shows as degraded.",
+      "O próprio aviso diz a causa e para onde ir. As causas são diferentes entre si: recurso desligado nesta conta, servidor sem provedor configurado, orçamento do período esgotado, provedor congestionado, ou conta do provedor sem crédito — esta última só se resolve adicionando saldo no provedor, fora do sistema.",
+      "The warning itself states the cause and where to go. The causes differ: feature off for this account, server with no provider configured, exhausted period budget, congested provider, or a provider account with no credit — the last one is only fixed by adding funds at the provider, outside this system.",
+    ),
+    problema(
+      "Degradada, mas a operação segue.",
+      "Degraded, yet operations continue.",
+      "É o desenho: sem o modelo de linguagem a Sinapse continua lendo os dados e recomendando por regras. Perde-se a redação, não a vigilância.",
+      "That is by design: without the language model Sinapse keeps reading the data and recommending by rules. What is lost is the wording, not the watch.",
+    ),
+  ],
+  requiredPermissions: ["report.view"],
+  permissionMode: "all",
+  surfaceIds: ["dashboard.ai.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const cadastrarCliente: HelpProcedure = {
+  procedureId: "customers.register-and-use",
+  title: text("Cadastrar o cliente e usar o histórico dele", "Register the customer and use their history"),
+  whenToUse: text(
+    "Quando o cliente é frequente, tem preferência ou restrição, ou quando você quer medir quem volta.",
+    "When the guest is a regular, has a preference or restriction, or when you want to measure who returns.",
+  ),
+  preconditions: [
+    text(
+      "Nome basta; telefone e e-mail são opcionais.",
+      "A name is enough; phone and e-mail are optional.",
+    ),
+  ],
+  steps: [
+    step(
+      "Abra Clientes e busque antes de criar — por nome, telefone ou e-mail.",
+      "Open Customers and search before creating — by name, phone or e-mail.",
+      "Se já houver alguém parecido, a tela avisa da possível duplicidade antes de salvar.",
+      "If someone similar already exists, the screen warns of a possible duplicate before saving.",
+    ),
+    step(
+      "Registre preferências e restrições em Notas.",
+      "Record preferences and restrictions under Notes.",
+      "Notas marcadas como importantes aparecem em destaque para quem atender depois.",
+      "Notes flagged as important stand out for whoever serves next.",
+    ),
+    step(
+      "Ao abrir a mesa, vincule o atendimento ao cliente.",
+      "When opening the table, link the service to the customer.",
+      "A visita entra no histórico com mesa, pedidos e valor.",
+      "The visit joins the history with table, orders and amount.",
+    ),
+  ],
+  outcome: text(
+    "A ficha passa a mostrar visitas, total gasto, última visita e mesa preferida — dados que vêm do consumo real, não de cadastro manual.",
+    "The record shows visits, total spent, last visit and favourite table — figures that come from real consumption, not manual entry.",
+  ),
+  troubleshooting: [
+    problema(
+      "Cliente duplicado.",
+      "Duplicate customer.",
+      "A tela avisa antes de salvar. Se ainda assim criar, prefira manter o cadastro com histórico e apagar o vazio.",
+      "The screen warns before saving. If you create it anyway, keep the record that has history and delete the empty one.",
+    ),
+  ],
+  requiredPermissions: ["customer.view"],
+  permissionMode: "all",
+  surfaceIds: ["dashboard.customers.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const receberComReserva: HelpProcedure = {
+  procedureId: "reservations.book-and-seat",
+  title: text("Reservar, chamar e sentar", "Book, call and seat"),
+  whenToUse: text(
+    "Quando alguém reserva com antecedência, ou quando a casa lota e entra fila de espera.",
+    "When someone books ahead, or when the house fills up and a waitlist forms.",
+  ),
+  preconditions: [
+    text(
+      "Nome e tamanho do grupo; o telefone é o que permite chamar depois.",
+      "Name and party size; the phone is what lets you call them later.",
+    ),
+  ],
+  steps: [
+    step(
+      "Abra Reservas e registre horário, tamanho do grupo e mesa sugerida.",
+      "Open Reservations and record time, party size and suggested table.",
+      "A tela oferece as mesas compatíveis com o número de pessoas.",
+      "The screen offers tables that fit the party size.",
+    ),
+    step(
+      "Sem mesa livre no horário, coloque o grupo na fila de espera com previsão.",
+      "With no free table at that time, put the party on the waitlist with an estimate.",
+      "A fila guarda contato e previsão, e é de lá que sai o próximo a ser chamado.",
+      "The waitlist keeps contact and estimate, and it is where the next call comes from.",
+    ),
+    step(
+      "Na chegada, use Sentar direto no mapa do salão.",
+      "On arrival, use Seat straight from the floor map.",
+      "A mesa abre já com o nome e o número de pessoas da reserva.",
+      "The table opens already carrying the booking's name and party size.",
+    ),
+  ],
+  outcome: text(
+    "O atendimento começa com o cliente identificado e o grupo do tamanho certo, sem redigitar nada.",
+    "Service starts with the guest identified and the party sized right, with nothing retyped.",
+  ),
+  troubleshooting: [
+    problema(
+      "“Esta mesa não comporta o grupo.”",
+      "“This table does not fit the party.”",
+      "A capacidade da mesa é menor que o grupo. Junte mesas pelo mapa, ou escolha outra — o sistema recusa por proteção, não por capricho.",
+      "The table's capacity is smaller than the party. Join tables on the map, or pick another — the system refuses as protection, not on a whim.",
+    ),
+  ],
+  requiredPermissions: ["reservation.view"],
+  permissionMode: "any",
+  surfaceIds: ["dashboard.reservations.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const despacharEntrega: HelpProcedure = {
+  procedureId: "delivery.dispatch",
+  title: text("Despachar uma entrega", "Dispatch a delivery"),
+  whenToUse: text(
+    "Quando o pedido de entrega fica pronto e precisa sair com alguém.",
+    "When a delivery order is ready and needs to leave with someone.",
+  ),
+  preconditions: [
+    text(
+      "O entregador precisa estar cadastrado e disponível.",
+      "The courier must be registered and available.",
+    ),
+  ],
+  steps: [
+    step(
+      "Abra Rotas e entregas e veja as pendentes.",
+      "Open Routes and delivery and look at the pending ones.",
+      "O painel separa pendentes, em rota e entregues hoje.",
+      "The panel separates pending, on route and delivered today.",
+    ),
+    step(
+      "Atribua a entrega a um entregador disponível.",
+      "Assign the delivery to an available courier.",
+      "A entrega passa para em rota e o mapa passa a acompanhá-la.",
+      "The delivery moves to on route and the map starts following it.",
+    ),
+    step(
+      "Confirme a entrega quando ela se concluir.",
+      "Confirm the delivery once it is completed.",
+      "O tempo real de rota fica registrado e alimenta a previsão das próximas.",
+      "The real route time is recorded and feeds the estimate for the next ones.",
+    ),
+  ],
+  outcome: text(
+    "Cada entrega tem responsável, horário de saída e de chegada — e a remuneração do entregador sai da regra configurada para ele.",
+    "Each delivery has an owner, a departure and an arrival time — and the courier's pay follows the rule configured for them.",
+  ),
+  troubleshooting: [
+    problema(
+      "Nenhum entregador aparece para atribuir.",
+      "No courier shows up to assign.",
+      "Todos estão em rota ou indisponíveis. A lista de entregadores mostra o estado de cada um.",
+      "They are all on route or unavailable. The courier list shows each one's state.",
+    ),
+    problema(
+      "O mapa não carrega.",
+      "The map does not load.",
+      "O mapa depende de conexão e do token de mapas configurado. A operação de entrega continua funcionando sem ele — só o desenho se perde.",
+      "The map depends on the connection and the configured maps token. Delivery operations keep working without it — only the drawing is lost.",
+    ),
+  ],
+  requiredPermissions: ["delivery.view"],
+  permissionMode: "all",
+  surfaceIds: ["dashboard.delivery.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const conferirODia: HelpProcedure = {
+  procedureId: "reports.review-day",
+  title: text("Conferir o dia depois que ele acaba", "Review the day after it ends"),
+  whenToUse: text(
+    "Depois do fechamento do caixa, quando as perguntas são quanto entrou, por onde, e o que não bate.",
+    "After the register closes, when the questions are how much came in, through which channel, and what does not reconcile.",
+  ),
+  preconditions: [
+    text(
+      "O turno precisa estar fechado para o dia estar completo.",
+      "The shift must be closed for the day to be complete.",
+    ),
+  ],
+  steps: [
+    step(
+      "Abra Relatórios e comece pela visão geral.",
+      "Open Reports and start with the overview.",
+      "Ela mostra o resultado do período e aponta para o relatório específico de cada assunto.",
+      "It shows the period result and points to the specific report for each subject.",
+    ),
+    step(
+      "Para dinheiro, vá em pagamentos e caixa; para o que não bate, use reconciliação e consistência.",
+      "For money, go to payments and cash; for what does not match, use reconciliation and consistency.",
+      "Reconciliação compara o que o sistema registrou com o que o canal ou a maquininha informam.",
+      "Reconciliation compares what the system recorded against what the channel or the card terminal report.",
+    ),
+    step(
+      "Para decidir cardápio, use produtos; para pessoal, produção e mesas.",
+      "To decide on the menu, use products; for staffing, production and tables.",
+      "Produtos mostra o que vende e o que dá margem — são coisas diferentes.",
+      "Products shows what sells and what yields margin — different things.",
+    ),
+  ],
+  outcome: text(
+    "As decisões da semana passam a sair de número apurado, e não de impressão de quem estava no salão.",
+    "The week's decisions come from measured figures rather than the impression of whoever was on the floor.",
+  ),
+  troubleshooting: [
+    problema(
+      "O total do relatório não bate com o do caixa.",
+      "The report total does not match the register total.",
+      "Costuma ser recorte de período diferente, ou venda de canal que entrou fora do turno. O relatório de reconciliação aponta a diferença item a item.",
+      "It is usually a different period window, or a channel sale that landed outside the shift. The reconciliation report points at the difference item by item.",
+    ),
+  ],
+  requiredPermissions: ["report.view"],
+  permissionMode: "all",
+  surfaceIds: ["dashboard.reports.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const atenderNoCelular: HelpProcedure = {
+  procedureId: "waiter.serve-from-phone",
+  title: text("Atender pelo celular, no salão", "Serve from your phone, on the floor"),
+  whenToUse: text(
+    "Quando você atende andando entre as mesas, sem voltar ao terminal a cada pedido.",
+    "When you serve while walking between tables, without returning to the terminal for every order.",
+  ),
+  preconditions: [
+    text(
+      "Entre com a sua conta: o pedido sai no seu nome.",
+      "Sign in with your own account: the order goes out under your name.",
+    ),
+  ],
+  steps: [
+    step(
+      "Abra a lista de mesas e toque na sua.",
+      "Open the table list and tap yours.",
+      "A mesa mostra tempo de atendimento, itens já enviados e o que falta.",
+      "The table shows service time, items already sent and what is still missing.",
+    ),
+    step(
+      "Lance os itens e envie.",
+      "Place the items and send.",
+      "Os itens somem do rascunho e aparecem na praça certa em segundos.",
+      "Items leave the draft and appear at the right station within seconds.",
+    ),
+    step(
+      "Use as prioridades para saber a quem ir primeiro.",
+      "Use priorities to know who to go to first.",
+      "A tela ordena por quem está esperando mais, não pela numeração da mesa.",
+      "The screen sorts by who has waited longest, not by table number.",
+    ),
+  ],
+  outcome: text(
+    "O pedido chega à cozinha do lado da mesa, sem fila no terminal — e cada lançamento fica atribuído a quem atendeu.",
+    "The order reaches the kitchen from beside the table, with no queue at the terminal — and each entry is attributed to whoever served.",
+  ),
+  troubleshooting: [
+    problema(
+      "O celular ficou sem sinal no meio do lançamento.",
+      "The phone lost signal mid-order.",
+      "O pedido fica na fila local e sobe sozinho quando a rede volta. Não lance de novo, ou o item sai duplicado.",
+      "The order stays in the local queue and uploads by itself when the network returns. Do not place it again, or the item comes out duplicated.",
+    ),
+    problema(
+      "Pagamento recusado no celular.",
+      "Payment refused on the phone.",
+      "Pagamento e fechamento exigem conexão de verdade — é proteção contra cobrar duas vezes.",
+      "Payment and closing require a real connection — that is protection against charging twice.",
+    ),
+  ],
+  requiredPermissions: ["order.create"],
+  permissionMode: "all",
+  surfaceIds: ["waiter.tables", "waiter.order", "waiter.priorities"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const provisionarConta: HelpProcedure = {
+  procedureId: "platform.provision-account",
+  title: text("Abrir uma conta nova na plataforma", "Provision a new account on the platform"),
+  whenToUse: text(
+    "Quando entra um cliente novo e ele precisa da própria operação, isolada das demais.",
+    "When a new client arrives and needs their own operation, isolated from the others.",
+  ),
+  preconditions: [
+    text(
+      "Só quem opera a plataforma alcança esta tela.",
+      "Only whoever operates the platform reaches this screen.",
+    ),
+  ],
+  steps: [
+    step(
+      "Cadastre a conta com o responsável e o e-mail dele.",
+      "Register the account with its owner and their e-mail.",
+      "A conta nasce isolada: dados, usuários e configuração não cruzam com nenhuma outra.",
+      "The account is born isolated: data, users and configuration never cross with any other.",
+    ),
+    step(
+      "Envie o convite para o responsável definir a própria senha.",
+      "Send the invitation for the owner to set their own password.",
+      "Quem opera a plataforma nunca vê essa senha, por desenho.",
+      "Whoever operates the platform never sees that password, by design.",
+    ),
+  ],
+  outcome: text(
+    "O cliente entra com acesso próprio e começa pela implantação, sem depender de ninguém para o primeiro acesso.",
+    "The client signs in with their own access and starts from implementation, depending on nobody for the first sign-in.",
+  ),
+  troubleshooting: [
+    problema(
+      "O convite não chegou.",
+      "The invitation did not arrive.",
+      "Confira o endereço cadastrado e reenvie. O link tem validade — um antigo pode ter vencido antes de ser aberto.",
+      "Check the registered address and resend. The link expires — an old one may have lapsed before being opened.",
+    ),
+  ],
+  requiredPermissions: [],
+  permissionMode: "all",
+  surfaceIds: ["platform.accounts", "platform.tenant.summary"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const conectarCanal: HelpProcedure = {
+  procedureId: "integrations.connect-channel",
+  title: text("Conectar um canal de vendas", "Connect a sales channel"),
+  whenToUse: text(
+    "Ao ligar o iFood, o link público de delivery ou outro parceiro à operação.",
+    "When linking iFood, the public delivery link or another partner to operations.",
+  ),
+  preconditions: [
+    text(
+      "Tenha as credenciais do parceiro em mãos — elas vêm do painel dele, não daqui.",
+      "Have the partner's credentials at hand — they come from their console, not from here.",
+    ),
+    text(
+      "O cardápio precisa estar pronto: o canal publica o que existe aqui.",
+      "The menu must be ready: the channel publishes what exists here.",
+    ),
+  ],
+  steps: [
+    step(
+      "Abra Integrações e escolha o canal.",
+      "Open Integrations and choose the channel.",
+      "A ficha mostra o estado da conexão e o que ainda falta configurar.",
+      "The card shows connection state and what still needs configuring.",
+    ),
+    step(
+      "Informe as credenciais e salve.",
+      "Enter the credentials and save.",
+      "O estado muda para conectado; conectado sem evento entrando aparece como “não recebendo”.",
+      "The state switches to connected; connected with no events arriving shows as “not receiving”.",
+    ),
+    step(
+      "Publique o cardápio e confira o vínculo dos produtos.",
+      "Publish the menu and check the product links.",
+      "Produto sem vínculo não é vendido pelo canal — a tela lista quais faltam.",
+      "An unlinked product is not sold through the channel — the screen lists which are missing.",
+    ),
+    step(
+      "Faça um pedido de teste antes de abrir para o público.",
+      "Place a test order before opening to the public.",
+      "Ele precisa aparecer em Pedidos aguardando decisão, com a origem marcada.",
+      "It must appear in Orders awaiting decision, with its origin marked.",
+    ),
+  ],
+  outcome: text(
+    "O canal entra na operação com pedidos caindo na mesma fila do salão, e o dinheiro dele aparece separado por origem no relatório.",
+    "The channel joins operations with orders landing in the same queue as the dining room, and its money appears separated by origin in the report.",
+  ),
+  troubleshooting: [
+    problema(
+      "Conectado, mas nenhum pedido entra.",
+      "Connected, but no order arrives.",
+      "É o estado “conectado, mas não recebendo”: autenticou e o webhook não chega. Confirme a URL pública cadastrada no painel do parceiro.",
+      "That is the “connected but not receiving” state: it authenticated and the webhook is not arriving. Confirm the public URL registered in the partner console.",
+    ),
+    problema(
+      "O parceiro recusa a publicação do cardápio.",
+      "The partner refuses the menu publication.",
+      "Quase sempre é produto bloqueado no cardápio interno. Destrave lá primeiro; o canal só publica o que já pode vender aqui.",
+      "It is almost always a product blocked in the internal menu. Unblock it there first; the channel only publishes what can already be sold here.",
+    ),
+  ],
+  requiredPermissions: ["settings.manage"],
+  permissionMode: "all",
+  surfaceIds: ["dashboard.integrations.hub"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const implantar: HelpProcedure = {
+  procedureId: "onboarding.go-live",
+  title: text("Preparar a filial para o primeiro serviço", "Prepare the branch for its first service"),
+  whenToUse: text(
+    "Na implantação, antes de atender o primeiro cliente de verdade.",
+    "During implementation, before serving the first real guest.",
+  ),
+  preconditions: [
+    text(
+      "Só quem administra a empresa conclui a implantação.",
+      "Only whoever administers the company completes implementation.",
+    ),
+  ],
+  steps: [
+    step(
+      "Abra Implantação e siga a lista na ordem em que ela aparece.",
+      "Open Implementation and follow the list in the order shown.",
+      "Cada etapa é conferida contra dado real: ela só fica verde quando existe de fato.",
+      "Each step is checked against real data: it only turns green when it actually exists.",
+    ),
+    step(
+      "Cadastre praças de preparo antes dos produtos.",
+      "Register preparation stations before products.",
+      "Produto sem praça nasce bloqueado — a ordem inversa gera retrabalho.",
+      "A product with no station is born blocked — the reverse order creates rework.",
+    ),
+    step(
+      "Monte o mapa do salão com as mesas reais e suas capacidades.",
+      "Build the floor map with the real tables and their capacities.",
+      "A capacidade é o que barra sentar grupo grande em mesa pequena depois.",
+      "Capacity is what later blocks seating a large party at a small table.",
+    ),
+    step(
+      "Crie os usuários com o cargo certo e envie os convites.",
+      "Create users with the right role and send the invitations.",
+      "Cada pessoa define a própria senha; ninguém compartilha acesso.",
+      "Each person sets their own password; nobody shares access.",
+    ),
+  ],
+  outcome: text(
+    "A filial abre o primeiro turno com cardápio que vende, mesas que abrem e equipe com acesso próprio — sem descobrir o que falta com cliente na porta.",
+    "The branch opens its first shift with a menu that sells, tables that open and a team with its own access — instead of discovering what is missing with a guest at the door.",
+  ),
+  troubleshooting: [
+    problema(
+      "Uma etapa não fica verde mesmo com tudo cadastrado.",
+      "A step will not turn green even with everything registered.",
+      "Ela mede a filial ATUAL. Se o cadastro foi feito em outra filial, troque de filial no topo e confira lá.",
+      "It measures the CURRENT branch. If the data was entered on another branch, switch branch at the top and check there.",
+    ),
+  ],
+  requiredPermissions: ["settings.manage"],
+  permissionMode: "all",
+  surfaceIds: ["dashboard.onboarding.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
+const usarAAjuda: HelpProcedure = {
+  procedureId: "help.find-answer",
+  title: text("Achar a resposta sem sair do serviço", "Find the answer without leaving service"),
+  whenToUse: text(
+    "No meio da operação, quando aparece uma tarefa que você faz pouco.",
+    "Mid-operation, when a task you rarely perform comes up.",
+  ),
+  preconditions: [],
+  steps: [
+    step(
+      "Use o “?” do topo: ele abre a ajuda DA TELA em que você está.",
+      "Use the “?” at the top: it opens the help for the screen you are on.",
+      "A gaveta abre já no assunto da tela, sem perder o que estava fazendo.",
+      "The drawer opens already on that screen's topic, without losing what you were doing.",
+    ),
+    step(
+      "Busque pelo que você quer fazer, não pelo nome do botão.",
+      "Search for what you want to do, not for the button's name.",
+      "A busca ignora acento e encontra pelo nome da tela, da ação ou do sinônimo.",
+      "Search ignores accents and matches by screen name, action or synonym.",
+    ),
+    step(
+      "Leia o passo a passo de cima para baixo: cada passo diz como conferir que deu certo.",
+      "Read the step-by-step top to bottom: each step says how to confirm it worked.",
+      "Se um passo não confirmar como está escrito, a seção “Se der errado” do mesmo procedimento trata o caso.",
+      "If a step does not confirm as written, the “If it goes wrong” section of the same procedure covers it.",
+    ),
+  ],
+  outcome: text(
+    "A dúvida se resolve na própria tela, sem interromper quem está atendendo do lado.",
+    "The question is resolved on the screen itself, without interrupting whoever is serving next to you.",
+  ),
+  troubleshooting: [
+    problema(
+      "A tela diz que ainda não tem passo a passo.",
+      "The screen says there is no step-by-step yet.",
+      "Aquela área só tem a referência de telas, ações e permissões — que é verdadeira e vem do próprio sistema. Use a busca para procurar a tarefa por outro nome.",
+      "That area only has the reference of screens, actions and permissions — which is true and comes from the system itself. Use search to look for the task under another name.",
+    ),
+  ],
+  requiredPermissions: [],
+  permissionMode: "all",
+  surfaceIds: ["dashboard.help.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
 /**
  * Procedimentos por página. A chave é o `pageId`; páginas ausentes daqui
  * simplesmente não têm procedimento escrito ainda, e a tela diz isso em vez de
@@ -516,4 +1461,27 @@ export const HELP_PROCEDURES: Readonly<Record<string, readonly HelpProcedure[]>>
     "dashboard.kitchen": [prepararNaCozinha],
     "dashboard.bar": [prepararNaCozinha],
     "dashboard.settings": [controlarUsuario, ligarRecurso],
+    "dashboard.overview": [atenderMesa, tratarAlerta],
+    "dashboard.sell": [venderNoBalcao],
+    "dashboard.orders": [aceitarPedidoDeCanal, enviarPedido],
+    "dashboard.menu": [destravarProduto],
+    "dashboard.inventory": [movimentarEstoque],
+    "dashboard.customers": [cadastrarCliente],
+    "dashboard.reservations": [receberComReserva],
+    "dashboard.alerts": [tratarAlerta],
+    "dashboard.delivery": [despacharEntrega],
+    "dashboard.reports": [conferirODia],
+    "dashboard.ai": [lerASinapse],
+    "auth.login": [entrarNoTurno],
+    "auth.set-password": [definirSenha],
+    "waiter.tables": [atenderNoCelular],
+    "waiter.table-detail": [atenderNoCelular],
+    "waiter.order": [atenderNoCelular],
+    "waiter.priorities": [atenderNoCelular],
+    "waiter.checkout": [cobrarEFechar],
+    "kds.board": [prepararNaCozinha],
+    "platform.accounts": [provisionarConta],
+    "dashboard.integrations": [conectarCanal],
+    "dashboard.onboarding": [implantar],
+    "dashboard.help": [usarAAjuda],
   });

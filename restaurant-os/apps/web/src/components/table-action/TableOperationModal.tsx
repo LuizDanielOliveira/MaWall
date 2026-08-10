@@ -23,10 +23,7 @@ import {
   Plus,
   ReceiptText,
   RefreshCcw,
-  Search,
-  Send,
   ShoppingBag,
-  SlidersHorizontal,
   Users,
   WifiOff,
   X,
@@ -54,7 +51,6 @@ import {
 import {
   formatCurrency,
   formatElapsed,
-  formatTime,
   formatTimeWithSeconds,
   minutesSince,
 } from "../../ui/formatters";
@@ -73,12 +69,31 @@ import { paymentMethodLabel as documentPaymentMethodLabel } from "../documents/d
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { useToast } from "../../ui/components";
 import { SessionCustomerPicker } from "./SessionCustomerPicker";
+import { OrderPad } from "./OrderPad";
 import { PaymentPanel } from "./PaymentPanel";
 import {
   getProductionTickets,
   getRemainingCents,
   hasPendingProduction,
 } from "./table-action.utils";
+
+/**
+ * Item que o dedo ja lancou e a rede ainda nao confirmou.
+ *
+ * Ele carrega o payload INTEIRO, e nao so o rotulo, porque e ele que vira o
+ * pedido de novo quando a rede falha e alguem toca em "Repetir": guardar
+ * apenas o nome deixaria a repeticao sem o que enviar.
+ */
+type LinhaPendente = {
+  key: string;
+  productId: string;
+  name: string;
+  quantity: number;
+  unitPriceCents: number;
+  modifiers: ModifierSelection[];
+  notes?: string;
+  failed: boolean;
+};
 
 type TableOperationModalProps = {
   token: string | null;
@@ -104,36 +119,6 @@ function statusLabel(t: TFunction, status: TableStatus) {
   return t(`tableOp.status.${statusLabelKey[status]}`);
 }
 
-function roundItemStatus(t: TFunction, status: OrderItem["status"]) {
-  switch (status) {
-    case "READY":
-      return {
-        label: t("tableOp.rounds.statusReady", "Pronto"),
-        cls: "is-status st-ready",
-      };
-    case "DELIVERED":
-      return {
-        label: t("tableOp.rounds.statusDelivered", "Entregue"),
-        cls: "is-status",
-      };
-    case "CANCELLED":
-      return {
-        label: t("tableOp.rounds.statusCancelled", "Cancelado"),
-        cls: "is-status st-cancelled",
-      };
-    case "IN_PREPARATION":
-      return {
-        label: t("tableOp.rounds.statusPreparing", "Em preparo"),
-        cls: "is-status st-preparing",
-      };
-    default:
-      return {
-        label: t("tableOp.rounds.statusQueued", "Na fila"),
-        cls: "is-status st-preparing",
-      };
-  }
-}
-
 const statusToneVar: Record<TableStatus, string> = {
   AVAILABLE: "var(--ros-table-available)",
   OCCUPIED: "var(--ros-table-occupied)",
@@ -144,34 +129,6 @@ const statusToneVar: Record<TableStatus, string> = {
   BLOCKED: "var(--ros-table-blocked)",
 };
 
-/* Tiles pasteis dos itens do cardapio — deterministico por id. */
-const PRODUCT_TILES = [
-  ["var(--ros-brand-soft)", "var(--ros-brand-strong)"],
-  ["var(--ros-success-soft)", "var(--ros-success)"],
-  ["var(--ros-warning-soft)", "var(--ros-warning)"],
-  ["var(--ros-info-soft)", "var(--ros-info)"],
-  ["var(--ros-danger-soft)", "var(--ros-danger)"],
-  ["var(--ros-color-ivory-200)", "var(--ros-text-soft)"],
-] as const;
-
-function productTile(id: string) {
-  let hash = 0;
-  for (let index = 0; index < id.length; index += 1) {
-    hash = (hash * 31 + id.charCodeAt(index)) | 0;
-  }
-  return PRODUCT_TILES[Math.abs(hash) % PRODUCT_TILES.length];
-}
-
-function productInitials(name: string) {
-  const words = name
-    .replace(/[^\p{L}\s]/gu, "")
-    .trim()
-    .split(/\s+/);
-  return (
-    (((words[0] ?? "")[0] ?? "") + ((words[1] ?? "")[0] ?? "")).toUpperCase() ||
-    "?"
-  );
-}
 
 export function TableOperationModal({
   token,
@@ -228,31 +185,6 @@ export function TableOperationModal({
 
   const [menuSearch, setMenuSearch] = useState("");
   const [categoryId, setCategoryId] = useState("ALL");
-
-  // Feedback imediato ao adicionar item (flash de 200ms no card).
-  const [justAddedProductId, setJustAddedProductId] = useState<string | null>(
-    null,
-  );
-  const justAddedTimerRef = useRef<number | null>(null);
-  function flashAdded(productId: string) {
-    setJustAddedProductId(productId);
-    if (justAddedTimerRef.current) {
-      window.clearTimeout(justAddedTimerRef.current);
-    }
-    justAddedTimerRef.current = window.setTimeout(
-      () => setJustAddedProductId(null),
-      280,
-    );
-  }
-  useEffect(
-    () => () => {
-      if (justAddedTimerRef.current) {
-        window.clearTimeout(justAddedTimerRef.current);
-      }
-    },
-    [],
-  );
-
   const lastTableIdRef = useRef(table.id);
   const dialogRef = useRef<HTMLDivElement>(null);
   const customizerRef = useRef<HTMLDivElement>(null);
@@ -672,27 +604,166 @@ export function TableOperationModal({
     return runAction(() => api.createOrder(token as string, tableSessionId));
   }
 
-  async function quickAddProduct(product: Product) {
-    const hasRequired = Boolean(
+  /* ----- Lancamento rapido: o dedo na frente, a rede atras ------------------ */
+
+  /**
+   * O RASCUNHO PELO ID, EM REF — e nao pela variavel de render.
+   *
+   * A fila de escrita e assincrona: quando a segunda tarefa roda, o `draftOrder`
+   * capturado no fechamento dela pode ser o de antes de a primeira tarefa ter
+   * criado o pedido. Duas tarefas lendo `null` criariam DOIS rascunhos para a
+   * mesma mesa, e metade dos itens sumiria da comanda. A ref e escrita assim
+   * que o pedido nasce, dentro da propria fila, entao a proxima tarefa ja o ve.
+   */
+  const rascunhoIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    rascunhoIdRef.current = draftOrder?.id ?? null;
+  }, [draftOrder?.id]);
+
+  const filaRef = useRef<Promise<void>>(Promise.resolve());
+  const atualizacaoRef = useRef<number | null>(null);
+  const bufferRef = useRef(
+    new Map<string, { key: string; product: Product; quantity: number }>(),
+  );
+  const descargaRef = useRef<number | null>(null);
+  const [pendentes, setPendentes] = useState<LinhaPendente[]>([]);
+
+  useEffect(
+    () => () => {
+      if (atualizacaoRef.current) window.clearTimeout(atualizacaoRef.current);
+      if (descargaRef.current) window.clearTimeout(descargaRef.current);
+    },
+    [],
+  );
+
+  /**
+   * Uma atualizacao para VARIAS escritas. Antes cada item lancado disparava um
+   * `refreshAll` proprio, e dez itens custavam dez rodadas de refetch — a mesa
+   * pagando por um trabalho que so precisava acontecer uma vez, no fim.
+   */
+  function agendarAtualizacao() {
+    if (atualizacaoRef.current) window.clearTimeout(atualizacaoRef.current);
+    atualizacaoRef.current = window.setTimeout(() => {
+      atualizacaoRef.current = null;
+      void refreshAll();
+    }, 420);
+  }
+
+  async function garantirRascunhoId(): Promise<string | null> {
+    if (rascunhoIdRef.current) return rascunhoIdRef.current;
+    if (!tableSessionId || !canAddItems || !token) return null;
+    const criado = await api.createOrder(token, tableSessionId);
+    rascunhoIdRef.current = criado.id;
+    return criado.id;
+  }
+
+  function enfileirar(entrada: LinhaPendente) {
+    filaRef.current = filaRef.current.then(async () => {
+      try {
+        const orderId = await garantirRascunhoId();
+        if (!orderId) throw new Error("sem_rascunho");
+        await api.addOrderItem(token as string, orderId, {
+          productId: entrada.productId,
+          quantity: entrada.quantity,
+          notes: entrada.notes,
+          modifiers: entrada.modifiers,
+        });
+        setPendentes((lista) => lista.filter((item) => item.key !== entrada.key));
+        agendarAtualizacao();
+      } catch {
+        // Falhou: a linha CONTINUA na tela, marcada. Some-la faria o item
+        // desaparecer da comanda sem ninguem perceber — o pior desfecho
+        // possivel num lancamento otimista.
+        setPendentes((lista) =>
+          lista.map((item) =>
+            item.key === entrada.key ? { ...item, failed: true } : item,
+          ),
+        );
+      }
+    });
+  }
+
+  /** Manda o que estiver no buffer para a fila de rede. */
+  function descarregarBuffer() {
+    if (descargaRef.current) {
+      window.clearTimeout(descargaRef.current);
+      descargaRef.current = null;
+    }
+    const acumulado = [...bufferRef.current.values()];
+    bufferRef.current.clear();
+    for (const item of acumulado) {
+      enfileirar({
+        key: item.key,
+        productId: item.product.id,
+        name: item.product.name,
+        quantity: item.quantity,
+        unitPriceCents: item.product.priceCents,
+        modifiers: [],
+        failed: false,
+      });
+    }
+  }
+
+  /**
+   * TOCAR TRES VEZES NO MESMO PRATO VIRA UMA CHAMADA, NAO TRES.
+   *
+   * O garcom que lanca "3 do mesmo" bate tres vezes rapido. Sem a janela de
+   * acumulo isso eram tres POSTs em fila; com ela, e um `addOrderItem` com
+   * `quantity: 3`. A tela mostra o 3 no primeiro toque de qualquer jeito — o
+   * acumulo economiza rede, nao tempo de resposta, porque tempo de resposta
+   * ja deixou de depender da rede.
+   */
+  function lancarRapido(product: Product) {
+    const exigeEscolha = Boolean(
       product.modifierGroups?.some(
         ({ modifierGroup }) =>
           modifierGroup.isRequired || modifierGroup.minSelected > 0,
       ),
     );
-    if (hasRequired) {
+    if (exigeEscolha) {
       setCustomizingProductId(product.id);
       return;
     }
-    const order = await ensureDraftOrder();
-    if (!order) return;
-    const updated = await runAction(() =>
-      api.addOrderItem(token as string, order.id, {
+    const anterior = bufferRef.current.get(product.id);
+    const proximo = anterior
+      ? { ...anterior, quantity: anterior.quantity + 1 }
+      : {
+          key: `pend:${product.id}:${Date.now()}`,
+          product,
+          quantity: 1,
+        };
+    bufferRef.current.set(product.id, proximo);
+    setPendentes((lista) => {
+      const linha: LinhaPendente = {
+        key: proximo.key,
         productId: product.id,
-        quantity: 1,
+        name: product.name,
+        quantity: proximo.quantity,
+        unitPriceCents: product.priceCents,
         modifiers: [],
-      }),
+        failed: false,
+      };
+      const indice = lista.findIndex((item) => item.key === proximo.key);
+      if (indice === -1) return [...lista, linha];
+      const copia = [...lista];
+      copia[indice] = linha;
+      return copia;
+    });
+    if (descargaRef.current) window.clearTimeout(descargaRef.current);
+    descargaRef.current = window.setTimeout(descarregarBuffer, 320);
+  }
+
+  function repetirPendente(key: string) {
+    const alvo = pendentes.find((item) => item.key === key);
+    if (!alvo) return;
+    setPendentes((lista) =>
+      lista.map((item) => (item.key === key ? { ...item, failed: false } : item)),
     );
-    if (updated) toast.success(t("tableOp.toasts.itemAdded"));
+    enfileirar({ ...alvo, failed: false });
+  }
+
+  function descartarPendente(key: string) {
+    setPendentes((lista) => lista.filter((item) => item.key !== key));
   }
 
   async function addCustomizedItem() {
@@ -730,7 +801,23 @@ export function TableOperationModal({
     );
   }
 
+  /**
+   * ESPERA A FILA DRENAR ANTES DE UMA ACAO QUE FECHA A RODADA.
+   *
+   * Enviar ou limpar enquanto ainda ha item subindo produziria o pior tipo de
+   * defeito: o item chega no servidor DEPOIS do envio e fica orfao num pedido
+   * ja fechado — cobrado sem ter ido para a producao, ou produzido sem estar
+   * na conta. A espera aqui e curta (o que estava em voo), e so acontece nas
+   * duas acoes que nao podem conviver com escrita pendente.
+   */
+  async function aguardarFila() {
+    descarregarBuffer();
+    await filaRef.current;
+  }
+
   async function clearDraft() {
+    await aguardarFila();
+    setPendentes([]);
     if (!draftOrder) return;
     if (
       (draftOrder.items ?? []).length > 0 &&
@@ -743,10 +830,14 @@ export function TableOperationModal({
         reason: t("tableOp.reasons.draftCancelled"),
       }),
     );
-    if (cancelled) toast.success(t("tableOp.toasts.draftCleared"));
+    if (cancelled) {
+      rascunhoIdRef.current = null;
+      toast.success(t("tableOp.toasts.draftCleared"));
+    }
   }
 
   async function sendDraft() {
+    await aguardarFila();
     if (!draftOrder || (draftOrder.items ?? []).length === 0) return;
     const roundNumber = String(sentOrders.length + 1).padStart(2, "0");
     const sentRoutingLabel = routingLabel;
@@ -758,6 +849,10 @@ export function TableOperationModal({
       ),
     );
     if (sent) {
+      // A rodada fechou: o proximo item precisa nascer num rascunho NOVO.
+      // Sem isto a fila continuaria escrevendo no pedido que acabou de ir
+      // para a producao.
+      rascunhoIdRef.current = null;
       recordAiResolution();
       toast.success(
         sentRoutingLabel
@@ -954,6 +1049,76 @@ export function TableOperationModal({
   const sentRounds = [...sentOrders].sort((a, b) =>
     (a.sentAt ?? a.createdAt).localeCompare(b.sentAt ?? b.createdAt),
   );
+
+  /* ----- O que o teclado de pedidos mostra ---------------------------------- */
+
+  const padDraftLines = draftItems.map((item) => {
+    const detalhe = [
+      (item.modifiers ?? [])
+        .map((modificador) => modificador.nameSnapshot)
+        .filter(Boolean)
+        .join(", "),
+      item.notes ?? "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return {
+      key: item.id,
+      name: item.product?.name ?? t("tableOp.comanda.productFallback"),
+      quantity: item.quantity,
+      totalCents: item.totalCents ?? item.unitPriceCents * item.quantity,
+      unitPriceCents: item.unitPriceCents,
+      detail: detalhe || null,
+      item,
+    };
+  });
+
+  /*
+    O TOTAL E A CONTAGEM SOMAM O QUE AINDA NAO SUBIU.
+    Mostrar so o que o servidor confirmou faria o total piscar para baixo a
+    cada item lancado e voltar meio segundo depois — exatamente a sensacao de
+    lentidao que o lancamento otimista existe para eliminar.
+  */
+  const pendentesValidos = pendentes.filter((linha) => !linha.failed);
+  const padTotalCents =
+    draftTotal +
+    pendentesValidos.reduce(
+      (soma, linha) => soma + linha.unitPriceCents * linha.quantity,
+      0,
+    );
+  const padItemCount =
+    draftCount +
+    pendentesValidos.reduce((soma, linha) => soma + linha.quantity, 0);
+  const padPendingLines = pendentes.map((linha) => ({
+    key: linha.key,
+    productId: linha.productId,
+    name: linha.name,
+    quantity: linha.quantity,
+    totalCents: linha.unitPriceCents * linha.quantity,
+    failed: linha.failed,
+  }));
+  /*
+    O QUE JA FOI PARA A PRODUCAO, EM UMA LINHA.
+
+    A lista de rodadas item a item saiu do lancamento: ela crescia sem limite e
+    era metade do motivo de a tela nao caber. O que dela importa enquanto se
+    pede a proxima rodada e um numero — quantos ainda estao na praca. O detalhe
+    continua inteiro na aba Conta, a um toque daqui.
+  */
+  const padSentSummary =
+    sentRounds.length > 0
+      ? [
+          t("pad.sentSummary", {
+            rounds: sentRounds.length,
+            count: sentItems.length,
+          }),
+          preparingTicketCount > 0
+            ? t("pad.sentPreparing", { count: preparingTicketCount })
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : null;
 
   return createPortal(
     <div
@@ -1452,178 +1617,80 @@ export function TableOperationModal({
             {activeTab === "comanda" ? (
               <div
                 id="table-operation-panel-comanda"
-                className="salon-comanda"
+                className="salon-comanda-pad"
                 role="tabpanel"
                 aria-labelledby="table-operation-tab-comanda"
                 tabIndex={customizingProductId ? -1 : 0}
               >
-                {/* Cardapio */}
-                <div className="salon-menu-pane">
-                  <div
-                    className="salon-menu-controls"
-                    inert={customizingProductId ? true : undefined}
-                    aria-hidden={customizingProductId ? true : undefined}
-                  >
-                    <span className="ds-input" style={{ minHeight: 44 }}>
-                      <span className="ds-input-icon">
-                        <Search size={16} />
-                      </span>
-                      <input
-                        value={menuSearch}
-                        onChange={(event) => setMenuSearch(event.target.value)}
-                        placeholder={t("tableOp.comanda.searchPlaceholder")}
-                      />
-                    </span>
-                    <div className="salon-cats">
-                      {categories.length > 1 && (
-                        <button
-                          type="button"
-                          className={
-                            categoryId === "ALL"
-                              ? "salon-cat is-active"
-                              : "salon-cat"
-                          }
-                          onClick={() => setCategoryId("ALL")}
-                        >
-                          {t("tableOp.comanda.allCategories")}
-                        </button>
-                      )}
-                      {categories.map(([id, name]) => (
-                        <button
-                          key={id}
-                          type="button"
-                          className={
-                            categoryId === id || categories.length === 1
-                              ? "salon-cat is-active"
-                              : "salon-cat"
-                          }
-                          onClick={() => setCategoryId(id)}
-                        >
-                          {name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div
-                    className="salon-menu-scroll"
-                    inert={customizingProductId ? true : undefined}
-                    aria-hidden={customizingProductId ? true : undefined}
-                  >
-                    {!canAddItems ? (
-                      <div className="salon-menu-empty">
-                        {paymentStage
+                {/*
+                  O CARDAPIO ROLAVEL SAIU DAQUI. Ver `OrderPad`: a grade mede o
+                  espaco livre e pagina, entao nunca sobra produto abaixo da
+                  borda — que era o motivo de precisar dar zoom out para pedir.
+                  O toque tambem deixou de esperar a rede: ele escreve na
+                  rodada na hora e a chamada vai para uma fila em segundo
+                  plano.
+                */}
+                <div
+                  className="salon-pad-host"
+                  inert={customizingProductId ? true : undefined}
+                  aria-hidden={customizingProductId ? true : undefined}
+                >
+                  <OrderPad
+                    products={filteredProducts}
+                    categories={categories}
+                    categoryId={categoryId}
+                    onCategoryChange={setCategoryId}
+                    search={menuSearch}
+                    onSearchChange={setMenuSearch}
+                    draftLines={padDraftLines}
+                    pendingLines={padPendingLines}
+                    onQuickAdd={lancarRapido}
+                    onCustomize={(product) => setCustomizingProductId(product.id)}
+                    onChangeQty={(item, delta) =>
+                      void changeDraftItemQty(item, delta)
+                    }
+                    onRetryPending={repetirPendente}
+                    onDiscardPending={descartarPendente}
+                    onClearDraft={() => void clearDraft()}
+                    totalCents={padTotalCents}
+                    itemCount={padItemCount}
+                    routingLabel={routingLabel}
+                    onSend={() => void sendDraft()}
+                    sending={submitting}
+                    lockedReason={
+                      canAddItems
+                        ? null
+                        : paymentStage
                           ? t("tableOp.comanda.lockedPaymentStage")
-                          : t("tableOp.comanda.lockedGeneric")}
-                      </div>
-                    ) : (
+                          : t("tableOp.comanda.lockedGeneric")
+                    }
+                    sentSummary={padSentSummary}
+                    onOpenSent={() => setWorkTab("conta")}
+                    footerExtra={
                       <>
-                        <div className="salon-prod-grid">
-                          {filteredProducts.map((product) => {
-                            const [tileBg, tileFg] = productTile(product.id);
-                            const hasModifiers = Boolean(
-                              product.modifierGroups?.length,
-                            );
-                            const soldOut = !product.isAvailable;
-                            const prodClass = [
-                              "salon-prod",
-                              soldOut ? "is-soldout" : null,
-                              justAddedProductId === product.id
-                                ? "is-just-added"
-                                : null,
-                            ]
-                              .filter(Boolean)
-                              .join(" ");
-                            return (
-                              <article key={product.id} className={prodClass}>
-                                <button
-                                  type="button"
-                                  className="salon-prod-main"
-                                  disabled={submitting || soldOut}
-                                  onClick={() => {
-                                    flashAdded(product.id);
-                                    void quickAddProduct(product);
-                                  }}
-                                  aria-label={t(
-                                    "tableOp.comanda.addProductAria",
-                                    {
-                                      name: product.name,
-                                      price: formatCurrency(
-                                        product.priceCents,
-                                      ),
-                                    },
-                                  )}
-                                >
-                                  <span
-                                    className="salon-prod-tile"
-                                    style={{
-                                      background: tileBg,
-                                      color: tileFg,
-                                    }}
-                                  >
-                                    {productInitials(product.name)}
-                                  </span>
-                                  <span className="salon-prod-copy">
-                                    <strong>{product.name}</strong>
-                                    <small>
-                                      {product.description ??
-                                        product.category?.name ??
-                                        t("tableOp.comanda.noCategory")}
-                                    </small>
-                                    <span className="salon-menu-station">
-                                      {product.kitchenStation?.name ??
-                                        t(
-                                          "tableOp.comanda.serviceDirect",
-                                          "Direto na conta",
-                                        )}
-                                      {soldOut &&
-                                        ` · ${t("tableOp.comanda.soldOut", "Esgotado")}`}
-                                    </span>
-                                    <span className="salon-prod-price-row">
-                                      <b>
-                                        {formatCurrency(product.priceCents)}
-                                      </b>
-                                      <span
-                                        className="salon-prod-add"
-                                        aria-hidden="true"
-                                      >
-                                        <Plus size={15} />
-                                      </span>
-                                    </span>
-                                  </span>
-                                </button>
-                                {hasModifiers && (
-                                  <button
-                                    type="button"
-                                    className="salon-prod-config"
-                                    aria-label={t(
-                                      "tableOp.comanda.customizeAria",
-                                      { name: product.name },
-                                    )}
-                                    title={t("tableOp.comanda.customizeAria", {
-                                      name: product.name,
-                                    })}
-                                    disabled={submitting || soldOut}
-                                    onClick={() =>
-                                      setCustomizingProductId(product.id)
-                                    }
-                                  >
-                                    <SlidersHorizontal size={13} />
-                                  </button>
-                                )}
-                              </article>
-                            );
-                          })}
-                        </div>
-                        {filteredProducts.length === 0 && (
-                          <div className="salon-menu-empty">
-                            {t("tableOp.comanda.noResults")}
-                          </div>
+                        {canRequestBill && (
+                          <button
+                            type="button"
+                            className="ds-btn ds-btn-secondary ds-btn-md ds-btn-block"
+                            onClick={() => setWorkTab("conta")}
+                          >
+                            {t("tableOp.actions.reviewBill", "Revisar conta")}
+                          </button>
+                        )}
+                        {canCancelEmptySession && (
+                          <button
+                            type="button"
+                            className="salon-cart-cancel-session"
+                            disabled={submitting}
+                            onClick={() => void cancelEmptySession()}
+                          >
+                            {t("tableOp.actions.cancelEmptySession")}
+                          </button>
                         )}
                       </>
-                    )}
-                  </div>
-
+                    }
+                  />
+                </div>
                   {/* Personalizacao (modificadores/observacao) */}
                   {customizingProductId && (
                     <div
@@ -1743,253 +1810,6 @@ export function TableOperationModal({
                       </div>
                     </div>
                   )}
-                </div>
-
-                {/* Comanda (rascunho real) */}
-                <div
-                  className="salon-cart-pane"
-                  inert={customizingProductId ? true : undefined}
-                  aria-hidden={customizingProductId ? true : undefined}
-                >
-                  <div className="salon-cart-head">
-                    <div className="salon-cart-head-id">
-                      <span className="salon-cart-head-icon">
-                        <ShoppingBag size={16} />
-                      </span>
-                      <div>
-                        <strong>{t("tableOp.cart.title")}</strong>
-                        <span>
-                          {draftCount === 0
-                            ? t("tableOp.cart.empty")
-                            : t("tableOp.cart.items", { count: draftCount })}
-                        </span>
-                      </div>
-                    </div>
-                    {draftItems.length > 0 && (
-                      <button
-                        type="button"
-                        className="salon-cart-clear"
-                        disabled={submitting}
-                        onClick={() => void clearDraft()}
-                      >
-                        {t("tableOp.cart.clear")}
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="salon-cart-items">
-                    {draftItems.length === 0 ? (
-                      sentRounds.length > 0 ? (
-                        <div className="salon-cart-empty is-compact">
-                          <span className="salon-cart-empty-icon">
-                            <ShoppingBag size={18} />
-                          </span>
-                          <small>
-                            {t(
-                              "tableOp.cart.emptyNextRound",
-                              "Nenhum item em montagem. Toque no cardápio para iniciar a próxima rodada.",
-                            )}
-                          </small>
-                        </div>
-                      ) : (
-                        <div className="salon-cart-empty">
-                          <span className="salon-cart-empty-icon">
-                            <ShoppingBag size={30} />
-                          </span>
-                          <strong>{t("tableOp.cart.emptyTitle")}</strong>
-                          <small>{t("tableOp.cart.emptyBody")}</small>
-                        </div>
-                      )
-                    ) : (
-                      draftItems.map((item) => {
-                        const [tileBg, tileFg] = productTile(item.productId);
-                        return (
-                          <div key={item.id} className="salon-cart-line">
-                            <span
-                              className="salon-cart-line-tile"
-                              style={{ background: tileBg, color: tileFg }}
-                            >
-                              {productInitials(
-                                item.product?.name ??
-                                  t("tableOp.comanda.productFallback"),
-                              )}
-                            </span>
-                            <span className="salon-cart-line-copy">
-                              <strong>
-                                {item.product?.name ??
-                                  t("tableOp.comanda.productFallback")}
-                              </strong>
-                              <small>
-                                {t("tableOp.cart.perUnit", {
-                                  price: formatCurrency(item.unitPriceCents),
-                                })}
-                              </small>
-                              <ModifierSummary
-                                modifiers={item.modifiers ?? []}
-                              />
-                              {item.notes && (
-                                <small>
-                                  {t("tableOp.cart.notes", {
-                                    notes: item.notes,
-                                  })}
-                                </small>
-                              )}
-                            </span>
-                            <span className="salon-qty">
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={() =>
-                                  void changeDraftItemQty(item, -1)
-                                }
-                                aria-label={t("tableOp.customizer.decreaseQty")}
-                              >
-                                <Minus size={14} />
-                              </button>
-                              <strong>{item.quantity}</strong>
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={() => void changeDraftItemQty(item, 1)}
-                                aria-label={t("tableOp.customizer.increaseQty")}
-                              >
-                                <Plus size={14} />
-                              </button>
-                            </span>
-                            <b>
-                              {formatCurrency(
-                                item.totalCents ??
-                                  item.unitPriceCents * item.quantity,
-                              )}
-                            </b>
-                          </div>
-                        );
-                      })
-                    )}
-
-                    {sentRounds.length > 0 && (
-                      <div className="salon-rounds">
-                        <span className="salon-rounds-kicker">
-                          {t("tableOp.rounds.kicker", "Enviados")}
-                        </span>
-                        {sentRounds.map((order, roundIndex) => {
-                          const sentAtIso = order.sentAt ?? order.createdAt;
-                          return (
-                            <div key={order.id} className="salon-round">
-                              <div className="salon-round-head">
-                                {t("tableOp.rounds.title", {
-                                  number: String(roundIndex + 1).padStart(
-                                    2,
-                                    "0",
-                                  ),
-                                  defaultValue: "Rodada {{number}}",
-                                })}
-                                <small>{formatTime(sentAtIso)}</small>
-                              </div>
-                              {(order.items ?? []).map((item) => {
-                                const { station, hasStation } =
-                                  stationOfItem(item);
-                                const stationLabel = hasStation
-                                  ? (station?.name ??
-                                    (station?.type === "BAR"
-                                      ? t("tableOp.rounds.stationBar", "Bar")
-                                      : t(
-                                          "tableOp.rounds.stationKitchen",
-                                          "Cozinha",
-                                        )))
-                                  : t(
-                                      "tableOp.comanda.serviceDirect",
-                                      "Direto na conta",
-                                    );
-                                const status = roundItemStatus(t, item.status);
-                                const showElapsed =
-                                  item.status !== "DELIVERED" &&
-                                  item.status !== "CANCELLED";
-                                return (
-                                  <div
-                                    key={item.id}
-                                    className="salon-round-item"
-                                  >
-                                    <div className="salon-round-item-main">
-                                      <b>{item.quantity}×</b>
-                                      <span>
-                                        {item.product?.name ??
-                                          productsById.get(item.productId)
-                                            ?.name ??
-                                          t("tableOp.comanda.productFallback")}
-                                      </span>
-                                    </div>
-                                    <div className="salon-round-item-meta">
-                                      <span>{stationLabel}</span>
-                                      <span className={status.cls}>
-                                        {status.label}
-                                      </span>
-                                      {showElapsed && (
-                                        <span>
-                                          {formatElapsed(
-                                            minutesSince(
-                                              item.sentAt ?? sentAtIso,
-                                            ),
-                                          )}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="salon-cart-foot">
-                    <div className="salon-cart-total">
-                      <span>{t("tableOp.cart.total")}</span>
-                      <strong>{formatCurrency(draftTotal)}</strong>
-                    </div>
-                    <button
-                      type="button"
-                      className="ds-btn ds-btn-primary ds-btn-lg ds-btn-block"
-                      disabled={submitting || draftItems.length === 0}
-                      onClick={() => void sendDraft()}
-                    >
-                      <Send size={17} />
-                      <span>
-                        {draftCount > 0
-                          ? t("tableOp.cart.sendCount", {
-                              count: draftCount,
-                              defaultValue: "Enviar {{count}} item",
-                              defaultValue_other: "Enviar {{count}} itens",
-                            })
-                          : t("tableOp.cart.send")}
-                        {routingLabel && (
-                          <span className="salon-send-sub">{routingLabel}</span>
-                        )}
-                      </span>
-                    </button>
-                    {canRequestBill && (
-                      <button
-                        type="button"
-                        className="ds-btn ds-btn-secondary ds-btn-md ds-btn-block"
-                        onClick={() => setWorkTab("conta")}
-                      >
-                        {t("tableOp.actions.reviewBill", "Revisar conta")}
-                      </button>
-                    )}
-                    {canCancelEmptySession && (
-                      <button
-                        type="button"
-                        className="salon-cart-cancel-session"
-                        disabled={submitting}
-                        onClick={() => void cancelEmptySession()}
-                      >
-                        {t("tableOp.actions.cancelEmptySession")}
-                      </button>
-                    )}
-                  </div>
-                </div>
               </div>
             ) : (
               <div

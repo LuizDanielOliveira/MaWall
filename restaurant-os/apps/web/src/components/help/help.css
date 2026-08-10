@@ -246,6 +246,31 @@
   padding: 13px;
 }
 
+/*
+  "Ainda nao tem passo a passo" e uma NOTA, nao um alerta: quem esta lendo nao
+  corre risco nenhum. Cor de aviso aqui era o que fazia a Central de Ajuda
+  parecer uma tela de erro logo ao abrir.
+*/
+.help-article__pending {
+  margin: 14px 0 0;
+  border-left: 3px solid var(--ros-border);
+  padding: 2px 0 2px 11px;
+  color: var(--ros-text-muted);
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+/* A legenda com passo a passo ganha o icone alinhado e sai da fonte mono. */
+.help-index button span:has(> svg) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ros-brand-strong);
+}
+
 .help-review-notice strong {
   display: block;
   margin-bottom: 3px;

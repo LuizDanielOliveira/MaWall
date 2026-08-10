@@ -1,4 +1,4 @@
-import { BookOpenCheck, ListChecks, ShieldAlert } from "lucide-react";
+import { BookOpenCheck, ListChecks } from "lucide-react";
 import type {
   HelpAction,
   HelpLocale,
@@ -34,14 +34,22 @@ export function HelpArticle({
         <p>{helpText(page.summary, locale)}</p>
       </header>
 
-      {page.contentStatus === "STRUCTURAL_ONLY" ? (
-        <div className="help-review-notice" role="note">
-          <ShieldAlert size={17} aria-hidden="true" />
-          <div>
-            <strong>{t("help.structuralTitle")}</strong>
-            <p>{t("help.structuralDetail")}</p>
-          </div>
-        </div>
+      {/*
+        O AVISO "Conteudo estrutural, revisao pendente" SAIU.
+
+        Ele aparecia em TODAS as paginas, porque nenhuma esta marcada como
+        revisada — entao nao distinguia nada: era um alerta constante, cor de
+        perigo, dizendo que o texto abaixo talvez nao valesse. Um aviso que
+        nunca muda de estado nao informa; so ensina a ignorar avisos.
+
+        O que importava dele — "esta pagina ainda nao tem passo a passo" — virou
+        a linha discreta abaixo, e so aparece nas paginas onde e VERDADE. O
+        campo `contentStatus` segue no catalogo para a auditoria de cobertura.
+      */}
+      {page.procedures.length === 0 ? (
+        <p className="help-article__pending" role="note">
+          {t("help.noProcedureYet")}
+        </p>
       ) : null}
 
       {/*

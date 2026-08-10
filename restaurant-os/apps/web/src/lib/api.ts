@@ -3337,11 +3337,26 @@ export type AiStatement = {
   evidenceRefs: string[];
   severity?: AiSeverity;
 };
+/**
+ * Estado do motor de linguagem COM a causa. A tela mostrava "Fallback
+ * determinístico" e nada mais; o motivo so existia no log do servidor, onde
+ * quem opera o restaurante nao chega.
+ */
+export type AssistantBriefingEngine = {
+  configured: boolean;
+  reasonCode: string | null;
+  reasonShort: string | null;
+  reason: string | null;
+  fix: { label: string; href: string } | null;
+  since: string | null;
+};
 export type AssistantBriefing = {
   decisionId: string;
   riskLevel: OperationalRiskLevel;
   generatedAt: string;
   source: "llm" | "deterministic";
+  /** Opcional: uma API mais antiga que a tela nao manda este bloco. */
+  engine?: AssistantBriefingEngine | null;
   evidenceCount: number;
   recommendations: AiStatement[];
   refused: Array<{ statement: AiStatement; reason: string }>;

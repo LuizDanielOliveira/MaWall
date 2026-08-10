@@ -26,10 +26,27 @@ export function acquireBodyScrollLock() {
     bodyOverflowBeforeLock = document.body.style.overflow;
     bodyOverscrollBeforeLock = document.body.style.overscrollBehavior;
     bodyPaddingRightBeforeLock = document.body.style.paddingRight;
-    const scrollbarWidth = Math.max(
-      0,
-      window.innerWidth - document.documentElement.clientWidth,
-    );
+    /*
+     * A COMPENSACAO DE BARRA SO VALE ONDE A BARRA SOME AO TRAVAR.
+     *
+     * `styles.css` reserva a calha permanentemente (`html { scrollbar-gutter:
+     * stable }`). Com a calha reservada, travar o scroll NAO devolve pixel
+     * nenhum — e somar `padding-right` aqui virava justamente o deslocamento
+     * que esta linha existe para impedir: o `main` encolhia 12px toda vez que
+     * alguem abria o flyout de navegacao, medido em 6 viewports.
+     *
+     * O calculo `innerWidth - clientWidth` nao distingue os dois mundos: com
+     * calha estavel ele devolve a largura da calha mesmo sem barra nenhuma. Por
+     * isso a pergunta certa e sobre a CALHA, e nao sobre a diferenca de
+     * largura. Se um dia alguem tirar `scrollbar-gutter` do CSS, a compensacao
+     * volta sozinha — que e o comportamento correto naquele mundo.
+     */
+    const calhaReservada = getComputedStyle(
+      document.documentElement,
+    ).scrollbarGutter.includes("stable");
+    const scrollbarWidth = calhaReservada
+      ? 0
+      : Math.max(0, window.innerWidth - document.documentElement.clientWidth);
     if (scrollbarWidth > 0) {
       const currentPaddingRight =
         Number.parseFloat(getComputedStyle(document.body).paddingRight) || 0;

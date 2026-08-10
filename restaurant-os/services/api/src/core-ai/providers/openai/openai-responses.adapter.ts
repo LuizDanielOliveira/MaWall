@@ -217,9 +217,52 @@ export class OpenAiResponsesAdapter implements AiProviderPort {
   }
 }
 
+/**
+ * 429 SEM CREDITO vs 429 POR VOLUME — a mesma porta HTTP, dois mundos.
+ *
+ * A OpenAI responde 429 tanto para "chamou rapido demais" quanto para "sua
+ * conta acabou". O SDK entrega as duas como `RateLimitError`. Quem le so o
+ * status conclui "volume alto, tenta depois" — conselho inutil quando o saldo
+ * e zero, porque tentar de novo vai falhar para sempre.
+ *
+ * O corpo distingue: `error.type === 'insufficient_quota'`, com `code` do tipo
+ * `credit_balance_exhausted`. Le-se dos dois lugares porque o SDK expoe `code`
+ * direto e o `error` cru em `body`, e nenhum dos dois e garantido.
+ */
+function isCreditExhausted(error: RateLimitError): boolean {
+  const body: unknown = (error as { error?: unknown }).error ?? error;
+  const detail =
+    body && typeof body === 'object'
+      ? ((body as { error?: unknown }).error ?? body)
+      : null;
+  const type =
+    detail && typeof detail === 'object'
+      ? (detail as { type?: unknown }).type
+      : null;
+  const code =
+    (error as { code?: unknown }).code ??
+    (detail && typeof detail === 'object'
+      ? (detail as { code?: unknown }).code
+      : null);
+  return (
+    type === 'insufficient_quota' ||
+    (typeof code === 'string' &&
+      /insufficient_quota|credit_balance_exhausted|billing/i.test(code))
+  );
+}
+
 function normalizeOpenAiError(error: unknown): AiProviderError {
   if (error instanceof AiProviderError) return error;
   if (error instanceof RateLimitError) {
+    // Sem saldo NAO e retentavel: repetir so queima latencia e polui o log.
+    if (isCreditExhausted(error)) {
+      return new AiProviderError(
+        'credit_exhausted',
+        'openai',
+        false,
+        error.status,
+      );
+    }
     return new AiProviderError('rate_limited', 'openai', true, error.status);
   }
   if (error instanceof APIConnectionTimeoutError) {

@@ -1,0 +1,467 @@
+/* -------------------------------------------------------------------------- */
+/* COMANDA RAPIDA — o modo de pedir que substitui o catalogo rolavel.          */
+/*                                                                            */
+/* POR QUE ELE EXISTE (10/08/2026). O jeito anterior tinha dois defeitos que   */
+/* se somavam em cima do garcom com o salao cheio:                            */
+/*                                                                            */
+/*  1. ERA LENTO POR CONSTRUCAO. Cada toque num produto disparava             */
+/*     `addOrderItem`, esperava a resposta, esperava o refetch da mesa E       */
+/*     mantinha `submitting` ligado — que desabilitava TODOS os botoes do      */
+/*     cardapio enquanto isso. Pedir dez itens era dez esperas em fila, com a  */
+/*     tela travada entre elas. O primeiro item era pior: `createOrder` +      */
+/*     refresh + `addOrderItem` + refresh, quatro idas ao servidor por um      */
+/*     unico toque.                                                           */
+/*                                                                            */
+/*  2. NAO CABIA NA TELA. O catalogo rolava, e o que estava embaixo so         */
+/*     aparecia com zoom out do navegador. Num terminal de salao, rolar uma    */
+/*     lista para achar um produto e tempo que o cliente espera de pe.        */
+/*                                                                            */
+/* O QUE MUDA AQUI:                                                           */
+/*                                                                            */
+/*  - O TOQUE E LOCAL. A linha entra na rodada na hora, e a escrita no         */
+/*    servidor acontece atras, em fila, sem travar nada. Quem pede ve o        */
+/*    resultado no tempo do dedo, nao no tempo da rede.                        */
+/*                                                                            */
+/*  - NAO EXISTE ROLAGEM NO CATALOGO. A grade MEDE o espaco disponivel e       */
+/*    pagina: sempre cabe um numero inteiro de produtos, sem corte e sem       */
+/*    barra de rolagem. Trocar de pagina e um toque, e a posicao do produto    */
+/*    na grade fica estavel — memoria muscular vale mais que scroll.          */
+/*                                                                            */
+/*  - O TECLADO PEDE MAIS RAPIDO QUE O DEDO. Digitar e apertar Enter lanca o   */
+/*    primeiro resultado e limpa a busca, pronto para o proximo item.         */
+/* -------------------------------------------------------------------------- */
+
+import {
+  ChevronLeft,
+  ChevronRight,
+  CornerDownLeft,
+  Minus,
+  Plus,
+  Search,
+  Send,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
+import { useTranslation } from "react-i18next";
+import type { OrderItem, Product } from "../../lib/api";
+import { formatCurrency } from "../../ui/formatters";
+import "./order-pad.css";
+
+/** Linha que ja existe no rascunho do servidor. */
+export type PadDraftLine = {
+  key: string;
+  name: string;
+  quantity: number;
+  totalCents: number;
+  unitPriceCents: number;
+  detail: string | null;
+  item: OrderItem;
+};
+
+/** Linha que o dedo ja criou e a rede ainda nao confirmou. */
+export type PadPendingLine = {
+  key: string;
+  productId: string;
+  name: string;
+  quantity: number;
+  totalCents: number;
+  failed: boolean;
+};
+
+export type OrderPadProps = Readonly<{
+  products: readonly Product[];
+  categories: readonly (readonly [string, string])[];
+  categoryId: string;
+  onCategoryChange: (id: string) => void;
+  search: string;
+  onSearchChange: (value: string) => void;
+
+  draftLines: readonly PadDraftLine[];
+  pendingLines: readonly PadPendingLine[];
+  onQuickAdd: (product: Product) => void;
+  onCustomize: (product: Product) => void;
+  onChangeQty: (item: OrderItem, delta: number) => void;
+  onRetryPending: (key: string) => void;
+  onDiscardPending: (key: string) => void;
+  onClearDraft: () => void;
+
+  totalCents: number;
+  itemCount: number;
+  routingLabel: string;
+  onSend: () => void;
+  sending: boolean;
+  /** Bloqueio real (pagamento em curso, sem permissao): mostra o motivo. */
+  lockedReason: string | null;
+  /** Rodadas ja enviadas — resumo, nao a lista inteira. */
+  sentSummary: string | null;
+  onOpenSent: () => void;
+  footerExtra?: ReactNode;
+}>;
+
+/**
+ * ALTURA E LARGURA ALVO DE UM BOTAO DE PRODUTO.
+ *
+ * Sao ALVOS, nao travas: a grade divide o espaco real por estes numeros para
+ * descobrir quantas colunas e linhas cabem, e depois estica os botoes para
+ * ocupar tudo. E isso que garante que nunca sobre meia fileira cortada na
+ * borda de baixo — a origem do "tem conteudo embaixo e nao da para ver".
+ */
+const ALVO_LARGURA = 178;
+const ALVO_ALTURA = 86;
+
+function iniciais(nome: string): string {
+  const partes = nome.trim().split(/\s+/).slice(0, 2);
+  return (
+    partes
+      .map((parte) => parte[0] ?? "")
+      .join("")
+      .toUpperCase() || "?"
+  );
+}
+
+export function OrderPad(props: OrderPadProps) {
+  const { t } = useTranslation();
+  const gradeRef = useRef<HTMLDivElement | null>(null);
+  const [caixa, setCaixa] = useState({ largura: 0, altura: 0 });
+  const [pagina, setPagina] = useState(0);
+
+  /*
+    A MEDICAO E O QUE SUBSTITUI A ROLAGEM. Sem ela so existiriam duas saidas
+    ruins: fixar um numero de colunas (que corta em tela pequena e desperdica
+    em tela grande) ou rolar (que e o problema). O observador roda tambem
+    quando o modal muda de tamanho e quando a barra de categorias quebra.
+  */
+  useLayoutEffect(() => {
+    const alvo = gradeRef.current;
+    if (!alvo) return;
+    const observador = new ResizeObserver((entradas) => {
+      const retangulo = entradas[0]?.contentRect;
+      if (!retangulo) return;
+      setCaixa({ largura: retangulo.width, altura: retangulo.height });
+    });
+    observador.observe(alvo);
+    return () => observador.disconnect();
+  }, []);
+
+  const visiveis = props.products;
+  const colunas = Math.max(
+    2,
+    Math.min(6, Math.floor(caixa.largura / ALVO_LARGURA) || 2),
+  );
+  const linhas = Math.max(1, Math.floor(caixa.altura / ALVO_ALTURA) || 1);
+  const porPagina = colunas * linhas;
+  const totalPaginas = Math.max(1, Math.ceil(visiveis.length / porPagina));
+  const paginaAtual = Math.min(pagina, totalPaginas - 1);
+  const naPagina = visiveis.slice(
+    paginaAtual * porPagina,
+    paginaAtual * porPagina + porPagina,
+  );
+
+  // Trocar de categoria ou buscar recomeca da primeira pagina: continuar na
+  // pagina 3 de uma lista que agora tem uma pagina mostra tela vazia.
+  useEffect(() => {
+    setPagina(0);
+  }, [props.categoryId, props.search]);
+
+  const estiloGrade = {
+    "--pad-cols": colunas,
+    "--pad-rows": linhas,
+  } as CSSProperties;
+
+  function aoTeclarNaBusca(evento: ReactKeyboardEvent<HTMLInputElement>) {
+    if (evento.key !== "Enter") return;
+    const primeiro = visiveis.find((produto) => produto.isAvailable);
+    if (!primeiro) return;
+    evento.preventDefault();
+    props.onQuickAdd(primeiro);
+    props.onSearchChange("");
+  }
+
+  const temLinhas = props.draftLines.length + props.pendingLines.length > 0;
+
+  return (
+    <div className="pad">
+      <section className="pad-menu" aria-label={t("pad.menuAria")}>
+        <header className="pad-bar">
+          <label className="pad-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              value={props.search}
+              onChange={(evento) => props.onSearchChange(evento.target.value)}
+              onKeyDown={aoTeclarNaBusca}
+              placeholder={t("pad.searchPlaceholder")}
+              autoComplete="off"
+            />
+            {props.search ? (
+              <span className="pad-search-hint">
+                <CornerDownLeft size={13} aria-hidden="true" />
+                {t("pad.enterAdds")}
+              </span>
+            ) : null}
+          </label>
+
+          <div
+            className="pad-cats"
+            role="tablist"
+            aria-label={t("pad.categoriesAria")}
+          >
+            {props.categories.length > 1 ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={props.categoryId === "ALL"}
+                className={props.categoryId === "ALL" ? "is-active" : ""}
+                onClick={() => props.onCategoryChange("ALL")}
+              >
+                {t("pad.allCategories")}
+              </button>
+            ) : null}
+            {props.categories.map(([id, nome]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={props.categoryId === id}
+                className={props.categoryId === id ? "is-active" : ""}
+                onClick={() => props.onCategoryChange(id)}
+              >
+                {nome}
+              </button>
+            ))}
+          </div>
+
+          {/* O paginador so aparece quando existe mais de uma pagina: um
+              controle permanentemente desabilitado e ruido. */}
+          {totalPaginas > 1 ? (
+            <div className="pad-pager">
+              <button
+                type="button"
+                disabled={paginaAtual === 0}
+                onClick={() => setPagina((atual) => Math.max(0, atual - 1))}
+                aria-label={t("pad.prevPage")}
+              >
+                <ChevronLeft size={17} />
+              </button>
+              <b aria-live="polite">
+                {paginaAtual + 1}/{totalPaginas}
+              </b>
+              <button
+                type="button"
+                disabled={paginaAtual >= totalPaginas - 1}
+                onClick={() =>
+                  setPagina((atual) => Math.min(totalPaginas - 1, atual + 1))
+                }
+                aria-label={t("pad.nextPage")}
+              >
+                <ChevronRight size={17} />
+              </button>
+            </div>
+          ) : null}
+        </header>
+
+        {props.lockedReason ? (
+          <div className="pad-locked">{props.lockedReason}</div>
+        ) : (
+          <div ref={gradeRef} className="pad-grid" style={estiloGrade}>
+            {naPagina.map((produto) => {
+              const esgotado = !produto.isAvailable;
+              const temOpcoes = Boolean(produto.modifierGroups?.length);
+              return (
+                <article
+                  key={produto.id}
+                  className={esgotado ? "pad-tile is-out" : "pad-tile"}
+                >
+                  <button
+                    type="button"
+                    className="pad-tile-main"
+                    disabled={esgotado}
+                    onClick={() => props.onQuickAdd(produto)}
+                    aria-label={t("pad.addAria", {
+                      name: produto.name,
+                      price: formatCurrency(produto.priceCents),
+                    })}
+                  >
+                    <span className="pad-tile-name">{produto.name}</span>
+                    <span className="pad-tile-foot">
+                      <b>{formatCurrency(produto.priceCents)}</b>
+                      {esgotado ? <em>{t("pad.soldOut")}</em> : null}
+                    </span>
+                  </button>
+                  {temOpcoes ? (
+                    <button
+                      type="button"
+                      className="pad-tile-config"
+                      disabled={esgotado}
+                      onClick={() => props.onCustomize(produto)}
+                      aria-label={t("pad.customizeAria", {
+                        name: produto.name,
+                      })}
+                      title={t("pad.customizeAria", { name: produto.name })}
+                    >
+                      <SlidersHorizontal size={13} />
+                    </button>
+                  ) : null}
+                </article>
+              );
+            })}
+            {naPagina.length === 0 ? (
+              <p className="pad-empty">{t("pad.noResults")}</p>
+            ) : null}
+          </div>
+        )}
+      </section>
+
+      <aside className="pad-round" aria-label={t("pad.roundAria")}>
+        <header className="pad-round-head">
+          <div>
+            <strong>{t("pad.roundTitle")}</strong>
+            <span>
+              {props.itemCount === 0
+                ? t("pad.roundEmpty")
+                : t("pad.roundCount", { count: props.itemCount })}
+            </span>
+          </div>
+          {temLinhas ? (
+            <button
+              type="button"
+              className="pad-round-clear"
+              onClick={props.onClearDraft}
+              aria-label={t("pad.clear")}
+              title={t("pad.clear")}
+            >
+              <Trash2 size={15} />
+            </button>
+          ) : null}
+        </header>
+
+        <div className="pad-round-list">
+          {!temLinhas ? (
+            <p className="pad-round-empty">{t("pad.roundHint")}</p>
+          ) : (
+            <>
+              {props.draftLines.map((linha) => (
+                <div key={linha.key} className="pad-line">
+                  <span className="pad-line-tile" aria-hidden="true">
+                    {iniciais(linha.name)}
+                  </span>
+                  <span className="pad-line-copy">
+                    <strong>{linha.name}</strong>
+                    {linha.detail ? <small>{linha.detail}</small> : null}
+                  </span>
+                  <span className="pad-qty">
+                    <button
+                      type="button"
+                      onClick={() => props.onChangeQty(linha.item, -1)}
+                      aria-label={t("pad.decrease")}
+                    >
+                      <Minus size={13} />
+                    </button>
+                    <b>{linha.quantity}</b>
+                    <button
+                      type="button"
+                      onClick={() => props.onChangeQty(linha.item, 1)}
+                      aria-label={t("pad.increase")}
+                    >
+                      <Plus size={13} />
+                    </button>
+                  </span>
+                  <b className="pad-line-total">
+                    {formatCurrency(linha.totalCents)}
+                  </b>
+                </div>
+              ))}
+
+              {/*
+                AS LINHAS AINDA NAO CONFIRMADAS FICAM VISIVEIS E MARCADAS.
+                Esconde-las faria a rodada "piscar" a cada confirmacao; fingir
+                que ja estao salvas esconderia uma falha de rede. Marcadas,
+                dizem a verdade: ja valem para quem pede, ainda nao para o
+                servidor.
+              */}
+              {props.pendingLines.map((linha) => (
+                <div
+                  key={linha.key}
+                  className={
+                    linha.failed ? "pad-line is-failed" : "pad-line is-pending"
+                  }
+                >
+                  <span className="pad-line-tile" aria-hidden="true">
+                    {iniciais(linha.name)}
+                  </span>
+                  <span className="pad-line-copy">
+                    <strong>{linha.name}</strong>
+                    <small>
+                      {linha.failed ? t("pad.failed") : t("pad.saving")}
+                    </small>
+                  </span>
+                  {linha.failed ? (
+                    <span className="pad-line-actions">
+                      <button
+                        type="button"
+                        onClick={() => props.onRetryPending(linha.key)}
+                      >
+                        {t("pad.retry")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => props.onDiscardPending(linha.key)}
+                      >
+                        {t("pad.discard")}
+                      </button>
+                    </span>
+                  ) : (
+                    <b className="pad-line-qty-flat">{linha.quantity}&times;</b>
+                  )}
+                  <b className="pad-line-total">
+                    {formatCurrency(linha.totalCents)}
+                  </b>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+
+        <footer className="pad-round-foot">
+          {props.sentSummary ? (
+            <button
+              type="button"
+              className="pad-sent-link"
+              onClick={props.onOpenSent}
+            >
+              {props.sentSummary}
+            </button>
+          ) : null}
+          <div className="pad-total">
+            <span>{t("pad.total")}</span>
+            <strong>{formatCurrency(props.totalCents)}</strong>
+          </div>
+          <button
+            type="button"
+            className="pad-send"
+            disabled={props.sending || props.itemCount === 0}
+            onClick={props.onSend}
+          >
+            <Send size={17} aria-hidden="true" />
+            <span>
+              {props.itemCount > 0
+                ? t("pad.sendCount", { count: props.itemCount })
+                : t("pad.send")}
+              {props.routingLabel ? <em>{props.routingLabel}</em> : null}
+            </span>
+          </button>
+          {props.footerExtra}
+        </footer>
+      </aside>
+    </div>
+  );
+}

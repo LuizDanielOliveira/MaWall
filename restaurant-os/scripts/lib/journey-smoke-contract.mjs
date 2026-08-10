@@ -168,6 +168,8 @@ export const I18N_NAMESPACES = [
   "onboarding",
   "orders",
   "overview",
+  // Comanda rapida (teclado de pedidos) — ver components/table-action/OrderPad.
+  "pad",
   "platform",
   "realtime",
   "reports",

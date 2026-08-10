@@ -3781,12 +3781,12 @@ async function browserOpenOccupiedComandaVisualState(pathname) {
 
   const workPanel = await waitFor(() => {
     const candidate = dialog.querySelector(
-      ".table-operation-v2.is-work .salon-comanda, .salon-comanda",
+      ".table-operation-v2.is-work .salon-comanda-pad, .salon-comanda-pad, .table-operation-v2.is-work .salon-comanda, .salon-comanda",
     );
     return isVisible(candidate) ? candidate : null;
   });
   await waitFor(() =>
-    dialog.querySelectorAll(".salon-prod").length >= 4 ? true : null,
+    dialog.querySelectorAll(".pad-tile, .salon-prod").length >= 4 ? true : null,
   );
   await settle();
 
@@ -3817,7 +3817,7 @@ async function browserOpenOccupiedComandaVisualState(pathname) {
     ),
     dialogRect,
     viewport: { width: window.innerWidth, height: window.innerHeight },
-    productCount: dialog.querySelectorAll(".salon-prod").length,
+    productCount: dialog.querySelectorAll(".pad-tile, .salon-prod").length,
     comandaTabSelected: comandaTab?.getAttribute("aria-selected") === "true",
     comandaPanelVisible: isVisible(comandaPanel),
     backgroundColor: style.backgroundColor,
@@ -4304,6 +4304,10 @@ async function browserInteractionAudit(pathname) {
           result.checks.push({
             name: "contextual-navigation-flyout",
             flyoutRect,
+            // O `antes` entrou no diagnostico porque a falha "shifts
+            // application content" comparava dois retangulos e so imprimia um:
+            // dava para saber QUE deslocou e nao QUANTO nem para que lado.
+            mainRectBeforeOverlay,
             mainRectWithFlyout,
             flyoutFocusInside,
             backgroundInert,
@@ -5987,12 +5991,12 @@ async function browserInteractionAudit(pathname) {
         ),
       );
       const workPanel = await waitFor(() =>
-        document.querySelector(".table-operation-v2.is-work .salon-comanda"),
+        document.querySelector(".table-operation-v2.is-work .salon-comanda-pad, .table-operation-v2.is-work .salon-comanda"),
       );
       const occupiedRect = rect(dialog);
       const modernOccupiedState =
         dialog?.classList.contains("table-operation-v2") ?? false;
-      const productCount = dialog?.querySelectorAll(".salon-prod").length ?? 0;
+      const productCount = dialog?.querySelectorAll(".pad-tile, .salon-prod").length ?? 0;
       const primaryAction = dialog?.querySelector(
         ".table-operation-v2-primary-action, .salon-order-send",
       );
@@ -6038,7 +6042,7 @@ async function browserInteractionAudit(pathname) {
         failures.push("occupied table modal escapes the viewport");
       }
 
-      const customizerTrigger = dialog?.querySelector(".salon-prod-config");
+      const customizerTrigger = dialog?.querySelector(".pad-tile-config, .salon-prod-config");
       if (!(customizerTrigger instanceof HTMLElement)) {
         failures.push("table operation fixture exposes no product customizer");
       } else {
@@ -6051,14 +6055,30 @@ async function browserInteractionAudit(pathname) {
           return isVisible(candidate) ? candidate : null;
         });
         await settle();
-        const menuControls = dialog?.querySelector(".salon-menu-controls");
-        const menuScroll = dialog?.querySelector(".salon-menu-scroll");
-        const underlayInert = Boolean(
-          menuControls?.hasAttribute("inert") &&
-          menuScroll?.hasAttribute("inert") &&
-          menuControls?.getAttribute("aria-hidden") === "true" &&
-          menuScroll?.getAttribute("aria-hidden") === "true",
-        );
+        /*
+          A REGIAO COBERTA PELO PERSONALIZADOR PRECISA FICAR INERTE.
+
+          O que se exige nao mudou; o que mudou foi de quantas partes ela e
+          feita. Ate a comanda rapida (10/08/2026) o cardapio eram duas caixas
+          irmas — `.salon-menu-controls` e `.salon-menu-scroll` — e as duas
+          precisavam do par `inert` + `aria-hidden`. Agora cardapio e rodada
+          vivem dentro de um hospedeiro so, `.salon-pad-host`, que carrega o
+          par. Conferir as partes antigas pelo nome faria o gate reprovar uma
+          tela CORRETA por causa do nome da classe; conferir "toda regiao
+          coberta que existir" continua reprovando a tela errada.
+        */
+        const underlayRegions = [
+          ...(dialog?.querySelectorAll(
+            ".salon-pad-host, .salon-menu-controls, .salon-menu-scroll",
+          ) ?? []),
+        ];
+        const underlayInert =
+          underlayRegions.length > 0 &&
+          underlayRegions.every(
+            (region) =>
+              region.hasAttribute("inert") &&
+              region.getAttribute("aria-hidden") === "true",
+          );
         const customizerFocused = Boolean(
           customizer instanceof HTMLElement &&
           customizer.contains(document.activeElement),

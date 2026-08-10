@@ -2295,3 +2295,37 @@
     animation: none;
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* HOSPEDEIRO DA COMANDA RAPIDA.                                              */
+/*                                                                            */
+/* O painel antigo (`.salon-comanda`) era um grid de duas colunas com cardapio */
+/* rolavel de um lado e carrinho do outro. O novo (`OrderPad`) traz o proprio  */
+/* layout; aqui so resta dar a ele a altura toda e a trava de overflow — sem   */
+/* `min-block-size: 0` em cada nivel, a grade medida por ResizeObserver mede   */
+/* um espaco maior do que existe e volta a empurrar conteudo para fora da      */
+/* borda de baixo, que e o defeito que este modo veio resolver.               */
+/* -------------------------------------------------------------------------- */
+
+.table-operation-v2 .salon-comanda-pad {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.table-operation-v2 .salon-pad-host {
+  display: flex;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+/* O personalizador continua sendo uma folha sobre o cardapio, como antes. */
+.table-operation-v2 .salon-comanda-pad .salon-customizer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}

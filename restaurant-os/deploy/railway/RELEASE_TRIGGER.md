@@ -37,6 +37,14 @@ the API on 2026-08-07.
 
 ## Historico de gatilhos
 
+- 2026-08-10: release trigger — leva a producao a causa visivel do fallback da
+  IA (a conta da OpenAI sem credito passa a ser dita na tela, com o codigo
+  `credit_exhausted` separado de excesso de chamadas), a Central de Ajuda com
+  procedimento nas 30 areas, a comanda rapida (toque local + grade paginada, sem
+  rolagem no catalogo) e os rotulos de mudar-de-mesa / juntar-contas dizendo a
+  consequencia. Junto vai o conserto do deslocamento de 12px do `main` ao abrir
+  o flyout de navegacao, que ja estava em producao.
+
 - 2026-08-07: roster do release passa a ser afirmado pelo gate. O `menu` (a loja
   publica) entra como observador — ate aqui ele era o unico servico da aplicacao
   que nao via este arquivo, e por isso servia `5630e08b` enquanto a API servia

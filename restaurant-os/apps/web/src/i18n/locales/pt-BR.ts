@@ -121,9 +121,14 @@ const ptBR = {
     noResultsDetail: "Tente outro termo ou procure pelo nome da tela.",
     noContext: "Ajuda contextual ainda não mapeada",
     noContextDetail: "Use a busca para consultar a linha de base disponível.",
-    structuralTitle: "Conteúdo estrutural — revisão pendente",
-    structuralDetail:
-      "Os identificadores, rotas, permissões e estados foram mapeados. O procedimento detalhado ainda não tem aceite humano e não deve ser tratado como instrução final.",
+    // Uma linha discreta, e so nas paginas sem passo a passo. O aviso anterior
+    // ("Conteúdo estrutural — revisão pendente") aparecia em TODAS, com cor de
+    // perigo, falando do fluxo editorial interno para quem so queria saber
+    // como se transfere uma mesa.
+    noProcedureYet:
+      "Esta área ainda não tem passo a passo escrito. Abaixo está a referência real de telas, ações e permissões desta tela.",
+    hasProcedures_one: "{{count}} procedimento passo a passo",
+    hasProcedures_other: "{{count}} procedimentos passo a passo",
     actions: "Ações identificadas",
     procedures: "Como fazer",
     stepCount_one: "{{count}} passo",
@@ -134,10 +139,7 @@ const ptBR = {
     kicker: "Catálogo compartilhado",
     title: "Central de Ajuda",
     subtitle:
-      "Encontre a referência da tela, superfície ou ação sem perder o contexto da operação.",
-    coverageTitle: "Cobertura mensurável, conteúdo humano bloqueado",
-    coverageDetail:
-      "A linha de base estrutural cobre as rotas, superfícies e actionIds auditados. A publicação de procedimentos depende de responsável e revisão por função.",
+      "Como se faz cada tarefa do dia, com o que conferir em cada passo e o que fazer quando dá errado.",
     categoriesAria: "Filtrar ajuda por área",
     categories: {
       all: "Tudo",
@@ -149,7 +151,6 @@ const ptBR = {
     },
     catalog: "Catálogo",
     openModule: "Abrir módulo",
-    releaseStatus: "Bloqueadores de publicação",
   },
   sell: {
     eyebrow: "Venda rápida",
@@ -1153,16 +1154,30 @@ const ptBR = {
       callNext: "Chamar {{name}}",
       seatNext: "Sentar {{name}} - {{count}} pessoa(s)",
       capacityMismatch: "Esta mesa nao comporta o grupo.",
-      transferTo: "Transferir atendimento",
+      // O rotulo diz a ACAO em palavra de salao; a frase de efeito diz o que
+      // acontece com a CONTA, que e a parte que decide entre uma e outra.
+      transferTo: "Mudar de mesa (a conta vai junto)",
+      transferEffect:
+        "Escolha a mesa nova: o cliente muda de lugar levando os pedidos, a conta e o tempo de atendimento. Esta mesa fica livre.",
+      transferEffectPicked:
+        "A mesa {{from}} passa a ser a {{to}} — pedidos, conta e tempo vão junto. A {{from}} fica livre.",
+      transferConfirm:
+        "Mudar o atendimento da mesa {{from}} para a mesa {{to}}?\n\nPedidos, conta e tempo vão junto, e a {{from}} fica livre. Continua sendo uma conta só.",
       selectFreeTable: "Escolha uma mesa livre",
       noFreeTable: "Nenhuma mesa livre",
-      transfer: "Transferir",
-      mergeInto: "Consolidar na mesa",
+      transfer: "Mudar de mesa",
+      transferTo_action: "Mudar para a mesa {{to}}",
+      mergeInto: "Juntar as contas em uma só",
+      mergeEffect:
+        "Escolha a outra mesa ocupada: as duas contas viram uma. A conta desta mesa é encerrada e os itens passam para a outra.",
+      mergeEffectPicked:
+        "Os itens da mesa {{from}} passam para a conta da mesa {{to}} e as duas viram uma conta só. A conta da {{from}} é encerrada.",
       selectOccupiedTable: "Escolha uma mesa ocupada",
       noOccupiedTable: "Nenhum outro atendimento aberto",
-      merge: "Juntar atendimentos",
+      merge: "Juntar as contas",
+      merge_action: "Juntar tudo na conta da mesa {{to}}",
       mergeConfirm:
-        "Consolidar a mesa {{from}} na {{to}}? A conta de origem sera encerrada e preservada no historico.",
+        "Juntar a conta da mesa {{from}} na conta da mesa {{to}}?\n\nOs itens da {{from}} passam para a {{to}} e passa a existir UMA conta. A conta da {{from}} é encerrada e fica no histórico. Isto não se desfaz sozinho.",
       transferReason: "Transferencia feita pela planta do salao",
       mergeReason: "Consolidacao feita pela planta do salao",
       called: "{{name}} foi chamado(a).",
@@ -1350,13 +1365,21 @@ const ptBR = {
       navigate: "navegar",
       select: "selecionar",
     },
+    /*
+      ESTA E A MESMA OPERACAO DO "Juntar as contas" do painel — muda so a forma
+      de escolher o destino, tocando no mapa em vez de num seletor. Chamar uma
+      de "Juntar mesas" e a outra de "Juntar atendimentos" fazia parecer que
+      eram duas coisas, e a confirmacao falando de "capacidade combinada"
+      sugeria uma juncao FISICA de moveis que o sistema nao faz. O nome agora
+      diz o efeito real, e igual nos dois caminhos.
+    */
     joinPick: {
-      modalTitle: "Juntar mesas",
-      start: "Juntar mesas",
-      hint: "Toque na mesa ocupada que receberá a {{table}} (as demais ficam esmaecidas).",
+      modalTitle: "Juntar as contas pelo mapa",
+      start: "Juntar contas pelo mapa",
+      hint: "Toque na mesa ocupada que vai FICAR com a conta. Os itens da {{table}} passam para ela e as duas viram uma conta só.",
       cancel: "Cancelar",
       confirm:
-        "Juntar a mesa {{from}} na mesa {{to}}? Capacidade combinada: {{capacity}} lugares. Os códigos individuais são mantidos para auditoria.",
+        "Juntar a conta da mesa {{from}} na conta da mesa {{to}}? Os itens passam para a {{to}}, a conta da {{from}} é encerrada e fica no histórico, e o grupo passa a ocupar {{capacity}} lugares.",
     },
     quickOpen: {
       title: "Abrir atendimento",
@@ -2044,6 +2067,47 @@ const ptBR = {
       noOrders: "Nenhum pedido nesta mesa.",
       recentActivity: "Últimas atividades",
     },
+  },
+  /*
+    COMANDA RAPIDA — o teclado de pedidos que substituiu o cardapio rolavel.
+    Ver `components/table-action/OrderPad.tsx`.
+  */
+  pad: {
+    menuAria: "Cardápio",
+    roundAria: "Rodada atual",
+    categoriesAria: "Categorias",
+    searchPlaceholder: "Buscar e apertar Enter…",
+    enterAdds: "Enter lança",
+    allCategories: "Tudo",
+    prevPage: "Página anterior",
+    nextPage: "Próxima página",
+    addAria: "Lançar {{name}}, {{price}}",
+    customizeAria: "Escolher opções de {{name}}",
+    soldOut: "Esgotado",
+    noResults: "Nenhum produto com esse nome.",
+    roundTitle: "Rodada",
+    roundEmpty: "nada lançado",
+    roundCount_one: "{{count}} item",
+    roundCount_other: "{{count}} itens",
+    roundHint: "Toque num produto para começar. Ele entra aqui na hora.",
+    clear: "Limpar rodada",
+    decrease: "Tirar um",
+    increase: "Somar um",
+    // O item ja vale para quem pediu e ainda nao subiu. Dizer "salvando" e o
+    // unico jeito honesto: some-lo fingiria que nao existe, e marca-lo como
+    // salvo esconderia uma falha de rede.
+    saving: "salvando…",
+    failed: "não subiu — tocar para tentar de novo",
+    retry: "Repetir",
+    discard: "Descartar",
+    total: "Total da rodada",
+    send: "Enviar para a produção",
+    sendCount_one: "Enviar {{count}} item",
+    sendCount_other: "Enviar {{count}} itens",
+    sentSummary_one: "{{rounds}} rodada já enviada · {{count}} itens — ver na conta",
+    sentSummary_other: "{{rounds}} rodadas já enviadas · {{count}} itens — ver na conta",
+    sentPreparing_one: "{{count}} ainda na praça",
+    sentPreparing_other: "{{count}} ainda na praça",
   },
   overview: {
     common: {

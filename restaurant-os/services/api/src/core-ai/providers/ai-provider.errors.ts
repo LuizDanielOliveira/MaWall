@@ -11,6 +11,18 @@ export const AI_PROVIDER_ERROR_CODES = [
   'budget_exceeded',
   'quota_denied',
   'rate_limited',
+  /**
+   * CONTA DO PROVEDOR SEM SALDO — separado de `rate_limited` de proposito.
+   *
+   * A OpenAI devolve 429 para as DUAS coisas: "voce esta chamando rapido
+   * demais" e "sua conta nao tem credito". Sao situacoes opostas na pratica:
+   * a primeira passa sozinha em segundos, a segunda nao passa NUNCA ate
+   * alguem por dinheiro. Enquanto o codigo colapsava as duas, a tela dizia
+   * "tente de novo em alguns instantes" para um caso em que tentar de novo
+   * era inutil — e o dono ficou sem saber que a IA estava parada por falta de
+   * saldo. O corpo do erro distingue: `type: insufficient_quota`.
+   */
+  'credit_exhausted',
   'timeout',
   'upstream_failure',
   'invalid_response',
