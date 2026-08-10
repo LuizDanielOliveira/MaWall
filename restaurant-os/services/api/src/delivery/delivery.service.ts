@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -185,6 +186,8 @@ interface DeliveryRow {
  */
 @Injectable()
 export class DeliveryService {
+  private readonly logger = new Logger(DeliveryService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly routing: RoutingProvider,
@@ -1844,6 +1847,35 @@ export class DeliveryService {
       // loja pagar a exceção que ela mesma abriu, e ninguém notaria até o
       // fechamento do mês.
       deliveryFeeCents = q.feeCents;
+    } else {
+      /*
+       * A LOJA SEM COORDENADA COBRAVA ZERO, EM SILÊNCIO.
+       *
+       * Todo o bloco acima depende de `branch.latitude/longitude`. Sem eles não
+       * há de onde medir, então distância e taxa ficavam `null`, e a entrega
+       * era criada com `extraFeeCents: 0` sem uma linha de aviso em lugar
+       * nenhum. Uma filial que nunca marcou o próprio ponto no mapa entrega de
+       * graça o dia inteiro e só descobre no fechamento do mês.
+       *
+       * É exatamente o defeito que o comentário logo acima já nomeia para o
+       * caso "fora do raio" — "cobrar zero seria a loja pagar a exceção que ela
+       * mesma abriu, e ninguém notaria" —, só que aqui não há exceção nenhuma:
+       * há configuração faltando.
+       *
+       * NÃO recuso a entrega de propósito. Recusar pararia de vender numa loja
+       * que hoje opera assim, e essa decisão é do dono, não minha — ela está
+       * registrada como frente no plano de entregas. O que muda agora é que
+       * para de ser silencioso: o evento nomeia a filial e o motivo, e a
+       * observabilidade pode alarmar em cima dele.
+       */
+      this.logger.error(
+        JSON.stringify({
+          event: 'delivery_fee_skipped_branch_without_coordinates',
+          branchRef: branchId,
+          consequencia: 'entrega criada com taxa zero e sem distancia',
+          acao: 'marcar o ponto da filial em Configuracoes > Entrega',
+        }),
+      );
     }
 
     const { extension } = await this.directOrders.create(

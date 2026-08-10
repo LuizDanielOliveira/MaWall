@@ -228,18 +228,29 @@ export function StorefrontPanel({ token, canManage }: Props) {
           onChange={(acceptsDelivery) => update.mutate({ acceptsDelivery })}
         />
 
+        {/*
+          ESTE BOTAO NAO FAZ NADA AINDA, E PRECISA DIZER ISSO.
+
+          `publicOrderAutoAccept` e gravado e devolvido pela tela, mas NENHUM
+          ponto do caminho de entrada de pedido le esse valor: o pedido do link
+          espera revisao humana com o botao ligado ou desligado. Ou seja, o dono
+          podia liga-lo, ver o texto "vai direto para a cozinha", e continuar
+          com pedidos parados esperando alguem clicar — acreditando que a loja
+          estava no automatico.
+
+          Nao ligo o comportamento aqui de proposito: aceitar pedido sem revisao
+          humana e decisao do dono sobre dinheiro e operacao, nao ajuste de
+          interface. Ela esta registrada como frente nos planos de entregas e do
+          link publico. Ate la, o interruptor fica visivel e desligado, e o
+          texto conta a verdade — a preferencia continua sendo gravada, entao
+          quando o comportamento entrar ninguem precisa reconfigurar.
+        */}
         <Toggle
           label="Aceitar pedidos automaticamente"
-          // O texto assume os dois lados da escolha, porque os dois sao
-          // legitimos e dependem de ter alguem olhando a tela.
-          hint={
-            data.autoAccept
-              ? "O pedido vai direto para a cozinha, sem ninguém conferir. Use só com alguém acompanhando a tela."
-              : "Cada pedido espera você aceitar antes de virar comanda. É o mais seguro."
-          }
-          checked={data.autoAccept}
-          disabled={!canManage}
-          onChange={(autoAccept) => update.mutate({ autoAccept })}
+          hint="Ainda não está em funcionamento: todo pedido do link espera você aceitar, mesmo com esta opção ligada. Enquanto isso, a tela de pedidos avisa quando chega um novo."
+          checked={false}
+          disabled
+          onChange={() => undefined}
         />
       </section>
 

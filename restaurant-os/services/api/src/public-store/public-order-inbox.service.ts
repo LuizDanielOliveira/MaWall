@@ -295,8 +295,27 @@ export class PublicOrderInboxService {
             })),
             totalCents: order.totalCents,
             deliveryFeeCents: ticket.deliveryFeeCents,
-            // Distância de ROTA congelada na cotação. A Central recalcula a
-            // rota quando despacha; este número é o que foi COBRADO.
+            /*
+             * SEMENTE, NAO REGISTRO DO QUE FOI COBRADO.
+             *
+             * O comentario anterior dizia "este numero e o que foi COBRADO", e
+             * isso e falso: `DeliveryOrder.distanceMeters` e SOBRESCRITO na
+             * primeira atribuicao de rota — `optimizeCourierRoute` grava
+             * `leg.legMeters` (haversine) em `delivery.service.ts`, e o
+             * despacho grava a distancia do provedor de rota. Depois disso o
+             * campo e distancia de PLANEJAMENTO, e e assim que o resumo do
+             * entregador o soma.
+             *
+             * A distancia que sustentou o preco continua guardada, e nao aqui:
+             * ela vive em `PublicOrderTicket.distanceMeters`, ao lado do
+             * `deliveryFeeCents` que ela gerou — os dois imutaveis, porque o
+             * ticket e o registro do que o cliente aceitou.
+             *
+             * QUEM FOR CONFERIR TAXA no futuro precisa ler o TICKET. Ler este
+             * campo daria a distancia que o entregador percorreu no plano, e a
+             * conferencia acusaria diferenca em toda entrega otimizada. Ha
+             * teste amarrando essa separacao.
+             */
             distanceMeters: ticket.distanceMeters,
             status: 'PENDING',
           },
