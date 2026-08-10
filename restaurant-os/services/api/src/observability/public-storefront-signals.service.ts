@@ -1,0 +1,262 @@
+import { Injectable, Logger } from '@nestjs/common';
+import {
+  MetricsService,
+  type PublicOrderRefusalReason,
+} from './metrics.service';
+import { opaqueOperationalRef } from './safe-log';
+
+/** As duas chaves de escopo, e so elas — igual a `QuoteQuotaService`. */
+export type PublicStorefrontScope = { tenantId: string; branchId: string };
+
+/**
+ * O que esta pressionando o link publico agora.
+ *
+ *   `order_cap`      — os tetos agregados da filial estao recusando pedido;
+ *   `delivery_quote` — o orcamento pago de cotacao da hora acabou e a loja
+ *                      virou so-retirada sem ninguem ter decidido isso.
+ *
+ * Sao dois porque a acao do operador e outra em cada um: no primeiro ele
+ * decide se aperta ou afrouxa os tetos (ou despublica o link), no segundo nao
+ * ha o que apertar — a loja esta cega para entrega ate a janela reabrir.
+ */
+export type PublicStorefrontPressureKind = 'order_cap' | 'delivery_quote';
+
+export type PublicStorefrontPressure = {
+  scope: PublicStorefrontScope;
+  kind: PublicStorefrontPressureKind;
+  /** Recusas acumuladas na janela corrente, incluindo a que disparou. */
+  refusals: number;
+  /** Tamanho da janela observada. */
+  windowMs: number;
+  /**
+   * Ate quando a condicao vale por decurso (epoch ms).
+   *
+   * Quem consome isto e o motor de varredura, que roda em OUTRO processo e nao
+   * enxerga a janela em memoria daqui: sem esta data ele nao teria como saber
+   * se um alerta empurrado continua valendo ou ja passou.
+   */
+  activeUntilMs: number;
+  /** Qual teto recusou. `null` quando a pressao nao vem de teto de pedido. */
+  reason: PublicOrderRefusalReason | null;
+};
+
+export type PublicStorefrontPressureHandler = (
+  pressure: PublicStorefrontPressure,
+) => void;
+
+/**
+ * Janela e patamar da recusa por teto de PEDIDO.
+ *
+ * Uma recusa isolada e uma loja que bateu o proprio limite numa noite cheia —
+ * operacao normal. Alertar nela ensinaria o operador a ignorar o alerta, que e
+ * o unico jeito de perder um alerta para sempre. Dez em dez minutos e outra
+ * coisa: significa que a demanda CONTINUA chegando depois que o teto fechou, e
+ * as duas leituras possiveis (rush de verdade ou enxurrada) exigem um humano.
+ *
+ * O numero e sobre o RITMO DE CHEGADA depois do teto, e nao sobre o teto — que
+ * e configuravel por filial e por isso nao serve de patamar.
+ */
+const ORDER_CAP_WINDOW_MS = 600_000;
+const ORDER_CAP_THRESHOLD = 10;
+
+/**
+ * A cota de cotacao dispara na PRIMEIRA recusa.
+ *
+ * Nao e uma taxa: quando ela fecha, todo cliente de entrega daquela loja passa
+ * a receber 503 ate a janela reabrir. A condicao e binaria, visivel para quem
+ * esta na tela, e a loja nao escolheu isso.
+ */
+const DELIVERY_QUOTE_THRESHOLD = 1;
+
+/**
+ * Acima disto o mapa e varrido. A chave e (tenant, filial, tipo), entao o
+ * conjunto e limitado pelo numero de filiais — a varredura existe para uma
+ * plataforma grande, nao para conter entrada de visitante.
+ */
+const SWEEP_ABOVE_ENTRIES = 1_000;
+
+/**
+ * O QUE FALTAVA: o ataque ao link publico nao acendia nada.
+ *
+ * Nenhuma regra de alerta citava `public_order` e o `/metrics` so tinha as
+ * series da cota de cotacao. O 503 do teto — o sinal mais forte que o sistema
+ * tem, porque significa "a loja acabou de fechar a porta para todo mundo" —
+ * morria dentro de uma excecao. Quem descobria o ataque era a cozinha, depois
+ * de a comida estar feita.
+ *
+ * Este servico e a PORTA UNICA por onde os eventos do link viram numero e
+ * viram aviso. Um chamador so, uma chamada so: quem recusa nao precisa saber
+ * se existe metrica, alerta, os dois ou nenhum.
+ *
+ * POR QUE ELE MORA EM `observability/` E NAO EM `operational-alerts/`. Quem
+ * produz o sinal e o caminho publico (`QuoteQuotaService`, `PublicOrderService`)
+ * e o modulo deles nao importa o de alertas. `ObservabilityModule` e `@Global`,
+ * entao um provider daqui chega a qualquer serviço sem que nenhum modulo
+ * precise ser reescrito. O motor de alertas assina o `onPressure` no boot e
+ * fecha o circuito — invertendo a dependencia em vez de criar um ciclo entre os
+ * dois modulos.
+ *
+ * POR QUE EMPURRA EM VEZ DE ESPERAR A VARREDURA. As recusas por teto nao
+ * existem em lugar nenhum do banco (recusar nao grava nada, de proposito), e em
+ * producao o motor de varredura roda no WORKER, outro processo. Um contador em
+ * memoria lido pela varredura seria sempre zero justamente quando importa.
+ */
+@Injectable()
+export class PublicStorefrontSignalsService {
+  private readonly logger = new Logger(PublicStorefrontSignalsService.name);
+  private readonly windows = new Map<
+    string,
+    { refusals: number; expiresAtMs: number }
+  >();
+  private handler: PublicStorefrontPressureHandler | null = null;
+
+  constructor(private readonly metrics: MetricsService) {}
+
+  /**
+   * Assinante unico, e nao lista.
+   *
+   * Ha exatamente um consumidor legitimo (o motor de alertas) e ele e um
+   * singleton do processo. Uma lista aceitaria registro duplicado num reboot de
+   * modulo em teste e o operador receberia o mesmo alerta duas vezes sem que
+   * nada no codigo parecesse errado.
+   */
+  onPressure(handler: PublicStorefrontPressureHandler) {
+    this.handler = handler;
+  }
+
+  /** Um pedido do link nasceu. So metrica: nascer nao e pressao. */
+  ticketCreated() {
+    this.metrics.observePublicOrderTicket('created');
+  }
+
+  /** O operador recusou na caixa de entrada. A TAXA disso vira alerta na varredura. */
+  ticketRejectedByOperator() {
+    this.metrics.observePublicOrderTicket('rejected');
+  }
+
+  /**
+   * Um teto agregado da filial recusou um pedido (503) e nada foi gravado.
+   *
+   * A filial vai para o LOG hasheado e NUNCA para o rotulo da serie, pela razao
+   * ja escrita em `QuoteQuotaService.reserve`: o `/metrics` desta API e
+   * afirmado por teste como livre de identificador de cliente, e uma serie por
+   * filial cresceria com o numero de clientes da plataforma. Quem precisa do
+   * numero por filial tem o `GET /v1/storefront/config`, autenticado e
+   * escopado.
+   */
+  orderRefusedByCap(
+    scope: PublicStorefrontScope,
+    reason: PublicOrderRefusalReason,
+  ) {
+    this.metrics.observePublicOrderRefused(reason);
+    const pressure = this.accumulate(
+      scope,
+      'order_cap',
+      ORDER_CAP_WINDOW_MS,
+      ORDER_CAP_THRESHOLD,
+      reason,
+    );
+    if (pressure) this.emit(pressure);
+  }
+
+  /**
+   * A cota paga de cotacao da hora acabou.
+   *
+   * `resetInMs` e o que a propria reserva calculou — a janela real, e nao um
+   * numero adivinhado aqui. E ele que vira o "ate HH:MM" da mensagem e o
+   * `activeUntilMs` que permite ao motor de varredura, em outro processo,
+   * resolver o alerta sozinho quando a hora virar.
+   *
+   * A metrica desta recusa ja existe (`restaurant_os_public_quote_quota_total`
+   * com `outcome="refused"`, escrita por `QuoteQuotaService.record`) e por isso
+   * nao e contada de novo aqui: contar duas vezes o mesmo evento em duas series
+   * diferentes e como nao ter nenhuma das duas.
+   */
+  deliveryQuoteQuotaExhausted(scope: PublicStorefrontScope, resetInMs: number) {
+    const safeResetInMs =
+      Number.isFinite(resetInMs) && resetInMs > 0 ? Math.trunc(resetInMs) : 0;
+    const pressure = this.accumulate(
+      scope,
+      'delivery_quote',
+      safeResetInMs,
+      DELIVERY_QUOTE_THRESHOLD,
+      null,
+    );
+    if (pressure) this.emit(pressure);
+  }
+
+  /**
+   * Contagem por janela, no mesmo desenho de `MemoryQuoteQuotaStore`: todo o
+   * ler-decidir-escrever acontece num trecho SINCRONO. O laco de eventos do
+   * Node nao interrompe codigo sincrono, entao duas requisicoes concorrentes
+   * no mesmo processo nao conseguem intercalar leitura e escrita — e mover
+   * qualquer coisa daqui para fora reabriria a corrida.
+   */
+  private accumulate(
+    scope: PublicStorefrontScope,
+    kind: PublicStorefrontPressureKind,
+    windowMs: number,
+    threshold: number,
+    reason: PublicOrderRefusalReason | null,
+  ): PublicStorefrontPressure | null {
+    const now = Date.now();
+    this.sweep(now);
+
+    const key = `${scope.tenantId} ${scope.branchId} ${kind}`;
+    const current = this.windows.get(key);
+    const open = current && current.expiresAtMs > now ? current : null;
+    // Janela ancorada na PRIMEIRA recusa dela, e nao no relogio de parede: com
+    // janelas alinhadas o parque inteiro reiniciaria a contagem no mesmo
+    // instante e o patamar ficaria cego na virada.
+    const window = open ?? { refusals: 0, expiresAtMs: now + windowMs };
+    window.refusals += 1;
+    this.windows.set(key, window);
+
+    if (window.refusals < threshold) return null;
+
+    return {
+      scope,
+      kind,
+      refusals: window.refusals,
+      windowMs,
+      activeUntilMs: window.expiresAtMs,
+      reason,
+    };
+  }
+
+  /**
+   * O aviso NUNCA pode derrubar a recusa.
+   *
+   * Este metodo roda dentro do caminho que responde 503 ao cliente. Se o motor
+   * de alertas lancar — e ele escreve no banco —, quem paga nao pode ser a
+   * defesa: o teto precisa continuar recusando mesmo com o alerta quebrado. O
+   * `catch` registra com a filial HASHEADA, porque correlacionar duas linhas do
+   * mesmo restaurante e o que o plantao precisa e saber qual restaurante e,
+   * nao.
+   */
+  private emit(pressure: PublicStorefrontPressure) {
+    const handler = this.handler;
+    if (!handler) return;
+    try {
+      handler(pressure);
+    } catch (error) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'public_storefront_pressure_handler_failed',
+          kind: pressure.kind,
+          branchRef: opaqueOperationalRef(
+            `${pressure.scope.tenantId}:${pressure.scope.branchId}`,
+          ),
+          detail: error instanceof Error ? error.name : 'unknown',
+        }),
+      );
+    }
+  }
+
+  private sweep(now: number) {
+    if (this.windows.size <= SWEEP_ABOVE_ENTRIES) return;
+    for (const [key, window] of this.windows) {
+      if (window.expiresAtMs <= now) this.windows.delete(key);
+    }
+  }
+}

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  SHOP_REFUSED,
   ShopError,
   type Fulfillment,
   type PaymentIntent,
   type Quote,
   type Store,
 } from '../api';
+import { OrderPanel } from '../components/OrderPanel';
 import {
   CashChangeField,
   PaymentSelector,
@@ -15,6 +17,13 @@ import { isValidPhone, maskPhone, parseMoneyToCents } from '../format';
 import type { AddressForm } from './AddressStep';
 import { FulfillmentPicker } from './FulfillmentPicker';
 import type { useCart } from '../state/cart';
+import {
+  hasStoredCustomer,
+  readCustomer,
+  writeCustomer,
+} from '../state/customer';
+import { StoreContact } from '../components/StoreContact';
+import { maximumOrderState, minimumOrderState } from '../state/menu-view';
 import { money, t } from '../strings';
 
 type Cart = ReturnType<typeof useCart>;
@@ -45,6 +54,9 @@ export function CheckoutScreen({
   deliveryQuote,
   onEditAddress,
   onBack,
+  onEditLine,
+  onRemoveLine,
+  onForget,
   onSubmit,
 }: {
   store: Store | null;
@@ -56,6 +68,11 @@ export function CheckoutScreen({
   deliveryQuote: Quote | null;
   onEditAddress: () => void;
   onBack: () => void;
+  /** Corrigir o pedido a partir daqui — ver o resumo, abaixo. */
+  onEditLine: (index: number) => void;
+  onRemoveLine: (index: number) => void;
+  /** Apaga o que este aparelho lembra, incluindo o endereço que mora no App. */
+  onForget: () => void;
   onSubmit: (form: {
     name: string;
     phone: string;
@@ -68,8 +85,22 @@ export function CheckoutScreen({
     };
   }) => Promise<void>;
 }) {
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  /**
+   * Nome e telefone nascem do que o APARELHO lembra.
+   *
+   * Antes viviam só em `useState` num componente que o roteador de passos
+   * desmonta: ir ao endereço e voltar já zerava os dois. A sacola era
+   * persistida com validação defensiva e a identidade não — uma assimetria que
+   * cobrava do cliente recorrente, o que sustenta o restaurante, redigitar
+   * telefone e nome em todo pedido. Nada disto viaja para o servidor por causa
+   * daqui: o envio manda os mesmos campos de sempre, na mesma hora.
+   */
+  const remembered = useRef(readCustomer());
+  const [name, setName] = useState(remembered.current.name);
+  const [phone, setPhone] = useState(() =>
+    remembered.current.phone ? maskPhone(remembered.current.phone) : '',
+  );
+  const [forgotten, setForgotten] = useState(false);
   const [note, setNote] = useState('');
   const [trap, setTrap] = useState('');
   const [intent, setIntent] = useState<PaymentIntent>('CASH_ON_DELIVERY');
@@ -109,6 +140,16 @@ export function CheckoutScreen({
   // Entrega sem cotacao nao pode virar pedido: o servidor grava taxa e distancia
   // a partir do token, e sem token o ticket sairia sem endereco.
   const addressReady = !delivering || deliveryQuote !== null;
+  // O teto do link tambem vale AQUI, e nao so na sacola: o cliente pode ter
+  // chegado por um endereco direto, ou a loja pode ter baixado o teto enquanto
+  // ele preenchia. Bloquear so no cardapio deixaria o envio recusado pelo
+  // servidor com o formulario inteiro preenchido.
+  const maximum = maximumOrderState(
+    cart.subtotalCents,
+    cart.count,
+    store?.maxOrderCents,
+    store?.maxItems,
+  );
 
   const isCash = intent === 'CASH_ON_DELIVERY';
   const changeError = isCash
@@ -138,6 +179,13 @@ export function CheckoutScreen({
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ block: 'center' });
   }, [error]);
+
+  // Grava a cada mudanca, e nao so no envio: a troca de passo pode acontecer a
+  // qualquer momento (o cliente toca em "Informar endereco" no meio do nome), e
+  // e exatamente essa troca que zerava os campos.
+  useEffect(() => {
+    writeCustomer({ name: name.trim(), phone: digits });
+  }, [name, digits]);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -197,6 +245,11 @@ export function CheckoutScreen({
           // chave idempotente cobre o reenvio — dizer "nao foi enviado" faria o
           // cliente ligar para a loja por um pedido que ja esta na cozinha.
           setError({ title: t.errors.sendUnknown, hint: t.errors.sendUnknownHint });
+        } else if (caught.status === SHOP_REFUSED) {
+          // Sucesso opaco com total zerado. Aqui afirmamos o contrario do 0:
+          // sabemos que NADA nasceu, e por isso a frase pode mandar reenviar
+          // sem ressalva.
+          setError({ title: t.errors.notPlaced, hint: t.errors.notPlacedHint });
         } else {
           setError({ title: caught.message });
         }
@@ -205,22 +258,37 @@ export function CheckoutScreen({
     }
   }
 
+  /*
+   * O resumo deixou de ser SOMENTE LEITURA.
+   *
+   * Antes eram `<li>` com três `<span>` e nenhum controle: tirar o
+   * refrigerante que entrou por engano custava voltar ao cardápio, abrir a
+   * sacola, ajustar, continuar e rolar de novo — cinco passos, no fim do
+   * fluxo, com o cliente já comprometido. Agora é o MESMO `OrderPanel` do
+   * painel do desktop e do drawer, que já tem stepper, Editar e Remover.
+   * Um segundo componente aqui seria uma segunda verdade sobre o mesmo pedido,
+   * que é como o desktop e o mobile já divergiram uma vez.
+   *
+   * Sem CTA e sem subtotal próprio: quem fecha é a barra de envio lá embaixo,
+   * e os totais (com taxa) vêm logo abaixo desta lista.
+   */
   const summary = (
     <div className="shop-co__summary">
-      <ul className="shop-co__items">
-        {cart.lines.map((line, index) => (
-          <li key={`${line.productId}-${index}`}>
-            <span className="shop-co__qty">{line.quantity}×</span>
-            <span className="shop-co__item">
-              <strong>{line.name}</strong>
-              {line.note ? <em>{line.note}</em> : null}
-            </span>
-            <strong className="shop-co__value">
-              {money(line.priceCents * line.quantity, currency)}
-            </strong>
-          </li>
-        ))}
-      </ul>
+      {cart.lines.length > 0 ? (
+        <p className="shop-co__hint">{t.checkout.editableSummary}</p>
+      ) : null}
+      <OrderPanel
+        lines={cart.lines}
+        currency={currency}
+        subtotalCents={cart.subtotalCents}
+        minimum={minimumOrderState(cart.subtotalCents, store?.minOrderCents ?? 0)}
+        disabled={sending || !open}
+        onEdit={onEditLine}
+        onRemove={onRemoveLine}
+        onStepQuantity={cart.stepQuantity}
+        onBrowse={onBack}
+        showTotals={false}
+      />
 
       <div className="shop-co__totals">
         <div className="shop-co__row">
@@ -259,7 +327,9 @@ export function CheckoutScreen({
           </svg>
         </button>
         <div>
-          <h1>{t.checkout.pageTitle}</h1>
+          <h1 data-step-title="checkout" tabIndex={-1}>
+            {t.checkout.pageTitle}
+          </h1>
           <p>
             {delivering ? t.fulfillment.delivery : t.store.pickupOnly}
             {store ? <> · {store.name}</> : null}
@@ -375,6 +445,33 @@ export function CheckoutScreen({
                 </span>
               ) : null}
             </label>
+
+            {/*
+              O gesto de esquecer. Dado guardado no aparelho de uma pessoa
+              precisa de uma porta de saída VISÍVEL — não de um item escondido
+              em configuração que esta página nem tem. Só aparece quando há o
+              que esquecer.
+            */}
+            {forgotten ? (
+              <p className="shop-field__hint" role="status">
+                {t.checkout.forgetDataDone}
+              </p>
+            ) : hasStoredCustomer(remembered.current) ? (
+              <p className="shop-co__forget">
+                <span>{t.checkout.forgetDataHint}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setName('');
+                    setPhone('');
+                    setForgotten(true);
+                    onForget();
+                  }}
+                >
+                  {t.checkout.forgetData}
+                </button>
+              </p>
+            ) : null}
           </section>
 
           <section className="shop-co__block">
@@ -422,25 +519,45 @@ export function CheckoutScreen({
             </label>
           </section>
 
-          {/* Isca. Fora da tela e fora do foco: gente não preenche, robô preenche
-              tudo. `aria-hidden` + `tabIndex={-1}` para não atrapalhar ninguém. */}
+          {/*
+            Isca. Fora da tela e fora do foco: gente não preenche, robô
+            preenche tudo. `aria-hidden` + `tabIndex={-1}` para não atrapalhar
+            ninguém.
+
+            SEM O RÓTULO `Website`, e sem rótulo nenhum. Aquela palavra é
+            exatamente o que o autofill do navegador procura para preencher o
+            campo de site do perfil — e quando ele preenchia, o servidor
+            respondia SUCESSO OPACO: token que não resolve e total R$ 0,00. O
+            cliente ficava esperando comida que nunca foi pedida. A resposta
+            opaca é proposital contra robô e não muda; a defesa possível é toda
+            deste lado, e são três: o nome do campo não atrai heurística
+            nenhuma, o autofill está desligado, e o total zerado é recusado no
+            envio (ver `App.submit`).
+          */}
           <div className="shop-honeypot" aria-hidden="true">
-            <label>
-              Website
-              <input
-                type="text"
-                tabIndex={-1}
-                autoComplete="off"
-                value={trap}
-                onChange={(event) => setTrap(event.target.value)}
-              />
-            </label>
+            <input
+              type="text"
+              name="ros-hp"
+              tabIndex={-1}
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              value={trap}
+              onChange={(event) => setTrap(event.target.value)}
+            />
           </div>
 
           {error ? (
             <p className="shop-error" role="alert" ref={errorRef}>
               <strong>{error.title}</strong>
               {error.hint ? <> {error.hint}</> : null}
+              {/* Erro no envio é o beco sem saída mais caro do fluxo: o cliente
+                  já escolheu, já digitou e não tem mais o que tentar sozinho.
+                  Só aparece se a filial publicou telefone. */}
+              <StoreContact
+                store={store}
+                className="shop-error__contact"
+              />
             </p>
           ) : null}
 
@@ -459,6 +576,14 @@ export function CheckoutScreen({
             {summary}
             <p className="shop-co__where">
               {delivering ? t.checkout.payAtDelivery : t.checkout.payAtPickup}
+              {/* Onde é o balcão. A tela dizia "Retirada no balcão" sem nunca
+                  dizer qual, e quem escolhe retirada decide isso AQUI. */}
+              {!delivering && store?.addressLabel ? (
+                <>
+                  <br />
+                  {store.addressLabel}
+                </>
+              ) : null}
             </p>
           </div>
         </aside>
@@ -466,12 +591,37 @@ export function CheckoutScreen({
 
       <div className="shop-bar">
         <div className="shop-bar__inner">
-          {/* Falta de endereço explica a si mesma no lugar do botão, como o
-              pedido mínimo faz no cardápio. */}
-          {!addressReady ? (
-            <p className="shop-btn shop-btn--blocked" role="status">
+          {/*
+            Falta de endereço explica a si mesma no lugar do botão, como o
+            pedido mínimo faz no cardápio — e agora LEVA ao passo que falta.
+            Era um `<p>` inerte com a aparência exata de um botão desabilitado:
+            numa loja que só entrega, o cliente lia "Informe o endereço para
+            enviar", tocava, nada acontecia, e o único caminho era um controle
+            no meio da página até onde ele não tinha rolado.
+          */}
+          {maximum.blocked ? (
+            // O teto vem ANTES da falta de endereço: não adianta mandar
+            // preencher o endereço de um pedido que o servidor vai recusar.
+            <button
+              type="button"
+              className="shop-btn shop-btn--blocked"
+              onClick={onBack}
+            >
+              {maximum.reason === 'total'
+                ? t.cart.overTotal(money(maximum.overCents, currency))
+                : t.cart.overItems(maximum.overItems)}
+              <BlockedArrow />
+            </button>
+          ) : !addressReady ? (
+            <button
+              type="button"
+              className="shop-btn shop-btn--blocked"
+              onClick={onEditAddress}
+              aria-label={t.checkout.needAddressAction}
+            >
               {t.checkout.needAddress}
-            </p>
+              <BlockedArrow />
+            </button>
           ) : (
             <button
               type="submit"
@@ -486,5 +636,25 @@ export function CheckoutScreen({
         </div>
       </div>
     </form>
+  );
+}
+
+/**
+ * A seta do bloqueio que LEVA a algum lugar.
+ *
+ * Existe para separar, no olho, o bloqueio acionável do bloqueio que só
+ * informa: os dois usam o mesmo slot do CTA, e sem um sinal visual o cliente
+ * teria de descobrir tocando qual dos dois é.
+ */
+export function BlockedArrow() {
+  return (
+    <svg
+      className="shop-btn__go"
+      viewBox="0 0 20 20"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M8 5l5 5-5 5" />
+    </svg>
   );
 }

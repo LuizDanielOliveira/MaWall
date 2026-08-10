@@ -32,6 +32,7 @@
     "<rootDir>/database/tenant-guard.integration.spec.ts",
     "<rootDir>/inventory/stock-concurrency.integration.spec.ts",
     "<rootDir>/products/product-modifier-group-isolation.integration.spec.ts",
+    "<rootDir>/products/showcase-order.integration.spec.ts",
     "<rootDir>/public-store/public-store.integration.spec.ts",
     "<rootDir>/users/users-last-owner.integration.spec.ts",
     "<rootDir>/users/auth-user-lookup.integration.spec.ts",

@@ -54,6 +54,19 @@ export class UpdateProductDto {
   @Min(0)
   preparationTimeMinutes?: number | null;
 
+  /**
+   * Posição na vitrine, para UM produto.
+   *
+   * Serve para "coloque este item na posição 3" e para o formulário de cadastro
+   * mostrar/alterar o número. NÃO é o caminho da reordenação da lista: para
+   * isso existe `PUT /products/reorder`, e o porquê está escrito no serviço
+   * (`ProductsService.reorder`).
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  sortOrder?: number;
+
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;

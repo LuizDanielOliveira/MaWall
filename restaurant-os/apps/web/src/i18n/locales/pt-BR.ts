@@ -194,6 +194,208 @@ const ptBR = {
       security: "Segurança e alertas",
       personalization: "Personalização",
       alertDelivery: "Aviso de alerta",
+      storefront: "Link público",
+    },
+
+    /*
+     * Aba "Link público". Todo o texto da tela mora aqui — inclusive o dos
+     * tetos, que é a parte que precisa ser LIDA sob pressão e por isso não
+     * pode ser um rótulo com o nome da coluna do banco.
+     */
+    storefront: {
+      title: "Link público de pedidos",
+      subtitle:
+        "Um endereço só seu para compartilhar com seus clientes. Quem abrir vê o cardápio e faz o pedido sem precisar de conta.",
+      loading: "Carregando…",
+      saveFailed: "Não foi possível salvar.",
+      address: {
+        label: "Endereço do link",
+        placeholder: "nome-do-seu-restaurante",
+        hint: "Letras minúsculas, números e hífen. Ao trocar, o endereço anterior continua funcionando e redireciona para o novo — mas fica reservado para sempre e não pode ser usado por outro restaurante.",
+        save: "Salvar endereço",
+        saving: "Salvando…",
+      },
+      link: {
+        copy: "Copiar link",
+        copied: "Copiado",
+        open: "Abrir",
+      },
+      published: {
+        label: "Link publicado",
+        on: "Seus clientes conseguem abrir o link e pedir agora.",
+        off: "O link responde como inexistente. Ninguém consegue pedir.",
+      },
+      pickup: {
+        label: "Aceitar retirada",
+        on: "O cliente pode escolher buscar o pedido na loja.",
+        off: "Ninguém consegue pedir para buscar na loja; sobra apenas a entrega.",
+      },
+      delivery: {
+        label: "Aceitar entrega",
+        on: "O cliente informa o endereço, o sistema calcula a taxa e o pedido nasce como entrega.",
+        off: "O link não oferece entrega. Marque antes onde a filial fica, em Entregas, ou a taxa sai zerada.",
+      },
+      autoAccept: {
+        label: "Aceitar pedidos automaticamente",
+        on: "O pedido do link vira comanda sozinho e vai para a cozinha. Se o preço tiver mudado ou faltar item, ele volta para a fila esperando você.",
+        off: "Cada pedido do link espera você aceitar antes de virar comanda. É o mais seguro.",
+      },
+      minOrder: "Pedido mínimo",
+      prepMin: "Preparo — mínimo",
+      prepMax: "Preparo — máximo",
+      unitCurrency: "R$",
+      unitMinutes: "min",
+      notice: {
+        label: "Aviso no topo da loja",
+        placeholder: "Ex.: hoje a entrega sai só até as 22h",
+        hint: "Aparece para todo mundo que abrir o link. Deixe vazio para não mostrar nada.",
+      },
+      retired: {
+        label: "Endereços anteriores",
+        hint: "Continuam redirecionando para o link atual e seguem reservados.",
+      },
+
+      identity: {
+        title: "A cara da loja",
+        subtitle:
+          "O que o cliente vê antes de olhar o cardápio. Sem isto, duas lojas diferentes abrem exatamente iguais.",
+        hosting:
+          "O sistema ainda não hospeda imagem: cole o endereço de uma foto que já esteja na internet. Ele precisa começar com https:// — a loja bloqueia imagem em http e o cliente veria um vazio.",
+        logoLabel: "Logo",
+        logoHint:
+          "A marca da casa, quadrada. Sem logo, o cliente vê as iniciais do nome — exatamente como aparece na prévia.",
+        coverLabel: "Capa",
+        coverHint:
+          "A imagem larga da loja. Use 1200 × 630 pixels: é o recorte que os aplicativos de mensagem usam ao mostrar um link.",
+        urlPlaceholder: "https://…",
+        insecureUrl:
+          "Este endereço começa com http://. A loja só carrega imagem em https:// — do jeito que está, o cliente vê o espaço vazio.",
+        descriptionLabel: "Sobre a loja",
+        descriptionHint:
+          "Uma ou duas frases sobre a casa, para quem chegou pelo Instagram e nunca ouviu falar de você.",
+        descriptionPlaceholder:
+          "Ex.: massa fresca todo dia e forno a lenha desde 1998.",
+        counter: "{{chars}} de {{max}} caracteres",
+        previewTitle: "Prévia",
+        previewHint:
+          "É isto que o cliente vê. Endereço que não carrega cai no mesmo lugar aqui e lá.",
+        previewNoCover: "Sem capa",
+        previewBrokenLogo:
+          "O endereço do logo não carregou. O cliente vê as iniciais.",
+        previewBrokenCover:
+          "O endereço da capa não carregou. O cliente vê a faixa vazia.",
+        previewNoDescription: "Sem descrição, o cliente lê só o nome.",
+        storeNameFallback: "Sua loja",
+      },
+
+      defense: {
+        title: "Defesa do link",
+        subtitle:
+          "Um link público recebe pedido de qualquer pessoa, inclusive de quem quer atrapalhar. Estes são os freios — e o botão para a hora ruim.",
+        shieldTitle: "Modo defensivo",
+        shieldBody:
+          "Aperta os freios de uma vez, sem tirar a loja do ar. Despublicar o link é o que o atacante quer: vender devagar é melhor que não vender.",
+        shieldWhat:
+          "10 pedidos por hora · aceite automático desligado · sem troco no pedido · sem soma de troco por hora",
+        shieldApply: "Ligar modo defensivo",
+        shieldApplying: "Ligando…",
+        shieldOn: "Conjunto defensivo aplicado",
+        shieldOnHint:
+          "Os quatro freios estão nos valores conservadores. Mexer em qualquer um deles abaixo já tira a loja deste conjunto.",
+        shieldRestore: "Voltar aos tetos anteriores",
+        shieldRestoring: "Voltando…",
+        shieldRestoreHint: "Guardados neste aparelho em {{when}}.",
+        shieldNoSnapshot:
+          "Não há valores guardados neste aparelho para voltar: o servidor não lembra como estava antes. Ajuste os tetos abaixo, um a um.",
+        capsTitle: "Os tetos, um a um",
+        capsSubtitle:
+          "Cada teto diz o que acontece quando fecha, e não só o número. O consumo da hora aparece onde o servidor mede — e ele mede um.",
+        range: "Aceita de {{min}} a {{max}}.",
+        outOfRange: "Fora da faixa: aceita de {{min}} a {{max}}.",
+        whenFullLabel: "Quando fecha",
+        zeroLabel: "Com 0",
+        notReported:
+          "Este servidor ainda não informa o valor atual deste teto. Gravar um número novo funciona; conferir o que está lá, ainda não.",
+        badgeOff: "Desligado",
+        badgeStoreStopped: "Nenhum pedido passa",
+        badgeNoChange: "Sem troco",
+        quotaLine: "{{used}} de {{limit}} nesta hora",
+        quotaReset: "renova em {{minutes}} min",
+        quotaUnlimited: "Sem teto: o servidor não conta consulta nenhuma.",
+        needsAutoAccept:
+          "Só entra em ação com o aceite automático ligado, que hoje está desligado.",
+        groups: {
+          volume: "Quantos pedidos por hora",
+          money: "Quanto dinheiro por hora",
+          order: "Quanto cabe em um pedido",
+          quote: "Quanto o mapa pode custar",
+        },
+        caps: {
+          hourlyCap: {
+            label: "Pedidos por hora",
+            unit: "pedidos",
+            does: "Quantos pedidos o link aceita numa hora, somando a loja inteira.",
+            closes:
+              "Ao encher, quem tentar pedir ouve que a loja recebeu muitos pedidos agora e volta em alguns minutos. Pedido que você recusou não ocupa a fila.",
+            zero: "0 desliga: sem teto de quantidade por hora.",
+          },
+          autoAcceptHourlyCap: {
+            label: "Aceites automáticos por hora",
+            unit: "pedidos",
+            does: "Quantos pedidos o aceite automático manda para a cozinha sem ninguém olhar.",
+            closes:
+              "Ao encher, o pedido não é recusado: ele cai na fila e espera alguém aceitar.",
+            zero: "0 desliga: o aceite automático fica sem freio próprio.",
+          },
+          hourlyValueCapCents: {
+            label: "Dinheiro por hora",
+            unit: "R$",
+            does: "Quanto de comida o link pode comprometer numa hora.",
+            closes:
+              "Ao encher, o próximo pedido é recusado mesmo cabendo no teto de um pedido só.",
+            zero: "0 desliga: sem teto de valor por hora.",
+          },
+          changeHourlyCapCents: {
+            label: "Troco por hora",
+            unit: "R$",
+            does: "Quanto dinheiro vivo sai para a rua numa hora, somando todos os pedidos.",
+            closes:
+              "Ao encher, quem pedir troco ouve que a loja não garante troco agora e paga com valor exato ou cartão.",
+            zero: "0 desliga: sem soma de troco por hora.",
+          },
+          maxOrderCents: {
+            label: "Valor de um pedido",
+            unit: "R$",
+            does: "A maior sacola que o link aceita, contando só a comida — a taxa de entrega fica de fora.",
+            closes: "Sacola acima disso é recusada antes de virar comanda.",
+            zero: "R$ 0 NÃO desliga este teto: com zero nenhuma sacola passa e o link para de vender.",
+          },
+          maxItems: {
+            label: "Itens em um pedido",
+            unit: "itens",
+            does: "Quantas unidades cabem numa sacola.",
+            closes:
+              "Sacola com mais unidades é recusada antes de virar comanda.",
+            zero: "Este é o único que não desliga: o mínimo aceito é 1 item.",
+          },
+          maxChangeCents: {
+            label: "Troco em um pedido",
+            unit: "R$",
+            does: "O maior troco que o entregador leva no bolso.",
+            closes:
+              "Quem pedir troco acima disso escolhe outra forma de pagar antes de fechar.",
+            zero: "R$ 0 NÃO desliga este teto: com zero a loja não leva troco nenhum — só valor exato, cartão ou Pix.",
+          },
+          quoteHourlyCap: {
+            label: "Consultas de endereço por hora",
+            unit: "consultas",
+            does: "Cada endereço digitado no link vira uma consulta de mapa, e o mapa cobra por consulta.",
+            closes:
+              "Ao encher, quem digitar endereço não recebe taxa e não fecha a entrega. A retirada continua funcionando.",
+            zero: "0 desliga: sem teto de consultas por hora.",
+          },
+        },
+      },
     },
     alertDelivery: {
       title: "Aviso de alerta neste aparelho",
@@ -2104,8 +2306,10 @@ const ptBR = {
     send: "Enviar para a produção",
     sendCount_one: "Enviar {{count}} item",
     sendCount_other: "Enviar {{count}} itens",
-    sentSummary_one: "{{rounds}} rodada já enviada · {{count}} itens — ver na conta",
-    sentSummary_other: "{{rounds}} rodadas já enviadas · {{count}} itens — ver na conta",
+    sentSummary_one:
+      "{{rounds}} rodada já enviada · {{count}} itens — ver na conta",
+    sentSummary_other:
+      "{{rounds}} rodadas já enviadas · {{count}} itens — ver na conta",
     sentPreparing_one: "{{count}} ainda na praça",
     sentPreparing_other: "{{count}} ainda na praça",
   },
@@ -2645,7 +2849,8 @@ const ptBR = {
         enabled: "Impressão automática ligada neste aparelho.",
         disabled: "Impressão automática desligada neste aparelho.",
         printing_one: "Comanda do pedido do canal pronta para imprimir.",
-        printing_other: "{{count}} comandas do canal na fila — uma de cada vez.",
+        printing_other:
+          "{{count}} comandas do canal na fila — uma de cada vez.",
         open: "Abrir comanda",
       },
     },
@@ -2785,8 +2990,7 @@ const ptBR = {
       trackingLoading: "Buscando posição...",
       trackingPosition: "Posição: {{latitude}}, {{longitude}}",
       trackingEta: "Previsão de entrega: {{time}}",
-      trackingNoPosition:
-        "O iFood ainda não informou a posição do entregador.",
+      trackingNoPosition: "O iFood ainda não informou a posição do entregador.",
       trackingNotAllocated:
         "Disponível depois que o iFood alocar o entregador — não funciona em loja de teste.",
       trackingNotIfood:
@@ -5196,8 +5400,7 @@ const ptBR = {
         IFOOD_CREDENTIALS_DISABLED:
           "As credenciais do iFood não estão configuradas nesta conexão.",
         IFOOD_AUTH_FAILED: "O iFood não autenticou esta conexão agora.",
-        IFOOD_AUTH_INVALID:
-          "O iFood recusou as credenciais desta conexão.",
+        IFOOD_AUTH_INVALID: "O iFood recusou as credenciais desta conexão.",
         IFOOD_SECRET_INVALID:
           "O segredo desta conexão com o iFood está inválido.",
       },

@@ -39,6 +39,12 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // caixa — entao o aviso nao pode ficar visivel so para quem cuida de
   // integracao.
   IDEMPOTENCY_PRESSURE: 'SYSTEM',
+  // Enxurrada no link publico em 'SYSTEM' pelo mesmo motivo dos de canal: nao
+  // e assunto de um cargo so. Quando o link comeca a recusar, quem perde venda
+  // e a loja inteira, e quem tem o botao para apertar ou afrouxar o teto e o
+  // dono — nao quem cuida de cozinha, de mesa ou de estoque. 'SYSTEM' cai no
+  // default de `targetFor` e fica visivel a todo usuario autenticado.
+  PUBLIC_STOREFRONT_FLOOD: 'SYSTEM',
 };
 
 /** Permissões que liberam ver alertas de cada módulo (qualquer uma basta). */

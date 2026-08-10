@@ -76,6 +76,52 @@ const PUBLIC_QUOTE_QUOTA_OUTCOMES: readonly PublicQuoteQuotaOutcome[] = [
   'reused',
 ];
 
+/**
+ * O que aconteceu com um pedido do link publico.
+ *
+ *   `created`  — virou linha em `PublicOrderTicket` e vai ocupar a fila;
+ *   `refused`  — um teto agregado da filial recusou (503) e NADA foi gravado;
+ *   `rejected` — nasceu, o operador olhou e recusou na caixa de entrada.
+ *
+ * As tres juntas sao a unica leitura que separa "noite cheia" de "enxurrada":
+ * `created` sozinho sobe nas duas, `refused` diz que a loja bateu o proprio
+ * teto e `rejected` diz que o humano esta descartando o que entrou. Ate aqui
+ * nenhuma das tres existia em lugar nenhum — o 503 do teto, que e o sinal mais
+ * forte que este sistema tem, morria dentro de uma excecao.
+ *
+ * Sem rotulo de tenant nem de filial, pela MESMA razao ja escrita em
+ * `PublicQuoteQuotaOutcome`: este `/metrics` e afirmado por teste como livre de
+ * identificador de cliente. O numero por filial sai autenticado em
+ * `GET /v1/storefront/config`.
+ */
+export type PublicOrderTicketOutcome = 'created' | 'refused' | 'rejected';
+
+const PUBLIC_ORDER_TICKET_OUTCOMES: readonly PublicOrderTicketOutcome[] = [
+  'created',
+  'refused',
+  'rejected',
+];
+
+/**
+ * QUAL teto recusou. Serie separada, e nao um rotulo a mais na serie de cima,
+ * de proposito: cruzar `outcome` com `reason` produziria series sem sentido
+ * (`created` com motivo de recusa) que sairiam zeradas para sempre e ainda
+ * assim custariam cardinalidade em todo scrape.
+ *
+ * `other` existe para que um teto NOVO nunca nasca invisivel: quem acrescentar
+ * uma recusa e esquecer de estender esta lista continua contando, so que sem
+ * nome — que e melhor que nao contar.
+ */
+export type PublicOrderRefusalReason =
+  'hourly_cap' | 'value_cap' | 'change_cap' | 'other';
+
+const PUBLIC_ORDER_REFUSAL_REASONS: readonly PublicOrderRefusalReason[] = [
+  'hourly_cap',
+  'value_cap',
+  'change_cap',
+  'other',
+];
+
 type InboxDeliverySeries = {
   consumer: string;
   outcome: InboxDeliveryOutcome;
@@ -264,6 +310,15 @@ export class MetricsService {
     number
   >();
   private publicQuoteQuotaDegraded = 0;
+  private readonly publicOrderTickets = new Map<
+    PublicOrderTicketOutcome,
+    number
+  >();
+  private readonly publicOrderRefusals = new Map<
+    PublicOrderRefusalReason,
+    number
+  >();
+  private rateLimitDegraded = 0;
   private backgroundJobs: BackgroundJobsMetricSnapshot | null = null;
   private outbox: OutboxMetricSnapshot | null = null;
   private integrations: IntegrationMetricSnapshot | null = null;
@@ -350,6 +405,53 @@ export class MetricsService {
 
   observeQuoteQuotaDegraded() {
     this.publicQuoteQuotaDegraded += 1;
+  }
+
+  /** `created` e `rejected`. A recusa por teto entra por `observePublicOrderRefused`. */
+  observePublicOrderTicket(outcome: PublicOrderTicketOutcome) {
+    // Mesma politica de `observeQuoteQuota`: rotulo desconhecido nunca cria
+    // serie nova; cai no lado conservador e continua sendo contado.
+    const safeOutcome = PUBLIC_ORDER_TICKET_OUTCOMES.includes(outcome)
+      ? outcome
+      : 'refused';
+    this.publicOrderTickets.set(
+      safeOutcome,
+      (this.publicOrderTickets.get(safeOutcome) ?? 0) + 1,
+    );
+  }
+
+  /**
+   * UMA chamada incrementa as DUAS series.
+   *
+   * O total de recusas e a quebra por motivo sao o mesmo evento visto de duas
+   * alturas. Se cada uma tivesse um metodo proprio, bastaria um chamador
+   * esquecer um deles para o painel passar a mostrar "recusou 40, sendo 12 por
+   * teto horario" — e ninguem descobriria qual dos dois numeros esta errado.
+   */
+  observePublicOrderRefused(reason: PublicOrderRefusalReason) {
+    this.observePublicOrderTicket('refused');
+    const safeReason = PUBLIC_ORDER_REFUSAL_REASONS.includes(reason)
+      ? reason
+      : 'other';
+    this.publicOrderRefusals.set(
+      safeReason,
+      (this.publicOrderRefusals.get(safeReason) ?? 0) + 1,
+    );
+  }
+
+  /**
+   * O throttler por IP contou na memoria DESTE processo porque o Redis nao
+   * respondeu.
+   *
+   * Espelha `observeQuoteQuotaDegraded`, e existe pelo mesmo motivo: a
+   * degradacao e silenciosa por desenho (fechar o portao derrubaria toda rota
+   * protegida por causa de um contador), entao ela precisa aparecer em algum
+   * lugar. Com N instancias da API, 5 pedidos por 10 minutos por IP vira 5xN e
+   * nada mais no sistema denuncia isso — nem log, porque a linha de aviso e
+   * uma so por queda, e nem erro, porque o pedido segue normalmente.
+   */
+  observeRateLimitDegraded() {
+    this.rateLimitDegraded += 1;
   }
 
   observeInboxDelivery(
@@ -508,8 +610,49 @@ export class MetricsService {
     this.renderIntegrations(lines);
     this.renderInbox(lines);
     this.renderPublicQuoteQuota(lines);
+    this.renderPublicOrder(lines);
+    this.renderRateLimit(lines);
 
     return `${lines.join('\n')}\n`;
+  }
+
+  /**
+   * Todas as combinacoes saem SEMPRE, inclusive zeradas, pelo mesmo motivo das
+   * series da cota de cotacao: um alerta que nao encontra a serie nao consegue
+   * separar "nenhuma recusa" de "a metrica sumiu", e o silencio seria lido
+   * como saude — que e exatamente o estado em que este link publico estava.
+   */
+  private renderPublicOrder(lines: string[]) {
+    lines.push(
+      '# HELP restaurant_os_public_order_tickets_total Pedidos do link publico por desfecho: criado, recusado por teto agregado da filial ou recusado pelo operador na caixa de entrada.',
+      '# TYPE restaurant_os_public_order_tickets_total counter',
+    );
+    for (const outcome of PUBLIC_ORDER_TICKET_OUTCOMES) {
+      lines.push(
+        `restaurant_os_public_order_tickets_total${labelSet({ outcome })} ${
+          this.publicOrderTickets.get(outcome) ?? 0
+        }`,
+      );
+    }
+    lines.push(
+      '# HELP restaurant_os_public_order_refusals_total Quebra por motivo do desfecho "refused" da serie acima; a soma desta serie e igual ao rotulo outcome="refused".',
+      '# TYPE restaurant_os_public_order_refusals_total counter',
+    );
+    for (const reason of PUBLIC_ORDER_REFUSAL_REASONS) {
+      lines.push(
+        `restaurant_os_public_order_refusals_total${labelSet({ reason })} ${
+          this.publicOrderRefusals.get(reason) ?? 0
+        }`,
+      );
+    }
+  }
+
+  private renderRateLimit(lines: string[]) {
+    lines.push(
+      '# HELP restaurant_os_rate_limit_degraded_total Requisicoes cujo teto por IP foi contado na memoria do processo porque o Redis estava indisponivel; com N instancias o teto efetivo vira N vezes o configurado.',
+      '# TYPE restaurant_os_rate_limit_degraded_total counter',
+      `restaurant_os_rate_limit_degraded_total ${this.rateLimitDegraded}`,
+    );
   }
 
   /**

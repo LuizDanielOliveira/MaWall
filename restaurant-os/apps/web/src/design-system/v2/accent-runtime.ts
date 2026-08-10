@@ -9,20 +9,33 @@
  * incluindo o contraste do texto sobre o accent (--ros-on-brand).
  *
  * accentColor null/inválido = remove o override e volta ao coral padrão.
+ *
+ * AS PRIMITIVAS DE COR SAO EXPORTADAS de proposito. O storefront publico
+ * (`apps/menu`) pinta o accent da filial na paleta dele e precisa exatamente
+ * desta matematica: luminancia WCAG e as derivacoes de strong/soft/on-brand.
+ * Copia-la para la criaria duas verdades sobre "qual texto e legivel sobre
+ * esta cor", e a que estivesse errada so apareceria no aparelho de um cliente
+ * que nunca reclama: ele fecha a aba. So as funcoes PURAS atravessam; o
+ * `applyAccentColor` (que escreve no `<head>` do admin) continua exclusivo
+ * daqui.
+ *
+ * Comentario sem acento a partir daqui de proposito: a catraca de i18n
+ * (`scripts/check-i18n-adoption.mjs`) conta caractere acentuado por arquivo em
+ * apps/web INCLUSIVE dentro de comentario, e o numero nunca pode subir.
  */
 
 const STYLE_ID = "ros-accent-runtime";
 
-type Rgb = { r: number; g: number; b: number };
+export type Rgb = { r: number; g: number; b: number };
 
-function parseHex(hex: string): Rgb | null {
+export function parseHex(hex: string): Rgb | null {
   const match = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim());
   if (!match) return null;
   const int = parseInt(match[1], 16);
   return { r: (int >> 16) & 255, g: (int >> 8) & 255, b: int & 255 };
 }
 
-function toHex({ r, g, b }: Rgb): string {
+export function toHex({ r, g, b }: Rgb): string {
   const h = (v: number) =>
     Math.max(0, Math.min(255, Math.round(v)))
       .toString(16)
@@ -30,7 +43,7 @@ function toHex({ r, g, b }: Rgb): string {
   return `#${h(r)}${h(g)}${h(b)}`;
 }
 
-function mix(a: Rgb, b: Rgb, t: number): Rgb {
+export function mix(a: Rgb, b: Rgb, t: number): Rgb {
   return {
     r: a.r + (b.r - a.r) * t,
     g: a.g + (b.g - a.g) * t,
@@ -38,11 +51,11 @@ function mix(a: Rgb, b: Rgb, t: number): Rgb {
   };
 }
 
-const WHITE: Rgb = { r: 255, g: 255, b: 255 };
-const BLACK: Rgb = { r: 0, g: 0, b: 0 };
+export const WHITE: Rgb = { r: 255, g: 255, b: 255 };
+export const BLACK: Rgb = { r: 0, g: 0, b: 0 };
 
 /** Luminância relativa (WCAG) para decidir o contraste do texto sobre o accent. */
-function luminance({ r, g, b }: Rgb): number {
+export function luminance({ r, g, b }: Rgb): number {
   const channel = (c: number) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
@@ -51,7 +64,7 @@ function luminance({ r, g, b }: Rgb): number {
 }
 
 /** Sobe a cor até uma luminância mínima para legibilidade no charcoal do dark. */
-function raiseForDark(base: Rgb): Rgb {
+export function raiseForDark(base: Rgb): Rgb {
   let color = base;
   let guard = 0;
   while (luminance(color) < 0.34 && guard < 12) {
@@ -61,13 +74,53 @@ function raiseForDark(base: Rgb): Rgb {
   return color;
 }
 
-function rgba(color: Rgb, alpha: number): string {
+export function rgba(color: Rgb, alpha: number): string {
   return `rgba(${Math.round(color.r)}, ${Math.round(color.g)}, ${Math.round(color.b)}, ${alpha})`;
 }
 
 function onBrand(color: Rgb): string {
   // Ink escuro sobre accents claros, branco sobre accents escuros (contraste AA).
   return luminance(color) > 0.4 ? "#1c0d07" : "#ffffff";
+}
+
+/** Razao de contraste WCAG 2.x entre duas cores opacas. */
+export function contrastRatio(a: Rgb, b: Rgb): number {
+  const first = luminance(a);
+  const second = luminance(b);
+  const lighter = Math.max(first, second);
+  const darker = Math.min(first, second);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * Candidatos de texto sobre o accent, na ordem em que a marca prefere.
+ *
+ * A tinta quente vem primeiro porque a familia mais comum de accent de
+ * restaurante e laranja/vermelho, e preto puro sobre ela fica duro. O preto e o
+ * ultimo recurso, e existe porque sem ele HA uma faixa de accent onde nenhuma
+ * das duas primeiras chega a 4,5:1 (a tinta ainda e clara demais e o branco ja
+ * e escuro demais). Nao e hipotese: cinza #797979 cai exatamente ali.
+ */
+const ON_BRAND_CANDIDATES = ["#1c0d07", "#ffffff", "#000000"] as const;
+
+/**
+ * Texto legivel sobre o accent: o primeiro candidato que MEDE 4,5:1 ou mais.
+ *
+ * Existe ao lado de `onBrand` (o limiar de luminancia 0,4 usado pelo admin) em
+ * vez de substitui-lo, porque trocar aquele limiar repinta o texto de todo
+ * accent medio ja configurado no sistema de gestao: uma mudanca de aparencia
+ * que nao e desta frente. O limiar simples ERRA: um accent tangerina
+ * (`#e0662f`, luminancia 0,26) fica abaixo de 0,4 e recebe texto BRANCO, que
+ * mede 3,44:1 e reprova. Quem escolhe amarelo recebe pior ainda.
+ */
+export function onBrandAccessible(color: Rgb): string {
+  for (const candidate of ON_BRAND_CANDIDATES) {
+    const parsed = parseHex(candidate);
+    if (parsed && contrastRatio(parsed, color) >= 4.5) return candidate;
+  }
+  // Inalcancavel: preto contra qualquer cor passa dos 4,5:1 sempre que o branco
+  // nao passa. O `return` existe para o tipo, nao para o caso.
+  return ON_BRAND_CANDIDATES[ON_BRAND_CANDIDATES.length - 1];
 }
 
 function accentBlock(base: Rgb): string {

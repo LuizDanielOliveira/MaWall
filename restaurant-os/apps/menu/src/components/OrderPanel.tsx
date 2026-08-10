@@ -1,6 +1,6 @@
 import { money } from '../format';
 import type { CartLine } from '../state/cart';
-import type { MinimumOrderState } from '../state/menu-view';
+import type { MaximumOrderState, MinimumOrderState } from '../state/menu-view';
 import { t } from '../strings';
 
 /**
@@ -26,18 +26,30 @@ export function OrderPanel({
   onStepQuantity,
   onCheckout,
   onBrowse,
+  showTotals = true,
+  maximum,
 }: {
   lines: CartLine[];
   currency: string;
   subtotalCents: number;
   minimum: MinimumOrderState;
+  maximum?: MaximumOrderState;
   /** Loja fechada ou envio em curso. */
   disabled: boolean;
   onEdit: (index: number) => void;
   onRemove: (index: number) => void;
   onStepQuantity: (index: number, delta: 1 | -1) => void;
-  onCheckout: () => void;
+  /**
+   * Ausente = o CTA vive noutro lugar. É o caso do drawer do celular (o botão
+   * virou rodapé FIXO da camada, ver `OrderFooter`) e do resumo do checkout,
+   * que tem a própria barra de envio. Antes o CTA nascia sempre no fim do
+   * corpo rolável: com 6 a 8 itens — o pedido de família, o de maior ticket —
+   * ele nascia abaixo da dobra.
+   */
+  onCheckout?: () => void;
   onBrowse?: () => void;
+  /** O checkout já mostra subtotal, taxa e total; repetir confunde. */
+  showTotals?: boolean;
 }) {
   if (lines.length === 0) {
     return (
@@ -70,19 +82,27 @@ export function OrderPanel({
                   </span>
                 ) : null}
                 {line.note ? <em>{line.note}</em> : null}
+                {/*
+                  Editar e Remover eram texto de 0.75rem com `padding: 0` e
+                  0.4rem entre si: alvo real de ~16px, um deles DESTRUTIVO e
+                  encostado no outro. No celular, onde Remover só existe aqui
+                  dentro, errar o alvo é perder o item. O tamanho e o
+                  afastamento agora estão no CSS (`.shop-order__link`).
+                */}
                 <div className="shop-order__ops">
                   <button
                     type="button"
                     onClick={() => onEdit(index)}
                     className="shop-order__link"
+                    aria-label={t.cart.editNamed(line.name)}
                   >
                     {t.cart.edit}
                   </button>
-                  <span aria-hidden="true">·</span>
                   <button
                     type="button"
                     onClick={() => onRemove(index)}
                     className="shop-order__link is-danger"
+                    aria-label={t.cart.removeNamed(line.name)}
                   >
                     {t.cart.remove}
                   </button>
@@ -105,26 +125,90 @@ export function OrderPanel({
         ))}
       </ul>
 
-      <div className="shop-order__totals">
-        <div className="shop-order__row">
-          <span>{t.cart.subtotal}</span>
-          <strong>{money(subtotalCents, currency)}</strong>
+      {showTotals ? (
+        <div className="shop-order__totals">
+          <div className="shop-order__row">
+            <span>{t.cart.subtotal}</span>
+            <strong>{money(subtotalCents, currency)}</strong>
+          </div>
         </div>
-      </div>
+      ) : null}
 
-      {minimum.required ? <MinimumProgress minimum={minimum} currency={currency} /> : null}
+      {onCheckout ? (
+        <OrderFooter
+          minimum={minimum}
+          maximum={maximum}
+          currency={currency}
+          disabled={disabled}
+          onCheckout={onCheckout}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Progresso do mínimo + CTA, como uma peça só.
+ *
+ * São uma peça porque respondem à mesma pergunta ("dá para continuar?") e
+ * porque é assim que os dois viajam juntos para o rodapé FIXO da camada da
+ * sacola, onde o cliente os vê sem rolar. Separá-los deixaria o botão dizendo
+ * "Faltam R$ 8,00" com a barra de progresso perdida no fim da lista.
+ */
+export function OrderFooter({
+  minimum,
+  maximum,
+  currency,
+  disabled,
+  onCheckout,
+}: {
+  minimum: MinimumOrderState;
+  /**
+   * Os tetos do link. Ausente = a loja está apontando para uma API que ainda
+   * não os publica, e nesse caso nada é bloqueado aqui — o servidor continua
+   * sendo a autoridade, exatamente como antes.
+   */
+  maximum?: MaximumOrderState;
+  currency: string;
+  disabled: boolean;
+  onCheckout: () => void;
+}) {
+  const over = maximum?.blocked ? maximum : null;
+  return (
+    <>
+      {minimum.required && !over ? (
+        <MinimumProgress minimum={minimum} currency={currency} />
+      ) : null}
+
+      {/* O teto explica a si mesmo ACIMA do botão, com o número que o cliente
+          precisa tirar. O botão sozinho diria "tire R$ 42,00" sem dizer de
+          onde veio o limite. */}
+      {over ? (
+        <p className="shop-min__over" role="status">
+          {over.reason === 'total'
+            ? t.cart.overTotalHint(
+                money(over.maxTotalCents, currency),
+                money(over.overCents, currency),
+              )
+            : t.cart.overItemsHint(over.maxItems)}
+        </p>
+      ) : null}
 
       <button
         type="button"
         className="shop-btn shop-btn--primary shop-order__cta"
         onClick={onCheckout}
-        disabled={disabled || !minimum.reached}
+        disabled={disabled || !minimum.reached || !!over}
       >
-        {minimum.reached
-          ? t.cart.checkout
-          : t.cart.missing(money(minimum.missingCents, currency))}
+        {over
+          ? over.reason === 'total'
+            ? t.cart.overTotal(money(over.overCents, currency))
+            : t.cart.overItems(over.overItems)
+          : minimum.reached
+            ? t.cart.checkout
+            : t.cart.missing(money(minimum.missingCents, currency))}
       </button>
-    </div>
+    </>
   );
 }
 
@@ -217,12 +301,14 @@ export function MobileOrderBar({
   subtotalCents,
   currency,
   minimum,
+  maximum,
   onOpen,
 }: {
   count: number;
   subtotalCents: number;
   currency: string;
   minimum: MinimumOrderState;
+  maximum?: MaximumOrderState;
   onOpen: () => void;
 }) {
   if (count === 0) return null;
@@ -235,7 +321,16 @@ export function MobileOrderBar({
         <span className="shop-orderbar__count">{count}</span>
         <span className="shop-orderbar__label">
           {t.cart.view}
-          {!minimum.reached ? (
+          {/* A barra é o único lugar do cardápio que mostra o estado da sacola
+              sem abri-la. Se ela some com o teto estourado, o cliente continua
+              somando itens e só descobre o limite ao tocar em Continuar. */}
+          {maximum?.blocked ? (
+            <em>
+              {maximum.reason === 'total'
+                ? t.cart.overTotal(money(maximum.overCents, currency))
+                : t.cart.overItems(maximum.overItems)}
+            </em>
+          ) : !minimum.reached ? (
             <em>{t.cart.minMissing(money(minimum.missingCents, currency))}</em>
           ) : null}
         </span>

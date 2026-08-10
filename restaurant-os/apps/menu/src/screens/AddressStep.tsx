@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ShopError, type Coordinate, type Quote } from '../api';
+import { describeWait } from '../format';
 import type { QuoteAsk, QuoteMemory } from '../state/quote-session';
 import { money, t } from '../strings';
+import { BlockedArrow } from './CheckoutScreen';
 
 /**
  * Rascunho do endereco.
@@ -52,6 +54,21 @@ function keyOf(form: AddressForm) {
   return JSON.stringify(payloadOf(form));
 }
 
+/**
+ * O que MUDA a taxa: CEP, numero, pino e GPS.
+ *
+ * Complemento e referencia entram no ticket e nao no calculo — cotar por causa
+ * deles gastaria o orcamento pago da loja para receber a mesma taxa de volta.
+ */
+function quoteKeyOf(form: AddressForm) {
+  return JSON.stringify([
+    form.postalCode,
+    form.number.trim(),
+    form.pin,
+    form.gps,
+  ]);
+}
+
 export function AddressStep({
   slug,
   currency,
@@ -99,6 +116,14 @@ export function AddressStep({
     formRef.current = form;
   }, [form]);
 
+  // O que ja foi PERGUNTADO ao servidor, mesmo que a resposta tenha falhado.
+  // E o que impede o blur de repetir a mesma cotacao: sem isso, sair e voltar
+  // ao campo do numero queimaria uma consulta paga por toque.
+  const askedRef = useRef<string | null>(null);
+  const postalRef = useRef<HTMLInputElement | null>(null);
+  const numberRef = useRef<HTMLInputElement | null>(null);
+  const outOfRangeRef = useRef<HTMLDivElement | null>(null);
+
   const patch = useCallback((fields: Partial<AddressForm>) => {
     setForm((current) => ({ ...current, ...fields }));
   }, []);
@@ -107,6 +132,7 @@ export function AddressStep({
     async (current: AddressForm): Promise<Quote | null> => {
       const mine = ++attempt.current;
       const key = keyOf(current);
+      askedRef.current = quoteKeyOf(current);
       setLoading(true);
       try {
         const result = await memory.quote(
@@ -138,9 +164,20 @@ export function AddressStep({
               hint: t.address.postalCodeUnknownHint,
             });
           } else if (caught.status === 429) {
+            // A janela deste teto e de DEZ minutos. A frase antiga mandava
+            // "aguarde alguns segundos": o cliente obedecia, falhava de novo e
+            // desistia achando que o site tinha quebrado. Quando o servidor
+            // declara `Retry-After`, e o numero DELE que vai para a tela; sem
+            // declaracao, a frase nao inventa tempo nenhum.
             setError({
               title: t.address.quoteTooMany,
-              hint: t.address.quoteTooManyHint,
+              hint:
+                caught.retryAfterSeconds === null
+                  ? t.address.quoteTooManyHint
+                  : t.address.quoteTooManyWait(
+                      describeWait(caught.retryAfterSeconds),
+                    ),
+              pickup: true,
             });
           } else if (caught.status === 503) {
             // Teto agregado da LOJA (DELIVERY_QUOTE_QUOTA_EXCEEDED). Quando o
@@ -178,19 +215,26 @@ export function AddressStep({
     [slug, memory],
   );
 
-  // Dispara sozinho no que MUDA o resultado: CEP, numero, pino e GPS.
-  // Complemento e referencia nao mexem em taxa nem em coordenada — cotar a cada
-  // tecla deles gastaria o teto de consultas da loja por nada. Eles entram na
-  // cotacao final, disparada na confirmacao.
-  const autoKey = JSON.stringify([
-    form.postalCode,
-    form.number.trim(),
-    form.pin,
-    form.gps,
-  ]);
+  /**
+   * O disparo automatico agora e por CONCLUSAO, nao por pausa de digitacao.
+   *
+   * Antes toda mudanca de CEP, numero, pino ou GPS agendava uma cotacao 420 ms
+   * depois de o dedo parar. Digitar "1578" com uma hesitacao no meio ja eram
+   * duas consultas; corrigir o numero, quatro. O teto do servidor e de 20 por
+   * IP a cada dez minutos e a cota paga da loja e de 240 por hora — o cliente
+   * queimava o orcamento de um endereco so e depois levava um bloqueio que nao
+   * era dele.
+   *
+   * Aqui sobram os gatilhos que sao DECISAO e nao rascunho: o CEP completo (8
+   * digitos e um fato, nao uma pausa), o pino confirmado e a leitura de GPS. O
+   * numero da casa saiu daqui e passou a cotar no BLUR — ver o campo. O debounce
+   * continua curto porque estes tres ja nao repetem.
+   */
+  const autoKey = JSON.stringify([form.postalCode, form.pin, form.gps]);
 
   useEffect(() => {
     if (form.postalCode.length !== 8) return;
+    if (askedRef.current === quoteKeyOf(formRef.current)) return;
     const timer = setTimeout(() => {
       void runQuote(formRef.current);
     }, 420);
@@ -199,6 +243,21 @@ export function AddressStep({
     // a cada tecla do complemento.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoKey, runQuote]);
+
+  /**
+   * Cota quando o cliente TERMINA o numero.
+   *
+   * Sair do campo e o sinal mais barato de "acabei de digitar" que existe no
+   * celular: ele acontece ao tocar no proximo campo, no botao ou em qualquer
+   * lugar da tela. Uma cotacao por numero digitado, em vez de uma por hesitacao.
+   */
+  function quoteOnBlur() {
+    const current = formRef.current;
+    if (loading) return;
+    if (current.postalCode.length !== 8 || !current.number.trim()) return;
+    if (askedRef.current === quoteKeyOf(current)) return;
+    void runQuote(current);
+  }
 
   function requestLocation() {
     if (!('geolocation' in navigator)) {
@@ -261,11 +320,17 @@ export function AddressStep({
   return (
     <form className="shop-wrap" onSubmit={handleSubmit} noValidate>
       <div style={{ paddingTop: '1.25rem' }}>
-        <h2 className="shop-section__title">{t.address.title}</h2>
+        {/* `h1`, e nao `h2`: e o titulo DESTE passo, e e para ele que o foco
+            vai na troca de tela. Um `h2` solto deixava a pagina sem cabecalho
+            de nivel 1 no unico passo em que o cabecalho da loja nao aparece. */}
+        <h1 className="shop-section__title" data-step-title="address" tabIndex={-1}>
+          {t.address.title}
+        </h1>
 
         <label className="shop-field">
           <span className="shop-field__label">{t.address.postalCodeLabel}</span>
           <input
+            ref={postalRef}
             type="text"
             inputMode="numeric"
             autoComplete="postal-code"
@@ -299,6 +364,7 @@ export function AddressStep({
         <label className="shop-field">
           <span className="shop-field__label">{t.address.numberLabel}</span>
           <input
+            ref={numberRef}
             type="text"
             inputMode="numeric"
             enterKeyHint="next"
@@ -306,6 +372,7 @@ export function AddressStep({
             onChange={(event) =>
               patch({ number: event.target.value.slice(0, 12) })
             }
+            onBlur={quoteOnBlur}
             placeholder={t.address.numberPlaceholder}
           />
         </label>
@@ -386,7 +453,7 @@ export function AddressStep({
         ) : null}
 
         {quote && !withinRange ? (
-          <div className="shop-note" role="status">
+          <div className="shop-note" role="status" ref={outOfRangeRef} tabIndex={-1}>
             <strong>{t.address.outOfRange}</strong> {t.address.outOfRangeHint}
             <button
               type="button"
@@ -433,16 +500,46 @@ export function AddressStep({
 
       <div className="shop-bar">
         <div className="shop-bar__inner">
-          {/* Bloqueio EXPLICADO, no mesmo padrao do pedido minimo: o slot do CTA
-              vira a frase que diz o que falta. */}
+          {/*
+            Bloqueio EXPLICADO, no mesmo padrao do pedido minimo: o slot do CTA
+            vira a frase que diz o que falta — e agora LEVA ate ela. Os dois
+            eram `<p>` inertes com a aparencia exata de um botao desabilitado
+            (`cursor: default` incluso): o cliente tocava, nada acontecia, e ele
+            ficava sem saber se era o CEP, o numero, ou o site.
+          */}
           {!complete ? (
-            <p className="shop-btn shop-btn--blocked" role="status">
+            <button
+              type="button"
+              className="shop-btn shop-btn--blocked"
+              onClick={() => {
+                // Leva ao campo que FALTA, e nao ao primeiro da tela: mandar
+                // quem ja digitou o CEP de volta para o CEP nao diz nada.
+                const alvo =
+                  form.postalCode.length === 8 ? numberRef : postalRef;
+                alvo.current?.scrollIntoView({ block: 'center' });
+                alvo.current?.focus();
+              }}
+              aria-label={t.address.needPostalCodeAction}
+            >
               {t.address.needPostalCode}
-            </p>
+              <BlockedArrow />
+            </button>
           ) : quote && !withinRange ? (
-            <p className="shop-btn shop-btn--blocked" role="status">
+            <button
+              type="button"
+              className="shop-btn shop-btn--blocked"
+              onClick={() => {
+                // A saida ja existe na tela — "Mudar para retirada" dentro do
+                // aviso. O toque leva ate ela em vez de decidir pelo cliente:
+                // trocar a modalidade sozinho seria mexer no pedido dele.
+                outOfRangeRef.current?.scrollIntoView({ block: 'center' });
+                outOfRangeRef.current?.focus();
+              }}
+              aria-label={t.address.outOfRangeAction}
+            >
               {t.address.outOfRange}
-            </p>
+              <BlockedArrow />
+            </button>
           ) : (
             <button
               type="submit"

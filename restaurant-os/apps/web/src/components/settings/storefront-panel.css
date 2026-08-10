@@ -10,6 +10,18 @@
   display: grid;
   gap: 1.25rem;
   max-width: 44rem;
+
+  /*
+   * PISO DE TOQUE — 44px, e o `max()` e o que garante que ele seja um PISO.
+   *
+   * `--ros-control-md` vale 2.75rem (44px) na densidade que este app usa, mas
+   * cai para 2.375rem (38px) sob `data-density="compact"`. Escrever so o token
+   * deixaria o piso a merce de um atributo herdado de qualquer ancestral; o
+   * `max()` permite que a densidade AUMENTE o alvo e nunca que ela o encolha
+   * abaixo do minimo. Os controles desta tela sao usados com o dedo, em pe,
+   * com o restaurante cheio.
+   */
+  --sfp-touch: max(44px, var(--ros-control-md));
 }
 
 .sfp__loading {
@@ -111,7 +123,7 @@
 .sfp__slug input {
   flex: 1;
   min-width: 6rem;
-  min-height: 2.5rem;
+  min-height: var(--sfp-touch);
   padding: 0 0.75rem;
   border: none;
   background: transparent;
@@ -151,7 +163,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.4375rem;
-  min-height: 2.5rem;
+  min-height: var(--sfp-touch);
   padding: 0 0.875rem;
   border: 1px solid transparent;
   border-radius: var(--ros-radius-sm);
@@ -201,7 +213,12 @@
 
 .sfp__switch input {
   position: absolute;
-  inset: 0;
+  /*
+   * O trilho tem 26px de altura por desenho, e 26px nao e alvo de dedo. A
+   * caixa clicavel — que e invisivel — se estende 9px para cima e para baixo,
+   * chegando aos 44px do piso sem mudar um pixel do que se ve.
+   */
+  inset: -9px 0;
   opacity: 0;
   margin: 0;
   cursor: pointer;
@@ -274,7 +291,7 @@
 .sfp__number input {
   flex: 1;
   min-width: 3rem;
-  min-height: 2.5rem;
+  min-height: var(--sfp-touch);
   padding: 0 0.75rem;
   border: none;
   background: transparent;
@@ -290,7 +307,7 @@
 /* ── Aviso e enderecos antigos ────────────────────────────────────────── */
 
 .sfp__block > .sfp__field input[type="text"] {
-  min-height: 2.5rem;
+  min-height: var(--sfp-touch);
   padding: 0 0.75rem;
   border: 1px solid var(--ros-border);
   border-radius: var(--ros-radius-sm);
@@ -317,4 +334,480 @@
   color: var(--ros-ink-muted);
   font-family: var(--ros-font-mono);
   font-size: 0.75rem;
+}
+
+/* ── Titulos internos de bloco ────────────────────────────────────────── */
+
+.sfp__section-head h4,
+.sfp__section-head h5 {
+  margin: 0 0 0.25rem;
+  font-family: var(--ros-font-display);
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.sfp__section-head--sub {
+  margin-top: 0.25rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--ros-border);
+}
+
+.sfp__section-head--sub h5 {
+  font-size: 0.9375rem;
+}
+
+/* ── Notas e campos de texto ──────────────────────────────────────────── */
+
+/*
+ * `-strong` sobre `-soft`, nunca `--ros-ink-muted`.
+ *
+ * O cinza suave mede 4,49:1 sobre o amarelo-claro e 4,38:1 sobre o
+ * vermelho-claro no tema claro — os dois REPROVAM em texto. O par forte/suave
+ * da mesma familia mede 5,43:1 e 5,67:1, e continua passando no tema escuro
+ * (7,20:1 e 5,31:1). Medido pela formula WCAG, nao pelo olho.
+ */
+.sfp__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.sfp__note svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+
+.sfp__note--warn {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.sfp__input,
+.sfp__textarea {
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-ink);
+  font: inherit;
+}
+
+.sfp__input {
+  min-height: var(--sfp-touch);
+  font-family: var(--ros-font-mono);
+  font-size: 0.875rem;
+}
+
+.sfp__textarea {
+  min-height: calc(var(--sfp-touch) * 2);
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.sfp__input:focus-visible,
+.sfp__textarea:focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 1px;
+}
+
+.sfp__input[aria-invalid="true"] {
+  border-color: var(--ros-warning-strong);
+}
+
+.sfp__counter {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Previa da identidade (PZ1) ───────────────────────────────────────── */
+
+/*
+ * A previa fica sobre o CANVAS e nao sobre a superficie do bloco: ela e outro
+ * contexto — a tela do cliente, nao a tela de configuracao — e um degrau de
+ * profundidade diz isso sem precisar de moldura de celular desenhada.
+ */
+.sfp__preview {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-canvas);
+}
+
+.sfp__preview-tag {
+  color: var(--ros-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.sfp__preview-frame {
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  overflow: hidden;
+}
+
+/* 1200x630 e o recorte que aplicativo de mensagem usa. A previa mostra a
+   MESMA proporcao para o dono nao escolher a foto errada. */
+.sfp__preview-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1200 / 630;
+  max-height: 11rem;
+  background: var(--ros-surface-soft);
+}
+
+.sfp__preview-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sfp__preview-empty {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+}
+
+/*
+ * A LINHA SOBE, E NAO A MARCA.
+ *
+ * Puxar so a marca com `margin-top` negativo nao funcionava: com
+ * `align-items: flex-end` o alinhamento pela base cancelava a subida e a marca
+ * ficava 6px ABAIXO da capa, encostada nela. Quem sobe e a faixa inteira, e o
+ * texto compensa com o proprio respiro — assim a marca atravessa a borda da
+ * capa como atravessa na loja.
+ */
+.sfp__preview-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-top: -1.25rem;
+  padding: 0 0.875rem 0.875rem;
+}
+
+.sfp__preview-mark {
+  flex: none;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: var(--ros-radius-sm);
+  border: 2px solid var(--ros-surface);
+  object-fit: cover;
+  background: var(--ros-surface-soft);
+}
+
+/* O MESMO fallback da loja: iniciais no campo de cor da marca. */
+.sfp__preview-mark.is-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-family: var(--ros-font-display);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.sfp__preview-text {
+  min-width: 0;
+  padding-top: 1.75rem;
+}
+
+.sfp__preview-text strong {
+  display: block;
+  font-family: var(--ros-font-display);
+  font-size: 1.0625rem;
+  letter-spacing: -0.015em;
+}
+
+.sfp__preview-text p {
+  margin: 0.1875rem 0 0;
+  color: var(--ros-ink);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.sfp__preview-missing {
+  color: var(--ros-ink-muted) !important;
+  font-style: italic;
+}
+
+/* ── Modo defensivo (AF6) ─────────────────────────────────────────────── */
+
+/*
+ * A FAIXA VERMELHA E DELIBERADA, e nao "isto vai apagar alguma coisa".
+ *
+ * Vermelho aqui e a cor do alarme de incendio: o controle da emergencia, nao o
+ * controle destrutivo. O botao que de fato tira a loja do ar e o "Link
+ * publicado" la embaixo — este aperta os freios e mantem a loja vendendo.
+ * Quando o conjunto ja esta aplicado a faixa vira verde, porque nesse momento a
+ * mensagem deixa de ser "aja" e passa a ser "esta protegido".
+ */
+.sfp__shield {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.875rem;
+  padding: 0.875rem;
+  border: 1px solid var(--ros-danger);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-danger-soft);
+}
+
+.sfp__shield[data-applied="yes"] {
+  border-color: var(--ros-success);
+  background: var(--ros-success-soft);
+}
+
+.sfp__shield-text {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.sfp__shield-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  color: var(--ros-danger-strong);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.sfp__shield[data-applied="yes"] .sfp__shield-title {
+  color: var(--ros-success-strong);
+}
+
+/* Dentro da faixa tingida o texto de apoio sobe para a tinta cheia: o cinza
+   suave reprova sobre os fundos `-soft` no tema claro (4,38:1 e 4,45:1). */
+.sfp__shield .sfp__hint {
+  color: var(--ros-ink);
+}
+
+.sfp__shield-what {
+  margin: 0.375rem 0 0;
+  color: var(--ros-ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.sfp__shield-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 14rem;
+}
+
+/*
+ * O ALVO DA URGENCIA. Mais alto que os outros botoes da tela de proposito:
+ * quem chega aqui no meio de um ataque acerta pelo tamanho, sem ler.
+ *
+ * `--ros-danger-strong` no fundo e `--ros-surface` na letra funcionam nos DOIS
+ * temas com uma declaracao so: claro da branco sobre vinho (7,12:1), escuro da
+ * grafite sobre salmao (6,69:1). O par anda junto, que e a licao que o CTA do
+ * garcom pagou caro.
+ */
+.sfp__btn--shield {
+  min-height: max(52px, var(--ros-control-lg));
+  padding: 0 1.125rem;
+  background: var(--ros-danger-strong);
+  color: var(--ros-surface);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.sfp__btn:focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 2px;
+}
+
+/* ── Tetos (AF6) ──────────────────────────────────────────────────────── */
+
+.sfp__capgroup {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.sfp__capgroup-title {
+  color: var(--ros-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.sfp__cap {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-left-width: 3px;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+}
+
+/* O teto que, em zero, FECHA a loja recebe marca propria — e a informacao que
+   o dono nao pode descobrir no dia do ataque. */
+.sfp__cap[data-zero="stops"] {
+  border-left-color: var(--ros-danger);
+}
+
+.sfp__cap[data-zero="noChange"] {
+  border-left-color: var(--ros-warning);
+}
+
+.sfp__cap[data-zero="off"] {
+  border-left-color: var(--ros-border-strong);
+}
+
+.sfp__cap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.sfp__cap-label {
+  flex: 1 1 10rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.sfp__cap-head .sfp__number {
+  flex: 0 0 auto;
+  width: 9.5rem;
+}
+
+.sfp__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1875rem 0.5rem;
+  border-radius: var(--ros-radius-pill);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--ros-surface);
+  color: var(--ros-ink-muted);
+}
+
+.sfp__badge[data-tone="stops"] {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.sfp__badge[data-tone="noChange"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+/*
+ * "Quando fecha" e "Com 0" ficam SEMPRE visiveis, um sob o outro.
+ *
+ * A alternativa obvia era esconder as duas atras de um "saiba mais". Mas
+ * informacao que so aparece depois de um clique e informacao que ninguem le na
+ * hora certa — e a hora certa aqui e antes de digitar, nao depois.
+ */
+.sfp__cap-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.1875rem 0.5rem;
+  margin: 0.125rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.sfp__cap-facts dt {
+  color: var(--ros-ink-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding-top: 0.1875rem;
+  white-space: nowrap;
+}
+
+.sfp__cap-facts dd {
+  margin: 0;
+  color: var(--ros-ink);
+}
+
+.sfp__range {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sfp__range.is-invalid {
+  color: var(--ros-danger-strong);
+  font-weight: 650;
+}
+
+.sfp__hint--inert {
+  font-style: italic;
+}
+
+/* ── Consumo da hora corrente ─────────────────────────────────────────── */
+
+.sfp__quota {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.sfp__quota-track {
+  flex: 1 1 7rem;
+  height: 0.5rem;
+  min-width: 5rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-border-strong);
+  overflow: hidden;
+}
+
+.sfp__quota-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-brand-action);
+}
+
+.sfp__quota-text {
+  color: var(--ros-ink);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Telas estreitas ──────────────────────────────────────────────────── */
+
+@media (max-width: 560px) {
+  .sfp__cap-head .sfp__number {
+    width: 100%;
+  }
+
+  .sfp__btn--shield {
+    width: 100%;
+  }
 }

@@ -20,6 +20,7 @@ import { ChannelAvailabilityService } from '../integrations/channel-availability
 import { RealtimeService } from '../realtime/realtime.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
+import { ReorderProductsDto } from './dto/reorder-products.dto';
 import { UpdateProductAvailabilityDto } from './dto/update-product-availability.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { UpdateProductModifierGroupsDto } from './dto/update-product-modifier-groups.dto';
@@ -114,7 +115,54 @@ export class ProductsService {
 
     const products = await this.prisma.product.findMany({
       where,
-      orderBy: [{ category: { sortOrder: 'asc' } }, { name: 'asc' }],
+      /**
+       * A MESMA ordem do cardápio público, e não uma ordem só do admin.
+       *
+       * Esta é a lista onde o dono ARRASTA os cards. Se ela ordenasse por nome
+       * enquanto o link público ordena por `sortOrder`, arrastar produziria um
+       * efeito que a própria tela não mostra: o operador não conseguiria
+       * conferir o que fez, e a lição que ele tira é que a tela mente. Duas
+       * ordens para a mesma lista custam a confiança na tela inteira.
+       *
+       * `category.sortOrder` continua na frente porque é a curadoria de SEÇÃO,
+       * e ela emoldura a de item — é a mesma precedência que o cardápio público
+       * monta (categorias ordenadas, produtos dentro delas). O nome fecha como
+       * desempate pelo mesmo contrato de migração: com todos os produtos em
+       * `sortOrder: 0`, nada muda de lugar.
+       *
+       * OS OUTROS LEITORES DO CATÁLOGO, decididos um a um (busca por `orderBy`
+       * em consultas de `product`):
+       *
+       * - `categories.service.ts` (`findOne`): SEGUE a curadoria. É a mesma
+       *   lista — os produtos de uma categoria — vista por outra rota.
+       * - `public-store/public-menu.service.ts`: SEGUE a curadoria. É a razão
+       *   de o campo existir.
+       * - `partner-api/partner-query.service.ts`: NÃO segue. Ordena por
+       *   `createdAt, id` porque é a chave do cursor de paginação; trocá-la
+       *   quebraria a paginação, e ninguém lê aquele endpoint como vitrine.
+       * - `integrations/catalog-publication.service.ts`: NÃO segue hoje.
+       *   Ordena por `name, id` para estabilizar o fingerprint do cardápio
+       *   publicado no marketplace — reordenar a vitrine passaria a gerar
+       *   publicação nova. Decisão do dono daquele módulo, anotada aqui porque
+       *   é o único outro lugar onde a ordem CHEGA ao cliente final.
+       * - `integrations/integration-reconciliation.service.ts`: NÃO segue.
+       *   `isActive desc, name asc` é lista de CONFERÊNCIA, onde se procura um
+       *   nome; alfabético é o que se procura.
+       * - `kitchen-stations.service.ts` (`findOne`): NÃO segue, e é o caso que
+       *   mais parece com o de `categories` — mesma forma de consulta, decisão
+       *   oposta. A pergunta ali é "quais itens saem por esta estação?", e ela
+       *   se responde procurando um nome numa lista; estação não é seção de
+       *   cardápio e ninguém a exibe para cliente. Alfabético é o que se
+       *   procura.
+       * - `menu-intel`, `kitchen-ranking`, `menu-stock`, `direct-order`: NÃO
+       *   seguem. Nenhuma é vitrine — são busca por chave, diagnóstico ou
+       *   ranking pela métrica própria de cada uma.
+       */
+      orderBy: [
+        { category: { sortOrder: 'asc' } },
+        { sortOrder: 'asc' },
+        { name: 'asc' },
+      ],
       select: {
         // Receita SÓ para o custo — a tela do cardápio calculava a margem a
         // partir de `costCents` cru e mostrava "sem custo" para todo prato com
@@ -147,6 +195,9 @@ export class ProductsService {
         preparationTimeMinutes: true,
         isActive: true,
         isAvailable: true,
+        // Sai no payload porque é a tela que reordena: sem o número, a lista
+        // chega ordenada e o operador não tem como saber por quê.
+        sortOrder: true,
         createdAt: true,
         updatedAt: true,
         category: {
@@ -286,6 +337,8 @@ export class ProductsService {
       costCents: dto.costCents ?? 0,
       // Tempo de preparo nunca nulo: alimenta o timer da cozinha/bar.
       preparationTimeMinutes: dto.preparationTimeMinutes ?? 10,
+      // Mesmo default da coluna: produto novo entra empatado e o nome desempata.
+      sortOrder: dto.sortOrder ?? 0,
       isActive,
       isAvailable: isActive ? (dto.isAvailable ?? true) : false,
     };
@@ -372,6 +425,7 @@ export class ProductsService {
     if (dto.preparationTimeMinutes !== undefined) {
       data.preparationTimeMinutes = dto.preparationTimeMinutes;
     }
+    if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
     if (dto.isActive !== undefined) {
       data.isActive = dto.isActive;
       if (!dto.isActive && dto.isAvailable === undefined) {
@@ -520,6 +574,139 @@ export class ProductsService {
     );
 
     return product;
+  }
+
+  /**
+   * REORDENA A VITRINE de uma categoria — a lista INTEIRA, numa escrita só.
+   *
+   * POR QUE NÃO UMA CHAMADA POR PRODUTO. A alternativa óbvia era só deixar o
+   * `sortOrder` no `PATCH /products/:id` e mandar uma requisição por card
+   * arrastado. Esse campo existe e continua existindo (serve para "coloque
+   * este item na posição 3"), mas ele não é o caminho da reordenação, por três
+   * razões que não são de estilo:
+   *
+   * 1. ESTADO INTERMEDIÁRIO INCOERENTE, e ele é PÚBLICO. Arrastar um card para
+   *    o topo de uma lista de vinte renumera os vinte. Vinte requisições
+   *    independentes significam que, entre a terceira e a quarta, existe uma
+   *    vitrine com dois produtos na mesma posição — e ela é servida a quem
+   *    abrir o link naquele instante, porque `GET /public/.../menu` lê o banco,
+   *    não espera o operador terminar.
+   * 2. FALHA PARCIAL SEM VOLTA. A quinta requisição cai (Wi-Fi do salão, 429 do
+   *    throttler). A tela mostra a ordem nova, o banco tem metade dela, e nada
+   *    no sistema sabe qual das duas é a verdade — nem o operador, que viu a
+   *    tela certa.
+   * 3. CONCORRÊNCIA SILENCIOSA. Dois gerentes reordenando a mesma categoria
+   *    produzem um intercalamento que nenhum dos dois pediu.
+   *
+   * Então a rota recebe a ordem inteira e a aplica numa transação: ou a
+   * categoria toda muda, ou nada muda.
+   *
+   * POR QUE O CONJUNTO PRECISA SER EXATO. A lista enviada tem de conter todos
+   * os produtos da categoria e mais nenhum. Aceitar um subconjunto seria
+   * reintroduzir pela porta dos fundos o problema (1): os produtos de fora
+   * ficariam com o `sortOrder` antigo, empatando com as posições novas, e a
+   * ordem final seria decidida pelo desempate alfabético em pedaços aleatórios
+   * da lista. Quando o conjunto não bate, alguém criou, apagou ou moveu de
+   * categoria um produto enquanto a tela estava aberta: é 409, a tela recarrega
+   * e o operador decide de novo com a lista certa. Isso inclui os INATIVOS — a
+   * tela precisa mandar todos, não só os que estão à venda hoje.
+   *
+   * RBAC e escopo: `product.manage`, o mesmo de qualquer outra escrita de
+   * produto, e todo `where` carrega `tenantId`/`branchId` — inclusive os de
+   * dentro da transação, onde os ids já foram validados. Repetir o escopo ali
+   * não é redundância: é o que mantém a garantia caso a validação acima mude.
+   */
+  async reorder(user: JwtPayload, dto: ReorderProductsDto) {
+    const branchId = this.getBranchId(user);
+    const categoryId = dto.categoryId ?? null;
+
+    if (categoryId) {
+      await this.validateCategory(user.tenantId, branchId, categoryId);
+    }
+
+    // A checagem de duplicata mora AQUI, e não só no `@ArrayUnique` do DTO: o
+    // serviço é chamado direto por testes e pode ser chamado por outro caminho
+    // interno amanhã, e um id repetido faria dois produtos brigarem pela mesma
+    // posição com o vencedor decidido pela ordem de execução.
+    const unique = new Set(dto.productIds);
+    if (unique.size !== dto.productIds.length) {
+      throw new BadRequestException(
+        'A lista repete o mesmo produto mais de uma vez',
+      );
+    }
+
+    const current = await this.prisma.product.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        categoryId,
+      },
+      select: { id: true, name: true, sortOrder: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+
+    const known = new Set(current.map((product) => product.id));
+    if (dto.productIds.some((id) => !known.has(id))) {
+      throw new BadRequestException(
+        'A lista contém produto que não pertence a esta categoria nesta filial',
+      );
+    }
+
+    if (dto.productIds.length !== current.length) {
+      throw new ConflictException(
+        `A categoria tem ${current.length} produto(s) e a lista enviada tem ${dto.productIds.length}. Recarregue o cardápio: o conjunto mudou enquanto a tela estava aberta.`,
+      );
+    }
+
+    // A POSIÇÃO NO ARRAY VIRA O NÚMERO. O cliente envia ordem, não números:
+    // números vindos da tela seriam uma segunda fonte de verdade sobre a mesma
+    // coisa, e bastaria um arrasto para as duas divergirem.
+    await this.prisma.$transaction(
+      dto.productIds.map((id, index) =>
+        this.prisma.product.updateMany({
+          where: {
+            id,
+            tenantId: user.tenantId,
+            branchId,
+            categoryId,
+          },
+          data: { sortOrder: index },
+        }),
+      ),
+    );
+
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'product.reordered',
+      // A entidade alterada é a ORDEM de uma categoria, não um produto: um log
+      // por produto transformaria um arrasto em vinte linhas de trilha e
+      // esconderia a única coisa que aconteceu.
+      entity: 'Category',
+      entityId: categoryId,
+      before: this.toJson(current),
+      after: this.toJson(
+        dto.productIds.map((id, index) => ({ id, sortOrder: index })),
+      ),
+      metadata: this.toJson({ categoryId }),
+    });
+
+    this.realtimeService.emitToBranch(
+      user.tenantId,
+      branchId,
+      'product.reordered',
+      { categoryId, productIds: dto.productIds },
+    );
+    this.realtimeService.emitToBranch(user.tenantId, branchId, 'menu.updated', {
+      entity: 'product_order',
+      categoryId,
+    });
+
+    // Devolve a lista relida do banco, e não um "ok": a tela troca o estado
+    // otimista pela verdade do servidor sem uma segunda requisição, e é o mesmo
+    // formato que ela já consome em `GET /products`.
+    return this.findAll(user, { categoryId: categoryId ?? 'none' });
   }
 
   async getModifierGroups(user: JwtPayload, id: string) {

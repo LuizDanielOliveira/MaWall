@@ -8,6 +8,21 @@ export type ResolvedStore = {
   name: string;
   slug: string;
   logoUrl: string | null;
+  /**
+   * IDENTIDADE QUE JA EXISTIA NO BANCO E MORRIA AQUI.
+   *
+   *  era resolvido e DESCARTADO: a tela de confirmacao formatava a
+   * hora do pedido no fuso do APARELHO do cliente, entao quem pedia viajando
+   * via um horario que nao existiu. Os outros tres nunca sairam da filial —
+   * o endereco fisico com a retirada ligada por padrao ("Retirada no balcao"
+   * sem nunca dizer QUAL balcao), o telefone com quatro frases mandando falar
+   * com a loja sem dar como, e a capa/descricao sem as quais duas lojas
+   * diferentes abrem com o mesmo cabecalho de texto.
+   */
+  addressLabel: string | null;
+  contactPhone: string | null;
+  coverUrl: string | null;
+  description: string | null;
   timezone: string;
   currency: string;
 };
@@ -80,6 +95,10 @@ export class PublicStoreResolverService {
         timezone: true,
         currency: true,
         publicStoreLogoUrl: true,
+        publicStoreCoverUrl: true,
+        publicStoreDescription: true,
+        addressLabel: true,
+        publicStoreContactPhone: true,
         publicOrderingEnabled: true,
       },
     });
@@ -97,6 +116,10 @@ export class PublicStoreResolverService {
         name: branch.name,
         slug,
         logoUrl: branch.publicStoreLogoUrl,
+        coverUrl: branch.publicStoreCoverUrl,
+        description: branch.publicStoreDescription,
+        addressLabel: branch.addressLabel,
+        contactPhone: branch.publicStoreContactPhone,
         timezone: branch.timezone,
         currency: branch.currency,
       },

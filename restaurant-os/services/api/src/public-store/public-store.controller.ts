@@ -81,6 +81,8 @@ export class PublicStoreController {
         publicOrderMaxChangeCents: true,
         publicOrderAcceptsPickup: true,
         publicOrderAcceptsDelivery: true,
+        publicOrderMaxTotalCents: true,
+        publicOrderMaxItems: true,
       },
     });
 
@@ -89,6 +91,22 @@ export class PublicStoreController {
       slug: store.slug,
       logoUrl: store.logoUrl,
       currency: store.currency,
+      /*
+       * IDENTIDADE DA LOJA — sete dados que existiam e nao viajavam.
+       *
+       * `timezone` era resolvido e DESCARTADO, entao a confirmacao formatava a
+       * hora do pedido no fuso do APARELHO: quem pedia viajando via um horario
+       * que nunca existiu. `addressLabel` existia com a retirada ligada por
+       * padrao e a tela dizendo "Retirada no balcao" sem NUNCA dizer qual
+       * balcao — o cliente terminava o pedido e procurava o restaurante no
+       * Google. E quatro frases mandam falar com a loja sem dar o telefone:
+       * quatro becos sem saida.
+       */
+      coverUrl: store.coverUrl,
+      description: store.description,
+      addressLabel: store.addressLabel,
+      contactPhone: store.contactPhone,
+      timezone: store.timezone,
       // A cor da filial atravessa para a página pública: o link é da marca do
       // restaurante, não da nossa.
       accentColor: settings?.accentColor ?? null,
@@ -101,6 +119,17 @@ export class PublicStoreController {
       // A tela precisa do teto para mostrar o limite ANTES de o cliente digitar
       // um valor que sera recusado no envio.
       maxChangeCents: settings?.publicOrderMaxChangeCents ?? 10_000,
+      /*
+       * OS TETOS DO PEDIDO, PELO MESMO MOTIVO DO TROCO — e o troco ja tinha
+       * resolvido isso, o pedido nao.
+       *
+       * Sem eles o cliente monta R$ 600 de sacola, digita nome, telefone e
+       * endereco, confirma o pino, e SO ENTAO leva "O pedido passou do limite
+       * aceito pelo link". O trabalho inteiro dele e descartado por uma regra
+       * que o servidor conhecia desde o primeiro toque.
+       */
+      maxOrderCents: settings?.publicOrderMaxTotalCents ?? 50_000,
+      maxItems: settings?.publicOrderMaxItems ?? 30,
       // Quais modalidades esta filial aceita HOJE. Sem isto a tela oferece
       // entrega para toda loja e o cliente so descobre que nao ha entrega
       // depois de escolher a comida, digitar o CEP e conferir o pino — e a
@@ -238,10 +267,11 @@ export class PublicStoreController {
       }
 
       this.quota.record('refused');
-      const retryAfterSeconds = Math.max(
-        1,
-        Math.ceil(reservation.resetInMs / 1000),
-      );
+      // UMA fonte para o mesmo numero. Derivar de `resetInMs` aqui tambem
+      // funciona — ate alguem arredondar diferente dos dois lados, e ai o
+      // cabecalho e o corpo passam a prometer esperas distintas para a mesma
+      // recusa. A reserva ja entrega o segundo pronto.
+      const retryAfterSeconds = reservation.retryAfterSeconds;
       // `Retry-After` para quem consome a API como máquina; o corpo carrega o
       // mesmo número e o código de erro para quem consome como tela.
       response?.setHeader('Retry-After', String(retryAfterSeconds));

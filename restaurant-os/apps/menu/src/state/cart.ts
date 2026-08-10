@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MenuItem } from '../api';
+import { extraCents, fromChoices } from './modifiers.ts';
 
 export type CartLine = {
   productId: string;
@@ -75,6 +77,51 @@ function read(slug: string): CartLine[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * O cardapio de agora contra a sacola de antes.
+ *
+ * Puro e fora do hook porque e a unica regra do carrinho que fala de DINHEIRO
+ * e a unica que o cliente le antes de se comprometer: sumiu um item, mudou um
+ * preco. Dentro do `useCallback` ela nao tinha como ser medida sem montar
+ * React, e uma regra de preco sem teste e uma divergencia esperando o dia em
+ * que o total do botao e o total cobrado deixam de ser o mesmo numero.
+ *
+ * Recebe o ITEM inteiro, e nao o preco base. Ver o calculo abaixo.
+ */
+export function reconcileLines(
+  lines: CartLine[],
+  available: Map<string, MenuItem>,
+): { lines: CartLine[]; changes: CartChange[] } {
+  const changes: CartChange[] = [];
+  const next: CartLine[] = [];
+
+  for (const line of lines) {
+    const item = available.get(line.productId);
+    if (item === undefined) {
+      changes.push({ kind: 'removed', name: line.name });
+      continue;
+    }
+    // O preco desta CONFIGURACAO, nao o preco base do produto. A linha nasce
+    // com os complementos ja somados (ver `CartLine.priceCents`), entao
+    // comparar com o base marcava toda linha com complemento pago como "mudou
+    // de preco" e a REBAIXAVA ao base: alerta falso de uma queda que a loja
+    // nunca fez, e sacola somando menos do que o servidor vai cobrar.
+    const priceCents =
+      item.priceCents + extraCents(item, fromChoices(line.modifiers ?? []));
+    if (priceCents !== line.priceCents) {
+      changes.push({
+        kind: 'repriced',
+        name: line.name,
+        fromCents: line.priceCents,
+        toCents: priceCents,
+      });
+    }
+    next.push({ ...line, priceCents });
+  }
+
+  return { lines: next, changes };
 }
 
 export function useCart(slug: string) {
@@ -208,36 +255,16 @@ export function useCart(slug: string) {
    * envio seria a pior hora — o cliente já se comprometeu mentalmente com o
    * pedido.
    */
-  const reconcile = useCallback((available: Map<string, number>) => {
+  const reconcile = useCallback((available: Map<string, MenuItem>) => {
     // Calculado FORA do updater, pela mesma razão de `removeAt`: o React adia o
     // updater, então um `changes` preenchido lá dentro volta vazio — e sob
     // StrictMode ele roda duas vezes e duplicaria cada aviso.
-    const current = linesRef.current;
-    const changes: CartChange[] = [];
-    const next: CartLine[] = [];
-
-    for (const line of current) {
-      const price = available.get(line.productId);
-      if (price === undefined) {
-        changes.push({ kind: 'removed', name: line.name });
-        continue;
-      }
-      if (price !== line.priceCents) {
-        changes.push({
-          kind: 'repriced',
-          name: line.name,
-          fromCents: line.priceCents,
-          toCents: price,
-        });
-      }
-      next.push({ ...line, priceCents: price });
-    }
-
-    if (changes.length > 0) setLines(next);
+    const result = reconcileLines(linesRef.current, available);
+    if (result.changes.length > 0) setLines(result.lines);
     // O chamador precisa CONTAR o que mudou para poder explicar. Remover em
     // silêncio é como o cliente chega ao checkout com um total diferente do
     // que somou de cabeça e nunca descobre por quê.
-    return changes;
+    return result.changes;
   }, []);
 
   const count = lines.reduce((total, line) => total + line.quantity, 0);

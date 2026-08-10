@@ -85,10 +85,21 @@ export class CategoriesService {
             priceCents: true,
             isActive: true,
             isAvailable: true,
+            // O número que decide a ordem sai junto com a ordem: uma lista
+            // ordenada por um campo invisível não é conferível.
+            sortOrder: true,
           },
-          orderBy: {
-            name: 'asc',
-          },
+          /**
+           * SEGUE A CURADORIA, e não o alfabeto.
+           *
+           * Esta é literalmente a mesma lista que o cardápio público mostra
+           * dentro desta categoria — só que por outra rota. Ordená-la por nome
+           * aqui e por `sortOrder` lá daria duas respostas diferentes para a
+           * mesma pergunta, e é assim que o operador para de acreditar na tela.
+           * O nome permanece como desempate pelo mesmo motivo do cardápio: com
+           * todos os produtos em `sortOrder: 0`, nada muda de lugar.
+           */
+          orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
         },
       },
     });

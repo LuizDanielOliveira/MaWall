@@ -39,18 +39,42 @@ export function ProductCard({
   const soldOut = !item.available;
   const blocked = soldOut || disabled;
   const quickAdd = supportsQuickAdd(item) && !disabled;
+  /**
+   * Loja fechada: o toque RESPONDE em vez de não fazer nada.
+   *
+   * O card ficava com aparência normal (a classe de esgotado só entra quando o
+   * item acabou) e o botão interno ficava `disabled`: tocar não fazia nada e
+   * nada explicava. O aviso "A loja está fechada agora" mora no topo e rola
+   * embora — quem chega pelo Instagram e desce direto ao prato conclui que o
+   * site quebrou. A explicação nasce onde o dedo tocou.
+   */
+  const [explained, setExplained] = useState(false);
 
   return (
     <article
-      className={`shop-card${soldOut ? ' is-soldout' : ''}`}
+      className={[
+        'shop-card',
+        soldOut ? 'is-soldout' : '',
+        disabled && !soldOut ? 'is-closed' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       aria-labelledby={`p-${item.id}`}
     >
       <button
         type="button"
         className="shop-card__hit"
-        onClick={() => onOpen(item)}
-        disabled={blocked}
-        aria-describedby={soldOut ? `p-${item.id}-state` : undefined}
+        onClick={() => (disabled ? setExplained(true) : onOpen(item))}
+        // Esgotado continua `disabled`: ali o card JÁ diz o motivo, com a
+        // etiqueta "Esgotado" ao lado do preço. Fechado não dizia nada.
+        disabled={soldOut}
+        aria-describedby={
+          soldOut
+            ? `p-${item.id}-state`
+            : explained
+              ? `p-${item.id}-closed`
+              : undefined
+        }
       >
         <span className="shop-card__body">
           <span className="shop-card__name" id={`p-${item.id}`}>
@@ -71,6 +95,12 @@ export function ProductCard({
 
         <ProductImage item={item} />
       </button>
+
+      {explained && disabled && !soldOut ? (
+        <p className="shop-card__blocked" id={`p-${item.id}-closed`} role="status">
+          <strong>{t.menu.closedItem}</strong> {t.menu.closedItemHint}
+        </p>
+      ) : null}
 
       {!blocked && quickAdd ? (
         <div className="shop-card__action">

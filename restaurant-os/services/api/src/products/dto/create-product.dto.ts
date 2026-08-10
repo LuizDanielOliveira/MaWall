@@ -52,6 +52,19 @@ export class CreateProductDto {
   @Min(0)
   preparationTimeMinutes?: number;
 
+  /**
+   * Posição na vitrine. Mesmo par de validações dos vizinhos numéricos
+   * (`costCents`, `preparationTimeMinutes`): inteiro, não negativo.
+   *
+   * Ausente vira `0` — o mesmo default da coluna. Produto recém-cadastrado
+   * nasce empatado com todos os outros e cai no desempate por nome, que é
+   * exatamente onde o operador espera achá-lo enquanto não decidiu a posição.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  sortOrder?: number;
+
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;

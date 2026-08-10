@@ -40,6 +40,8 @@
     "check:web:browser:dark": "node ./scripts/check-web-browser-quality.mjs --theme=dark",
     "check:web:browser:dark:update": "node ./scripts/check-web-browser-quality.mjs --theme=dark --update-baseline",
     "check:web:browser:rebaseline": "bash ./scripts/record-browser-baseline.sh",
+    "check:menu:browser": "node ./scripts/check-menu-browser-quality.mjs",
+    "check:menu:browser:update": "node ./scripts/check-menu-browser-quality.mjs --update-baseline",
     "check:web:firefox": "node ./scripts/check-web-firefox-smoke.mjs",
     "check:web:journey": "node ./scripts/check-web-journey-smoke.mjs",
     "check:web:quality": "node ./scripts/check-web-quality.mjs",

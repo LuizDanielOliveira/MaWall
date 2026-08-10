@@ -5,10 +5,12 @@ import { MenuSearch } from '../components/MenuSearch';
 import { MobileOrderBar, OrderPanel } from '../components/OrderPanel';
 import { ProductCard } from '../components/ProductCard';
 import type { CartLine } from '../state/cart';
+import { StoreContact } from '../components/StoreContact';
 import {
   activeSectionId,
   countItems,
   filterMenu,
+  maximumOrderState,
   minimumOrderState,
 } from '../state/menu-view';
 import { t } from '../strings';
@@ -68,6 +70,15 @@ export function MenuScreen({
   const minimum = minimumOrderState(
     cart.subtotalCents,
     store?.minOrderCents ?? 0,
+  );
+  // O teto do link, medido no cardapio: o bloqueio aparece enquanto a pessoa
+  // ainda esta escolhendo, e nao depois de ela digitar nome, telefone e
+  // endereco.
+  const maximum = maximumOrderState(
+    cart.subtotalCents,
+    cart.count,
+    store?.maxOrderCents,
+    store?.maxItems,
   );
 
   // Quantas unidades de cada produto ja estao no pedido — o card mostra isso
@@ -147,7 +158,12 @@ export function MenuScreen({
         ) : null}
 
         {emptyMenu ? (
-          <EmptyState title={t.menu.empty} body={t.menu.emptyHint} />
+          // "Fale com o restaurante para saber o que tem hoje" era um beco sem
+          // saida: a tela mandava falar e nao dava como. Com telefone
+          // publicado, a frase ganha o caminho; sem ele, continua como era.
+          <EmptyState title={t.menu.empty} body={t.menu.emptyHint}>
+            <StoreContact store={store} />
+          </EmptyState>
         ) : sections.length === 0 ? (
           <EmptyState
             title={t.menu.searchNone(term)}
@@ -195,6 +211,7 @@ export function MenuScreen({
             currency={store.currency}
             subtotalCents={cart.subtotalCents}
             minimum={minimum}
+            maximum={maximum}
             disabled={!open}
             onEdit={onEditLine}
             onRemove={onRemoveLine}
@@ -209,6 +226,7 @@ export function MenuScreen({
         subtotalCents={cart.subtotalCents}
         currency={store.currency}
         minimum={minimum}
+        maximum={maximum}
         onOpen={onOpenOrder}
       />
     </div>
@@ -219,10 +237,13 @@ function EmptyState({
   title,
   body,
   action,
+  children,
 }: {
   title: string;
   body: string;
   action?: { label: string; onClick: () => void };
+  /** A saida que so existe as vezes — hoje, o telefone da loja. */
+  children?: React.ReactNode;
 }) {
   return (
     <div className="shop-empty" role="status">
@@ -233,6 +254,7 @@ function EmptyState({
           {action.label}
         </button>
       ) : null}
+      {children}
     </div>
   );
 }

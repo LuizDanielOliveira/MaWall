@@ -40,6 +40,11 @@ export const t = {
     closedBanner: 'A loja está fechada agora.',
     closedBannerHint:
       'Você pode ver o cardápio, mas não dá para enviar pedido agora.',
+    // O aviso do topo rola embora. Quem chega pelo Instagram e toca num prato
+    // precisa da mesma frase NO PONTO DO TOQUE, senão conclui que o site
+    // quebrou — o card ficava com aparência normal e o toque não fazia nada.
+    closedItem: 'A loja está fechada e não aceita pedidos agora.',
+    closedItemHint: 'Dá para escolher agora e enviar quando ela reabrir.',
   },
 
   item: {
@@ -79,6 +84,10 @@ export const t = {
     emptyHint: 'Escolha um item do cardápio para começar.',
     emptyAction: 'Ver o cardápio',
     edit: 'Editar',
+    // O rótulo visível é curto e o acessível diz DE QUEM: numa lista de seis
+    // linhas, seis botões "Remover" iguais não dizem qual sai.
+    editNamed: (name: string) => `Editar ${name}`,
+    removeNamed: (name: string) => `Remover ${name} do pedido`,
     view: 'Ver pedido',
     openWithCount: (n: number) =>
       `Ver pedido, ${n} ${n === 1 ? 'item' : 'itens'}`,
@@ -87,6 +96,15 @@ export const t = {
     missing: (falta: string) => `Faltam ${falta}`,
     minMissing: (falta: string) => `Faltam ${falta} para o pedido mínimo`,
     minReached: 'Pedido mínimo atingido.',
+    // Teto do link. O botão É a frase, como no pedido mínimo, e diz QUANTO
+    // passou — "tire R$ 42,00" é acionável; "pedido muito grande" não é.
+    overTotal: (excesso: string) => `Tire ${excesso} para enviar`,
+    overTotalHint: (teto: string, excesso: string) =>
+      `Este link envia até ${teto} por pedido. Tire ${excesso} da sacola ou fale com a loja.`,
+    overItems: (excesso: number) =>
+      excesso === 1 ? 'Tire 1 item para enviar' : `Tire ${excesso} itens para enviar`,
+    overItemsHint: (teto: number) =>
+      `Este link envia até ${teto} itens por pedido. Para pedidos maiores, fale com a loja.`,
     // O cardápio muda durante o serviço; o cliente precisa saber ANTES de pagar.
     changedTitle: 'Seu pedido precisa de uma atualização',
     changedRemoved: (name: string) => `${name} ficou indisponível e saiu do pedido.`,
@@ -129,9 +147,20 @@ export const t = {
     submitting: 'Enviando…',
     payAtPickup: 'Você paga na retirada.',
     payAtDelivery: 'Você paga na entrega.',
-    // O slot do CTA vira a frase que falta cumprir, como no pedido mínimo.
+    // O slot do CTA vira a frase que falta cumprir, como no pedido mínimo. É
+    // um BOTÃO e leva ao passo que falta: com cara de botão e sem resposta ao
+    // toque, o único caminho era um controle no meio da página até onde o
+    // cliente não rolou.
     needAddress: 'Informe o endereço para enviar.',
+    needAddressAction: 'Informe o endereço para enviar. Toque para preencher.',
     back: 'Voltar',
+    // O resumo do checkout deixou de ser leitura: corrigir uma quantidade não
+    // pode custar dois passos para trás.
+    editableSummary: 'Ajuste o pedido aqui mesmo, se precisar.',
+    forgetData: 'Esquecer meus dados neste aparelho',
+    forgetDataDone: 'Pronto. Este aparelho não guarda mais seus dados.',
+    forgetDataHint:
+      'Nome, telefone e endereço ficam guardados só neste aparelho, para você não redigitar.',
   },
 
   fulfillment: {
@@ -195,12 +224,26 @@ export const t = {
 
     needNumber: 'Digite o número para calcular a taxa.',
     needPostalCode: 'Informe o CEP e o número para continuar.',
+    // O bloqueio é um BOTÃO e leva ao campo que falta: com cara de botão e sem
+    // resposta ao toque, o cliente tocava, nada acontecia, e não havia como
+    // saber qual dos dois campos era o problema.
+    needPostalCodeAction:
+      'Informe o CEP e o número para continuar. Toque para preencher.',
+    outOfRangeAction:
+      'Este endereço está fora da área de entrega. Toque para ver a saída.',
     postalCodeUnknown: 'Não encontramos esse CEP.',
     postalCodeUnknownHint: 'Confira os oito dígitos com o carteiro do bairro ou tente o CEP da rua.',
     quoteFailed: 'Não conseguimos calcular a taxa agora.',
     quoteFailedHint: 'Confira o CEP e o número, ou tente de novo em alguns segundos.',
     quoteTooMany: 'Muitas consultas em pouco tempo.',
-    quoteTooManyHint: 'Aguarde alguns segundos e toque de novo.',
+    // A janela deste teto é de DEZ minutos. "Aguarde alguns segundos" fazia o
+    // cliente obedecer, falhar de novo e desistir achando que o site quebrou.
+    // Quando o servidor declara `Retry-After`, é o número dele que vai para a
+    // tela; quando não declara, a frase não inventa tempo nenhum.
+    quoteTooManyWait: (espera: string) =>
+      `Tente de novo em ${espera}, ou escolha retirar no balcão.`,
+    quoteTooManyHint:
+      'Espere um pouco antes de tentar de novo, ou escolha retirar no balcão.',
     // Teto AGREGADO da loja, não da pessoa que está na tela. "Confira o CEP e o
     // número" (a dica genérica) mandaria o cliente reler um endereço que está
     // certo; a saída aqui é esperar ou trocar de modalidade.
@@ -271,6 +314,10 @@ export const t = {
     linkCopied: 'Link copiado',
 
     // Fatos que o cliente confere depois, sem precisar chamar a loja.
+    // Onde retirar. A tela dizia "Retirada no balcão" sem NUNCA dizer qual
+    // balcão: o cliente terminava o pedido e ia procurar o restaurante no
+    // Google, com o nome que ele leu no topo.
+    factWhere: 'Onde retirar',
     factStore: 'Restaurante',
     factHow: 'Como receber',
     factWhen: 'Previsão',
@@ -284,6 +331,16 @@ export const t = {
     stepReady: 'Pronto para retirar',
     stepNow: 'agora',
     updatedAt: (hora: string) => `Atualizado às ${hora}`,
+    // O acompanhamento engolia toda falha e continuava perguntando de 15 em 15
+    // segundos para sempre: token inválido e "a loja está demorando" ficavam
+    // indistinguíveis, e a tela afirmava estar atualizada quando não estava.
+    staleTitle: 'Não conseguimos atualizar o pedido.',
+    staleHint:
+      'O último estado mostrado acima continua valendo. Toque para tentar de novo.',
+    staleRetry: 'Atualizar agora',
+    goneTitle: 'Este link de acompanhamento não responde mais.',
+    goneHint:
+      'Pode ter expirado. Se o pedido já foi enviado, fale com o restaurante antes de pedir de novo.',
     // Offline diz qual foi o ÚLTIMO estado conhecido, em vez de girar para
     // sempre fingindo que ainda está buscando.
     offline: (estado: string) =>
@@ -312,9 +369,25 @@ export const t = {
     sendUnknown: 'Não conseguimos confirmar o envio.',
     sendUnknownHint:
       'O pedido pode ter chegado. Toque em enviar de novo: se já tiver chegado, ele não será duplicado.',
+    // Sucesso opaco com total ZERADO. O servidor responde assim de propósito
+    // contra robô e não muda; a defesa é toda do lado do cliente. Ao contrário
+    // da falha de rede, aqui sabemos que nada nasceu — por isso a frase pode
+    // mandar reenviar sem ressalva.
+    notPlaced: 'O pedido não foi registrado.',
+    notPlacedHint:
+      'Nada chegou à cozinha. Toque em enviar de novo — sua sacola está intacta.',
     notFound: 'Este link não existe mais.',
     notFoundHint: 'Peça o endereço atualizado ao restaurante.',
     retry: 'Tentar de novo',
+  },
+
+  // Falar com a loja. Quatro frases mandavam o cliente "falar com o
+  // restaurante" sem dar como — quatro becos sem saída, e todos em momentos em
+  // que o pedido já não pode andar sozinho. Só aparece quando a filial
+  // publicou um telefone; sem ele, a frase antiga continua valendo.
+  contact: {
+    call: 'Falar com a loja',
+    callNamed: (loja: string) => `Ligar para ${loja}`,
   },
 
   a11y: {

@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { CreateProductDto } from './dto/create-product.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
+import { ReorderProductsDto } from './dto/reorder-products.dto';
 import { UpdateProductAvailabilityDto } from './dto/update-product-availability.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { UpdateProductModifierGroupsDto } from './dto/update-product-modifier-groups.dto';
@@ -30,6 +31,22 @@ export class ProductsController {
   @Get()
   findAll(@CurrentUser() user: JwtPayload, @Query() query: ProductQueryDto) {
     return this.productsService.findAll(user, query);
+  }
+
+  /**
+   * DECLARADA ANTES DE QUALQUER ROTA COM `:id`. `reorder` é um segmento fixo, e
+   * o Nest casa na ordem de declaração: registrada depois de um `:id` de mesmo
+   * método e mesma profundidade, ela viraria um produto chamado "reorder".
+   *
+   * `PUT` e não `PATCH` porque o corpo é a ordem INTEIRA da categoria, e não um
+   * pedaço dela — o mesmo verbo (e a mesma razão) de
+   * `PUT /products/:id/modifier-groups`. `product.manage`, como toda escrita de
+   * produto: reordenar a vitrine é mudar o cardápio, não configurar a tela.
+   */
+  @RequirePermissions('product.manage')
+  @Put('reorder')
+  reorder(@CurrentUser() user: JwtPayload, @Body() dto: ReorderProductsDto) {
+    return this.productsService.reorder(user, dto);
   }
 
   @RequirePermissions('product.view')

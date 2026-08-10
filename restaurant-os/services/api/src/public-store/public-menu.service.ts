@@ -104,7 +104,32 @@ export class PublicMenuService {
         imageUrl: true,
         isAvailable: true,
       },
-      orderBy: [{ name: 'asc' }],
+      /**
+       * ORDEM DA VITRINE — curadoria primeiro, alfabeto só como desempate.
+       *
+       * Até aqui esta linha era `[{ name: 'asc' }]` e a curadoria do
+       * restaurante parava na categoria: dava para dizer que "Combos" vem antes
+       * de "Bebidas", nunca que o carro-chefe vem antes do refrigerante DENTRO
+       * de Combos. Quem escolhe o que aparece primeiro é quem vende.
+       *
+       * O EMPATE É O CONTRATO DA MIGRAÇÃO. `Product.sortOrder` nasce `0` para
+       * todas as linhas (migração `20260810210000_loja_publica_confiavel`). Com
+       * a primeira chave empatada em 100% da base, quem decide é a segunda — e
+       * ela é o MESMO `name` de antes. Por isso a resposta no dia da migração é
+       * idêntica à de antes para toda loja existente, e só muda para quem
+       * começar a numerar. Trocar este segundo critério por `createdAt` ou `id`
+       * quebraria essa promessa e embaralharia a vitrine de todo mundo na
+       * primeira requisição.
+       *
+       * A consulta é uma só, para a filial inteira. O agrupamento por categoria
+       * mais abaixo preserva a ordem de chegada das linhas, então cada seção
+       * sai ordenada por (sortOrder, name) sem uma consulta por categoria.
+       *
+       * `sortOrder` NÃO entra na projeção acima de propósito: ele decide a
+       * ordem do array, e o array já carrega essa informação. Um número de
+       * posição no payload seria um segundo lugar onde a mesma verdade mora.
+       */
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     });
 
     /**

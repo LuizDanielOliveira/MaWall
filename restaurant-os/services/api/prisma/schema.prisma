@@ -656,6 +656,27 @@ model Branch {
   publicOrderingEnabled Boolean @default(false)
   publicStoreLogoUrl    String?
 
+  /// IDENTIDADE DA LOJA NO LINK — o que faz uma loja parecer com ela mesma.
+  ///
+  /// Ate 10/08/2026 duas lojas diferentes abriam com o MESMO cabecalho de texto
+  /// e a unica diferenca possivel era um logo que nenhum dono conseguia
+  /// configurar, porque o campo nao existia em tela nenhuma.
+  ///
+  /// A capa e a foto que aparece no card quando o link circula no WhatsApp; a
+  /// descricao e o que a casa faz, para quem chegou pelo Instagram e nao sabe.
+  /// Nenhum dos dois e `notice`: aquele e o aviso DO DIA, some quando o gerente
+  /// limpa, e nao e identidade.
+  publicStoreCoverUrl    String?
+  publicStoreDescription String? @db.VarChar(280)
+
+  /// TELEFONE PUBLICO DA LOJA — o fim de quatro becos sem saida.
+  ///
+  /// Quatro frases da tela do cliente mandam falar com a loja e nenhuma diz
+  /// COMO: "ligue para o restaurante" sem numero e um botao de voltar. E o
+  /// campo separado do contato interno de proposito: o numero que atende
+  /// cliente nao e necessariamente o do gerente.
+  publicStoreContactPhone String? @db.VarChar(24)
+
   @@unique([tenantId, slug])
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -740,12 +761,30 @@ enum PublicOrderPaymentIntent {
   CASH_ON_DELIVERY
   CARD_ON_DELIVERY
   PIX_ON_DELIVERY
-  /// Declarado e DESLIGADO na v1. O cliente PagSeguro nao tem `refund` e
-  /// `PaymentCharge.billId` e obrigatorio enquanto o ticket anonimo nao tem
-  /// conta — entao recusar um pedido ja pago exigiria estorno manual no painel
-  /// do provedor, com o cliente no telefone. O valor existe aqui para a v2 nao
-  /// precisar de migracao de enum.
+  /// PRE-PAGAMENTO PIX. Nasce DESLIGADO por filial e e ligado por politica
+  /// (`publicOrderOnlinePixMode`), nunca por constante no codigo.
+  ///
+  /// ESTE COMENTARIO ESTAVA DESATUALIZADO ate 10/08/2026 e vale registrar por
+  /// que: ele afirmava que "o cliente PagSeguro nao tem `refund`". Tem —
+  /// `refundPixCharge` esta completo em `payments/pagseguro.client.ts`, com
+  /// validacao por centavo e marcadores de crash. Quem lesse esta linha
+  /// concluiria que estornar era impossivel e nao mexeria; a justificativa
+  /// escrita bloqueava o conserto melhor do que o bloqueio real.
+  ///
+  /// O bloqueio real era `PaymentCharge.billId` obrigatorio — resolvido na
+  /// mesma mudanca, com os dois alvos e a invariante no banco.
   PIX_ONLINE
+}
+
+/// Politica de pre-pagamento por filial. Ver `publicOrderOnlinePixMode`.
+enum PublicOrderOnlinePixMode {
+  /// Como sempre foi: `PIX_ONLINE` recusado, sem cobranca antes do aceite.
+  DISABLED
+  /// O cliente PODE pagar antes. Escolha dele, atrito zero para quem nao quer.
+  OFFERED
+  /// A regra EXIGE em parte dos pedidos (valor alto, remetente reincidente).
+  /// Nunca em todos: exigir de todo mundo troca fraude por faturamento.
+  REQUIRED
 }
 
 /// A UNICA tabela que a superficie anonima escreve.
@@ -844,7 +883,12 @@ model PublicOrderTicket {
   /// atingir o teto TODO comando idempotente do tenant passa a receber 429 —
   /// inclusive fluxo de pagamento. Aqui um duplo-toque colide numa unique e
   /// devolve a linha existente. Sem lock, sem cota, sem coleta patologica.
+  /// Cobrancas Pix criadas ANTES do aceite (pre-pagamento do link). Ver o
+  /// comentario de `PaymentCharge`: no aceite elas migram para a `Bill`.
+  paymentCharges PaymentCharge[]
+
   @@unique([tenantId, branchId, clientRequestId])
+  @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId, status, createdAt])
   @@index([tenantId, branchId, expiresAt])
 }
@@ -970,6 +1014,45 @@ model BranchSettings {
   /// numero, arrastar pino, autorizar GPS, confirmar) e ainda assim poe um teto
   /// na fatura. `<= 0` desliga, igual ao `publicOrderHourlyCap`.
   publicQuoteHourlyCap            Int @default(240)
+
+  /// TETO AGREGADO DE VALOR POR HORA — o teto que fala a lingua do dono.
+  ///
+  /// Existia teto de valor POR PEDIDO (R$ 500) e teto de QUANTIDADE por hora
+  /// (120), e nenhum teto de DINHEIRO por hora. A conta 120 x R$ 500 = R$ 60.000
+  /// de comida em uma hora respeita todos os limites individuais. Ninguem pensa
+  /// em "tickets por hora"; pensa em "quanto posso perder numa hora ruim".
+  ///
+  /// Nasce em `0` (desligado) de proposito: cravar um numero aqui fecharia a
+  /// porta de lojas cujo pico legitimo e maior que o palpite de quem escreveu a
+  /// migracao. O valor certo sai da distribuicao da propria filial — soma por
+  /// hora dos ultimos 30 dias, pico observado, mais folga declarada.
+  publicOrderHourlyValueCapCents  Int @default(0)
+
+  /// TETO PROPRIO DO CAMINHO AUTOMATICO, sempre <= o da fila humana.
+  ///
+  /// Com autoaceite ligado o dano e muito maior, porque nao ha olho nenhum entre
+  /// o trote e a producao: cada ticket falso vira comanda, conta, baixa de
+  /// estoque e impressao. E a baixa de estoque pode marcar produto como
+  /// esgotado para o SALAO inteiro.
+  ///
+  /// Quando este teto fecha, o ticket NAO e recusado — cai para revisao humana.
+  /// Recusa automatica continua nao existindo, de proposito.
+  publicOrderAutoAcceptHourlyCap  Int @default(20)
+
+  /// PRE-PAGAMENTO PIX: desligado, oferecido ou exigido por regra.
+  ///
+  /// Nao e booleano porque as tres situacoes sao operacionalmente diferentes.
+  /// `OFFERED` deixa o cliente escolher e nao custa venda nenhuma. `REQUIRED`
+  /// custa: exclui quem nao tem meio digital ou nao confia em pagar antes, e a
+  /// perda e SILENCIOSA — o pedido que nao aconteceu nao aparece em relatorio.
+  /// Por isso exigir nunca vale para todo mundo: vale acima de um valor, ou a
+  /// partir do segundo pedido do mesmo remetente na hora.
+  ///
+  /// `DISABLED` e o default e mantem o comportamento de hoje intacto.
+  publicOrderOnlinePixMode        PublicOrderOnlinePixMode @default(DISABLED)
+  /// Acima deste valor o pre-pagamento e exigido, quando o modo e `REQUIRED`.
+  /// `0` = exige em qualquer valor.
+  publicOrderPrepayAboveCents     Int @default(0)
 
   /// ENTREGA DE ALERTA — a partir de qual gravidade o sistema INTERROMPE alguem.
   ///
@@ -1786,6 +1869,14 @@ model Product {
   preparationTimeMinutes Int?
   isActive               Boolean     @default(true)
   isAvailable            Boolean     @default(true)
+  /// ORDEM DA VITRINE. Sem isto o cardapio publico ordenava por NOME, e o
+  /// restaurante nao conseguia por o carro-chefe em primeiro — `Category` tinha
+  /// `sortOrder` e o produto nao, entao a curadoria parava na categoria.
+  ///
+  /// Nasce em `0` para TODOS: com empate, o desempate continua sendo o nome, e
+  /// a ordem de uma base existente nao muda no dia da migracao. Quem quiser
+  /// curar comeca a numerar; quem nao quiser nao percebe nada.
+  sortOrder              Int         @default(0)
   createdAt              DateTime    @default(now())
   updatedAt              DateTime    @updatedAt
 
@@ -2240,11 +2331,33 @@ enum PaymentChargeStatus {
   FAILED
 }
 
+/// COBRANCA COM DOIS ALVOS POSSIVEIS — e exatamente um preenchido.
+///
+/// POR QUE `billId` DEIXOU DE SER OBRIGATORIO (10/08/2026). Enquanto ele era,
+/// nao existia CAMINHO DE DADOS para cobrar um pedido do link publico: o ticket
+/// anonimo grava uma linha de `PublicOrderTicket` e nao cria `Bill` — criar
+/// conta antes do aceite humano era justamente o que a arquitetura existia para
+/// impedir. Consequencia em cadeia: sem cobranca, `PIX_ONLINE` ficava desligado;
+/// e sem cobranca liquidada, `refundSettledCharge` (que exige `SETTLED`) nao
+/// tinha o que estornar para um cliente do link.
+///
+/// ISTO — e nao a ausencia de `refund` no cliente PagSeguro — e o que sustentava
+/// a decisao. `refundPixCharge` existe completo, com validacao por centavo, e o
+/// comentario que dizia o contrario foi corrigido junto com esta mudanca.
+///
+/// A INVARIANTE E DO BANCO, nao do codigo: `PaymentCharge_exactly_one_target`
+/// recusa linha com os dois alvos e linha sem nenhum. Uma regra de dinheiro que
+/// mora so no servico sobrevive ate a primeira rota nova que esquece dela.
 model PaymentCharge {
   id               String              @id @default(uuid())
   tenantId         String
   branchId         String
-  billId           String
+  /// Alvo 1: conta ja aberta (balcao, mesa, pedido ja aceito).
+  billId           String?
+  /// Alvo 2: intencao do link publico, ANTES de existir conta. No aceite, a
+  /// cobranca liquidada MIGRA para a `Bill` recem-criada e entra no caixa pelo
+  /// caminho canonico.
+  publicOrderTicketId String?
   billSplitId      String?
   provider         String              @default("pagseguro")
   providerChargeId String?
@@ -2264,12 +2377,14 @@ model PaymentCharge {
   // RESTRICT, nao Cascade: uma cobranca e uma linha do razao. Apagar a conta
   // (ou a filial) nao pode apagar o jornal do dinheiro por efeito colateral.
   branch    Branch     @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
-  bill      Bill       @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Restrict)
+  bill      Bill?      @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Restrict)
   billSplit BillSplit? @relation(fields: [tenantId, branchId, billSplitId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_billSplit_scope_fkey")
+  publicOrderTicket PublicOrderTicket? @relation(fields: [tenantId, branchId, publicOrderTicketId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_publicTicket_scope_fkey")
 
   @@unique([tenantId, branchId, id])
   @@unique([provider, providerChargeId])
   @@index([tenantId, branchId, billId])
+  @@index([tenantId, branchId, publicOrderTicketId])
   @@index([billSplitId])
   @@index([tenantId, branchId, status])
 }

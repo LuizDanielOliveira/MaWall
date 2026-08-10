@@ -43,6 +43,30 @@ export type Store = {
   notice: string | null;
   minOrderCents: number;
   maxChangeCents: number;
+  /*
+   * IDENTIDADE DA LOJA E TETOS DO PEDIDO.
+   *
+   * Opcionais no TIPO de propósito, e não porque o servidor às vezes esquece: a
+   * loja pode estar apontando para uma API mais antiga (rollback, deploy pela
+   * metade, um serviço que ainda não subiu), e nesse caso a página tem de abrir
+   * igual, só sem estas frases. Cada consumidor decide o que fazer com a
+   * ausência — nunca renderizar "undefined" e nunca esconder o passo inteiro.
+   */
+  /** Endereço físico da retirada. Sem ele a tela diz onde retirar sem dizer onde. */
+  addressLabel?: string | null;
+  /** Telefone da loja: é o que transforma um beco sem saída em um caminho. */
+  contactPhone?: string | null;
+  /** Fuso da FILIAL. Sem ele a hora é a do aparelho — errada para quem viaja. */
+  timezone?: string | null;
+  description?: string | null;
+  coverUrl?: string | null;
+  /**
+   * Os tetos que o servidor aplica no envio. Chegam aqui pelo mesmo motivo do
+   * teto de troco: o cliente precisa saber ANTES de montar a sacola inteira,
+   * digitar nome, telefone e endereço e só então levar a recusa.
+   */
+  maxOrderCents?: number | null;
+  maxItems?: number | null;
   /**
    * Modalidades que esta loja aceita agora. A entrega vem desligada por padrao
    * no cadastro, entao oferecer as duas sem perguntar mandaria a maioria dos
@@ -126,10 +150,27 @@ export class ShopError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /**
+     * Segundos de espera declarados PELO SERVIDOR (`Retry-After`), quando ele
+     * declara. A tela precisa disto porque a frase de espera dela dizia
+     * "aguarde alguns segundos" contra uma janela que pode ser de dez minutos:
+     * o cliente obedecia, falhava de novo e desistia achando que o site
+     * quebrou. `null` = o servidor nao disse, e a tela nao pode inventar.
+     */
+    readonly retryAfterSeconds: number | null = null,
   ) {
     super(message);
   }
 }
+
+/**
+ * Status reservado para a recusa que nasce AQUI, e nao no servidor.
+ *
+ * Hoje so um caso: o envio que volta com total zerado (ver `placeOrder`). Nao
+ * e 0 — 0 ja significa "a rede falhou e nao sabemos se chegou", que e a
+ * resposta oposta.
+ */
+export const SHOP_REFUSED = -1;
 
 /**
  * Raiz da API.
@@ -151,7 +192,45 @@ const API_ROOT = (
 
 const BASE = `${API_ROOT}/public/v1`;
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+/**
+ * Teto de espera de UMA requisição.
+ *
+ * `fetch` sem `signal` não desiste nunca: em 3G ruim ou túnel de metrô a
+ * promessa simplesmente não resolve, e o esqueleto do cardápio pisca para
+ * sempre — o fallback com "Tentar de novo" só aparece quando o fetch REJEITA.
+ * Um teto transforma "a página travou" em "a rede falhou, toque para tentar",
+ * que é a única das duas que o cliente consegue resolver. O backend já faz
+ * isto no lugar equivalente (4 s de `AbortController` no ViaCEP).
+ *
+ * O envio do pedido tem teto maior: ele é o passo mais caro do fluxo e o único
+ * que o cliente não pode simplesmente refazer de cabeça.
+ */
+const READ_TIMEOUT_MS = 12_000;
+const SEND_TIMEOUT_MS = 25_000;
+
+/** Respiro entre a tentativa que falhou e a única repetição. */
+const RETRY_DELAY_MS = 700;
+
+/**
+ * `Retry-After` chega em segundos ou como data HTTP. Valor ausente ou que não
+ * dá para entender vira `null` — a tela prefere não prometer tempo nenhum a
+ * prometer um tempo errado.
+ */
+function retryAfterOf(response: Response): number | null {
+  const raw = response.headers.get('retry-after');
+  if (!raw) return null;
+  const seconds = Number(raw.trim());
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds);
+  const when = Date.parse(raw);
+  if (!Number.isFinite(when)) return null;
+  return Math.max(0, Math.ceil((when - Date.now()) / 1000));
+}
+
+async function attempt<T>(
+  path: string,
+  init: RequestInit | undefined,
+  timeoutMs: number,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${BASE}${path}`, {
@@ -161,8 +240,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       // acidente. `omit` é explícito porque o padrão do fetch para mesma origem
       // é `same-origin`, que enviaria cookie se um dia existisse.
       credentials: 'omit',
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
+    // Estouro do teto e falha de rede caem no MESMO status de propósito: nos
+    // dois casos o cliente não sabe se o servidor recebeu, e é isso que a tela
+    // precisa dizer.
     throw new ShopError(0, 'network');
   }
 
@@ -175,22 +258,77 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       body && typeof body === 'object' && 'message' in body
         ? String((body as { message: unknown }).message)
         : `HTTP ${response.status}`;
-    throw new ShopError(response.status, message);
+    throw new ShopError(response.status, message, retryAfterOf(response));
   }
 
-  return (await response.json()) as T;
+  try {
+    return (await response.json()) as T;
+  } catch {
+    // 200 com corpo que não é JSON. Acontece quando algo no caminho responde
+    // no lugar da API — o próprio servidor estático da loja devolve o
+    // `index.html` para qualquer rota desconhecida, e um `VITE_API_URL` errado
+    // cai exatamente nisso. Sem este ramo o erro escapa como `SyntaxError`,
+    // que a tela não reconhece: o `catch` de carregamento só age sobre
+    // `ShopError`, então o esqueleto ficaria piscando para sempre — o mesmo
+    // desfecho que o teto de tempo existe para eliminar.
+    throw new ShopError(0, 'network');
+  }
 }
 
+/**
+ * Uma requisição, com teto de tempo — e uma única repetição quando ela é
+ * SEGURA de repetir.
+ *
+ * "Segura" aqui é literal e não é sobre o verbo HTTP: `POST /orders` fica de
+ * fora mesmo tendo garantia por `clientRequestId`, porque a repetição
+ * automática tiraria do cliente a decisão de reenviar um pedido que pode já
+ * estar na cozinha. `POST /quote` também fica de fora: ele não grava nada, mas
+ * GASTA — cada chamada aceita consome um geocode e uma rota pagos, e um retry
+ * silencioso dobraria o orçamento da loja num dia de rede ruim.
+ *
+ * Só a falha de rede/tempo (status 0) é repetida. Um 4xx repetido dá a mesma
+ * resposta, e um 5xx repetido em rajada é o que derruba de vez um servidor que
+ * já está mal.
+ */
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  options?: { retry?: boolean; timeoutMs?: number },
+): Promise<T> {
+  const timeoutMs = options?.timeoutMs ?? READ_TIMEOUT_MS;
+  try {
+    return await attempt<T>(path, init, timeoutMs);
+  } catch (caught) {
+    const retryable =
+      options?.retry === true &&
+      caught instanceof ShopError &&
+      caught.status === 0;
+    if (!retryable) throw caught;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    return attempt<T>(path, init, timeoutMs);
+  }
+}
+
+/** Leitura pura: repetível sem consequência para a loja nem para o cliente. */
+const READ = { retry: true } as const;
+
 export const api = {
-  store: (slug: string) => request<Store>(`/s/${encodeURIComponent(slug)}`),
+  store: (slug: string) =>
+    request<Store>(`/s/${encodeURIComponent(slug)}`, undefined, READ),
 
   menu: (slug: string) =>
     request<{ etag: string; categories: MenuCategory[] }>(
       `/s/${encodeURIComponent(slug)}/menu`,
+      undefined,
+      READ,
     ),
 
   status: (slug: string) =>
-    request<{ open: boolean }>(`/s/${encodeURIComponent(slug)}/status`),
+    request<{ open: boolean }>(
+      `/s/${encodeURIComponent(slug)}/status`,
+      undefined,
+      READ,
+    ),
 
   /**
    * Cotacao da entrega.
@@ -240,14 +378,19 @@ export const api = {
       trackingToken: string;
       status: OrderStatus;
       totalCents: number;
-    }>(`/s/${encodeURIComponent(slug)}/orders`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    }>(
+      `/s/${encodeURIComponent(slug)}/orders`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      // Sem retry automático: quem decide reenviar um pedido é o cliente. Ver
+      // o comentário de `request`.
+      { timeoutMs: SEND_TIMEOUT_MS },
+    ),
 
   track: (slug: string, token: string) =>
     request<{ status: OrderStatus; totalCents: number; placedAt: string }>(
       `/s/${encodeURIComponent(slug)}/t/${encodeURIComponent(token)}`,
+      undefined,
+      READ,
     ),
 };
 

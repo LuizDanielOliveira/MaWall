@@ -13,6 +13,13 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
+    // Import com extensao `.ts` explicita. Nao e preferencia de estilo: o
+    // `node --test` roda os modulos puros SEM bundler, e o resolvedor de ESM do
+    // Node nao completa extensao — `from './modifiers'` levanta
+    // ERR_MODULE_NOT_FOUND na hora do teste, e a falha aparece so em quem
+    // importa VALOR (o import de tipo e apagado antes de resolver). Ou o
+    // caminho e o mesmo nos dois lados, ou a regra pura fica sem teste.
+    "allowImportingTsExtensions": true,
     "types": ["vite/client"]
   },
   "include": ["src"],

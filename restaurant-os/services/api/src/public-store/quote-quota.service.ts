@@ -5,11 +5,13 @@ import {
   Injectable,
   Logger,
   OnModuleDestroy,
+  Optional,
 } from '@nestjs/common';
 import {
   MetricsService,
   type PublicQuoteQuotaOutcome,
 } from '../observability/metrics.service';
+import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import { opaqueOperationalRef } from '../observability/safe-log';
 import type { ResolvedStore } from './public-store-resolver.service';
 import type { QuotaReservation, QuoteQuotaStore } from './quote-quota.store';
@@ -45,9 +47,16 @@ export class DeliveryQuoteQuotaExceededException extends HttpException {
       {
         statusCode: HttpStatus.SERVICE_UNAVAILABLE,
         code: DELIVERY_QUOTE_QUOTA_EXCEEDED,
+        // A ESPERA REAL, e nao "alguns minutos".
+        //
+        // A janela desta cota e de uma HORA. Mandar o cliente "tentar em alguns
+        // minutos" contra ela e pior que nao dizer nada: ele volta, recebe a
+        // mesma recusa e desiste da loja achando que o site esta quebrado —
+        // quando a saida honesta (pedir para retirar) estava disponivel o tempo
+        // todo. O numero sai da MESMA reserva que virou o `Retry-After`.
         message:
           'A loja atingiu o limite de consultas de entrega desta hora. ' +
-          'Tente de novo em alguns minutos ou peca para retirar no balcao.',
+          `Tente de novo em ${describeWait(retryAfterSeconds)} ou peca para retirar no balcao.`,
         retryAfterSeconds,
       },
       HttpStatus.SERVICE_UNAVAILABLE,
@@ -55,8 +64,47 @@ export class DeliveryQuoteQuotaExceededException extends HttpException {
   }
 }
 
+/**
+ * Espera em portugues de gente, arredondada PARA CIMA.
+ *
+ * Arredondar para baixo produziria "1 minuto" para 119 segundos e o cliente
+ * voltaria cedo demais, para a mesma recusa. Prometer a mais e barato; prometer
+ * a menos e o que queima a confianca na frase seguinte.
+ */
+function describeWait(seconds: number) {
+  if (seconds <= 90) return 'um minuto';
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 60) return `${minutes} minutos`;
+  const hours = Math.ceil(minutes / 60);
+  return hours === 1 ? 'uma hora' : `${hours} horas`;
+}
+
 /** Definido em `MetricsService` porque e la que a serie e escrita. */
 export type QuoteQuotaOutcome = PublicQuoteQuotaOutcome;
+
+/**
+ * A reserva, mais os dois numeros que a RESPOSTA precisa e que ate aqui cada
+ * chamador tinha de derivar sozinho.
+ *
+ * `resetInMs` sempre existiu, mas cru: quem responde ao cliente precisa de
+ * segundos inteiros (o cabecalho `Retry-After` do HTTP so aceita isso) e quem
+ * escreve a mensagem precisa de um INSTANTE, para dizer "ate 20:15" em vez de
+ * "aguarde alguns segundos" contra uma janela de uma hora. Derivar nos dois
+ * lugares e como ter dois relogios: eles divergem no dia em que alguem
+ * arredondar diferente.
+ */
+export type QuoteQuotaReservation = QuotaReservation & {
+  /**
+   * Pronto para `Retry-After`: inteiro e nunca zero.
+   *
+   * Zero significaria "tente de novo agora" e devolveria o cliente direto para
+   * a mesma recusa. So faz sentido quando `allowed` e falso — com a reserva
+   * aceita ele e apenas quanto falta para a janela virar.
+   */
+  retryAfterSeconds: number;
+  /** Quando a janela reabre (epoch ms). Vira o "ate HH:MM" do alerta. */
+  resetAtMs: number;
+};
 
 /**
  * Teto AGREGADO por filial sobre a unica rota publica que gasta dinheiro de
@@ -84,9 +132,18 @@ export type QuoteQuotaOutcome = PublicQuoteQuotaOutcome;
 export class QuoteQuotaService implements OnModuleDestroy {
   private readonly logger = new Logger(QuoteQuotaService.name);
 
+  /**
+   * `signals` e `@Optional()` porque tres specs deste modulo constroem este
+   * serviço com dois argumentos e eles nao sao meus para reescrever. Ausente,
+   * o teto continua recusando igual — o que se perde e so o aviso, e um teto
+   * que enforca sem avisar ainda e melhor que um teste quebrado em massa. Em
+   * producao ele SEMPRE chega: vem de `ObservabilityModule`, que e `@Global`.
+   */
   constructor(
     @Inject(QUOTE_QUOTA_STORE) private readonly store: QuoteQuotaStore,
     private readonly metrics: MetricsService,
+    @Optional()
+    private readonly signals?: PublicStorefrontSignalsService,
   ) {}
 
   /**
@@ -97,15 +154,18 @@ export class QuoteQuotaService implements OnModuleDestroy {
    * pior que a folga: quem escrever 0 na coluna do lado espera a mesma coisa
    * dos dois lados.
    */
-  async reserve(store: StoreScope, cap: number): Promise<QuotaReservation> {
+  async reserve(
+    store: StoreScope,
+    cap: number,
+  ): Promise<QuoteQuotaReservation> {
     if (!Number.isFinite(cap) || cap <= 0) {
-      return {
+      return decorate({
         allowed: true,
         used: 0,
         limit: 0,
         resetInMs: 0,
         degraded: false,
-      };
+      });
     }
 
     const limit = Math.trunc(cap);
@@ -118,6 +178,18 @@ export class QuoteQuotaService implements OnModuleDestroy {
     if (reservation.degraded) this.metrics.observeQuoteQuotaDegraded();
 
     if (!reservation.allowed) {
+      // O AVISO QUE FALTAVA. Ate aqui a unica marca de que a loja tinha ficado
+      // sem cotacao de entrega era o `logger.warn` abaixo — e log nao acorda
+      // ninguem. Enquanto a janela nao vira, TODO cliente que informar endereco
+      // recebe 503; a loja vira so-retirada sem que o dono tenha decidido isso,
+      // e sem que ele fique sabendo. Agora vira alerta na mesma central onde ele
+      // ja olha mesa atrasada, com a hora em que a cotacao volta.
+      //
+      // Sem `await` e sem poder lancar: `PublicStorefrontSignalsService` isola a
+      // falha do assinante. A recusa nao pode depender de o alerta ter dado
+      // certo — ela e a defesa.
+      this.signals?.deliveryQuoteQuotaExhausted(store, reservation.resetInMs);
+
       // A filial vai para o LOG e nao para o rotulo da metrica: o `/metrics`
       // desta API e afirmado por teste como livre de identificador de cliente,
       // e uma serie por filial faria a cardinalidade crescer com o numero de
@@ -140,7 +212,7 @@ export class QuoteQuotaService implements OnModuleDestroy {
       );
     }
 
-    return reservation;
+    return decorate(reservation);
   }
 
   /** Leitura para painel. Nunca decide nada — ver o comentario da interface. */
@@ -182,4 +254,27 @@ export class QuoteQuotaService implements OnModuleDestroy {
  */
 function keyFor(store: StoreScope) {
   return `restaurant-os:quote-quota:${store.tenantId}:${store.branchId}`;
+}
+
+/**
+ * UM lugar so converte `resetInMs` no que a borda precisa.
+ *
+ * A tela dizia "aguarde alguns segundos" contra uma janela de uma hora porque
+ * o numero verdadeiro nunca saia daqui em forma utilizavel. Agora sai: o
+ * controller le `retryAfterSeconds` e o alerta le `resetAtMs`, e os dois estao
+ * olhando para a MESMA reserva.
+ *
+ * O piso de 1 segundo e do protocolo, nao da regra: `Retry-After: 0` manda o
+ * cliente tentar imediatamente e recebe a mesma recusa — um laco educado.
+ */
+function decorate(reservation: QuotaReservation): QuoteQuotaReservation {
+  const resetInMs =
+    Number.isFinite(reservation.resetInMs) && reservation.resetInMs > 0
+      ? reservation.resetInMs
+      : 0;
+  return {
+    ...reservation,
+    retryAfterSeconds: Math.max(1, Math.ceil(resetInMs / 1000)),
+    resetAtMs: Date.now() + resetInMs,
+  };
 }

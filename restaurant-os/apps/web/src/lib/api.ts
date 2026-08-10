@@ -3849,11 +3849,7 @@ export type DeliveryCourier = {
  * entra so no fim de semana.
  */
 export type CourierPayModel =
-  | "UNSET"
-  | "FIXED_PER_DELIVERY"
-  | "PER_KM"
-  | "PER_ZONE"
-  | "PERCENT_OF_FEE";
+  "UNSET" | "FIXED_PER_DELIVERY" | "PER_KM" | "PER_ZONE" | "PERCENT_OF_FEE";
 
 export type CourierPayFields = {
   payModel?: CourierPayModel;
@@ -4768,9 +4764,22 @@ export function newIdempotencyKey(): string {
 export type PaymentChargeStatus =
   "PENDING" | "PAID" | "SETTLED" | "EXPIRED" | "CANCELLED" | "FAILED";
 
+/**
+ * O ALVO DA COBRANCA E UM DOS DOIS, NUNCA OS DOIS.
+ *
+ * `billId` era declarado `string` e a API ja devolve `null` para cobranca de
+ * pre-pagamento do link publico, que nasce apontando para o TICKET porque
+ * conta ainda nao existe. Este tipo e escrito a mao, nao gerado do schema —
+ * entao o compilador nao pegava a divergencia, e um leitor que fizesse
+ * `charge.billId.slice(...)` explodiria so em producao, no unico fluxo novo.
+ *
+ * A invariante e do banco (`PaymentCharge_exactly_one_target`): exatamente um
+ * preenchido. No aceite, a cobranca migra do ticket para a conta.
+ */
 export type PaymentCharge = {
   id: string;
-  billId: string;
+  billId: string | null;
+  publicOrderTicketId: string | null;
   billSplitId?: string | null;
   provider: string;
   providerChargeId: string | null;
@@ -8495,12 +8504,36 @@ export type PublicOrderTicket = {
   expiresAt: string;
 };
 
-export type StorefrontConfig = {
+/**
+ * Os oito tetos do link publico, sempre em conjunto.
+ *
+ * Estao num tipo proprio porque a tela precisa dos MESMOS oito de dois lados:
+ * mostrar o valor de hoje (leitura) e gravar o valor novo (escrita). Separar em
+ * duas listas escritas a mao era como um teto entrava numa e sumia da outra.
+ *
+ * O `0` NAO tem a mesma semantica nos oito — a tela e quem diz, campo a campo,
+ * o que acontece quando cada um fecha. Ver `StorefrontDefenseBlock`.
+ */
+export type StorefrontCaps = {
+  hourlyCap: number;
+  hourlyValueCapCents: number;
+  maxOrderCents: number;
+  maxItems: number;
+  maxChangeCents: number;
+  changeHourlyCapCents: number;
+  quoteHourlyCap: number;
+  autoAcceptHourlyCap: number;
+};
+
+export type StorefrontConfig = StorefrontCaps & {
   enabled: boolean;
   slug: string | null;
   /** Enderecos aposentados: seguem reservados e redirecionam para o atual. */
   retiredSlugs: string[];
   logoUrl: string | null;
+  /** Capa larga da loja e o texto de "sobre" — a identidade fora do logo. */
+  coverUrl: string | null;
+  description: string | null;
   autoAccept: boolean;
   /** Modalidades aceitas hoje. A entrega vem desligada; a retirada, ligada. */
   acceptsDelivery: boolean;
@@ -8509,9 +8542,20 @@ export type StorefrontConfig = {
   prepMinutesMin: number;
   prepMinutesMax: number;
   notice: string | null;
+  /**
+   * Consumo da hora corrente no unico teto que o servidor mede por filial: o
+   * de cotacoes de entrega. `limit: 0` = teto desligado, e ai `remaining` e
+   * nulo. Os outros sete tetos nao tem contador exposto — a tela NAO inventa um.
+   */
+  quoteQuota: {
+    limit: number;
+    used: number;
+    remaining: number | null;
+    resetInSeconds: number;
+  };
 };
 
-export type StorefrontConfigInput = {
+export type StorefrontConfigInput = StorefrontCaps & {
   enabled: boolean;
   autoAccept: boolean;
   acceptsDelivery: boolean;
@@ -8521,4 +8565,12 @@ export type StorefrontConfigInput = {
   prepMinutesMax: number;
   notice: string | null;
   logoUrl: string | null;
+  coverUrl: string | null;
+  description: string | null;
+  /**
+   * Gesto, nao estado: o servidor aplica o conjunto conservador e nao guarda
+   * "estou em modo defensivo". Guardar criaria uma segunda verdade sobre os
+   * mesmos tetos, e as duas divergiriam no primeiro ajuste manual.
+   */
+  defensiveMode: boolean;
 };

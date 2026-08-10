@@ -8,10 +8,12 @@ import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import {
   AlertSeverity,
+  AlertStatus,
   IntegrationConnectionStatus,
   KitchenTicketStatus,
   Prisma,
   ProviderCommandStatus,
+  PublicOrderTicketStatus,
   ReservationStatus,
   TableSessionStatus,
   TableStatus,
@@ -31,6 +33,10 @@ import {
   OperationalAlertsService,
   type AlertInput,
 } from './operational-alerts.service';
+import {
+  PUBLIC_STOREFRONT_FLOOD,
+  publicStorefrontFloodEntityId,
+} from './public-storefront-flood.service';
 
 /**
  * Janela operacional: além disso, uma reserva atrasada ou uma espera na fila
@@ -57,6 +63,40 @@ const IDEMPOTENCY_PRESSURE_WARNING = 0.7;
 const IDEMPOTENCY_PRESSURE_CRITICAL = 0.9;
 const ALERTS_ENGINE_BOOT_DELAY_MS = 8_000;
 const MAX_ALERTS_ENGINE_BACKOFF_MS = 10 * 60_000;
+
+/**
+ * ENXURRADA NO LINK PUBLICO — a metade que se mede lendo o banco.
+ *
+ * As recusas por teto nao existem no banco (recusar nao grava nada, de
+ * proposito) e chegam empurradas por `PublicStorefrontFloodService`. O que a
+ * varredura consegue medir sozinha e o outro sintoma do mesmo ataque: quanto
+ * daquilo que ENTROU o operador esta jogando fora.
+ *
+ * O denominador sao as DECISOES (recusado + aceito), e nao os tickets criados.
+ * Numa enxurrada a fila enche de `PENDING_REVIEW` que ninguem tocou ainda; se
+ * eles entrassem na conta, a taxa despencaria exatamente quando o ataque esta
+ * no auge. O que interessa e: do que o humano julgou, quanto era lixo.
+ *
+ * TRES CONDICOES, e as tres precisam valer:
+ *
+ *   1. amostra minima — 10 decisoes. Duas recusas em duas decisoes e 100% e nao
+ *      quer dizer nada;
+ *   2. piso absoluto — 40%. Abaixo disso e operacao normal em qualquer loja;
+ *   3. acima do NORMAL DA PROPRIA FILIAL — o dobro da taxa dos 7 dias
+ *      anteriores. Uma loja que sempre recusa 30% nao pode receber alerta todo
+ *      dia; uma que nunca recusa precisa receber ao chegar em 40%.
+ *
+ * O teto de 90% existe para a filial cronicamente recusadora: com o dobro puro,
+ * quem normalmente recusa 50% nunca dispararia (100% e inalcancavel), e uma
+ * fila 100% falsa passaria despercebida justamente onde o operador ja esta
+ * cansado de recusar.
+ */
+const PUBLIC_ORDER_REJECTION_MIN_DECISIONS = 10;
+const PUBLIC_ORDER_REJECTION_FLOOR = 0.4;
+const PUBLIC_ORDER_REJECTION_BASELINE_MULTIPLIER = 2;
+const PUBLIC_ORDER_REJECTION_CEILING = 0.9;
+const PUBLIC_ORDER_REJECTION_BASELINE_MS = 7 * 24 * 60 * 60_000;
+const PUBLIC_ORDER_WINDOW_MS = 3_600_000;
 
 type BranchScanClaim = {
   tenantId: string;
@@ -231,7 +271,10 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     let unavailableBranchFailures = 0;
     try {
       const branches = await this.prisma.branch.findMany({
-        select: { id: true, tenantId: true },
+        // `publicOrderingEnabled` entra no mesmo `select` porque e o portao da
+        // regra de enxurrada: filial sem link publico nao paga nenhuma consulta
+        // a mais por varredura, e a esmagadora maioria delas esta nesse caso.
+        select: { id: true, tenantId: true, publicOrderingEnabled: true },
       });
       result.branches = branches.length;
       for (const branch of branches) {
@@ -266,6 +309,12 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.checkWaitlist(ctx, settings, now, claim);
           await this.checkChannelIntegration(ctx, now, claim);
           await this.checkIdempotencyPressure(ctx, claim);
+          await this.checkPublicStorefrontFlood(
+            ctx,
+            branch.publicOrderingEnabled,
+            now,
+            claim,
+          );
           await this.completeBranchScan(claim);
           result.checked += 1;
         } catch (error) {
@@ -1010,6 +1059,148 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  // ---- Enxurrada no link publico -----------------------------------------
+
+  /**
+   * A METADE QUE A VARREDURA MEDE, E O RELOGIO DAS DUAS.
+   *
+   * Faz duas coisas no mesmo passo, e elas precisam ficar juntas:
+   *
+   *   (a) julga a taxa de recusa do operador contra o normal da propria filial
+   *       (ver os patamares no topo do arquivo);
+   *   (b) ENCERRA os alertas que chegaram empurrados quando a janela deles
+   *       passou. Sem isto, um alerta criado no processo da API por uma recusa
+   *       de teto ficaria aberto para sempre: quem o criou nao volta para
+   *       fecha-lo, e em producao a varredura roda em OUTRO processo, sem
+   *       acesso a janela em memoria que o gerou. Por isso o instante de
+   *       validade viaja em `metadata.activeUntilMs` — e aqui que ele e lido.
+   *
+   * A filial nunca aparece em rotulo de metrica (ver `MetricsService`), mas o
+   * ALERTA e por filial de proposito: ele e escopado, autenticado e so quem tem
+   * acesso a filial o enxerga.
+   */
+  private async checkPublicStorefrontFlood(
+    ctx: Ctx,
+    publicOrderingEnabled: boolean,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    // Filial sem link publico nao gera consulta nenhuma. E tambem nao precisa
+    // de encerramento: se o link nunca foi ligado, nao ha alerta de enxurrada.
+    if (!publicOrderingEnabled) return;
+
+    const inicioDaHora = new Date(now.getTime() - PUBLIC_ORDER_WINDOW_MS);
+    const naHora = await this.prisma.publicOrderTicket.groupBy({
+      by: ['status'],
+      where: {
+        // tenantId/branchId LITERAIS, nao `...ctx`: o gate de escopo de tenant
+        // le o TEXTO dos argumentos e nao enxerga spread. Mesma razao ja
+        // escrita em `checkChannelIntegration`.
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        createdAt: { gte: inicioDaHora },
+      },
+      _count: { _all: true },
+    });
+
+    const recusados = contarStatus(naHora, PublicOrderTicketStatus.REJECTED);
+    const aceitos = contarStatus(naHora, PublicOrderTicketStatus.ACCEPTED);
+    const decisoes = recusados + aceitos;
+    const taxa = decisoes > 0 ? recusados / decisoes : 0;
+
+    // A consulta do historico so sai quando a hora corrente JA parece ruim.
+    // Numa plataforma com muitas filiais publicadas, medir a linha de base a
+    // cada minuto para todo mundo custaria uma varredura de 7 dias por filial
+    // por minuto para responder "esta tudo normal" — que e a resposta em
+    // praticamente todos os casos.
+    let enxurrada = false;
+    let taxaHistorica = 0;
+    if (
+      decisoes >= PUBLIC_ORDER_REJECTION_MIN_DECISIONS &&
+      taxa >= PUBLIC_ORDER_REJECTION_FLOOR
+    ) {
+      const historico = await this.prisma.publicOrderTicket.groupBy({
+        by: ['status'],
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          createdAt: {
+            gte: new Date(now.getTime() - PUBLIC_ORDER_REJECTION_BASELINE_MS),
+            lt: inicioDaHora,
+          },
+        },
+        _count: { _all: true },
+      });
+      const recusadosAntes = contarStatus(
+        historico,
+        PublicOrderTicketStatus.REJECTED,
+      );
+      const decisoesAntes =
+        recusadosAntes +
+        contarStatus(historico, PublicOrderTicketStatus.ACCEPTED);
+      taxaHistorica =
+        decisoesAntes >= PUBLIC_ORDER_REJECTION_MIN_DECISIONS
+          ? recusadosAntes / decisoesAntes
+          : 0;
+      const patamar = Math.min(
+        PUBLIC_ORDER_REJECTION_CEILING,
+        Math.max(
+          PUBLIC_ORDER_REJECTION_FLOOR,
+          taxaHistorica * PUBLIC_ORDER_REJECTION_BASELINE_MULTIPLIER,
+        ),
+      );
+      enxurrada = taxa >= patamar;
+    }
+
+    const idDaRecusa = publicStorefrontFloodEntityId(
+      ctx.branchId,
+      'operator_rejection',
+    );
+    if (enxurrada) {
+      await this.upsertAlert(claim, {
+        ...ctx,
+        type: PUBLIC_STOREFRONT_FLOOD,
+        severity: AlertSeverity.WARNING,
+        title: 'Fila do link público cheia de pedido falso',
+        message:
+          `O operador recusou ${recusados} dos ${decisoes} pedidos do link decididos na última hora ` +
+          `(${Math.round(taxa * 100)}%, contra ${Math.round(taxaHistorica * 100)}% do normal desta loja). ` +
+          'Confira a fila antes de aceitar: pedido falso aceito vira comida produzida sem pagamento.',
+        entity: 'Branch',
+        entityId: idDaRecusa,
+        metadata: {
+          cause: 'operator_rejection',
+          rejected: recusados,
+          decided: decisoes,
+          rate: Number(taxa.toFixed(4)),
+          baselineRate: Number(taxaHistorica.toFixed(4)),
+        },
+      });
+    }
+
+    // Quem continua valendo: a recusa por operador se a condicao acabou de ser
+    // confirmada, mais os empurrados cuja janela ainda nao venceu. O resto e
+    // encerrado com o mesmo motivo automatico dos outros alertas da varredura.
+    const ativos = await this.prisma.operationalAlert.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        type: PUBLIC_STOREFRONT_FLOOD,
+        status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+      },
+      select: { entityId: true, metadata: true },
+    });
+
+    const aindaValem = enxurrada ? [idDaRecusa] : [];
+    for (const alerta of ativos) {
+      if (!alerta.entityId || alerta.entityId === idDaRecusa) continue;
+      if (validadeDoAlerta(alerta.metadata) > now.getTime()) {
+        aindaValem.push(alerta.entityId);
+      }
+    }
+    await this.resolveStaleAlerts(claim, [PUBLIC_STOREFRONT_FLOOD], aindaValem);
+  }
+
   // ---- Reservas ----------------------------------------------------------
 
   private async checkReservations(
@@ -1184,6 +1375,27 @@ type Ctx = { tenantId: string; branchId: string };
 
 function minutesSince(date: Date, now: Date): number {
   return Math.max(0, Math.floor((now.getTime() - date.getTime()) / 60_000));
+}
+
+function contarStatus(
+  grupos: Array<{ status: PublicOrderTicketStatus; _count: { _all: number } }>,
+  status: PublicOrderTicketStatus,
+): number {
+  return grupos.find((grupo) => grupo.status === status)?._count._all ?? 0;
+}
+
+/**
+ * `metadata` e JSON livre e vem do banco: pode ser `null`, pode ser um numero
+ * solto e pode ter sido escrito por uma versao anterior sem o campo. Ausente
+ * vira `0`, ou seja, "ja venceu" — o lado seguro e ENCERRAR um alerta cuja
+ * validade nao da para provar, e nao mante-lo aberto para sempre.
+ */
+function validadeDoAlerta(metadata: unknown): number {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return 0;
+  }
+  const valor = (metadata as Record<string, unknown>).activeUntilMs;
+  return typeof valor === 'number' && Number.isFinite(valor) ? valor : 0;
 }
 
 function formatElapsed(minutes: number): string {

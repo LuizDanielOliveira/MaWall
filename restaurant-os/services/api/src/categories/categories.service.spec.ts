@@ -79,4 +79,31 @@ describe('CategoriesService menu rules', () => {
       expect.objectContaining({ entity: 'category' }),
     );
   });
+
+  /**
+   * A mesma lista, vista por outra rota, tem de sair na mesma ordem. Enquanto
+   * esta consulta ordenava por nome e o cardápio público por `sortOrder`, a
+   * mesma pergunta tinha duas respostas.
+   */
+  it('lista os produtos da categoria na ordem da vitrine, não por nome', async () => {
+    const findFirst = jest
+      .fn()
+      .mockResolvedValue({ id: 'category-1', products: [] });
+    const service = new CategoriesService(
+      { category: { findFirst } } as never,
+      { emitToBranch: jest.fn() } as never,
+    );
+
+    await service.findOne(user as never, 'category-1');
+
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: {
+          products: expect.objectContaining({
+            orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+          }) as unknown,
+        },
+      }),
+    );
+  });
 });

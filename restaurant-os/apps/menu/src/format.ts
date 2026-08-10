@@ -37,6 +37,21 @@ export function isValidPhone(value: string): boolean {
 }
 
 /**
+ * Segundos de espera viram uma frase que o cliente consegue obedecer.
+ *
+ * Existe porque a tela dizia "aguarde alguns segundos" contra uma janela que
+ * pode ser de dez minutos: o cliente esperava, tentava, falhava de novo e
+ * desistia achando que o site estava quebrado. Arredonda para CIMA — prometer
+ * menos do que o servidor vai cobrar reproduz o mesmo defeito em escala menor.
+ */
+export function describeWait(seconds: number): string {
+  const safe = Math.max(1, Math.ceil(seconds));
+  if (safe < 60) return `${safe} s`;
+  const minutes = Math.ceil(safe / 60);
+  return minutes === 1 ? '1 minuto' : `${minutes} minutos`;
+}
+
+/**
  * Converte o que o cliente digitou em centavos.
  *
  * Aceita "50", "50,00" e "R$ 50,00" — as três formas que aparecem quando se

@@ -19,6 +19,9 @@ export type StorefrontConfig = {
   slug: string | null;
   retiredSlugs: string[];
   logoUrl: string | null;
+  coverUrl: string | null;
+  description: string | null;
+  contactPhone: string | null;
   autoAccept: boolean;
   acceptsDelivery: boolean;
   acceptsPickup: boolean;
@@ -26,6 +29,15 @@ export type StorefrontConfig = {
   prepMinutesMin: number;
   prepMinutesMax: number;
   notice: string | null;
+  /** Os oito tetos, na MESMA nomenclatura que a tela usa para escreve-los. */
+  hourlyCap: number;
+  hourlyValueCapCents: number;
+  maxOrderCents: number;
+  maxItems: number;
+  maxChangeCents: number;
+  changeHourlyCapCents: number;
+  quoteHourlyCap: number;
+  autoAcceptHourlyCap: number;
   /**
    * Consumo da hora corrente no teto agregado de cotacoes de entrega.
    *
@@ -67,7 +79,13 @@ export class StorefrontAdminService {
 
     const branch = await this.prisma.branch.findFirst({
       where: { tenantId: user.tenantId, id: branchId },
-      select: { publicOrderingEnabled: true, publicStoreLogoUrl: true },
+      select: {
+        publicOrderingEnabled: true,
+        publicStoreLogoUrl: true,
+        publicStoreCoverUrl: true,
+        publicStoreDescription: true,
+        publicStoreContactPhone: true,
+      },
     });
     if (!branch) throw new NotFoundException('Filial nao encontrada');
 
@@ -88,6 +106,13 @@ export class StorefrontAdminService {
         publicStorePrepMinutesMax: true,
         publicStoreNotice: true,
         publicQuoteHourlyCap: true,
+        publicOrderHourlyCap: true,
+        publicOrderHourlyValueCapCents: true,
+        publicOrderMaxTotalCents: true,
+        publicOrderMaxItems: true,
+        publicOrderMaxChangeCents: true,
+        publicOrderChangeHourlyCapCents: true,
+        publicOrderAutoAcceptHourlyCap: true,
       },
     });
 
@@ -105,6 +130,9 @@ export class StorefrontAdminService {
         .filter((item) => item.status === StorefrontSlugStatus.RETIRED)
         .map((item) => item.slug),
       logoUrl: branch.publicStoreLogoUrl,
+      coverUrl: branch.publicStoreCoverUrl,
+      description: branch.publicStoreDescription,
+      contactPhone: branch.publicStoreContactPhone,
       autoAccept: settings?.publicOrderAutoAccept ?? false,
       // Os mesmos padrões do schema: sem linha de settings, a entrega nasce
       // desligada e a retirada ligada. Repeti-los aqui evita que a tela mostre
@@ -115,6 +143,27 @@ export class StorefrontAdminService {
       prepMinutesMin: settings?.publicStorePrepMinutesMin ?? 20,
       prepMinutesMax: settings?.publicStorePrepMinutesMax ?? 40,
       notice: settings?.publicStoreNotice ?? null,
+      /*
+       * OS TETOS VOLTAM NA LEITURA, e nao so na escrita.
+       *
+       * Sem isto o dono GRAVA e nao CONFERE: a tela nao consegue mostrar o
+       * valor atual, e o resumo que diz "conjunto defensivo aplicado" nunca
+       * acende, porque ele deriva dos valores lidos. Um painel que aceita
+       * comando e nao mostra estado obriga a decorar o que foi digitado — e no
+       * dia do ataque ninguem lembra.
+       *
+       * Os padroes repetidos aqui sao os MESMOS do schema, pelo motivo que o
+       * comentario de `acceptsDelivery` acima ja registra: filial sem linha de
+       * settings nao pode ver na tela o contrario do que o storefront responde.
+       */
+      hourlyCap: settings?.publicOrderHourlyCap ?? 120,
+      hourlyValueCapCents: settings?.publicOrderHourlyValueCapCents ?? 0,
+      maxOrderCents: settings?.publicOrderMaxTotalCents ?? 50_000,
+      maxItems: settings?.publicOrderMaxItems ?? 30,
+      maxChangeCents: settings?.publicOrderMaxChangeCents ?? 10_000,
+      changeHourlyCapCents: settings?.publicOrderChangeHourlyCapCents ?? 30_000,
+      quoteHourlyCap: settings?.publicQuoteHourlyCap ?? 240,
+      autoAcceptHourlyCap: settings?.publicOrderAutoAcceptHourlyCap ?? 20,
       quoteQuota,
     };
   }
@@ -223,6 +272,24 @@ export class StorefrontAdminService {
       prepMinutesMax?: number;
       notice?: string | null;
       logoUrl?: string | null;
+      coverUrl?: string | null;
+      description?: string | null;
+      contactPhone?: string | null;
+      /*
+       * OS TETOS, AGORA GRAVAVEIS. As faixas moram no DTO
+       * (`update-storefront.dto.ts`), que e quem recusa valor fora do
+       * intervalo antes de chegar aqui — validar de novo neste ponto criaria
+       * duas verdades sobre o mesmo limite.
+       */
+      hourlyCap?: number;
+      hourlyValueCapCents?: number;
+      maxOrderCents?: number;
+      maxItems?: number;
+      maxChangeCents?: number;
+      changeHourlyCapCents?: number;
+      quoteHourlyCap?: number;
+      autoAcceptHourlyCap?: number;
+      defensiveMode?: boolean;
     },
   ) {
     const branchId = this.requireBranch(user);
@@ -316,17 +383,31 @@ export class StorefrontAdminService {
       );
     }
 
-    if (input.enabled !== undefined || input.logoUrl !== undefined) {
+    const identidadePatch = {
+      ...(input.enabled !== undefined
+        ? { publicOrderingEnabled: input.enabled }
+        : {}),
+      ...(input.logoUrl !== undefined
+        ? { publicStoreLogoUrl: input.logoUrl }
+        : {}),
+      // A identidade da loja mora em `Branch`, e nao em `BranchSettings`,
+      // porque ela e o que a loja E — nao uma regra de operacao que muda de
+      // turno para turno.
+      ...(input.coverUrl !== undefined
+        ? { publicStoreCoverUrl: input.coverUrl }
+        : {}),
+      ...(input.description !== undefined
+        ? { publicStoreDescription: input.description }
+        : {}),
+      ...(input.contactPhone !== undefined
+        ? { publicStoreContactPhone: input.contactPhone }
+        : {}),
+    };
+
+    if (Object.keys(identidadePatch).length > 0) {
       await this.prisma.branch.updateMany({
         where: { tenantId: user.tenantId, id: branchId },
-        data: {
-          ...(input.enabled !== undefined
-            ? { publicOrderingEnabled: input.enabled }
-            : {}),
-          ...(input.logoUrl !== undefined
-            ? { publicStoreLogoUrl: input.logoUrl }
-            : {}),
-        },
+        data: identidadePatch,
       });
     }
 
@@ -351,6 +432,67 @@ export class StorefrontAdminService {
         : {}),
       ...(input.notice !== undefined
         ? { publicStoreNotice: input.notice }
+        : {}),
+
+      /*
+       * OS TETOS PASSAM A SER GRAVAVEIS — e isto e o que tira do atacante o
+       * poder de decidir quando a loja sai do ar.
+       *
+       * Seis tetos existiam no schema, eram lidos pelo codigo e NENHUM tinha
+       * rota de escrita: este `settingsPatch` gravava sete chaves e nenhuma
+       * delas era um teto. Durante um ataque o dono nao conseguia baixar 120/h
+       * para 10/h, nem baixar o teto por pedido, nem subir o minimo. A unica
+       * acao disponivel era DESPUBLICAR O LINK — ou seja, o atacante escolhia
+       * a hora em que a loja fechava.
+       *
+       * A faixa de cada campo e validada no DTO, e nao aqui: `0` desliga (a
+       * semantica ja uniforme neste modulo) e o teto de cima impede que um
+       * erro de digitacao vire um limite que nunca dispara.
+       */
+      ...(input.hourlyCap !== undefined
+        ? { publicOrderHourlyCap: input.hourlyCap }
+        : {}),
+      ...(input.hourlyValueCapCents !== undefined
+        ? { publicOrderHourlyValueCapCents: input.hourlyValueCapCents }
+        : {}),
+      ...(input.maxOrderCents !== undefined
+        ? { publicOrderMaxTotalCents: input.maxOrderCents }
+        : {}),
+      ...(input.maxItems !== undefined
+        ? { publicOrderMaxItems: input.maxItems }
+        : {}),
+      ...(input.maxChangeCents !== undefined
+        ? { publicOrderMaxChangeCents: input.maxChangeCents }
+        : {}),
+      ...(input.changeHourlyCapCents !== undefined
+        ? { publicOrderChangeHourlyCapCents: input.changeHourlyCapCents }
+        : {}),
+      ...(input.quoteHourlyCap !== undefined
+        ? { publicQuoteHourlyCap: input.quoteHourlyCap }
+        : {}),
+      ...(input.autoAcceptHourlyCap !== undefined
+        ? { publicOrderAutoAcceptHourlyCap: input.autoAcceptHourlyCap }
+        : {}),
+
+      /*
+       * MODO DEFENSIVO — um gesto, e reversivel por outro.
+       *
+       * Sob ataque ninguem tem calma para ajustar seis campos um a um. Este
+       * atalho aplica um conjunto conservador de uma vez: tetos baixos,
+       * autoaceite desligado e revisao humana obrigatoria. Ele NAO despublica
+       * o link — fechar a loja e o que o atacante quer, e continuar vendendo
+       * devagar e melhor que nao vender.
+       *
+       * A auditoria ja grava autor e horario logo abaixo, com o `input`
+       * inteiro: quem ligou e quando fica registrado sem campo novo.
+       */
+      ...(input.defensiveMode === true
+        ? {
+            publicOrderHourlyCap: 10,
+            publicOrderAutoAccept: false,
+            publicOrderMaxChangeCents: 0,
+            publicOrderChangeHourlyCapCents: 0,
+          }
         : {}),
     };
 

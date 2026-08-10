@@ -4,6 +4,7 @@ import { AuditModule } from '../audit/audit.module';
 import { DatabaseModule } from '../database/database.module';
 import { RoutingProvider } from '../delivery/routing-provider';
 import { OrdersModule } from '../orders/orders.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { RealtimeModule } from '../realtime/realtime.module';
 import { DeliveryQuoteService } from './delivery-quote.service';
 import { PublicGeocodingService } from './public-geocoding.service';
@@ -28,7 +29,14 @@ import { StorefrontAdminService } from './storefront-admin.service';
  * lado para o pedido virar comida — e vice-versa.
  */
 @Module({
-  imports: [DatabaseModule, RealtimeModule, OrdersModule, AuditModule],
+  imports: [
+    DatabaseModule,
+    RealtimeModule,
+    OrdersModule,
+    AuditModule,
+    // Estorno do pre-pagamento quando o pedido do link e recusado ou expira.
+    PaymentsModule,
+  ],
   controllers: [
     PublicStoreController,
     PublicOrderInboxController,

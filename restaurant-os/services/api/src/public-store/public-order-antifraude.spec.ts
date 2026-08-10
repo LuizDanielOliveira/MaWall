@@ -65,7 +65,13 @@ function servico(opcoes: { hourlyCap?: number; jaNaHora?: number } = {}) {
   /** O `where` que o teto horario usou — o coracao do AF3. */
   const contagens: Array<Record<string, unknown>> = [];
 
-  const prisma = {
+  /*
+    A ESCRITA AGORA E TRANSACIONAL, com trava consultiva antes dos tetos.
+    O falso reproduz a forma real: `$transaction(cb)` entrega o proprio cliente
+    e `$queryRaw` responde a trava. Fingir que a transacao nao existe faria o
+    teste passar por um caminho que producao nao percorre.
+  */
+  const prisma: Record<string, unknown> = {
     branchSettings: {
       findFirst: jest.fn().mockResolvedValue({
         publicOrderMaxItems: 30,
@@ -98,6 +104,11 @@ function servico(opcoes: { hourlyCap?: number; jaNaHora?: number } = {}) {
     },
   };
 
+  prisma.$queryRaw = jest.fn().mockResolvedValue([{ locked: true }]);
+  prisma.$transaction = jest
+    .fn()
+    .mockImplementation((cb: (tx: unknown) => unknown) => cb(prisma));
+
   const menu = {
     build: jest.fn().mockResolvedValue({
       etag: 'etag-1',
@@ -118,6 +129,15 @@ function servico(opcoes: { hourlyCap?: number; jaNaHora?: number } = {}) {
     { get: jest.fn().mockReturnValue('segredo-de-teste') } as never,
     { verifyQuoteToken: jest.fn() } as never,
     inbox as never,
+    // A porta de observabilidade: o falso precisa te-la porque o servico a
+    // chama de verdade em cada recusa e em cada criacao. Um falso sem ela faria
+    // o teste passar por um caminho mais curto que o de producao.
+    {
+      ticketCreated: jest.fn(),
+      ticketRejectedByOperator: jest.fn(),
+      orderRefusedByCap: jest.fn(),
+      deliveryQuoteQuotaExhausted: jest.fn(),
+    } as never,
   );
 
   return { service, prisma, criados, contagens, inbox };
@@ -218,7 +238,9 @@ describe('AF3 — a cota da hora para de contar o trote que ela mesma barrou', (
 });
 
 describe('AF4 — o sinal de reincidencia sai do banco e chega ao operador', () => {
-  const agora = new Date('2026-08-10T20:00:00.000Z');
+  // Relativo ao relogio do teste, e nao a uma data cravada: a janela e de UMA
+  // hora, entao uma data fixa deixa o spec verde hoje e vermelho amanha.
+  const agora = new Date();
 
   function fila(linhas: Array<Record<string, unknown>>) {
     const prisma = {

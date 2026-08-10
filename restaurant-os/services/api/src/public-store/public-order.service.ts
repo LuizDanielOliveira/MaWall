@@ -3,11 +3,18 @@ import {
   ConflictException,
   Injectable,
   Logger,
-  ServiceUnavailableException,
+  HttpException,
+  HttpStatus,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { OrderChannel, Prisma, PublicOrderTicketStatus } from '@prisma/client';
+import {
+  OrderChannel,
+  Prisma,
+  PublicOrderOnlinePixMode,
+  PublicOrderPaymentIntent,
+  PublicOrderTicketStatus,
+} from '@prisma/client';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -20,6 +27,7 @@ import type { CreatePublicOrderDto } from './dto/create-public-order.dto';
 import { resolveModifiers } from '../orders/modifier-selection';
 import { PublicMenuService } from './public-menu.service';
 import { PublicOrderInboxService } from './public-order-inbox.service';
+import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import { resolvePaymentIntent } from './payment-intent';
 import type { ResolvedStore } from './public-store-resolver.service';
 import {
@@ -41,6 +49,38 @@ const MIN_FILL_MS = 3_000;
  * e ninguém lia a coluna.
  */
 const TICKET_TTL_HOURS = 6;
+
+/**
+ * A LOJA ESTA CHEIA, e a tela precisa saber DISSO — nao de um 503 qualquer.
+ *
+ * Os dois tetos agregados lancavam `ServiceUnavailableException` com frase
+ * seca: sem codigo de erro e sem `retryAfterSeconds`, o cliente nao conseguia
+ * distinguir "a loja recebeu muitos pedidos" de "o servidor caiu", e a tela
+ * so podia oferecer "tente de novo" sem dizer quando. A cota de cotacao ja
+ * fazia certo ao lado; o pedido nao.
+ *
+ * A janela e de UMA hora, e por isso o numero importa: mandar voltar "em
+ * alguns minutos" contra uma janela horaria faz o cliente voltar, levar a
+ * mesma recusa e desistir da loja achando que o site quebrou.
+ */
+export const PUBLIC_ORDER_CAPACITY_EXCEEDED = 'PUBLIC_ORDER_CAPACITY_EXCEEDED';
+
+export class PublicOrderCapacityExceededException extends HttpException {
+  constructor(readonly retryAfterSeconds: number) {
+    super(
+      {
+        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+        code: PUBLIC_ORDER_CAPACITY_EXCEEDED,
+        message:
+          'A loja recebeu muitos pedidos agora. Tente de novo em ' +
+          `${Math.max(1, Math.ceil(retryAfterSeconds / 60))} min ` +
+          'ou peca para retirar no balcao.',
+        retryAfterSeconds,
+      },
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+  }
+}
 
 export type PublicOrderAccepted = {
   trackingToken: string;
@@ -95,6 +135,14 @@ export class PublicOrderService {
     /* Aceite automático chama o MESMO caminho do aceite humano — ver
        `PublicOrderInboxService.aceitarAutomaticamente`. */
     private readonly inbox: PublicOrderInboxService,
+    /*
+     * A PORTA DE OBSERVABILIDADE do link publico.
+     *
+     * Sem estas chamadas os contadores existem e ficam em ZERO para sempre — e
+     * um painel que mostra zero e indistinguivel de um painel que nao mede.
+     * O ataque so seria percebido pela cozinha, quando a comida ja foi feita.
+     */
+    private readonly signals: PublicStorefrontSignalsService,
   ) {}
 
   async create(
@@ -129,6 +177,9 @@ export class PublicOrderService {
         publicOrderHourlyCap: true,
         publicOrderMaxChangeCents: true,
         publicOrderChangeHourlyCapCents: true,
+        publicOrderHourlyValueCapCents: true,
+        publicOrderOnlinePixMode: true,
+        publicOrderPrepayAboveCents: true,
       },
     });
     if (!settings) {
@@ -162,7 +213,14 @@ export class PublicOrderService {
       throw new ConflictException('A loja esta fechada no momento');
     }
 
-    await this.assertWithinHourlyCap(store, settings.publicOrderHourlyCap);
+    /*
+     * O TETO HORARIO SAIU DAQUI e foi para dentro da transacao de escrita.
+     *
+     * Aqui ele era `count` numa linha e `create` sessenta linhas depois, sem
+     * transacao e sem trava: um check-then-act de manual. Trinta requisicoes
+     * simultaneas liam todas o mesmo contador e passavam todas — o excedente ja
+     * estava gravado quando a primeira terminava. Ver `admitirEEscrever`.
+     */
 
     // O cardápio é a fonte de verdade do PREÇO. O corpo da requisição nunca
     // informa valor: se informasse, o cliente escolheria quanto pagar.
@@ -266,11 +324,41 @@ export class PublicOrderService {
     // MAIS a entrega. Calcular o troco sobre o subtotal mandaria o entregador
     // com a taxa a menos no bolso. E ANTES de qualquer escrita: um pedido com
     // pagamento impossível não deve deixar rastro.
+    /*
+     * PRE-PAGAMENTO PIX: politica da filial, e nao mais uma constante literal.
+     *
+     * `onlinePixEnabled: false` estava cravado no call site, entao a decisao
+     * mais consequente do fluxo — se o pedido pode nascer pago — nao tinha dono
+     * e nao tinha tela. Agora e `publicOrderOnlinePixMode`, com tres estados
+     * que sao operacionalmente diferentes (ver o enum no schema).
+     *
+     * `DISABLED` e o default e mantem exatamente o comportamento anterior.
+     */
     const payment = resolvePaymentIntent(dto, totalCents, {
       maxChangeCents: settings.publicOrderMaxChangeCents,
-      // Fechado na v1 por decisão de produto — ver o comentário do enum.
-      onlinePixEnabled: false,
+      onlinePixEnabled:
+        settings.publicOrderOnlinePixMode !== PublicOrderOnlinePixMode.DISABLED,
     });
+
+    /*
+     * QUANDO A REGRA EXIGE PAGAR ANTES.
+     *
+     * Exigir de todo mundo troca fraude por faturamento, e a perda e
+     * silenciosa: o pedido que nao aconteceu nao aparece em relatorio nenhum.
+     * Por isso a exigencia e SELETIVA — vale acima de um valor declarado pela
+     * filial, que e onde o prejuizo de um trote deixa de ser suportavel.
+     */
+    const exigePrePagamento =
+      settings.publicOrderOnlinePixMode === PublicOrderOnlinePixMode.REQUIRED &&
+      totalCents > settings.publicOrderPrepayAboveCents;
+    if (
+      exigePrePagamento &&
+      payment.paymentIntent !== PublicOrderPaymentIntent.PIX_ONLINE
+    ) {
+      throw new BadRequestException(
+        'Pedidos deste valor precisam ser pagos por Pix na hora do pedido.',
+      );
+    }
 
     if (payment.cashChangeCents !== null && payment.cashChangeCents > 0) {
       await this.assertWithinChangeCap(
@@ -283,37 +371,35 @@ export class PublicOrderService {
     const { token, hash } = newTrackingToken();
     const expiresAt = new Date(Date.now() + TICKET_TTL_HOURS * 3_600_000);
 
+    const sourceIpHash = this.hashIp(sourceIp, store.branchId);
+
     try {
-      const ticket = await this.prisma.publicOrderTicket.create({
-        data: {
-          tenantId: store.tenantId,
-          branchId: store.branchId,
-          clientRequestId: dto.clientRequestId,
-          trackingTokenHash: hash,
-          channel: wantsDelivery
-            ? OrderChannel.DELIVERY
-            : OrderChannel.TAKEAWAY,
-          customerName,
-          customerPhone,
-          customerNote: sanitizeText(dto.note, ORDER_NOTE_MAX) || null,
-          paymentIntent: payment.paymentIntent,
-          cashTenderedCents: payment.cashTenderedCents,
-          cashChangeCents: payment.cashChangeCents,
-          paymentIntentNote:
-            sanitizeText(dto.paymentIntentNote, ITEM_NOTE_MAX) || null,
-          ...addressColumns(quote),
-          itemsSnapshot: lines as unknown as Prisma.InputJsonValue,
-          subtotalCents,
-          totalCents,
-          menuEtag: menu.etag,
-          expiresAt,
-          sourceIpHash: this.hashIp(sourceIp, store.branchId),
-        },
-        select: { id: true, status: true, totalCents: true },
+      const ticket = await this.admitirEEscrever(store, settings, totalCents, {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        clientRequestId: dto.clientRequestId,
+        trackingTokenHash: hash,
+        channel: wantsDelivery ? OrderChannel.DELIVERY : OrderChannel.TAKEAWAY,
+        customerName,
+        customerPhone,
+        customerNote: sanitizeText(dto.note, ORDER_NOTE_MAX) || null,
+        paymentIntent: payment.paymentIntent,
+        cashTenderedCents: payment.cashTenderedCents,
+        cashChangeCents: payment.cashChangeCents,
+        paymentIntentNote:
+          sanitizeText(dto.paymentIntentNote, ITEM_NOTE_MAX) || null,
+        ...addressColumns(quote),
+        itemsSnapshot: lines,
+        subtotalCents,
+        totalCents,
+        menuEtag: menu.etag,
+        expiresAt,
+        sourceIpHash,
       });
 
       // A caixa de entrada precisa acender NA HORA. Um pedido que fica
       // esperando alguém apertar F5 é um cliente esperando sem saber.
+      this.signals.ticketCreated();
       this.realtime.emitToBranch(
         store.tenantId,
         store.branchId,
@@ -497,41 +583,161 @@ export class PublicOrderService {
    * encher a caixa de entrada do gerente, que acontece antes de qualquer
    * aceite.
    */
-  private async assertWithinHourlyCap(store: ResolvedStore, cap: number) {
-    if (cap <= 0) return;
-
-    const lastHour = await this.prisma.publicOrderTicket.count({
+  /**
+   * ADMISSAO ATOMICA — os tetos passam a ser decididos e escritos juntos.
+   *
+   * O DEFEITO QUE ISTO FECHA. O teto horario rodava numa linha e o `create`
+   * sessenta linhas depois, fora de transacao e sem trava nenhuma. Uma salva de
+   * ~30 IPs simultaneos lia todas o mesmo contador — todas viam "119 de 120" —
+   * e todas passavam. O teto nao era um teto: era uma sugestao que so
+   * funcionava contra script sequencial.
+   *
+   * POR QUE TRAVA NO POSTGRES E NAO CONTADOR NO REDIS. O plano sugeria reusar o
+   * script Lua da cota de cotacao. Isso resolveria a atomicidade e QUEBRARIA a
+   * correcao irma: um contador incrementado na admissao nao sabe "descontar" o
+   * ticket que o operador recusou depois, entao o trote barrado voltaria a
+   * ocupar a cota ate a virada da hora — exatamente o defeito que o filtro de
+   * status acabou de fechar. Manteria-se com um `release()` na recusa e na
+   * expiracao, e ai o teto passaria a depender de DOIS sistemas concordarem:
+   * uma falha de rede no release deixa a loja fechada em silencio.
+   *
+   * A trava consultiva mantem UMA fonte de verdade — as proprias linhas, com o
+   * filtro de status — e serializa so a admissao daquela filial. A 120 tickets
+   * por hora o custo e irrelevante; a 120 por SEGUNDO, o que a loja precisa nao
+   * e um teto melhor.
+   *
+   * O ESCOPO DA TRAVA E (tenant, filial). Travar global faria uma loja sob
+   * ataque enfileirar os pedidos de todas as outras.
+   */
+  /**
+   * Quanto falta para a janela de uma hora liberar espaco.
+   *
+   * A janela e DESLIZANTE (`createdAt >= agora - 1h`), entao o que libera vaga
+   * e o ticket mais antigo ainda dentro dela envelhecer. Sem nenhum ticket na
+   * janela — que so acontece quando o teto e de valor e a soma estourou com
+   * poucos pedidos — cai numa hora cheia, que e o pior caso honesto.
+   */
+  private async segundosAteAJanelaAbrir(
+    store: ResolvedStore,
+    desde: Date,
+  ): Promise<number> {
+    const maisAntigo = await this.prisma.publicOrderTicket.findFirst({
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
-        createdAt: { gte: new Date(Date.now() - 3_600_000) },
-        status: {
-          // MESMO FILTRO DO TETO DE TROCO LOGO ABAIXO, e pelo mesmo motivo.
-          //
-          // Sem ele a defesa virava arma: 120 trotes recusados pelo operador
-          // continuavam ocupando a cota e fechavam a loja para o cliente REAL
-          // ate a virada da hora, com "A loja recebeu muitos pedidos agora".
-          // O prejuizo deixava de ser comida e virava venda perdida — e quanto
-          // mais o sistema se defendia, mais o restaurante perdia.
-          //
-          // Recusado e expirado nao encheram caixa de entrada nenhuma: alguem
-          // ja os tirou de la. So ocupa cota o que esta esperando decisao ou o
-          // que virou pedido.
-          in: [
-            PublicOrderTicketStatus.PENDING_REVIEW,
-            PublicOrderTicketStatus.ACCEPTED,
-          ],
-        },
+        createdAt: { gte: desde },
       },
+      orderBy: { createdAt: 'asc' },
+      select: { createdAt: true },
     });
+    const liberaEm = maisAntigo
+      ? maisAntigo.createdAt.getTime() + 3_600_000
+      : Date.now() + 3_600_000;
+    return Math.max(1, Math.ceil((liberaEm - Date.now()) / 1000));
+  }
 
-    if (lastHour >= cap) {
-      // 503 e não 429: o problema não é a taxa DESTE cliente — ele pode estar
-      // pedindo pela primeira vez. A loja é que está sem capacidade de receber.
-      throw new ServiceUnavailableException(
-        'A loja recebeu muitos pedidos agora. Tente em alguns minutos.',
-      );
-    }
+  private async admitirEEscrever(
+    store: ResolvedStore,
+    settings: {
+      publicOrderHourlyCap: number;
+      publicOrderHourlyValueCapCents: number;
+    },
+    totalCents: number,
+    data: Prisma.PublicOrderTicketUncheckedCreateInput,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`public-order-admission:${store.tenantId}:${store.branchId}`}, 0)) IS NULL AS "locked"`;
+
+      /*
+       * O ESCOPO E REPETIDO EM CADA QUERY, e nao extraido para uma variavel.
+       *
+       * A primeira versao deste metodo montava um `where` compartilhado — mais
+       * curto de ler e, por isso mesmo, invisivel para as duas catracas que
+       * varrem este modulo (`check-tenant-query-scoping` e
+       * `check-public-store-isolation`). Elas conferem ESTATICAMENTE que
+       * `tenantId` e `branchId` estao dentro do container que decide a linha,
+       * e um objeto montado dez linhas acima passa por elas sem ser lido.
+       *
+       * A repeticao e o preco de manter a rede: numa superficie anonima, uma
+       * query que esqueceu o escopo devolve dado de OUTRA loja e nao quebra
+       * nada — ninguem descobre pelo sintoma. Duplicar quatro linhas e barato
+       * perto disso.
+       *
+       * A JANELA E CONGELADA ANTES das duas leituras: calcular `Date.now()`
+       * duas vezes deixaria o teto de quantidade e o de valor medindo janelas
+       * levemente diferentes, e a divergencia so apareceria sob carga.
+       */
+      const desde = new Date(Date.now() - 3_600_000);
+      // Ticket recusado ou expirado nao ocupa fila de ninguem — o MESMO filtro
+      // do teto de troco, e pelo mesmo motivo: sem ele a defesa vira negacao
+      // de venda.
+      const ocupandoFila = [
+        PublicOrderTicketStatus.PENDING_REVIEW,
+        PublicOrderTicketStatus.ACCEPTED,
+      ];
+
+      if (settings.publicOrderHourlyCap > 0) {
+        const naHora = await tx.publicOrderTicket.count({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            createdAt: { gte: desde },
+            status: { in: ocupandoFila },
+          },
+        });
+        if (naHora >= settings.publicOrderHourlyCap) {
+          this.signals.orderRefusedByCap(store, 'hourly_cap');
+          // 503 e nao 429: o problema nao e a taxa DESTE cliente — ele pode
+          // estar pedindo pela primeira vez. A loja e que esta sem capacidade.
+          throw new PublicOrderCapacityExceededException(
+            await this.segundosAteAJanelaAbrir(store, desde),
+          );
+        }
+      }
+
+      /*
+       * TETO DE VALOR POR HORA — o teto que fala a lingua do dono.
+       *
+       * O teto por pedido e o de quantidade conviviam sem um teto de DINHEIRO:
+       * 120 x R$ 500 = R$ 60.000 de comida em uma hora respeitando todos os
+       * limites individuais. Ninguem raciocina em "tickets por hora"; raciocina
+       * em quanto pode perder numa hora ruim.
+       */
+      if (settings.publicOrderHourlyValueCapCents > 0) {
+        const soma = await tx.publicOrderTicket.aggregate({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            createdAt: { gte: desde },
+            status: { in: ocupandoFila },
+          },
+          _sum: { totalCents: true },
+        });
+        const jaComprometido = soma._sum.totalCents ?? 0;
+        if (
+          jaComprometido + totalCents >
+          settings.publicOrderHourlyValueCapCents
+        ) {
+          this.signals.orderRefusedByCap(store, 'value_cap');
+          throw new PublicOrderCapacityExceededException(
+            await this.segundosAteAJanelaAbrir(store, desde),
+          );
+        }
+      }
+
+      return tx.publicOrderTicket.create({
+        // O escopo entra AQUI, no `data`, e nao so no objeto que o chamador
+        // montou: a catraca exige que a filial dona da linha seja legivel no
+        // container que a cria. Repetir e redundante com o que o chamador ja
+        // passou — e e essa redundancia que a torna verificavel.
+        data: {
+          ...data,
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+        },
+        select: { id: true, status: true, totalCents: true },
+      });
+    });
   }
 
   /**
@@ -567,6 +773,9 @@ export class PublicOrderService {
 
     const already = lastHour._sum.cashChangeCents ?? 0;
     if (already + changeCents > cap) {
+      // 400 e nao 503, entao ele nao aparecia em metrica nenhuma — e o teto de
+      // troco e o unico que protege dinheiro em ESPECIE indo para a rua.
+      this.signals.orderRefusedByCap(store, 'change_cap');
       throw new BadRequestException(
         'Nao conseguimos garantir troco agora. Pague com o valor exato ou escolha cartao.',
       );

@@ -32,7 +32,14 @@ export function StoreIdentity({
   open: boolean;
   fulfillment: Fulfillment;
   itemCount: number;
-  onSearch: () => void;
+  /**
+   * Ausente nos passos que NÃO têm busca. A lupa era renderizada nos quatro
+   * passos e o `searchRef` apontava para um input já desmontado em dois deles:
+   * um botão morto no lugar mais visível da barra. Botão que não faz nada é
+   * pior que botão que não existe — ele consome o único gesto que a pessoa
+   * tinha em mente.
+   */
+  onSearch?: () => void;
   onOpenOrder: () => void;
 }) {
   const compact = useStickyHeader();
@@ -58,7 +65,14 @@ export function StoreIdentity({
           <StoreMark store={store} />
 
           <div className="shop-identity__text">
-            <h1>{store.name}</h1>
+            {/*
+              O alvo de foco do passo "cardápio". A troca de passo leva o foco
+              ao título do passo novo — sem isso ele caía no `body` e quem
+              navega por teclado recomeçava do topo do documento a cada tela.
+            */}
+            <h1 data-step-title="menu" tabIndex={-1}>
+              {store.name}
+            </h1>
 
             <p className="shop-identity__ops">
               <span
@@ -119,15 +133,17 @@ export function StoreIdentity({
               {open ? t.store.openNow : t.store.closedNow}
             </span>
           </div>
-          <button
-            type="button"
-            className="shop-sticky__action"
-            onClick={onSearch}
-            tabIndex={compact ? 0 : -1}
-            aria-label={t.menu.searchPlaceholder}
-          >
-            <SearchGlyph />
-          </button>
+          {onSearch ? (
+            <button
+              type="button"
+              className="shop-sticky__action"
+              onClick={onSearch}
+              tabIndex={compact ? 0 : -1}
+              aria-label={t.menu.searchPlaceholder}
+            >
+              <SearchGlyph />
+            </button>
+          ) : null}
           {itemCount > 0 ? (
             <button
               type="button"

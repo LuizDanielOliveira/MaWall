@@ -8,6 +8,8 @@ import {
 import {
   OrderChannel,
   OrderOrigin,
+  PaymentMethod,
+  PublicOrderPaymentIntent,
   PublicOrderTicketStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
@@ -15,6 +17,8 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { DirectOrderService } from '../orders/direct-order.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { PaymentChargesService } from '../payments/payment-charges.service';
+import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 
 /**
  * Quem consta como revisor quando ninguem clicou.
@@ -24,6 +28,45 @@ import { RealtimeService } from '../realtime/realtime.service';
  * automatico, em vez de encontrar um campo vazio e ter de adivinhar.
  */
 const AUTOR_AUTOMATICO = 'auto-accept';
+
+/**
+ * A partir de quantos pedidos do mesmo remetente na hora o automatico para.
+ *
+ * TRES, e nao um: duas pessoas da mesma casa pedindo em seguida e rotina, e
+ * um cliente que corrigiu o pedido e mandou de novo tambem. O quarto pedido da
+ * mesma origem em sessenta minutos ja e o padrao que vale um olho humano — e
+ * o custo de estar errado aqui e alguns segundos de espera, nao uma venda
+ * perdida em silencio.
+ */
+const LIMITE_REINCIDENCIA_AUTOMATICA = 3;
+
+/**
+ * INTENCAO DO CLIENTE → FORMA DE PAGAMENTO DA ENTREGA.
+ *
+ * O mapa e PARCIAL de proposito, e as lacunas sao a parte importante:
+ *
+ *  - `CARD_ON_DELIVERY` vira `null`. So quem ve a maquininha sabe se saiu
+ *    credito ou debito; escolher um aqui gravaria registro financeiro que
+ *    ninguem conferiu, e o relatorio de formas de pagamento passaria a mentir
+ *    com aparencia de precisao.
+ *  - `PIX_ONLINE` vira `null` porque nao ha nada a receber na porta: o dinheiro
+ *    entrou antes. Marcar `PIX_EXTERNAL` faria o entregador cobrar de novo.
+ *
+ * Ver o comentario do enum `PublicOrderPaymentIntent` no schema: intencao de
+ * quem nao tem conta nao e o mesmo que registro do que o caixa recebeu.
+ */
+function metodoDeEntrega(
+  intencao: PublicOrderPaymentIntent | null,
+): PaymentMethod | null {
+  switch (intencao) {
+    case PublicOrderPaymentIntent.CASH_ON_DELIVERY:
+      return PaymentMethod.CASH;
+    case PublicOrderPaymentIntent.PIX_ON_DELIVERY:
+      return PaymentMethod.PIX_EXTERNAL;
+    default:
+      return null;
+  }
+}
 
 type SnapshotLine = {
   productId: string;
@@ -62,6 +105,10 @@ export class PublicOrderInboxService {
     private readonly directOrders: DirectOrderService,
     private readonly realtime: RealtimeService,
     private readonly audit: AuditLogService,
+    /* Estorno do pre-pagamento quando o pedido nao vira comida — ver
+       `estornarPrePagamento`. */
+    private readonly charges: PaymentChargesService,
+    private readonly signals: PublicStorefrontSignalsService,
   ) {}
 
   async list(user: JwtPayload, status?: PublicOrderTicketStatus) {
@@ -218,9 +265,85 @@ export class PublicOrderInboxService {
   ): Promise<boolean> {
     const settings = await this.prisma.branchSettings.findFirst({
       where: { tenantId, branchId },
-      select: { publicOrderAutoAccept: true },
+      select: {
+        publicOrderAutoAccept: true,
+        publicOrderAutoAcceptHourlyCap: true,
+      },
     });
     if (!settings?.publicOrderAutoAccept) return false;
+
+    /*
+     * TETO PROPRIO DO CAMINHO AUTOMATICO, mais baixo que o da fila humana.
+     *
+     * Sem ele o unico freio agregado era o mesmo do caminho humano — e o dano
+     * e muito maior aqui, porque nao ha olho nenhum entre o trote e a
+     * producao. Cada ticket falso vira `Order` + comanda + conta + baixa de
+     * estoque + impressao, e a baixa de estoque passa por
+     * `autoMarkProductUnavailableWithoutStock`: um trote pode apagar produto do
+     * cardapio de quem esta sentado na mesa.
+     *
+     * QUANDO O TETO FECHA O TICKET NAO E RECUSADO — ele CAI PARA A FILA
+     * HUMANA. Recusar sozinho e a unica coisa que este sistema nunca faz:
+     * recusa automatica e decidir perder cliente sem ninguem olhar.
+     */
+    const teto = settings.publicOrderAutoAcceptHourlyCap;
+    if (teto > 0) {
+      const aceitosNaHora = await this.prisma.publicOrderTicket.count({
+        where: {
+          tenantId,
+          branchId,
+          status: PublicOrderTicketStatus.ACCEPTED,
+          reviewedBy: AUTOR_AUTOMATICO,
+          updatedAt: { gte: new Date(Date.now() - 3_600_000) },
+        },
+      });
+      if (aceitosNaHora >= teto) {
+        this.logger.warn(
+          JSON.stringify({
+            event: 'public_order_auto_accept_capped',
+            ticketRef: ticketId,
+            aceitosNaHora,
+            teto,
+            consequencia: 'o pedido segue na fila aguardando aceite humano',
+          }),
+        );
+        return false;
+      }
+    }
+
+    /*
+     * REINCIDENTE NAO PASSA PELO AUTOMATICO — AF4(b), na forma que nao pune
+     * cliente honesto.
+     *
+     * O plano previa "teto por remetente que derruba para revisao humana". Na
+     * pratica TODO ticket ja nasce em revisao humana; o que o teto por
+     * remetente muda de verdade e o unico caminho que dispensa o olho: o
+     * autoaceite. Entao a trava e aqui.
+     *
+     * A ASSIMETRIA E DELIBERADA. Barrar um remetente com 4xx puniria a
+     * familia que pede duas vezes, o escritorio e o wi-fi compartilhado — e o
+     * falso positivo seria INVISIVEL: o cliente some e a loja nunca fica
+     * sabendo. Tirar o automatico dele custa alguns segundos de espera e um
+     * clique do operador, que ja tem a contagem de reincidencia na fila para
+     * decidir. Erro barato de um lado, caro do outro.
+     */
+    const doMesmoRemetente = await this.contarDoMesmoRemetente(
+      tenantId,
+      branchId,
+      ticketId,
+    );
+    if (doMesmoRemetente > LIMITE_REINCIDENCIA_AUTOMATICA) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'public_order_auto_accept_repeat_sender',
+          ticketRef: ticketId,
+          doMesmoRemetente,
+          limite: LIMITE_REINCIDENCIA_AUTOMATICA,
+          consequencia: 'o pedido segue na fila aguardando aceite humano',
+        }),
+      );
+      return false;
+    }
 
     try {
       await this.aceitarTicket(tenantId, branchId, ticketId, AUTOR_AUTOMATICO);
@@ -236,6 +359,94 @@ export class PublicOrderInboxService {
       );
       return false;
     }
+  }
+
+  /**
+   * Devolve o pre-pagamento de um ticket que nao virou pedido.
+   *
+   * Serve a recusa e a expiracao — os dois desfechos em que o cliente pagou e
+   * nao vai receber comida. O estorno em si e do `PaymentChargesService`, que
+   * ja faz provedor-primeiro, valida o comprovante por centavo e e idempotente
+   * por cobranca; aqui so se decide QUANDO.
+   *
+   * Falha nao propaga: a decisao operacional (recusar, expirar) ja aconteceu e
+   * nao pode ser desfeita por um erro de rede com o provedor. O que sobra vira
+   * log e cai na varredura do reconciliador de cobranca travada.
+   */
+  private async estornarPrePagamento(
+    user: JwtPayload,
+    branchId: string,
+    ticketId: string,
+    motivo: string,
+  ): Promise<void> {
+    try {
+      const cobrancas = await this.prisma.paymentCharge.findMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          publicOrderTicketId: ticketId,
+          status: { in: ['PAID', 'SETTLED'] },
+        },
+        select: { id: true, amountCents: true },
+      });
+
+      for (const cobranca of cobrancas) {
+        await this.charges.refundSettledCharge(user, cobranca.id, {
+          amountCents: cobranca.amountCents,
+          reason: `Pedido do link recusado: ${motivo}`.slice(0, 280),
+        });
+      }
+    } catch (erro) {
+      this.logger.error(
+        JSON.stringify({
+          event: 'public_order_refund_failed',
+          ticketRef: ticketId,
+          motivo: erro instanceof Error ? erro.message : 'desconhecido',
+          consequencia:
+            'a recusa valeu; o estorno ficou pendente e precisa de conciliacao',
+        }),
+      );
+    }
+  }
+
+  /**
+   * Quantos pedidos vieram do MESMO remetente na ultima hora, este incluso.
+   *
+   * Le `sourceIpHash` — o unico sinal de reincidencia que o sistema coleta, e
+   * que ficou anos sendo gravado sem ninguem ler. O hash nao sai deste metodo:
+   * ele entra na consulta e o que volta e um numero.
+   *
+   * Ticket sem remetente (linha antiga, anterior ao campo) devolve 1: tratar
+   * ausencia como reincidencia barraria o automatico de toda a base historica
+   * de uma vez.
+   */
+  private async contarDoMesmoRemetente(
+    tenantId: string,
+    branchId: string,
+    ticketId: string,
+  ): Promise<number> {
+    const alvo = await this.prisma.publicOrderTicket.findFirst({
+      where: { tenantId, branchId, id: ticketId },
+      select: { sourceIpHash: true },
+    });
+    if (!alvo?.sourceIpHash) return 1;
+
+    return this.prisma.publicOrderTicket.count({
+      where: {
+        tenantId,
+        branchId,
+        sourceIpHash: alvo.sourceIpHash,
+        createdAt: { gte: new Date(Date.now() - 3_600_000) },
+        // Mesmo filtro dos tetos: trote que o operador ja recusou nao marca
+        // ninguem como reincidente pelo resto da hora.
+        status: {
+          in: [
+            PublicOrderTicketStatus.PENDING_REVIEW,
+            PublicOrderTicketStatus.ACCEPTED,
+          ],
+        },
+      },
+    });
   }
 
   private async aceitarTicket(
@@ -273,6 +484,19 @@ export class PublicOrderInboxService {
         longitude: true,
         distanceMeters: true,
         deliveryFeeCents: true,
+        /*
+         * A INTENCAO DE PAGAMENTO MORRIA AQUI.
+         *
+         * A fila do operador ja lia estes tres campos; o `select` do ACEITE
+         * nao. O troco que o servidor calculou e congelou — justamente para o
+         * entregador nao ser pego de surpresa na porta — nao chegava a
+         * `DeliveryOrder`, e o operador re-selecionava o metodo na liquidacao.
+         * O dado existia, era exibido uma vez, e sumia no unico momento em que
+         * precisava atravessar.
+         */
+        paymentIntent: true,
+        cashTenderedCents: true,
+        cashChangeCents: true,
       },
     });
 
@@ -418,6 +642,53 @@ export class PublicOrderInboxService {
           );
         }
 
+        /*
+         * O PRE-PAGAMENTO MIGRA PARA A CONTA RECEM-CRIADA.
+         *
+         * A cobranca nasceu apontando para o TICKET, porque conta nao existia
+         * antes de alguem aceitar. Agora existe: mover o alvo faz o dinheiro
+         * entrar no caixa pelo caminho canonico — a liquidacao subsequente
+         * registra `PIX_EXTERNAL` na `Bill` e o fechamento do turno soma sem
+         * resto.
+         *
+         * Na MESMA transacao do aceite, de proposito. Aceitar e migrar em
+         * transacoes separadas abre a janela em que o pedido existe e o
+         * dinheiro ainda esta preso num ticket que ja nao e mais o dono dele.
+         *
+         * A invariante do banco (`PaymentCharge_exactly_one_target`) obriga a
+         * troca a ser simultanea: nao da para preencher `billId` sem limpar
+         * `publicOrderTicketId`, e e isso que impede a cobranca de ser contada
+         * duas vezes.
+         */
+        await tx.paymentCharge.updateMany({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            publicOrderTicketId: ticketId,
+            /*
+             * SO MIGRA O QUE CARREGA DINHEIRO. Esta linha nasceu de um defeito
+             * medido numa auditoria adversarial: sem ela o `updateMany` movia
+             * TODA cobranca do ticket, inclusive `PENDING`, e o desfecho era
+             * uma conta que ninguem conseguia pagar.
+             *
+             * A sequencia: o cliente gera o QR, desiste, e paga em dinheiro na
+             * porta. O aceite migrava a cobranca PENDENTE para a conta, e
+             * `bills.service` passa a recusar QUALQUER pagamento manual
+             * ("Existe uma cobranca Pix ativa para este saldo") e qualquer
+             * desconto. A conta ficava impagavel ate alguem conciliar uma
+             * cobranca que nunca foi paga — dinheiro real travado por um QR
+             * que o cliente abandonou.
+             *
+             * Cobranca pendente fica no ticket e expira sozinha em 30 minutos
+             * (`CHARGE_EXPIRES_MIN`). Se o cliente pagar depois disso, ela
+             * aparece na varredura como pre-pagamento sem dono — visivel, que
+             * e infinitamente melhor que invisivel e travando o caixa.
+             */
+            status: { in: ['PAID', 'SETTLED'] },
+          },
+          data: { billId: order.billId, publicOrderTicketId: null },
+        });
+
         if (!routable) return;
 
         await tx.deliveryOrder.create({
@@ -438,6 +709,18 @@ export class PublicOrderInboxService {
             })),
             totalCents: order.totalCents,
             deliveryFeeCents: ticket.deliveryFeeCents,
+            /*
+             * O ENTREGADOR SAI SABENDO COMO O CLIENTE VAI PAGAR.
+             *
+             * `paymentMethod` existia na coluna e nunca era escrito por este
+             * caminho. Sem ele a Central mostra a corrida sem forma de
+             * pagamento e sem troco, e quem sai com a comida descobre na porta
+             * — que e exatamente o que o calculo congelado do troco existe para
+             * evitar. `CARD_ON_DELIVERY` fica `null` de proposito: so quem ve a
+             * maquininha sabe se saiu credito ou debito, e adivinhar aqui
+             * gravaria registro financeiro que ninguem conferiu.
+             */
+            paymentMethod: metodoDeEntrega(ticket.paymentIntent),
             /*
              * SEMENTE, NAO REGISTRO DO QUE FOI COBRADO.
              *
@@ -466,6 +749,39 @@ export class PublicOrderInboxService {
         });
       },
     );
+
+    /*
+     * O DINHEIRO MIGRADO ENTRA NO CAIXA AGORA, e nao "quando a varredura
+     * rodar".
+     *
+     * A migracao acima muda o ALVO da cobranca; ela nao registra pagamento
+     * nenhum. Sem esta chamada a cobranca ficava `PAID` numa conta com
+     * `paidCents = 0`, e quem converteria isso em dinheiro no caixa seria o
+     * reconciliador — que e default-OFF em DUAS camadas (exige
+     * `PIX_CHARGE_RECONCILER_ENABLED` e vira no-op sem token do provedor). No
+     * padrao, portanto, o pre-pagamento nunca chegava ao fechamento do turno.
+     *
+     * DEPOIS DO COMMIT, nunca dentro: `registerPayment` abre transacao propria
+     * e trava o caixa. Chamar de dentro da transacao do aceite seria um lock
+     * aninhado esperando por outro que so libera quando o de fora terminar.
+     *
+     * Nao derruba o aceite se falhar — a comida ja esta sendo feita, e a
+     * cobranca fica visivel na varredura como pendente de conciliacao.
+     */
+    /*
+     * GUARDA, e nao `!`. O tipo do agregado diz que `bill` pode ser nula, e um
+     * `!` aqui seria exatamente o defeito que a auditoria desta frente mandou
+     * procurar: uma afirmacao do programador contra o que o tipo sabe, que so
+     * quebra em producao e no fluxo novo. Sem conta nao ha o que liquidar.
+     */
+    const contaCriada = created.order?.bill?.id;
+    if (contaCriada) {
+      await this.charges.settleMigratedCharges(
+        user.tenantId,
+        branchId,
+        contaCriada,
+      );
+    }
 
     await this.audit.create({
       tenantId: user.tenantId,
@@ -516,6 +832,29 @@ export class PublicOrderInboxService {
     if (rejected.count === 0) {
       throw new ConflictException('Este pedido ja foi revisado');
     }
+
+    /*
+     * PEDIDO PAGO E RECUSADO DEVOLVE O DINHEIRO NA HORA.
+     *
+     * Esta era a razao declarada para nunca ligar o pre-pagamento: recusar um
+     * pedido ja pago viraria estorno manual no painel do provedor, com o
+     * cliente no telefone. Com a cobranca podendo apontar para o ticket, o
+     * caminho canonico existe — e `refundPixCharge` sempre existiu.
+     *
+     * DEPOIS do CAS da recusa, nunca antes: estornar e falhar a recusa deixaria
+     * o cliente sem dinheiro E com o pedido de pe. A ordem inversa e a unica
+     * que produz esse estado.
+     *
+     * Nao derruba a recusa se falhar. A recusa e uma decisao operacional que
+     * ja aconteceu; o estorno pendente vira alerta e conciliacao, e o
+     * reconciliador de cobranca travada ja varre o que ficou.
+     */
+    // A TAXA de recusa do operador vira alerta na varredura: uma loja que de
+    // repente recusa metade do que chega esta sob enxurrada, e o numero e o
+    // unico jeito de saber isso antes de a cozinha reclamar.
+    this.signals.ticketRejectedByOperator();
+
+    await this.estornarPrePagamento(user, branchId, ticketId, trimmed);
 
     await this.audit.create({
       tenantId: user.tenantId,

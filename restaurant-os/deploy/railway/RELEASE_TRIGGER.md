@@ -37,6 +37,12 @@ the API on 2026-08-07.
 
 ## Historico de gatilhos
 
+- 2026-08-10 (2): release trigger — plano da loja publica confiavel inteiro:
+  antifraude com admissao atomica e tetos gravaveis, pre-pagamento Pix destravado
+  (cobranca deixa de exigir conta), identidade da loja no link, ordem da vitrine e
+  a tela do cliente com gate de navegador proprio. Migracao aditiva unica
+  (20260810210000_loja_publica_confiavel).
+
 - 2026-08-10: release trigger — leva a producao a causa visivel do fallback da
   IA (a conta da OpenAI sem credito passa a ser dita na tela, com o codigo
   `credit_exhausted` separado de excesso de chamadas), a Central de Ajuda com

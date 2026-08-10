@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   api,
   newClientRequestId,
+  SHOP_REFUSED,
   ShopError,
   type Fulfillment,
   type MenuCategory,
@@ -11,7 +12,7 @@ import {
   type Quote,
   type Store,
 } from './api';
-import { OrderPanel } from './components/OrderPanel';
+import { OrderFooter, OrderPanel } from './components/OrderPanel';
 import {
   ProductConfigurator,
   type ConfiguratorDraft,
@@ -19,17 +20,18 @@ import {
 import { Sheet } from './components/Sheet';
 import { StoreIdentity } from './components/StoreIdentity';
 import { money } from './format';
-import { AddressStep, type AddressForm } from './screens/AddressStep';
+import { AddressStep, EMPTY_ADDRESS_FORM, type AddressForm } from './screens/AddressStep';
 import { CheckoutScreen } from './screens/CheckoutScreen';
 import { DoneScreen } from './screens/DoneScreen';
 import { MenuScreen } from './screens/MenuScreen';
+import { ACCENT_STYLE_ID, accentStyleSheet } from './state/accent';
 import { useCart, type CartChange, type CartLine } from './state/cart';
-import { minimumOrderState } from './state/menu-view';
+import { forgetCustomer, readCustomer, writeCustomer } from './state/customer';
+import { maximumOrderState, minimumOrderState } from './state/menu-view';
 import { extraCents, fromChoices, summarize } from './state/modifiers';
 import { createQuoteMemory, type QuoteMemory } from './state/quote-session';
+import { pathFor, routeFromPath, slugFromPath, type Step } from './state/steps';
 import { t } from './strings';
-
-type Step = 'menu' | 'checkout' | 'address' | 'done';
 
 /**
  * Nome da forma de pagamento na confirmação. Mesmas três do backend, com o
@@ -44,24 +46,27 @@ function paymentLabelOf(intent: PaymentIntent, pickup: boolean): string {
 }
 
 /**
- * O slug vem do caminho: `/pedir/:slug`. Sem router — uma expressão regular
- * resolve, e um router traria peso e uma superfície de rota que esta página não
- * tem.
+ * O passo em que o endereço aberto cai.
+ *
+ * `done` é rebaixado a `menu` de propósito: a confirmação depende de um
+ * `placed` que vive em memória e não sobrevive a um recarregamento. Abrir
+ * `/enviado` numa aba nova mostraria uma tela de confirmação sem pedido
+ * nenhum — a mentira mais cara que esta página pode contar. O acompanhamento
+ * que SOBREVIVE ao recarregamento é o de token (`/p/:token`), e é de outra
+ * frente; o roteador já o reconhece.
  */
-function slugFromLocation() {
-  const match = /^\/pedir\/([a-z0-9][a-z0-9-]{1,48}[a-z0-9])/.exec(
-    window.location.pathname.toLowerCase(),
-  );
-  return match?.[1] ?? null;
+function bootStep(): Step {
+  const step = routeFromPath(window.location.pathname).step;
+  return step === 'done' ? 'menu' : step;
 }
 
 export function App() {
-  const slug = useMemo(slugFromLocation, []);
+  const slug = useMemo(() => slugFromPath(window.location.pathname), []);
   const [store, setStore] = useState<Store | null>(null);
   const [categories, setCategories] = useState<MenuCategory[] | null>(null);
   const [open, setOpen] = useState(true);
   const [loadError, setLoadError] = useState<ShopError | null>(null);
-  const [step, setStep] = useState<Step>('menu');
+  const [step, setStep] = useState<Step>(bootStep);
   /**
    * O item aberto no configurador. `editingIndex` distingue ADICIONAR de
    * EDITAR: sem ele, editar viraria um segundo item na sacola — que é o bug que
@@ -99,7 +104,15 @@ export function App() {
   const [fulfillment, setFulfillment] = useState<Fulfillment>('PICKUP');
   // O rascunho do endereco sobrevive ao envio (quem pede de novo nao redigita);
   // a cotacao NAO — o token e de uso unico e a taxa envelhece.
-  const [addressForm, setAddressForm] = useState<AddressForm | null>(null);
+  //
+  // E agora sobrevive tambem ao FECHAMENTO DA ABA: nasce do que o aparelho
+  // lembra. Pino e GPS ficam de fora de proposito — sao leituras de um momento,
+  // e restaurar um pino de semana passada colocaria o entregador num ponto que
+  // ninguem confirmou hoje. O texto do endereco volta; a coordenada e refeita.
+  const [addressForm, setAddressForm] = useState<AddressForm | null>(() => {
+    const saved = readCustomer().address;
+    return saved ? { ...EMPTY_ADDRESS_FORM, ...saved } : null;
+  });
   const [quote, setQuote] = useState<Quote | null>(null);
   /**
    * O token da última cotação ACEITA, guardado pela sessão inteira.
@@ -120,6 +133,73 @@ export function App() {
   // de virar um segundo pedido na cozinha.
   const [clientRequestId, setClientRequestId] = useState(newClientRequestId);
   const [openedAt] = useState(() => Date.now());
+
+  /**
+   * CADA PASSO TEM ENDERECO.
+   *
+   * Sem isto o Voltar do Android no checkout SAIA do site levando a sacola
+   * junto — o gesto mais natural do celular era o unico que destruia o pedido.
+   * `pushState` por passo e `popstate` de volta resolvem os dois sentidos.
+   */
+  const goTo = useCallback(
+    (next: Step, options?: { replace?: boolean }) => {
+      setStep(next);
+      if (!slug) return;
+      const url = pathFor(slug, { step: next });
+      // `replace` para a confirmacao: depois de enviar, o passo anterior e um
+      // checkout de sacola VAZIA. Voltar para ele seria oferecer ao cliente uma
+      // tela morta em vez do cardapio.
+      if (options?.replace) window.history.replaceState({ step: next }, '', url);
+      else window.history.pushState({ step: next }, '', url);
+    },
+    [slug],
+  );
+
+  const placedRef = useRef(false);
+  placedRef.current = placed !== null;
+
+  useEffect(() => {
+    if (!slug) return;
+    // Carimba a entrada atual do historico com o passo em que a pagina abriu:
+    // sem isso o primeiro Voltar cairia numa entrada sem estado.
+    window.history.replaceState(
+      { step: bootStep() },
+      '',
+      pathFor(slug, { step: bootStep() }),
+    );
+    const onPop = () => {
+      const next = routeFromPath(window.location.pathname).step;
+      setStep(next === 'done' && !placedRef.current ? 'menu' : next);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+    // Uma vez por slug: reexecutar reescreveria a entrada do historico a cada
+    // troca de passo e o Voltar deixaria de funcionar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug]);
+
+  /**
+   * A troca de passo devolve a tela ao topo e o foco ao titulo do passo novo.
+   *
+   * Antes o `scrollY` do cardapio continuava valendo: quem rolava ate o meio da
+   * lista e tocava em "Continuar" via o checkout montar no fim da propria
+   * pagina, sem o CTA a vista. E o foco de teclado caia no `body`, porque a
+   * camada devolvia foco a um botao ja desmontado.
+   */
+  const firstStep = useRef(true);
+  useEffect(() => {
+    if (firstStep.current) {
+      firstStep.current = false;
+      return;
+    }
+    window.scrollTo(0, 0);
+    // `preventScroll`: sem ele o `focus` rola o titulo para dentro da vista e
+    // DESFAZ o `scrollTo` da linha acima — medido, a tela abria em 285px. O
+    // efeito seria o defeito de volta, so que por outro caminho.
+    document
+      .querySelector<HTMLElement>(`[data-step-title="${step}"]`)
+      ?.focus({ preventScroll: true });
+  }, [step]);
 
   useEffect(() => {
     if (!slug) return;
@@ -151,12 +231,35 @@ export function App() {
     };
   }, [slug]);
 
-  // A cor da filial vira o acento da página: o link é da marca do restaurante.
+  /**
+   * A cor da filial vira o acento da página: o link é da marca do restaurante.
+   *
+   * Os CINCO tokens, e não dois. Antes só `--ros-brand` e `--ros-brand-action`
+   * atravessavam, e os outros três ficavam no terracota padrão — inclusive
+   * `--ros-on-brand`, que é a cor do TEXTO sobre o accent. Uma filial que
+   * escolhesse amarelo recebia texto branco sobre amarelo no botão de enviar o
+   * pedido. Não é estética: é o último passo do fluxo ilegível. A derivação
+   * mede contraste WCAG e está em `state/accent.ts`.
+   *
+   * Uma FOLHA injetada, e não `style.setProperty` no `<html>`: a loja tem tema
+   * claro e escuro por `prefers-color-scheme`, e estilo inline no elemento não
+   * tem media query — ele venceria os dois temas com o mesmo valor.
+   */
   useEffect(() => {
-    if (!store?.accentColor) return;
-    const root = document.documentElement;
-    root.style.setProperty('--ros-brand-action', store.accentColor);
-    root.style.setProperty('--ros-brand', store.accentColor);
+    const sheet = accentStyleSheet(store?.accentColor);
+    const existing = document.getElementById(ACCENT_STYLE_ID);
+    if (!sheet) {
+      existing?.remove();
+      return;
+    }
+    const element =
+      (existing as HTMLStyleElement | null) ??
+      document.createElement('style');
+    element.id = ACCENT_STYLE_ID;
+    element.textContent = sheet;
+    // Fim do `<head>`: depois de todo CSS do bundle, para empatar em
+    // especificidade com os tokens de `shop.css` e vencer por ordem de fonte.
+    document.head.appendChild(element);
   }, [store?.accentColor]);
 
   useEffect(() => {
@@ -181,11 +284,15 @@ export function App() {
   // esgotou e corrige preço alterado, antes de o cliente se comprometer.
   useEffect(() => {
     if (!categories) return;
+    // O ITEM inteiro, e não o preço base. A linha da sacola já traz os
+    // complementos somados, então um Map de preços base marcava toda linha com
+    // complemento pago como "mudou de preço" e a rebaixava — alerta falso e
+    // sacola somando menos do que o servidor cobra. Ver `reconcileLines`.
     const available = new Map(
       categories
         .flatMap((category) => category.items)
         .filter((item) => item.available)
-        .map((item) => [item.id, item.priceCents] as const),
+        .map((item) => [item.id, item] as const),
     );
     const applied = cart.reconcile(available);
     // Mudou alguma coisa? O cliente precisa LER o que mudou antes de pagar.
@@ -198,9 +305,14 @@ export function App() {
 
   // O aviso de "desfazer" some sozinho. Um botão permanente vira ruído, e um
   // que exige fechar manualmente cobra do cliente um gesto que ele não pediu.
+  //
+  // 12 s, e não 6: no celular a remoção só existe DENTRO da camada da sacola, e
+  // o aviso era renderizado atrás dela (z-index 50 contra 60) — invisível pelos
+  // seis segundos inteiros. A camada agora fica abaixo dele no empilhamento, e
+  // a janela é do tamanho de quem precisa ler, entender e tocar.
   useEffect(() => {
     if (!undo) return;
-    const timer = window.setTimeout(() => setUndo(null), 6_000);
+    const timer = window.setTimeout(() => setUndo(null), 12_000);
     return () => window.clearTimeout(timer);
   }, [undo]);
 
@@ -244,6 +356,24 @@ export function App() {
           modifiers: line.modifiers?.length ? line.modifiers : undefined,
         })),
       });
+      /*
+       * A CONFIRMAÇÃO É RECUSADA quando o total volta zerado.
+       *
+       * O servidor responde à isca de robô com um sucesso OPACO: token que não
+       * resolve e `totalCents: 0`. Isso é proposital e não muda — é o que
+       * impede o robô de descobrir que foi barrado. Mas o cliente de carne e
+       * osso pode cair nela por acidente: basta o autofill preencher o campo
+       * escondido. Nesse mundo a tela mostrava "Total R$ 0,00", limpava a
+       * sacola e deixava a pessoa esperando comida que nunca foi pedida.
+       *
+       * Aqui a sacola NÃO é limpa e a identidade do envio NÃO é trocada: o
+       * cliente toca em enviar de novo e o pedido segue, com a mesma garantia
+       * de não duplicar.
+       */
+      if (result.totalCents <= 0) {
+        throw new ShopError(SHOP_REFUSED, t.errors.notPlaced);
+      }
+
       setPlaced({
         token: result.trackingToken,
         status: result.status,
@@ -260,9 +390,9 @@ export function App() {
       // A cotação foi consumida por este pedido. Reaproveitar o token no
       // próximo cobraria a taxa de uma distância que ninguém mediu de novo.
       setQuote(null);
-      setStep('done');
+      goTo('done', { replace: true });
     },
-    [slug, clientRequestId, openedAt, cart, fulfillment, quote],
+    [slug, clientRequestId, openedAt, cart, fulfillment, quote, goTo],
   );
 
   if (!slug || loadError?.status === 404) {
@@ -296,7 +426,7 @@ export function App() {
         )}
         onNewOrder={() => {
           setPlaced(null);
-          setStep('menu');
+          goTo('menu');
         }}
       />
     );
@@ -305,6 +435,14 @@ export function App() {
   const minimum = minimumOrderState(
     cart.subtotalCents,
     store?.minOrderCents ?? 0,
+  );
+  // Os tetos que o servidor aplica no envio, medidos aqui: o bloqueio nasce na
+  // sacola, e nao depois de o cliente ter digitado tudo.
+  const maximum = maximumOrderState(
+    cart.subtotalCents,
+    cart.count,
+    store?.maxOrderCents,
+    store?.maxItems,
   );
 
   /** Abre o configurador para EDITAR uma linha que já está na sacola. */
@@ -341,10 +479,17 @@ export function App() {
         open={open}
         fulfillment={fulfillment}
         itemCount={cart.count}
-        onSearch={() => {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          window.setTimeout(() => searchRef.current?.focus(), 220);
-        }}
+        // A lupa só existe onde a busca existe. Nos outros dois passos ela era
+        // um botão morto: o `searchRef` apontava para um input desmontado, e o
+        // toque não fazia absolutamente nada.
+        onSearch={
+          step === 'menu'
+            ? () => {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                window.setTimeout(() => searchRef.current?.focus(), 220);
+              }
+            : undefined
+        }
         onOpenOrder={() => setOrderOpen(true)}
       />
 
@@ -401,7 +546,7 @@ export function App() {
           onOpenOrder={() => setOrderOpen(true)}
           onEditLine={editLine}
           onRemoveLine={removeLine}
-          onCheckout={() => setStep('checkout')}
+          onCheckout={() => goTo('checkout')}
         />
       ) : step === 'address' ? (
         <AddressStep
@@ -411,17 +556,28 @@ export function App() {
           memory={quoteMemory}
           onConfirm={(confirmed, confirmedQuote) => {
             setAddressForm(confirmed);
+            // O endereço CONFIRMADO é o que o aparelho lembra — não o
+            // rascunho. Guardar cada tecla faria o próximo pedido nascer com
+            // um CEP que o cliente estava justamente corrigindo.
+            writeCustomer({
+              address: {
+                postalCode: confirmed.postalCode,
+                number: confirmed.number,
+                complement: confirmed.complement,
+                reference: confirmed.reference,
+              },
+            });
             setQuote(confirmedQuote);
-            setStep('checkout');
+            goTo('checkout');
           }}
           onPickup={() => {
             // Fora da área não é beco sem saída: a retirada continua de pé e o
             // cliente volta com a sacola intacta.
             setFulfillment('PICKUP');
             setQuote(null);
-            setStep('checkout');
+            goTo('checkout');
           }}
-          onBack={() => setStep('checkout')}
+          onBack={() => goTo('checkout')}
         />
       ) : (
         <CheckoutScreen
@@ -434,12 +590,21 @@ export function App() {
             // Trocar para retirada apaga a cotação: manter a taxa na tela
             // depois de escolher buscar no balcão seria cobrar por nada.
             if (next === 'PICKUP') setQuote(null);
-            else if (!quote) setStep('address');
+            else if (!quote) goTo('address');
           }}
           deliveryForm={addressForm}
           deliveryQuote={quote}
-          onEditAddress={() => setStep('address')}
-          onBack={() => setStep('menu')}
+          onEditAddress={() => goTo('address')}
+          onBack={() => goTo('menu')}
+          onEditLine={editLine}
+          onRemoveLine={removeLine}
+          onForget={() => {
+            // O endereço mora AQUI, e não no checkout: esquecer só o nome e o
+            // telefone deixaria metade da identidade para trás.
+            forgetCustomer();
+            setAddressForm(null);
+            setQuote(null);
+          }}
           onSubmit={submit}
         />
       )}
@@ -486,7 +651,29 @@ export function App() {
       {/* A sacola do mobile: a MESMA lista do painel do desktop, dentro da
           camada. Dois componentes seriam duas verdades sobre o mesmo pedido. */}
       {orderOpen && store ? (
-        <Sheet title={t.cart.title} onClose={() => setOrderOpen(false)}>
+        <Sheet
+          title={t.cart.title}
+          onClose={() => setOrderOpen(false)}
+          // O CTA vive no RODAPÉ FIXO da camada, e não no fim do corpo
+          // rolável. Com 6 a 8 itens — o pedido de família, o de maior ticket —
+          // "Continuar" nascia abaixo da dobra, e quem mais gasta era quem mais
+          // precisava rolar para conseguir pagar. O `Sheet` já suportava
+          // `footer`; só a sacola não usava.
+          footer={
+            cart.lines.length > 0 ? (
+              <OrderFooter
+                minimum={minimum}
+                maximum={maximum}
+                currency={store.currency}
+                disabled={!open}
+                onCheckout={() => {
+                  setOrderOpen(false);
+                  goTo('checkout');
+                }}
+              />
+            ) : undefined
+          }
+        >
           <OrderPanel
             lines={cart.lines}
             currency={store.currency}
@@ -496,10 +683,6 @@ export function App() {
             onEdit={editLine}
             onRemove={removeLine}
             onStepQuantity={cart.stepQuantity}
-            onCheckout={() => {
-              setOrderOpen(false);
-              setStep('checkout');
-            }}
             onBrowse={() => setOrderOpen(false)}
           />
         </Sheet>

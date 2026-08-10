@@ -191,6 +191,210 @@ const enUS: TranslationResource = {
       security: "Security & alerts",
       personalization: "Personalization",
       alertDelivery: "Alert delivery",
+      storefront: "Public link",
+    },
+
+    /*
+     * "Public link" tab. Every string of that screen lives here — including
+     * the caps, which is the part that has to be READ under pressure and so
+     * cannot be a label carrying the database column name.
+     */
+    storefront: {
+      title: "Public ordering link",
+      subtitle:
+        "An address of your own to share with customers. Whoever opens it sees the menu and orders without an account.",
+      loading: "Loading…",
+      saveFailed: "Could not save.",
+      address: {
+        label: "Link address",
+        placeholder: "your-restaurant-name",
+        hint: "Lowercase letters, digits and hyphens. When you change it, the previous address keeps working and redirects to the new one — but stays reserved forever and cannot be used by another restaurant.",
+        save: "Save address",
+        saving: "Saving…",
+      },
+      link: {
+        copy: "Copy link",
+        copied: "Copied",
+        open: "Open",
+      },
+      published: {
+        label: "Link published",
+        on: "Your customers can open the link and order right now.",
+        off: "The link answers as if it did not exist. Nobody can order.",
+      },
+      pickup: {
+        label: "Accept pickup",
+        on: "The customer can choose to pick the order up at the store.",
+        off: "Nobody can order for pickup; only delivery is left.",
+      },
+      delivery: {
+        label: "Accept delivery",
+        on: "The customer enters the address, the system prices the fee and the order is born as a delivery.",
+        off: "The link offers no delivery. Pin where the branch is, under Deliveries, first — otherwise the fee comes out as zero.",
+      },
+      autoAccept: {
+        label: "Accept orders automatically",
+        on: "The order becomes a ticket on its own and goes to the kitchen. If a price changed or an item ran out, it falls back to the queue waiting for you.",
+        off: "Every order from the link waits for you to accept it. This is the safest setting.",
+      },
+      minOrder: "Minimum order",
+      prepMin: "Prep time — minimum",
+      prepMax: "Prep time — maximum",
+      unitCurrency: "$",
+      unitMinutes: "min",
+      notice: {
+        label: "Notice on top of the store",
+        placeholder: "E.g.: delivery only until 10pm today",
+        hint: "Shown to everyone who opens the link. Leave it empty to show nothing.",
+      },
+      retired: {
+        label: "Previous addresses",
+        hint: "They keep redirecting to the current link and stay reserved.",
+      },
+
+      identity: {
+        title: "How the store looks",
+        subtitle:
+          "What the customer sees before looking at the menu. Without it, two different stores open exactly alike.",
+        hosting:
+          "The system does not host images yet: paste the address of a picture already on the internet. It must start with https:// — the store blocks http images and the customer would see an empty space.",
+        logoLabel: "Logo",
+        logoHint:
+          "The house mark, square. With no logo the customer sees the name initials — exactly as shown in the preview.",
+        coverLabel: "Cover",
+        coverHint:
+          "The wide image of the store. Use 1200 × 630 pixels: that is the crop messaging apps use when they show a link.",
+        urlPlaceholder: "https://…",
+        insecureUrl:
+          "This address starts with http://. The store only loads https:// images — as it stands, the customer sees an empty space.",
+        descriptionLabel: "About the store",
+        descriptionHint:
+          "One or two sentences about the house, for whoever arrived from Instagram and never heard of you.",
+        descriptionPlaceholder:
+          "E.g.: fresh pasta every day and a wood-fired oven since 1998.",
+        counter: "{{chars}} of {{max}} characters",
+        previewTitle: "Preview",
+        previewHint:
+          "This is what the customer sees. An address that fails to load falls back the same way here and there.",
+        previewNoCover: "No cover",
+        previewBrokenLogo:
+          "The logo address did not load. The customer sees the initials.",
+        previewBrokenCover:
+          "The cover address did not load. The customer sees an empty band.",
+        previewNoDescription:
+          "With no description the customer reads only the name.",
+        storeNameFallback: "Your store",
+      },
+
+      defense: {
+        title: "Link defense",
+        subtitle:
+          "A public link takes orders from anyone, including whoever wants to hurt you. These are the brakes — and the button for the bad hour.",
+        shieldTitle: "Defensive mode",
+        shieldBody:
+          "Tightens the brakes in one go, without taking the store off the air. Unpublishing the link is what the attacker wants: selling slowly beats not selling.",
+        shieldWhat:
+          "10 orders per hour · automatic accept off · no change on an order · no change total per hour",
+        shieldApply: "Turn on defensive mode",
+        shieldApplying: "Turning on…",
+        shieldOn: "Defensive set applied",
+        shieldOnHint:
+          "The four brakes are on the conservative values. Touching any of them below already takes the store out of this set.",
+        shieldRestore: "Restore the previous caps",
+        shieldRestoring: "Restoring…",
+        shieldRestoreHint: "Kept on this device at {{when}}.",
+        shieldNoSnapshot:
+          "There are no values kept on this device to go back to: the server does not remember how it was. Adjust the caps below, one by one.",
+        capsTitle: "The caps, one by one",
+        capsSubtitle:
+          "Each cap says what happens when it closes, not just the number. Current usage shows where the server measures it — and it measures one.",
+        range: "Accepts {{min}} to {{max}}.",
+        outOfRange: "Out of range: accepts {{min}} to {{max}}.",
+        whenFullLabel: "When it closes",
+        zeroLabel: "At 0",
+        notReported:
+          "This server does not report the current value of this cap yet. Writing a new number works; checking what is there does not.",
+        badgeOff: "Off",
+        badgeStoreStopped: "No order gets through",
+        badgeNoChange: "No change carried",
+        quotaLine: "{{used}} of {{limit}} this hour",
+        quotaReset: "resets in {{minutes}} min",
+        quotaUnlimited: "No cap: the server counts no lookups at all.",
+        needsAutoAccept:
+          "Only comes into play with automatic accept on, which is off today.",
+        groups: {
+          volume: "How many orders per hour",
+          money: "How much money per hour",
+          order: "How much fits in one order",
+          quote: "How much the map may cost",
+        },
+        caps: {
+          hourlyCap: {
+            label: "Orders per hour",
+            unit: "orders",
+            does: "How many orders the link takes in an hour, across the whole store.",
+            closes:
+              "Once full, whoever tries to order hears that the store took too many orders and comes back in a few minutes. An order you rejected takes no slot.",
+            zero: "0 turns it off: no cap on how many orders per hour.",
+          },
+          autoAcceptHourlyCap: {
+            label: "Automatic accepts per hour",
+            unit: "orders",
+            does: "How many orders automatic accept sends to the kitchen with nobody looking.",
+            closes:
+              "Once full the order is not rejected: it drops into the queue and waits for someone to accept it.",
+            zero: "0 turns it off: automatic accept is left with no brake of its own.",
+          },
+          hourlyValueCapCents: {
+            label: "Money per hour",
+            unit: "$",
+            does: "How much food the link may commit in one hour.",
+            closes:
+              "Once full the next order is refused even though it fits the single-order cap.",
+            zero: "0 turns it off: no value cap per hour.",
+          },
+          changeHourlyCapCents: {
+            label: "Change per hour",
+            unit: "$",
+            does: "How much cash goes out on the street in an hour, across every order.",
+            closes:
+              "Once full, whoever asks for change hears the store cannot guarantee change now and pays exact or by card.",
+            zero: "0 turns it off: no change total per hour.",
+          },
+          maxOrderCents: {
+            label: "Value of one order",
+            unit: "$",
+            does: "The largest basket the link takes, counting food only — the delivery fee stays out.",
+            closes:
+              "A basket above this is refused before it becomes a ticket.",
+            zero: "$ 0 does NOT turn this cap off: at zero no basket gets through and the link stops selling.",
+          },
+          maxItems: {
+            label: "Items in one order",
+            unit: "items",
+            does: "How many units fit in one basket.",
+            closes:
+              "A basket with more units is refused before it becomes a ticket.",
+            zero: "This is the only one that does not turn off: the minimum accepted is 1 item.",
+          },
+          maxChangeCents: {
+            label: "Change on one order",
+            unit: "$",
+            does: "The largest change the courier carries.",
+            closes:
+              "Whoever asks for more change than this picks another way to pay before checking out.",
+            zero: "$ 0 does NOT turn this cap off: at zero the store carries no change at all — exact cash, card or Pix only.",
+          },
+          quoteHourlyCap: {
+            label: "Address lookups per hour",
+            unit: "lookups",
+            does: "Every address typed into the link becomes a map lookup, and the map charges per lookup.",
+            closes:
+              "Once full, whoever types an address gets no fee and cannot finish a delivery. Pickup keeps working.",
+            zero: "0 turns it off: no cap on lookups per hour.",
+          },
+        },
+      },
     },
     alertDelivery: {
       title: "Alert delivery on this device",
@@ -2077,8 +2281,10 @@ const enUS: TranslationResource = {
     send: "Send to production",
     sendCount_one: "Send {{count}} item",
     sendCount_other: "Send {{count}} items",
-    sentSummary_one: "{{rounds}} round already sent · {{count}} items — see on the bill",
-    sentSummary_other: "{{rounds}} rounds already sent · {{count}} items — see on the bill",
+    sentSummary_one:
+      "{{rounds}} round already sent · {{count}} items — see on the bill",
+    sentSummary_other:
+      "{{rounds}} rounds already sent · {{count}} items — see on the bill",
     sentPreparing_one: "{{count}} still at the station",
     sentPreparing_other: "{{count}} still at the station",
   },
@@ -2756,8 +2962,7 @@ const enUS: TranslationResource = {
       trackingLoading: "Fetching position...",
       trackingPosition: "Position: {{latitude}}, {{longitude}}",
       trackingEta: "Expected delivery: {{time}}",
-      trackingNoPosition:
-        "iFood has not reported the courier position yet.",
+      trackingNoPosition: "iFood has not reported the courier position yet.",
       trackingNotAllocated:
         "Available after iFood assigns the courier — it does not work on a test store.",
       trackingNotIfood:
@@ -5145,7 +5350,8 @@ const enUS: TranslationResource = {
           "iFood quoted without returning the quote id — without it the driver cannot be called.",
         IFOOD_SHIPPING_FORBIDDEN:
           "The On Demand module is not enabled for this Portal application.",
-        IFOOD_QUOTE_INVALID: "The quote was requested without the iFood order id.",
+        IFOOD_QUOTE_INVALID:
+          "The quote was requested without the iFood order id.",
         IFOOD_QUOTE_COORDINATES_INVALID:
           "This delivery has no valid coordinates. Fix the address before quoting.",
         IFOOD_QUOTE_FAILED: "iFood refused the quote for this delivery.",
@@ -5155,7 +5361,8 @@ const enUS: TranslationResource = {
           "iFood quoted without returning the quote id — without it the driver cannot be called.",
         IFOOD_CREDENTIALS_DISABLED:
           "The iFood credentials are not configured on this connection.",
-        IFOOD_AUTH_FAILED: "iFood did not authenticate this connection right now.",
+        IFOOD_AUTH_FAILED:
+          "iFood did not authenticate this connection right now.",
         IFOOD_AUTH_INVALID: "iFood refused the credentials of this connection.",
         IFOOD_SECRET_INVALID: "The secret of this iFood connection is invalid.",
       },

@@ -6,6 +6,7 @@ import {
   countItems,
   filterMenu,
   initialsOf,
+  maximumOrderState,
   minimumOrderState,
   supportsQuickAdd,
 } from './menu-view.ts';
@@ -139,4 +140,77 @@ test('iniciais do placeholder sobrevivem a nome de uma palavra', () => {
   assert.equal(initialsOf('Burger da Casa'), 'BD');
   assert.equal(initialsOf('Brownie'), 'BR');
   assert.equal(initialsOf(''), '?');
+});
+
+/**
+ * Teto do link.
+ *
+ * O gemeo invertido do pedido minimo, e existe pelo mesmo motivo: o cliente
+ * precisa saber ANTES. Sem isto ele monta R$ 600 de sacola, digita nome,
+ * telefone e endereco, confirma o pino, e so entao le "O pedido passou do
+ * limite aceito pelo link" — todo o trabalho descartado por uma regra que o
+ * servidor conhecia desde o primeiro toque.
+ *
+ * O caso que mais importa aqui e o da AUSENCIA: a loja pode estar apontando
+ * para uma API que ainda nao publica os tetos, e um bloqueio inventado por um
+ * limite que ninguem configurou seria pior que o defeito original — o cliente
+ * nao conseguiria pedir de jeito nenhum, e nada na tela explicaria por que.
+ */
+test('sem teto publicado, nada bloqueia', () => {
+  for (const [teto, itens] of [
+    [undefined, undefined],
+    [null, null],
+    [0, 0],
+  ] as const) {
+    const state = maximumOrderState(9_999_999, 999, teto, itens);
+    assert.equal(state.blocked, false, `teto ${String(teto)} nao pode bloquear`);
+    assert.equal(state.reason, null);
+    assert.equal(state.overCents, 0);
+    assert.equal(state.overItems, 0);
+  }
+});
+
+test('abaixo e EM CIMA do teto ainda passam', () => {
+  // O limite e o ultimo valor aceito, nao o primeiro recusado: e assim que o
+  // servidor compara (`> publicOrderMaxItems`), e divergir de um centavo faria
+  // a tela recusar um pedido que a API aceitaria.
+  assert.equal(maximumOrderState(49_999, 29, 50_000, 30).blocked, false);
+  assert.equal(maximumOrderState(50_000, 30, 50_000, 30).blocked, false);
+});
+
+test('acima do teto de valor diz QUANTO tirar', () => {
+  const state = maximumOrderState(54_200, 3, 50_000, 30);
+  assert.equal(state.blocked, true);
+  assert.equal(state.reason, 'total');
+  // O numero e o que o cliente tira da sacola. "Pedido muito grande" nao e
+  // acionavel; "tire R$ 42,00" e.
+  assert.equal(state.overCents, 4_200);
+  assert.equal(state.overItems, 0);
+  assert.equal(state.maxTotalCents, 50_000);
+});
+
+test('acima do teto de itens conta UNIDADES, como o servidor', () => {
+  // O servidor soma `quantity` (`totalQuantity > publicOrderMaxItems`), e nao
+  // o numero de linhas: 31 refrigerantes numa linha so estouram o teto.
+  const state = maximumOrderState(1_000, 31, 50_000, 30);
+  assert.equal(state.blocked, true);
+  assert.equal(state.reason, 'items');
+  assert.equal(state.overItems, 1);
+  assert.equal(state.overCents, 0);
+});
+
+test('estourando os dois, o VALOR e o que a tela cobra primeiro', () => {
+  const state = maximumOrderState(60_000, 40, 50_000, 30);
+  assert.equal(state.reason, 'total');
+  // Os dois numeros continuam disponiveis: quem exibe decide, mas ninguem
+  // precisa recalcular.
+  assert.equal(state.overCents, 10_000);
+  assert.equal(state.overItems, 10);
+});
+
+test('um teto configurado e o outro nao ainda bloqueia pelo que existe', () => {
+  const soItens = maximumOrderState(9_999_999, 31, 0, 30);
+  assert.equal(soItens.reason, 'items');
+  const soValor = maximumOrderState(60_000, 999, 50_000, undefined);
+  assert.equal(soValor.reason, 'total');
 });

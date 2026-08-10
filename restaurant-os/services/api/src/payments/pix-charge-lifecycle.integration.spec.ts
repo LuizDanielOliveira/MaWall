@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import {
   BillStatus,
+  OrderChannel,
   PaymentReversalKind,
+  PublicOrderPaymentIntent,
+  PublicOrderTicketStatus,
   TableSessionStatus,
   TableStatus,
 } from '@prisma/client';
@@ -80,12 +83,16 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
   afterEach(async () => {
     if (tenantIds.size === 0) return;
     const tenantId = { in: [...tenantIds] };
-    // FKs RESTRICT ditam a ordem: reversal -> pagamento -> cobranca -> chave.
+    // FKs RESTRICT ditam a ordem: reversal -> pagamento -> cobranca -> ticket
+    // -> chave. O ticket entra DEPOIS da cobranca porque
+    // `PaymentCharge_publicTicket_scope_fkey` tambem e RESTRICT: o jornal do
+    // dinheiro nunca some por efeito colateral de limpar o pedido.
     await prismaControl.paymentReversal.deleteMany({ where: { tenantId } });
     await prismaControl.externalPaymentRecord.deleteMany({
       where: { tenantId },
     });
     await prismaControl.paymentCharge.deleteMany({ where: { tenantId } });
+    await prismaControl.publicOrderTicket.deleteMany({ where: { tenantId } });
     await prismaControl.idempotencyKey.deleteMany({ where: { tenantId } });
     await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
     tenantIds.clear();
@@ -566,6 +573,201 @@ describe('Pix charge lifecycle (PagSeguro fake) — exactly-once por centavo', (
       },
     });
     expect(ambiguousKey?.status).toBe('IN_PROGRESS');
+  });
+
+  /*
+   * PG1/PG2 CONTRA O BANCO DE VERDADE.
+   *
+   * O que so o Postgres pode provar (e por isso mora aqui e nao no spec de
+   * unidade): a invariante `PaymentCharge_exactly_one_target`. Ela e um CHECK,
+   * nao uma regra do servico — a diferenca importa porque a proxima rota que
+   * esquecer da regra NAO vai quebrar o compilador, vai gravar errado em
+   * silencio. Um mock que reimplementasse o CHECK provaria o mock.
+   */
+  async function seedPendingTicket(
+    tenantId: string,
+    branchId: string,
+    totalCents = BILL_TOTAL_CENTS,
+  ) {
+    return prismaControl.publicOrderTicket.create({
+      data: {
+        tenantId,
+        branchId,
+        clientRequestId: randomUUID(),
+        trackingTokenHash: randomUUID(),
+        status: PublicOrderTicketStatus.PENDING_REVIEW,
+        channel: OrderChannel.DELIVERY,
+        customerName: 'Cliente do link',
+        customerPhone: '11999990000',
+        paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
+        itemsSnapshot: [
+          { productId: randomUUID(), name: 'Rodada unica', quantity: 1 },
+        ],
+        subtotalCents: totalCents,
+        totalCents,
+        menuEtag: 'etag-fake',
+        expiresAt: new Date(Date.now() + 6 * 3_600_000),
+        sourceIpHash: 'hash-fake',
+      },
+      select: { id: true },
+    });
+  }
+
+  it('invariante do BANCO: cobranca com os dois alvos (ou com nenhum) e recusada', async () => {
+    const fixture = await seedRequestedBill();
+    const ticket = await seedPendingTicket(fixture.tenantId, fixture.branchId);
+    const { charges } = pixHarness({
+      createOrder: [pagseguroGoldenReplies.orderCreated()],
+    });
+
+    const cobranca = await charges.createTicketPixCharge({
+      tenantId: fixture.tenantId,
+      branchId: fixture.branchId,
+      ticketId: ticket.id,
+      amountCents: BILL_TOTAL_CENTS,
+    });
+    expect(cobranca.publicOrderTicketId).toBe(ticket.id);
+    expect(cobranca.billId).toBeNull();
+
+    const chave = {
+      tenantId_branchId_id: {
+        tenantId: fixture.tenantId,
+        branchId: fixture.branchId,
+        id: cobranca.id,
+      },
+    };
+
+    // DOIS alvos: seria a mesma cobranca contada duas vezes no fechamento —
+    // uma vez pela conta e outra pelo pedido do link.
+    await expect(
+      prismaControl.paymentCharge.update({
+        where: chave,
+        data: { billId: fixture.billId },
+      }),
+    ).rejects.toThrow(/PaymentCharge_exactly_one_target/);
+
+    // NENHUM alvo: dinheiro sem dono, invisivel para os dois lados.
+    await expect(
+      prismaControl.paymentCharge.update({
+        where: chave,
+        data: { publicOrderTicketId: null },
+      }),
+    ).rejects.toThrow(/PaymentCharge_exactly_one_target/);
+
+    // A troca SIMULTANEA — que e o que o aceite faz — passa.
+    const migrada = await prismaControl.paymentCharge.update({
+      where: chave,
+      data: { billId: fixture.billId, publicOrderTicketId: null },
+    });
+    expect(migrada.billId).toBe(fixture.billId);
+    expect(migrada.publicOrderTicketId).toBeNull();
+  });
+
+  it('PG1: ticket pago antes do aceite entra no caixa quando a conta nasce, uma unica vez', async () => {
+    const fixture = await seedRequestedBill();
+    const ticket = await seedPendingTicket(fixture.tenantId, fixture.branchId);
+    const { charges } = pixHarness({
+      createOrder: [pagseguroGoldenReplies.orderCreated()],
+      consultOrder: [pagseguroGoldenReplies.orderPaid()],
+    });
+
+    const cobranca = await charges.createTicketPixCharge({
+      tenantId: fixture.tenantId,
+      branchId: fixture.branchId,
+      ticketId: ticket.id,
+      amountCents: BILL_TOTAL_CENTS,
+    });
+    await charges.refreshAndSettle(fixture.user, cobranca.id);
+
+    // Enquanto o pedido nao foi aceito o dinheiro NAO esta na conta de
+    // ninguem: e reconhecido no jornal da cobranca e mais nada.
+    const parada = await charges.getCharge(fixture.user, cobranca.id);
+    expect(parada.status).toBe('PAID');
+    expect(await paymentsOf(fixture.tenantId, fixture.billId)).toHaveLength(0);
+
+    // O ACEITE migra o alvo dentro da propria transacao. Aqui reproduzimos so
+    // esse efeito — o aceite completo e do spec do inbox.
+    await prismaControl.paymentCharge.updateMany({
+      where: {
+        tenantId: fixture.tenantId,
+        branchId: fixture.branchId,
+        publicOrderTicketId: ticket.id,
+      },
+      data: { billId: fixture.billId, publicOrderTicketId: null },
+    });
+
+    // Duas vezes de proposito: o aceite e o reconciliador podem correr juntos.
+    await charges.settleMigratedCharges(
+      fixture.tenantId,
+      fixture.branchId,
+      fixture.billId,
+    );
+    await charges.settleMigratedCharges(
+      fixture.tenantId,
+      fixture.branchId,
+      fixture.billId,
+    );
+
+    const payments = await paymentsOf(fixture.tenantId, fixture.billId);
+    expect(payments).toHaveLength(1);
+    expect(payments[0].amountCents).toBe(BILL_TOTAL_CENTS);
+    expect(payments[0].method).toBe('PIX_EXTERNAL');
+
+    const liquidada = await charges.getCharge(fixture.user, cobranca.id);
+    expect(liquidada.status).toBe('SETTLED');
+    expect(liquidada.billId).toBe(fixture.billId);
+    expect(liquidada.publicOrderTicketId).toBeNull();
+
+    const bill = await bills.findOne(fixture.user, fixture.billId);
+    expect(bill.paidCents).toBe(BILL_TOTAL_CENTS);
+    expect(bill.status).toBe(BillStatus.PAID);
+  });
+
+  it('PG2: recusar o pedido pago devolve o dinheiro sem tocar no razao — e repetir nao repete o cancel', async () => {
+    const fixture = await seedRequestedBill();
+    const ticket = await seedPendingTicket(fixture.tenantId, fixture.branchId);
+    const { transport, charges } = pixHarness({
+      createOrder: [pagseguroGoldenReplies.orderCreated()],
+      consultOrder: [pagseguroGoldenReplies.orderPaid()],
+      refundCharge: [pagseguroGoldenReplies.refundAccepted()],
+    });
+
+    const cobranca = await charges.createTicketPixCharge({
+      tenantId: fixture.tenantId,
+      branchId: fixture.branchId,
+      ticketId: ticket.id,
+      amountCents: BILL_TOTAL_CENTS,
+    });
+    await charges.refreshAndSettle(fixture.user, cobranca.id);
+
+    const estornada = await charges.refundSettledCharge(
+      fixture.user,
+      cobranca.id,
+      { reason: 'Loja fechada — pedido recusado' },
+    );
+    expect(estornada.replayed).toBe(false);
+    expect(estornada.charge.status).toBe('CANCELLED');
+    expect(transport.refundCalls()).toHaveLength(1);
+    expect(transport.refundCalls()[0]?.headers).toMatchObject({
+      'x-idempotency-key': `refund:${cobranca.id}`,
+    });
+
+    // Nao ha lancamento no razao para reverter: nunca houve pagamento numa
+    // conta. Um `PaymentReversal` aqui seria estorno de algo que nao existiu.
+    expect(
+      await prismaControl.paymentReversal.count({
+        where: { tenantId: fixture.tenantId },
+      }),
+    ).toBe(0);
+    expect(await paymentsOf(fixture.tenantId, fixture.billId)).toHaveLength(0);
+
+    const replay = await charges.refundSettledCharge(
+      fixture.user,
+      cobranca.id,
+      { reason: 'Loja fechada — pedido recusado' },
+    );
+    expect(replay.replayed).toBe(true);
+    expect(transport.refundCalls()).toHaveLength(1);
   });
 
   it('reconciler: sem token e no-op absoluto — nenhuma varredura, nenhuma rede', async () => {

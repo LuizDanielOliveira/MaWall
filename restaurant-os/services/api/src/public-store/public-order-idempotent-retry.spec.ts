@@ -64,7 +64,7 @@ function buildService(existing: {
   const row = { ...existing };
   const updateCalls: Array<{ where: unknown; data: unknown }> = [];
 
-  const prisma = {
+  const prisma: Record<string, unknown> = {
     branchSettings: {
       findFirst: jest.fn().mockResolvedValue({
         publicOrderMaxItems: 30,
@@ -117,6 +117,14 @@ function buildService(existing: {
     },
   };
 
+  // A escrita virou transacional: trava consultiva por filial, tetos e `create`
+  // na mesma transacao. O falso entrega o proprio cliente como `tx`, que e o
+  // que o Prisma faz com uma transacao interativa.
+  prisma.$queryRaw = jest.fn().mockResolvedValue([{ locked: true }]);
+  prisma.$transaction = jest
+    .fn()
+    .mockImplementation((cb: (tx: unknown) => unknown) => cb(prisma));
+
   const menu = {
     build: jest.fn().mockResolvedValue({
       etag: 'etag-1',
@@ -133,6 +141,16 @@ function buildService(existing: {
     realtime as never,
     config as never,
     quotes as never,
+    { aceitarAutomaticamente: jest.fn() } as never,
+    // A porta de observabilidade: o falso precisa te-la porque o servico a
+    // chama de verdade em cada recusa e em cada criacao. Um falso sem ela faria
+    // o teste passar por um caminho mais curto que o de producao.
+    {
+      ticketCreated: jest.fn(),
+      ticketRejectedByOperator: jest.fn(),
+      orderRefusedByCap: jest.fn(),
+      deliveryQuoteQuotaExhausted: jest.fn(),
+    } as never,
   );
 
   return {

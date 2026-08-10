@@ -6,7 +6,13 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { PaymentMethod, PaymentReversalKind } from '@prisma/client';
+import {
+  PaymentMethod,
+  PaymentReversalKind,
+  Prisma,
+  PublicOrderTicketStatus,
+} from '@prisma/client';
+import type { PaymentCharge } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { BillsService } from '../bills/bills.service';
 import { PrismaService } from '../database/prisma.service';
@@ -51,6 +57,18 @@ export interface StuckChargeReconciliationSummary {
    * (REFUND_ATTEMPT/REFUND_UNSETTLED aguardando retentativa).
    */
   requiresManual: number;
+  /**
+   * Pre-pagamento do link RECEBIDO e parado em PAID sobre o ticket, esperando
+   * alguem aceitar ou recusar. NAO e pendencia e NAO e erro — e a unica classe
+   * de dinheiro que este sistema guarda de proposito, e por isso tem contador
+   * proprio.
+   *
+   * Antes deste contador ele caia em `stillPending`, ou seja: dinheiro que ja
+   * entrou na conta do provedor era reportado, uma vez por minuto e para
+   * sempre, como "o cliente ainda nao pagou". Quem lesse o resumo da varredura
+   * concluiria que nao havia nada a conciliar exatamente no caso em que havia.
+   */
+  prepaidAwaitingReview: number;
   failed: number;
 }
 
@@ -260,6 +278,155 @@ export class PaymentChargesService {
       });
     });
 
+    return this.emitirQrNoProvedor(charge);
+  }
+
+  /**
+   * PRE-PAGAMENTO DO LINK PUBLICO — a cobranca nasce sobre o TICKET.
+   *
+   * Este e o produtor que faltava para o alvo `publicOrderTicketId` existir na
+   * pratica: a coluna e a invariante do banco vieram na migracao
+   * `20260810210000_loja_publica_confiavel`, mas nada no repositorio escrevia
+   * nela — so o aceite, que a LIMPA. Sem este metodo o desacoplamento
+   * `PaymentCharge → Bill` era schema sem caminho de dados.
+   *
+   * TRES DIFERENCAS DELIBERADAS EM RELACAO AO ALVO CONTA:
+   *
+   * 1. NAO HA `JwtPayload`. Quem paga e anonimo; exigir ator autenticado aqui
+   *    obrigaria o chamador a inventar um usuario-sistema, e um ator falso no
+   *    trilho do dinheiro e como uma auditoria futura para de responder "quem
+   *    fez isso". O escopo vem explicito (tenant/filial/ticket).
+   *
+   * 2. NAO HA `lockBillForUpdate`, porque nao ha conta. Ha CAS no TICKET: a
+   *    linha e travada e o estado exigido (PENDING_REVIEW e dentro do prazo) e
+   *    reavaliado DEPOIS da trava. Sem isso, um aceite ou uma recusa que
+   *    commitam no meio deixariam um QR vivo para um pedido ja decidido — e o
+   *    cliente pagaria por comida que ninguem vai fazer.
+   *
+   * 3. O VALOR TEM DE SER O TOTAL DO TICKET, exato. Pre-pagamento parcial nao
+   *    tem onde guardar o resto: nao existe `Bill`, nao existe razao, nao
+   *    existe saldo devedor que alguem possa cobrar depois. O parametro existe
+   *    para o chamador DECLARAR o que acha que esta cobrando e ser desmentido
+   *    em voz alta se discordar — derivar em silencio esconderia a divergencia.
+   */
+  async createTicketPixCharge(input: {
+    tenantId: string;
+    branchId: string;
+    ticketId: string;
+    amountCents: number;
+  }) {
+    if (!this.pagseguro.enabled()) {
+      throw new ServiceUnavailableException(
+        'Pix integrado desligado — configure PAGSEGURO_TOKEN.',
+      );
+    }
+    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
+      throw new BadRequestException('Valor da cobranca invalido.');
+    }
+
+    const charge = await this.prisma.$transaction(async (tx) => {
+      // CAS do ticket: trava a LINHA e so entao reavalia o estado. A leitura
+      // sem trava seria um TOCTOU classico — o aceite committa entre o SELECT
+      // e o INSERT e a cobranca nasce orfa de decisao.
+      const travado = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+        SELECT "id"
+        FROM "PublicOrderTicket"
+        WHERE "id" = ${input.ticketId}
+          AND "tenantId" = ${input.tenantId}
+          AND "branchId" = ${input.branchId}
+        FOR UPDATE
+      `);
+      if (travado.length === 0) {
+        throw new NotFoundException('Pedido nao encontrado.');
+      }
+
+      const ticket = await tx.publicOrderTicket.findFirst({
+        where: {
+          id: input.ticketId,
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+        },
+        select: { id: true, status: true, totalCents: true, expiresAt: true },
+      });
+      if (!ticket) throw new NotFoundException('Pedido nao encontrado.');
+      if (ticket.status !== PublicOrderTicketStatus.PENDING_REVIEW) {
+        throw new ConflictException('Este pedido ja foi revisado.');
+      }
+      if (ticket.expiresAt.getTime() <= Date.now()) {
+        // Cobrar um ticket vencido e receber dinheiro por um pedido que o job
+        // de expiracao vai fechar em minutos — estorno garantido, com o
+        // cliente descobrindo pelo extrato.
+        throw new ConflictException('Este pedido expirou.');
+      }
+      if (input.amountCents !== ticket.totalCents) {
+        throw new BadRequestException(
+          `Pre-pagamento tem de ser o total do pedido (${ticket.totalCents}), e veio ${input.amountCents}.`,
+        );
+      }
+
+      /*
+       * UM QR POR TICKET. Dois QRs vivos para o mesmo pedido e a rota mais
+       * curta para dupla cobranca: o cliente paga os dois, o aceite migra as
+       * DUAS cobrancas para a mesma `Bill` e o razao recebe o dobro. A
+       * reutilizacao tambem preserva a chave de idempotencia no provedor.
+       */
+      const ativa = await tx.paymentCharge.findFirst({
+        where: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          publicOrderTicketId: input.ticketId,
+          provider: 'pagseguro',
+          status: { in: ['PENDING', 'PAID'] },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (ativa) {
+        if (ativa.amountCents !== input.amountCents) {
+          throw new ConflictException(
+            'Ja existe uma cobranca Pix ativa para este pedido com outro valor.',
+          );
+        }
+        return ativa;
+      }
+
+      return tx.paymentCharge.create({
+        data: {
+          tenantId: input.tenantId,
+          branchId: input.branchId,
+          // `billId` fica nulo: a invariante do banco
+          // (`PaymentCharge_exactly_one_target`) exige exatamente um alvo, e o
+          // alvo desta cobranca e o ticket ate alguem aceitar.
+          publicOrderTicketId: input.ticketId,
+          provider: 'pagseguro',
+          environment: this.pagseguro.environment(),
+          amountCents: input.amountCents,
+          status: 'PENDING',
+          createdBy: 'public-store',
+          // O QR morre ANTES do ticket, nunca depois: um QR que sobrevive a
+          // decisao e um pagamento que chega quando nao ha mais o que pagar.
+          expiresAt: new Date(
+            Math.min(
+              Date.now() + CHARGE_EXPIRES_MIN * 60_000,
+              ticket.expiresAt.getTime(),
+            ),
+          ),
+        },
+      });
+    });
+
+    return this.emitirQrNoProvedor(charge);
+  }
+
+  /**
+   * Emite (ou reaproveita) o QR no provedor para uma intencao ja persistida.
+   *
+   * Comum aos dois alvos de proposito: a chave de idempotencia e SEMPRE o id
+   * da cobranca, entao retentativa depois de resposta perdida bate na mesma
+   * chave no PagBank e nunca produz um segundo QR.
+   */
+  private async emitirQrNoProvedor(
+    charge: PaymentCharge,
+  ): Promise<PaymentCharge> {
     if (
       charge.status === 'PAID' ||
       (charge.providerChargeId && charge.qrText)
@@ -270,7 +437,7 @@ export class PaymentChargesService {
     try {
       const created = await this.pagseguro.createPixCharge({
         referenceId: charge.id,
-        amountCents: input.amountCents,
+        amountCents: charge.amountCents,
         expiresAtIso: (
           charge.expiresAt ?? new Date(Date.now() + CHARGE_EXPIRES_MIN * 60_000)
         ).toISOString(),
@@ -354,6 +521,74 @@ export class PaymentChargesService {
     }
   }
 
+  /**
+   * Cobranca viva do ticket, para o cliente ANONIMO acompanhar.
+   *
+   * Escopo explicito em vez de `JwtPayload` pelo mesmo motivo de
+   * `createTicketPixCharge`: quem paga nao tem sessao, e forjar um ator para
+   * satisfazer a assinatura poluiria a auditoria com um usuario que nao existe.
+   * O ticket ja e o segredo (`trackingTokenHash`), entao quem chega aqui com
+   * tenant+filial+ticket ja provou que e o dono do pedido.
+   */
+  findTicketCharge(tenantId: string, branchId: string, ticketId: string) {
+    return this.prisma.paymentCharge.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        publicOrderTicketId: ticketId,
+        provider: 'pagseguro',
+        status: { in: ['PENDING', 'PAID'] },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  /**
+   * Leva ao razao os pre-pagamentos que o ACEITE acabou de migrar para a conta.
+   *
+   * POR QUE PRECISA EXISTIR. A migracao troca o alvo da cobranca dentro da
+   * transacao do aceite, e so. A cobranca fica `PAID` apontando para uma
+   * `Bill` com `paidCents = 0`, e quem a converteria em pagamento e a
+   * varredura de stuck-paid — que e DEFAULT-OFF em duas camadas
+   * (`PIX_CHARGE_RECONCILER_ENABLED` + `PAGSEGURO_TOKEN`). Numa instalacao com
+   * a flag desligada esse dinheiro nunca chega na conta, e o operador tambem
+   * nao consegue registrar na mao: a trava anti-dupla-cobranca de
+   * `bills.registerPayment` recusa qualquer chave que nao seja
+   * `payment-charge:{id}`. A conta fica impagavel pelos dois lados.
+   *
+   * Chamar DEPOIS do commit do aceite, nunca dentro dele: `registerPayment`
+   * abre a propria transacao (trava a conta, trava o caixa aberto) e aninhar
+   * isso na transacao que ainda esta materializando pedido, comanda e estoque
+   * troca uma janela de conciliacao por um deadlock.
+   *
+   * Idempotente pelos mesmos dois mecanismos de sempre — `settleIfPaid`
+   * curto-circuita em `SETTLED` e a chave `payment-charge:{id}` trava o
+   * registro — entao repetir por retentativa ou por corrida com o
+   * reconciliador nao duplica dinheiro.
+   */
+  async settleMigratedCharges(
+    tenantId: string,
+    branchId: string,
+    billId: string,
+  ): Promise<void> {
+    const migradas = await this.prisma.paymentCharge.findMany({
+      where: { tenantId, branchId, billId, status: 'PAID' },
+      select: { id: true },
+    });
+    for (const { id } of migradas) {
+      try {
+        await this.settleIfPaid(id);
+      } catch (error) {
+        // O pedido JA foi aceito e a comida ja esta sendo feita. Derrubar isso
+        // por uma falha de liquidacao seria trocar um atraso de conciliacao
+        // por um pedido perdido; a cobranca fica visivel na varredura.
+        this.logger.warn(
+          `Liquidacao pos-aceite da cobranca ${id} falhou: ${safeErrorDescriptor(error).errorType}`,
+        );
+      }
+    }
+  }
+
   private async settleIfPaid(chargeId: string) {
     const charge = await this.prisma.paymentCharge.findUnique({
       where: { id: chargeId },
@@ -367,6 +602,18 @@ export class PaymentChargesService {
     ) {
       return charge;
     }
+
+    /*
+     * PRE-PAGAMENTO JA RECONHECIDO NAO SE RE-CONSULTA.
+     *
+     * Cobranca de ticket para em PAID por construcao (ver o bloco grande
+     * abaixo). Consultar de novo nao pode mudar nada — nao ha `Bill` para
+     * receber o registro — e a varredura de stuck-paid casa esta linha em
+     * TODO ciclo, porque `updatedAt` congela quando ela para. Sem este corte
+     * era uma chamada de rede por cobranca por minuto, para sempre, so para
+     * reconfirmar um fato que ja esta gravado.
+     */
+    if (charge.status === 'PAID' && charge.publicOrderTicketId) return charge;
 
     const consulted = await this.pagseguro.consultCharge(
       charge.providerChargeId,
@@ -402,10 +649,25 @@ export class PaymentChargesService {
       data: { status: 'PAID', paidAt: charge.paidAt ?? new Date() },
     });
 
+    /*
+     * COBRANCA DE TICKET PARA NA LIQUIDACAO PROVISORIA, e isso e proposital.
+     *
+     * O pedido do link ainda nao tem `Bill` — e criar uma aqui refaria o erro
+     * que a arquitetura inteira existe para impedir: comida, comanda e estoque
+     * nascendo de uma intencao anonima, sem humano nenhum no meio. O dinheiro
+     * fica reconhecido como PAGO no jornal da cobranca; quem o leva para o
+     * caixa e o ACEITE, que cria a conta e migra a cobranca para ela (ver
+     * `migrarCobrancaDoTicket` no inbox).
+     *
+     * Se o pedido for recusado ou expirar, o mesmo caminho estorna — o dinheiro
+     * nunca fica preso num limbo sem dono.
+     */
+    if (!paid.billId) return paid;
+
     try {
       await this.bills.registerPayment(
         settlementActor(charge.tenantId, charge.branchId),
-        charge.billId,
+        paid.billId,
         {
           method: 'PIX_EXTERNAL',
           amountCents: charge.amountCents,
@@ -513,45 +775,84 @@ export class PaymentChargesService {
       return { charge, reversalId: existing.id, replayed: true };
     }
 
-    if (charge.status !== 'SETTLED') {
+    /*
+     * `SETTLED` E O PISO PARA COBRANCA DE CONTA — e nao para cobranca de
+     * ticket, que NUNCA chega a esse estado por construcao.
+     *
+     * `SETTLED` significa "o dinheiro entrou no razao da conta". O
+     * pre-pagamento do link para em `PAID` de proposito: nao ha conta enquanto
+     * ninguem aceitou. Exigir `SETTLED` dele tornaria o estorno impossivel
+     * exatamente no caso em que ele e obrigatorio — o pedido pago que a loja
+     * recusou.
+     */
+    const alvoDeTicket = charge.publicOrderTicketId !== null;
+
+    /*
+     * REPLAY DO ALVO DE TICKET NAO TEM `PaymentReversal` PARA SERVIR DE RECIBO.
+     *
+     * O curto-circuito de replay logo acima procura o reversal do dominio, e
+     * cobranca de ticket nunca produz um (nao ha pagamento no razao para
+     * reverter). O que sobra como prova durvel de "ja devolvido" e o par
+     * `CANCELLED` + `paidAt` preenchido: uma cobranca que foi PAGA e hoje esta
+     * CANCELADA so pode ter chegado ali pelo estorno — o cancelamento de uma
+     * cobranca nao paga nunca preenche `paidAt`.
+     *
+     * Sem isto a segunda chamada caia no 409 de "so cobrancas liquidadas
+     * aceitam estorno", e quem chama em lote (a recusa do ticket) registrava
+     * um estorno BEM-SUCEDIDO como falha no log — mandando o operador
+     * conciliar dinheiro que ja tinha voltado.
+     */
+    if (alvoDeTicket && charge.status === 'CANCELLED' && charge.paidAt) {
+      return { charge, reversalId: null, replayed: true };
+    }
+
+    const podeEstornar = alvoDeTicket
+      ? charge.status === 'PAID' || charge.status === 'SETTLED'
+      : charge.status === 'SETTLED';
+    if (!podeEstornar) {
       throw new ConflictException(
         'So cobrancas liquidadas aceitam estorno integrado. Concilie a cobranca antes.',
       );
     }
 
-    // A liquidacao gravou o pagamento com a chave `payment-charge:{id}` — e
-    // por ela que o registro exato e reencontrado, nunca por heuristica.
-    const idempotencyRow = await this.prisma.idempotencyKey.findFirst({
-      where: {
-        tenantId: user.tenantId,
-        scope: 'bill.register-payment',
-        key: `payment-charge:${charge.id}`,
-      },
-      select: { id: true },
-    });
-    const payment = idempotencyRow
-      ? await this.prisma.externalPaymentRecord.findFirst({
-          where: {
-            tenantId: user.tenantId,
-            branchId,
-            idempotencyKeyId: idempotencyRow.id,
-          },
-          include: { reversals: { select: { amountCents: true } } },
-        })
+    /*
+     * O LANCAMENTO NO RAZAO SO EXISTE QUANDO HA CONTA.
+     *
+     * ESTE ERA O DEFEITO QUE MATAVA A PG2 INTEIRA: a busca do
+     * `ExternalPaymentRecord` da liquidacao rodava para os DOIS alvos e o
+     * `if (!payment) throw` derrubava toda cobranca de ticket em
+     * 'Pagamento da liquidacao nao encontrado' — ANTES de qualquer chamada ao
+     * provedor. Cobranca de ticket nunca chama `registerPayment` (ver
+     * `settleIfPaid`), entao nunca ha chave de idempotencia nem pagamento para
+     * encontrar: o estorno do pedido recusado era impossivel por construcao, e
+     * o bloco de `if (!charge.billId)` mais abaixo era codigo morto.
+     *
+     * Com o chamador engolindo a excecao (a recusa nao pode ser desfeita por
+     * erro de rede), o desfecho observavel era o pior possivel: cliente sem
+     * comida, restaurante com o dinheiro, e uma linha de log.
+     */
+    const payment = charge.billId
+      ? await this.localizarPagamentoDaLiquidacao(
+          user.tenantId,
+          branchId,
+          charge.id,
+        )
       : null;
-    if (!payment) {
-      throw new ConflictException(
-        'Pagamento da liquidacao nao encontrado — concilie manualmente.',
+    if (charge.billId) {
+      if (!payment) {
+        throw new ConflictException(
+          'Pagamento da liquidacao nao encontrado — concilie manualmente.',
+        );
+      }
+      const reversedCents = payment.reversals.reduce(
+        (total, reversal) => total + reversal.amountCents,
+        0,
       );
-    }
-    const reversedCents = payment.reversals.reduce(
-      (total, reversal) => total + reversal.amountCents,
-      0,
-    );
-    if (amountCents > payment.amountCents - reversedCents) {
-      throw new BadRequestException(
-        'Estorno excede o saldo reversivel deste pagamento.',
-      );
+      if (amountCents > payment.amountCents - reversedCents) {
+        throw new BadRequestException(
+          'Estorno excede o saldo reversivel deste pagamento.',
+        );
+      }
     }
 
     let providerRefundId = this.pendingRefundFromMarker(
@@ -632,6 +933,43 @@ export class PaymentChargesService {
       }
     }
 
+    /*
+     * ESTORNO DE COBRANCA DE TICKET nao tem lancamento no razao para reverter:
+     * o dinheiro nunca chegou a virar `ExternalPaymentRecord` numa conta,
+     * porque conta nao existia. O provedor ja devolveu (acima); aqui so resta
+     * carimbar a cobranca como estornada.
+     *
+     * A ordem importa e e a mesma dos dois caminhos: PROVEDOR PRIMEIRO. Marcar
+     * como estornado antes de o provedor confirmar produziria uma linha que diz
+     * "devolvido" para um dinheiro que continua na conta do restaurante.
+     *
+     * `!payment` acompanha `!charge.billId` no teste porque as duas condicoes
+     * ja foram amarradas uma a outra la em cima (alvo conta SEM pagamento
+     * lanca): escrever as duas aqui e o que deixa o compilador estreitar o
+     * tipo sem um `!` — e um `!` nesta linha seria exatamente o defeito
+     * silencioso que `billId` opcional passou a permitir.
+     */
+    if (!charge.billId || !payment) {
+      const cancelada = await this.prisma.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+          },
+        },
+        data: {
+          status: 'CANCELLED',
+          settleError: null,
+        },
+      });
+      // Mesma FORMA de retorno dos outros caminhos. Antes este ramo devolvia a
+      // linha crua, entao `resultado.replayed` vinha `undefined` para quem
+      // chamasse — um valor falsy que se parece com "nao foi replay" e que na
+      // verdade quer dizer "esta funcao devolve outra coisa aqui".
+      return { charge: cancelada, reversalId: null, replayed: false };
+    }
+
     try {
       const bill = await this.bills.reversePayment(
         user,
@@ -702,6 +1040,7 @@ export class PaymentChargesService {
       stillPending: 0,
       expired: 0,
       requiresManual: 0,
+      prepaidAwaitingReview: 0,
       failed: 0,
     };
     // Default-off por construcao: sem token nao existe consulta autoritativa,
@@ -759,6 +1098,23 @@ export class PaymentChargesService {
         } else if (outcome.status === 'EXPIRED') summary.expired += 1;
         else if (outcome.status === 'PAID' && outcome.settleError) {
           summary.requiresManual += 1;
+        } else if (outcome.status === 'PAID' && outcome.publicOrderTicketId) {
+          // Pre-pagamento recebido. Nao e pendencia: o dinheiro ESTA la.
+          // Contar como `stillPending` era dizer ao operador que nao havia
+          // nada para conciliar justamente na unica classe de dinheiro que
+          // fica parada de proposito. QUAL das duas classes ele e depende do
+          // ticket, nao da cobranca — ver `esperandoDecisaoHumana`.
+          if (
+            await this.esperandoDecisaoHumana(
+              outcome.tenantId,
+              outcome.branchId,
+              outcome.publicOrderTicketId,
+            )
+          ) {
+            summary.prepaidAwaitingReview += 1;
+          } else {
+            summary.requiresManual += 1;
+          }
         } else summary.stillPending += 1;
       } catch (error) {
         // Uma cobranca com o provedor fora do ar nao pode travar a varredura
@@ -780,6 +1136,67 @@ export class PaymentChargesService {
     return this.reconcileStuckCharges({
       scope: { tenantId: user.tenantId, branchId },
       graceMs: 0,
+    });
+  }
+
+  /**
+   * O pre-pagamento parado ainda esta esperando alguem decidir?
+   *
+   * A PERGUNTA E SOBRE O TICKET, e e por isso que ela existe. Um pre-pagamento
+   * `PAID` sobre um ticket `PENDING_REVIEW` e normal: o dinheiro fica guardado
+   * ate alguem aceitar ou recusar. O MESMO pre-pagamento sobre um ticket
+   * `REJECTED` ou `EXPIRED` e outra coisa inteiramente — e dinheiro que ja
+   * devia ter voltado para o cliente e nao voltou.
+   *
+   * Isso acontece hoje por dois caminhos reais: o estorno da recusa falhou (o
+   * chamador registra e segue, para nao desfazer a decisao operacional) ou o
+   * ticket expirou sem ninguem olhar — e a expiracao NAO estorna
+   * (`public-store/public-order-expiry.service.ts` nao conhece cobranca
+   * alguma). Sem esta distincao os dois casos se escondiam atras do mesmo
+   * contador tranquilizador.
+   *
+   * `ACCEPTED` tambem cai no lado ruim: se o ticket foi aceito, a cobranca
+   * deveria ter MIGRADO para a conta na mesma transacao. Ainda apontar para o
+   * ticket significa que a migracao nao aconteceu, e isso e conciliacao.
+   */
+  private async esperandoDecisaoHumana(
+    tenantId: string,
+    branchId: string,
+    ticketId: string,
+  ): Promise<boolean> {
+    const ticket = await this.prisma.publicOrderTicket.findFirst({
+      where: { id: ticketId, tenantId, branchId },
+      select: { status: true },
+    });
+    // Ticket sumido tambem e conciliacao: dinheiro apontando para um pedido
+    // que nao existe mais nao pode ser reportado como "aguardando".
+    return ticket?.status === PublicOrderTicketStatus.PENDING_REVIEW;
+  }
+
+  /**
+   * O pagamento que a liquidacao gravou, reencontrado pela chave
+   * `payment-charge:{id}` — nunca por heuristica de valor ou de data.
+   *
+   * So faz sentido para o alvo CONTA: e a liquidacao numa `Bill` que chama
+   * `registerPayment`, e portanto so ela deixa chave e pagamento no razao.
+   */
+  private async localizarPagamentoDaLiquidacao(
+    tenantId: string,
+    branchId: string,
+    chargeId: string,
+  ) {
+    const idempotencyRow = await this.prisma.idempotencyKey.findFirst({
+      where: {
+        tenantId,
+        scope: 'bill.register-payment',
+        key: `payment-charge:${chargeId}`,
+      },
+      select: { id: true },
+    });
+    if (!idempotencyRow) return null;
+    return this.prisma.externalPaymentRecord.findFirst({
+      where: { tenantId, branchId, idempotencyKeyId: idempotencyRow.id },
+      include: { reversals: { select: { amountCents: true } } },
     });
   }
 

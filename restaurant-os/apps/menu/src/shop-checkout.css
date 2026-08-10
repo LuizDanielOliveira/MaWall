@@ -181,58 +181,44 @@
   background: var(--shop-elev-1);
 }
 
-.shop-co__items {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.shop-co__items > li {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.625rem;
-  padding: 0.625rem 0;
-}
-
-.shop-co__items > li + li {
-  border-top: 1px solid var(--ros-border);
-}
-
-.shop-co__qty {
-  flex: 0 0 auto;
-  min-width: 1.5rem;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--ros-brand);
-  font-variant-numeric: tabular-nums;
-}
-
-.shop-co__item {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-}
-
-.shop-co__item strong {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--ros-ink);
-}
-.shop-co__item em {
-  font-style: normal;
+/* O resumo do checkout e o MESMO `OrderPanel` do painel e do drawer — com
+   stepper, Editar e Remover. As regras da lista somente-leitura que moravam
+   aqui (`__items`, `__qty`, `__item`, `__value`) sairam junto com o markup que
+   as usava: CSS orfao e o que faz a proxima pessoa achar que existem duas
+   listas de pedido nesta tela. */
+.shop-co__hint {
+  margin: 0 0 0.5rem;
   font-size: 0.75rem;
   color: var(--ros-ink-muted);
 }
 
-.shop-co__value {
-  flex: 0 0 auto;
-  font-size: 0.875rem;
+/* O gesto de esquecer os dados guardados no aparelho. Discreto e proximo dos
+   campos que ele apaga — nao escondido numa tela de configuracao que esta
+   pagina nem tem. */
+.shop-co__forget {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.875rem 0 0;
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-co__forget span {
+  flex: 1 1 12rem;
+}
+
+.shop-co__forget button {
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  background: none;
   color: var(--ros-ink);
-  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+  font-weight: 650;
+  cursor: pointer;
 }
 
 .shop-co__totals {
@@ -476,6 +462,15 @@
   margin: 1.25rem 0 0;
   font-size: 0.75rem;
   color: var(--ros-ink-faint);
+}
+
+/* O acompanhamento ADMITINDO que parou de acompanhar. Fica no lugar da linha
+   "Atualizado às HH:MM", que antes continuava afirmando frescor enquanto o
+   polling falhava em silêncio para sempre. */
+.shop-note.is-stale {
+  margin: 1.25rem auto 0;
+  max-width: 26rem;
+  text-align: left;
 }
 
 /* --- Grupos de complemento ---------------------------------------------- */

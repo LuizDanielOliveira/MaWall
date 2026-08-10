@@ -12,6 +12,13 @@
  *   BRANCO sobre coral ..................... 2,82:1  REPROVA
  * Por isso o texto do botão primário é sempre `var(--ros-on-brand)`, que troca
  * de valor entre os temas. Cor fixa aqui reproduziria o bug do CTA do garçom.
+ *
+ * O par de marca estava medido; `--ros-ink-faint` NÃO estava, e reprovava:
+ * `rgba(32,28,24,0.45)` dá 2,85:1 sobre branco e 2,77:1 sobre o canvas — abaixo
+ * até do mínimo de texto grande, e todos os usos dele são de 0.75rem. Um deles
+ * é "Guarde este link para acompanhar.", a instrução mais importante da tela de
+ * confirmação: sem o link, um cliente sem conta não tem como reabrir o pedido.
+ * Recalibrado abaixo, com as duas medidas escritas ao lado.
  */
 
 :root {
@@ -25,7 +32,15 @@
 
   --ros-ink: #201c18;
   --ros-ink-muted: rgba(32, 28, 24, 0.62);
-  --ros-ink-faint: rgba(32, 28, 24, 0.45);
+  /* Era 0.45 (2,84:1 sobre branco, 2,77:1 sobre o canvas): reprovava.
+     0.64 mede 5,09:1 sobre #ffffff e 4,83:1 sobre o canvas #f3efe7 — este é o
+     fundo que manda, porque é o mais escuro dos três.
+     Note que 0.64 é MAIS opaco que `--ros-ink-muted` (0.62). Não é engano: o
+     muted já está em 4,53:1 sobre este canvas, ou seja, encostado no piso. Não
+     existe um terceiro degrau mais claro que passe — sobre um papel quente
+     como este, o silêncio do "faint" tem de vir do tamanho e do peso, e não de
+     menos contraste. */
+  --ros-ink-faint: rgba(32, 28, 24, 0.64);
 
   --ros-brand: #c63817;
   --ros-brand-action: #c63817;
@@ -61,7 +76,10 @@
 
     --ros-ink: #f3efe7;
     --ros-ink-muted: rgba(243, 239, 231, 0.66);
-    --ros-ink-faint: rgba(243, 239, 231, 0.46);
+    /* Era 0.46 (4,03:1 sobre a superfície #232326): reprovava também no
+       escuro. 0.56 mede 5,27:1 sobre #232326 e 4,99:1 sobre #2a2a2e, que é o
+       fundo mais claro em que este tom aparece — e por isso o que manda. */
+    --ros-ink-faint: rgba(243, 239, 231, 0.56);
 
     --ros-brand: #ff6b4a;
     --ros-brand-action: #ff6b4a;
@@ -419,15 +437,34 @@ textarea {
 }
 
 /* Bloqueio EXPLICADO: o slot do CTA vira a frase que diz o que falta, em vez
-   de um botão cinza sem motivo. */
+   de um botão cinza sem motivo.
+
+   `cursor: pointer`, e não `default`: ele deixou de ser um `<p>` inerte e virou
+   um `<button>` que LEVA ao passo que falta. A aparência de botão sempre esteve
+   aqui; o que faltava era a resposta ao toque. */
 .shop-btn--blocked {
   background: var(--ros-surface);
   border-color: var(--ros-border);
   color: var(--ros-ink-muted);
   font-weight: 500;
   font-size: 0.9375rem;
-  cursor: default;
+  cursor: pointer;
   opacity: 1;
+  text-align: left;
+}
+
+/* A seta que separa, no olho, o bloqueio que leva a algum lugar do bloqueio
+   que só informa. */
+.shop-btn__go {
+  flex: 0 0 auto;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-left: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .shop-btn__count {
@@ -662,6 +699,22 @@ textarea {
   margin: 0 auto 1.25rem;
   max-width: 26rem;
   color: var(--ros-ink-muted);
+}
+
+/* O caminho para falar com a loja, dentro do bloco de erro. Alvo cheio de
+   44px: e a ultima ação disponível para quem já não consegue seguir sozinho. */
+.shop-error__contact {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-top: 0.75rem;
+  padding: 0 0.875rem;
+  border: 1px solid currentColor;
+  border-radius: var(--ros-radius-sm);
+  color: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-decoration: none;
 }
 
 .shop-error {

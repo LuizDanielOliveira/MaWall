@@ -507,6 +507,30 @@
   opacity: 0.62;
 }
 
+/* Loja fechada: o card DIZ que esta fechado antes do toque.
+
+   Antes ele ficava com aparencia normal — a classe de esgotado so entra quando
+   o item acabou — e o botao interno ficava `disabled`: tocar nao fazia nada e
+   nada explicava. Quem chega pelo Instagram e desce direto ao prato conclui que
+   o site quebrou. O tom mais apagado avisa antes; a frase (`__blocked`) responde
+   depois. */
+.shop-card.is-closed {
+  opacity: 0.78;
+  border-style: dashed;
+}
+
+.shop-card__blocked {
+  margin: 0;
+  padding: 0 0.75rem 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--ros-ink-muted);
+}
+
+.shop-card__blocked strong {
+  color: var(--ros-ink);
+}
+
 .shop-card__hit {
   display: flex;
   align-items: stretch;
@@ -756,19 +780,33 @@
   color: var(--ros-ink-muted);
 }
 
+/* Correcao do pedido: os dois alvos que faltavam.
+
+   Eram texto de 0.75rem com `padding: 0` e 0.4rem entre si — alvo real de
+   ~16px, um deles DESTRUTIVO e encostado no outro, contra 44px dos alvos
+   principais. No celular, onde Remover so existe dentro da camada da sacola,
+   errar o alvo custava o item. Agora cada um tem 2.75rem de altura e Remover e
+   empurrado para a outra ponta da linha: um deslize de dedo nao alcanca. */
 .shop-order__ops {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  margin-top: 0.25rem;
+  gap: 0.5rem;
+  margin-top: 0.1rem;
+  /* Compensa o padding lateral do primeiro botao: o texto continua alinhado
+     com o nome do item, e o alvo continua grande. */
+  margin-left: -0.625rem;
   font-size: 0.75rem;
   color: var(--ros-ink-faint);
 }
 
 .shop-order__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.625rem;
   border: 0;
+  border-radius: var(--ros-radius-sm);
   background: none;
-  padding: 0;
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--ros-brand);
@@ -777,6 +815,9 @@
 
 .shop-order__link.is-danger {
   color: var(--ros-danger-strong);
+  /* Afastado de Editar ate a outra ponta: proximidade entre um botao comum e
+     um destrutivo e o que faz o toque errado apagar o pedido. */
+  margin-left: auto;
 }
 
 .shop-order__side {
@@ -842,6 +883,15 @@
 }
 .shop-min.is-reached .shop-min__track i {
   background: var(--ros-success-strong);
+}
+
+/* Teto do link estourado. Sem barra de progresso de proposito: nao ha progresso
+   nenhum a fazer — ha algo a TIRAR, e a frase diz quanto. */
+.shop-min__over {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--ros-danger-strong);
 }
 
 /* --- Stepper ------------------------------------------------------------ */
@@ -999,10 +1049,30 @@
   }
 }
 
+/* A alca ARRASTA. Ela era `aria-hidden` sem handler nenhum: o sinal universal
+   de "puxe para baixo" desenhado, e nada acontecendo — uma tentativa frustrada
+   por abertura de produto, antes de a pessoa procurar o X.
+
+   O bloco tem 1.5rem de altura para o dedo ter onde pegar, e a barra visivel
+   e desenhada com `::after`. `touch-action: none` porque, sem ele, o arrasto
+   vertical vira rolagem da pagina e o gesto nunca chega ao componente. */
 .shop-sheet__grab {
+  height: 1.5rem;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+}
+
+.shop-sheet__grab:active {
+  cursor: grabbing;
+}
+
+.shop-sheet__grab::after {
+  content: '';
   width: 2.25rem;
   height: 0.25rem;
-  margin: 0.5rem auto 0;
   border-radius: var(--ros-radius-pill);
   background: var(--ros-border-strong);
 }
@@ -1408,13 +1478,19 @@
   cursor: pointer;
 }
 
-/* Desfazer remocao: discreto, some sozinho, nao bloqueia nada. */
+/* Desfazer remocao: discreto, some sozinho, nao bloqueia nada.
+
+   z-index 70, ACIMA da camada da sacola (60). Era 50, ou seja, ATRAS dela — e
+   no celular Remover so existe dentro da camada, entao o "Desfazer" nascia
+   invisivel exatamente na unica tela em que ele era necessario. Remocao
+   irreversivel num alvo de 16px e a combinacao que transforma "quero tirar o
+   refrigerante" em "perdi o lanche". */
 .shop-undo {
   position: fixed;
   left: 50%;
   bottom: calc(var(--shop-bar-height) + env(safe-area-inset-bottom, 0px) + 1rem);
   transform: translateX(-50%);
-  z-index: 50;
+  z-index: 70;
   display: flex;
   align-items: center;
   gap: 0.875rem;

@@ -7,6 +7,7 @@ import { WebPushTransport } from './alert-push.transport';
 import { AlertsEngineService } from './alerts-engine.service';
 import { OperationalAlertsController } from './operational-alerts.controller';
 import { OperationalAlertsService } from './operational-alerts.service';
+import { PublicStorefrontFloodService } from './public-storefront-flood.service';
 import { PushSubscriptionController } from './push-subscription.controller';
 
 @Module({
@@ -24,6 +25,11 @@ import { PushSubscriptionController } from './push-subscription.controller';
     // mesma porta e nada mais muda.
     WebPushTransport,
     AlertDeliveryService,
+    // A ponte entre o link publico e a central. Nao e exportado nem chamado por
+    // ninguem: ele ASSINA o provider global de sinais no boot. Precisa estar na
+    // lista de providers para que o Nest o instancie — um servico que so
+    // escuta some do grafo se ninguem o declarar.
+    PublicStorefrontFloodService,
   ],
   exports: [
     OperationalAlertsService,

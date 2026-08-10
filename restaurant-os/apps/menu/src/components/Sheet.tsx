@@ -1,5 +1,18 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { t } from '../strings';
+
+/**
+ * Quanto o dedo precisa descer para a camada fechar.
+ *
+ * A alça era `aria-hidden` SEM handler nenhum: o sinal universal de "arraste
+ * para baixo" desenhado, e nada acontecendo. Afordância que mente custa uma
+ * tentativa frustrada em cada abertura de produto — o cliente arrasta, a
+ * camada não se move, e só então ele procura o X.
+ *
+ * 88px é mais que um toque trêmulo e menos que meia camada: abaixo disso a
+ * sacola fecharia sozinha enquanto alguém rola a lista de itens.
+ */
+const CLOSE_AFTER_PX = 88;
 
 /**
  * A CAMADA — bottom sheet no celular, diálogo centrado no desktop.
@@ -35,6 +48,17 @@ export function Sheet({
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const titleId = useId();
   const descId = useId();
+  /** Deslocamento do arrasto em curso. Zero = a camada está no lugar dela. */
+  const [pulled, setPulled] = useState(0);
+  /**
+   * Já houve arrasto nesta abertura?
+   *
+   * Existe para o estilo inline não ir e voltar: tirar o `animation: none`
+   * quando o gesto é cancelado faria a animação de entrada tocar DE NOVO, e a
+   * camada saltaria de baixo depois de o cliente só ter encostado na alça.
+   */
+  const [dragged, setDragged] = useState(false);
+  const grab = useRef<{ pointerId: number; startY: number } | null>(null);
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
@@ -92,8 +116,47 @@ export function Sheet({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={subtitle ? descId : undefined}
+        style={
+          dragged
+            ? { transform: `translateY(${pulled}px)`, animation: 'none' }
+            : undefined
+        }
       >
-        <div className="shop-sheet__grab" aria-hidden="true" />
+        {/*
+          A alça agora arrasta. Continua `aria-hidden` porque é um gesto
+          REDUNDANTE: Escape, o X e o toque no fundo já fecham, e anunciar um
+          quarto caminho equivalente a quem usa leitor de tela só aumenta o
+          ruído. O que ela não podia continuar sendo é um desenho inerte.
+        */}
+        <div
+          className="shop-sheet__grab"
+          aria-hidden="true"
+          onPointerDown={(event) => {
+            grab.current = { pointerId: event.pointerId, startY: event.clientY };
+            setDragged(true);
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const start = grab.current;
+            if (!start || start.pointerId !== event.pointerId) return;
+            // Só para BAIXO: puxar para cima não tem para onde ir, e deixar a
+            // camada subir descolaria ela do rodapé da tela.
+            setPulled(Math.max(0, event.clientY - start.startY));
+          }}
+          onPointerUp={(event) => {
+            const start = grab.current;
+            grab.current = null;
+            if (!start || start.pointerId !== event.pointerId) return;
+            if (event.clientY - start.startY >= CLOSE_AFTER_PX) onClose();
+            // Voltar ao lugar quando o gesto não chegou ao limiar: sem isto a
+            // camada ficaria pendurada no meio do caminho.
+            else setPulled(0);
+          }}
+          onPointerCancel={() => {
+            grab.current = null;
+            setPulled(0);
+          }}
+        />
         <header className="shop-sheet__head">
           <div>
             <h2 id={titleId} ref={headingRef} tabIndex={-1}>

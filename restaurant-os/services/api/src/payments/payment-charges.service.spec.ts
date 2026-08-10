@@ -67,7 +67,17 @@ function buildService(overrides: {
         .mockResolvedValue(overrides.unallocatedPayments ?? []),
     },
     paymentCharge: {
-      create: jest.fn().mockResolvedValue(chargeRow),
+      // ECOA O `data`, como o Prisma real faz. O mock congelado devolvia
+      // sempre `chargeRow` e portanto um `amountCents` que nao tinha relacao
+      // com o que foi gravado — uma divergencia que o banco nao consegue
+      // produzir. Com o eco, a assercao de valor do QR passa a provar o que
+      // importa: o provedor e chamado com o valor PERSISTIDO na intencao, nao
+      // com uma variavel do chamador que pode ter sido ajustada depois.
+      create: jest
+        .fn()
+        .mockImplementation(({ data }) =>
+          Promise.resolve({ ...chargeRow, ...data }),
+        ),
       update: jest
         .fn()
         .mockImplementation(({ data }) =>

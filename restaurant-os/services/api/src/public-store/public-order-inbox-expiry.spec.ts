@@ -152,6 +152,15 @@ function buildHarness(
         ]),
     },
     deliveryOrder: { create: () => Promise.resolve({ id: 'entrega-1' }) },
+    // O aceite migra o pre-pagamento do ticket para a  recem-criada, na
+    // MESMA transacao. Sem cobranca nenhuma o  nao acha linha e
+    // segue — mas ele PRECISA existir no falso, senao o teste passa por um
+    // caminho que producao nao percorre.
+    // O aceite migra o pre-pagamento do ticket para a conta recem-criada, na
+    // MESMA transacao. Sem cobranca nenhuma o `updateMany` nao acha linha e
+    // segue — mas ele precisa existir no falso, senao o teste passaria por um
+    // caminho que producao nao percorre.
+    paymentCharge: { updateMany: () => Promise.resolve({ count: 0 }) },
   };
 
   const directOrders = {
@@ -188,6 +197,14 @@ function buildHarness(
     directOrders as unknown as DirectOrderService,
     realtime as unknown as RealtimeService,
     audit as unknown as AuditLogService,
+    // Cobrancas: nao ha pre-pagamento neste spec, que cobre o PRAZO do aceite.
+    // As duas portas existem no falso porque o aceite as chama de verdade — um
+    // falso incompleto faria o teste passar por um caminho mais curto que o de
+    // producao, e a diferenca so apareceria depois do deploy.
+    {
+      refundSettledCharge: jest.fn(),
+      settleMigratedCharges: jest.fn().mockResolvedValue(undefined),
+    } as never,
   );
 
   return { service, store, directOrders, emitted };

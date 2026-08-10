@@ -7,17 +7,37 @@ import {
   type ThrottlerStorage,
 } from '@nestjs/throttler';
 import Redis from 'ioredis';
+import { MetricsService } from '../observability/metrics.service';
 
 type ThrottlerStorageRecord = Awaited<
   ReturnType<ThrottlerStorageService['increment']>
 >;
 
+/**
+ * Uma linha de aviso por queda, e nao uma por requisicao: o caminho degradado e
+ * exatamente o caminho em que o volume esta alto, e um log por request durante
+ * uma queda de Redis afoga a coleta bem na hora em que ela e util. Mesma
+ * decisao ja escrita em `RedisQuoteQuotaStore.warnOnce`.
+ */
+const DEGRADED_WARN_INTERVAL_MS = 30_000;
+
 export class RedisThrottlerStorage implements ThrottlerStorage {
   private readonly logger = new Logger(RedisThrottlerStorage.name);
   private readonly fallback = new ThrottlerStorageService();
   private readonly redis: Redis | null;
+  private lastWarnAtMs = 0;
 
-  constructor(configService: ConfigService) {
+  /**
+   * Esta classe NAO e `@Injectable`: ela nasce a mao, dentro de
+   * `RedisThrottlerOptionsFactory` (que e injetavel) e dentro de specs. Por
+   * isso `metrics` e opcional no TypeScript e obrigatorio no unico ponto que
+   * atravessa o container — a fabrica. Um spec que nao olha para metrica
+   * continua construindo com um argumento; producao nunca fica muda.
+   */
+  constructor(
+    configService: ConfigService,
+    private readonly metrics?: MetricsService,
+  ) {
     const redisUrl = configService.get<string>('REDIS_URL', '');
 
     this.redis = redisUrl
@@ -112,10 +132,24 @@ return { hits, expiresIn, 0, 0 }
         timeToBlockExpire: this.msToSeconds(Number(result[3] ?? 0)),
       };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(
-        `Redis throttler unavailable, falling back to memory: ${message}`,
-      );
+      // O BURACO QUE ESTA LINHA FECHA.
+      //
+      // A degradacao acontecia em silencio: o contador saia do Redis
+      // compartilhado e passava para a memoria DESTE processo, e nada no painel
+      // dizia que aconteceu. Com N instancias da API, "5 pedidos por 10 minutos
+      // por IP" vira 5xN — o teto continua existindo no codigo e deixa de
+      // existir na pratica, que e o pior dos dois mundos, porque quem le a
+      // configuracao acredita nele.
+      //
+      // Cair para memoria continua sendo a decisao certa (falhar fechado
+      // derrubaria toda rota protegida por causa de um contador). O que faltava
+      // era CONTAR, exatamente como a cota de cotacao ja fazia com
+      // `restaurant_os_public_quote_quota_degraded_total`. A metrica sobe uma
+      // vez por requisicao degradada, e nao uma por queda: e o numero de
+      // requisicoes que passaram por um teto enfraquecido que dimensiona o
+      // estrago — o log e que e resumido, para nao afogar a coleta.
+      this.metrics?.observeRateLimitDegraded();
+      this.warnOnce(error);
       return this.fallback.increment(
         key,
         ttl,
@@ -124,6 +158,16 @@ return { hits, expiresIn, 0, 0 }
         throttlerName,
       );
     }
+  }
+
+  private warnOnce(error: unknown) {
+    const now = Date.now();
+    if (now - this.lastWarnAtMs < DEGRADED_WARN_INTERVAL_MS) return;
+    this.lastWarnAtMs = now;
+    const message = error instanceof Error ? error.message : String(error);
+    this.logger.warn(
+      `Redis throttler unavailable, falling back to memory: ${message}`,
+    );
   }
 
   private redisKey(kind: 'hits' | 'block', throttlerName: string, key: string) {
@@ -142,8 +186,14 @@ export class RedisThrottlerOptionsFactory
 {
   private readonly storage: RedisThrottlerStorage;
 
-  constructor(configService: ConfigService) {
-    this.storage = new RedisThrottlerStorage(configService);
+  /**
+   * `MetricsService` entra por injecao normal, e nao como opcional: este e o
+   * unico ponto do caminho de producao que constroi o armazenamento, entao e
+   * aqui que a contagem tem de ser garantida. Ele vem de `ObservabilityModule`,
+   * que e `@Global` — nenhum modulo precisa ser alterado para isto resolver.
+   */
+  constructor(configService: ConfigService, metrics: MetricsService) {
+    this.storage = new RedisThrottlerStorage(configService, metrics);
   }
 
   createThrottlerOptions(): ThrottlerModuleOptions {

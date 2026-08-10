@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { Check, Copy, ExternalLink, Link2, TriangleAlert } from "lucide-react";
 import {
   api,
   type StorefrontConfig,
   type StorefrontConfigInput,
 } from "../../lib/api";
+import { useAuth } from "../../auth/auth-context";
+import { StorefrontDefenseBlock } from "./StorefrontDefenseBlock";
+import { StorefrontIdentityBlock } from "./StorefrontIdentityBlock";
 import "./storefront-panel.css";
 
 type Props = {
@@ -30,16 +34,22 @@ function linkFor(slug: string) {
 const SLUG_SHAPE = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
 
 function normalize(raw: string) {
-  return raw
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
+  return (
+    raw
+      .toLowerCase()
+      .normalize("NFD")
+      // Marcas combinantes (U+0300–U+036F) escritas por codigo e nao pelo
+      // caractere invisivel: o literal sobrevive mal a copia e a formatador.
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+  );
 }
 
 export function StorefrontPanel({ token, canManage }: Props) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [slugDraft, setSlugDraft] = useState("");
   const [copied, setCopied] = useState(false);
@@ -49,6 +59,19 @@ export function StorefrontPanel({ token, canManage }: Props) {
     queryKey: ["storefront-config"],
     queryFn: () => api.storefront.config(token as string),
     enabled: Boolean(token),
+  });
+
+  /**
+   * O nome da filial e o que a loja publica mostra no cabecalho — e, sem logo,
+   * e dele que saem as iniciais do fallback. A previa de identidade precisa do
+   * nome de VERDADE: inventar "Sua loja" mostraria umas iniciais que o cliente
+   * nunca vai ver.
+   */
+  const branchQuery = useQuery({
+    queryKey: ["branches", "current"],
+    queryFn: () => api.branchesCurrent(token as string),
+    enabled: Boolean(token),
+    staleTime: 300_000,
   });
 
   useEffect(() => {
@@ -67,13 +90,16 @@ export function StorefrontPanel({ token, canManage }: Props) {
     },
     onError: (error: unknown) =>
       setFailure(
-        error instanceof Error ? error.message : "Nao foi possivel salvar.",
+        error instanceof Error
+          ? error.message
+          : t("settings.storefront.saveFailed"),
       ),
   });
 
   const update = useMutation({
-    // O que ENTRA no PUT, nao o que sai do GET: `slug` e `retiredSlugs` sao de
-    // leitura, e o backend rejeita corpo com campo desconhecido.
+    // O que ENTRA no PUT, nao o que sai do GET: `slug`, `retiredSlugs` e
+    // `quoteQuota` sao de leitura, e o backend rejeita corpo com campo
+    // desconhecido.
     mutationFn: (patch: Partial<StorefrontConfigInput>) =>
       api.storefront.update(token as string, patch),
     onSuccess: () => {
@@ -82,17 +108,22 @@ export function StorefrontPanel({ token, canManage }: Props) {
     },
     onError: (error: unknown) =>
       setFailure(
-        error instanceof Error ? error.message : "Nao foi possivel salvar.",
+        error instanceof Error
+          ? error.message
+          : t("settings.storefront.saveFailed"),
       ),
   });
 
   if (isLoading || !data) {
-    return <p className="sfp__loading">Carregando…</p>;
+    return <p className="sfp__loading">{t("settings.storefront.loading")}</p>;
   }
 
   const normalized = normalize(slugDraft);
   const slugChanged = normalized !== (data.slug ?? "");
   const slugValid = SLUG_SHAPE.test(normalized);
+  const storeName =
+    branchQuery.data?.name ??
+    t("settings.storefront.identity.storeNameFallback");
 
   async function copyLink(slug: string) {
     try {
@@ -108,11 +139,8 @@ export function StorefrontPanel({ token, canManage }: Props) {
   return (
     <div className="sfp">
       <header className="sfp__head">
-        <h3>Link público de pedidos</h3>
-        <p>
-          Um endereço só seu para compartilhar com seus clientes. Quem abrir vê
-          o cardápio e faz o pedido sem precisar de conta.
-        </p>
+        <h3>{t("settings.storefront.title")}</h3>
+        <p>{t("settings.storefront.subtitle")}</p>
       </header>
 
       {failure ? (
@@ -123,7 +151,9 @@ export function StorefrontPanel({ token, canManage }: Props) {
 
       <section className="sfp__block">
         <label className="sfp__field">
-          <span className="sfp__label">Endereço do link</span>
+          <span className="sfp__label">
+            {t("settings.storefront.address.label")}
+          </span>
           <div className="sfp__slug">
             <span className="sfp__prefix">{STOREFRONT_ORIGIN}/pedir/</span>
             <input
@@ -131,7 +161,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
               value={slugDraft}
               onChange={(event) => setSlugDraft(event.target.value)}
               onBlur={() => setSlugDraft(normalize(slugDraft))}
-              placeholder="nome-do-seu-restaurante"
+              placeholder={t("settings.storefront.address.placeholder")}
               disabled={!canManage}
               spellCheck={false}
               autoCapitalize="off"
@@ -140,11 +170,7 @@ export function StorefrontPanel({ token, canManage }: Props) {
           {/* O aviso mais importante da tela. Sem ele, o dono troca o endereco
               achando que e reversivel e descobre depois que o cartao impresso
               parou de funcionar. */}
-          <p className="sfp__hint">
-            Letras minúsculas, números e hífen. Ao trocar, o endereço anterior
-            continua funcionando e redireciona para o novo — mas fica reservado
-            para sempre e não pode ser usado por outro restaurante.
-          </p>
+          <p className="sfp__hint">{t("settings.storefront.address.hint")}</p>
         </label>
 
         {slugChanged ? (
@@ -154,7 +180,9 @@ export function StorefrontPanel({ token, canManage }: Props) {
             disabled={!slugValid || claim.isPending || !canManage}
             onClick={() => claim.mutate(normalized)}
           >
-            {claim.isPending ? "Salvando…" : "Salvar endereço"}
+            {claim.isPending
+              ? t("settings.storefront.address.saving")
+              : t("settings.storefront.address.save")}
           </button>
         ) : null}
       </section>
@@ -172,7 +200,9 @@ export function StorefrontPanel({ token, canManage }: Props) {
               onClick={() => void copyLink(data.slug as string)}
             >
               {copied ? <Check size={14} /> : <Copy size={14} />}
-              {copied ? "Copiado" : "Copiar link"}
+              {copied
+                ? t("settings.storefront.link.copied")
+                : t("settings.storefront.link.copy")}
             </button>
             <a
               className="sfp__btn sfp__btn--ghost"
@@ -181,19 +211,36 @@ export function StorefrontPanel({ token, canManage }: Props) {
               rel="noreferrer noopener"
             >
               <ExternalLink size={14} />
-              Abrir
+              {t("settings.storefront.link.open")}
             </a>
           </div>
         </section>
       ) : null}
 
+      {/*
+        A DEFESA VEM AQUI, E NAO NO FIM.
+
+        Ela e a segunda coisa do painel de proposito: durante um ataque ninguem
+        rola a tela lendo secao por secao. Antes destes botoes a unica acao
+        disponivel ao dono era DESPUBLICAR O LINK — o atacante escolhia a hora
+        em que a loja fechava. Deixar isto abaixo do aviso do topo e da lista de
+        enderecos antigos seria esconder o unico gesto que importa na pior hora.
+      */}
+      <StorefrontDefenseBlock
+        data={data}
+        disabled={!canManage}
+        pending={update.isPending}
+        branchId={user?.branchId ?? null}
+        onCommit={(patch) => update.mutate(patch)}
+      />
+
       <section className="sfp__block">
         <Toggle
-          label="Link publicado"
+          label={t("settings.storefront.published.label")}
           hint={
             data.enabled
-              ? "Seus clientes conseguem abrir o link e pedir agora."
-              : "O link responde como inexistente. Ninguém consegue pedir."
+              ? t("settings.storefront.published.on")
+              : t("settings.storefront.published.off")
           }
           checked={data.enabled}
           disabled={!canManage || !data.slug}
@@ -205,11 +252,11 @@ export function StorefrontPanel({ token, canManage }: Props) {
             mudadas: a loja nascia so com retirada e a entrega inteira ficava
             inalcancavel. */}
         <Toggle
-          label="Aceitar retirada"
+          label={t("settings.storefront.pickup.label")}
           hint={
             data.acceptsPickup
-              ? "O cliente pode escolher buscar o pedido na loja."
-              : "Ninguem consegue pedir para buscar na loja; sobra apenas a entrega."
+              ? t("settings.storefront.pickup.on")
+              : t("settings.storefront.pickup.off")
           }
           checked={data.acceptsPickup}
           disabled={!canManage}
@@ -217,11 +264,11 @@ export function StorefrontPanel({ token, canManage }: Props) {
         />
 
         <Toggle
-          label="Aceitar entrega"
+          label={t("settings.storefront.delivery.label")}
           hint={
             data.acceptsDelivery
-              ? "O cliente informa o endereco, o sistema calcula a taxa e o pedido nasce como entrega."
-              : "O link nao oferece entrega. Marque antes onde a filial fica, em Entregas, ou a taxa sai zerada."
+              ? t("settings.storefront.delivery.on")
+              : t("settings.storefront.delivery.off")
           }
           checked={data.acceptsDelivery}
           disabled={!canManage}
@@ -246,11 +293,11 @@ export function StorefrontPanel({ token, canManage }: Props) {
           e dependem de haver alguem olhando a tela.
         */}
         <Toggle
-          label="Aceitar pedidos automaticamente"
+          label={t("settings.storefront.autoAccept.label")}
           hint={
             data.autoAccept
-              ? "O pedido do link vira comanda sozinho e vai para a cozinha. Se o preço tiver mudado ou faltar item, ele volta para a fila esperando você."
-              : "Cada pedido do link espera você aceitar antes de virar comanda. É o mais seguro."
+              ? t("settings.storefront.autoAccept.on")
+              : t("settings.storefront.autoAccept.off")
           }
           checked={data.autoAccept}
           disabled={!canManage}
@@ -260,8 +307,8 @@ export function StorefrontPanel({ token, canManage }: Props) {
 
       <section className="sfp__block sfp__grid">
         <NumberField
-          label="Pedido mínimo"
-          unit="R$"
+          label={t("settings.storefront.minOrder")}
+          unit={t("settings.storefront.unitCurrency")}
           value={data.minOrderCents / 100}
           step={1}
           disabled={!canManage}
@@ -270,8 +317,8 @@ export function StorefrontPanel({ token, canManage }: Props) {
           }
         />
         <NumberField
-          label="Preparo — mínimo"
-          unit="min"
+          label={t("settings.storefront.prepMin")}
+          unit={t("settings.storefront.unitMinutes")}
           value={data.prepMinutesMin}
           step={5}
           disabled={!canManage}
@@ -280,8 +327,8 @@ export function StorefrontPanel({ token, canManage }: Props) {
           }
         />
         <NumberField
-          label="Preparo — máximo"
-          unit="min"
+          label={t("settings.storefront.prepMax")}
+          unit={t("settings.storefront.unitMinutes")}
           value={data.prepMinutesMax}
           step={5}
           disabled={!canManage}
@@ -291,9 +338,21 @@ export function StorefrontPanel({ token, canManage }: Props) {
         />
       </section>
 
+      {/* PZ1: logo, capa e "sobre" com a previa do que o cliente ve. Ate aqui a
+          unica personalizacao visual do produto existia inteira no servidor e
+          nao tinha um campo sequer na tela. */}
+      <StorefrontIdentityBlock
+        data={data}
+        storeName={storeName}
+        disabled={!canManage}
+        onCommit={(patch) => update.mutate(patch)}
+      />
+
       <section className="sfp__block">
         <label className="sfp__field">
-          <span className="sfp__label">Aviso no topo da loja</span>
+          <span className="sfp__label">
+            {t("settings.storefront.notice.label")}
+          </span>
           <input
             type="text"
             value={data.notice ?? ""}
@@ -311,21 +370,18 @@ export function StorefrontPanel({ token, canManage }: Props) {
             onBlur={(event) =>
               update.mutate({ notice: event.target.value.trim() || null })
             }
-            placeholder="Ex.: hoje a entrega sai só até as 22h"
+            placeholder={t("settings.storefront.notice.placeholder")}
           />
-          <p className="sfp__hint">
-            Aparece para todo mundo que abrir o link. Deixe vazio para não
-            mostrar nada.
-          </p>
+          <p className="sfp__hint">{t("settings.storefront.notice.hint")}</p>
         </label>
       </section>
 
       {data.retiredSlugs.length > 0 ? (
         <section className="sfp__block">
-          <span className="sfp__label">Endereços anteriores</span>
-          <p className="sfp__hint">
-            Continuam redirecionando para o link atual e seguem reservados.
-          </p>
+          <span className="sfp__label">
+            {t("settings.storefront.retired.label")}
+          </span>
+          <p className="sfp__hint">{t("settings.storefront.retired.hint")}</p>
           <ul className="sfp__retired">
             {data.retiredSlugs.map((slug) => (
               <li key={slug}>

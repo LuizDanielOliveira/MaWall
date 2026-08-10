@@ -28,6 +28,216 @@ const DIST = resolve(process.cwd(), process.env.SPA_DIR ?? 'dist');
 const PORT = Number(process.env.PORT ?? 8080);
 const HOST = process.env.HOST ?? '0.0.0.0';
 
+/**
+ * IDENTIDADE DE COMPARTILHAMENTO, INJETADA POR SLUG.
+ *
+ * O `index.html` era o mesmo byte a byte para toda loja: `<title>Peça
+ * online</title>`, `theme-color` fixo, nenhum `og:image`, nenhum favicon. O
+ * link e feito para circular no WhatsApp e no Instagram — e circulava como um
+ * card branco sem nome de restaurante. O titulo so era corrigido depois que o
+ * JS rodava, o que nenhum robo de previa espera.
+ *
+ * ISTO NAO E SSR. O app continua sendo o mesmo bundle estatico; o que muda sao
+ * quatro meta tags do `<head>`. Nada do cardapio, do preco ou do estado da loja
+ * entra no HTML: essas coisas mudam durante o servico e um HTML cacheado com
+ * elas mentiria.
+ *
+ * SEM `STOREFRONT_API_URL` a injecao nao acontece e a pagina fica como era —
+ * que e o caso do `vite preview` e de qualquer ambiente sem API ao lado.
+ */
+const STOREFRONT_API = (process.env.STOREFRONT_API_URL ?? process.env.VITE_API_URL ?? '')
+  .trim()
+  .replace(/\/+$/, '');
+
+/**
+ * Origem publica desta loja, para `og:url`. So por variavel: derivar do
+ * cabecalho `Host` deixaria um terceiro escolher a URL canonica que aparece na
+ * previa do link.
+ */
+const PUBLIC_ORIGIN = (process.env.STOREFRONT_PUBLIC_ORIGIN ?? '').trim().replace(/\/+$/, '');
+
+/** Mesmo formato de slug que o app e o servidor reconhecem. */
+const STORE_PATH = /^\/pedir\/([a-z0-9][a-z0-9-]{1,48}[a-z0-9])(?:\/|$)/;
+
+/**
+ * Cache CURTO da consulta por slug.
+ *
+ * Sem ele, cada abertura da loja viraria uma chamada a API — e a rota publica
+ * tem teto de 120/min POR IP, sendo que aqui o IP e um so para todos os
+ * visitantes. Um minuto e o suficiente para uma rajada de compartilhamento e
+ * curto o bastante para o dono ver a troca de logo no mesmo expediente.
+ *
+ * A ausencia tambem e cacheada, por menos tempo: sem isso, uma varredura de
+ * slugs inventados geraria uma chamada por requisicao.
+ */
+const META_TTL_MS = 60_000;
+const MISS_TTL_MS = 15_000;
+const META_MAX_ENTRIES = 200;
+const metaCache = new Map();
+
+/**
+ * Quando a API responde 429, a injecao PARA por um tempo.
+ *
+ * O teto e por IP e este processo e um IP so: insistir durante um pico
+ * transformaria "a previa do link ficou generica" em "a API recusa tambem o
+ * cardapio". A pagina sem meta tag abre igual; a pagina sem cardapio nao.
+ */
+let injectionPausedUntil = 0;
+
+function cacheStore(slug, value, ttl) {
+  // Politica de despejo simples de proposito: sao dezenas de lojas, nao
+  // milhoes de chaves. Um LRU aqui seria mais codigo do que memoria economizada.
+  if (metaCache.size >= META_MAX_ENTRIES) metaCache.clear();
+  metaCache.set(slug, { value, until: Date.now() + ttl });
+  return value;
+}
+
+/**
+ * Le o cabecalho publico da loja. Devolve `null` para QUALQUER desfecho que nao
+ * seja um 200 com corpo utilizavel — slug inexistente, loja despublicada, API
+ * fora do ar ou lenta demais. Um so caminho de saida de proposito: e o que
+ * impede este servidor de virar um oraculo de existencia de slug.
+ */
+export async function fetchStorefront(slug, fetcher = fetch) {
+  if (!STOREFRONT_API) return null;
+  const cached = metaCache.get(slug);
+  if (cached && cached.until > Date.now()) return cached.value;
+  if (Date.now() < injectionPausedUntil) return null;
+
+  try {
+    const response = await fetcher(`${STOREFRONT_API}/public/v1/s/${encodeURIComponent(slug)}`, {
+      headers: { accept: 'application/json' },
+      // Teto curto: a previa do link nao vale segurar a pagina de quem esta com
+      // fome. Estourou, serve o HTML padrao.
+      signal: AbortSignal.timeout(1_200),
+    });
+    if (response.status === 429) {
+      injectionPausedUntil = Date.now() + 60_000;
+      return null;
+    }
+    if (!response.ok) return cacheStore(slug, null, MISS_TTL_MS);
+    const body = await response.json();
+    if (!body || typeof body !== 'object' || typeof body.name !== 'string') {
+      return cacheStore(slug, null, MISS_TTL_MS);
+    }
+    return cacheStore(slug, body, META_TTL_MS);
+  } catch {
+    // Nao cacheia falha de rede: a API pode voltar em segundos, e congelar a
+    // loja sem identidade por um minuto por causa de um soluco seria pior.
+    return null;
+  }
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** Só `https:` e `data:` viajam para o `<head>`: a CSP da página já é essa. */
+function safeUrl(value) {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 2048) return null;
+  return /^https:\/\/[^\s"'<>]+$/.test(value) ? value : null;
+}
+
+function initialsOf(name) {
+  const words = String(name).trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '?';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
+
+/**
+ * Favicon derivado do que a loja JA tem.
+ *
+ * Nao existe upload em lugar nenhum do sistema, entao um campo de icone seria
+ * um campo que ninguem consegue preencher. As iniciais sobre o accent da filial
+ * dao um icone estavel e distinto na aba do navegador — o mesmo fallback que a
+ * propria loja usa quando nao ha logo. `data:` ja e permitido em `img-src`.
+ */
+function faviconFor(store) {
+  const accent = /^#[0-9a-fA-F]{6}$/.test(store.accentColor ?? '') ? store.accentColor : '#c63817';
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">` +
+    `<rect width="64" height="64" rx="14" fill="${accent}"/>` +
+    `<text x="32" y="43" font-family="system-ui,sans-serif" font-size="30" font-weight="700" ` +
+    `text-anchor="middle" fill="#ffffff">${escapeHtml(initialsOf(store.name))}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/**
+ * Troca a marca de injeção e o `<title>` pela identidade da loja.
+ *
+ * Pura e exportada: é a única parte disto que tem regra de verdade (escape,
+ * campos ausentes, ordem do `theme-color`), e regra sem teste dentro de um
+ * handler de HTTP é regra que ninguém mede.
+ *
+ * `coverUrl` e `description` são LIDOS quando existem e ignorados quando não —
+ * o payload público os ganhou numa frente paralela, e uma API mais antiga no ar
+ * não pode deixar a loja sem identidade nenhuma.
+ */
+export function injectStorefrontMeta(html, store, canonicalUrl = null) {
+  if (!store || typeof store.name !== 'string') return html;
+
+  const title = `${store.name} · Peça online`;
+  const image = safeUrl(store.coverUrl) ?? safeUrl(store.logoUrl);
+  const description =
+    typeof store.description === 'string' && store.description.trim()
+      ? store.description.trim().slice(0, 200)
+      : `Peça online no ${store.name}.`;
+  const accent = /^#[0-9a-fA-F]{6}$/.test(store.accentColor ?? '') ? store.accentColor : null;
+
+  const tags = [
+    `<meta property="og:type" content="restaurant.menu" />`,
+    `<meta property="og:site_name" content="${escapeHtml(store.name)}" />`,
+    `<meta property="og:title" content="${escapeHtml(title)}" />`,
+    `<meta property="og:description" content="${escapeHtml(description)}" />`,
+    `<meta name="description" content="${escapeHtml(description)}" />`,
+    `<link rel="icon" href="${escapeHtml(faviconFor(store))}" />`,
+  ];
+  if (image) {
+    tags.push(`<meta property="og:image" content="${escapeHtml(image)}" />`);
+    // `summary_large_image` só quando HÁ imagem: sem ela o card fica com um
+    // retângulo vazio, que é pior que o card compacto de texto.
+    tags.push(`<meta name="twitter:card" content="summary_large_image" />`);
+  } else {
+    tags.push(`<meta name="twitter:card" content="summary" />`);
+  }
+  if (canonicalUrl) {
+    tags.push(`<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`);
+  }
+  if (accent) {
+    // Sem `media`: casa nos dois esquemas e, por vir ANTES dos dois padrão,
+    // vence os dois. A barra do navegador passa a ser a cor do restaurante.
+    tags.push(`<meta name="theme-color" content="${escapeHtml(accent)}" />`);
+  }
+
+  return html
+    .replace('<!--STOREFRONT-META-->', tags.join('\n    '))
+    // Um segundo `<title>` é ignorado pelo navegador — o primeiro vence. Por
+    // isso o título é SUBSTITUÍDO em vez de acrescentado junto das meta tags.
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(title)}</title>`);
+}
+
+/**
+ * O HTML que sai para este caminho.
+ *
+ * Slug desconhecido devolve o HTML PADRÃO, e não um erro: a rota pública da API
+ * responde 404 uniforme para slug inexistente e para loja despublicada, e este
+ * servidor não pode ser o lugar onde a diferença vaza. Quem abre um link morto
+ * vê a mesma página de sempre, que diz "Este link não existe mais" depois de o
+ * app perguntar ao servidor — exatamente como antes desta injeção existir.
+ */
+async function storefrontHtml(html, pathname) {
+  const slug = STORE_PATH.exec(pathname.toLowerCase())?.[1];
+  if (!slug) return html;
+  const store = await fetchStorefront(slug);
+  if (!store) return html;
+  return injectStorefrontMeta(html, store, PUBLIC_ORIGIN ? `${PUBLIC_ORIGIN}/pedir/${slug}` : null);
+}
+
 const CONTENT_TYPES = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.html', 'text/html; charset=utf-8'],
@@ -154,7 +364,12 @@ export function createSpaServer(distribution = DIST) {
       }
 
       const extension = extname(file).toLowerCase();
-      const raw = await readFile(file);
+      let raw = await readFile(file);
+      // A identidade da loja entra ANTES da compressão e do `Content-Length`:
+      // injetar depois entregaria um corpo com tamanho declarado errado.
+      if (extension === '.html') {
+        raw = Buffer.from(await storefrontHtml(raw.toString('utf8'), pathname), 'utf8');
+      }
       const { body, encoding } = encodeBody(
         raw,
         extension,
