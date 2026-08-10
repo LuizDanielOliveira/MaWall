@@ -125,6 +125,12 @@ const ptBR = {
     structuralDetail:
       "Os identificadores, rotas, permissões e estados foram mapeados. O procedimento detalhado ainda não tem aceite humano e não deve ser tratado como instrução final.",
     actions: "Ações identificadas",
+    procedures: "Como fazer",
+    stepCount_one: "{{count}} passo",
+    stepCount_other: "{{count}} passos",
+    preconditions: "Antes de começar",
+    outcome: "Resultado:",
+    troubleshooting: "Se der errado",
     kicker: "Catálogo compartilhado",
     title: "Central de Ajuda",
     subtitle:

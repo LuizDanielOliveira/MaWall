@@ -14,6 +14,7 @@ import {
   REPORT_IDS,
   SETTINGS_SURFACES,
 } from "./inventory.js";
+import { HELP_PROCEDURES } from "./procedures.js";
 import type {
   HelpAction,
   HelpAudience,
@@ -30,11 +31,44 @@ const text = (ptBR: string, enUS: string): LocalizedText => ({
   "en-US": enUS,
 });
 
+/*
+ * Superfícies e ações continuam sendo referência estrutural, e isso não é
+ * defeito: elas descrevem o que a tela tem, e é para isso que servem. O que
+ * mudou foi a PÁGINA, que agora pode carregar procedimento de verdade e por
+ * isso ganhou resumo próprio logo abaixo.
+ */
 const structuralSummary = (name: LocalizedText): LocalizedText =>
   text(
-    `Referência estrutural de ${name["pt-BR"]}. O procedimento detalhado aguarda validação humana.`,
-    `Structural reference for ${name["en-US"]}. Detailed guidance awaits human validation.`,
+    `${name["pt-BR"]}: referência de identificadores, permissões e estados.`,
+    `${name["en-US"]}: reference of identifiers, permissions and states.`,
   );
+
+/*
+ * O RESUMO CONTA O QUE A PÁGINA REALMENTE TEM.
+ *
+ * Antes havia um texto só, para todas: "referência estrutural — o procedimento
+ * detalhado aguarda validação humana". Ele descrevia o catálogo inteiro num
+ * momento em que nenhuma página tinha procedimento, e virou mentira assim que
+ * algumas passaram a ter. Pior: era a primeira frase que o dono lia em toda
+ * tela de ajuda, o que fazia a Central inteira parecer inacabada mesmo onde já
+ * havia conteúdo.
+ */
+const pageSummary = (
+  name: LocalizedText,
+  quantidadeDeProcedimentos: number,
+): LocalizedText => {
+  if (quantidadeDeProcedimentos === 0) {
+    return text(
+      `Referência estrutural de ${name["pt-BR"]}: telas, ações e permissões. O passo a passo desta área ainda não foi escrito.`,
+      `Structural reference for ${name["en-US"]}: screens, actions and permissions. The step-by-step for this area has not been written yet.`,
+    );
+  }
+  const plural = quantidadeDeProcedimentos > 1;
+  return text(
+    `${quantidadeDeProcedimentos} procedimento${plural ? "s" : ""} passo a passo de ${name["pt-BR"]}, mais a referência de telas, ações e permissões.`,
+    `${quantidadeDeProcedimentos} step-by-step procedure${plural ? "s" : ""} for ${name["en-US"]}, plus the reference of screens, actions and permissions.`,
+  );
+};
 
 export const HELP_STATES: readonly HelpState[] = Object.freeze([
   {
@@ -540,16 +574,18 @@ function makePage(spec: PageSpec): HelpPage {
     if (!item) throw new Error(`help_surface_not_registered:${id}`);
     return item;
   });
+  const procedures = HELP_PROCEDURES[spec.pageId] ?? [];
   return {
     pageId: spec.pageId,
     routePatterns: [...spec.routes].sort(),
     title: spec.title,
-    summary: structuralSummary(spec.title),
+    summary: pageSummary(spec.title, procedures.length),
     audiences: [spec.audience],
     requiredPermissions: spec.permissions ?? [],
     permissionMode: spec.permissionMode ?? "all",
     requiredFlags: spec.flags ?? [],
     surfaces,
+    procedures,
     states: HELP_STATES,
     synonyms: spec.synonyms ?? {
       "pt-BR": [spec.pageId, spec.title["pt-BR"]],

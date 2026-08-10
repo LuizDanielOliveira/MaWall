@@ -463,3 +463,138 @@
     animation: none;
   }
 }
+
+/* ==========================================================================
+   PROCEDIMENTOS — o passo a passo, acima da referência estrutural
+   ========================================================================== */
+
+/*
+ * A Central de Ajuda nasceu como inventário: telas, ações, permissões. Servia
+ * para auditar cobertura e não para quem precisava fazer alguma coisa. Estes
+ * estilos são para o conteúdo que passou a existir junto — a instrução real.
+ *
+ * A hierarquia interna importa mais aqui do que em qualquer outro bloco da
+ * ajuda: a pessoa está lendo no meio do serviço, com pressa, e precisa achar o
+ * passo em que parou sem reler tudo. Daí a ação em peso forte e a confirmação
+ * logo abaixo em tinta suave, em vez de dois parágrafos de mesmo peso.
+ */
+
+.help-procedures {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.help-procedure {
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface);
+  padding: 0 14px;
+}
+
+.help-procedure > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 0;
+  cursor: pointer;
+  font-weight: 620;
+  color: var(--ros-text);
+  /* O marcador nativo desalinha o ícone e não aceita cor de token. */
+  list-style: none;
+}
+
+.help-procedure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.help-procedure > summary svg {
+  color: var(--ros-brand);
+  flex: 0 0 auto;
+}
+
+.help-procedure > summary small {
+  margin-inline-start: auto;
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.help-procedure__when {
+  margin: 0 0 12px;
+  color: var(--ros-text-soft);
+  line-height: 1.55;
+}
+
+.help-procedure__pre h5,
+.help-procedure__trouble h5 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+.help-procedure__pre ul {
+  margin: 0 0 14px;
+  padding-inline-start: 18px;
+  color: var(--ros-text-soft);
+  line-height: 1.55;
+}
+
+.help-procedure__steps {
+  margin: 0 0 14px;
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 11px;
+}
+
+.help-procedure__steps li {
+  color: var(--ros-text);
+  line-height: 1.5;
+}
+
+.help-procedure__steps strong {
+  display: block;
+  font-weight: 600;
+}
+
+/* A confirmação é subordinada à ação, e a tinta suave diz isso sem precisar de
+   rótulo ("você deve ver:") ocupando espaço em toda linha. */
+.help-procedure__steps span {
+  display: block;
+  margin-top: 2px;
+  color: var(--ros-text-muted);
+  font-size: 13.5px;
+}
+
+.help-procedure__outcome {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+  line-height: 1.55;
+}
+
+.help-procedure__trouble {
+  margin-bottom: 14px;
+}
+
+.help-procedure__trouble dl {
+  margin: 0;
+  display: grid;
+  gap: 9px;
+}
+
+.help-procedure__trouble dt {
+  font-weight: 600;
+  color: var(--ros-text);
+}
+
+.help-procedure__trouble dd {
+  margin: 2px 0 0;
+  color: var(--ros-text-muted);
+  line-height: 1.5;
+}

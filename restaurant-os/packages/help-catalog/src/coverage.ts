@@ -85,6 +85,56 @@ export function validateHelpCatalog(catalog: HelpCatalog): readonly string[] {
         if (!stateIds.has(stateId)) invalid.push(`surface:${surface.surfaceId}:unknown_state:${stateId}`);
       }
     }
+
+    /*
+     * PROCEDIMENTO INVÁLIDO É PIOR QUE PROCEDIMENTO AUSENTE.
+     *
+     * A página sem passo a passo diz que não tem, e quem lê procura noutro
+     * lugar. Um procedimento que aponta para uma superfície inexistente, ou que
+     * exige uma permissão que ninguém tem, manda a pessoa a um lugar que não
+     * existe — no meio do serviço, e com a confiança de quem seguiu a ajuda
+     * oficial. Por isso ele é validado com o mesmo rigor das ações.
+     */
+    /*
+     * A superfície é conferida contra o catálogo INTEIRO, e não contra a página
+     * onde o procedimento está pendurado. Procedimento bom atravessa tela: para
+     * cobrar e fechar, a pessoa começa no mapa do salão e termina na conta.
+     * Exigir que tudo estivesse na mesma página forçaria a descrever meia
+     * tarefa — que é como se perde a única parte que interessa.
+     */
+    const todasAsSuperficies = new Set(surfaceIds);
+    for (const procedure of page.procedures) {
+      const escopo = `procedure:${procedure.procedureId}`;
+      if (!ID_PATTERN.test(procedure.procedureId)) invalid.push(`${escopo}:invalid_id`);
+      validateLocalized(`${escopo}:title`, procedure.title, invalid);
+      validateLocalized(`${escopo}:whenToUse`, procedure.whenToUse, invalid);
+      validateLocalized(`${escopo}:outcome`, procedure.outcome, invalid);
+
+      // Procedimento sem passo é título com promessa vazia.
+      if (procedure.steps.length === 0) invalid.push(`${escopo}:no_steps`);
+      procedure.steps.forEach((step, index) => {
+        validateLocalized(`${escopo}:step${index}:action`, step.action, invalid);
+        // A confirmação é obrigatória: sem ela, quem segue não sabe se avançou.
+        validateLocalized(`${escopo}:step${index}:expect`, step.expect, invalid);
+      });
+
+      procedure.preconditions.forEach((item, index) =>
+        validateLocalized(`${escopo}:precondition${index}`, item, invalid),
+      );
+      procedure.troubleshooting.forEach((item, index) => {
+        validateLocalized(`${escopo}:trouble${index}:symptom`, item.symptom, invalid);
+        validateLocalized(`${escopo}:trouble${index}:resolution`, item.resolution, invalid);
+      });
+
+      for (const permission of procedure.requiredPermissions) {
+        if (!permissions.has(permission)) invalid.push(`${escopo}:unknown_permission:${permission}`);
+      }
+      for (const surfaceId of procedure.surfaceIds) {
+        if (!todasAsSuperficies.has(surfaceId)) {
+          invalid.push(`${escopo}:unknown_surface:${surfaceId}`);
+        }
+      }
+    }
   }
 
   for (const { surface, action } of actions) {

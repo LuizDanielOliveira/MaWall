@@ -127,6 +127,12 @@ const enUS: TranslationResource = {
     structuralDetail:
       "Identifiers, routes, permissions and states are mapped. Detailed guidance has no human acceptance yet and must not be treated as final instruction.",
     actions: "Identified actions",
+    procedures: "How to do it",
+    stepCount_one: "{{count}} step",
+    stepCount_other: "{{count}} steps",
+    preconditions: "Before you start",
+    outcome: "Result:",
+    troubleshooting: "If it goes wrong",
     kicker: "Shared catalog",
     title: "Help Center",
     subtitle:
