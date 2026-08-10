@@ -3,10 +3,12 @@ import {
   Body,
   Controller,
   Get,
+  Optional,
   Param,
   Patch,
   Post,
   Query,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
@@ -14,12 +16,17 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import {
+  isCursorRequest,
+  OpaqueCursorCodec,
+} from '../common/pagination/cursor-page';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
+import { AutoPrintCandidatesQueryDto } from './dto/auto-print-candidates-query.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { CreateDirectOrderDto } from './dto/create-direct-order.dto';
-import { OrderQueryDto } from './dto/order-query.dto';
+import { OrderQueryDto, OrderSummaryQueryDto } from './dto/order-query.dto';
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 import { OrdersService } from './orders.service';
@@ -34,6 +41,7 @@ export class OrdersController {
     private readonly ordersService: OrdersService,
     private readonly orderStateQuery: OrderStateQueryService,
     private readonly directOrders: DirectOrderService,
+    @Optional() private readonly cursors?: OpaqueCursorCodec,
   ) {}
 
   // Diagnóstico do spine: consistência do read model (OrderStateView) vs a
@@ -64,9 +72,106 @@ export class OrdersController {
   }
 
   @RequirePermissions('order.view')
+  @Get('summary')
+  summary(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: OrderSummaryQueryDto,
+  ) {
+    return this.ordersService.summary(user, query);
+  }
+
+  @RequirePermissions('order.view')
+  @Get('auto-print-candidates')
+  async autoPrintCandidates(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: AutoPrintCandidatesQueryDto,
+  ) {
+    if (!user.branchId) {
+      throw new BadRequestException({
+        code: 'ACTIVE_BRANCH_REQUIRED',
+        message: 'Usuario sem filial ativa.',
+      });
+    }
+    const now = new Date();
+    const since = new Date(query.since);
+    if (
+      typeof query.since !== 'string' ||
+      !Number.isFinite(since.getTime()) ||
+      since.getTime() > now.getTime()
+    ) {
+      throw new BadRequestException({
+        code: 'AUTO_PRINT_SINCE_INVALID',
+        message: 'since deve ser um instante ISO valido e nao futuro.',
+      });
+    }
+
+    const canonicalSince = since.toISOString();
+    const cursors = this.cursorCodec();
+    const request = cursors.prepare(
+      query,
+      {
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        resource: 'orders-auto-print-candidates',
+        filters: { since: canonicalSince },
+      },
+      now,
+    );
+    const rows = await this.ordersService.findAutoPrintCandidatePage(
+      user,
+      since,
+      request,
+    );
+    const page = cursors.page(
+      rows,
+      request,
+      ({ cursorPosition }) => cursorPosition,
+    );
+    return {
+      ...page,
+      items: page.items.map(({ ticketId, candidateAt, order }) => ({
+        ticketId,
+        candidateAt,
+        order,
+      })),
+    };
+  }
+
+  @RequirePermissions('order.view')
   @Get()
-  findAll(@CurrentUser() user: JwtPayload, @Query() query: OrderQueryDto) {
-    return this.ordersService.findAll(user, query);
+  async findAll(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: OrderQueryDto,
+  ) {
+    if (!isCursorRequest(query)) {
+      return this.ordersService.findAll(user, query);
+    }
+    if (!user.branchId) {
+      throw new BadRequestException('UsuÃ¡rio sem filial ativa');
+    }
+    const cursors = this.cursorCodec();
+    const request = cursors.prepare(query, {
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      resource: 'orders',
+      filters: {
+        status: query.status ?? null,
+        origin: query.origin ?? null,
+        connectionPublicId: query.connectionPublicId ?? null,
+        tableId: query.tableId ?? null,
+        tableSessionId: query.tableSessionId ?? null,
+        search: query.search?.trim() ?? null,
+        from: query.from ?? null,
+        to: query.to ?? null,
+        lateOnly: query.lateOnly ?? false,
+        sort: query.sort ?? 'recent',
+      },
+    });
+    const rows = await this.ordersService.findCursorPage(user, query, request);
+    return cursors.page(rows, request, ({ createdAt, id }) => ({
+      createdAt,
+      id,
+    }));
   }
 
   @RequirePermissions('order.view')
@@ -163,5 +268,15 @@ export class OrdersController {
     @Body() dto: CancelOrderDto,
   ) {
     return this.ordersService.cancel(user, id, dto);
+  }
+
+  private cursorCodec() {
+    if (!this.cursors) {
+      throw new ServiceUnavailableException({
+        code: 'CURSOR_CODEC_UNAVAILABLE',
+        message: 'Paginacao por cursor indisponivel.',
+      });
+    }
+    return this.cursors;
   }
 }

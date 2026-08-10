@@ -1,6 +1,7 @@
 import {
   BillStatus,
   OrderItemStatus,
+  OrderOrigin,
   OrderStatus,
   Prisma,
   ProductType,
@@ -135,6 +136,106 @@ describe('OrdersService workflow guards', () => {
         }) as unknown,
       }),
     );
+  });
+
+  it('uses a tenant-scoped createdAt/id keyset for cursor pages', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const service = new OrdersService(
+      { order: { findMany } } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const asOf = new Date('2026-08-09T12:00:00.000Z');
+    const after = new Date('2026-08-09T11:00:00.000Z');
+
+    await service.findCursorPage(
+      user as never,
+      {
+        pagination: 'cursor',
+        limit: 25,
+        origin: OrderOrigin.IFOOD,
+        connectionPublicId: '11111111-1111-4111-8111-111111111111',
+      } as never,
+      {
+        limit: 25,
+        asOf,
+        after: { createdAt: after, id: 'order-after' },
+        scope: 'a'.repeat(64),
+        expiresAt: asOf.getTime() + 60_000,
+      },
+    );
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        take: 26,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        where: expect.objectContaining({
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          AND: [
+            expect.objectContaining({
+              tenantId: 'tenant-1',
+              branchId: 'branch-1',
+              origin: OrderOrigin.IFOOD,
+              channelLink: {
+                is: {
+                  connection: {
+                    publicId: '11111111-1111-4111-8111-111111111111',
+                  },
+                },
+              },
+            }),
+            {
+              AND: [
+                { createdAt: { lte: asOf } },
+                {
+                  OR: [
+                    { createdAt: { lt: after } },
+                    { createdAt: after, id: { lt: 'order-after' } },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+  });
+
+  it('returns an aggregate orders summary without loading order objects', async () => {
+    const groupBy = jest.fn().mockResolvedValue([
+      {
+        status: OrderStatus.DRAFT,
+        origin: OrderOrigin.IFOOD,
+        _count: { _all: 3 },
+      },
+      {
+        status: OrderStatus.READY,
+        origin: OrderOrigin.INTERNAL,
+        _count: { _all: 2 },
+      },
+    ]);
+    const count = jest.fn().mockResolvedValue(1);
+    const findMany = jest.fn();
+    const service = new OrdersService(
+      { order: { groupBy, count, findMany } } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    await expect(service.summary(user as never)).resolves.toMatchObject({
+      total: 5,
+      byStatus: { DRAFT: 3, READY: 2 },
+      byOrigin: { IFOOD: 3, INTERNAL: 2 },
+      awaitingChannel: 3,
+      lateCount: 1,
+    });
+    expect(findMany).not.toHaveBeenCalled();
+    expect(groupBy).toHaveBeenCalledTimes(1);
   });
 
   it('"so atrasados" nao lista AGENDADO cuja hora de preparo ainda nao chegou', async () => {

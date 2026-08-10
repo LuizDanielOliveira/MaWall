@@ -3,10 +3,13 @@ import {
   IsBoolean,
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { OrderOrigin, OrderStatus } from '@prisma/client';
@@ -34,6 +37,11 @@ export class OrderQueryDto {
   @IsOptional()
   @IsEnum(OrderOrigin)
   origin?: OrderOrigin;
+
+  /** Public ID only; tenant and branch always come from the authenticated user. */
+  @IsOptional()
+  @IsUUID()
+  connectionPublicId?: string;
 
   @IsOptional()
   @IsString()
@@ -68,9 +76,46 @@ export class OrderQueryDto {
   @Max(200)
   limit = 50;
 
+  /** Offset remains the default for compatibility; cursor is opt-in. */
+  @IsOptional()
+  @IsIn(['cursor', 'offset'])
+  pagination?: 'cursor' | 'offset';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(4_096)
+  cursor?: string;
+
   @IsOptional()
   @IsEnum(OrderSortMode)
   sort: OrderSortMode = OrderSortMode.RECENT;
+
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  lateOnly?: boolean;
+}
+
+export class OrderSummaryQueryDto {
+  @IsOptional()
+  @IsEnum(OrderStatus)
+  status?: OrderStatus;
+
+  @IsOptional()
+  @IsEnum(OrderOrigin)
+  origin?: OrderOrigin;
+
+  @IsOptional()
+  @IsUUID()
+  connectionPublicId?: string;
+
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @IsOptional()
+  @IsDateString()
+  to?: string;
 
   @IsOptional()
   @Transform(({ value }) => value === true || value === 'true')

@@ -18,12 +18,17 @@ import {
   ProviderCommandType,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
+import {
+  descendingDateIdWhere,
+  type PreparedCursorRequest,
+} from '../common/pagination/cursor-page';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { AddressSearchService } from '../delivery/address-search.service';
 import { StockService } from '../inventory/stock.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { AdapterRegistryService } from './adapter-registry.service';
+import type { AwaitingChannelOrderSort } from './dto/awaiting-channel-orders-query.dto';
 import {
   extractChannelDelivery,
   preparationStartsInFuture,
@@ -47,6 +52,36 @@ import {
   type AuthorityPolicyInput,
 } from './integration-authority';
 import { deriveCommandIdempotencyKey } from './provider-command-journal';
+
+export const CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS = 8 * 60;
+
+function awaitingDateIdWhere(
+  request: PreparedCursorRequest,
+  sort: AwaitingChannelOrderSort,
+): Prisma.OrderWhereInput {
+  if (sort !== 'oldest') {
+    return descendingDateIdWhere('createdAt', request);
+  }
+
+  const snapshot: Prisma.OrderWhereInput = {
+    createdAt: { lte: request.asOf },
+  };
+  if (!request.after) return snapshot;
+  return {
+    AND: [
+      snapshot,
+      {
+        OR: [
+          { createdAt: { gt: request.after.createdAt } },
+          {
+            createdAt: request.after.createdAt,
+            id: { gt: request.after.id },
+          },
+        ],
+      },
+    ],
+  };
+}
 
 /**
  * Contrato do item (7) do plano logistica+financeiro v2, pinado entre os
@@ -272,6 +307,127 @@ export class ChannelOrderReviewService {
       scheduledTo: channelLink?.scheduledTo ?? null,
       preparationStartAt: channelLink?.preparationStartAt ?? null,
     }));
+  }
+
+  async listAwaitingPage(
+    user: JwtPayload,
+    request: PreparedCursorRequest,
+    sort: AwaitingChannelOrderSort = 'recent',
+  ) {
+    const branchId = this.requireBranch(user);
+    const where: Prisma.OrderWhereInput = {
+      tenantId: user.tenantId,
+      branchId,
+      origin: { not: OrderOrigin.INTERNAL },
+      status: OrderStatus.DRAFT,
+    };
+    const snapshotWhere: Prisma.OrderWhereInput = {
+      AND: [where, { createdAt: { lte: request.asOf } }],
+    };
+    const overdueCutoff = new Date(
+      request.asOf.getTime() - CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS * 1_000,
+    );
+    const [rows, total, oldest, overdueCount] = await this.prisma.$transaction([
+      this.prisma.order.findMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          AND: [where, awaitingDateIdWhere(request, sort)],
+        },
+        orderBy:
+          sort === 'oldest'
+            ? [{ createdAt: 'asc' }, { id: 'asc' }]
+            : [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: request.limit + 1,
+        select: {
+          id: true,
+          code: true,
+          origin: true,
+          originRef: true,
+          channel: true,
+          customerName: true,
+          customerPhone: true,
+          fulfillmentNote: true,
+          subtotalCents: true,
+          totalCents: true,
+          createdAt: true,
+          channelLink: {
+            select: {
+              orderTiming: true,
+              scheduledTo: true,
+              preparationStartAt: true,
+            },
+          },
+          items: {
+            select: {
+              id: true,
+              quantity: true,
+              unitPriceCents: true,
+              notes: true,
+              product: { select: { name: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.order.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          AND: [snapshotWhere],
+        },
+      }),
+      this.prisma.order.aggregate({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          AND: [snapshotWhere],
+        },
+        _min: { createdAt: true },
+      }),
+      this.prisma.order.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          AND: [
+            snapshotWhere,
+            {
+              OR: [
+                {
+                  AND: [
+                    { createdAt: { lte: overdueCutoff } },
+                    {
+                      OR: [
+                        { channelLink: { is: null } },
+                        { channelLink: { preparationStartAt: null } },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  channelLink: {
+                    preparationStartAt: { lte: overdueCutoff },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    ]);
+    return {
+      rows: rows.map(({ channelLink, ...order }) => ({
+        ...order,
+        orderTiming: channelLink?.orderTiming ?? null,
+        scheduledTo: channelLink?.scheduledTo ?? null,
+        preparationStartAt: channelLink?.preparationStartAt ?? null,
+      })),
+      summary: {
+        total,
+        oldestCreatedAt: oldest._min.createdAt?.toISOString() ?? null,
+        overdueCount,
+        overdueAfterSeconds: CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS,
+      },
+    };
   }
 
   async accept(user: JwtPayload, orderId: string) {

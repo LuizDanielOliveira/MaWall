@@ -9,6 +9,7 @@ import {
   BillStatus,
   KitchenTicketStatus,
   OrderItemStatus,
+  OrderOrigin,
   OrderStatus,
   Prisma,
   ProductType,
@@ -19,6 +20,10 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import {
+  descendingDateIdWhere,
+  type PreparedCursorRequest,
+} from '../common/pagination/cursor-page';
 import {
   lockBillForUpdate,
   lockRestaurantTableForUpdate,
@@ -35,9 +40,61 @@ import { AddOrderItemDto } from './dto/add-order-item.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
 import { CreateOrderDto } from './dto/create-order.dto';
-import { OrderQueryDto, OrderSortMode } from './dto/order-query.dto';
+import {
+  OrderQueryDto,
+  OrderSortMode,
+  type OrderSummaryQueryDto,
+} from './dto/order-query.dto';
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
+
+type OrderReadFilters = {
+  status?: OrderStatus;
+  origin?: OrderOrigin;
+  connectionPublicId?: string;
+  tableId?: string;
+  tableSessionId?: string;
+  search?: string;
+  from?: string;
+  to?: string;
+  lateOnly?: boolean;
+};
+
+const LATE_ORDER_STATUSES = [
+  OrderStatus.SENT,
+  OrderStatus.IN_PREPARATION,
+  OrderStatus.PARTIALLY_READY,
+  OrderStatus.READY,
+] as const;
+
+function lateStatusFilter(status: OrderStatus | undefined) {
+  if (!status) return { in: [...LATE_ORDER_STATUSES] };
+  return LATE_ORDER_STATUSES.includes(
+    status as (typeof LATE_ORDER_STATUSES)[number],
+  )
+    ? status
+    : { in: [] as OrderStatus[] };
+}
+
+export type AutoPrintCandidate = {
+  ticketId: string;
+  candidateAt: string;
+  order: {
+    id: string;
+    origin: OrderOrigin;
+    status: OrderStatus;
+    sentAt: Date | null;
+    kitchenTickets: Array<{
+      id: string;
+      createdAt: Date;
+      kitchenStation: { type: StationType };
+    }>;
+  };
+};
+
+export type AutoPrintCandidateCursorRow = AutoPrintCandidate & {
+  cursorPosition: { createdAt: Date; id: string };
+};
 
 @Injectable()
 export class OrdersService {
@@ -99,16 +156,7 @@ export class OrdersService {
     const lateCutoff = new Date(now.getTime() - 20 * 60 * 1000);
     const statusFilter: Prisma.OrderWhereInput = query.lateOnly
       ? {
-          status: query.status
-            ? query.status
-            : {
-                in: [
-                  OrderStatus.SENT,
-                  OrderStatus.IN_PREPARATION,
-                  OrderStatus.PARTIALLY_READY,
-                  OrderStatus.READY,
-                ],
-              },
+          status: lateStatusFilter(query.status),
           sentAt: {
             lte: lateCutoff,
           },
@@ -123,7 +171,7 @@ export class OrdersService {
           OR: [
             { channelLink: { is: null } },
             { channelLink: { preparationStartAt: null } },
-            { channelLink: { preparationStartAt: { lte: now } } },
+            { channelLink: { preparationStartAt: { lte: lateCutoff } } },
           ],
         }
       : query.status
@@ -134,6 +182,13 @@ export class OrdersService {
       branchId,
       ...statusFilter,
       ...(query.origin ? { origin: query.origin } : {}),
+      ...(query.connectionPublicId
+        ? {
+            channelLink: {
+              is: { connection: { publicId: query.connectionPublicId } },
+            },
+          }
+        : {}),
       ...(query.tableSessionId ? { tableSessionId: query.tableSessionId } : {}),
       ...(query.tableId
         ? {
@@ -235,6 +290,173 @@ export class OrdersService {
       total,
       page,
       limit,
+    };
+  }
+
+  async findCursorPage(
+    user: JwtPayload,
+    query: OrderQueryDto,
+    request: PreparedCursorRequest,
+  ) {
+    if ((query.sort ?? OrderSortMode.RECENT) !== OrderSortMode.RECENT) {
+      throw new BadRequestException({
+        code: 'ORDER_CURSOR_SORT_UNSUPPORTED',
+        message:
+          'Paginacao por cursor de pedidos suporta apenas a ordem recent.',
+      });
+    }
+    const branchId = this.getBranchId(user);
+    const where = this.orderCursorWhere(user, branchId, query, request.asOf);
+    return this.prisma.order.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        AND: [
+          where,
+          descendingDateIdWhere('createdAt', request) as Prisma.OrderWhereInput,
+        ],
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: request.limit + 1,
+      include: this.orderListInclude(),
+    });
+  }
+
+  /**
+   * Bounded feed for browser-owned channel auto-print.
+   *
+   * One row is one kitchen ticket. The nested order intentionally carries
+   * only that ticket: returning every sibling ticket for every row would
+   * multiply print jobs while the client drains cursor pages.
+   */
+  async findAutoPrintCandidatePage(
+    user: JwtPayload,
+    since: Date,
+    request: PreparedCursorRequest,
+  ): Promise<AutoPrintCandidateCursorRow[]> {
+    const branchId = this.getBranchId(user);
+    const rows = await this.prisma.kitchenTicket.findMany({
+      where: {
+        AND: [
+          {
+            tenantId: user.tenantId,
+            branchId,
+            order: {
+              is: {
+                tenantId: user.tenantId,
+                branchId,
+                origin: { not: OrderOrigin.INTERNAL },
+                status: {
+                  notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED],
+                },
+              },
+            },
+          },
+          {
+            OR: [
+              { createdAt: { gt: since } },
+              { order: { is: { sentAt: { gt: since } } } },
+            ],
+          },
+          descendingDateIdWhere(
+            'createdAt',
+            request,
+          ) as Prisma.KitchenTicketWhereInput,
+        ],
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: request.limit + 1,
+      select: {
+        id: true,
+        createdAt: true,
+        kitchenStation: { select: { type: true } },
+        order: {
+          select: {
+            id: true,
+            origin: true,
+            status: true,
+            sentAt: true,
+          },
+        },
+      },
+    });
+
+    return rows.map((ticket) => {
+      const candidateAt = new Date(
+        Math.max(
+          ticket.createdAt.getTime(),
+          ticket.order.sentAt?.getTime() ?? Number.NEGATIVE_INFINITY,
+        ),
+      ).toISOString();
+      return {
+        ticketId: ticket.id,
+        candidateAt,
+        order: {
+          ...ticket.order,
+          kitchenTickets: [
+            {
+              id: ticket.id,
+              createdAt: ticket.createdAt,
+              kitchenStation: ticket.kitchenStation,
+            },
+          ],
+        },
+        cursorPosition: { createdAt: ticket.createdAt, id: ticket.id },
+      };
+    });
+  }
+
+  async summary(user: JwtPayload, query: OrderSummaryQueryDto = {}) {
+    const branchId = this.getBranchId(user);
+    const asOf = new Date();
+    const where = this.orderCursorWhere(user, branchId, query, asOf);
+    const lateWhere = this.orderCursorWhere(
+      user,
+      branchId,
+      { ...query, lateOnly: true },
+      asOf,
+    );
+    const [groups, lateCount] = await Promise.all([
+      this.prisma.order.groupBy({
+        by: ['status', 'origin'],
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          AND: [where, { createdAt: { lte: asOf } }],
+        },
+        _count: { _all: true },
+      }),
+      this.prisma.order.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          AND: [lateWhere, { createdAt: { lte: asOf } }],
+        },
+      }),
+    ]);
+    const byStatus: Partial<Record<OrderStatus, number>> = {};
+    const byOrigin: Partial<Record<OrderOrigin, number>> = {};
+    let total = 0;
+    let awaitingChannel = 0;
+    for (const group of groups) {
+      const count = group._count._all;
+      total += count;
+      byStatus[group.status] = (byStatus[group.status] ?? 0) + count;
+      byOrigin[group.origin] = (byOrigin[group.origin] ?? 0) + count;
+      if (
+        group.status === OrderStatus.DRAFT &&
+        group.origin !== OrderOrigin.INTERNAL
+      ) {
+        awaitingChannel += count;
+      }
+    }
+    return {
+      asOf: asOf.toISOString(),
+      total,
+      byStatus,
+      byOrigin,
+      awaitingChannel,
+      lateCount,
     };
   }
 
@@ -1964,6 +2186,81 @@ export class OrdersService {
         );
       }
     }
+  }
+
+  private orderCursorWhere(
+    user: JwtPayload,
+    branchId: string,
+    query: OrderReadFilters,
+    now: Date,
+  ): Prisma.OrderWhereInput {
+    const search = query.search?.trim();
+    const lateCutoff = new Date(now.getTime() - 20 * 60 * 1_000);
+    const statusFilter: Prisma.OrderWhereInput = query.lateOnly
+      ? {
+          status: lateStatusFilter(query.status),
+          sentAt: { lte: lateCutoff },
+          // Scheduled orders only become late after preparation may start.
+          OR: [
+            { channelLink: { is: null } },
+            { channelLink: { preparationStartAt: null } },
+            { channelLink: { preparationStartAt: { lte: lateCutoff } } },
+          ],
+        }
+      : query.status
+        ? { status: query.status }
+        : {};
+    return {
+      tenantId: user.tenantId,
+      branchId,
+      ...statusFilter,
+      ...(query.origin ? { origin: query.origin } : {}),
+      ...(query.connectionPublicId
+        ? {
+            channelLink: {
+              is: { connection: { publicId: query.connectionPublicId } },
+            },
+          }
+        : {}),
+      ...(query.tableSessionId ? { tableSessionId: query.tableSessionId } : {}),
+      ...(query.tableId ? { session: { tableId: query.tableId } } : {}),
+      ...(query.from || query.to
+        ? {
+            createdAt: {
+              ...(query.from ? { gte: new Date(query.from) } : {}),
+              ...(query.to ? { lte: new Date(query.to) } : {}),
+            },
+          }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              { id: { contains: search, mode: 'insensitive' } },
+              { code: { contains: search, mode: 'insensitive' } },
+              { customerName: { contains: search, mode: 'insensitive' } },
+              {
+                session: {
+                  table: {
+                    OR: [
+                      { code: { contains: search, mode: 'insensitive' } },
+                      { name: { contains: search, mode: 'insensitive' } },
+                    ],
+                  },
+                },
+              },
+              {
+                items: {
+                  some: {
+                    product: {
+                      name: { contains: search, mode: 'insensitive' },
+                    },
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
   }
 
   private orderListInclude() {

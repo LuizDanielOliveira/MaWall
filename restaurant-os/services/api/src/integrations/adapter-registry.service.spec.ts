@@ -58,8 +58,41 @@ describe('AdapterRegistryService', () => {
     expect(registry.list()).toEqual([
       expect.objectContaining({
         provider: 'same-provider',
+        displayName: 'Same Provider',
         contractVersion: 2,
         supportedVersions: [1, 2],
+        capabilities: ['activity', 'health', 'settings'],
+        setupSchema: { version: 1, fields: [] },
+      }),
+    ]);
+  });
+
+  it('publishes the typed iFood setup and tab capabilities', () => {
+    const registry = new AdapterRegistryService([adapter('ifood', 1)]);
+
+    expect(registry.list()).toEqual([
+      expect.objectContaining({
+        provider: 'ifood',
+        displayName: 'iFood',
+        capabilities: [
+          'orders',
+          'store',
+          'catalog',
+          'reviews',
+          'activity',
+          'health',
+          'settings',
+        ],
+        setupSchema: expect.objectContaining({
+          version: 1,
+          fields: expect.arrayContaining([
+            expect.objectContaining({
+              key: 'clientSecret',
+              type: 'secret',
+              configTarget: 'secret',
+            }),
+          ]),
+        }),
       }),
     ]);
   });

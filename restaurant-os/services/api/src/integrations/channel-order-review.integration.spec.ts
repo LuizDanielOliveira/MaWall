@@ -15,6 +15,7 @@ import {
 } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
 import { ChannelOrderReviewService } from './channel-order-review.service';
 
 /**
@@ -228,6 +229,162 @@ describe('channel order review (database)', () => {
       originRef: 'ext-order-1',
     });
     expect(awaiting[0].items).toHaveLength(2);
+  });
+
+  it('pagina awaiting sem duplicar ou incorporar insert posterior ao asOf', async () => {
+    const asOf = new Date();
+    const olderId = randomUUID();
+    const concurrentId = randomUUID();
+    await prisma.order.update({
+      where: { id: orderId },
+      data: { createdAt: new Date(asOf.getTime() - 1_000) },
+    });
+    await prisma.order.create({
+      data: {
+        id: olderId,
+        tenantId,
+        branchId,
+        channel: OrderChannel.DELIVERY,
+        origin: OrderOrigin.IFOOD,
+        originRef: 'ext-order-older',
+        status: OrderStatus.DRAFT,
+        createdBy: userId,
+        createdAt: new Date(asOf.getTime() - 2_000),
+      },
+    });
+    const codec = new OpaqueCursorCodec({
+      getOrThrow: () => 'awaiting-cursor-test-secret-32-bytes-minimum',
+    } as unknown as ConfigService);
+    const scope = {
+      tenantId,
+      branchId,
+      resource: 'channel-orders-awaiting',
+    };
+    const firstRequest = codec.prepare(
+      { pagination: 'cursor', limit: 1 },
+      scope,
+      asOf,
+    );
+    const firstRows = await subject().listAwaitingPage(user(), firstRequest);
+    const firstPage = codec.page(
+      firstRows.rows,
+      firstRequest,
+      ({ createdAt, id }) => ({ createdAt, id }),
+    );
+    expect(firstPage.items.map(({ id }) => id)).toEqual([orderId]);
+    expect(firstRows.summary.total).toBe(2);
+
+    await prisma.order.create({
+      data: {
+        id: concurrentId,
+        tenantId,
+        branchId,
+        channel: OrderChannel.DELIVERY,
+        origin: OrderOrigin.IFOOD,
+        originRef: 'ext-order-concurrent',
+        status: OrderStatus.DRAFT,
+        createdBy: userId,
+        createdAt: new Date(asOf.getTime() + 1_000),
+      },
+    });
+    const secondRequest = codec.prepare(
+      {
+        pagination: 'cursor',
+        limit: 1,
+        cursor: firstPage.nextCursor!,
+      },
+      scope,
+      new Date(asOf.getTime() + 2_000),
+    );
+    const secondRows = await subject().listAwaitingPage(user(), secondRequest);
+    const secondPage = codec.page(
+      secondRows.rows,
+      secondRequest,
+      ({ createdAt, id }) => ({ createdAt, id }),
+    );
+
+    expect(secondPage.items.map(({ id }) => id)).toEqual([olderId]);
+    expect(secondRows.summary.total).toBe(2);
+    expect(secondPage.items.some(({ id }) => id === concurrentId)).toBe(false);
+  });
+
+  it('pagina mais de 100 awaiting do mais antigo ao mais recente', async () => {
+    const asOf = new Date();
+    const oldestAt = new Date(asOf.getTime() - 200_000);
+    await prisma.order.update({
+      where: { id: orderId },
+      data: { createdAt: oldestAt },
+    });
+    await prisma.order.createMany({
+      data: Array.from({ length: 100 }, (_, index) => ({
+        id: randomUUID(),
+        tenantId,
+        branchId,
+        channel: OrderChannel.DELIVERY,
+        origin: OrderOrigin.IFOOD,
+        originRef: `ext-awaiting-oldest-${index}-${randomUUID()}`,
+        status: OrderStatus.DRAFT,
+        createdBy: userId,
+        createdAt: new Date(oldestAt.getTime() + (index + 1) * 1_000),
+      })),
+    });
+    const codec = new OpaqueCursorCodec({
+      getOrThrow: () => 'awaiting-oldest-cursor-test-secret-32-bytes',
+    } as unknown as ConfigService);
+    const scope = {
+      tenantId,
+      branchId,
+      resource: 'channel-orders-awaiting',
+      filters: { sort: 'oldest' },
+    };
+    const firstRequest = codec.prepare(
+      { pagination: 'cursor', limit: 100 },
+      scope,
+      asOf,
+    );
+    const firstRows = await subject().listAwaitingPage(
+      user(),
+      firstRequest,
+      'oldest',
+    );
+    const firstPage = codec.page(
+      firstRows.rows,
+      firstRequest,
+      ({ createdAt, id }) => ({ createdAt, id }),
+    );
+
+    expect(firstPage.items).toHaveLength(100);
+    expect(firstPage.items[0].id).toBe(orderId);
+    expect(firstPage.hasMore).toBe(true);
+    expect(firstRows.summary.total).toBe(101);
+
+    const secondRequest = codec.prepare(
+      {
+        pagination: 'cursor',
+        limit: 100,
+        cursor: firstPage.nextCursor!,
+      },
+      scope,
+      new Date(asOf.getTime() + 1_000),
+    );
+    const secondRows = await subject().listAwaitingPage(
+      user(),
+      secondRequest,
+      'oldest',
+    );
+    const secondPage = codec.page(
+      secondRows.rows,
+      secondRequest,
+      ({ createdAt, id }) => ({ createdAt, id }),
+    );
+    const ids = [...firstPage.items, ...secondPage.items].map(
+      (order) => order.id,
+    );
+
+    expect(secondPage.items).toHaveLength(1);
+    expect(secondPage.hasMore).toBe(false);
+    expect(new Set(ids).size).toBe(101);
+    expect(secondPage.asOf).toBe(firstPage.asOf);
   });
 
   it('aceita: promove, abre uma comanda por estacao e enfileira a confirmacao', async () => {

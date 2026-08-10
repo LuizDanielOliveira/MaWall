@@ -16,6 +16,10 @@ import {
   UsageReservationsService,
 } from '../commercial/usage-reservations.service';
 import { PrismaService } from '../database/prisma.service';
+import {
+  descendingDateIdWhere,
+  type PreparedCursorRequest,
+} from '../common/pagination/cursor-page';
 import { signPartnerPayload } from '../partner-api/partner-api.crypto';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
 import type {
@@ -190,6 +194,42 @@ export class WebhookDeliveryService {
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: Math.min(Math.max(query.limit ?? 50, 1), 100),
+      select: {
+        id: true,
+        branchId: true,
+        eventId: true,
+        eventType: true,
+        eventVersion: true,
+        status: true,
+        attempts: true,
+        availableAt: true,
+        responseStatus: true,
+        lastErrorCode: true,
+        deliveredAt: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+  }
+
+  async listDeliveriesPage(
+    user: JwtPayload,
+    endpointId: string,
+    query: ListWebhookDeliveriesQueryDto,
+    request: PreparedCursorRequest,
+  ) {
+    this.assertEnabled();
+    await this.requireScopedEndpoint(user, endpointId);
+    return this.prisma.webhookDelivery.findMany({
+      where: {
+        tenantId: user.tenantId,
+        endpointId,
+        ...(user.branchId ? { branchId: user.branchId } : {}),
+        ...(query.status ? { status: query.status } : {}),
+        ...descendingDateIdWhere('createdAt', request),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: request.limit + 1,
       select: {
         id: true,
         branchId: true,

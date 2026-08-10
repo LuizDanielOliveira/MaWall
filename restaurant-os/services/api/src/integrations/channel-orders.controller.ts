@@ -1,10 +1,14 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
   HttpCode,
+  Optional,
   Param,
   Post,
+  Query,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -20,7 +24,12 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import {
+  isCursorRequest,
+  OpaqueCursorCodec,
+} from '../common/pagination/cursor-page';
 import { ChannelOrderReviewService } from './channel-order-review.service';
+import { AwaitingChannelOrdersQueryDto } from './dto/awaiting-channel-orders-query.dto';
 import { MenuStockService } from './menu-stock.service';
 
 export class RejectChannelOrderDto {
@@ -80,6 +89,7 @@ export class ChannelOrdersController {
   constructor(
     private readonly review: ChannelOrderReviewService,
     private readonly menuStock: MenuStockService,
+    @Optional() private readonly cursors?: OpaqueCursorCodec,
   ) {}
 
   /**
@@ -98,8 +108,39 @@ export class ChannelOrdersController {
 
   @Get('awaiting')
   @RequirePermissions('order.view')
-  awaiting(@CurrentUser() user: JwtPayload) {
-    return this.review.listAwaiting(user);
+  async awaiting(
+    @CurrentUser() user: JwtPayload,
+    @Query()
+    query: AwaitingChannelOrdersQueryDto = new AwaitingChannelOrdersQueryDto(),
+  ) {
+    if (!isCursorRequest(query)) {
+      return this.review.listAwaiting(user);
+    }
+    if (!user.branchId) {
+      throw new BadRequestException({
+        code: 'ACTIVE_BRANCH_REQUIRED',
+        message: 'Usuario sem filial ativa.',
+      });
+    }
+    const cursors = this.cursorCodec();
+    const request = cursors.prepare(query, {
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      resource: 'channel-orders-awaiting',
+      filters: { sort: query.sort ?? 'recent' },
+    });
+    const result = await this.review.listAwaitingPage(
+      user,
+      request,
+      query.sort ?? 'recent',
+    );
+    return {
+      ...cursors.page(result.rows, request, ({ createdAt, id }) => ({
+        createdAt,
+        id,
+      })),
+      summary: result.summary,
+    };
   }
 
   /** Mesma permissao de mandar para a cozinha: e exatamente o que o aceite faz. */
@@ -249,5 +290,15 @@ export class ChannelOrdersController {
   @RequirePermissions('order.view')
   tracking(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.review.tracking(user, id);
+  }
+
+  private cursorCodec() {
+    if (!this.cursors) {
+      throw new ServiceUnavailableException({
+        code: 'CURSOR_CODEC_UNAVAILABLE',
+        message: 'Paginacao por cursor indisponivel.',
+      });
+    }
+    return this.cursors;
   }
 }

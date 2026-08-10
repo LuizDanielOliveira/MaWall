@@ -4,10 +4,12 @@ import {
   Controller,
   Get,
   HttpCode,
+  Optional,
   Param,
   Patch,
   Post,
   Query,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -21,6 +23,11 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
+import {
+  isCursorRequest,
+  OpaqueCursorCodec,
+} from '../common/pagination/cursor-page';
+import { CursorQueryDto } from '../common/pagination/cursor-query.dto';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { IntegrationReconciliationService } from './integration-reconciliation.service';
 import { IntegrationSyncService } from './integration-sync.service';
@@ -42,6 +49,7 @@ export class IntegrationsController {
     private readonly connections: IntegrationConnectionsService,
     private readonly sync: IntegrationSyncService,
     private readonly reconciliation: IntegrationReconciliationService,
+    @Optional() private readonly cursors?: OpaqueCursorCodec,
   ) {}
 
   @Get('providers')
@@ -217,6 +225,7 @@ export class IntegrationsController {
   async runs(
     @CurrentUser() user: JwtPayload,
     @Param('publicId') publicId: string,
+    @Query() query: CursorQueryDto = new CursorQueryDto(),
   ) {
     const branchId = branch(user);
     const connection = await this.connections.findScoped(
@@ -224,13 +233,33 @@ export class IntegrationsController {
       branchId,
       publicId,
     );
-    return this.sync.listRuns(user.tenantId, branchId, connection.id);
+    if (!isCursorRequest(query)) {
+      return this.sync.listRuns(user.tenantId, branchId, connection.id);
+    }
+    const cursors = this.cursorCodec();
+    const request = cursors.prepare(query, {
+      tenantId: user.tenantId,
+      branchId,
+      connectionId: connection.id,
+      resource: 'integration-runs',
+    });
+    const rows = await this.sync.listRunsPage(
+      user.tenantId,
+      branchId,
+      connection.id,
+      request,
+    );
+    return cursors.page(rows, request, ({ createdAt, id }) => ({
+      createdAt,
+      id,
+    }));
   }
 
   @Get('connections/:publicId/reconciliation/issues')
   async issues(
     @CurrentUser() user: JwtPayload,
     @Param('publicId') publicId: string,
+    @Query() query: CursorQueryDto = new CursorQueryDto(),
   ) {
     const branchId = branch(user);
     const connection = await this.connections.findScoped(
@@ -238,11 +267,93 @@ export class IntegrationsController {
       branchId,
       publicId,
     );
-    return this.reconciliation.listIssues(
+    if (!isCursorRequest(query)) {
+      return this.reconciliation.listIssues(
+        user.tenantId,
+        branchId,
+        connection.id,
+      );
+    }
+    const cursors = this.cursorCodec();
+    const request = cursors.prepare(query, {
+      tenantId: user.tenantId,
+      branchId,
+      connectionId: connection.id,
+      resource: 'integration-reconciliation-issues',
+    });
+    const rows = await this.reconciliation.listIssuesPage(
       user.tenantId,
       branchId,
       connection.id,
+      connection.executionRevision,
+      request,
     );
+    return cursors.page(rows, request, ({ createdAt, id }) => ({
+      createdAt,
+      id,
+    }));
+  }
+
+  @Get('connections/:publicId/receipts')
+  async receipts(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Query() query: CursorQueryDto = new CursorQueryDto(),
+  ) {
+    const branchId = branch(user);
+    const connection = await this.connections.findScoped(
+      user.tenantId,
+      branchId,
+      publicId,
+    );
+    const cursors = this.cursorCodec();
+    const request = cursors.prepare(query, {
+      tenantId: user.tenantId,
+      branchId,
+      connectionId: connection.id,
+      resource: 'integration-webhook-receipts',
+    });
+    const rows = await this.sync.listReceiptsPage(
+      user.tenantId,
+      branchId,
+      connection.id,
+      request,
+    );
+    return cursors.page(rows, request, ({ receivedAt, id }) => ({
+      createdAt: receivedAt,
+      id,
+    }));
+  }
+
+  @Get('connections/:publicId/commands')
+  async commands(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Query() query: CursorQueryDto = new CursorQueryDto(),
+  ) {
+    const branchId = branch(user);
+    const connection = await this.connections.findScoped(
+      user.tenantId,
+      branchId,
+      publicId,
+    );
+    const cursors = this.cursorCodec();
+    const request = cursors.prepare(query, {
+      tenantId: user.tenantId,
+      branchId,
+      connectionId: connection.id,
+      resource: 'integration-provider-commands',
+    });
+    const rows = await this.sync.listCommandsPage(
+      user.tenantId,
+      branchId,
+      connection.id,
+      request,
+    );
+    return cursors.page(rows, request, ({ createdAt, id }) => ({
+      createdAt,
+      id,
+    }));
   }
 
   @Get('connections/:publicId/reconciliation/mapping-suggestions')
@@ -316,6 +427,16 @@ export class IntegrationsController {
       actorId: user.sub,
       reason: String(body.reason ?? ''),
     });
+  }
+
+  private cursorCodec() {
+    if (!this.cursors) {
+      throw new ServiceUnavailableException({
+        code: 'CURSOR_CODEC_UNAVAILABLE',
+        message: 'Paginacao por cursor indisponivel.',
+      });
+    }
+    return this.cursors;
   }
 }
 

@@ -26,6 +26,10 @@ import {
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import {
+  descendingDateIdWhere,
+  type PreparedCursorRequest,
+} from '../common/pagination/cursor-page';
 import { RealtimeService } from '../realtime/realtime.service';
 import { EntitlementsService } from '../commercial/entitlements.service';
 import { AdapterRegistryService } from './adapter-registry.service';
@@ -1290,6 +1294,91 @@ export class IntegrationSyncService {
       where: { tenantId, branchId, connectionId },
       orderBy: { createdAt: 'desc' },
       take: 50,
+    });
+  }
+
+  listRunsPage(
+    tenantId: string,
+    branchId: string,
+    connectionId: string,
+    request: PreparedCursorRequest,
+  ) {
+    return this.prisma.integrationSyncRun.findMany({
+      where: {
+        tenantId,
+        branchId,
+        connectionId,
+        ...descendingDateIdWhere('createdAt', request),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: request.limit + 1,
+    });
+  }
+
+  listReceiptsPage(
+    tenantId: string,
+    branchId: string,
+    connectionId: string,
+    request: PreparedCursorRequest,
+  ) {
+    return this.prisma.integrationWebhookReceipt.findMany({
+      where: {
+        tenantId,
+        branchId,
+        connectionId,
+        ...descendingDateIdWhere('receivedAt', request),
+      },
+      orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
+      take: request.limit + 1,
+      select: {
+        id: true,
+        providerEventId: true,
+        source: true,
+        status: true,
+        attempts: true,
+        errorCode: true,
+        receivedAt: true,
+        processedAt: true,
+        updatedAt: true,
+      },
+    });
+  }
+
+  listCommandsPage(
+    tenantId: string,
+    branchId: string,
+    connectionId: string,
+    request: PreparedCursorRequest,
+  ) {
+    return this.prisma.providerCommandJournal.findMany({
+      where: {
+        tenantId,
+        branchId,
+        connectionId,
+        ...descendingDateIdWhere('createdAt', request),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: request.limit + 1,
+      // Payload e idempotencyKey ficam fora da listagem: detalhe bruto exige
+      // autorizacao e redacao proprias, nao deve vazar no heartbeat do Hub.
+      select: {
+        id: true,
+        merchantRef: true,
+        externalId: true,
+        type: true,
+        status: true,
+        attempts: true,
+        maxAttempts: true,
+        lastError: true,
+        lastErrorAt: true,
+        nextAttemptAt: true,
+        providerRef: true,
+        respondedAt: true,
+        abandonReason: true,
+        requestedBy: true,
+        createdAt: true,
+        updatedAt: true,
+      },
     });
   }
 

@@ -226,6 +226,49 @@ describe('WebhookDeliveryService lifecycle', () => {
     expect(query.select.secretRef).toBeUndefined();
   });
 
+  it('pagina entregas por createdAt/id dentro do endpoint e tenant', async () => {
+    const f = fixture();
+    f.prisma.webhookEndpoint.findFirst.mockResolvedValue({ id: 'endpoint-1' });
+    f.prisma.webhookDelivery.findMany.mockResolvedValue([]);
+    const asOf = new Date('2026-08-09T12:00:00.000Z');
+    const after = new Date('2026-08-09T11:00:00.000Z');
+
+    await f.service.listDeliveriesPage(
+      user as never,
+      'endpoint-1',
+      { pagination: 'cursor', limit: 25, status: 'FAILED' },
+      {
+        limit: 25,
+        asOf,
+        after: { createdAt: after, id: 'delivery-after' },
+        scope: 'a'.repeat(64),
+        expiresAt: asOf.getTime() + 60_000,
+      },
+    );
+
+    expect(f.prisma.webhookDelivery.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        take: 26,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        where: expect.objectContaining({
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          endpointId: 'endpoint-1',
+          status: 'FAILED',
+          AND: [
+            { createdAt: { lte: asOf } },
+            {
+              OR: [
+                { createdAt: { lt: after } },
+                { createdAt: after, id: { lt: 'delivery-after' } },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+  });
+
   it('rejeita patch vazio antes de tocar no banco', async () => {
     const f = fixture();
     await expect(

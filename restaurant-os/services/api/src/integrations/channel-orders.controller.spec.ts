@@ -1,6 +1,10 @@
+import { BadRequestException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { REQUIRED_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
 import { PERMISSION_KEYS, seedRolePermissionKeys } from '../auth/rbac-catalog';
+import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
 import { requiredPermissions } from '../testing/controller-metadata';
+import type { ChannelOrderReviewService } from './channel-order-review.service';
 import { ChannelOrdersController } from './channel-orders.controller';
 
 /**
@@ -79,5 +83,67 @@ describe('order.notify_ready tem dono nos papeis semeados', () => {
       // nao pode assumir o compromisso comercial da loja.
       expect(permissions).not.toContain('order.send_to_kitchen');
     }
+  });
+});
+
+describe('ChannelOrdersController awaiting cursor sort', () => {
+  it('vincula sort ao HMAC e rejeita reutilizar cursor oldest como recent', async () => {
+    const createdAt = new Date(Date.now() - 10_000);
+    const review = {
+      listAwaitingPage: jest.fn(() =>
+        Promise.resolve({
+          rows: [
+            { id: 'oldest', createdAt },
+            { id: 'newer', createdAt: new Date(createdAt.getTime() + 1_000) },
+          ],
+          summary: {
+            total: 2,
+            oldestCreatedAt: createdAt.toISOString(),
+            overdueCount: 0,
+            overdueAfterSeconds: 480,
+          },
+        }),
+      ),
+    };
+    const codec = new OpaqueCursorCodec({
+      getOrThrow: () => 'awaiting-controller-test-secret-32-bytes',
+    } as unknown as ConfigService);
+    const controller = new ChannelOrdersController(
+      review as unknown as ChannelOrderReviewService,
+      {} as never,
+      codec,
+    );
+    const user = {
+      sub: 'user-a',
+      tenantId: 'tenant-a',
+      branchId: 'branch-a',
+      email: 'operator@test.local',
+    };
+
+    const firstResult: unknown = await controller.awaiting(user, {
+      pagination: 'cursor',
+      limit: 1,
+      sort: 'oldest',
+    });
+    const first = firstResult as {
+      items: Array<{ id: string }>;
+      nextCursor: string | null;
+    };
+
+    expect(first.items).toEqual([{ id: 'oldest', createdAt }]);
+    expect(review.listAwaitingPage).toHaveBeenCalledWith(
+      user,
+      expect.any(Object),
+      'oldest',
+    );
+    if (!first.nextCursor) throw new Error('Expected a next cursor');
+    await expect(
+      controller.awaiting(user, {
+        pagination: 'cursor',
+        limit: 1,
+        sort: 'recent',
+        cursor: first.nextCursor,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

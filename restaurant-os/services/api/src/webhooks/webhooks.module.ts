@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
 import { AuthModule } from '../auth/auth.module';
 import { CommercialModule } from '../commercial/commercial.module';
 import { IntegrationsModule } from '../integrations/integrations.module';
@@ -24,6 +25,7 @@ import { WebhookEventEffectRegistrar } from './webhook-event-effect.registrar';
     IfoodPartnerWebhookController,
   ],
   providers: [
+    OpaqueCursorCodec,
     WebhookDeliveryService,
     WebhookHttpClient,
     IntegrationProviderWebhookService,

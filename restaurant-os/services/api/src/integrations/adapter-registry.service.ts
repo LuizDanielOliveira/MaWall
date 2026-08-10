@@ -4,6 +4,7 @@ import {
   type IntegrationAdapter,
 } from './contracts/integration-adapter';
 import { CANONICAL_ENTITY_TYPES } from './contracts/canonical-contract';
+import { providerManifestFor } from './contracts/integration-provider-manifest';
 
 export const INTEGRATION_ADAPTERS = Symbol('INTEGRATION_ADAPTERS');
 
@@ -60,13 +61,25 @@ export class AdapterRegistryService {
   list() {
     return [...this.adapters.keys()].sort().map((provider) => {
       const adapter = this.get(provider);
+      const manifest = providerManifestFor(adapter);
       return {
         provider: adapter.provider,
+        displayName: manifest.displayName,
         contractVersion: adapter.contractVersion,
         supportedVersions: this.supportedVersions(provider),
         streams: [...adapter.streams],
         baselineStreams: [...adapter.baselineStreams],
         mode: adapter.mode,
+        capabilities: [...manifest.capabilities],
+        setupSchema: {
+          version: manifest.setupSchema.version,
+          fields: manifest.setupSchema.fields.map((field) => ({
+            ...field,
+            ...(field.options
+              ? { options: field.options.map((option) => ({ ...option })) }
+              : {}),
+          })),
+        },
       };
     });
   }

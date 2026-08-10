@@ -1,4 +1,4 @@
-import { Transform, type TransformFnParams, Type } from 'class-transformer';
+import { Transform, type TransformFnParams } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -8,13 +8,11 @@ import {
   IsUrl,
   IsUUID,
   IsIn,
-  IsInt,
   Matches,
-  Max,
   MaxLength,
-  Min,
   MinLength,
 } from 'class-validator';
+import { CursorQueryDto } from '../../common/pagination/cursor-query.dto';
 
 const WEBHOOK_ENDPOINT_STATUSES = ['ACTIVE', 'PAUSED', 'DISABLED'] as const;
 const WEBHOOK_DELIVERY_STATUSES = [
@@ -70,14 +68,7 @@ export class UpdateWebhookEndpointDto {
   description?: string;
 }
 
-export class ListWebhookDeliveriesQueryDto {
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  limit = 50;
-
+export class ListWebhookDeliveriesQueryDto extends CursorQueryDto {
   @IsOptional()
   @IsIn(WEBHOOK_DELIVERY_STATUSES)
   status?: (typeof WEBHOOK_DELIVERY_STATUSES)[number];

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
 import { SecretsModule } from '../secrets/secrets.module';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
@@ -69,6 +70,7 @@ import { IntegrationsPlatformController } from './integrations-platform.controll
     IntegrationAuthorityController,
   ],
   providers: [
+    OpaqueCursorCodec,
     MenuStockService,
     CatalogPublicationService,
     // Onda 2: gestao da loja no parceiro (status/pausas/horarios) — delega ao

@@ -3,11 +3,13 @@ import {
   Controller,
   Get,
   Header,
+  Optional,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
@@ -20,6 +22,10 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import {
+  isCursorRequest,
+  OpaqueCursorCodec,
+} from '../common/pagination/cursor-page';
+import {
   CreateWebhookEndpointDto,
   ListWebhookDeliveriesQueryDto,
   UpdateWebhookEndpointDto,
@@ -31,7 +37,10 @@ import { WebhookDeliveryService } from './webhook-delivery.service';
 @RequirePermissions('settings.manage')
 @Controller('webhook-endpoints')
 export class WebhookEndpointsController {
-  constructor(private readonly webhooks: WebhookDeliveryService) {}
+  constructor(
+    private readonly webhooks: WebhookDeliveryService,
+    @Optional() private readonly cursors?: OpaqueCursorCodec,
+  ) {}
 
   @Get()
   list(@CurrentUser() user: JwtPayload) {
@@ -52,12 +61,32 @@ export class WebhookEndpointsController {
   }
 
   @Get(':id/deliveries')
-  listDeliveries(
+  async listDeliveries(
     @CurrentUser() user: JwtPayload,
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: ListWebhookDeliveriesQueryDto,
   ) {
-    return this.webhooks.listDeliveries(user, id, query);
+    if (!isCursorRequest(query)) {
+      return this.webhooks.listDeliveries(user, id, query);
+    }
+    const cursors = this.cursorCodec();
+    const request = cursors.prepare(query, {
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      resource: 'webhook-deliveries',
+      connectionId: id,
+      filters: { status: query.status ?? null },
+    });
+    const rows = await this.webhooks.listDeliveriesPage(
+      user,
+      id,
+      query,
+      request,
+    );
+    return cursors.page(rows, request, ({ createdAt, id: deliveryId }) => ({
+      createdAt,
+      id: deliveryId,
+    }));
   }
 
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
@@ -92,5 +121,15 @@ export class WebhookEndpointsController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.webhooks.replay(user, id);
+  }
+
+  private cursorCodec() {
+    if (!this.cursors) {
+      throw new ServiceUnavailableException({
+        code: 'CURSOR_CODEC_UNAVAILABLE',
+        message: 'Paginacao por cursor indisponivel.',
+      });
+    }
+    return this.cursors;
   }
 }

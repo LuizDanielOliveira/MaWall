@@ -14,6 +14,10 @@ import {
 } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import {
+  descendingDateIdWhere,
+  type PreparedCursorRequest,
+} from '../common/pagination/cursor-page';
 import { productNameKey } from './channel-order-materializer';
 import { AdapterRegistryService } from './adapter-registry.service';
 import type { IntegrationAdapter } from './contracts/integration-adapter';
@@ -1045,6 +1049,26 @@ export class IntegrationReconciliationService {
         issue."lastSeenAt" DESC
       LIMIT 200
     `);
+  }
+
+  listIssuesPage(
+    tenantId: string,
+    branchId: string,
+    connectionId: string,
+    executionRevision: number,
+    request: PreparedCursorRequest,
+  ) {
+    return this.prisma.integrationReconciliationIssue.findMany({
+      where: {
+        tenantId,
+        branchId,
+        connectionId,
+        executionRevision,
+        ...descendingDateIdWhere('createdAt', request),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: request.limit + 1,
+    });
   }
 }
 
