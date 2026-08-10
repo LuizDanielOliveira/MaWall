@@ -5295,6 +5295,23 @@ const ptBR = {
       confirm: "Receber e baixar pedido",
     },
     couriers: {
+      pay: {
+        legend: "Como este entregador ganha",
+        model: "Forma de pagamento",
+        models: {
+          unset: "Ainda não definido",
+          fixed: "Valor fixo por entrega",
+          perKm: "Por quilômetro rodado",
+          perZone: "Por faixa de distância",
+          percent: "Percentual da taxa",
+        },
+        fixed: "Valor por entrega (R$)",
+        perKm: "Valor por km rodado, ida e volta (R$)",
+        percent: "Percentual da taxa cobrada do cliente (%)",
+        zonesHint:
+          "Um valor por faixa, na mesma ordem das faixas de entrega da filial.",
+        zone: "Faixa {{numero}} (R$)",
+      },
       description: "Operação de última milha",
       title: "Entregadores",
       closeAria: "Fechar",

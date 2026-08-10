@@ -30,6 +30,7 @@ import {
   clusterByProximity,
   lateDeliveries,
 } from '../core-ai/routing/delivery-intel';
+import { courierPayForDelivery, courierPayTotal } from './courier-pay';
 import { RoutingProvider } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
 import { AddressSearchService } from './address-search.service';
@@ -455,8 +456,63 @@ export class DeliveryService {
     }));
   }
 
+  /**
+   * O modelo de pagamento so entra no banco com o campo que ELE usa preenchido.
+   *
+   * A alternativa seria aceitar e deixar o calculo devolver "nao configurado"
+   * depois — mas ai a falta so apareceria no acerto, quando o entregador ja
+   * rodou. Recusar no cadastro custa um segundo; descobrir no fim do mes custa
+   * uma conversa ruim com quem trabalhou.
+   *
+   * A mensagem diz QUAL campo falta. "Dados invalidos" obrigaria o dono a
+   * adivinhar entre quatro possibilidades.
+   */
+  private assertPayModelCompleto(input: {
+    payModel?: string | null;
+    payFixedCents?: number | null;
+    payPerKmCents?: number | null;
+    payPercentBps?: number | null;
+    payZoneCents?: number[] | null;
+  }) {
+    switch (input.payModel) {
+      case 'FIXED_PER_DELIVERY':
+        if (input.payFixedCents == null) {
+          throw new BadRequestException(
+            'Informe o valor fixo por entrega para este entregador.',
+          );
+        }
+        break;
+      case 'PER_KM':
+        if (input.payPerKmCents == null) {
+          throw new BadRequestException(
+            'Informe o valor por quilômetro para este entregador.',
+          );
+        }
+        break;
+      case 'PERCENT_OF_FEE':
+        if (input.payPercentBps == null) {
+          throw new BadRequestException(
+            'Informe o percentual da taxa para este entregador.',
+          );
+        }
+        break;
+      case 'PER_ZONE':
+        if (!input.payZoneCents || input.payZoneCents.length === 0) {
+          throw new BadRequestException(
+            'Informe o valor de cada faixa de distância para este entregador.',
+          );
+        }
+        break;
+      default:
+        // `UNSET` e ausencia sao a mesma coisa aqui: cadastrar sem definir o
+        // pagamento e legitimo (o dono acerta depois), e o calculo avisa.
+        break;
+    }
+  }
+
   async createCourier(user: JwtPayload, input: CreateCourierDto) {
     const branchId = this.requireBranch(user);
+    this.assertPayModelCompleto(input);
     const courier = await this.prisma.courier.create({
       data: {
         tenantId: user.tenantId,
@@ -467,6 +523,17 @@ export class DeliveryService {
         plate: cleanOptional(input.plate)?.toUpperCase() ?? null,
         document: cleanOptional(input.document),
         notes: cleanOptional(input.notes),
+        ...(input.payModel ? { payModel: input.payModel } : {}),
+        ...(input.payFixedCents != null
+          ? { payFixedCents: input.payFixedCents }
+          : {}),
+        ...(input.payPerKmCents != null
+          ? { payPerKmCents: input.payPerKmCents }
+          : {}),
+        ...(input.payPercentBps != null
+          ? { payPercentBps: input.payPercentBps }
+          : {}),
+        ...(input.payZoneCents ? { payZoneCents: input.payZoneCents } : {}),
       },
     });
     await this.audit.create({
@@ -490,6 +557,20 @@ export class DeliveryService {
         branchId,
         id,
       );
+    /*
+     * A checagem roda sobre o estado RESULTANTE, e nao sobre o que veio no
+     * corpo: trocar so o `payModel` de fixo para por-km precisa encontrar um
+     * valor por km — que pode ja estar salvo de uma configuracao anterior.
+     * Validar so o payload recusaria uma edicao valida, e validar so o banco
+     * deixaria passar uma edicao que apaga o valor.
+     */
+    this.assertPayModelCompleto({
+      payModel: input.payModel ?? before.payModel,
+      payFixedCents: input.payFixedCents ?? before.payFixedCents,
+      payPerKmCents: input.payPerKmCents ?? before.payPerKmCents,
+      payPercentBps: input.payPercentBps ?? before.payPercentBps,
+      payZoneCents: input.payZoneCents ?? before.payZoneCents,
+    });
     const courier = await this.prisma.courier.update({
       where: { id },
       data: {
@@ -512,6 +593,19 @@ export class DeliveryService {
               isActive: input.isActive,
               ...(!input.isActive ? { status: CourierStatus.OFFLINE } : {}),
             }
+          : {}),
+        ...(input.payModel !== undefined ? { payModel: input.payModel } : {}),
+        ...(input.payFixedCents !== undefined
+          ? { payFixedCents: input.payFixedCents }
+          : {}),
+        ...(input.payPerKmCents !== undefined
+          ? { payPerKmCents: input.payPerKmCents }
+          : {}),
+        ...(input.payPercentBps !== undefined
+          ? { payPercentBps: input.payPercentBps }
+          : {}),
+        ...(input.payZoneCents !== undefined
+          ? { payZoneCents: input.payZoneCents }
           : {}),
       },
     });
@@ -594,73 +688,83 @@ export class DeliveryService {
     if (from >= to) throw new BadRequestException('Período inválido');
 
     const inRange = { gte: from, lte: to };
-    const [couriers, deliveries, payments] = await Promise.all([
-      this.prisma.courier.findMany({
-        where: { tenantId, branchId },
-        orderBy: { name: 'asc' },
-      }),
-      this.prisma.deliveryOrder.findMany({
-        where: {
-          tenantId,
-          branchId,
-          courierId: { not: null },
-          OR: [
-            { assignedAt: inRange },
-            { dispatchedAt: inRange },
-            { deliveredAt: inRange },
-          ],
-        },
-        select: {
-          id: true,
-          code: true,
-          courierId: true,
-          status: true,
-          totalCents: true,
-          deliveryFeeCents: true,
-          distanceMeters: true,
-          assignedAt: true,
-          dispatchedAt: true,
-          deliveredAt: true,
-          arrivedAt: true,
-          settledAt: true,
-          returnedAt: true,
-          etaMinutes: true,
-          returnDistanceMeters: true,
-          totalTravelMeters: true,
-          paymentStatus: true,
-          paymentMethod: true,
-          amountReceivedCents: true,
-          changeCents: true,
-        },
-      }),
-      this.prisma.externalPaymentRecord.findMany({
-        where: {
-          tenantId,
-          branchId,
-          createdAt: inRange,
-          ...(query.cashRegisterId
-            ? { cashRegisterId: query.cashRegisterId }
-            : {}),
-          bill: { order: { delivery: { courierId: { not: null } } } },
-        },
-        select: {
-          id: true,
-          amountCents: true,
-          tenderedCents: true,
-          changeCents: true,
-          method: true,
-          createdAt: true,
-          cashRegisterId: true,
-          bill: {
-            select: {
-              order: {
-                select: { delivery: { select: { id: true, courierId: true } } },
+    const [branchParaFaixas, couriers, deliveries, payments] =
+      await Promise.all([
+        // As faixas da filial entram porque o modelo PER_ZONE paga pela MESMA
+        // faixa que cobra do cliente. Sem elas, o calculo devolve "faixas nao
+        // configuradas" em vez de escolher uma.
+        this.prisma.branch.findFirst({
+          where: { tenantId, id: branchId },
+          select: { deliveryConfig: true },
+        }),
+        this.prisma.courier.findMany({
+          where: { tenantId, branchId },
+          orderBy: { name: 'asc' },
+        }),
+        this.prisma.deliveryOrder.findMany({
+          where: {
+            tenantId,
+            branchId,
+            courierId: { not: null },
+            OR: [
+              { assignedAt: inRange },
+              { dispatchedAt: inRange },
+              { deliveredAt: inRange },
+            ],
+          },
+          select: {
+            id: true,
+            code: true,
+            courierId: true,
+            status: true,
+            totalCents: true,
+            deliveryFeeCents: true,
+            distanceMeters: true,
+            assignedAt: true,
+            dispatchedAt: true,
+            deliveredAt: true,
+            arrivedAt: true,
+            settledAt: true,
+            returnedAt: true,
+            etaMinutes: true,
+            returnDistanceMeters: true,
+            totalTravelMeters: true,
+            paymentStatus: true,
+            paymentMethod: true,
+            amountReceivedCents: true,
+            changeCents: true,
+          },
+        }),
+        this.prisma.externalPaymentRecord.findMany({
+          where: {
+            tenantId,
+            branchId,
+            createdAt: inRange,
+            ...(query.cashRegisterId
+              ? { cashRegisterId: query.cashRegisterId }
+              : {}),
+            bill: { order: { delivery: { courierId: { not: null } } } },
+          },
+          select: {
+            id: true,
+            amountCents: true,
+            tenderedCents: true,
+            changeCents: true,
+            method: true,
+            createdAt: true,
+            cashRegisterId: true,
+            bill: {
+              select: {
+                order: {
+                  select: {
+                    delivery: { select: { id: true, courierId: true } },
+                  },
+                },
               },
             },
           },
-        },
-      }),
-    ]);
+        }),
+      ]);
 
     const paymentsByCourier = new Map<
       string,
@@ -685,6 +789,8 @@ export class DeliveryService {
         paymentsByDelivery.set(linkedDelivery.id, ownPayments);
       }
     }
+
+    const faixasDaFilial = branchParaFaixas?.deliveryConfig ?? null;
 
     const rows = couriers.map((courier) => {
       const own = deliveries.filter(
@@ -792,6 +898,40 @@ export class DeliveryService {
               ((delivered.length - lateCount) / delivered.length) * 100,
             )
           : null,
+        /*
+         * QUANTO PAGAR A ESTA PESSOA pelas entregas concluidas no periodo.
+         *
+         * So conta `delivered`: pagar por entrega em rota seria adiantamento, e
+         * adiantamento e decisao do dono, nao efeito colateral de um relatorio.
+         *
+         * `pendentes` e `motivos` viajam junto com o total de proposito. Um
+         * numero sozinho pareceria completo, e a parte que precisa de decisao
+         * humana — "duas entregas sem valor porque falta X" — e justamente a
+         * que sumiria.
+         */
+        pay: (() => {
+          const config = {
+            payModel: courier.payModel,
+            payFixedCents: courier.payFixedCents,
+            payPerKmCents: courier.payPerKmCents,
+            payPercentBps: courier.payPercentBps,
+            payZoneCents: courier.payZoneCents,
+          };
+          const total = courierPayTotal(
+            delivered.map((delivery) =>
+              courierPayForDelivery(
+                config,
+                {
+                  totalTravelMeters: delivery.totalTravelMeters,
+                  outboundMeters: delivery.distanceMeters,
+                  deliveryFeeCents: delivery.deliveryFeeCents,
+                },
+                faixasDaFilial as never,
+              ),
+            ),
+          );
+          return { model: courier.payModel, ...total };
+        })(),
         deliveries: delivered.map((delivery) => {
           const ownPayments = paymentsByDelivery.get(delivery.id) ?? [];
           const deliveredAt = delivery.deliveredAt!;

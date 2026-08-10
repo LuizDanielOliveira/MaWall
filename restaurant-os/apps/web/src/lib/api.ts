@@ -3822,7 +3822,34 @@ export type DeliveryCourier = {
   isActive: boolean;
   status: "AVAILABLE" | "ON_ROUTE" | "OFFLINE";
   activeCount: number;
+  payModel?: CourierPayModel;
+  payFixedCents?: number | null;
+  payPerKmCents?: number | null;
+  payPercentBps?: number | null;
+  payZoneCents?: number[];
 };
+/**
+ * Como cada entregador ganha. A escolha e por PESSOA: no mesmo restaurante
+ * convivem o fixo do contratado, o por-km do autonomo e o percentual de quem
+ * entra so no fim de semana.
+ */
+export type CourierPayModel =
+  | "UNSET"
+  | "FIXED_PER_DELIVERY"
+  | "PER_KM"
+  | "PER_ZONE"
+  | "PERCENT_OF_FEE";
+
+export type CourierPayFields = {
+  payModel?: CourierPayModel;
+  payFixedCents?: number;
+  payPerKmCents?: number;
+  /** Pontos-base: 1250 = 12,5%. Inteiro porque dinheiro nao usa float. */
+  payPercentBps?: number;
+  /** Um valor por faixa, na mesma ordem das faixas de entrega da filial. */
+  payZoneCents?: number[];
+};
+
 export type CourierInput = {
   name?: string;
   phone?: string;
@@ -3831,7 +3858,7 @@ export type CourierInput = {
   document?: string;
   notes?: string;
   isActive?: boolean;
-};
+} & CourierPayFields;
 export type CourierSummary = {
   source: "DAY" | "CUSTOM" | "CASH_REGISTER";
   from: string;

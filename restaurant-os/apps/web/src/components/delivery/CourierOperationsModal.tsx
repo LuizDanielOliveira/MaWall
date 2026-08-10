@@ -11,7 +11,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { api, type CourierInput, type DeliveryCourier } from "../../lib/api";
+import {
+  api,
+  type CourierInput,
+  type CourierPayFields,
+  type CourierPayModel,
+  type DeliveryCourier,
+} from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 
 type Tab = "team" | "summary";
@@ -22,6 +28,20 @@ type FormState = {
   plate: string;
   document: string;
   notes: string;
+  /*
+   * PAGAMENTO POR PESSOA.
+   *
+   * Guardado como TEXTO no formulario, e nao como numero, de proposito: o campo
+   * vazio precisa ser distinguivel de zero. "R$ 0,00 por entrega" e uma escolha
+   * legitima (o entregador so ganha percentual, por exemplo); "ainda nao
+   * preenchi" e outra coisa. Com `number`, as duas viram `0` e o sistema
+   * gravaria zero como se fosse decisao.
+   */
+  payModel: CourierPayModel;
+  payFixed: string;
+  payPerKm: string;
+  payPercent: string;
+  payZones: string[];
 };
 
 const emptyForm: FormState = {
@@ -31,7 +51,33 @@ const emptyForm: FormState = {
   plate: "",
   document: "",
   notes: "",
+  payModel: "UNSET",
+  payFixed: "",
+  payPerKm: "",
+  payPercent: "",
+  payZones: [],
 };
+
+/** Texto do formulario → centavos. Vazio continua vazio (undefined). */
+function paraCentavos(texto: string): number | undefined {
+  const limpo = texto.trim().replace(/\./g, "").replace(",", ".");
+  if (limpo === "") return undefined;
+  const valor = Number(limpo);
+  if (!Number.isFinite(valor) || valor < 0) return undefined;
+  return Math.round(valor * 100);
+}
+
+/** Texto "12,5" → 1250 pontos-base. Inteiro, porque dinheiro nao usa float. */
+function paraPontosBase(texto: string): number | undefined {
+  const limpo = texto.trim().replace(",", ".");
+  if (limpo === "") return undefined;
+  const valor = Number(limpo);
+  if (!Number.isFinite(valor) || valor < 0 || valor > 100) return undefined;
+  return Math.round(valor * 100);
+}
+
+const centavosParaTexto = (cents: number | null | undefined) =>
+  cents == null ? "" : (cents / 100).toFixed(2).replace(".", ",");
 
 const money = (value: number) =>
   (value / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -182,6 +228,14 @@ export function CourierOperationsModal({
       plate: editing.plate ?? "",
       document: editing.document ?? "",
       notes: editing.notes ?? "",
+      payModel: editing.payModel ?? "UNSET",
+      payFixed: centavosParaTexto(editing.payFixedCents),
+      payPerKm: centavosParaTexto(editing.payPerKmCents),
+      payPercent:
+        editing.payPercentBps == null
+          ? ""
+          : String(editing.payPercentBps / 100).replace(".", ","),
+      payZones: (editing.payZoneCents ?? []).map(centavosParaTexto),
     });
   }, [editing]);
 
@@ -191,6 +245,24 @@ export function CourierOperationsModal({
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (form.name.trim().length < 2) return;
+    /*
+     * So viaja o campo do modelo ESCOLHIDO. Mandar os quatro faria o servidor
+     * guardar numero de uma forma de pagamento que nao vale — e quem lesse o
+     * cadastro depois nao saberia qual deles era o real.
+     */
+    const pagamento: CourierPayFields = { payModel: form.payModel };
+    if (form.payModel === "FIXED_PER_DELIVERY") {
+      pagamento.payFixedCents = paraCentavos(form.payFixed);
+    } else if (form.payModel === "PER_KM") {
+      pagamento.payPerKmCents = paraCentavos(form.payPerKm);
+    } else if (form.payModel === "PERCENT_OF_FEE") {
+      pagamento.payPercentBps = paraPontosBase(form.payPercent);
+    } else if (form.payModel === "PER_ZONE") {
+      pagamento.payZoneCents = form.payZones.map(
+        (texto) => paraCentavos(texto) ?? 0,
+      );
+    }
+
     saveMut.mutate({
       name: form.name.trim(),
       phone: form.phone.trim(),
@@ -198,6 +270,7 @@ export function CourierOperationsModal({
       plate: form.plate.trim(),
       document: form.document.trim(),
       notes: form.notes.trim(),
+      ...pagamento,
     });
   }
 
@@ -354,6 +427,123 @@ export function CourierOperationsModal({
                     }
                   />
                 </label>
+
+                {/*
+                  COMO ESTA PESSOA GANHA — escolha por entregador.
+
+                  So o campo do modelo escolhido aparece. Mostrar os quatro ao
+                  mesmo tempo convidaria a preencher todos, e o cadastro
+                  guardaria tres numeros que nao valem — quem lesse depois nao
+                  saberia qual era o real.
+                */}
+                <fieldset className="rd-pay-fieldset">
+                  <legend>{t("delivery.couriers.pay.legend")}</legend>
+
+                  <label>
+                    {t("delivery.couriers.pay.model")}
+                    <select
+                      value={form.payModel}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          payModel: e.target.value as CourierPayModel,
+                        })
+                      }
+                    >
+                      <option value="UNSET">
+                        {t("delivery.couriers.pay.models.unset")}
+                      </option>
+                      <option value="FIXED_PER_DELIVERY">
+                        {t("delivery.couriers.pay.models.fixed")}
+                      </option>
+                      <option value="PER_KM">
+                        {t("delivery.couriers.pay.models.perKm")}
+                      </option>
+                      <option value="PER_ZONE">
+                        {t("delivery.couriers.pay.models.perZone")}
+                      </option>
+                      <option value="PERCENT_OF_FEE">
+                        {t("delivery.couriers.pay.models.percent")}
+                      </option>
+                    </select>
+                  </label>
+
+                  {form.payModel === "FIXED_PER_DELIVERY" && (
+                    <label>
+                      {t("delivery.couriers.pay.fixed")}
+                      <input
+                        inputMode="decimal"
+                        placeholder="0,00"
+                        value={form.payFixed}
+                        onChange={(e) =>
+                          setForm({ ...form, payFixed: e.target.value })
+                        }
+                      />
+                    </label>
+                  )}
+
+                  {form.payModel === "PER_KM" && (
+                    <label>
+                      {t("delivery.couriers.pay.perKm")}
+                      {/* O rotulo diz "rodado" porque e ida + volta: a taxa do
+                          cliente e preco, o pagamento e trabalho, e a volta faz
+                          parte do trabalho. */}
+                      <input
+                        inputMode="decimal"
+                        placeholder="0,00"
+                        value={form.payPerKm}
+                        onChange={(e) =>
+                          setForm({ ...form, payPerKm: e.target.value })
+                        }
+                      />
+                    </label>
+                  )}
+
+                  {form.payModel === "PERCENT_OF_FEE" && (
+                    <label>
+                      {t("delivery.couriers.pay.percent")}
+                      <input
+                        inputMode="decimal"
+                        placeholder="0"
+                        value={form.payPercent}
+                        onChange={(e) =>
+                          setForm({ ...form, payPercent: e.target.value })
+                        }
+                      />
+                    </label>
+                  )}
+
+                  {form.payModel === "PER_ZONE" && (
+                    <div className="rd-pay-zones">
+                      <span>{t("delivery.couriers.pay.zonesHint")}</span>
+                      {(form.payZones.length > 0
+                        ? form.payZones
+                        : ["", "", ""]
+                      ).map((valor, indice) => (
+                        <label key={indice}>
+                          {t("delivery.couriers.pay.zone", {
+                            numero: indice + 1,
+                          })}
+                          <input
+                            inputMode="decimal"
+                            placeholder="0,00"
+                            value={valor}
+                            onChange={(e) => {
+                              const zonas = [
+                                ...(form.payZones.length > 0
+                                  ? form.payZones
+                                  : ["", "", ""]),
+                              ];
+                              zonas[indice] = e.target.value;
+                              setForm({ ...form, payZones: zonas });
+                            }}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </fieldset>
+
                 <div className="rd-form-actions">
                   {editing && (
                     <button

@@ -214,6 +214,17 @@ export class DeliveryConfigDto {
 
 const COURIER_VEHICLES = ['MOTO', 'BIKE', 'CAR'] as const;
 
+/* Espelha `CourierPayModel` do schema. Escrito a mao e nao derivado do enum do
+   Prisma porque `@IsIn` precisa de um array em tempo de execucao — e ha teste
+   comparando os dois conjuntos, para a lista nao envelhecer em silencio. */
+const COURIER_PAY_MODELS = [
+  'UNSET',
+  'FIXED_PER_DELIVERY',
+  'PER_KM',
+  'PER_ZONE',
+  'PERCENT_OF_FEE',
+] as const;
+
 export class CreateCourierDto {
   @IsString()
   @MinLength(2)
@@ -243,6 +254,45 @@ export class CreateCourierDto {
   @IsString()
   @MaxLength(300)
   notes?: string;
+
+  /*
+   * COMO ESTA PESSOA GANHA.
+   *
+   * Os quatro valores sao opcionais porque cada modelo usa um; exigir os quatro
+   * obrigaria a inventar numero para os tres que nao valem. Quem checa a
+   * combinacao e o servico, com mensagem dizendo QUAL campo falta — validacao
+   * que so diz "invalido" empurra o dono a adivinhar.
+   */
+  @IsOptional()
+  @IsIn(COURIER_PAY_MODELS)
+  payModel?: (typeof COURIER_PAY_MODELS)[number];
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  payFixedCents?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  payPerKmCents?: number;
+
+  /** Pontos-base: 1250 = 12,5%. Inteiro porque dinheiro nao usa float. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  payPercentBps?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  @Max(100_000, { each: true })
+  payZoneCents?: number[];
 }
 
 export class UpdateCourierDto {
@@ -279,6 +329,38 @@ export class UpdateCourierDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  /* Ver a nota em `CreateCourierDto`: a forma de pagamento e por pessoa, e
+     pode ser trocada depois sem recadastrar ninguem. */
+  @IsOptional()
+  @IsIn(COURIER_PAY_MODELS)
+  payModel?: (typeof COURIER_PAY_MODELS)[number];
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  payFixedCents?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  payPerKmCents?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  payPercentBps?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  @Max(100_000, { each: true })
+  payZoneCents?: number[];
 }
 
 export class UpdateCourierStatusDto {

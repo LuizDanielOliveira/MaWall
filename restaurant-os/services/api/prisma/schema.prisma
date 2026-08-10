@@ -1591,6 +1591,26 @@ enum CourierStatus {
   OFFLINE // fora de turno
 }
 
+/// COMO ESTE ENTREGADOR GANHA. A escolha é por PESSOA, não por loja: no mesmo
+/// restaurante convivem o fixo do contratado, o por-km do autônomo e o
+/// percentual de quem entra só no fim de semana. Uma regra única obrigaria o
+/// dono a acertar a diferença por fora, na planilha — que é exatamente o que
+/// este sistema existe para eliminar.
+enum CourierPayModel {
+  /// Não definido: o sistema NÃO calcula e diz que não calcula. Zero calado
+  /// seria a pior das saídas, porque parece um valor.
+  UNSET
+  /// Valor fixo por entrega concluída, independente da distância.
+  FIXED_PER_DELIVERY
+  /// Valor por quilômetro RODADO (ida + volta), não por km cobrado do cliente.
+  PER_KM
+  /// Um valor por faixa de distância, reusando as faixas que a filial já
+  /// configura para cobrar do cliente — mesma régua para as duas pontas.
+  PER_ZONE
+  /// Percentual da taxa de entrega cobrada do cliente naquele pedido.
+  PERCENT_OF_FEE
+}
+
 model Courier {
   id        String        @id @default(uuid())
   tenantId  String
@@ -1603,6 +1623,26 @@ model Courier {
   notes     String?
   isActive  Boolean       @default(true)
   status    CourierStatus @default(AVAILABLE)
+
+  /// Como esta pessoa ganha. Ver `CourierPayModel`.
+  ///
+  /// Os valores abaixo são TODOS opcionais de propósito: cada modelo usa um, e
+  /// exigir os quatro obrigaria a inventar número para os três que não valem.
+  /// Quem valida a combinação é o serviço, com mensagem que diz qual falta.
+  payModel      CourierPayModel @default(UNSET)
+  /// FIXED_PER_DELIVERY: centavos por entrega concluída.
+  payFixedCents Int?
+  /// PER_KM: centavos por quilômetro rodado.
+  payPerKmCents Int?
+  /// PERCENT_OF_FEE: percentual em pontos-base (1250 = 12,5%). Inteiro porque
+  /// dinheiro e ponto flutuante não convivem: 12,5% de R$ 8,90 em `float` erra
+  /// centavo, e centavo errado toda entrega vira discussão no fim do mês.
+  payPercentBps Int?
+  /// PER_ZONE: centavos por faixa, na MESMA ordem das zonas de
+  /// `Branch.deliveryConfig`. Índice fora do alcance = faixa sem valor
+  /// definido, e o cálculo devolve "não configurado" em vez de zero.
+  payZoneCents  Int[]           @default([])
+
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
 

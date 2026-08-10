@@ -5272,6 +5272,23 @@ const enUS: TranslationResource = {
       confirm: "Receive and settle order",
     },
     couriers: {
+      pay: {
+        legend: "How this courier is paid",
+        model: "Payment model",
+        models: {
+          unset: "Not defined yet",
+          fixed: "Fixed amount per delivery",
+          perKm: "Per kilometre travelled",
+          perZone: "Per distance band",
+          percent: "Percentage of the fee",
+        },
+        fixed: "Amount per delivery",
+        perKm: "Amount per km travelled, round trip",
+        percent: "Percentage of the fee charged to the customer (%)",
+        zonesHint:
+          "One amount per band, in the same order as the branch delivery bands.",
+        zone: "Band {{numero}}",
+      },
       description: "Last-mile operations",
       title: "Couriers",
       closeAria: "Close",
