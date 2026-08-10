@@ -1,21 +1,26 @@
 name: restaurant-os-security
 
+# DISPARO AUTOMATICO DESLIGADO — mesma razao do `ci.yml`, e este era o que
+# faltava.
+#
+# Em 10/08/2026 desliguei o gatilho do `ci.yml` para destravar o deploy, e o
+# `restaurant-os-ci` de fato parou de rodar. Mas ESTE workflow continuou
+# disparando no push, continuou morrendo por falta de cota, e o Railway
+# continuou lendo "CI check suite failed" — os servicos MaWall e
+# intelligent-charm ficaram SKIPPED no commit seguinte, enquanto a storefront
+# (que nao espera check suite) publicou normalmente.
+#
+# A licao esta registrada porque custou um ciclo inteiro: o Railway espera o
+# CHECK SUITE do commit, e o check suite e a soma de TODOS os workflows. Basta
+# um deles falhar para o deploy nao sair. Desligar um so nao adianta nada.
+#
+# O `schedule` semanal tambem sai: sem cota ele so produziria um run vermelho
+# toda segunda-feira as 4h23, que ninguem olharia e que ainda por cima voltaria
+# a marcar o ultimo commit de main como reprovado.
+#
+# `workflow_dispatch` fica: quando a cota voltar, este e o caminho para rodar a
+# varredura sob demanda, e devolver os gatilhos e apagar este bloco.
 on:
-  pull_request:
-    paths:
-      - "restaurant-os/**"
-      - ".github/security/**"
-      - ".github/workflows/ci.yml"
-      - ".github/workflows/security.yml"
-  push:
-    branches: [main]
-    paths:
-      - "restaurant-os/**"
-      - ".github/security/**"
-      - ".github/workflows/ci.yml"
-      - ".github/workflows/security.yml"
-  schedule:
-    - cron: "23 4 * * 1"
   workflow_dispatch:
     inputs:
       dast_target:
