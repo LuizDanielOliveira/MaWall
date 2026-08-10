@@ -167,15 +167,26 @@ test("Help direto preserva H2 no desktop e cumpre landmarks, toque e contraste n
   assert.match(helpCenter, /<Heading id="help-center-title">/);
   assert.match(helpCss, /\.help-mobile-route\s*\{[\s\S]*min-height:\s*100dvh/);
   assert.match(helpCss, /\.help-search input\s*\{[\s\S]*min-height:\s*44px/);
+  // A INTENCAO E A MESMA, O VOCABULARIO MUDOU.
+  //
+  // Estas tres asserções fixavam a paleta LEGADA (`--accent-strong`,
+  // `--on-accent, #fff`, `--muted`), e foi assim que a Central de Ajuda nasceu
+  // fora da ponte de tokens: a catraca `check-token-adoption` exige `--ros-*`
+  // em area nova, e este contrato exigia o contrario. Duas regras opostas, e a
+  // que estava errada era esta — inclusive porque o fallback `#fff` embutido
+  // vencia no tema escuro e pintava o painel de branco.
+  //
+  // O que o contrato protege continua igual: a categoria ativa usa a cor de
+  // marca, e o texto sobre ela usa o par de contraste correto.
   assert.match(
     helpCss,
-    /\.help-categories button\.is-active\s*\{[\s\S]*background:\s*var\(--accent-strong/,
+    /\.help-categories button\.is-active\s*\{[\s\S]*background:\s*var\(--ros-brand-strong/,
   );
-  assert.match(helpCss, /color:\s*var\(--on-accent, #fff\)/);
+  assert.match(helpCss, /color:\s*var\(--ros-on-brand\)/);
   assert.doesNotMatch(
     helpCss,
-    /--text-muted/,
-    "Help deve consumir o alias --muted que acompanha light/dark",
+    /var\(--(?:accent|surface|border|muted|text|on-accent)[a-z-]*[,)]/,
+    "Help nao pode voltar a consumir a paleta legada: area nova usa apenas --ros-*",
   );
 });
 

@@ -2,6 +2,24 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
+
+/**
+ * Os dois trechos aparecem PERTO um do outro no mesmo arquivo?
+ *
+ * Existe para afirmar "estes dois atributos estao no mesmo elemento" sem
+ * depender de espacamento. Procurar a string literal com um espaco no meio
+ * funciona ate o formatador quebrar a linha — e ai o gate reprova a formatacao
+ * fingindo que reprovou a acessibilidade.
+ */
+function proximos(fonte, primeiro, segundo, janela) {
+  let indice = fonte.indexOf(primeiro);
+  while (indice !== -1) {
+    const trecho = fonte.slice(indice, indice + janela);
+    if (trecho.includes(segundo)) return true;
+    indice = fonte.indexOf(primeiro, indice + 1);
+  }
+  return false;
+}
 const reports = read("apps/web/src/components/reports/ReportsCenter.tsx");
 const impact = read("apps/web/src/components/impact/ImpactCockpit.tsx");
 const css = read("apps/web/src/reports.css");
@@ -129,7 +147,17 @@ const contracts = [
     "named webhook endpoint navigation",
   ],
   [
-    webhookPortal.includes('role="dialog" aria-modal="true"'),
+    // Os dois atributos no MESMO elemento, tolerando quebra de linha.
+    //
+    // A versao anterior procurava a string literal `role="dialog"
+    // aria-modal="true"` — os dois grudados, com um unico espaco. O prettier
+    // quebrou o JSX em linhas e o gate ficou VERMELHO com a acessibilidade
+    // intacta. Gate que reprova formatacao ensina a ignorar vermelho, e ai ele
+    // deixa de proteger o que veio proteger.
+    //
+    // A janela de 160 caracteres preserva a intencao original (mesmo elemento,
+    // nao dois dialogos diferentes no arquivo) sem depender de espacamento.
+    proximos(webhookPortal, 'role="dialog"', 'aria-modal="true"', 160),
     "modal one-time webhook secret",
   ],
   [

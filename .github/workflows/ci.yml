@@ -1,24 +1,29 @@
 name: restaurant-os-ci
 
+# O DISPARO AUTOMATICO ESTA DESLIGADO — e e isso que conserta o deploy.
+#
+# O QUE ACONTECEU (10/08/2026). A conta esgotou a cota de Actions e o dono
+# decidiu nao aumentar o plano. Desde entao todo push abre um run que morre em
+# ~3 segundos com ZERO steps executados: o runner nunca chega a iniciar. Nao e
+# teste falhando — e a plataforma recusando rodar.
+#
+# POR QUE ISSO PARAVA O DEPLOY. O Railway espera o check suite do commit antes
+# de publicar, e um check suite que FALHA nao e "sem resposta": e um nao.
+# Resultado medido: main andou dois commits (bf7ae8a6 e a3e32a5c) e producao
+# continuou servindo e80bdbb4 — sem erro visivel em lugar nenhum, porque o
+# deploy simplesmente nunca comecava.
+#
+# Um gate que NAO PODE passar deixou de ser gate: virou um obstaculo que ainda
+# por cima ensina todo mundo a ignorar vermelho. Sem disparo automatico, o
+# commit nao tem check suite, o Railway nao tem o que esperar, e o deploy anda.
+#
+# A PROVA NAO SUMIU, MUDOU DE LUGAR: `pnpm gate:local` roda a mesma bateria
+# antes do push. O que a plataforma fazia sozinha virou disciplina de quem
+# empurra — e esta escrito para nao virar esquecimento.
+#
+# `workflow_dispatch` fica: no dia em que a cota voltar, devolver os gatilhos
+# `push`/`pull_request` e apagar este bloco basta.
 on:
-  pull_request:
-    paths:
-      - "restaurant-os/**"
-      - ".github/security/**"
-      - ".github/workflows/ci.yml"
-      - ".github/workflows/security.yml"
-  push:
-    branches: [main]
-    paths:
-      - "restaurant-os/**"
-      - ".github/security/**"
-      - ".github/workflows/ci.yml"
-      - ".github/workflows/security.yml"
-  # Disparo manual: alem de destravar triagem de flake, e o plano B observado
-  # em 06/08/2026 — eventos pull_request pararam de gerar runs neste repo
-  # (push e workflow_dispatch seguem normais), entao a prova de CI de um
-  # candidato pre-merge passa a poder ser produzida por dispatch no head da
-  # branch, com o check pendurado no mesmo SHA.
   workflow_dispatch:
 
 permissions:
