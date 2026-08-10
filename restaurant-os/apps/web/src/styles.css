@@ -4148,13 +4148,15 @@ textarea:focus-visible {
   color: var(--accent);
 }
 
+/* Fluido em vez de 2 colunas fixas em caixa de 310px: no iPad aquilo mostrava
+   3-4 produtos do cardapio inteiro. `auto-fill` nunca da menos que antes. */
 .order-product-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   align-content: start;
   gap: 6px;
   min-height: 310px;
-  max-height: 310px;
+  max-height: min(52vh, 560px);
   overflow-y: auto;
   padding: 0 10px 10px;
 }
@@ -15575,7 +15577,9 @@ textarea:focus-visible {
   }
 
   .order-product-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* No celular a largura decide sozinha: minimo menor porque a tela e
+       estreita, e sem teto de altura porque a folha inteira rola. */
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
     gap: 8px;
     max-height: none;
     padding: 2px 0 10px;
