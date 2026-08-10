@@ -26,7 +26,7 @@
  * rota de um mesmo padrao quase nunca acrescenta informacao NOVA sobre o motor.
  *
  * Entao Firefox NAO refaz a matriz. Ele responde uma pergunta diferente e mais
- * barata: "este artefato ABRE e FUNCIONA em Gecko?". Cinco rotas, escolhidas
+ * barata: "este artefato ABRE e FUNCIONA em Gecko?". Sete rotas, escolhidas
  * porque cada uma cobre um SUBSISTEMA distinto — e nao porque sao "as mais
  * importantes":
  *
@@ -37,6 +37,8 @@
  *                   absoluto, canvas de salao, popover ancorado com rAF.
  *   /app/orders     workspace de dados denso: tabelas, dialogos, listas
  *                   virtualizadas — a familia de telas comerciais.
+ *   /app/integrations Hub de conexoes, tabs por capability e leitura paginada.
+ *   /app/help       catalogo compartilhado, busca e primitivas de Help.
  *   /waiter/tables  o subtree do garcom: OUTRO router, outro shell, PWA. Nada
  *                   dele passa pelo shell administrativo.
  *
@@ -130,6 +132,18 @@ const AUDITED_ROUTES = [
   {
     path: "/app/orders",
     readySelector: ".orders-center",
+    authenticated: true,
+    viewports: ["desktop"],
+  },
+  {
+    path: "/app/integrations",
+    readySelector: "#integrations-title",
+    authenticated: true,
+    viewports: ["desktop"],
+  },
+  {
+    path: "/app/help",
+    readySelector: "#help-center-title",
     authenticated: true,
     viewports: ["desktop"],
   },
@@ -279,7 +293,7 @@ async function main() {
               ? `${session.capabilities.browserName}/${session.capabilities.browserVersion}`
               : executable,
           rationale:
-            "Subconjunto critico por SUBSISTEMA (login, shell, salao, workspace de dados, garcom) " +
+            "Subconjunto critico por SUBSISTEMA (login, shell, salao, dados, integracoes, Help, garcom) " +
             "em duas larguras que atravessam a trava de viewport. Geometria e cor continuam sendo " +
             "autoridade do Chromium; aqui prova-se integridade de renderizacao no segundo motor.",
           checks: [

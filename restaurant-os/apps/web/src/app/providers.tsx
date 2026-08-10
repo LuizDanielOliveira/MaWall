@@ -7,6 +7,7 @@ import { RealtimeProvider } from "../realtime/RealtimeProvider";
 import { RosMotionProvider } from "../design-system/v2";
 import { ToastProvider } from "../ui/components";
 import { App } from "./App";
+import { EffectiveFeatureFlagsProvider } from "./feature-flags-context";
 import { SettingsProvider } from "./settings-context";
 
 const queryClient = new QueryClient({
@@ -37,19 +38,21 @@ export function Providers() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <MfaStepUpProvider>
-          <SessionQueryBoundary>
-            <RealtimeProvider>
-              <SettingsProvider>
-                <RosMotionProvider>
-                  <ToastProvider>
-                    <App />
-                  </ToastProvider>
-                </RosMotionProvider>
-              </SettingsProvider>
-            </RealtimeProvider>
-          </SessionQueryBoundary>
-        </MfaStepUpProvider>
+        <EffectiveFeatureFlagsProvider>
+          <MfaStepUpProvider>
+            <SessionQueryBoundary>
+              <RealtimeProvider>
+                <SettingsProvider>
+                  <RosMotionProvider>
+                    <ToastProvider>
+                      <App />
+                    </ToastProvider>
+                  </RosMotionProvider>
+                </SettingsProvider>
+              </RealtimeProvider>
+            </SessionQueryBoundary>
+          </MfaStepUpProvider>
+        </EffectiveFeatureFlagsProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

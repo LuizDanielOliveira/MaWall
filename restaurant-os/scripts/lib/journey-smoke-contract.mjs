@@ -158,6 +158,7 @@ export const I18N_NAMESPACES = [
   "documents",
   "floor",
   "floorIntel",
+  "help",
   "integrations",
   "inventory",
   "kds",
@@ -181,8 +182,10 @@ export const I18N_NAMESPACES = [
   "waiter",
 ];
 
+const SHALLOW_RAW_KEY_NAMESPACES = ["help"];
 const RAW_KEY_PATTERN = new RegExp(
-  `\\b(?:${I18N_NAMESPACES.join("|")})(?:\\.[A-Za-z][A-Za-z0-9_]*){2,}\\b`,
+  `\\b(?:(?:${SHALLOW_RAW_KEY_NAMESPACES.join("|")})\\.[A-Za-z][A-Za-z0-9_]*|` +
+    `(?:${I18N_NAMESPACES.join("|")})(?:\\.[A-Za-z][A-Za-z0-9_]*){2,})\\b`,
   "g",
 );
 
@@ -192,8 +195,9 @@ const RAW_KEY_PATTERN = new RegExp(
  * própria chave (`returnNull: false`, sem fallback textual) e a tela mostra
  * "waiter.detail.openTable" para o garçom, sem erro nenhum no console.
  *
- * Exige três segmentos (`ns.a.b`) porque as chaves reais do catálogo têm pelo
- * menos isso, e porque duas partes bastariam para acusar frases legítimas.
+ * Em geral exige três segmentos (`ns.a.b`) porque duas partes acusariam frases
+ * legítimas. Namespaces deliberadamente rasos, hoje apenas `help`, entram numa
+ * allowlist explícita porque publicam chaves reais como `help.drawerTitle`.
  *
  * @param {string} visibleText texto visível da tela
  * @returns {string[]} chaves distintas encontradas, na ordem de aparição

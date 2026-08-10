@@ -5,6 +5,7 @@ import {
   crossPlatformGeometryTolerance,
   crossPlatformLongFlowGeometryTolerance,
   crossPlatformScopedGeometryTolerance,
+  mergeStructuralBaselineEntries,
   structuralContractDifferences,
 } from "../../../../scripts/lib/structural-visual-contract.mjs";
 
@@ -210,4 +211,40 @@ test("keeps anchor identity, style and non-visual structure exact", () => {
 
   assert.match(differences, /visibleSectionCount/);
   assert.match(differences, /identity\/style/);
+});
+
+test("scoped baseline merge replaces only measured entries and stays sorted", () => {
+  const retained = { signatureSha256: "sha256:retained", contract: {} };
+  const replacement = { signatureSha256: "sha256:new", contract: {} };
+  const entries = mergeStructuralBaselineEntries(
+    {
+      version: 2,
+      entries: {
+        "wide:/app/overview": retained,
+        "desktop:/app/help": {
+          signatureSha256: "sha256:old",
+          contract: {},
+        },
+      },
+    },
+    { "desktop:/app/help": replacement },
+  );
+
+  assert.deepEqual(Object.keys(entries), [
+    "desktop:/app/help",
+    "wide:/app/overview",
+  ]);
+  assert.equal(entries["desktop:/app/help"], replacement);
+  assert.equal(entries["wide:/app/overview"], retained);
+});
+
+test("scoped baseline merge fails closed on missing history or empty scope", () => {
+  assert.throws(
+    () => mergeStructuralBaselineEntries({ version: 2 }, { "desktop:/app/help": {} }),
+    /STRUCTURAL_BASELINE_SCHEMA_UNSUPPORTED/,
+  );
+  assert.throws(
+    () => mergeStructuralBaselineEntries({ version: 2, entries: {} }, {}),
+    /STRUCTURAL_BASELINE_EMPTY_REPLACEMENTS/,
+  );
 });

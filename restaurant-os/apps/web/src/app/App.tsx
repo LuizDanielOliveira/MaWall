@@ -8,6 +8,7 @@ import { SmallScreenGate } from "../components/layout/SmallScreenGate";
 import { withLocalePart } from "../i18n";
 import { useViewportAccess } from "../lib/use-viewport-access";
 import { isWaiterOnly } from "../waiter/waiter-data";
+import { useEffectiveFeatureFlags } from "./feature-flags-context";
 
 const OperationalDashboard = lazy(() =>
   import("../pages/OperationalDashboard").then((module) => ({
@@ -36,6 +37,11 @@ const KdsKioskPage = lazy(() =>
     default: module.KdsKioskPage,
   })),
 );
+const HelpCenter = lazy(() =>
+  import("../components/help/HelpCenter").then((module) => ({
+    default: module.HelpCenter,
+  })),
+);
 
 function LazyScreen({
   children,
@@ -53,6 +59,7 @@ function LazyScreen({
 
 export function App() {
   const { token, user, initializing, recoveryCodes } = useAuth();
+  const effectiveFeatureFlags = useEffectiveFeatureFlags();
   const path = typeof window !== "undefined" ? window.location.pathname : "/";
   // A trava de viewport e avaliada em todo render autenticado, mas a decisao e
   // pura e vive em lib/viewport-gate — aqui so escolhemos o que montar.
@@ -72,6 +79,45 @@ export function App() {
 
   if (!token || !user) {
     return <LoginPage />;
+  }
+
+  // Preserve the dedicated URL until the server-authoritative decision lands.
+  // Integration routes also wait so the legacy center cannot fan out for one
+  // frame before the Hub decision. Error proceeds with closed flags/fallbacks.
+  if (
+    (path === "/app/help" || path.startsWith("/app/integrations")) &&
+    effectiveFeatureFlags.status === "pending"
+  ) {
+    return <RestaurantBootScreen routePath={path} phase="route" />;
+  }
+
+  // Help is the one authenticated consultation route rendered directly on a
+  // phone. Keeping it outside OperationalDashboard is deliberate: enabling
+  // Help must not mount the operational shell, its polling, or a fallback
+  // section. A false/error flag remains fail-closed and reaches the viewport
+  // gate below; desktop keeps the regular dashboard experience.
+  const helpEnabled =
+    effectiveFeatureFlags.status === "ready" &&
+    effectiveFeatureFlags.isEnabled("HELP_CENTER_ENABLED");
+  const mobileHelpConsultation =
+    path === "/app/help" &&
+    access.scope === "consultation" &&
+    access.section === "help";
+  if (mobileHelpConsultation && helpEnabled) {
+    return (
+      <LazyScreen routePath={path}>
+        <main
+          id="main-content"
+          className="help-mobile-route"
+          data-ui-version="2"
+        >
+          <HelpCenter
+            permissions={user.permissions ?? []}
+            headingLevel="h1"
+          />
+        </main>
+      </LazyScreen>
+    );
   }
 
   // Celular e territorio do modo garcom. Abaixo do limiar o shell operacional

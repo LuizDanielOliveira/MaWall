@@ -5,6 +5,7 @@ import {
   Brain as Bot,
   CalendarDays,
   ChefHat,
+  CircleHelp,
   ClipboardList,
   CreditCard,
   Keyboard,
@@ -65,6 +66,7 @@ import { RestaurantOsMark } from "../../design-system/v2/BrandMark";
 import { acquireBodyScrollLock } from "../../ui/dialog-lifecycle";
 import { trapTabKey } from "../../lib/focus-trap";
 import { LiveShiftChip, type LiveConnectionState } from "./LiveShiftChip";
+import { HelpButton } from "../help/HelpButton";
 
 const loadCommandPalette = () =>
   import("./CommandPalette").then(({ CommandPalette }) => ({
@@ -110,6 +112,9 @@ type AppShellProps = {
   onOpenAlerts?: (alertId?: string) => void;
   /** Launcher global da Sinapse — presente em toda tela. Rotulos via i18n. */
   onAskSinapse?: () => void;
+  helpEnabled?: boolean;
+  helpOpen?: boolean;
+  onOpenHelp?: () => void;
   onOpenTable?: (tableId: string) => void;
   children: ReactNode;
 };
@@ -171,6 +176,7 @@ const sections: Array<{
   { id: "onboarding", group: "system", icon: <ListChecks size={18} /> },
   { id: "ai", group: "system", icon: <Bot size={18} /> },
   { id: "settings", group: "system", icon: <Settings size={18} /> },
+  { id: "help", group: "system", icon: <CircleHelp size={18} /> },
 ];
 
 function sectionOf(id: AppSection) {
@@ -278,6 +284,9 @@ export function AppShell({
   onLogout,
   onOpenAlerts,
   onAskSinapse,
+  helpEnabled = false,
+  helpOpen = false,
+  onOpenHelp,
   onOpenTable,
   children,
 }: AppShellProps) {
@@ -1130,7 +1139,9 @@ export function AppShell({
 
   // Toda superficie sobreposta (flyout/central/busca) e modal: o fundo sai da
   // ordem de tab E da arvore de acessibilidade, coerente com o Tab-trap.
-  const backgroundBlocked = paletteOpen || modulesOpen || flyoutOpen;
+  const effectiveHelpOpen = helpEnabled && helpOpen;
+  const backgroundBlocked =
+    paletteOpen || modulesOpen || flyoutOpen || effectiveHelpOpen;
 
   return (
     <div
@@ -1742,6 +1753,9 @@ export function AppShell({
           </div>
 
           <div className="app-topbar-actions">
+            {helpEnabled && onOpenHelp ? (
+              <HelpButton compact onClick={onOpenHelp} />
+            ) : null}
             <LiveShiftChip
               token={token}
               canViewShift={canViewShift}

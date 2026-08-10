@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   DASHBOARD_SECTION_IDS,
   DASHBOARD_REPORT_IDS,
+  DASHBOARD_INTEGRATION_TABS,
+  dashboardIntegrationPath,
   dashboardReportPath,
   dashboardSettingsPath,
   dashboardSectionPath,
@@ -47,6 +49,22 @@ test("keeps the subscription settings panel refresh-safe", () => {
     section: "settings",
     entity: { type: "settings", id: "subscription" },
   });
+});
+
+test("round-trips every Integration Hub tab without claiming malformed tabs", () => {
+  for (const tab of DASHBOARD_INTEGRATION_TABS) {
+    const pathname = dashboardIntegrationPath("ifood/store 01", tab);
+    assert.deepEqual(parseDashboardRoute(pathname), {
+      section: "integrations",
+      entity: { type: "integration", id: "ifood/store 01", tab },
+    });
+  }
+
+  assert.equal(
+    dashboardIntegrationPath("ifood", "overview"),
+    "/app/integrations/ifood/overview",
+  );
+  assert.equal(parseDashboardRoute("/app/integrations/ifood/unknown"), null);
 });
 
 test("does not claim app-level or malformed routes", () => {

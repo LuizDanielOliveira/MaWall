@@ -27,11 +27,15 @@ import {
 import { useBranchSettingsContext } from "../app/settings-context";
 import { useRealtime } from "../realtime/RealtimeProvider";
 import {
+  dashboardIntegrationPath,
   dashboardSectionPath,
   dashboardTablePath,
   parseDashboardRoute,
   reconcileDashboardTableSelection,
+  type IntegrationTab,
 } from "../lib/dashboard-route";
+import { enabledHelpFlags } from "../components/help/help-feature";
+import { useEffectiveFeatureFlags } from "../app/feature-flags-context";
 import { FloorSection } from "../features/floor/FloorSection";
 import { TablesSection } from "../features/operations/TablesSection";
 import { OverviewSection } from "../features/overview/OverviewSection";
@@ -133,6 +137,16 @@ const TableOperationModal = lazy(() =>
     ({ TableOperationModal }) => ({ default: TableOperationModal }),
   ),
 );
+const HelpCenter = lazy(() =>
+  import("../components/help/HelpCenter").then(({ HelpCenter }) => ({
+    default: HelpCenter,
+  })),
+);
+const HelpDrawer = lazy(() =>
+  import("../components/help/HelpDrawer").then(({ HelpDrawer }) => ({
+    default: HelpDrawer,
+  })),
+);
 
 const sectionModuleLoaders: Partial<
   Record<AppSection, () => Promise<unknown>>
@@ -161,6 +175,7 @@ const sectionModuleLoaders: Partial<
   ),
   onboarding: () => import("../components/onboarding/OnboardingChecklist"),
   settings: () => import("../components/settings/SettingsCenter"),
+  help: () => import("../components/help/HelpCenter"),
 };
 
 const warmedSectionModules = new Set<AppSection>();
@@ -259,6 +274,11 @@ export function OperationalDashboard() {
           ? "error"
           : "degraded";
   const permissions = user?.permissions ?? [];
+  const effectiveFlags = useEffectiveFeatureFlags();
+  const helpEnabled = effectiveFlags.isEnabled("HELP_CENTER_ENABLED");
+  const integrationHubV2Enabled = effectiveFlags.isEnabled(
+    "INTEGRATION_HUB_V2_ENABLED",
+  );
   const operationalProfile = useMemo(
     () =>
       getOperationalProfile(
@@ -276,12 +296,15 @@ export function OperationalDashboard() {
 
   // Visual gating: each section only appears if the user has one of its permissions.
   const visibleSections = useMemo(() => {
-    return operationalProfile.sections.filter((section) => {
+    const allowed = operationalProfile.sections.filter((section) => {
       const required = sectionPermissions[section];
       if (!required || required.length === 0) return true;
       return required.some((permission) => permissions.includes(permission));
     });
-  }, [operationalProfile.sections, permissions]);
+    return helpEnabled && !allowed.includes("help")
+      ? [...allowed, "help" as const]
+      : allowed;
+  }, [helpEnabled, operationalProfile.sections, permissions]);
 
   const fallbackSection = visibleSections.includes(
     operationalProfile.defaultSection,
@@ -296,6 +319,14 @@ export function OperationalDashboard() {
     initialRouteAllowed && initialRoute
       ? initialRoute.section
       : fallbackSection,
+  );
+  const [integrationRoute, setIntegrationRoute] = useState<{
+    id: string;
+    tab: IntegrationTab;
+  } | null>(() =>
+    initialRoute?.entity?.type === "integration"
+      ? { id: initialRoute.entity.id, tab: initialRoute.entity.tab }
+      : null,
   );
   const [selectedTableId, setSelectedTableId] = useState<string | null>(
     initialRouteAllowed && initialRoute?.entity?.type === "table"
@@ -312,6 +343,7 @@ export function OperationalDashboard() {
     string | null
   >(null);
   const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
+  const [helpDrawerOpen, setHelpDrawerOpen] = useState(false);
   const [operationTarget, setOperationTarget] =
     useState<OperationalAlertTarget | null>(null);
 
@@ -331,12 +363,37 @@ export function OperationalDashboard() {
         const method = options.replace ? "replaceState" : "pushState";
         window.history[method]({ restaurantOsDashboard: true }, "", nextPath);
       }
+      setIntegrationRoute(null);
       startSectionTransition(() => {
         setActiveSectionState(section);
       });
     },
     [],
   );
+
+  useEffect(() => {
+    if (
+      effectiveFlags.status === "pending" ||
+      effectiveFlags.status === "anonymous" ||
+      integrationHubV2Enabled ||
+      !integrationRoute
+    ) {
+      return;
+    }
+    setIntegrationRoute(null);
+    const canonicalPath = dashboardSectionPath("integrations");
+    if (window.location.pathname !== canonicalPath) {
+      window.history.replaceState(
+        { restaurantOsDashboard: true },
+        "",
+        canonicalPath,
+      );
+    }
+  }, [effectiveFlags.status, integrationHubV2Enabled, integrationRoute]);
+
+  useEffect(() => {
+    if (!helpEnabled && helpDrawerOpen) setHelpDrawerOpen(false);
+  }, [helpDrawerOpen, helpEnabled]);
 
   const setActiveSection = useCallback(
     (section: AppSection) => {
@@ -509,6 +566,12 @@ export function OperationalDashboard() {
       } else {
         setTableServiceOpen(false);
       }
+
+      setIntegrationRoute(
+        routeAllowed && route?.entity?.type === "integration"
+          ? { id: route.entity.id, tab: route.entity.tab }
+          : null,
+      );
 
       if (!routeAllowed) {
         navigateDashboard(fallbackSection, { replace: true });
@@ -1060,12 +1123,34 @@ export function OperationalDashboard() {
           <IntegrationCenter
             token={token}
             canManage={permissions.includes("settings.manage")}
+            experience={integrationHubV2Enabled ? "hub-v2" : "legacy"}
             // Publicar cardapio exige autoridade de CARDAPIO, o mesmo par que
             // o servidor cobra no publish (menu.manage + product.view).
             // `settings.manage` sozinho nao publica.
             canPublishMenu={
               permissions.includes("menu.manage") &&
               permissions.includes("product.view")
+            }
+            initialIntegrationPublicId={
+              integrationHubV2Enabled ? (integrationRoute?.id ?? null) : null
+            }
+            initialIntegrationTab={
+              integrationHubV2Enabled ? (integrationRoute?.tab ?? null) : null
+            }
+            onRouteChange={
+              integrationHubV2Enabled
+                ? (publicId, tab) => {
+                    const nextPath = dashboardIntegrationPath(publicId, tab);
+                    if (window.location.pathname !== nextPath) {
+                      window.history.pushState(
+                        { restaurantOsDashboard: true },
+                        "",
+                        nextPath,
+                      );
+                    }
+                    setIntegrationRoute({ id: publicId, tab });
+                  }
+                : undefined
             }
           />
         );
@@ -1093,6 +1178,9 @@ export function OperationalDashboard() {
             canManageDelivery={permissions.includes("delivery.config.manage")}
           />
         );
+
+      case "help":
+        return <HelpCenter permissions={permissions} />;
 
       default:
         return null;
@@ -1140,6 +1228,9 @@ export function OperationalDashboard() {
           setActiveSection("ai");
           setSinapseChatNonce((n) => n + 1);
         }}
+        helpEnabled={helpEnabled}
+        helpOpen={helpDrawerOpen}
+        onOpenHelp={() => setHelpDrawerOpen(true)}
       >
         <Suspense
           fallback={<LoadingPanel label={t("overview.loading.area")} />}
@@ -1153,6 +1244,33 @@ export function OperationalDashboard() {
           </div>
         </Suspense>
       </AppShell>
+
+      {helpEnabled && helpDrawerOpen ? (
+        <Suspense fallback={null}>
+          <HelpDrawer
+            open
+            onClose={() => setHelpDrawerOpen(false)}
+            pathname={window.location.pathname}
+            pageId={`dashboard.${activeSection}`}
+            surfaceId={
+              activeSection === "integrations" && integrationRoute
+                ? `dashboard.integrations.${integrationRoute.tab}`
+                : activeSection === "reports" &&
+                    parseDashboardRoute(window.location.pathname)?.entity
+                      ?.type === "report"
+                  ? `dashboard.reports.${parseDashboardRoute(window.location.pathname)?.entity?.id}`
+                  : activeSection === "settings" &&
+                      parseDashboardRoute(window.location.pathname)?.entity
+                        ?.type === "settings"
+                    ? "dashboard.settings.subscription"
+                    : `dashboard.${activeSection}.main`
+            }
+            audience="authenticated"
+            permissions={permissions}
+            flags={enabledHelpFlags(helpEnabled)}
+          />
+        </Suspense>
+      ) : null}
 
       {tableServiceOpen && selectedTable && (
         <Suspense fallback={null}>

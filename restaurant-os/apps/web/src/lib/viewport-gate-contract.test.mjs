@@ -17,6 +17,8 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 const app = await read("../app/App.tsx");
 const gate = await read("../components/layout/SmallScreenGate.tsx");
 const gateCss = await read("../components/layout/small-screen-gate.css");
+const helpCenter = await read("../components/help/HelpCenter.tsx");
+const helpCss = await read("../components/help/help.css");
 const hook = await read("./use-viewport-access.ts");
 const ptBR = readCatalogSource("pt-BR");
 const enUS = readCatalogSource("en-US");
@@ -121,6 +123,60 @@ test("seções operacionais são bloqueadas no celular e as de consulta passam",
     assert.equal(access.allowed, true, `${section} deve abrir`);
     assert.equal(access.scope, "consultation");
   }
+});
+
+test("Help mobile usa uma rota direta sem ampliar a allowlist do shell", () => {
+  assert.equal(
+    isSmallScreenSection("help"),
+    false,
+    "Help deve permanecer fora da allowlist que monta OperationalDashboard",
+  );
+
+  const directHelpIndex = app.indexOf(
+    "if (mobileHelpConsultation && helpEnabled)",
+  );
+  const gateIndex = app.indexOf("if (!access.allowed)");
+  const dashboardIndex = app.indexOf("<OperationalDashboard />");
+
+  assert.ok(directHelpIndex > 0, "App precisa da rota direta de Help mobile");
+  assert.ok(
+    directHelpIndex < gateIndex,
+    "Help autorizado precisa abrir antes da contenção genérica",
+  );
+  assert.ok(
+    gateIndex < dashboardIndex,
+    "rotas operacionais continuam contidas antes de montar o dashboard",
+  );
+
+  const directHelpBranch = app.slice(directHelpIndex, gateIndex);
+  assert.match(directHelpBranch, /<main[\s\S]*data-ui-version="2"/);
+  assert.match(
+    directHelpBranch,
+    /<HelpCenter[\s\S]*permissions=\{user\.permissions[\s\S]*headingLevel="h1"/,
+  );
+  assert.doesNotMatch(
+    directHelpBranch,
+    /OperationalDashboard/,
+    "a consulta de Help no celular não pode montar o shell operacional",
+  );
+});
+
+test("Help direto preserva H2 no desktop e cumpre landmarks, toque e contraste no celular", () => {
+  assert.match(helpCenter, /headingLevel = "h2"/);
+  assert.match(helpCenter, /const Heading = headingLevel/);
+  assert.match(helpCenter, /<Heading id="help-center-title">/);
+  assert.match(helpCss, /\.help-mobile-route\s*\{[\s\S]*min-height:\s*100dvh/);
+  assert.match(helpCss, /\.help-search input\s*\{[\s\S]*min-height:\s*44px/);
+  assert.match(
+    helpCss,
+    /\.help-categories button\.is-active\s*\{[\s\S]*background:\s*var\(--accent-strong/,
+  );
+  assert.match(helpCss, /color:\s*var\(--on-accent, #fff\)/);
+  assert.doesNotMatch(
+    helpCss,
+    /--text-muted/,
+    "Help deve consumir o alias --muted que acompanha light/dark",
+  );
 });
 
 test("KDS e plataforma são superfícies de tela grande", () => {

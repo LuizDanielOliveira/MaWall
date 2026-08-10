@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/auth-context";
 import { useRealtime } from "../realtime/RealtimeProvider";
 import { dashboardSectionPath } from "../lib/dashboard-route";
+import { StandaloneHelpEntry } from "../components/help/StandaloneHelpEntry";
 import { kdsQueueApi, kdsQueueKey, kdsQueuePermissions } from "./kds-api";
 import type { KdsKind } from "./kds-model";
 import { KdsBoard } from "./KdsBoard";
@@ -166,6 +167,12 @@ export function KdsKioskPage() {
         pinnedStation={pinnedStation}
         forcedView={stationParam === "pass" ? "pass" : null}
         onPendingCountChange={handlePendingCount}
+      />
+      <StandaloneHelpEntry
+        audience="kds"
+        pageId="kds.board"
+        compact
+        className="kds-help-entry"
       />
       {!fullscreen && !fsHintDismissed && (
         <button

@@ -53,7 +53,10 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
-import { structuralContractDifferences } from "./lib/structural-visual-contract.mjs";
+import {
+  mergeStructuralBaselineEntries,
+  structuralContractDifferences,
+} from "./lib/structural-visual-contract.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 // D3: o gate audita os dois temas. "--theme=dark" roda a matriz completa em
@@ -115,6 +118,11 @@ const testedPages = [
     consultation: true,
   },
   { path: "/app/integrations", readySelector: "#integrations-title" },
+  {
+    path: "/app/help",
+    readySelector: "#help-center-title",
+    consultation: true,
+  },
   { path: "/app/onboarding", readySelector: "#onboarding-title" },
   { path: "/app/settings", readySelector: ".set-page", consultation: true },
   {
@@ -306,10 +314,11 @@ async function main() {
       ),
     );
     const baseline =
-      qualityFailures.length === 0 && !scopedAudit
+      qualityFailures.length === 0 && (!scopedAudit || updateVisualBaseline)
         ? await auditStructuralBaseline(results, {
             baselinePath: visualBaselinePath,
             update: updateVisualBaseline,
+            merge: scopedAudit,
           })
         : {
             failures: [],
@@ -327,6 +336,7 @@ async function main() {
         .map((result) => ({
           path: result.path,
           viewport: result.viewport,
+          performance: result.performance,
           checks: result.interaction?.checks ?? [],
         }));
       throw new Error(
@@ -975,6 +985,59 @@ function authenticatedQualityFixtureScript() {
   const now = "2026-07-14T12:00:00.000Z";
   const periodStart = "2026-07-01T03:00:00.000Z";
   const periodEnd = "2026-08-01T03:00:00.000Z";
+  const integrationOrdersFixture = Array.from({ length: 57 }, (_, index) => {
+    const sequence = String(index + 1).padStart(3, "0");
+    const createdAt = new Date(Date.parse(now) - index * 60_000).toISOString();
+    return {
+      id: `quality-integration-order-${sequence}`,
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      tableSessionId: null,
+      channel: "DELIVERY",
+      origin: "IFOOD",
+      originRef: `ifood-${sequence}`,
+      code: `Q${sequence}`,
+      customerName: `Cliente ${sequence}`,
+      subtotalCents: 2_000 + index,
+      totalCents: 2_000 + index,
+      status: index % 3 === 0 ? "READY" : "IN_PREPARATION",
+      sentAt: createdAt,
+      createdAt,
+      items: [],
+      kitchenTickets: [],
+    };
+  });
+  const integrationRunsFixture = Array.from({ length: 31 }, (_, index) => {
+    const sequence = String(index + 1).padStart(3, "0");
+    const createdAt = new Date(Date.parse(now) - index * 60_000).toISOString();
+    return {
+      id: `quality-run-${sequence}`,
+      stream: "channel-orders",
+      trigger: "schedule:channel-poll",
+      adapterVersion: 1,
+      executionRevision: 7,
+      replayFromStart: false,
+      pagesProcessed: 1,
+      sourceExhausted: true,
+      tombstoned: 0,
+      discarded: 0,
+      availableAt: createdAt,
+      status: "SUCCEEDED",
+      cursorBefore: null,
+      cursorAfter: `quality-cursor-${sequence}`,
+      watermarkAfter: createdAt,
+      received: 50,
+      persisted: 50,
+      deduplicated: 0,
+      rejected: 0,
+      errorCode: null,
+      errorMessage: null,
+      startedAt: createdAt,
+      finishedAt: createdAt,
+      createdAt,
+      updatedAt: createdAt,
+    };
+  });
   const commercialSubscription = {
     subscription: {
       id: "quality-subscription",
@@ -2145,6 +2208,18 @@ function authenticatedQualityFixtureScript() {
     "/api/kitchen/tickets": [],
     "/api/bar/tickets": [],
     "/api/orders": { data: [], total: 0, page: 1, limit: 50 },
+    __integrationOrders: integrationOrdersFixture,
+    "/api/feature-flags/effective": {
+      flags: {
+        AI_OPENAI_ENABLED: false,
+        AI_CONVERSATIONS_V2_ENABLED: false,
+        AI_CONTEXTUAL_DRAWER_ENABLED: false,
+        INTEGRATION_HUB_V2_ENABLED: true,
+        HELP_CENTER_ENABLED: true,
+      },
+    },
+    "/api/webhook-endpoints": [],
+    "/api/partner-applications": [],
     "/api/bills": { data: [], total: 0, page: 1, limit: 50 },
     "/api/cash-registers/current": null,
     "/api/cash-registers": { data: [], total: 0, page: 1, limit: 20 },
@@ -2216,16 +2291,183 @@ function authenticatedQualityFixtureScript() {
     ],
     "/api/integrations/providers": [
       {
-        provider: "nuvem-fiscal",
+        provider: "ifood",
+        displayName: "iFood",
         contractVersion: 1,
         supportedVersions: [1],
-        streams: ["fiscal-documents"],
-        baselineStreams: ["fiscal-documents"],
-        mode: "SHADOW_READ_ONLY",
+        streams: ["channel-orders", "channel-events"],
+        baselineStreams: ["channel-orders"],
+        mode: "READ_ONLY",
+        capabilities: [
+          "orders",
+          "store",
+          "catalog",
+          "reviews",
+          "activity",
+          "health",
+          "settings",
+        ],
+        setupSchema: { version: 1, fields: [] },
       },
     ],
-    "/api/integrations/connections": [],
-    "/api/integrations/data-health": [],
+    "/api/integrations/connections": [
+      {
+        publicId: "quality-ifood",
+        provider: "ifood",
+        adapterVersion: 1,
+        executionRevision: 7,
+        reconciliationRevision: 3,
+        displayName: "iFood Matriz",
+        mode: "READ_ONLY",
+        status: "ACTIVE",
+        externalAccountRef: "merchant-quality",
+        lastHealthAt: now,
+        lastSuccessfulSyncAt: now,
+        lastErrorCode: null,
+        config: {
+          commissionBps: 1200,
+          commissionBpsIfoodDelivery: 2300,
+          paymentFeeBps: 320,
+          autoAcceptOrders: false,
+        },
+        createdAt: "2026-07-01T12:00:00.000Z",
+        updatedAt: now,
+      },
+      {
+        publicId: "quality-unknown",
+        provider: "unknown-safe-provider",
+        adapterVersion: 1,
+        executionRevision: 1,
+        reconciliationRevision: 1,
+        displayName: "Adapter desconhecido",
+        mode: "READ_ONLY",
+        status: "ACTIVE",
+        externalAccountRef: null,
+        lastHealthAt: now,
+        lastSuccessfulSyncAt: now,
+        lastErrorCode: null,
+        config: {},
+        createdAt: "2026-07-01T12:00:00.000Z",
+        updatedAt: now,
+      },
+    ],
+    "/api/integrations/data-health": [
+      {
+        publicId: "quality-ifood",
+        provider: "ifood",
+        adapterVersion: 1,
+        displayName: "iFood Matriz",
+        status: "ACTIVE",
+        records: 10000,
+        openIssues: 2,
+        lastSuccessfulSyncAt: now,
+        lastErrorCode: null,
+        lastRun: {
+          id: "quality-run-latest",
+          stream: "channel-orders",
+          status: "SUCCEEDED",
+          received: 50,
+          persisted: 50,
+          rejected: 0,
+          errorCode: null,
+          startedAt: "2026-07-14T11:59:40.000Z",
+          finishedAt: now,
+        },
+        reconciliation: {
+          status: "PASSED",
+          assessmentId: "quality-assessment",
+          evaluatedAt: now,
+          totalExternalIdentities: 10000,
+          reconciled: 9998,
+          missing: 2,
+          drifted: 0,
+          coverage: 0.9998,
+          fiscalTotal: 0,
+          fiscalReconciled: 0,
+          fiscalCoverage: 1,
+          sampleSufficient: true,
+          baselineRunId: "quality-run-baseline",
+          baselineComplete: true,
+          fiscalSampleSufficient: true,
+          gatePassed: true,
+        },
+      },
+      {
+        publicId: "quality-unknown",
+        provider: "unknown-safe-provider",
+        adapterVersion: 1,
+        displayName: "Adapter desconhecido",
+        status: "ACTIVE",
+        records: 10000,
+        openIssues: 0,
+        lastSuccessfulSyncAt: now,
+        lastErrorCode: null,
+        lastRun: null,
+        reconciliation: null,
+      },
+    ],
+    "/api/integrations/readiness": {
+      items: [
+        {
+          key: "polling_recent",
+          title: "Recebimento recente",
+          status: "READY",
+          detail: "Evento recebido no intervalo operacional.",
+          owner: "SYSTEM",
+          evidence: { lastSuccessfulSyncAt: now },
+        },
+        {
+          key: "catalog_published",
+          title: "Cardápio publicado",
+          status: "ACTION_REQUIRED",
+          detail: "Dois itens ainda precisam de mapeamento.",
+          owner: "MERCHANT",
+          evidence: { productsWithoutMapping: 2 },
+        },
+      ],
+      readyCount: 1,
+      totalCount: 2,
+    },
+    "/api/integrations/connections/quality-ifood/runs": {
+      items: integrationRunsFixture,
+      nextCursor: "fixture-pagination",
+      hasMore: true,
+      asOf: now,
+    },
+    "/api/integrations/connections/quality-ifood/reconciliation/issues": {
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+      asOf: now,
+    },
+    "/api/integrations/connections/quality-ifood/receipts": {
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+      asOf: now,
+    },
+    "/api/integrations/connections/quality-ifood/commands": {
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+      asOf: now,
+    },
+    "/api/orders/summary": {
+      asOf: now,
+      total: 0,
+      byStatus: {},
+      byOrigin: {},
+      awaitingChannel: 0,
+      lateCount: 0,
+    },
+    __integrationOrdersSummary: {
+      asOf: now,
+      total: integrationOrdersFixture.length,
+      byStatus: { READY: 19, IN_PREPARATION: 38 },
+      byOrigin: { IFOOD: integrationOrdersFixture.length },
+      awaitingChannel: 3,
+      lateCount: 2,
+    },
     "/api/impact/cockpit": {
       generatedAt: now,
       tenantId: "quality-tenant",
@@ -2308,7 +2550,12 @@ function authenticatedQualityFixtureScript() {
         scenarioCount: waiterFixtures["/api/tables"].length,
         requests: [],
       };
+      const qualityAudit = { requests: [], cursorResponses: [] };
+      let qualityOrdersSnapshot = null;
+      let qualityOrderInserted = false;
+      let qualityFeatureFlagStatus = null;
       globalThis.__waiterQuality = waiterAudit;
+      globalThis.__restaurantOsQuality = qualityAudit;
       const nativeFetch = globalThis.fetch.bind(globalThis);
       const jsonResponse = (payload, status = 200) =>
         Promise.resolve(new Response(JSON.stringify(payload), {
@@ -2344,18 +2591,140 @@ function authenticatedQualityFixtureScript() {
         if (typeof init.body === "string" && init.body.length > 0) {
           try { body = JSON.parse(init.body); } catch { body = init.body; }
         }
-        const auditRequest = waiterRoute
-          ? { method, path: url.pathname, body, status: null, ok: null }
-          : null;
-        if (auditRequest) waiterAudit.requests.push(auditRequest);
+        const auditRequest = {
+          method,
+          path: url.pathname,
+          search: url.search,
+          body,
+          status: null,
+          ok: null,
+        };
+        qualityAudit.requests.push(auditRequest);
+        if (waiterRoute) waiterAudit.requests.push(auditRequest);
         const respond = (payload, status = 200) => {
-          if (auditRequest) {
-            auditRequest.status = status;
-            auditRequest.ok = status >= 200 && status < 300;
-          }
+          auditRequest.status = status;
+          auditRequest.ok = status >= 200 && status < 300;
           return jsonResponse(payload, status);
         };
+        if (
+          method === "GET" &&
+          url.pathname === "/api/feature-flags/effective" &&
+          globalThis.location.hash.startsWith("#quality-legacy-pending-")
+        ) {
+          const payload = {
+            flags: {
+              AI_OPENAI_ENABLED: false,
+              AI_CONVERSATIONS_V2_ENABLED: false,
+              AI_CONTEXTUAL_DRAWER_ENABLED: false,
+              INTEGRATION_HUB_V2_ENABLED: false,
+              HELP_CENTER_ENABLED: false,
+            },
+          };
+          if (qualityFeatureFlagStatus !== null) {
+            return respond(payload, qualityFeatureFlagStatus);
+          }
+          return new Promise((resolve) => {
+            globalThis.__resolveQualityFeatureFlags = (status = 200) => {
+              qualityFeatureFlagStatus = status;
+              resolve(respond(payload, status));
+              globalThis.__resolveQualityFeatureFlags = null;
+            };
+          });
+        }
         const value = activeFixtures[url.pathname];
+        if (
+          method === "GET" &&
+          url.pathname === "/api/orders/summary" &&
+          url.searchParams.has("connectionPublicId") &&
+          activeFixtures.__integrationOrdersSummary
+        ) {
+          return respond(activeFixtures.__integrationOrdersSummary);
+        }
+        if (
+          method === "GET" &&
+          url.pathname === "/api/orders" &&
+          url.searchParams.get("pagination") === "cursor" &&
+          value &&
+          Array.isArray(value.data)
+        ) {
+          const limit = Math.max(
+            1,
+            Math.min(100, Number(url.searchParams.get("limit") ?? 25)),
+          );
+          const rawCursor = url.searchParams.get("cursor");
+          const offset = rawCursor
+            ? Number.parseInt(rawCursor.split(":").at(-1) ?? "0", 10)
+            : 0;
+          const sourceRows = url.searchParams.has("connectionPublicId")
+            ? (activeFixtures.__integrationOrders ?? [])
+            : value.data;
+          if (!rawCursor || !qualityOrdersSnapshot) {
+            qualityOrdersSnapshot = sourceRows.slice();
+          }
+          const snapshot = qualityOrdersSnapshot;
+          const items = snapshot.slice(offset, offset + limit);
+          const nextOffset = offset + items.length;
+          const nextCursor =
+            nextOffset < snapshot.length
+              ? "quality-orders:" + nextOffset
+              : null;
+          qualityAudit.cursorResponses.push({
+            path: url.pathname,
+            cursor: rawCursor,
+            ids: items.map((item) => item.id),
+            asOf: "2026-07-14T12:00:00.000Z",
+          });
+          if (!rawCursor && !qualityOrderInserted) {
+            qualityOrderInserted = true;
+            sourceRows.unshift({
+              ...sourceRows[0],
+              id: "quality-integration-order-inserted-after-snapshot",
+              code: "QNEW",
+              createdAt: "2026-07-14T12:00:30.000Z",
+            });
+          }
+          return respond({
+            items,
+            nextCursor,
+            hasMore: nextCursor !== null,
+            asOf: "2026-07-14T12:00:00.000Z",
+          });
+        }
+        if (
+          method === "GET" &&
+          url.searchParams.get("pagination") === "cursor" &&
+          value &&
+          Array.isArray(value.items)
+        ) {
+          const limit = Math.max(
+            1,
+            Math.min(100, Number(url.searchParams.get("limit") ?? 25)),
+          );
+          const rawCursor = url.searchParams.get("cursor");
+          const offset = rawCursor
+            ? Number.parseInt(rawCursor.split(":").at(-1) ?? "0", 10)
+            : 0;
+          const items = value.items.slice(offset, offset + limit);
+          const nextOffset = offset + items.length;
+          const nextCursor =
+            nextOffset < value.items.length
+              ? "quality-page:" + nextOffset
+              : null;
+          const asOf = value.asOf ?? "2026-07-14T12:00:00.000Z";
+          qualityAudit.cursorResponses.push({
+            path: url.pathname,
+            cursor: rawCursor,
+            ids: items.map((item) => item.id),
+            asOf,
+          });
+          return respond({
+            ...value,
+            items,
+            nextCursor,
+            hasMore: nextCursor !== null,
+            asOf,
+          });
+        }
         if (method === "GET" && value !== undefined) {
           return respond(value);
         }
@@ -5979,6 +6348,623 @@ async function browserInteractionAudit(pathname) {
     }
   }
 
+  if (pathname === "/app/integrations") {
+    const requestLog = globalThis.__restaurantOsQuality?.requests ?? [];
+    const integrationRequestsBefore = requestLog.filter((request) =>
+      request.path.startsWith("/api/integrations/"),
+    );
+    const connectionButton = document.querySelector(
+      ".integration-list > button",
+    );
+    if (!(connectionButton instanceof HTMLButtonElement)) {
+      failures.push("integration Hub fixture exposes no connected provider");
+    } else {
+      connectionButton.click();
+      const workspace = await waitFor(() =>
+        document.querySelector(".integration-detail .integration-tab-nav"),
+      );
+      await waitFor(() =>
+        requestLog.find(
+          (request) => request.path === "/api/integrations/readiness",
+        ),
+      );
+      await settle();
+
+      const integrationRequestsAfter = requestLog.filter((request) =>
+        request.path.startsWith("/api/integrations/"),
+      );
+      const newlyRequested = integrationRequestsAfter.slice(
+        integrationRequestsBefore.length,
+      );
+      const inactiveRequestPrefixes = [
+        "/api/integrations/connections/quality-ifood/runs",
+        "/api/integrations/connections/quality-ifood/reconciliation/issues",
+        "/api/integrations/connections/quality-ifood/merchant/",
+      ];
+      const inactiveRequests = requestLog.filter(
+        (request) =>
+          inactiveRequestPrefixes.some((prefix) =>
+            request.path.startsWith(prefix),
+          ) ||
+          request.path.startsWith("/api/webhook-endpoints") ||
+          request.path.startsWith("/api/channel-reviews") ||
+          request.path.startsWith("/api/catalog-publication"),
+      );
+      const tabCount = document.querySelectorAll(
+        ".integration-tab-nav a",
+      ).length;
+      const integrationDomNodes = document.querySelectorAll(
+        ".integration-page *",
+      ).length;
+      const detailPath = globalThis.location.pathname;
+
+      result.checks.push({
+        name: "integration-hub-request-dom-budget",
+        hubSpecificRequests: integrationRequestsBefore.length,
+        detailAdditionalRequests: newlyRequested.map(
+          ({ method, path, search }) => ({ method, path, search }),
+        ),
+        inactiveRequests: inactiveRequests.map(({ path }) => path),
+        tabCount,
+        integrationDomNodes,
+        detailPath,
+        connectedFixtureRecords: 10000,
+        workspaceVisible: workspace instanceof HTMLElement,
+      });
+
+      if (integrationRequestsBefore.length > 3) {
+        failures.push(
+          `integration Hub emitted ${integrationRequestsBefore.length} specific requests before opening a connection`,
+        );
+      }
+      if (
+        newlyRequested.length !== 1 ||
+        newlyRequested[0]?.path !== "/api/integrations/readiness"
+      ) {
+        failures.push(
+          `integration overview emitted an unexpected request set (${newlyRequested.map((item) => item.path).join(", ")})`,
+        );
+      }
+      if (inactiveRequests.length > 0) {
+        failures.push(
+          `inactive integration tabs emitted ${inactiveRequests.length} request(s)`,
+        );
+      }
+      if (tabCount !== 8) {
+        failures.push(`iFood manifest exposes ${tabCount} tabs instead of 8`);
+      }
+      if (integrationDomNodes > 800) {
+        failures.push(
+          `integration overview renders ${integrationDomNodes} DOM nodes for a 10k-record fixture`,
+        );
+      }
+      if (detailPath !== "/app/integrations/quality-ifood/overview") {
+        failures.push(`integration detail is not deep-linked (${detailPath})`);
+      }
+
+      const ordersTab = document.querySelector(
+        '[data-integration-tab="orders"]',
+      );
+      if (!(ordersTab instanceof HTMLAnchorElement)) {
+        failures.push("integration orders tab is not addressable");
+      } else {
+        const beforeOrders = requestLog.length;
+        ordersTab.click();
+        await waitFor(() =>
+          requestLog.find(
+            (request, index) =>
+              index >= beforeOrders && request.path === "/api/orders/summary",
+          ),
+        );
+        await waitFor(() =>
+          requestLog.find(
+            (request, index) =>
+              index >= beforeOrders &&
+              request.path === "/api/orders" &&
+              request.search.includes("pagination=cursor"),
+          ),
+        );
+        await settle();
+        const orderRequests = requestLog
+          .slice(beforeOrders)
+          .filter((request) => request.path.startsWith("/api/orders"));
+        const orderDomNodes = document.querySelectorAll(
+          ".integration-orders-panel *",
+        ).length;
+        result.checks.push({
+          name: "integration-orders-cursor-summary-budget",
+          requests: orderRequests.map(({ path, search }) => ({ path, search })),
+          domNodes: orderDomNodes,
+          pathname: globalThis.location.pathname,
+        });
+        if (orderRequests.length !== 2) {
+          failures.push(
+            `integration orders emitted ${orderRequests.length} initial request(s), expected 2`,
+          );
+        }
+        if (
+          globalThis.location.pathname !==
+          "/app/integrations/quality-ifood/orders"
+        ) {
+          failures.push("integration orders tab did not update the deep link");
+        }
+        if (orderDomNodes > 500) {
+          failures.push(
+            `integration orders renders ${orderDomNodes} DOM nodes`,
+          );
+        }
+
+        const firstOrderResponse = (
+          globalThis.__restaurantOsQuality?.cursorResponses ?? []
+        ).find(
+          (response) =>
+            response.path === "/api/orders" && response.cursor === null,
+        );
+        const nextOrdersButton = document.querySelector(
+          ".integration-orders-panel .integration-cursor-pager button:last-child",
+        );
+        if (
+          !(nextOrdersButton instanceof HTMLButtonElement) ||
+          nextOrdersButton.disabled
+        ) {
+          failures.push(
+            "integration orders fixture does not expose a next cursor page",
+          );
+        } else {
+          const beforeNextOrders = requestLog.length;
+          nextOrdersButton.click();
+          await waitFor(() =>
+            requestLog.find(
+              (request, index) =>
+                index >= beforeNextOrders &&
+                request.path === "/api/orders" &&
+                request.search.includes("cursor="),
+            ),
+          );
+          await settle();
+          const orderResponses = (
+            globalThis.__restaurantOsQuality?.cursorResponses ?? []
+          ).filter((response) => response.path === "/api/orders");
+          const secondOrderResponse = orderResponses.at(-1);
+          const overlap = (firstOrderResponse?.ids ?? []).filter((id) =>
+            (secondOrderResponse?.ids ?? []).includes(id),
+          );
+          const insertedVisible = orderResponses.some((response) =>
+            response.ids.includes(
+              "quality-integration-order-inserted-after-snapshot",
+            ),
+          );
+          result.checks.push({
+            name: "integration-orders-cursor-pagination",
+            pageSizes: orderResponses
+              .slice(0, 2)
+              .map((response) => response.ids.length),
+            overlap,
+            asOf: orderResponses.slice(0, 2).map((response) => response.asOf),
+            insertedVisible,
+            domNodes: document.querySelectorAll(".integration-orders-panel *")
+              .length,
+          });
+          if (!firstOrderResponse || !secondOrderResponse) {
+            failures.push("integration orders cursor did not return two pages");
+          }
+          if (
+            (firstOrderResponse?.ids.length ?? 0) > 25 ||
+            (secondOrderResponse?.ids.length ?? 0) > 25
+          ) {
+            failures.push(
+              "integration orders cursor exceeded the 25-row UI page budget",
+            );
+          }
+          if (overlap.length > 0 || insertedVisible) {
+            failures.push(
+              "integration orders cursor duplicated rows or admitted an insert after asOf",
+            );
+          }
+          if (firstOrderResponse?.asOf !== secondOrderResponse?.asOf) {
+            failures.push(
+              "integration orders cursor changed asOf between pages",
+            );
+          }
+        }
+      }
+
+      const activityTab = document.querySelector(
+        '[data-integration-tab="activity"]',
+      );
+      if (!(activityTab instanceof HTMLAnchorElement)) {
+        failures.push("integration activity tab is not addressable");
+      } else {
+        const beforeActivity = requestLog.length;
+        activityTab.click();
+        await waitFor(() =>
+          requestLog.find(
+            (request, index) =>
+              index >= beforeActivity &&
+              request.path.endsWith("/runs") &&
+              request.search.includes("pagination=cursor"),
+          ),
+        );
+        await waitFor(() =>
+          requestLog.find(
+            (request, index) =>
+              index >= beforeActivity &&
+              request.path.endsWith("/reconciliation/issues") &&
+              request.search.includes("pagination=cursor"),
+          ),
+        );
+        await settle();
+        const activityRequests = requestLog
+          .slice(beforeActivity)
+          .filter((request) =>
+            request.path.startsWith(
+              "/api/integrations/connections/quality-ifood/",
+            ),
+          );
+        const hiddenJournalRequests = activityRequests.filter(
+          (request) =>
+            request.path.endsWith("/receipts") ||
+            request.path.endsWith("/commands") ||
+            request.path.startsWith("/api/webhook-endpoints"),
+        );
+        result.checks.push({
+          name: "integration-activity-cursor-budget",
+          requests: activityRequests.map(({ path, search }) => ({
+            path,
+            search,
+          })),
+          hiddenJournalRequests: hiddenJournalRequests.map(({ path }) => path),
+          pathname: globalThis.location.pathname,
+        });
+        if (activityRequests.length !== 2) {
+          failures.push(
+            `integration activity summary emitted ${activityRequests.length} request(s), expected 2`,
+          );
+        }
+        if (hiddenJournalRequests.length > 0) {
+          failures.push("inactive activity journals emitted requests");
+        }
+        if (
+          globalThis.location.pathname !==
+          "/app/integrations/quality-ifood/activity"
+        ) {
+          failures.push(
+            "integration activity tab did not update the deep link",
+          );
+        }
+
+        const nextRunsButton = document.querySelector(
+          ".integration-columns .integration-subpanel:first-child .integration-cursor-pager button:last-child",
+        );
+        if (
+          !(nextRunsButton instanceof HTMLButtonElement) ||
+          nextRunsButton.disabled
+        ) {
+          failures.push(
+            "integration runs fixture does not expose a next cursor page",
+          );
+        } else {
+          const beforeNextRuns = requestLog.length;
+          nextRunsButton.click();
+          await waitFor(() =>
+            requestLog.find(
+              (request, index) =>
+                index >= beforeNextRuns &&
+                request.path.endsWith("/runs") &&
+                request.search.includes("cursor="),
+            ),
+          );
+          await settle();
+          const runResponses = (
+            globalThis.__restaurantOsQuality?.cursorResponses ?? []
+          ).filter((response) => response.path.endsWith("/runs"));
+          const firstRun = runResponses[0];
+          const secondRun = runResponses[1];
+          const overlap = (firstRun?.ids ?? []).filter((id) =>
+            (secondRun?.ids ?? []).includes(id),
+          );
+          result.checks.push({
+            name: "integration-runs-cursor-pagination",
+            pageSizes: runResponses
+              .slice(0, 2)
+              .map((response) => response.ids.length),
+            overlap,
+            asOf: runResponses.slice(0, 2).map((response) => response.asOf),
+          });
+          if (!firstRun || !secondRun || overlap.length > 0) {
+            failures.push(
+              "integration runs cursor did not produce two disjoint pages",
+            );
+          }
+          if (firstRun?.asOf !== secondRun?.asOf) {
+            failures.push("integration runs cursor changed asOf between pages");
+          }
+        }
+      }
+
+      const overviewTab = document.querySelector(
+        '[data-integration-tab="overview"]',
+      );
+      if (overviewTab instanceof HTMLAnchorElement) {
+        overviewTab.click();
+        await settle();
+      }
+
+      const hubBackButton = document.querySelector(".integration-back-link");
+      if (hubBackButton instanceof HTMLButtonElement) {
+        hubBackButton.click();
+        await waitFor(
+          () => globalThis.location.pathname === "/app/integrations",
+        );
+        await settle();
+      }
+
+      const connectionButtons = document.querySelectorAll(
+        ".integration-list > button",
+      );
+      const unknownConnection = connectionButtons[1];
+      if (!(unknownConnection instanceof HTMLButtonElement)) {
+        failures.push("integration Hub fixture exposes no unknown provider");
+      } else {
+        unknownConnection.click();
+        await waitFor(
+          () =>
+            globalThis.location.pathname ===
+            "/app/integrations/quality-unknown/overview",
+        );
+        await settle();
+        const unknownTabs = Array.from(
+          document.querySelectorAll(".integration-tab-nav a"),
+        ).map((item) => item.getAttribute("data-integration-tab"));
+        const unsafeUnknownControls = document.querySelectorAll(
+          '[data-integration-tab="orders"], [data-integration-tab="catalog"], [data-integration-tab="store"], [data-integration-tab="reviews"]',
+        ).length;
+        result.checks.push({
+          name: "integration-unknown-provider-safe-fallback",
+          tabs: unknownTabs,
+          unsafeControls: unsafeUnknownControls,
+          pathname: globalThis.location.pathname,
+        });
+        if (unknownTabs.length !== 4 || unsafeUnknownControls !== 0) {
+          failures.push(
+            "unknown provider received unsafe provider-specific tabs",
+          );
+        }
+
+        const beforeInvalidDeepLink = requestLog.length;
+        globalThis.history.pushState(
+          { restaurantOsDashboard: true },
+          "",
+          "/app/integrations/quality-unknown/orders",
+        );
+        globalThis.dispatchEvent(
+          new PopStateEvent("popstate", {
+            state: { restaurantOsDashboard: true },
+          }),
+        );
+        await waitFor(
+          () =>
+            globalThis.location.pathname ===
+            "/app/integrations/quality-unknown/overview",
+        );
+        await settle();
+        const invalidDeepLinkRequests = requestLog
+          .slice(beforeInvalidDeepLink)
+          .filter((request) => request.path.startsWith("/api/orders"));
+        result.checks.push({
+          name: "integration-incompatible-deep-link-canonicalization",
+          pathname: globalThis.location.pathname,
+          unexpectedOrderRequests: invalidDeepLinkRequests.map(
+            ({ path, search }) => ({ path, search }),
+          ),
+        });
+        if (invalidDeepLinkRequests.length > 0) {
+          failures.push(
+            "incompatible integration deep link emitted order requests",
+          );
+        }
+      }
+
+      const beforeMissingConnection = requestLog.length;
+      globalThis.history.pushState(
+        { restaurantOsDashboard: true },
+        "",
+        "/app/integrations/quality-missing/orders",
+      );
+      globalThis.dispatchEvent(
+        new PopStateEvent("popstate", {
+          state: { restaurantOsDashboard: true },
+        }),
+      );
+      await waitFor(() => globalThis.location.pathname === "/app/integrations");
+      await settle();
+      const missingConnectionRequests = requestLog
+        .slice(beforeMissingConnection)
+        .filter(
+          (request) =>
+            request.path.includes("quality-missing") ||
+            request.path === "/api/orders/summary",
+        );
+      const missingActiveConnection = Boolean(
+        document.querySelector(".integration-list > button.is-active"),
+      );
+      result.checks.push({
+        name: "integration-missing-connection-canonicalization",
+        pathname: globalThis.location.pathname,
+        activeConnection: missingActiveConnection,
+        unexpectedRequests: missingConnectionRequests.map(
+          ({ path, search }) => ({
+            path,
+            search,
+          }),
+        ),
+      });
+      if (missingActiveConnection || missingConnectionRequests.length > 0) {
+        failures.push(
+          "missing integration deep link selected a connection or emitted scoped requests",
+        );
+      }
+
+      // Two same-origin app instances prove both false and error fallbacks.
+      // The response stays pending first: while the server decision is
+      // unresolved, no Integration tree or request fan-out may mount.
+      const legacyCases = [];
+      for (const flagCase of [
+        { label: "false", status: 200 },
+        { label: "error", status: 500 },
+      ]) {
+        const legacyFrame = document.createElement("iframe");
+        legacyFrame.title = `Integration legacy feature-flag ${flagCase.label}`;
+        legacyFrame.src = `/app/integrations/quality-ifood/orders#quality-legacy-pending-${flagCase.label}`;
+        legacyFrame.style.cssText =
+          "position:fixed;left:-20000px;top:0;width:1280px;height:800px;opacity:0;pointer-events:none";
+        document.body.appendChild(legacyFrame);
+        const pendingWindow = await waitFor(() => {
+          const candidate = legacyFrame.contentWindow;
+          const requests = candidate?.__restaurantOsQuality?.requests ?? [];
+          return typeof candidate?.__resolveQualityFeatureFlags ===
+            "function" &&
+            requests.some(
+              (request) => request.path === "/api/feature-flags/effective",
+            )
+            ? candidate
+            : null;
+        }, 8_000);
+        if (!pendingWindow) {
+          failures.push(
+            `integration ${flagCase.label} flag fixture never entered pending`,
+          );
+          legacyFrame.remove();
+          continue;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        const pendingRequests =
+          pendingWindow.__restaurantOsQuality?.requests ?? [];
+        const prematureIntegrationRequests = pendingRequests.filter(
+          (request) =>
+            request.path.startsWith("/api/integrations") ||
+            request.path.startsWith("/api/webhook") ||
+            request.path.startsWith("/api/orders"),
+        );
+        const prematureShell =
+          pendingWindow.document.querySelector(".integration-shell");
+        if (prematureIntegrationRequests.length > 0 || prematureShell) {
+          failures.push(
+            `integration ${flagCase.label} fallback mounted or fetched while flag was pending`,
+          );
+        }
+        pendingWindow.__resolveQualityFeatureFlags(flagCase.status);
+
+        const legacyWindow = await waitFor(() => {
+          const candidate = legacyFrame.contentWindow;
+          return candidate?.document.querySelector(
+            ".integration-shell.is-legacy .integration-detail",
+          )
+            ? candidate
+            : null;
+        }, 8_000);
+        if (!legacyWindow) {
+          const diagnostics = {
+            pathname: legacyFrame.contentWindow?.location.pathname,
+            body:
+              legacyFrame.contentWindow?.document.body?.innerText?.slice(
+                0,
+                300,
+              ) ?? "",
+            requests:
+              legacyFrame.contentWindow?.__restaurantOsQuality?.requests ?? [],
+            runtimeErrors:
+              legacyFrame.contentWindow?.__restaurantQuality?.runtimeErrors ??
+              [],
+          };
+          failures.push(
+            `integration ${flagCase.label} flag fallback did not mount: ${JSON.stringify(diagnostics)}`,
+          );
+          legacyFrame.remove();
+          continue;
+        }
+        const legacyRequests =
+          legacyWindow.__restaurantOsQuality?.requests ?? [];
+        await waitFor(
+          () =>
+            legacyRequests.some((request) => request.path.endsWith("/runs")) &&
+            legacyRequests.some((request) =>
+              request.path.endsWith("/reconciliation/issues"),
+            ),
+          5_000,
+        );
+        const legacyDocument = legacyWindow.document;
+        const legacyCursorRequests = legacyRequests.filter(
+          (request) =>
+            request.search.includes("pagination=cursor") ||
+            request.path.endsWith("/receipts") ||
+            request.path.endsWith("/commands") ||
+            request.path === "/api/orders/summary",
+        );
+        const legacyRunRequests = legacyRequests.filter(
+          (request) =>
+            (request.path.endsWith("/runs") ||
+              request.path.endsWith("/reconciliation/issues")) &&
+            !request.search.includes("pagination=cursor"),
+        );
+        const legacyFlagRequests = legacyRequests.filter(
+          (request) => request.path === "/api/feature-flags/effective",
+        );
+        const legacyState = {
+          flagCase: flagCase.label,
+          pathname: legacyWindow.location.pathname,
+          pendingIntegrationRequestCount: prematureIntegrationRequests.length,
+          activeConnection: Boolean(
+            legacyDocument.querySelector(
+              ".integration-list > button.is-active",
+            ),
+          ),
+          continuousActions: Boolean(
+            legacyDocument.querySelector(".integration-actions"),
+          ),
+          tabCount: legacyDocument.querySelectorAll(".integration-tab-nav a")
+            .length,
+          legacyRunRequestCount: legacyRunRequests.length,
+          cursorRequests: legacyCursorRequests.map(({ path, search }) => ({
+            path,
+            search,
+          })),
+          flagRequestCount: legacyFlagRequests.length,
+        };
+        legacyCases.push(legacyState);
+        if (legacyState.pathname !== "/app/integrations") {
+          failures.push(
+            `integration ${flagCase.label} fallback did not canonicalize the V2 deep link (${legacyState.pathname})`,
+          );
+        }
+        if (
+          !legacyState.activeConnection ||
+          !legacyState.continuousActions ||
+          legacyState.tabCount !== 0
+        ) {
+          failures.push(
+            `integration ${flagCase.label} fallback did not preserve the continuous legacy workspace`,
+          );
+        }
+        const expectedFlagRequests = flagCase.status === 200 ? 1 : 2;
+        if (
+          legacyState.legacyRunRequestCount !== 2 ||
+          legacyState.cursorRequests.length > 0 ||
+          legacyState.flagRequestCount !== expectedFlagRequests
+        ) {
+          failures.push(
+            `integration ${flagCase.label} fallback emitted cursor/V2 requests or an invalid flag request count`,
+          );
+        }
+        legacyFrame.remove();
+      }
+      result.checks.push({
+        name: "integration-legacy-flag-fallback",
+        cases: legacyCases,
+      });
+    }
+  }
+
   if (pathname === "/app/cash") {
     await auditDialogLifecycle({
       name: "cash-open",
@@ -6114,7 +7100,10 @@ function isPng(value) {
   );
 }
 
-async function auditStructuralBaseline(results, { baselinePath, update }) {
+async function auditStructuralBaseline(
+  results,
+  { baselinePath, update, merge = false },
+) {
   const baselineLabel = relative(root, baselinePath).replaceAll("\\", "/");
   const entries = Object.fromEntries(
     results
@@ -6132,14 +7121,46 @@ async function auditStructuralBaseline(results, { baselinePath, update }) {
       })
       .sort(([left], [right]) => left.localeCompare(right)),
   );
+  let manifestEntries = entries;
+  if (update && merge) {
+    if (!existsSync(baselinePath)) {
+      return {
+        failures: [
+          `cannot merge scoped structural baseline because ${baselineLabel} is missing`,
+        ],
+        summary: {
+          mode: "missing",
+          path: baselineLabel,
+          entries: 0,
+        },
+      };
+    }
+    try {
+      const existing = JSON.parse(await readFile(baselinePath, "utf8"));
+      manifestEntries = mergeStructuralBaselineEntries(existing, entries);
+    } catch (error) {
+      return {
+        failures: [
+          `cannot merge scoped structural baseline at ${baselineLabel}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        ],
+        summary: { mode: "invalid", path: baselineLabel, entries: 0 },
+      };
+    }
+  }
+
   const manifest = {
     version: 2,
     purpose:
       "Cross-machine Chromium structural and visual-geometry baseline for the full multi-viewport browser quality matrix.",
     screenshotPolicy:
       "PNG SHA-256 values are diagnostic evidence only; pixel hashes do not block cross-OS builds.",
-    updateCommand: "pnpm check:web:browser:update",
-    entries,
+    updateCommand:
+      requestedTheme === "dark"
+        ? "pnpm check:web:browser:dark:update"
+        : "pnpm check:web:browser:update",
+    entries: manifestEntries,
   };
 
   if (update) {
@@ -6152,9 +7173,10 @@ async function auditStructuralBaseline(results, { baselinePath, update }) {
     return {
       failures: [],
       summary: {
-        mode: "updated",
+        mode: merge ? "merged" : "updated",
         path: baselineLabel,
-        entries: Object.keys(entries).length,
+        entries: Object.keys(manifestEntries).length,
+        updatedEntries: Object.keys(entries).length,
         updateCommand: manifest.updateCommand,
         screenshotPolicy: manifest.screenshotPolicy,
       },

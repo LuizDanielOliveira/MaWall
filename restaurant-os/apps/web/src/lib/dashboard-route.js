@@ -22,6 +22,7 @@ export const DASHBOARD_SECTION_IDS = Object.freeze([
   "delivery",
   "ai",
   "settings",
+  "help",
 ]);
 
 export const DASHBOARD_REPORT_IDS = Object.freeze([
@@ -41,8 +42,20 @@ export const DASHBOARD_REPORT_IDS = Object.freeze([
   "reservations",
 ]);
 
+export const DASHBOARD_INTEGRATION_TABS = Object.freeze([
+  "overview",
+  "orders",
+  "store",
+  "catalog",
+  "reviews",
+  "activity",
+  "health",
+  "settings",
+]);
+
 const DASHBOARD_SECTIONS = new Set(DASHBOARD_SECTION_IDS);
 const DASHBOARD_REPORTS = new Set(DASHBOARD_REPORT_IDS);
+const DASHBOARD_INTEGRATIONS = new Set(DASHBOARD_INTEGRATION_TABS);
 
 function decodePathSegment(value) {
   try {
@@ -72,6 +85,14 @@ export function parseDashboardRoute(pathname) {
     const id = decodePathSegment(segments[2]);
     return id && DASHBOARD_REPORTS.has(id)
       ? { section, entity: { type: "report", id } }
+      : null;
+  }
+
+  if (segments.length === 4 && section === "integrations") {
+    const id = decodePathSegment(segments[2]);
+    const tab = decodePathSegment(segments[3]);
+    return id && tab && DASHBOARD_INTEGRATIONS.has(tab)
+      ? { section, entity: { type: "integration", id, tab } }
       : null;
   }
 
@@ -111,6 +132,10 @@ export function dashboardReportPath(reportId) {
 
 export function dashboardSettingsPath(panelId) {
   return `${dashboardSectionPath("settings")}/${encodeURIComponent(panelId)}`;
+}
+
+export function dashboardIntegrationPath(publicId, tab = "overview") {
+  return `${dashboardSectionPath("integrations")}/${encodeURIComponent(publicId)}/${encodeURIComponent(tab)}`;
 }
 
 /**

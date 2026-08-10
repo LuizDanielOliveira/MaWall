@@ -106,6 +106,9 @@ test("as âncoras batem com o catálogo publicado", async () => {
 });
 
 test("detecta chave crua de i18n vazando na tela", () => {
+  assert.deepEqual(detectRawI18nKeys("help.drawerTitle"), [
+    "help.drawerTitle",
+  ]);
   assert.deepEqual(detectRawI18nKeys("waiter.detail.openTable"), [
     "waiter.detail.openTable",
   ]);

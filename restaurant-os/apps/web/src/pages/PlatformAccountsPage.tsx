@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
 import { BackgroundJobsDeadLetterPanel } from "../components/platform/BackgroundJobsDeadLetterPanel";
+import { StandaloneHelpEntry } from "../components/help/StandaloneHelpEntry";
 import {
   PlatformTenantImpactPanel,
   PlatformTenantIntegrationPanel,
@@ -777,6 +778,11 @@ export function PlatformAccountsPage() {
           </div>
         </div>
         <div className="pc-cmdbar-right">
+          <StandaloneHelpEntry
+            audience="platform"
+            pageId="platform.accounts"
+            compact
+          />
           <span className="pc-region">
             <span className="pc-region-dot" />
             {t("platformPage.accounts.region")}

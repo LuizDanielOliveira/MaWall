@@ -19,6 +19,7 @@ export const DASHBOARD_SECTION_IDS: readonly [
   "delivery",
   "ai",
   "settings",
+  "help",
 ];
 
 export type DashboardSection = (typeof DASHBOARD_SECTION_IDS)[number];
@@ -42,12 +43,26 @@ export const DASHBOARD_REPORT_IDS: readonly [
 
 export type DashboardReport = (typeof DASHBOARD_REPORT_IDS)[number];
 
+export const DASHBOARD_INTEGRATION_TABS: readonly [
+  "overview",
+  "orders",
+  "store",
+  "catalog",
+  "reviews",
+  "activity",
+  "health",
+  "settings",
+];
+
+export type IntegrationTab = (typeof DASHBOARD_INTEGRATION_TABS)[number];
+
 export type DashboardRoute = {
   section: DashboardSection;
   entity:
     | { type: "table"; id: string }
     | { type: "report"; id: DashboardReport }
     | { type: "settings"; id: "subscription" }
+    | { type: "integration"; id: string; tab: IntegrationTab }
     | null;
 };
 
@@ -59,6 +74,10 @@ export function dashboardTablePath(
 ): string;
 export function dashboardReportPath(reportId: DashboardReport): string;
 export function dashboardSettingsPath(panelId: "subscription"): string;
+export function dashboardIntegrationPath(
+  publicId: string,
+  tab?: IntegrationTab,
+): string;
 
 export type DashboardTableSelectionReconciliation =
   | { action: "preserve" }

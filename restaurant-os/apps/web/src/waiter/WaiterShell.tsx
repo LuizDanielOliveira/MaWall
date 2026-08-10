@@ -18,6 +18,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/auth-context";
 import { haptic, hapticsEnabled, setHapticsEnabled } from "../lib/haptics";
 import { useRealtime } from "../realtime/RealtimeProvider";
+import { StandaloneHelpEntry } from "../components/help/StandaloneHelpEntry";
 import {
   clearDroppedCount,
   flushOfflineQueue,
@@ -152,6 +153,7 @@ export function WaiterShell() {
         </div>
 
         <div className="wt-header-actions">
+          <StandaloneHelpEntry audience="waiter" compact />
           {/* Volatil como o aviso la embaixo: o selo troca de estado sozinho
               (`is-syncing` <-> `is-degraded`) sem ninguem tocar em nada. */}
           <button

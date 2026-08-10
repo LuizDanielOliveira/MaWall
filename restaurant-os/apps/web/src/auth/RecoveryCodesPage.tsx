@@ -8,6 +8,7 @@ import {
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "./auth-context";
+import { StandaloneHelpEntry } from "../components/help/StandaloneHelpEntry";
 
 export function RecoveryCodesPage() {
   const { recoveryCodes, acknowledgeRecoveryCodes } = useAuth();
@@ -36,6 +37,12 @@ export function RecoveryCodesPage() {
 
   return (
     <main className="mfa-recovery-shell" data-ui-version="2">
+      <StandaloneHelpEntry
+        audience="anonymous"
+        pageId="auth.set-password"
+        compact
+        className="auth-help-entry"
+      />
       <section className="mfa-recovery-card" aria-labelledby="recovery-title">
         <div className="mfa-recovery-icon" aria-hidden="true">
           <ShieldCheck size={28} />

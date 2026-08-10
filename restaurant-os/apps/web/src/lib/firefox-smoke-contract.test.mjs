@@ -68,12 +68,14 @@ test("todo seletor do smoke de Firefox tambem existe no gate de Chromium", () =>
  * rota, o motivo declarado no cabecalho deixa de valer em silencio: cada uma
  * cobre um subsistema que nenhuma outra cobre.
  */
-test("o subconjunto cobre os cinco subsistemas declarados no cabecalho", () => {
+test("o subconjunto cobre os sete subsistemas declarados no cabecalho", () => {
   for (const path of [
     "/login",
     "/app/overview",
     "/app/floor",
     "/app/orders",
+    "/app/integrations",
+    "/app/help",
     "/waiter/tables",
   ]) {
     assert.ok(

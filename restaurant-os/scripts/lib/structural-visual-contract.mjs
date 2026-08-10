@@ -23,6 +23,32 @@ const longFlowThreshold = 1_024;
 
 const sameJson = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
+const isRecord = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * Replaces only the entries measured by an explicitly scoped browser run.
+ *
+ * A partial run must never manufacture a new baseline or discard evidence for
+ * routes it did not execute. The caller still owns schema metadata and disk
+ * writes; this pure boundary only validates and deterministically merges the
+ * entry map.
+ */
+export function mergeStructuralBaselineEntries(baseline, replacements) {
+  if (baseline?.version !== 2 || !isRecord(baseline.entries)) {
+    throw new Error("STRUCTURAL_BASELINE_SCHEMA_UNSUPPORTED");
+  }
+  if (!isRecord(replacements) || Object.keys(replacements).length === 0) {
+    throw new Error("STRUCTURAL_BASELINE_EMPTY_REPLACEMENTS");
+  }
+
+  return Object.fromEntries(
+    Object.entries({ ...baseline.entries, ...replacements }).sort(
+      ([left], [right]) => left.localeCompare(right),
+    ),
+  );
+}
+
 function geometryTolerance(axis, expectedRect, actualRect, context) {
   const baseTolerance = crossPlatformGeometryTolerance[axis];
   // Font rasterization can accumulate a few quantized line-height steps on

@@ -72,10 +72,14 @@ test("mobile bottom bar replaces the drawer and background locks under modal sur
   assert.match(bottomBar, /grid-template-columns:\s*repeat\(5,/);
   assert.match(bottomBar, /safe-area-inset-bottom/);
 
-  // Superfícies modais (palette/central) tiram o fundo da árvore de a11y.
+  // Todas as superfícies modais, inclusive Help, tiram o fundo da árvore.
   assert.match(
     appShellSource,
-    /const backgroundBlocked = paletteOpen \|\| modulesOpen/,
+    /const effectiveHelpOpen\s*=\s*helpEnabled\s*&&\s*helpOpen/,
+  );
+  assert.match(
+    appShellSource,
+    /const backgroundBlocked\s*=\s*paletteOpen\s*\|\|\s*modulesOpen\s*\|\|\s*flyoutOpen\s*\|\|\s*effectiveHelpOpen/,
   );
   assert.equal(
     appShellSource.match(/inert=\{backgroundBlocked \? true : undefined\}/g)
