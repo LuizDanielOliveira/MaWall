@@ -250,7 +250,7 @@ describe('WebhookDeliveryService lifecycle', () => {
       expect.objectContaining({
         take: 26,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        where: expect.objectContaining({
+        where: {
           tenantId: 'tenant-1',
           branchId: 'branch-1',
           endpointId: 'endpoint-1',
@@ -264,7 +264,7 @@ describe('WebhookDeliveryService lifecycle', () => {
               ],
             },
           ],
-        }),
+        },
       }),
     );
   });

@@ -14,6 +14,7 @@ import {
   ProviderCommandType,
 } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
+import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
 import { ChannelOrderReviewService } from './channel-order-review.service';
@@ -36,8 +37,12 @@ describe('channel order review (database)', () => {
   let barStationId: string;
   let userId: string;
 
-  const user = () =>
-    ({ sub: userId, tenantId, branchId, email: 'op@test.local' }) as any;
+  const user = (): JwtPayload => ({
+    sub: userId,
+    tenantId,
+    branchId,
+    email: 'op@test.local',
+  });
 
   beforeAll(async () => {
     const connectionString = process.env.DATABASE_URL;

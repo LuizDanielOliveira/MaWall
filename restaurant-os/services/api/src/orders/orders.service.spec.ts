@@ -171,11 +171,11 @@ describe('OrdersService workflow guards', () => {
       expect.objectContaining({
         take: 26,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        where: expect.objectContaining({
+        where: {
           tenantId: 'tenant-1',
           branchId: 'branch-1',
           AND: [
-            expect.objectContaining({
+            {
               tenantId: 'tenant-1',
               branchId: 'branch-1',
               origin: OrderOrigin.IFOOD,
@@ -186,7 +186,7 @@ describe('OrdersService workflow guards', () => {
                   },
                 },
               },
-            }),
+            },
             {
               AND: [
                 { createdAt: { lte: asOf } },
@@ -199,7 +199,7 @@ describe('OrdersService workflow guards', () => {
               ],
             },
           ],
-        }),
+        },
       }),
     );
   });

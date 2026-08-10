@@ -69,32 +69,30 @@ describe('AdapterRegistryService', () => {
 
   it('publishes the typed iFood setup and tab capabilities', () => {
     const registry = new AdapterRegistryService([adapter('ifood', 1)]);
+    const [manifest] = registry.list();
 
-    expect(registry.list()).toEqual([
-      expect.objectContaining({
-        provider: 'ifood',
-        displayName: 'iFood',
-        capabilities: [
-          'orders',
-          'store',
-          'catalog',
-          'reviews',
-          'activity',
-          'health',
-          'settings',
-        ],
-        setupSchema: expect.objectContaining({
-          version: 1,
-          fields: expect.arrayContaining([
-            expect.objectContaining({
-              key: 'clientSecret',
-              type: 'secret',
-              configTarget: 'secret',
-            }),
-          ]),
-        }),
-      }),
-    ]);
+    expect(manifest).toMatchObject({
+      provider: 'ifood',
+      displayName: 'iFood',
+      capabilities: [
+        'orders',
+        'store',
+        'catalog',
+        'reviews',
+        'activity',
+        'health',
+        'settings',
+      ],
+      setupSchema: { version: 1 },
+    });
+    expect(
+      manifest?.setupSchema.fields.some(
+        (field) =>
+          field.key === 'clientSecret' &&
+          field.type === 'secret' &&
+          field.configTarget === 'secret',
+      ),
+    ).toBe(true);
   });
 
   it('fails closed when a stored contract is not deployed', () => {
