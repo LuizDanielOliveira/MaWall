@@ -315,3 +315,264 @@ código** — nenhuma linha depende de terceiro.
 
 **Definição de pronto de cada frente:** o teste descrito na linha "Prova" existe,
 falha antes da mudança e passa depois — medido pelo comando, não pelo argumento.
+
+---
+
+## 8. Costura entre os dois planos
+
+```yaml
+natureza: seção idêntica nos dois documentos (plano-entregas-e-link-publico.md e plano-link-publico.md)
+precedência: quando esta seção contradiz o corpo de qualquer um dos dois planos, esta seção vence — foi escrita depois, contra o código
+verificado_em: 2026-08-10
+```
+
+Os dois planos foram escritos em paralelo e **descrevem sete vezes o mesmo
+trabalho com nomes diferentes**. Esta seção não acrescenta escopo: ela diz onde
+eles se tocam, que decisões precisam ter uma resposta só, e em que ordem
+executar para ninguém refazer o que o outro já fez. Onde não há acoplamento, ela
+também diz isso — a §8.6 existe para impedir que se invente dependência onde não
+há.
+
+### 8.1 O mesmo trabalho com dois nomes
+
+| Entregas | Link público | O que é, de fato | Item canônico | O que sobra para o espelho |
+| --- | --- | --- | --- | --- |
+| **F1** | **C3(b)** | uma rota de cancelamento + uma de desatribuição, uma permissão, duas colunas | **F1** — carrega a exclusão mútua com a corrida do parceiro (`DELIVERY_PARTNER_DRIVER_LIVE`) e o irmão `unassign`, que C3 não tem | C3 fica com **(a)** a rota pública `POST /t/:token/cancel` e **(c)** a propagação do cancelamento do pedido interno para a corrida na mesma transação — nenhum dos dois existe em F1 |
+| **F2** | **B1 + B2 + B3** | token na URL, jornada projetada, motivo da recusa | **B1/B2/B3** — são três frentes com prova separada, contra uma frente única em F2 | F2 vira a referência de que o **mapeador é um módulo puro** (`public-store/public-order-tracking.ts`), detalhe que B2 não fixa e que decide se o domínio vaza numa refatoração futura |
+| **F3** | **A4** | um medidor de distância, dois chamadores (link e balcão) | **F3** — declara a decisão de custo que A4 omite (ver K6) | A4 vira referência |
+| **F4** | **A2** | separar distância **cobrada** de distância **de planejamento** | **F4** — duas colunas e a regra de imutabilidade | A2 vira referência; a regra de escrita de A2 está errada (ver K1) |
+| **F5** | **A3** | congelar `promisedAt`/`promisedDeadlineAt` (colunas já existem, **sem migração**) | **F5** — módulo puro e os **três** criadores (balcão, link, canal) | A3 contribui a janela de **retirada** no pedido, que F5 não cobre |
+| **F7** | **A5** | `RealtimeModule` no `DeliveryModule` + emissão pós-commit | **F7** — confirma que `delivery.updated` já existe e que o roteador do front já invalida `delivery.*` | A5 contribui o quinto ponto: `delivery.created` no aceite do link |
+| **F9** | **C2** | o toggle `publicOrderAutoAccept` para de mentir | **decisão do dono** (K5) — os dois planos escolhem saídas opostas | — |
+
+**Regra de execução.** O item canônico é o que vira PR. A frente-espelho vira uma
+linha de referência no plano irmão, **não** um segundo PR. Duas pessoas
+implementando F4 e A2 produzem duas migrações da mesma tabela.
+
+**F8(a) e A1 parecem o oitavo par e não são.** F8(a) é a coordenada da **filial**
+faltando no despacho; A1 é a coordenada do **cliente** faltando no aceite.
+Coordenada diferente, momento diferente, arquivo diferente. Ver §8.6.
+
+### 8.2 As sete decisões que precisam ser a mesma nos dois
+
+#### K1 — O que `distanceMeters` significa, e quem pode escrever depois da criação
+
+*Hoje os dois divergem.* F4 diz: imutável depois de preenchido, e o despacho só
+escreve quando está `null`. A2 diz: "`distanceMeters` passa a ter um único momento
+de escrita depois da criação: **o despacho**".
+
+*Não pode ser os dois.* `delivery.service.ts:1161` escreve `distanceMeters` no
+despacho **sem condição** sobre o valor anterior. Sob a regra de A2, a distância
+cobrada do cliente do link sobrevive ao `assign` e morre no `dispatch` — apenas
+mais tarde. A prova que A2 propõe (criar com 4200 → atribuir → reler) **passa**
+nesse cenário e mesmo assim o dado se perde no clique seguinte. Sob a regra de
+F4, o invariante do §2.3 do plano do link ("o número que o cliente pagou nunca é
+sobrescrito por estimativa") se sustenta.
+
+*Resolução.* Vale F4: `distanceMeters` = **o que foi cobrado/medido na criação**,
+imutável quando não nulo; o despacho escreve só no caso `null` (pedido de balcão
+sem cotação prévia). Três coisas ficam decididas junto, porque saem na mesma
+migração:
+
+1. **Duas colunas ou uma.** F4 pede `plannedLegMeters` **e** `plannedEtaMinutes`;
+   A2 pede só `plannedLegMeters` e deixa o otimizador continuar escrevendo
+   `etaMinutes`. Escolher: `etaMinutes` da `DeliveryOrder` continua sendo o do
+   despacho (rota real) ou passa a ser o do planejamento? A resposta muda o
+   denominador de F5, então tem de ser a mesma nos dois.
+2. **Onde vai a medição real do despacho de um pedido do link.** Com
+   `distanceMeters` travado, o número que o despacho mede (`route.distanceMeters`)
+   não tem coluna. Ou vai para `plannedLegMeters`, ou o pedido do link nunca terá
+   ida medida. Decidir explicitamente — o silêncio aqui reabre exatamente o
+   buraco que a frente fecha.
+3. **O que `courierSummary` soma.** F4 propõe `distanceMeters ?? plannedLegMeters`
+   com rótulo de origem. Isso significa que, para pedido do link, o relatório de
+   quilometragem do entregador passa a somar **distância cobrada**, não distância
+   rodada. É aceitável, é a melhor aproximação disponível, e precisa estar escrito
+   na tela — não descoberto por quem for pagar o entregador (a parede do acerto
+   financeiro, §5 do plano de entregas).
+
+#### K2 — Uma fórmula de promessa, com o instante-base parametrizado
+
+*Hoje os dois divergem.* F5: `agora + preparo máximo da filial + tempo estimado
+de rota + folga da zona`, em módulo puro, escrita nos **três** criadores. A3:
+`now + prepMinutesMax + etaMinutes da cotação`, em dois criadores, mais a janela
+de retirada no pedido.
+
+*Resolução.* Fórmula única no módulo puro de F5, com os termos de A3 (o
+`etaMinutes` vem da cotação assinada quando ela existe) e a folga da zona como
+termo explícito — se a folga for zero por padrão, que seja zero declarado, não
+ausente. Os três criadores de F5 valem: deixar o canal de fora cria a terceira
+origem divergente que a própria A3 diz querer evitar. E **um detalhe que custa
+uma linha agora e uma refatoração depois**: a assinatura recebe `baseInstant`, não
+`now`. O pedido agendado (**D2**) tem promessa contada a partir da janela, não do
+envio; se a fórmula nascer amarrada a `now`, D2 reabre F5.
+
+#### K3 — O vocabulário público da jornada e a allow-list de `GET /t/:token`
+
+*Hoje os dois divergem em três pontos.* (a) F2 define seis estados
+(`RECEBIDO | ACEITO | EM_PREPARO | SAIU_PARA_ENTREGA | ENTREGUE | RECUSADO`);
+B2 define sete, com `PRONTO` e `PRONTO PARA RETIRAR`. (b) F2 proíbe
+explicitamente coordenada na resposta; B2 quer a **rota simulada honesta**
+(`geo-sim.ts`) na tela do cliente — e a própria allow-list de B2.3 proíbe
+coordenada, ou seja, o §B2 se contradiz internamente. (c) A prova de B2 é
+`expect(Object.keys(body)).toEqual([...])`: **conjunto exato**. Duas listas
+diferentes não convivem — a segunda a entrar quebra o teste da primeira.
+
+*Resolução proposta, com a decisão do dono isolada.* O enum de B2 vale (`PRONTO`
+é um estado que o cliente sente, principalmente na retirada). A allow-list de F2
+vale na primeira passada: **sem geometria, sem coordenada, sem entregador**. O
+mapa na tela do cliente é uma decisão separada e do dono, porque a razão escrita
+no código (`public-store.controller.ts:294-297`: o link circula em grupo de
+família) não muda de valor quando o dado é simulado — quem tem o link passa a ver
+para onde a moto está indo. Se a decisão for "quero o mapa", a allow-list ganha
+uma linha nova e a §3 do plano do link (regra de porta, item 6) ganha uma exceção
+declarada, nunca silenciosa. Uma allow-list, num arquivo, com um teste de
+conjunto exato.
+
+#### K4 — Uma permissão, uma migração, uma regra de dinheiro no cancelamento
+
+Os dois planos criam `delivery.cancel` em `auth/rbac-catalog.ts:111-143` e colunas
+de cancelamento em `DeliveryOrder`. União obrigatória, porque cada um tem uma
+regra que o outro não tem:
+
+- de F1: recusa quando `settledAt != null`; recusa com `DELIVERY_PARTNER_DRIVER_LIVE`
+  quando há `ChannelDriverRequest` vivo; `unassign` como rota irmã (porque
+  `AssignDeliveryDto` é `@IsNotEmpty` e não aceita nulo); liberação do entregador
+  pela mesma regra de `confirmReturn:1613-1630`;
+- de C3: conta já paga exige **estorno pelo caminho canônico do caixa** (não a
+  baixa, que exige receber dinheiro); a entrega volta com a mercadoria;
+  cancelamento do pedido interno propaga para a corrida na mesma transação.
+
+A regra de dinheiro de C3 é a que falta em F1 e é a que decide se a frente é
+segura: sem ela, "cancelar" numa conta paga é um caminho novo para dinheiro sumir.
+
+#### K5 — Auto-aceite: ligar ou remover (não pode ficar nos dois estados)
+
+F9 diz: enquanto a decisão do dono não vier, **remove-se** o toggle, porque um
+toggle que mente é pior que um recurso ausente. C2 diz: **implementa-se** com
+travas (só retirada; entrega espera A1; horário, teto de valor, troco,
+`publicOrderHourlyCap`; qualquer trava reprovada cai para a fila humana, nunca
+recusa sozinha). São estados terminais mutuamente exclusivos do mesmo campo e da
+mesma tela (`StorefrontPanel.tsx`).
+
+*O que muda conforme a resposta:* se for **implementar**, a frente ganha
+dependência de C1 (horário) e de A1, que F9 não tem — sai da onda 2 e vai para a
+onda 7. Se for **remover**, C1 perde um consumidor e nada mais é afetado. As duas
+saídas exigem o mesmo PR mínimo: **o toggle para de mentir**. O que não pode é o
+plano de entregas remover e o do link implementar.
+
+#### K6 — Onde mora o medidor de distância compartilhado
+
+F3 põe em `delivery/delivery-distance.service.ts` (o módulo de entregas é o
+dono); A4 diz que o balcão consome o `measure()` extraído de
+`public-store/delivery-quote.service.ts`. A seta já existe no código e aponta para
+um lado só: `public-store.module.ts:5` importa `RoutingProvider` de
+`../delivery/routing-provider`. **Vale F3** — inverter a seta faria o módulo de
+entregas depender do storefront para cotar uma entrega de balcão.
+
+Duas cláusulas de F3 precisam ser copiadas para A4, senão a frente muda de custo
+sem ninguém decidir:
+
+- **a lista de candidatos do `searchAddress` (`:1939-1979`) continua em haversine.**
+  A4 inclui essa faixa entre os arquivos de destino; cotar por rua cada candidato
+  multiplica chamadas ao roteirizador por tecla digitada, e a fatura é a mesma
+  parede de cota do §5;
+- **o medidor compartilhado não sabe o que é cupom.** D1 aplica desconto na camada
+  do storefront, acima do medidor. Um medidor que conhece cupom leva desconto para
+  a cotação do balcão.
+
+#### K7 — As duas listas de "o que não vai ser feito" se contradizem em três pontos
+
+| Ponto | Plano de entregas §6 | Plano do link | Resolução proposta |
+| --- | --- | --- | --- |
+| Identidade/histórico do cliente | item 9: **não** — é CRM e cria base de dados pessoais que hoje não existe | **D3**: faz — `localStorage` no dispositivo **e** upsert em `Customer` no aceite | As duas metades de D3 não são a mesma coisa. A metade **no dispositivo** não cria base nenhuma e não contradiz o item 9 — fica. A metade **`Customer` no servidor** cria exatamente a base recusada: é decisão do dono, e o §6.9 deve nomeá-la em vez de recusar em bloco |
+| Cupom, frete grátis, agendado | item 10: **não** — "sem política definida pelo dono, não há o que codificar" | **D1** e **D2**: fazem | O item 10 está certo na condição e errado na conclusão: o Bloco D **é** o plano comercial que o item 10 diz não existir. O §6.10 passa a apontar para o Bloco D, mantendo a condição — a política de desconto é decisão do dono, não linha de código |
+| Pagamento online | §5: destrava tudo; "o que NÃO espera por ela: **nada** — não construir meio caminho de pagamento" | §5: "fica pronto do nosso lado antes: modelar `PaymentCharge` sem `Bill` obrigatório e mover o flag para `BranchSettings`" | Vale a regra do plano de entregas. Uma coluna afrouxada sem consumidor é a mesma patologia que os dois planos denunciam em `publicOrderAutoAccept` e em `mayCreateBilling`: schema que existe e não faz nada |
+
+### 8.3 Artefatos de valor único (onde o merge conflita mecanicamente)
+
+Arquivos que **não** aceitam duas edições paralelas, porque a asserção é de
+conjunto inteiro ou porque o valor é um número só:
+
+| Artefato | Quem pode tocar | Regra |
+| --- | --- | --- |
+| `prisma/schema.prisma` model `DeliveryOrder` + migração | F4/A2 (colunas de planejamento) e F1/C3 (cancelamento) | **uma migração só**, escrita uma vez, carregando os dois conjuntos de colunas. Duas migrações da mesma tabela em branches paralelos é conflito garantido |
+| `auth/route-authentication-contract.spec.ts:92-101` | **só C3(a)** (a 7ª rota pública) | comparação por conjunto (`expect(found).toEqual(...)`) — quem entrar depois rebaseia |
+| `services/api/test/jest-integration.json` | toda frente com spec de integração novo | lista nominal: arquivo fora dela não roda e a frente parece provada sem estar |
+| baseline de `check:tenant-query-scoping` (`delivery.service.ts` = **12**) | **só F14** baixa para 10 | as duas listas de frentes acrescentam consultas nesse arquivo; ninguém sobe o número, e ninguém roda `--update-baseline` |
+| `auth/rbac-catalog.ts:111-143` | K4 | uma entrada `delivery.cancel` |
+| `public-store.integration.spec.ts` (34 casos) | A1, B2, B3, C1, C2, C3, D1, D2, D3, F2, F9 | onze frentes escrevem no mesmo arquivo — sequenciar por onda, não por pessoa |
+| `apps/web/.../RoutesDeliveries.tsx` | F6 (reescrita), F1, F13, A5, B4-camada-1 | **F6 não abre PR antes de F1**: os controles de cancelar/desatribuir caem exatamente nas duas linhas que F6 reescreve. F6 nasce com eles; F13 e B4-camada-1 entram depois como adição pequena |
+| `apps/web/.../StorefrontInbox.tsx` | A1 (selo "sem corrida"), B4 (botão avisar), D2 (aba agendados) | mesma tela, três frentes, três ondas diferentes |
+| `public-store/delivery-quote.service.ts` | F3/A4 (extração) **antes** de D1 (cupom no token) | invertido, o cupom viaja para dentro do medidor compartilhado (K6) |
+| catálogos i18n (`pt-BR.ts` e `en-US.ts`) | toda frente com texto novo em `apps/web` | os dois catálogos, sempre — e ver §8.4 sobre `apps/menu` |
+
+### 8.4 Dois furos na régua de prova que os dois planos herdam
+
+Os dois documentos citam gates que **não alcançam o app público**. Melhor
+descobrir aqui do que no PR:
+
+1. **O gate de navegador não vê `apps/menu`.** `scripts/check-web-browser-quality.mjs:243,248-250`
+   sobe um preview de `apps/web/dist` e navega rotas `/app/...`. O storefront é um
+   app Vite separado, com servidor próprio (`apps/menu/serve.mjs`). As provas de
+   **B1** ("recarregar a página e ver o acompanhamento") e de **D3** ("pedir de
+   novo reconstrói a sacola") não são executáveis hoje. Ou **B1 inclui no seu
+   escopo** ensinar o gate a subir uma segunda origem, ou as duas frentes provam
+   por outro meio — e nesse caso a linha "Prova" precisa dizer qual.
+2. **O gate de i18n não cobre `apps/menu`.** `scripts/check-i18n-adoption.mjs:17,38`
+   percorre `apps/web/src` e só. Todo o texto do Bloco B é texto voltado ao
+   cliente que vive fora do gate — hoje num `COPY` local em
+   `apps/menu/src/screens/DoneScreen.tsx`. Não é motivo para bloquear nada; é
+   motivo para não escrever "i18n verde" como prova de uma frente do storefront.
+
+### 8.5 A ordem única de execução
+
+As duas ordens publicadas se contradizem num ponto e o código decide quem tem
+razão: o plano do link põe **A2 na onda 1 e A4 na onda 4**; o plano de entregas
+diz **F3 → F4**. Vale F3 → F4, porque o balcão grava `distanceMeters` de
+**haversine** na criação (`delivery.service.ts:1820-1828, 1878`) e F4/A2 torna esse
+número **imutável**: congelar antes da paridade é congelar o número errado para
+sempre, em toda entrega de balcão criada no intervalo.
+
+| Onda | Frentes (id canônico) | Por que aqui | O que quebra se inverter |
+| --- | --- | --- | --- |
+| **0** | **F3+A4** — paridade da taxa | não tem schema, não tem tela, destrava a onda 1 | balcão congela haversine para sempre (acima) |
+| **1** | **F4+A2** — congelar a distância cobrada, **com a migração única de `DeliveryOrder`** (colunas de K1 + colunas de cancelamento de K4) | quanto mais tarde, mais histórico corrompido | duas migrações da mesma tabela |
+| **2** | **F1+C3(b,c)** — cancelar/desatribuir, e **F7+A5** — tempo real, no mesmo par de PRs | as emissões das transições novas nascem com elas; as colunas já vieram na onda 1 | F1 depois de F6 = retrabalho de tela |
+| **3** | **F5+A3** — promessa congelada (sem migração: colunas existem) | a janela prometida é insumo de B2 e o denominador da pontualidade | B2 sem janela; e sem `baseInstant` (K2), D2 reabre a fórmula |
+| **4** | **A1** — aceite sem coordenada + alerta | para de gerar comida sem corrida; é pré-requisito de C2 | C2 ligado com A1 aberto = auto-aceite despachando para lugar nenhum |
+| **5** | **F2+B1+B2+B3** — o cliente | depende da onda 3 (janela) e da 2 (evento); **K3 decidido antes da primeira linha** | duas allow-lists = o teste de conjunto exato de uma quebra a outra |
+| **6** | **F6** — Central operável; depois **F13** e **B4-camada-1** | F6 é a última reescrita em massa de `RoutesDeliveries.tsx`; B4-camada-1 precisa do link com token (B1, onda 5) | ver §8.3 |
+| **7** | **C1** → **K5** (C2 ou F9-remove) → **C3(a)** rota pública | C2 exige A1 (onda 4) e C1; C3(a) é a única rota nova do contrato | rota pública antes do contrato = CI vermelho para todo mundo |
+| **8** | **D1** → **D3** → **D2** | alavanca comercial depois da operação honesta; D1 só depois da onda 0 (medidor sem cupom, K6); D2 depois de K2 | cupom dentro do medidor compartilhado vaza desconto para o balcão |
+| **livre** | **F10**, **F11**, **F12**, **F14** | não tocam nenhum arquivo do plano do link | F14 por último ou por primeiro, tanto faz — desde que ninguém suba a baseline no meio |
+
+### 8.6 Onde **não** há acoplamento (dito de propósito)
+
+Metade do valor desta seção é impedir que se invente dependência. Os pontos
+abaixo foram conferidos e **não** se tocam:
+
+- **F10, F11, F12, F13, F14 não têm par no plano do link.** F11 e F12 vivem em
+  `integration-sync.service.ts` (canal do parceiro), F13 no componente de mapa,
+  F10 na baixa, F14 em duas consultas. Nenhum arquivo em comum com Blocos A–D.
+  Podem abrir em qualquer ordem, por qualquer pessoa.
+- **F8(a) e A1 não são a mesma frente.** Coordenada da filial no despacho ×
+  coordenada do cliente no aceite. Compartilham só o módulo
+  `src/operational-alerts` e o arquivo `alerts-engine.integration.spec.ts`: **duas
+  regras novas, um arquivo, zero lógica comum**. Merge trivial, nenhuma ordem
+  imposta.
+- **D1 (linha de desconto na `Bill`) e F10 (baixa em várias formas de pagamento)
+  não colidem.** `settleDelivery` exige que o recebido cubra o **saldo**
+  (`:1379-1383`), e o saldo já é derivado das linhas da conta: um desconto a menos
+  no total não pede uma linha de código em F10.
+- **C1 (horário de funcionamento) não tem relação com nenhuma frente de
+  entregas.** O único consumidor fora do storefront é C2, e só se K5 for
+  "implementar".
+- **Os dois planos recusam as mesmas quatro coisas pelos mesmos motivos** — GPS ao
+  vivo do entregador, recusa automática de pedido, segundo marketplace e spool de
+  impressão no servidor. Não há o que reconciliar; se alguém propuser qualquer uma
+  delas, os dois documentos dizem não com o mesmo argumento.
+- **As paredes externas dos dois planos são as mesmas quatro** (mensageria,
+  pagamento online, cota de geocoder, homologações/domínio), e **nenhuma delas
+  bloqueia nenhuma frente** de nenhuma das ondas acima. A única correção é a do
+  K7, sobre não construir meio caminho de pagamento.

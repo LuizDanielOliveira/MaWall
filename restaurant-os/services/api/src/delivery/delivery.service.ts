@@ -482,7 +482,11 @@ export class DeliveryService {
     const branchId = this.requireBranch(user);
     const before = await this.findCourier(user.tenantId, branchId, id);
     if (input.isActive === false)
-      await this.assertCourierWithoutActiveDeliveries(id);
+      await this.assertCourierWithoutActiveDeliveries(
+        user.tenantId,
+        branchId,
+        id,
+      );
     const courier = await this.prisma.courier.update({
       where: { id },
       data: {
@@ -533,7 +537,11 @@ export class DeliveryService {
         'Ative o entregador antes de alterar o status',
       );
     if (status === CourierStatus.OFFLINE)
-      await this.assertCourierWithoutActiveDeliveries(id);
+      await this.assertCourierWithoutActiveDeliveries(
+        user.tenantId,
+        branchId,
+        id,
+      );
     const courier = await this.prisma.courier.update({
       where: { id },
       data: { status },
@@ -1611,8 +1619,14 @@ export class DeliveryService {
     });
 
     if (delivery.courierId) {
+      // `tenantId`/`branchId` aqui nao e paranoia com UUID: e a disciplina que
+      // TODAS as outras consultas deste arquivo seguem, e a decisao que esta
+      // contagem toma e sobre disponibilidade de uma pessoa. Consulta que
+      // decide sobre gente nao deve ser a excecao do arquivo.
       const remaining = await this.prisma.deliveryOrder.count({
         where: {
+          tenantId,
+          branchId,
           courierId: delivery.courierId,
           id: { not: deliveryId },
           OR: [
@@ -2080,9 +2094,23 @@ export class DeliveryService {
     return courier;
   }
 
-  private async assertCourierWithoutActiveDeliveries(courierId: string) {
+  /**
+   * O entregador so sai de servico com a rota vazia.
+   *
+   * `tenantId`/`branchId` no `where` nao e paranoia com colisao de UUID — e a
+   * disciplina que todas as outras consultas deste arquivo seguem. Estas duas
+   * eram as unicas fora dela, e sao justamente as que decidem sobre a
+   * disponibilidade de uma pessoa.
+   */
+  private async assertCourierWithoutActiveDeliveries(
+    tenantId: string,
+    branchId: string,
+    courierId: string,
+  ) {
     const active = await this.prisma.deliveryOrder.count({
       where: {
+        tenantId,
+        branchId,
         courierId,
         OR: [
           { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
