@@ -171,7 +171,15 @@ export function applyAccentColor(hex: string | null | undefined): void {
     return;
   }
   const light = `[data-ui-version="2"] { ${accentBlock(base)}; }`;
-  const dark = `[data-theme="dark"] [data-ui-version="2"], [data-theme="dark"][data-ui-version="2"] { ${accentBlockDark(base)}; }`;
+  // O bloco escuro vive dentro de `@media screen` pelo mesmo motivo dos outros
+  // dois lugares que declaram o tema escuro (tokens.css e design-100.css): no
+  // papel a folha e branca, e a variante escura do accent e CLAREADA de
+  // proposito por `raiseForDark` para legibilidade no charcoal. Deixa-la valer
+  // na impressao colocaria a cor mais clara justamente sobre o fundo mais
+  // claro. Como esta regra e injetada por ultimo no <head>, ela venceria as
+  // outras duas guardas — escopar as outras e esquecer esta nao corrigiria
+  // nada. O contrato `print-theme-contract.test.mjs` cobra os tres.
+  const dark = `@media screen { [data-theme="dark"] [data-ui-version="2"], [data-theme="dark"][data-ui-version="2"] { ${accentBlockDark(base)}; } }`;
   ensureStyleEl().textContent = `${light}\n${dark}`;
 }
 

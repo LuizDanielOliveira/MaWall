@@ -202,9 +202,8 @@ type BrainDashboardProps = {
   givenVerdict?: AiVerdict;
   feedbackPending: boolean;
   onFeedback: (verdict: AiVerdict) => void;
-  onEnterCerebro: () => void;
-  immersiveLoading: boolean;
-  immersiveLoadError: string | null;
+  /** A gaveta de conversa esta aberta? O botao alterna, entao precisa saber. */
+  chatOpen: boolean;
   onEnterChat: () => void;
   onOpenCash?: () => void;
 };
@@ -346,9 +345,7 @@ export function BrainDashboard(props: BrainDashboardProps) {
     givenVerdict,
     feedbackPending,
     onFeedback,
-    onEnterCerebro,
-    immersiveLoading,
-    immersiveLoadError,
+    chatOpen,
     onEnterChat,
     onOpenCash,
   } = props;
@@ -739,15 +736,6 @@ export function BrainDashboard(props: BrainDashboardProps) {
 
   const displayedAgents = showAllAgents ? agents : activeAgents;
 
-  function openDemo() {
-    try {
-      window.sessionStorage.setItem("ros-sinapse-demo", "1");
-    } catch {
-      // O fluxo continua abrindo, apenas sem autoativar a demonstração.
-    }
-    onEnterCerebro();
-  }
-
   return (
     <div className="syn-center" data-sinapse-state={sinapseState}>
       <header className="syn-head">
@@ -803,27 +791,22 @@ export function BrainDashboard(props: BrainDashboardProps) {
         </div>
 
         <div className="syn-head-actions">
+          {/*
+            O botao agora ALTERNA a gaveta, entao ele precisa dizer em que
+            estado esta. Um botao que so abre, num painel onde o alvo continua
+            visivel ao lado, deixa quem usa clicando de novo sem efeito
+            aparente. `aria-expanded` conta a mesma coisa para leitor de tela.
+          */}
           <Button
-            variant="secondary"
+            variant={chatOpen ? "primary" : "secondary"}
             icon={<Sparkles size={15} />}
             onClick={onEnterChat}
+            aria-expanded={chatOpen}
+            data-sinapse-toggle-chat
           >
-            {t("brain.sinapse.ask", "Perguntar à Sinapse")}
-          </Button>
-          {/* Unica porta para o universo (o grafo vivo). O rotulo e copy e ja
-              mudou de nome uma vez; `data-sinapse-open-live` e o que a auditoria
-              de navegador segura, para nao voltar a clicar num texto morto. */}
-          <Button
-            variant="primary"
-            icon={<Activity size={15} />}
-            data-sinapse-open-live
-            onClick={onEnterCerebro}
-            disabled={immersiveLoading}
-            aria-busy={immersiveLoading}
-          >
-            {immersiveLoading
-              ? t("brain.sinapse.loadingLive", "Preparando universo…")
-              : t("brain.sinapse.openLive", "Abrir universo")}
+            {chatOpen
+              ? t("brain.sinapse.askClose", "Fechar conversa")
+              : t("brain.sinapse.ask", "Perguntar à Sinapse")}
           </Button>
           <details className="syn-more">
             <summary
@@ -921,12 +904,6 @@ export function BrainDashboard(props: BrainDashboardProps) {
         </div>
       </header>
 
-      {immersiveLoadError && (
-        <p className="syn-inline-error" role="alert">
-          {immersiveLoadError}
-        </p>
-      )}
-
       <section className="syn-editorial" aria-label={statusSentence}>
         <div>
           <span>
@@ -944,9 +921,9 @@ export function BrainDashboard(props: BrainDashboardProps) {
             >
               {t("brain.sinapse.openShift", "Abrir turno")}
             </button>
-            <button type="button" onClick={openDemo}>
-              {t("brain.sinapse.runDemo", "Executar demonstração")}
-            </button>
+            {/* O botao de demonstracao saiu junto com o universo: ele existia
+                so para abrir aquele grafo em modo demo, e sem ele nao teria
+                para onde levar. */}
             <button
               type="button"
               className="syn-link-button"

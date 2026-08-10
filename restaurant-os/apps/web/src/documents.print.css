@@ -505,7 +505,25 @@
     display: none !important;
   }
 
-  /* "Imprimir tela": tira a navegação para imprimir só o conteúdo. */
+  /*
+   * "Imprimir tela": tira a navegação para imprimir só o conteúdo.
+   *
+   * A lista abaixo tem nomes de DUAS gerações porque as duas coexistem. Os
+   * `.ros-*` são a navegação v3 (trilho, flyout, central de módulos, barra
+   * inferior do celular); os `.app-*`/`.role-*` são o que sobrou da anterior.
+   * Quando a v3 entrou, esta regra não foi atualizada — o trilho de 80px passou
+   * a sair impresso na primeira página de todo relatório, comendo uma coluna
+   * inteira de papel, porque o CSS seguia escondendo um nome que ninguém mais
+   * renderizava. É um erro barato de cometer e caro de perceber, então
+   * `print-theme-contract.test.mjs` compara esta lista com o que o AppShell
+   * realmente renderiza.
+   */
+  .ros-rail,
+  .ros-bottom-bar,
+  .ros-flyout,
+  .ros-flyout-backdrop,
+  .ros-modules-backdrop,
+  .ros-command-palette,
   .app-sidebar,
   .app-topbar,
   .app-sidebar-backdrop,

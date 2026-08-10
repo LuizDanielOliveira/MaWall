@@ -1,10 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useState,
-  useTransition,
-} from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, type AiVerdict } from "../../lib/api";
@@ -14,28 +8,19 @@ import {
   type SinapseTab,
 } from "./BrainDashboard";
 import { BrainChat } from "./BrainChat";
-import { useImmersiveUniverse } from "./immersive-data";
 
-// O fluxo vivo fica em um chunk próprio: a Central abre imediatamente e o
-// grafo operacional DOM/SVG só é baixado quando o gestor pede essa profundidade.
-let immersiveModulePromise:
-  | ReturnType<typeof importImmersiveModule>
-  | undefined;
-
-function importImmersiveModule() {
-  return import("./CerebroImersivo");
-}
-
-function loadImmersiveModule() {
-  immersiveModulePromise ??= importImmersiveModule();
-  return immersiveModulePromise;
-}
-
-const CerebroImersivo = lazy(() =>
-  loadImmersiveModule().then((module) => ({
-    default: module.CerebroImersivo,
-  })),
-);
+/*
+ * O "universo" (grafo vivo em DOM/SVG) FOI REMOVIDO em 10/08/2026, a pedido do
+ * dono: era uma vista bonita que nao levava a decisao nenhuma. Saiu o botao, o
+ * carregamento sob demanda do chunk, o modo de demonstracao que existia so para
+ * abri-lo, e as consultas "profundas" que so ele consumia — essas ultimas eram
+ * o custo real, porque puxavam dado pesado do servidor para alimentar orbitas.
+ *
+ * Os arquivos `CerebroImersivo.tsx`, `immersive-data.ts` e `universe-model.ts`
+ * foram apagados junto. Codigo que ninguem alcanca nao fica "guardado por via
+ * das duvidas": fica no historico do git, que e onde ele e recuperavel sem
+ * confundir quem le a arvore hoje.
+ */
 
 export function BrainCenter({
   token,
@@ -56,20 +41,12 @@ export function BrainCenter({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [feedbackGiven, setFeedbackGiven] = useState<Record<string, AiVerdict>>({});
-  const [immersiveOpen, setImmersiveOpen] = useState(false);
-  const [immersiveLoading, setImmersiveLoading] = useState(false);
-  const [immersiveLoadError, setImmersiveLoadError] = useState<string | null>(
-    null,
-  );
   const [chatOpen, setChatOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<SinapseTab>("now");
-  const [, startImmersiveTransition] = useTransition();
-  const deepDataRequested = immersiveOpen || immersiveLoading;
 
   // Launcher global: qualquer tela pode chamar a Sinapse e cair direto no chat.
   useEffect(() => {
     if (openChatSignal && openChatSignal > 0) {
-      setImmersiveOpen(false);
       setChatOpen(true);
     }
   }, [openChatSignal]);
@@ -83,20 +60,17 @@ export function BrainCenter({
     refetchInterval: realtimeActive ? 30_000 : 5_000,
   });
 
-  // Turno atual: alimenta o estado honesto "turno fechado" do universo.
-  // Compartilha a chave de cache com o painel; só busca ao entrar no universo.
-  const shiftCurrentQuery = useQuery({
-    queryKey: ["shift-current", "brain"],
-    queryFn: () => api.shiftCurrent(token as string),
-    enabled: Boolean(token && deepDataRequested),
-    refetchInterval: realtimeActive ? false : 30_000,
-  });
-  const shiftState: "open" | "closed" | "unknown" =
-    shiftCurrentQuery.isLoading || shiftCurrentQuery.isError
-      ? "unknown"
-      : shiftCurrentQuery.data
-        ? "open"
-        : "closed";
+  /*
+   * A consulta de turno atual saiu daqui junto com o universo.
+   *
+   * Ela existia so para dar a ele o estado honesto "turno fechado", e so era
+   * ligada quando ele abria. O painel NAO dependia dela: `BrainDashboard`
+   * calcula o proprio `data.shiftState` em `brain-dashboard-data.ts`, a partir
+   * do briefing e da permissao de caixa. Manter a consulta aqui seria uma
+   * chamada de rede a cada 30s alimentando um valor que ninguem le — e foi o
+   * lint de variavel nao usada que apontou isso, depois de eu ter concluido o
+   * contrario lendo o codigo.
+   */
 
   // Passo 1: o briefing e DIRIGIDO POR EVENTO (o realtime-query-router invalida
   // ["assistant"] quando a operacao muda). Com realtime ativo nao ha metronomo;
@@ -120,7 +94,7 @@ export function BrainCenter({
     queryKey: ["ai-learning"],
     queryFn: () => api.assistantLearning(token as string),
     enabled: Boolean(
-      token && (activeTab === "memory" || deepDataRequested),
+      token && (activeTab === "memory"),
     ),
     refetchInterval: realtimeActive ? 60_000 : 30_000,
   });
@@ -132,8 +106,7 @@ export function BrainCenter({
     enabled: Boolean(
       token &&
         (activeTab === "forecast" ||
-          activeTab === "memory" ||
-          deepDataRequested),
+          activeTab === "memory"),
     ),
     staleTime: 5 * 60_000,
   });
@@ -165,8 +138,7 @@ export function BrainCenter({
     enabled: Boolean(
       token &&
         (activeTab === "now" ||
-          activeTab === "audit" ||
-          deepDataRequested),
+          activeTab === "audit"),
     ),
     staleTime: 60_000,
     refetchInterval: 3 * 60_000,
@@ -182,7 +154,7 @@ export function BrainCenter({
     queryKey: ["brain", "menu"],
     queryFn: () => api.brainMenu(token as string),
     enabled: Boolean(
-      token && (activeTab === "forecast" || deepDataRequested),
+      token && (activeTab === "forecast"),
     ),
     staleTime: 10 * 60_000,
   });
@@ -191,7 +163,7 @@ export function BrainCenter({
     queryKey: ["brain", "stock"],
     queryFn: () => api.brainStock(token as string),
     enabled: Boolean(
-      token && (activeTab === "forecast" || deepDataRequested),
+      token && (activeTab === "forecast"),
     ),
     staleTime: 10 * 60_000,
   });
@@ -202,8 +174,7 @@ export function BrainCenter({
     enabled: Boolean(
       token &&
         (activeTab === "now" ||
-          activeTab === "audit" ||
-          deepDataRequested),
+          activeTab === "audit"),
     ),
     staleTime: 15 * 60_000,
   });
@@ -218,7 +189,7 @@ export function BrainCenter({
     queryKey: ["brain", "benchmark"],
     queryFn: () => api.brainBenchmark(token as string),
     enabled: Boolean(
-      token && (activeTab === "forecast" || deepDataRequested),
+      token && (activeTab === "forecast"),
     ),
     staleTime: 15 * 60_000,
   });
@@ -230,8 +201,7 @@ export function BrainCenter({
       token &&
         (activeTab === "now" ||
           activeTab === "memory" ||
-          activeTab === "audit" ||
-          deepDataRequested),
+          activeTab === "audit"),
     ),
     staleTime: 5 * 60_000,
     refetchInterval: realtimeActive ? 60_000 : false,
@@ -240,7 +210,7 @@ export function BrainCenter({
     queryKey: ["brain", "recall"],
     queryFn: () => api.brainRecall(token as string),
     enabled: Boolean(
-      token && (activeTab === "memory" || deepDataRequested),
+      token && (activeTab === "memory"),
     ),
     staleTime: 60_000,
     refetchInterval: 2 * 60_000,
@@ -250,7 +220,7 @@ export function BrainCenter({
     queryKey: ["brain", "metacognition"],
     queryFn: () => api.brainMetacognition(token as string),
     enabled: Boolean(
-      token && (activeTab === "health" || deepDataRequested),
+      token && (activeTab === "health"),
     ),
     staleTime: 5 * 60_000,
   });
@@ -259,7 +229,7 @@ export function BrainCenter({
     queryKey: ["brain", "hypotheses"],
     queryFn: () => api.brainHypotheses(token as string),
     enabled: Boolean(
-      token && (activeTab === "health" || deepDataRequested),
+      token && (activeTab === "health"),
     ),
     staleTime: 5 * 60_000,
   });
@@ -270,8 +240,7 @@ export function BrainCenter({
     enabled: Boolean(
       token &&
         (activeTab === "now" ||
-          activeTab === "health" ||
-          deepDataRequested),
+          activeTab === "health"),
     ),
     refetchInterval: 60_000,
     staleTime: 30_000,
@@ -290,8 +259,7 @@ export function BrainCenter({
     enabled: Boolean(
       token &&
         (activeTab === "memory" ||
-          activeTab === "audit" ||
-          deepDataRequested),
+          activeTab === "audit"),
     ),
     staleTime: 5 * 60_000,
   });
@@ -302,8 +270,7 @@ export function BrainCenter({
     enabled: Boolean(
       token &&
         (activeTab === "memory" ||
-          activeTab === "audit" ||
-          deepDataRequested),
+          activeTab === "audit"),
     ),
     staleTime: 5 * 60_000,
   });
@@ -312,7 +279,7 @@ export function BrainCenter({
     queryKey: ["brain", "observed-association"],
     queryFn: () => api.brainObservedAssociation(token as string),
     enabled: Boolean(
-      token && (activeTab === "memory" || deepDataRequested),
+      token && (activeTab === "memory"),
     ),
     staleTime: 5 * 60_000,
   });
@@ -321,7 +288,7 @@ export function BrainCenter({
     queryKey: ["brain", "autonomy"],
     queryFn: () => api.brainAutonomy(token as string),
     enabled: Boolean(
-      token && (activeTab === "autonomy" || deepDataRequested),
+      token && (activeTab === "autonomy"),
     ),
     staleTime: 5 * 60_000,
   });
@@ -331,7 +298,7 @@ export function BrainCenter({
     queryKey: ["assistant", "autopilot"],
     queryFn: () => api.autopilotGovernance(token as string),
     enabled: Boolean(
-      token && (activeTab === "autonomy" || deepDataRequested),
+      token && (activeTab === "autonomy"),
     ),
     refetchInterval: 60_000,
   });
@@ -388,84 +355,28 @@ export function BrainCenter({
   const decisionId = briefing?.decisionId ?? null;
   const givenVerdict = decisionId ? feedbackGiven[decisionId] : undefined;
 
-  const universe = useImmersiveUniverse(token, immersiveOpen, brain, briefing, realtimeActive);
-
   function handleFeedback(verdict: AiVerdict) {
     if (!decisionId) return;
     feedbackMutation.mutate({ decisionLogId: decisionId, verdict });
   }
 
-  async function openImmersive() {
-    if (immersiveLoading || immersiveOpen) return;
-    setImmersiveLoadError(null);
-    setImmersiveLoading(true);
-    try {
-      await loadImmersiveModule();
-      startImmersiveTransition(() => setImmersiveOpen(true));
-    } catch {
-      immersiveModulePromise = undefined;
-      setImmersiveLoadError(
-        t(
-          "brain.center.immersiveLoadError",
-          "Não foi possível abrir o universo. Tente novamente.",
-        ),
-      );
-    } finally {
-      setImmersiveLoading(false);
-    }
-  }
-
-  if (chatOpen) {
-    return (
-      <BrainChat
-        token={token}
-        onBack={() => setChatOpen(false)}
-        onOpenTable={onOpenTable}
-      />
-    );
-  }
-
-  if (immersiveOpen) {
-    return (
-      <Suspense
-        fallback={
-          <div className="bi-loading">
-            <span className="bi-loading-orb" />
-            <p>{t("brain.center.enteringBrain")}</p>
-          </div>
-        }
-      >
-        <CerebroImersivo
-          regions={universe.regions}
-          hubs={universe.hubs}
-          edges={universe.edges}
-          orbs={universe.orbs}
-          thoughts={universe.thoughts}
-          intel={universe.intel}
-          agents={agentsQuery.data ?? []}
-          council={councilQuery.data ?? null}
-          shiftState={shiftState}
-          memory={
-            learning
-              ? {
-                  size: learning.memorySize,
-                  decisions: learning.decisions,
-                  feedbacks: learning.feedbacks,
-                  acceptanceRate: evalQuery.data?.acceptanceRate ?? null,
-                  resolutionRate: evalQuery.data?.resolution?.rate ?? null,
-                  avgResolutionMin: evalQuery.data?.resolution?.avgMinutes ?? null,
-                  stayMedianMin: profileQuery.data?.stayOverallMin ?? null,
-                }
-              : null
-          }
-          onExit={() => setImmersiveOpen(false)}
-        />
-      </Suspense>
-    );
-  }
-
+  /*
+   * O CHAT VIROU GAVETA, e nao mais uma tela que engole a anterior.
+   *
+   * Ate 10/08/2026, perguntar a Sinapse desmontava o painel inteiro e o
+   * substituia pelo chat. Isso quebrava justamente o uso normal: a pergunta
+   * quase sempre e SOBRE o que esta na tela ("por que a mesa 12 esta parada?"),
+   * e a tela sumia no instante em que se perguntava. Voltar exigia um clique em
+   * "voltar" e reconstruir o contexto de cabeca.
+   *
+   * Agora ele desliza pela direita e o painel continua ali, ao lado. Fechar
+   * recolhe de volta para a direita. Em telas estreitas a gaveta ocupa a
+   * largura toda — nao ha espaco para duas colunas, e fingir que ha produz duas
+   * colunas ruins em vez de uma boa.
+   */
   return (
-    <BrainDashboard
+    <div className={`syn-with-chat${chatOpen ? " is-chat-open" : ""}`}>
+      <BrainDashboard
       activeTab={activeTab}
       onActiveTabChange={setActiveTab}
       token={token}
@@ -535,11 +446,28 @@ export function BrainCenter({
       givenVerdict={givenVerdict}
       feedbackPending={feedbackMutation.isPending}
       onFeedback={handleFeedback}
-      onEnterCerebro={() => void openImmersive()}
-      immersiveLoading={immersiveLoading}
-      immersiveLoadError={immersiveLoadError}
-      onEnterChat={() => setChatOpen(true)}
+      onEnterChat={() => setChatOpen((aberto) => !aberto)}
+      chatOpen={chatOpen}
       onOpenCash={onOpenCash}
-    />
+      />
+
+      {/*
+        A gaveta so entra na arvore quando aberta. Manter o chat montado e
+        escondido custaria as consultas dele rodando para sempre atras de uma
+        tela que ninguem esta vendo.
+      */}
+      {chatOpen && (
+        <aside
+          className="syn-chat-dock"
+          aria-label={t("brain.chat.dockAria", "Conversa com a Sinapse")}
+        >
+          <BrainChat
+            token={token}
+            onBack={() => setChatOpen(false)}
+            onOpenTable={onOpenTable}
+          />
+        </aside>
+      )}
+    </div>
   );
 }

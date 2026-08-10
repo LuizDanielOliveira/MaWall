@@ -268,6 +268,9 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
+  /* Sem isto, o bloco da direita colidia com o titulo em tela estreita em vez
+     de descer — era metade do "mal feito" que o cabecalho tinha. */
+  flex-wrap: wrap;
 }
 
 .rep-head h2 {
@@ -276,9 +279,16 @@
   letter-spacing: -0.04em;
 }
 
-.rep-actions {
+/*
+ * As acoes que saíram do cabecalho. Ficam no fim da barra de periodo, empurradas
+ * para a direita pelo `margin-inline-start: auto` — e nao por um
+ * `justify-content: space-between` no pai, que espalharia tambem os presets.
+ */
+.rep-toolbar-actions {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
 }
 
 .rep-toolbar {
@@ -870,6 +880,15 @@
   .print-only {
     display: block;
   }
+  /* Ver a nota longa em `documents.print.css`: nomes de duas gerações de
+     navegação, porque a v3 trocou os `.app-*` por `.ros-*` e o esconderijo da
+     impressão não acompanhou — o trilho saía impresso na página 1. */
+  .ros-rail,
+  .ros-bottom-bar,
+  .ros-flyout,
+  .ros-flyout-backdrop,
+  .ros-modules-backdrop,
+  .ros-command-palette,
   .app-sidebar,
   .app-topbar,
   .role-mobile-dock {
@@ -914,15 +933,20 @@
   }
 
   /* Relatório completo no papel ------------------------------------------ */
-  /* Cada seção começa numa página: um bloco cortado ao meio obriga quem lê a
-     folhear para trás para saber de que seção é a tabela da página seguinte. */
+  /*
+   * `break-inside: avoid` já garante o que importa: um bloco nunca é cortado
+   * ao meio, então ninguém precisa folhear para trás para saber de que seção é
+   * a tabela da página seguinte.
+   *
+   * O que saiu daqui foi o `break-before: page`. Ele resolvia o mesmo problema
+   * de novo, e cobrava caro: com onze blocos, o relatório completo gastava uma
+   * folha por seção — cerca de doze — quase todas com dois terços de papel em
+   * branco. Sem ele, os blocos fluem e só quebram quando não cabem, que é o
+   * comportamento que o `avoid` já descreve.
+   */
   .rep-full-block {
     break-inside: avoid;
-    break-before: page;
     padding-top: 0;
-  }
-  .rep-full-block:first-of-type {
-    break-before: auto;
   }
   .rep-full-block > h3 {
     margin: 0 0 10px;
@@ -944,6 +968,41 @@
   }
   .rep-table tr {
     break-inside: avoid;
+  }
+
+  /*
+   * A TABELA PARA DE PERDER COLUNAS NO PAPEL.
+   *
+   * Na tela, `.rep-table-wrap` rola na horizontal quando a tabela é mais larga
+   * que a coluna de conteúdo — e quem quer ver a última coluna arrasta. No
+   * papel não há arrastar: `overflow-x: auto` vira corte seco, e as colunas que
+   * passavam da margem simplesmente não existiam na folha impressa. Quem
+   * conferia o relatório no papel via uma tabela aparentemente completa, sem
+   * nenhum sinal de que faltava quase metade dela — que é o pior tipo de
+   * defeito de impressão, porque não parece defeito.
+   *
+   * Com `overflow: visible` a largura volta a ser negociada pela tabela. O
+   * corpo menor e o `word-break` dão a folga que falta em tabelas de muitas
+   * colunas, em vez de deixar a mais larga empurrar as outras para fora.
+   */
+  .rep-table-wrap {
+    overflow: visible !important;
+    border-radius: 0;
+  }
+  .rep-table {
+    inline-size: 100%;
+    table-layout: fixed;
+    font-size: 10.5px;
+  }
+  .rep-table th,
+  .rep-table td {
+    padding: 5px 6px;
+    overflow-wrap: anywhere;
+  }
+  /* `sticky` não tem o que grudar numa folha; em alguns motores ele ainda
+     desloca a primeira linha para fora da área impressa. */
+  .rep-table thead th {
+    position: static;
   }
   .rep-live,
   .rep-full-live {

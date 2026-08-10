@@ -1901,3 +1901,81 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+/* ==========================================================================
+   GAVETA DE CONVERSA — o chat ao lado do painel, recolhível pela direita
+   ========================================================================== */
+
+/*
+ * Duas colunas: o painel fica com o espaço que sobra e a conversa com uma
+ * largura fixa e confortável de leitura. `minmax(0, 1fr)` na primeira coluna,
+ * e não `1fr` puro, porque um filho com conteúdo largo (tabela, gráfico) faria
+ * a coluna crescer além do container e empurrar a gaveta para fora da tela —
+ * o mínimo automático do grid é `auto`, não zero.
+ */
+.syn-with-chat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  align-items: start;
+}
+
+.syn-with-chat.is-chat-open {
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 16px;
+}
+
+.syn-chat-dock {
+  position: sticky;
+  /* Cola abaixo da barra superior: sem isto a conversa sobe junto com a rolagem
+     do painel e o campo de escrita sai da tela justamente enquanto se lê a
+     resposta. */
+  inset-block-start: 12px;
+  block-size: calc(100dvh - 132px);
+  min-inline-size: 0;
+  animation: syn-chat-slide-in 260ms cubic-bezier(0.22, 0.68, 0.24, 1) both;
+}
+
+/* O chat foi desenhado como tela inteira; dentro da gaveta ele preenche o
+   espaço da coluna em vez de impor a própria altura. */
+.syn-chat-dock .brain-chat {
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+@keyframes syn-chat-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * Abaixo de 1180px não há largura para duas colunas úteis. Em vez de espremer
+ * as duas, a conversa passa a cobrir a tela — que é o comportamento que já se
+ * espera de uma gaveta no celular.
+ */
+@media (max-width: 1180px) {
+  .syn-with-chat.is-chat-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .syn-chat-dock {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    block-size: 100dvh;
+    padding: 8px;
+    background: var(--ros-canvas);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .syn-chat-dock {
+    animation: none;
+  }
+}

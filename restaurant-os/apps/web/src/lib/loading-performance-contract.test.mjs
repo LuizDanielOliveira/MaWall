@@ -138,30 +138,25 @@ test("entering the floor editor keeps the operational map visible while its chun
   assert.match(floorSection, /aria-busy=\{editorPending\}/);
 });
 
-test("opening the Sinapse graph keeps the command center visible while its chunk loads", () => {
-  assert.match(brainCenter, /function loadImmersiveModule\(\)/);
-  assert.match(brainCenter, /await loadImmersiveModule\(\)/);
-  assert.match(
-    brainCenter,
-    /startImmersiveTransition\(\(\) => setImmersiveOpen\(true\)\)/,
-  );
-  assert.match(brainCenter, /immersiveLoading=\{immersiveLoading\}/);
-  assert.match(
-    styles,
-    /\.bi-loading\s*\{[\s\S]*?background:\s*var\(--ros-surface\)/,
-  );
-  assert.match(
-    styles,
-    /@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.bi-loading-orb\s*\{[\s\S]*?animation:\s*none/,
-  );
-});
-
-test("Sinapse defers secondary contracts until their tab or deep graph needs them", () => {
+/*
+ * O teste "abrir o grafo da Sinapse mantem a central visivel enquanto o chunk
+ * carrega" saiu daqui em 10/08/2026: o grafo (universo operacional) foi
+ * removido do produto, e com ele o carregamento sob demanda que o teste
+ * media. Nao ha o que proteger quando nao ha tela.
+ *
+ * O teste abaixo sobreviveu porque a preguica das consultas por aba continua
+ * existindo — o que mudou e que o gatilho "grafo profundo" deixou de existir.
+ */
+test("Sinapse defers secondary contracts until their tab needs them", () => {
   assert.match(brainCenter, /const \[activeTab, setActiveTab\]/);
-  assert.match(
-    brainCenter,
-    /const deepDataRequested = immersiveOpen \|\| immersiveLoading/,
-  );
+  // Antes havia um segundo gatilho, `deepDataRequested`, ligado so quando o
+  // universo abria. Ele sumiu junto com o universo; se voltar sem tela que o
+  // justifique, e consulta pesada rodando para ninguem.
+  // Mira a CONSTRUCAO, nao a palavra: o comentario que explica a remocao cita
+  // o nome, e um teste que reprovasse por isso obrigaria a apagar a explicacao
+  // justamente do trecho que mais precisa dela.
+  assert.doesNotMatch(brainCenter, /const deepDataRequested/);
+  assert.doesNotMatch(brainCenter, /\|\|\s*deepDataRequested/);
   assert.match(brainCenter, /activeTab === "forecast"/);
   assert.match(brainCenter, /activeTab === "memory"/);
   assert.match(brainCenter, /activeTab === "autonomy"/);

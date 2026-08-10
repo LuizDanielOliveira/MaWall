@@ -250,44 +250,26 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
           </span>
           <h2>{translate("nav.reports.label")}</h2>
         </div>
-        <div className="rep-actions">
-          <LiveBadge
-            enabled={autoRefresh}
-            openPeriod={openPeriod}
-            fetching={query.isFetching}
-            updatedAt={query.dataUpdatedAt}
-            onToggle={() => setLive((current) => !current)}
-          />
-          <button className="cust-ghost" onClick={() => query.refetch()}>
-            <RefreshCcw size={14} /> {translate("nav.refresh")}
-          </button>
-          {canExport && (
-            <button
-              className="cust-ghost"
-              onClick={() => exportCsv(translate, tab, query.data)}
-              disabled={!query.data}
-            >
-              <Download size={14} /> CSV
-            </button>
-          )}
-          <button
-            className="cust-ghost"
-            onClick={() => void printFullReport()}
-            disabled={printing}
-          >
-            <Printer size={14} />{" "}
-            {printing
-              ? translate("reports.printPreparing")
-              : translate("reports.printFull")}
-          </button>
-          <PrintButton
-            load={(token) => api.documents.dailyReport(token, range)}
-            reference={{ type: 'report', id: 'daily' }}
-            permission="document.print_report"
-            label={translate("reports.dailyReport")}
-            icon={<FileText size={14} />}
-          />
-        </div>
+        {/*
+          O cabecalho carrega SO identidade e estado: de que tela se trata e se
+          ela esta ao vivo. Ate 10/08/2026 ele carregava tambem cinco botoes
+          empilhados na mesma linha do titulo — atualizar, CSV, imprimir
+          relatorio, imprimir resumo do dia e o selo ao vivo — sem hierarquia
+          entre eles e sem quebra de linha. Em tela estreita o bloco colidia com
+          o titulo, e mesmo em tela larga a leitura era ruim: cinco pesos iguais
+          nao dizem por onde comecar.
+
+          As quatro ACOES desceram para a barra de periodo. E o lugar certo:
+          exportar e imprimir agem sobre o recorte de datas escolhido ali ao
+          lado, entao a decisao e a consequencia ficaram juntas.
+        */}
+        <LiveBadge
+          enabled={autoRefresh}
+          openPeriod={openPeriod}
+          fetching={query.isFetching}
+          updatedAt={query.dataUpdatedAt}
+          onToggle={() => setLive((current) => !current)}
+        />
       </header>
 
       <div className="rep-toolbar no-print">
@@ -330,6 +312,37 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
               setPreset("custom");
               setCustom((c) => ({ ...c, to: e.target.value }));
             }}
+          />
+        </div>
+        <div className="rep-toolbar-actions">
+          <button className="cust-ghost" onClick={() => query.refetch()}>
+            <RefreshCcw size={14} /> {translate("nav.refresh")}
+          </button>
+          {canExport && (
+            <button
+              className="cust-ghost"
+              onClick={() => exportCsv(translate, tab, query.data)}
+              disabled={!query.data}
+            >
+              <Download size={14} /> CSV
+            </button>
+          )}
+          <button
+            className="cust-ghost"
+            onClick={() => void printFullReport()}
+            disabled={printing}
+          >
+            <Printer size={14} />{" "}
+            {printing
+              ? translate("reports.printPreparing")
+              : translate("reports.printFull")}
+          </button>
+          <PrintButton
+            load={(token) => api.documents.dailyReport(token, range)}
+            reference={{ type: "report", id: "daily" }}
+            permission="document.print_report"
+            label={translate("reports.dailyReport")}
+            icon={<FileText size={14} />}
           />
         </div>
       </div>

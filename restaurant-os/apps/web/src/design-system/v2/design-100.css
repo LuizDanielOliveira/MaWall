@@ -27,17 +27,22 @@
  * layers), então o dark precisa ser re-declarado aqui com os equivalentes
  * escuros das mesmas 8 variáveis — senão os literais claros acima vencem o
  * bloco dark de tokens.css.
+ *
+ * `@media screen`: por vencer os layers, sem a guarda AQUI o papel continuaria
+ * saindo escuro. Defeito completo no comentário de `tokens.css`.
  */
-[data-theme="dark"] [data-ui-version="2"],
-[data-theme="dark"][data-ui-version="2"] {
-  --ros-canvas: #171719;
-  --ros-canvas-soft: #1d1d20;
-  --ros-surface: #252529;
-  --ros-surface-raised: #2c2c31;
-  --ros-brand: #ff6b4a;
-  --ros-brand-action: #ff6b4a;
-  --ros-brand-strong: #ff8a6d;
-  --ros-brand-soft: rgba(255, 107, 74, 0.14);
+@media screen {
+  [data-theme="dark"] [data-ui-version="2"],
+  [data-theme="dark"][data-ui-version="2"] {
+    --ros-canvas: #171719;
+    --ros-canvas-soft: #1d1d20;
+    --ros-surface: #252529;
+    --ros-surface-raised: #2c2c31;
+    --ros-brand: #ff6b4a;
+    --ros-brand-action: #ff6b4a;
+    --ros-brand-strong: #ff8a6d;
+    --ros-brand-soft: rgba(255, 107, 74, 0.14);
+  }
 }
 
 [data-ui-version="2"] :where(
@@ -144,7 +149,7 @@
 [data-ui-version="2"] :where(
   .cust-head-actions,
   .rsv-head-actions,
-  .rep-actions,
+  .rep-toolbar-actions,
   .adm-head-actions,
   .set-head-actions,
   .cash-header-actions,

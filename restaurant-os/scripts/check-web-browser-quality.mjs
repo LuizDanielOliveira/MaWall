@@ -4597,140 +4597,68 @@ async function browserInteractionAudit(pathname) {
       await waitFor(() => document.querySelector("#syn-panel-now") || null);
     }
 
-    // O gatilho, a barra de modos e o fechar sao ancorados em `data-sinapse-*`,
-    // o contrato de PAPEL declarado pela tela. As ancoras anteriores
-    // ("abrir grafo operacional", `.slg-modebar`, `.slg-demo-button`,
-    // `[aria-label="Fechar fluxo vivo"]`) sao literais de uma encarnacao do grafo
-    // que NUNCA foi renderizada aqui: `git log --all -S "slg-" -- apps/web/src/
-    // components` volta vazio, o predecessor era o cerebro WebGL de prefixo
-    // `bi-` e a tela shipada e o "Universo Operacional da Sinapse" (prefixo
-    // `su-`, botao "Abrir universo"). Como o gatilho nao existia, o
-    // grafo nunca abria e as cinco assercoes seguintes reprovavam por tabela
-    // vazia, nao por defeito de produto. As assercoes seguem identicas.
-    const liveTrigger =
-      document.querySelector("[data-sinapse-open-live]") ??
-      findButtonByText("abrir universo");
-    if (liveTrigger instanceof HTMLElement) {
-      liveTrigger.click();
+    /*
+     * A GAVETA DE CONVERSA substituiu o universo aqui.
+     *
+     * O universo operacional foi removido do produto em 10/08/2026 — era vista,
+     * nao decisao. Com ele saiu tudo o que esta auditoria media: modos, grafo
+     * sem canvas, demonstracao explicita, fechar. Manter aquelas assercoes
+     * apontando para uma tela que nao existe mais produziria seis reprovacoes
+     * por tabela vazia, exatamente o falso vermelho que este arquivo ja pagou
+     * uma vez, quando ficou ancorada em nomes de uma encarnacao do grafo que
+     * nunca chegou a ser renderizada.
+     *
+     * O que substitui e o comportamento que o universo NAO tinha: a conversa
+     * abre AO LADO do painel, e o painel continua na tela. E isso que precisa
+     * ser verdade no navegador, porque e o motivo da mudanca.
+     */
+    const chatTrigger = document.querySelector('[data-sinapse-toggle-chat]');
+    if (chatTrigger instanceof HTMLElement) {
+      chatTrigger.click();
     }
-    const liveGraph = await waitFor(() => {
-      const candidate = document.querySelector(".sinapse-live");
+    const chatDock = await waitFor(() => {
+      const candidate = document.querySelector('.syn-chat-dock');
       return isVisible(candidate) ? candidate : null;
     }, 5_000);
-    const modeTabs = liveGraph
-      ? [...liveGraph.querySelectorAll('[data-sinapse-modes] [role="tab"]')]
-      : [];
-    const graphUsesCanvas = Boolean(liveGraph?.querySelector("canvas"));
-    const demoInitiallyActive = Boolean(
-      liveGraph?.classList.contains("is-demo"),
+    // O painel PRECISA continuar visivel com a gaveta aberta — e o contrato
+    // inteiro da mudanca. Se ele sumir, voltamos a tela que engole a anterior.
+    const dashboardStillVisible = isVisible(
+      document.querySelector('.syn-center'),
     );
-    const demoTrigger =
-      liveGraph?.querySelector("[data-sinapse-demo]") ??
-      (liveGraph ? findButtonByText("demonstração", liveGraph) : null);
-    const demoTriggerVisible = isVisible(demoTrigger);
-    let demoTriggerInViewport = false;
-    let demoTriggerUnoccluded = false;
-    if (demoTriggerVisible && demoTrigger instanceof HTMLElement) {
-      const bounds = demoTrigger.getBoundingClientRect();
-      const clientX = bounds.left + bounds.width / 2;
-      const clientY = bounds.top + bounds.height / 2;
-      demoTriggerInViewport =
-        bounds.left >= 0 &&
-        bounds.top >= 0 &&
-        bounds.right <= window.innerWidth &&
-        bounds.bottom <= window.innerHeight;
-      const hitTarget = demoTriggerInViewport
-        ? document.elementFromPoint(clientX, clientY)
-        : null;
-      demoTriggerUnoccluded =
-        hitTarget instanceof Element &&
-        (hitTarget === demoTrigger || demoTrigger.contains(hitTarget));
-      if (demoTriggerUnoccluded && !demoInitiallyActive) {
-        const pointerInit = {
-          bubbles: true,
-          cancelable: true,
-          composed: true,
-          pointerId: 73,
-          pointerType: "mouse",
-          isPrimary: true,
-          button: 0,
-          buttons: 1,
-          clientX,
-          clientY,
-        };
-        hitTarget.dispatchEvent(new PointerEvent("pointerdown", pointerInit));
-        hitTarget.dispatchEvent(
-          new PointerEvent("pointerup", { ...pointerInit, buttons: 0 }),
-        );
-        hitTarget.dispatchEvent(
-          new MouseEvent("click", {
-            bubbles: true,
-            cancelable: true,
-            composed: true,
-            button: 0,
-            clientX,
-            clientY,
-          }),
-        );
-      }
-    }
-    const demoActive = Boolean(
-      await waitFor(() =>
-        document.querySelector(".sinapse-live.is-demo") ? true : null,
-      ),
+    const composerVisible = isVisible(
+      document.querySelector('.syn-chat-dock .bchat-composer'),
     );
     result.checks.push({
-      name: "sinapse-operational-live-graph",
-      opened: Boolean(liveGraph),
-      modeCount: modeTabs.length,
-      graphUsesCanvas,
-      demoInitiallyActive,
-      demoTriggerVisible,
-      demoTriggerInViewport,
-      demoTriggerUnoccluded,
-      demoExplicitlyActivated: demoActive,
+      name: 'sinapse-chat-dock',
+      opened: Boolean(chatDock),
+      dashboardStillVisible,
+      composerVisible,
+      triggerExpanded: chatTrigger?.getAttribute('aria-expanded') ?? null,
     });
-    if (!liveGraph) {
-      failures.push("Sinapse live graph does not open");
+    if (!chatDock) {
+      failures.push('Sinapse chat dock does not open');
     }
-    if (modeTabs.length !== 6) {
-      failures.push(`Sinapse live graph exposes ${modeTabs.length} modes`);
-    }
-    if (graphUsesCanvas) {
-      failures.push("Sinapse live graph still renders a canvas/WebGL surface");
-    }
-    if (demoInitiallyActive) {
-      failures.push("Sinapse demo activates without an explicit request");
-    }
-    if (!demoTriggerVisible) {
-      failures.push("Sinapse explicit demonstration control is not visible");
-    }
-    if (!demoTriggerInViewport) {
+    if (!dashboardStillVisible) {
       failures.push(
-        "Sinapse explicit demonstration control escapes the viewport",
+        'Sinapse chat dock replaces the command center instead of sitting beside it',
       );
     }
-    if (!demoTriggerUnoccluded) {
-      failures.push(
-        "Sinapse explicit demonstration control is occluded or cannot receive a pointer hit",
-      );
+    if (!composerVisible) {
+      failures.push('Sinapse chat dock opens without a reachable composer');
     }
-    if (!demoActive) {
-      failures.push("Sinapse explicit demonstration does not activate");
+    if (chatTrigger?.getAttribute('aria-expanded') !== 'true') {
+      failures.push('Sinapse chat trigger does not report its expanded state');
     }
 
-    const closeLive = document.querySelector(
-      ".sinapse-live [data-sinapse-close]",
-    );
-    if (closeLive instanceof HTMLElement) {
-      closeLive.click();
+    if (chatTrigger instanceof HTMLElement) {
+      chatTrigger.click();
     }
-    const liveClosed = await waitFor(
-      () => !document.querySelector(".sinapse-live") || null,
+    const chatClosed = await waitFor(
+      () => !document.querySelector('.syn-chat-dock') || null,
       4_000,
     );
-    if (!liveClosed) {
-      failures.push("Sinapse live graph does not return to the command center");
+    if (!chatClosed) {
+      failures.push('Sinapse chat dock does not collapse back');
     }
   }
 

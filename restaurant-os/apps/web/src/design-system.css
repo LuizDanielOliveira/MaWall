@@ -182,7 +182,7 @@ textarea:focus-visible,
 /* 6. Linhas de ação dos cabeçalhos — quebram em telas estreitas              */
 /* -------------------------------------------------------------------------- */
 
-.rep-actions,
+.rep-toolbar-actions,
 .cust-head-actions,
 .adm-head-actions,
 .set-head-actions,
