@@ -156,7 +156,12 @@ export class AlertDeliveryService {
     let algumPassouNaPolitica = false;
 
     for (const userId of destinatarios) {
-      const jaEntregue = await this.severidadeJaEntregue(alerta.id, userId);
+      const jaEntregue = await this.severidadeJaEntregue(
+        alerta.tenantId,
+        alerta.branchId,
+        alerta.id,
+        userId,
+      );
       const veredicto = decidirEntrega({
         severidade: alerta.severity,
         politica,
@@ -187,8 +192,12 @@ export class AlertDeliveryService {
         });
         if (resultado === 'ENTREGUE') {
           aceitos += 1;
-          await this.prisma.pushSubscription.update({
-            where: { id: aparelho.id },
+          await this.prisma.pushSubscription.updateMany({
+            where: {
+              id: aparelho.id,
+              tenantId: alerta.tenantId,
+              branchId: alerta.branchId,
+            },
             data: { lastSuccessAt: new Date(), failureCount: 0 },
           });
           continue;
@@ -198,12 +207,22 @@ export class AlertDeliveryService {
           // Deixa-la viva faria o proximo alerta gastar uma chamada de rede
           // para um aparelho que nao existe mais, para sempre.
           await this.prisma.pushSubscription
-            .delete({ where: { id: aparelho.id } })
+            .deleteMany({
+              where: {
+                id: aparelho.id,
+                tenantId: alerta.tenantId,
+                branchId: alerta.branchId,
+              },
+            })
             .catch(() => undefined);
           continue;
         }
-        await this.prisma.pushSubscription.update({
-          where: { id: aparelho.id },
+        await this.prisma.pushSubscription.updateMany({
+          where: {
+            id: aparelho.id,
+            tenantId: alerta.tenantId,
+            branchId: alerta.branchId,
+          },
           data: { failureCount: { increment: 1 }, lastFailureAt: new Date() },
         });
       }
@@ -273,11 +292,13 @@ export class AlertDeliveryService {
   }
 
   private async severidadeJaEntregue(
+    tenantId: string,
+    branchId: string,
     alertId: string,
     userId: string,
   ): Promise<AlertSeverity | null> {
     const entregas = await this.prisma.alertNotification.findMany({
-      where: { alertId, userId },
+      where: { tenantId, branchId, alertId, userId },
       select: { severity: true },
     });
     if (entregas.length === 0) return null;

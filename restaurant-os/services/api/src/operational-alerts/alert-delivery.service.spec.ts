@@ -48,8 +48,8 @@ function montar(opcoes: {
     },
     pushSubscription: {
       findMany: jest.fn().mockResolvedValue(opcoes.aparelhos ?? []),
-      update: jest.fn().mockResolvedValue({}),
-      delete: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
   };
   const service = new AlertDeliveryService(
@@ -88,6 +88,19 @@ type FiltroDeUsuario = {
     status: UserStatus;
     OR: { branchId: string | null }[];
     roles: unknown;
+  };
+};
+
+type FiltroDeInscricao = {
+  where: { id: string; tenantId: string; branchId: string };
+};
+
+type FiltroDeNotificacao = {
+  where: {
+    tenantId: string;
+    branchId: string;
+    alertId: string;
+    userId: string;
   };
 };
 
@@ -136,7 +149,18 @@ describe('AlertDeliveryService', () => {
       severity: AlertSeverity.CRITICAL,
     });
     expect(resumo).toMatchObject({ entregue: 1, aparelhos: 1 });
-    expect(prisma.pushSubscription.update).toHaveBeenCalled();
+    const escrita = argumento<
+      FiltroDeInscricao & {
+        data: { lastSuccessAt: unknown; failureCount: number };
+      }
+    >(prisma.pushSubscription.updateMany);
+    expect(escrita.where).toEqual({
+      id: APARELHO.id,
+      tenantId: ALERTA.tenantId,
+      branchId: ALERTA.branchId,
+    });
+    expect(escrita.data.failureCount).toBe(0);
+    expect(escrita.data.lastSuccessAt).toBeInstanceOf(Date);
   });
 
   /**
@@ -152,10 +176,14 @@ describe('AlertDeliveryService', () => {
 
     await service.entregar(ALERTA);
 
-    expect(prisma.pushSubscription.delete).toHaveBeenCalledWith({
-      where: { id: 'aparelho-1' },
+    expect(prisma.pushSubscription.deleteMany).toHaveBeenCalledWith({
+      where: {
+        id: APARELHO.id,
+        tenantId: ALERTA.tenantId,
+        branchId: ALERTA.branchId,
+      },
     });
-    expect(prisma.pushSubscription.update).not.toHaveBeenCalled();
+    expect(prisma.pushSubscription.updateMany).not.toHaveBeenCalled();
   });
 
   it('falha transitoria conta, e nao apaga o aparelho', async () => {
@@ -166,13 +194,60 @@ describe('AlertDeliveryService', () => {
 
     await service.entregar(ALERTA);
 
-    expect(prisma.pushSubscription.delete).not.toHaveBeenCalled();
+    expect(prisma.pushSubscription.deleteMany).not.toHaveBeenCalled();
     expect(
-      argumento<{ data: unknown }>(prisma.pushSubscription.update).data,
+      argumento<{ data: unknown }>(prisma.pushSubscription.updateMany).data,
     ).toMatchObject({
       failureCount: { increment: 1 },
     });
+    expect(
+      argumento<FiltroDeInscricao>(prisma.pushSubscription.updateMany).where,
+    ).toEqual({
+      id: APARELHO.id,
+      tenantId: ALERTA.tenantId,
+      branchId: ALERTA.branchId,
+    });
   });
+
+  it.each(['ENTREGUE', 'INSCRICAO_MORTA', 'FALHOU'] as const)(
+    'um id injetado de outro tenant falha fechado no resultado %s',
+    async (resultado) => {
+      const aparelhoAlheio = { ...APARELHO, id: 'aparelho-do-tenant-2' };
+      const { service, prisma } = montar({
+        aparelhos: [aparelhoAlheio],
+        enviar: jest.fn().mockResolvedValue(resultado),
+      });
+      const registroAlheio = {
+        id: aparelhoAlheio.id,
+        tenantId: 'tenant-2',
+        branchId: 'branch-2',
+      };
+      let tocouRegistroAlheio = false;
+      const aplicarEscopo = ({ where }: FiltroDeInscricao) => {
+        const corresponde =
+          where.id === registroAlheio.id &&
+          where.tenantId === registroAlheio.tenantId &&
+          where.branchId === registroAlheio.branchId;
+        tocouRegistroAlheio ||= corresponde;
+        return Promise.resolve({ count: corresponde ? 1 : 0 });
+      };
+      prisma.pushSubscription.updateMany.mockImplementation(aplicarEscopo);
+      prisma.pushSubscription.deleteMany.mockImplementation(aplicarEscopo);
+
+      await service.entregar(ALERTA);
+
+      const escrita =
+        resultado === 'INSCRICAO_MORTA'
+          ? prisma.pushSubscription.deleteMany
+          : prisma.pushSubscription.updateMany;
+      expect(argumento<FiltroDeInscricao>(escrita).where).toEqual({
+        id: aparelhoAlheio.id,
+        tenantId: ALERTA.tenantId,
+        branchId: ALERTA.branchId,
+      });
+      expect(tocouRegistroAlheio).toBe(false);
+    },
+  );
 
   /**
    * O CARIMBO SAI MESMO COM ZERO APARELHOS, e este e o teste que impede uma
@@ -210,6 +285,32 @@ describe('AlertDeliveryService', () => {
     expect(enviar).not.toHaveBeenCalled();
     expect(prisma.alertNotification.create).not.toHaveBeenCalled();
     expect(resumo.motivo).toBe('POLITICA');
+  });
+
+  it('carimbo homonimo de outro tenant nao suprime a entrega atual', async () => {
+    const { service, prisma, enviar } = montar({ aparelhos: [APARELHO] });
+    prisma.alertNotification.findMany.mockImplementation(
+      ({ where }: FiltroDeNotificacao) => {
+        const pertenceAoAlertaAtual =
+          where.tenantId === ALERTA.tenantId &&
+          where.branchId === ALERTA.branchId;
+        return Promise.resolve(
+          pertenceAoAlertaAtual ? [] : [{ severity: AlertSeverity.CRITICAL }],
+        );
+      },
+    );
+
+    await service.entregar(ALERTA);
+
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(
+      argumento<FiltroDeNotificacao>(prisma.alertNotification.findMany).where,
+    ).toEqual({
+      tenantId: ALERTA.tenantId,
+      branchId: ALERTA.branchId,
+      alertId: ALERTA.id,
+      userId: 'dono-1',
+    });
   });
 
   it('sem ninguem com a permissao, diz que nao ha destinatario', async () => {
