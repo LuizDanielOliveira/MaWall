@@ -19,6 +19,7 @@ import {
 import type { CreatePublicOrderDto } from './dto/create-public-order.dto';
 import { resolveModifiers } from '../orders/modifier-selection';
 import { PublicMenuService } from './public-menu.service';
+import { PublicOrderInboxService } from './public-order-inbox.service';
 import { resolvePaymentIntent } from './payment-intent';
 import type { ResolvedStore } from './public-store-resolver.service';
 import {
@@ -91,6 +92,9 @@ export class PublicOrderService {
     private readonly realtime: RealtimeService,
     private readonly config: ConfigService,
     private readonly quotes: DeliveryQuoteService,
+    /* Aceite automático chama o MESMO caminho do aceite humano — ver
+       `PublicOrderInboxService.aceitarAutomaticamente`. */
+    private readonly inbox: PublicOrderInboxService,
   ) {}
 
   async create(
@@ -316,6 +320,24 @@ export class PublicOrderService {
         'public_order.received',
         { ticketId: ticket.id, totalCents: ticket.totalCents },
       );
+
+      /*
+       * ACEITE AUTOMÁTICO, quando a loja pediu por ele.
+       *
+       * Roda DEPOIS do aviso em tempo real, e não antes: se o aceite demorar ou
+       * falhar, a caixa de entrada já acendeu e o operador vê o pedido de
+       * qualquer jeito. A ordem inversa deixaria o pedido invisível durante a
+       * tentativa.
+       *
+       * A resposta ao cliente NÃO espera por isto e não muda por causa disto:
+       * `status` continua sendo o do ticket recém-criado. Prometer "aceito" na
+       * resposta e o aceite falhar depois seria mentir para quem está com o
+       * celular na mão; o acompanhamento pelo link mostra o estado real logo em
+       * seguida.
+       */
+      void this.inbox
+        .aceitarAutomaticamente(store.tenantId, store.branchId, ticket.id)
+        .catch(() => undefined);
 
       return {
         trackingToken: token,

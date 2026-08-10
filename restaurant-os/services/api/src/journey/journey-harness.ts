@@ -795,18 +795,21 @@ export function buildJourneyServices(
   const publicMenu = new PublicMenuService(prisma);
   const routing = journeyRoutingProvider();
   const deliveryQuotes = new DeliveryQuoteService(prisma, routing, config);
+  const publicOrderInbox = new PublicOrderInboxService(
+    prisma,
+    directOrders,
+    realtime,
+    audit,
+  );
+  // Aceite automatico do link usa o MESMO caminho do aceite humano, entao a
+  // jornada monta o servico com o inbox REAL.
   const publicOrders = new PublicOrderService(
     prisma,
     publicMenu,
     realtime,
     config,
     deliveryQuotes,
-  );
-  const publicOrderInbox = new PublicOrderInboxService(
-    prisma,
-    directOrders,
-    realtime,
-    audit,
+    publicOrderInbox,
   );
   const storeResolver = new PublicStoreResolverService(prisma);
   // Teto agregado das cotacoes pagas. Contagem em memoria: a jornada nao sobe

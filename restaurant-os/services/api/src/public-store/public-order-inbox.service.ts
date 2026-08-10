@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -14,6 +15,15 @@ import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { DirectOrderService } from '../orders/direct-order.service';
 import { RealtimeService } from '../realtime/realtime.service';
+
+/**
+ * Quem consta como revisor quando ninguem clicou.
+ *
+ * `reviewedBy` e texto livre e opcional, entao gravar o robo aqui nao inventa
+ * um usuario que nao existe. Quem auditar depois ve que o aceite foi
+ * automatico, em vez de encontrar um campo vazio e ter de adivinhar.
+ */
+const AUTOR_AUTOMATICO = 'auto-accept';
 
 type SnapshotLine = {
   productId: string;
@@ -45,6 +55,8 @@ type SnapshotLine = {
  */
 @Injectable()
 export class PublicOrderInboxService {
+  private readonly logger = new Logger(PublicOrderInboxService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly directOrders: DirectOrderService,
@@ -108,7 +120,69 @@ export class PublicOrderInboxService {
    * bloqueia e devolve a diferença para o operador decidir.
    */
   async accept(user: JwtPayload, ticketId: string) {
-    const branchId = this.requireBranch(user);
+    return this.aceitarTicket(
+      user.tenantId,
+      this.requireBranch(user),
+      ticketId,
+      user.sub,
+    );
+  }
+
+  /**
+   * ACEITE AUTOMÁTICO — o que o sistema faz sozinho quando a loja pediu.
+   *
+   * Faz EXATAMENTE o que o clique humano faz, chamando o mesmo caminho. Não há
+   * estado novo, não há atalho: as mesmas travas de preço divergente, de item
+   * esgotado e de prazo vencido continuam valendo. Aceite automático que pulasse
+   * validação seria uma segunda porta para o pedido entrar, e duas portas para
+   * a mesma coisa divergem na primeira correção feita só numa delas.
+   *
+   * Falha aqui NÃO derruba o pedido: o ticket fica na fila esperando revisão
+   * humana, que é o comportamento de sempre. O motivo vai para o log com o
+   * ticket nomeado — se o preço mudou no meio do caminho, alguém precisa
+   * decidir, e decidir não é trabalho de rotina automática.
+   */
+  async aceitarAutomaticamente(
+    tenantId: string,
+    branchId: string,
+    ticketId: string,
+  ): Promise<boolean> {
+    const settings = await this.prisma.branchSettings.findFirst({
+      where: { tenantId, branchId },
+      select: { publicOrderAutoAccept: true },
+    });
+    if (!settings?.publicOrderAutoAccept) return false;
+
+    try {
+      await this.aceitarTicket(tenantId, branchId, ticketId, AUTOR_AUTOMATICO);
+      return true;
+    } catch (erro) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'public_order_auto_accept_failed',
+          ticketRef: ticketId,
+          motivo: erro instanceof Error ? erro.message : 'desconhecido',
+          consequencia: 'o pedido segue na fila aguardando aceite manual',
+        }),
+      );
+      return false;
+    }
+  }
+
+  private async aceitarTicket(
+    tenantId: string,
+    branchId: string,
+    ticketId: string,
+    revisorId: string,
+  ) {
+    /*
+     * O ator sintetizado precisa carregar a FILIAL, e nao so o tenant: o
+     * caminho adiante (`DirectOrderService`, auditoria) chama `requireBranch`, e
+     * um payload sem `branchId` derruba o aceite com "usuario sem filial ativa"
+     * — inclusive o aceite humano, que passa por aqui agora. Foi o que a suite
+     * de integracao pegou no primeiro minuto.
+     */
+    const user = { tenantId, branchId, sub: revisorId } as JwtPayload;
     const ticket = await this.prisma.publicOrderTicket.findFirst({
       where: { tenantId: user.tenantId, branchId, id: ticketId },
       select: {

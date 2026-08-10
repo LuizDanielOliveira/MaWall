@@ -95,8 +95,6 @@ describe('storefront publico', () => {
       new MemoryQuoteQuotaStore(),
       new MetricsService(),
     );
-    orders = new PublicOrderService(prisma, menu, realtime, config, quotes);
-
     // O aceite é o outro lado do link, e é onde o pedido anônimo vira comida.
     // Montado com os serviços REAIS: o que interessa provar aqui é que a
     // corrida nasce na mesma transação do `Order`, e um `DirectOrderService`
@@ -114,6 +112,17 @@ describe('storefront publico', () => {
       audit,
     );
     inbox = new PublicOrderInboxService(prisma, directOrders, realtime, audit);
+    // O aceite automatico do link chama o MESMO caminho do aceite humano, entao
+    // o servico de pedido publico recebe o inbox REAL. Um duble aqui esconderia
+    // justamente a costura que este arquivo existe para provar.
+    orders = new PublicOrderService(
+      prisma,
+      menu,
+      realtime,
+      config,
+      quotes,
+      inbox,
+    );
 
     // O lado do DONO. Entra aqui porque `publicOrderAcceptsDelivery` só existe
     // de verdade se alguém conseguir ligá-lo pela tela: enquanto os testes

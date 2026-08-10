@@ -229,28 +229,32 @@ export function StorefrontPanel({ token, canManage }: Props) {
         />
 
         {/*
-          ESTE BOTAO NAO FAZ NADA AINDA, E PRECISA DIZER ISSO.
+          O INTERRUPTOR VOLTOU A FUNCIONAR.
 
-          `publicOrderAutoAccept` e gravado e devolvido pela tela, mas NENHUM
-          ponto do caminho de entrada de pedido le esse valor: o pedido do link
-          espera revisao humana com o botao ligado ou desligado. Ou seja, o dono
-          podia liga-lo, ver o texto "vai direto para a cozinha", e continuar
-          com pedidos parados esperando alguem clicar — acreditando que a loja
-          estava no automatico.
+          Ele passou um tempo desligado e rotulado como "ainda nao esta em
+          funcionamento", porque gravava a preferencia e nenhum ponto do caminho
+          de entrada lia o valor — o dono podia liga-lo e seguir com pedidos
+          parados, acreditando estar no automatico.
 
-          Nao ligo o comportamento aqui de proposito: aceitar pedido sem revisao
-          humana e decisao do dono sobre dinheiro e operacao, nao ajuste de
-          interface. Ela esta registrada como frente nos planos de entregas e do
-          link publico. Ate la, o interruptor fica visivel e desligado, e o
-          texto conta a verdade — a preferencia continua sendo gravada, entao
-          quando o comportamento entrar ninguem precisa reconfigurar.
+          Agora o aceite automatico chama o MESMO caminho do aceite humano: as
+          mesmas travas de preco divergente, item esgotado e prazo vencido. Se
+          alguma barrar, o pedido volta para a fila e espera decisao — que e o
+          comportamento correto, porque preco que mudou no meio do caminho e
+          decisao de gente.
+
+          O texto assume os dois lados da escolha, porque os dois sao legitimos
+          e dependem de haver alguem olhando a tela.
         */}
         <Toggle
           label="Aceitar pedidos automaticamente"
-          hint="Ainda não está em funcionamento: todo pedido do link espera você aceitar, mesmo com esta opção ligada. Enquanto isso, a tela de pedidos avisa quando chega um novo."
-          checked={false}
-          disabled
-          onChange={() => undefined}
+          hint={
+            data.autoAccept
+              ? "O pedido do link vira comanda sozinho e vai para a cozinha. Se o preço tiver mudado ou faltar item, ele volta para a fila esperando você."
+              : "Cada pedido do link espera você aceitar antes de virar comanda. É o mais seguro."
+          }
+          checked={data.autoAccept}
+          disabled={!canManage}
+          onChange={(autoAccept) => update.mutate({ autoAccept })}
         />
       </section>
 
