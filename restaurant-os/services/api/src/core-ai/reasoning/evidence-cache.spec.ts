@@ -1,4 +1,4 @@
-import { evidenceCacheKey } from './anthropic-composer';
+import { evidenceCacheKey } from './provider-composer';
 import type { Evidence } from '../guard/truth-guard';
 
 const ev = (ref: string, summary: string): Evidence => ({

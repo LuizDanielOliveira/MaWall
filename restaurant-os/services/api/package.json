@@ -101,6 +101,7 @@
     "ioredis": "^5.11.1",
     "kafkajs": "^2.2.4",
     "otplib": "13.4.1",
+    "openai": "^7.4.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pg": "^8.21.0",

@@ -302,6 +302,14 @@ enum IdempotencyKeyStatus {
   FAILED
 }
 
+enum TenantFeatureFlagKey {
+  AI_OPENAI_ENABLED
+  AI_CONVERSATIONS_V2_ENABLED
+  AI_CONTEXTUAL_DRAWER_ENABLED
+  INTEGRATION_HUB_V2_ENABLED
+  HELP_CENTER_ENABLED
+}
+
 enum KafkaInboxAttemptStatus {
   RETRYING
   QUARANTINED
@@ -550,6 +558,7 @@ model Tenant {
   billingInvoices         BillingInvoice[]
   billingPayments         BillingPayment[]
   billingEventReceipts    BillingEventReceipt[]
+  featureFlagEvents       TenantFeatureFlagEvent[]
 }
 
 model Branch {
@@ -990,16 +999,13 @@ model BranchSettings {
 
 /**
  * Aparelho inscrito para receber alerta fora da tela.
- *
  * POR QUE WEB PUSH, e nao e-mail ou WhatsApp. Os dois dependem de provedor com
  * conta e credencial que ainda nao existem (BLK-EMAIL-001, BLK-META-001). Web
  * Push nao depende de conta nenhuma: as chaves VAPID sao geradas localmente e o
  * servico de push do proprio navegador entrega. E o unico canal que alcanca uma
  * pessoa com o aparelho no bolso e o sistema fechado, hoje, sem terceiro.
- *
  * A inscricao e POR APARELHO, nao por usuario: o mesmo dono tem o celular e o
  * computador do escritorio, e desligar num nao pode desligar no outro.
- *
  * `endpoint` e unico globalmente porque e o que o navegador emite — o mesmo
  * aparelho reinscrito devolve o mesmo endpoint, e gravar duas linhas faria a
  * pessoa receber o alerta duplicado.
@@ -1038,7 +1044,6 @@ model PushSubscription {
 
 /**
  * O registro de que um alerta JA interrompeu alguem.
- *
  * Sem isto, a varredura que roda a cada poucos segundos reencontra o mesmo
  * alerta aberto e acorda a pessoa de novo, e de novo. Um alerta interrompe UMA
  * vez por destinatario — a nao ser que a gravidade suba, que e informacao nova.
@@ -1052,12 +1057,12 @@ model AlertNotification {
 
   /// Gravidade no momento do envio. Se o alerta escalar de WARNING para
   /// CRITICAL, a comparacao com este valor e o que autoriza interromper de novo.
-  severity  AlertSeverity
-  channel   String   @default("WEB_PUSH")
-  deliveredAt DateTime @default(now())
+  severity    AlertSeverity
+  channel     String        @default("WEB_PUSH")
+  deliveredAt DateTime      @default(now())
   /// Quantos aparelhos aceitaram. Zero e um fato util: significa que o alerta
   /// foi considerado entregue e ninguem recebeu nada.
-  deviceCount Int      @default(0)
+  deviceCount Int           @default(0)
 
   @@unique([alertId, userId, severity])
   @@index([tenantId, branchId, deliveredAt])
@@ -1937,7 +1942,10 @@ model Order {
   // Sort PADRAO da listagem de pedidos. Sem ele o planner filtrava por
   // [tenantId, branchId] e ordenava o conjunto inteiro a cada pagina.
   @@index([tenantId, branchId, createdAt])
+  @@index([tenantId, branchId, createdAt, id], map: "Order_scope_created_id_idx")
   @@index([tenantId, branchId, origin, createdAt], map: "Order_tenant_branch_origin_created_idx")
+  @@index([tenantId, branchId, origin, createdAt, id], map: "Order_scope_origin_created_id_idx")
+  @@index([tenantId, branchId, status, createdAt, id], map: "Order_scope_status_created_id_idx")
   @@index([tenantId, branchId, sentAt])
   @@index([tableSessionId])
   @@index([tenantId, branchId, channel])
@@ -3004,6 +3012,25 @@ model AuditLog {
   @@index([createdAt])
 }
 
+/// Fonte server-authoritative e append-only das feature flags por tenant.
+/// O valor efetivo e sempre o `afterEnabled` do evento mais recente; ausencia
+/// de evento significa false. UPDATE/DELETE sao bloqueados por trigger SQL.
+model TenantFeatureFlagEvent {
+  id            String               @id @default(uuid())
+  tenantId      String
+  key           TenantFeatureFlagKey
+  beforeEnabled Boolean
+  afterEnabled  Boolean
+  revision      Int
+  actorId       String
+  reason        String
+  createdAt     DateTime             @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, key, revision], map: "TenantFeatureFlagEvent_scope_revision_key")
+}
+
 /**
  * =========================
  * RETENCAO / LEGAL HOLD
@@ -3747,6 +3774,7 @@ model IntegrationSyncRun {
   @@unique([tenantId, branchId, connectionId, id])
   @@unique([tenantId, branchId, connectionId, id, adapterVersion, executionRevision], map: "IntegrationSyncRun_scope_contract_revision_key")
   @@index([connectionId, createdAt])
+  @@index([tenantId, branchId, connectionId, createdAt, id], map: "IntegrationSyncRun_scope_created_id_idx")
   @@index([status, startedAt])
   @@index([status, leaseUntil])
   @@index([status, availableAt])
@@ -3848,6 +3876,7 @@ model IntegrationReconciliationIssue {
 
   @@unique([connectionId, executionRevision, issueKey], map: "IntegrationReconciliationIssue_revision_key")
   @@index([tenantId, branchId, executionRevision, status, severity], map: "IntegrationReconciliationIssue_tenant_branch_revision_status_id")
+  @@index([tenantId, branchId, connectionId, executionRevision, createdAt, id], map: "IntegrationReconciliationIssue_scope_created_id_idx")
 }
 
 model IntegrationReconciliationAssessment {
@@ -3911,6 +3940,7 @@ model IntegrationWebhookReceipt {
 
   @@unique([connectionId, adapterVersion, executionRevision, webhookSecretRevision, providerEventId], map: "IntegrationWebhookReceipt_revision_event_key")
   @@index([tenantId, branchId, receivedAt])
+  @@index([tenantId, branchId, connectionId, receivedAt, id], map: "IntegrationWebhookReceipt_scope_received_id_idx")
   @@index([status, leaseUntil])
   @@index([connectionId, adapterVersion, executionRevision, webhookSecretRevision], map: "IntegrationWebhookReceipt_connection_contract_secret_idx")
 }
@@ -4052,6 +4082,7 @@ model ProviderCommandJournal {
   @@unique([connectionId, idempotencyKey])
   @@index([tenantId, branchId, status, nextAttemptAt], map: "ProviderCommandJournal_tenant_branch_status_due_idx")
   @@index([connectionId, merchantRef, externalId, type], map: "ProviderCommandJournal_target_idx")
+  @@index([tenantId, branchId, connectionId, createdAt, id], map: "ProviderCommandJournal_scope_created_id_idx")
 }
 
 /// Matriz de autoridade por conexão e entidade.
@@ -4729,6 +4760,7 @@ model WebhookDelivery {
   @@index([tenantId, status, lockedAt, id], map: "WebhookDelivery_tenant_stale_lock_idx")
   @@index([tenantId, eventId])
   @@index([tenantId, branchId, eventType, createdAt], map: "WebhookDelivery_tenant_branch_event_created_idx")
+  @@index([tenantId, branchId, endpointId, createdAt, id], map: "WebhookDelivery_scope_endpoint_created_id_idx")
 }
 
 /// Preço de um produto num canal externo específico.

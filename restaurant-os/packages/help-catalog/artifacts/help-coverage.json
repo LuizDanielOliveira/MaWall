@@ -1,0 +1,32 @@
+{
+  "blockers": [
+    "HELP_CONTENT_OWNER_AND_REVIEW_REQUIRED",
+    "HELP_VISIBLE_ACTION_INVENTORY_REQUIRES_FULL_AUDIT"
+  ],
+  "catalogHash": "sha256:9020094d272b7c668575e6a4aefda06bf1db43f06d3d9d9961799360fef2b309",
+  "counts": {
+    "actionsDocumented": 64,
+    "actionsExpected": 64,
+    "pages": 30,
+    "reviewedPages": 0,
+    "routesDocumented": 54,
+    "routesExpected": 54,
+    "surfacesDocumented": 107,
+    "surfacesExpected": 107
+  },
+  "coverage": {
+    "actions": 100,
+    "reviewedContent": 0,
+    "routes": 100,
+    "surfaces": 100
+  },
+  "invalid": [],
+  "missing": {
+    "actionIds": [],
+    "routePatterns": [],
+    "surfaceIds": []
+  },
+  "releaseSha": "2864e6a8d1e93f0aad27672c94d3366317cbda55",
+  "schemaVersion": "1.0.0",
+  "status": "STRUCTURALLY_COMPLETE_CONTENT_BLOCKED"
+}

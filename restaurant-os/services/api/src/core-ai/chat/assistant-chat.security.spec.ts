@@ -5,59 +5,62 @@ import {
   chatToolNamesForPermissions,
   guardChatAnswer,
 } from './assistant-chat.service';
+import type {
+  AiProviderContext,
+  AiProviderRequest,
+  AiProviderResponse,
+} from '../providers/ai-provider.port';
 
-function textResponse(text: string) {
+interface DecisionCreateArgs {
+  data: { decisionData: unknown };
+}
+
+function textResponse(text: string): AiProviderResponse {
   return {
-    content: [{ type: 'text', text }],
-    usage: { input_tokens: 10, output_tokens: 5 },
+    provider: 'openai',
+    model: 'gpt-test',
+    responseId: 'response-text',
+    requestId: 'request-text',
+    text,
+    items: [{ type: 'message', role: 'assistant', content: text }],
+    toolCalls: [],
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
   };
 }
 
-function toolResponse(name: string) {
+function toolResponse(name: string): AiProviderResponse {
   return {
-    content: [
-      {
-        type: 'tool_use',
-        id: 'tool-1',
-        name,
-        input: {},
-      },
-    ],
-    usage: { input_tokens: 10, output_tokens: 5 },
+    provider: 'openai',
+    model: 'gpt-test',
+    responseId: 'response-tool',
+    requestId: 'request-tool',
+    text: '',
+    items: [{ type: 'tool_call', callId: 'tool-1', name, arguments: {} }],
+    toolCalls: [{ type: 'tool_call', callId: 'tool-1', name, arguments: {} }],
+    usage: { inputTokens: 10, cachedInputTokens: 0, outputTokens: 5 },
   };
 }
 
-function makeService(responses: unknown[]) {
-  const messagesCreate = jest.fn();
+function makeService(responses: AiProviderResponse[]) {
+  const providerRun = jest.fn<
+    Promise<AiProviderResponse>,
+    [AiProviderContext, AiProviderRequest]
+  >();
   for (const response of responses) {
-    messagesCreate.mockResolvedValueOnce(response);
+    providerRun.mockResolvedValueOnce(response);
   }
   const prisma = {
     aiDecisionLog: {
-      create: jest.fn().mockResolvedValue({}),
-    },
-    aiPromptLog: {
-      create: jest.fn().mockResolvedValue({}),
+      create: jest
+        .fn<Promise<unknown>, [DecisionCreateArgs]>()
+        .mockResolvedValue({}),
     },
     deliveryOrder: {
       findMany: jest.fn(),
     },
   };
-  const config = {
-    get: jest.fn((key: string, fallback?: unknown) =>
-      key === 'ANTHROPIC_API_KEY' ? 'test-key' : fallback,
-    ),
-  };
-  const costGuard = {
-    withinBudget: jest.fn().mockResolvedValue(true),
-  };
-  const quota = {
-    reserveCall: jest.fn().mockResolvedValue({ id: 'lease' }),
-    finalizeCall: jest.fn().mockResolvedValue(undefined),
-    finalizeFailedCall: jest.fn().mockResolvedValue(undefined),
-  };
+  const provider = { enabled: true, run: providerRun };
   const service = new AssistantChatService(
-    config as never,
     prisma as never,
     {} as never,
     {} as never,
@@ -70,13 +73,9 @@ function makeService(responses: unknown[]) {
     {} as never,
     {} as never,
     {} as never,
-    costGuard as never,
-    quota as never,
+    provider as never,
   );
-  Object.defineProperty(service, 'client', {
-    value: { messages: { create: messagesCreate } },
-  });
-  return { service, messagesCreate, prisma };
+  return { service, providerRun, prisma };
 }
 
 describe('AssistantChatService security boundary', () => {
@@ -162,7 +161,7 @@ describe('AssistantChatService security boundary', () => {
   });
 
   it('fails closed when a malicious model asks for delivery without delivery.view', async () => {
-    const { service, messagesCreate, prisma } = makeService([
+    const { service, providerRun, prisma } = makeService([
       toolResponse('get_delivery_ops'),
       textResponse('Delivery indisponível para esta sessão.'),
     ]);
@@ -175,11 +174,12 @@ describe('AssistantChatService security boundary', () => {
       ['report.view'],
     );
 
-    const advertisedTools = messagesCreate.mock.calls[0][0].tools.map(
+    const firstRequest = providerRun.mock.calls[0][1];
+    const advertisedTools = (firstRequest.tools ?? []).map(
       (tool: { name: string }) => tool.name,
     );
     expect(advertisedTools).not.toContain('get_delivery_ops');
-    expect(JSON.stringify(messagesCreate.mock.calls[1][0].messages)).toContain(
+    expect(JSON.stringify(providerRun.mock.calls[1][1].input)).toContain(
       'ferramenta indisponível',
     );
     expect(prisma.deliveryOrder.findMany).not.toHaveBeenCalled();
@@ -187,7 +187,7 @@ describe('AssistantChatService security boundary', () => {
   });
 
   it('redacts free-text PII before provider calls and persisted chat logs', async () => {
-    const { service, messagesCreate, prisma } = makeService([
+    const { service, providerRun, prisma } = makeService([
       textResponse('Resposta operacional segura.'),
     ]);
 
@@ -204,7 +204,7 @@ describe('AssistantChatService security boundary', () => {
       ['report.view'],
     );
 
-    const outbound = JSON.stringify(messagesCreate.mock.calls[0][0].messages);
+    const outbound = JSON.stringify(providerRun.mock.calls[0][1].input);
     expect(outbound).not.toContain('Marina Alves');
     expect(outbound).not.toContain('99876-5432');
     expect(outbound).not.toContain('marina@example.com');

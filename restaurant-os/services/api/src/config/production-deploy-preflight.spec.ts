@@ -34,6 +34,52 @@ describe('production deploy preflight', () => {
     });
   });
 
+  it('accepts a fully bounded OpenAI provider contract', () => {
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        AI_PROVIDER: 'openai',
+        OPENAI_API_KEY: `sk-${'x'.repeat(32)}`,
+        AI_SAFETY_IDENTIFIER_SECRET: 's'.repeat(32),
+        AI_DAILY_COST_CAP_CENTS: 5_000,
+      },
+      'api',
+    );
+    expect(result).toEqual({ ok: true, issues: [] });
+  });
+
+  it('reports actionable AI provider preflight failures without values', () => {
+    const missingKey = checkProductionDeploy(
+      {
+        ...base,
+        AI_PROVIDER: 'openai',
+        AI_SAFETY_IDENTIFIER_SECRET: 's'.repeat(32),
+        AI_DAILY_COST_CAP_CENTS: 5_000,
+      },
+      'api',
+    );
+    expect(missingKey.issues).toContainEqual({
+      code: 'AI_OPENAI_API_KEY_REQUIRED',
+      name: 'OPENAI_API_KEY',
+    });
+
+    const missingCap = checkProductionDeploy(
+      {
+        ...base,
+        AI_PROVIDER: 'openai',
+        OPENAI_API_KEY: `sk-${'x'.repeat(32)}`,
+        AI_SAFETY_IDENTIFIER_SECRET: 's'.repeat(32),
+        AI_DAILY_COST_CAP_CENTS: 0,
+      },
+      'api',
+    );
+    expect(missingCap.issues).toContainEqual({
+      code: 'AI_DAILY_COST_CAP_REQUIRED',
+      name: 'AI_DAILY_COST_CAP_CENTS',
+    });
+    expect(JSON.stringify(missingKey)).not.toContain('sk-');
+  });
+
   it('refuses an API deploy without TRUST_PROXY', () => {
     for (const value of [undefined, '', '   ', 'false', 'FALSE']) {
       const environment: Record<string, unknown> = { ...base };

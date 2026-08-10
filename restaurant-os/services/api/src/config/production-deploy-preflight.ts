@@ -22,6 +22,15 @@ const LOCAL_HOSTNAMES = new Set([
   'host.docker.internal',
 ]);
 
+const AI_SCHEMA_ISSUE_CODES: Readonly<Record<string, string>> = {
+  OPENAI_API_KEY: 'AI_OPENAI_API_KEY_REQUIRED',
+  AI_SAFETY_IDENTIFIER_SECRET: 'AI_SAFETY_IDENTIFIER_SECRET_REQUIRED',
+  AI_DAILY_COST_CAP_CENTS: 'AI_DAILY_COST_CAP_REQUIRED',
+  AI_ANTHROPIC_ROLLBACK_ENABLED: 'AI_ANTHROPIC_ROLLBACK_ACK_REQUIRED',
+  ANTHROPIC_API_KEY: 'AI_ANTHROPIC_API_KEY_REQUIRED',
+  OPENAI_STORE_RESPONSES: 'AI_RESPONSE_STORAGE_FORBIDDEN',
+};
+
 /**
  * Valida o contrato efetivo do deploy sem serializar nenhum valor recebido.
  * O schema sempre roda como producao; NODE_ENV e validado separadamente para
@@ -101,6 +110,11 @@ export function checkProductionDeploy(
           'REALTIME_REDIS_EMITTER_REQUIRED',
           'REALTIME_REDIS_EMITTER_ENABLED',
         );
+        continue;
+      }
+      const aiIssueCode = AI_SCHEMA_ISSUE_CODES[name];
+      if (aiIssueCode) {
+        addIssue(issues, aiIssueCode, name);
         continue;
       }
       // O schema so sabe dizer "muito curto" (1..31 caracteres), e um token

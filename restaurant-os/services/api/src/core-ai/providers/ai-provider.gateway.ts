@@ -1,0 +1,292 @@
+import { createHmac } from 'node:crypto';
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { FeatureFlagsService } from '../../feature-flags/feature-flags.service';
+import { redactAiText, sanitizeAiPayload } from '../common/ai-privacy';
+import {
+  estimateProviderAiCostCents,
+  maximumProviderAiCostCents,
+} from '../common/ai-cost';
+import { AiUsageQuotaService } from '../common/ai-usage-quota.service';
+import { CostGuardService } from '../common/cost-guard.service';
+import { AiProviderError, asAiProviderError } from './ai-provider.errors';
+import type {
+  AiJsonSchema,
+  AiProviderContext,
+  AiProviderInputItem,
+  AiProviderRequest,
+  AiProviderResponse,
+  AiToolDefinition,
+} from './ai-provider.port';
+import { AiProviderTelemetry } from './ai-provider.telemetry';
+import { ProviderRouterService } from './provider-router.service';
+
+@Injectable()
+export class AiProviderGateway {
+  private readonly logger = new Logger(AiProviderGateway.name);
+  private readonly safetySecret: string | null;
+
+  constructor(
+    private readonly router: ProviderRouterService,
+    private readonly quota: AiUsageQuotaService,
+    private readonly costGuard: CostGuardService,
+    private readonly telemetry: AiProviderTelemetry,
+    private readonly featureFlags: FeatureFlagsService,
+    config: ConfigService,
+  ) {
+    this.safetySecret =
+      config.get<string>('AI_SAFETY_IDENTIFIER_SECRET') ?? null;
+  }
+
+  get enabled(): boolean {
+    return this.router.enabled;
+  }
+
+  /**
+   * Admission check for consumers that may serve provider-derived cache.
+   * Network calls re-check inside `run`; this method prevents a disabled
+   * tenant from seeing cached OpenAI output while the kill switch is closed.
+   */
+  async assertEnabled(context: AiProviderContext): Promise<void> {
+    const provider = this.router.active();
+    if (!provider) {
+      throw new AiProviderError('disabled', 'deterministic', false);
+    }
+    await this.assertTenantProviderEnabled(context, provider.id);
+  }
+
+  async run(
+    context: AiProviderContext,
+    request: AiProviderRequest,
+  ): Promise<AiProviderResponse> {
+    const provider = this.router.active();
+    if (!provider) {
+      throw new AiProviderError('disabled', 'deterministic', false);
+    }
+    await this.assertTenantProviderEnabled(context, provider.id);
+    this.assertRequest(request);
+    const safetyIdentifier = this.safetyIdentifier(context, provider.id);
+    const safeRequest = sanitizeRequest(request);
+    const model = provider.modelFor(safeRequest.modelClass);
+    const descriptor = { id: provider.id, model } as const;
+    const maximumCostCents = maximumProviderAiCostCents({
+      provider: provider.id,
+      model,
+      requestPayload: safeRequest,
+      maximumOutputTokens: safeRequest.maxOutputTokens,
+    });
+    if (
+      !(await this.costGuard.withinBudget(context.tenantId, maximumCostCents))
+    ) {
+      throw new AiProviderError('budget_exceeded', provider.id, false);
+    }
+    let lease;
+    try {
+      lease = await this.quota.reserveCall({
+        tenantId: context.tenantId,
+        branchId: context.branchId,
+        maximumCostCents,
+      });
+    } catch {
+      throw new AiProviderError('quota_denied', provider.id, false);
+    }
+
+    const startedAt = Date.now();
+    try {
+      const response = await provider.createResponse({
+        ...safeRequest,
+        safetyIdentifier,
+      });
+      const actualCostCents = estimateProviderAiCostCents({
+        provider: response.provider,
+        model: response.model,
+        inputTokens: response.usage.inputTokens,
+        cachedInputTokens: response.usage.cachedInputTokens,
+        outputTokens: response.usage.outputTokens,
+      });
+      const quotaReconciled = await this.finalizeSuccess(
+        lease,
+        actualCostCents,
+      );
+      await this.telemetry.success({
+        context,
+        request: safeRequest,
+        response,
+        latencyMs: Date.now() - startedAt,
+        costCents: actualCostCents,
+        quotaReconciled,
+      });
+      return response;
+    } catch (error) {
+      const normalized = asAiProviderError(error, provider.id);
+      const quotaReconciled = await this.finalizeFailure(lease);
+      await this.telemetry.failure({
+        context,
+        descriptor,
+        request: safeRequest,
+        error: normalized,
+        latencyMs: Date.now() - startedAt,
+        reservedCostCents: maximumCostCents,
+        quotaReconciled,
+      });
+      throw normalized;
+    }
+  }
+
+  private async assertTenantProviderEnabled(
+    context: AiProviderContext,
+    provider: 'openai' | 'anthropic',
+  ): Promise<void> {
+    // Anthropic is an explicit, environment-controlled rollback path. The
+    // tenant canary governs only OpenAI and is re-read for every invocation,
+    // before cost estimation, quota reservation or provider network access.
+    if (provider !== 'openai') return;
+
+    let enabled = false;
+    try {
+      enabled = await this.featureFlags.isEnabled(
+        context.tenantId,
+        'AI_OPENAI_ENABLED',
+      );
+    } catch (error) {
+      const errorType = error instanceof Error ? error.name : 'unknown';
+      this.logger.error(
+        JSON.stringify({ event: 'ai_provider_flag_read_failed', errorType }),
+      );
+      throw new AiProviderError('disabled', provider, false);
+    }
+    if (!enabled) {
+      this.logger.warn(
+        JSON.stringify({ event: 'ai_provider_flag_disabled', provider }),
+      );
+      throw new AiProviderError('disabled', provider, false);
+    }
+  }
+
+  private safetyIdentifier(
+    context: AiProviderContext,
+    provider: 'openai' | 'anthropic',
+  ): string {
+    if (provider !== 'openai') return '';
+    if (!this.safetySecret) {
+      throw new AiProviderError('misconfigured', provider, false);
+    }
+    return createHmac('sha256', this.safetySecret)
+      .update(
+        `${context.tenantId}:${context.subjectId ?? `branch:${context.branchId}`}`,
+      )
+      .digest('hex');
+  }
+
+  private assertRequest(request: AiProviderRequest): void {
+    if (
+      !Number.isInteger(request.maxOutputTokens) ||
+      request.maxOutputTokens < 1 ||
+      request.maxOutputTokens > 128_000
+    ) {
+      throw new AiProviderError('misconfigured', 'deterministic', false);
+    }
+    const seen = new Set<string>();
+    for (const tool of request.tools ?? []) {
+      if (seen.has(tool.name)) {
+        throw new AiProviderError('invalid_tool', 'deterministic', false);
+      }
+      seen.add(tool.name);
+      assertStrictTool(tool);
+    }
+    if (request.output) assertStrictSchema(request.output.schema);
+  }
+
+  private async finalizeSuccess(
+    lease: Parameters<AiUsageQuotaService['finalizeCall']>[0],
+    costCents: number,
+  ): Promise<boolean> {
+    try {
+      await this.quota.finalizeCall(lease, costCents);
+      return true;
+    } catch (error) {
+      this.logQuotaFailure(error);
+      return false;
+    }
+  }
+
+  private async finalizeFailure(
+    lease: Parameters<AiUsageQuotaService['finalizeFailedCall']>[0],
+  ): Promise<boolean> {
+    try {
+      await this.quota.finalizeFailedCall(lease);
+      return true;
+    } catch (error) {
+      this.logQuotaFailure(error);
+      return false;
+    }
+  }
+
+  private logQuotaFailure(error: unknown): void {
+    const errorType = error instanceof Error ? error.name : 'unknown';
+    this.logger.error(
+      JSON.stringify({ event: 'ai_quota_finalize_failed', errorType }),
+    );
+  }
+}
+
+function sanitizeRequest(request: AiProviderRequest): AiProviderRequest {
+  return {
+    ...request,
+    instructions: request.instructions
+      ? redactAiText(request.instructions)
+      : undefined,
+    input: request.input.map(sanitizeInputItem),
+  };
+}
+
+function sanitizeInputItem(item: AiProviderInputItem): AiProviderInputItem {
+  if (item.type === 'message') {
+    return { ...item, content: redactAiText(item.content) };
+  }
+  if (item.type === 'tool_result') {
+    let output: string;
+    try {
+      output = JSON.stringify(sanitizeAiPayload(JSON.parse(item.output)));
+    } catch {
+      output = redactAiText(item.output);
+    }
+    return { ...item, output };
+  }
+  if (item.type === 'tool_call') {
+    return {
+      ...item,
+      arguments: sanitizeAiPayload(item.arguments) as Record<string, unknown>,
+    };
+  }
+  // Encrypted continuation is provider-produced, ephemeral and never logged.
+  return item;
+}
+
+function assertStrictTool(tool: AiToolDefinition): void {
+  if (tool.strict !== true || !/^[A-Za-z0-9_-]{1,64}$/.test(tool.name)) {
+    throw new AiProviderError('invalid_tool', 'deterministic', false);
+  }
+  assertStrictSchema(tool.parameters);
+}
+
+function assertStrictSchema(schema: AiJsonSchema): void {
+  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+  if (types.includes('object')) {
+    const properties = schema.properties ?? {};
+    const required = new Set(schema.required ?? []);
+    if (
+      schema.additionalProperties !== false ||
+      Object.keys(properties).some((key) => !required.has(key))
+    ) {
+      throw new AiProviderError('invalid_tool', 'deterministic', false);
+    }
+    Object.values(properties).forEach(assertStrictSchema);
+  }
+  if (types.includes('array')) {
+    if (!schema.items) {
+      throw new AiProviderError('invalid_tool', 'deterministic', false);
+    }
+    assertStrictSchema(schema.items);
+  }
+}

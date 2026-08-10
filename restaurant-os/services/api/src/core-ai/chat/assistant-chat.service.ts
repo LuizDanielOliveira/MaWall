@@ -1,6 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk';
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { resolveProductCogs } from '../../costing/cogs';
 import { PrismaService } from '../../database/prisma.service';
 import { EvidenceService } from '../retrieval/evidence.service';
@@ -14,11 +12,18 @@ import { DemandService } from '../stock/demand.service';
 import { ConsolidationService } from '../consolidation/consolidation.service';
 import { BanditService } from '../learning/bandit.service';
 import { EconomicsService } from '../economics/economics.service';
-import { CostGuardService } from '../common/cost-guard.service';
 import { normalizeConfig } from '../../delivery/delivery-zones';
-import { estimateAiCostCents, maximumAiCostCents } from '../common/ai-cost';
-import { AiUsageQuotaService } from '../common/ai-usage-quota.service';
 import { redactAiText, sanitizeAiPayload } from '../common/ai-privacy';
+import { AiProviderGateway } from '../providers/ai-provider.gateway';
+import { AiProviderError } from '../providers/ai-provider.errors';
+import type {
+  AiProviderInputItem,
+  AiToolDefinition,
+} from '../providers/ai-provider.port';
+import {
+  aiChatToolsForPermissions,
+  canUseAiChatTool,
+} from '../tools/ai-tool.registry';
 import {
   guardStatements,
   type Evidence,
@@ -26,7 +31,7 @@ import {
 } from '../guard/truth-guard';
 
 /**
- * "Pergunte ao cérebro" (Degrau 3). O Claude responde perguntas do gestor com
+ * "Pergunte ao cérebro" (Degrau 3). O provider selecionado responde com
  * TOOL-USE sobre os MESMOS serviços de evidência do briefing — nunca invenção:
  * a única fonte factual do modelo são as ferramentas (situação, previsão,
  * perfil, desempenho, ações). Cada resposta cita os refs que a sustentam
@@ -65,128 +70,6 @@ export interface ChatHistoryItem {
 const MAX_TOOL_ROUNDS = 5;
 const MAX_HISTORY = 6;
 
-const TOOLS: Anthropic.Tool[] = [
-  {
-    name: 'get_current_situation',
-    description:
-      'Situação operacional AGORA: nível de risco e a lista de evidências ' +
-      'rastreáveis (cada uma com um ref como "table:<id>", "salon:<id>", ' +
-      '"forecast:<id>"). É a verdade viva do salão + produção.',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'get_forecast',
-    description:
-      'Previsão de ocupação dos próximos 120min (janelas de 30min) + a mira ' +
-      'medida do modelo (erro médio em mesas). Use para perguntas sobre o futuro.',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'get_operating_profile',
-    description:
-      'O "normal da casa" aprendido do histórico: permanência mediana por ' +
-      'faixa de horário, limpeza, preparo por praça, ticket por período.',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'get_ai_performance',
-    description:
-      'Desempenho da própria IA: aceitação humana das recomendações e taxa de ' +
-      'resolução observada no mundo real.',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'get_pending_actions',
-    description:
-      'Ações executáveis com 1 clique disponíveis agora (o que o gestor pode ' +
-      'mandar aplicar). Cada uma tem um actionKey e o ref da mesa.',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'get_menu',
-    description:
-      'O CARDÁPIO real do restaurante: produtos ativos com categoria, preço, ' +
-      'custo e MARGEM %, mais a engenharia de cardápio (estrela / cavalo de ' +
-      'carga / quebra-cabeça / abacaxi) por margem × popularidade. Use para ' +
-      'qualquer pergunta sobre o que o restaurante vende, preços, margem, o que ' +
-      'manter/repensar/tirar, ou como base para sugerir pratos novos.',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'get_sales',
-    description:
-      'VENDAS por produto num período (padrão 30 dias): quantidade vendida, ' +
-      'receita estimada, ranking dos mais vendidos e a lista dos produtos ativos ' +
-      'que NÃO venderam nada. Use para "o que vende", "o que encalha", e como ' +
-      'base para decidir o que promover, criar ou remover.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        days: {
-          type: 'number',
-          description: 'janela em dias (padrão 30, máx 90)',
-        },
-      },
-    },
-  },
-  {
-    name: 'get_inventory',
-    description:
-      'ESTOQUE de insumos: ingredientes ativos com saldo atual, mínimo e unidade, ' +
-      'mais os que estão em risco de ruptura. Use para checar o que HÁ na casa ' +
-      'antes de sugerir um prato novo (priorize insumos já disponíveis).',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'get_learned_patterns',
-    description:
-      'Associações observadas que a IA encontrou no histórico (ex.: "no almoço ' +
-      'o ticket apareceu 34% maior na amostra"). Use para embasar hipóteses e ' +
-      'sugestões sem apresentar correlação como causalidade.',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'get_ai_impact',
-    description:
-      'Impacto MEDIDO da própria Sinapse na última semana: tempo operacional e ' +
-      'R$ de giro de mesa que se CONCRETIZARAM (valor realizado), taxa de acerto. ' +
-      'Use para "quanto você me ajudou/economizou?".',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'get_what_works',
-    description:
-      'O que a IA APRENDEU que funciona, por tipo de recomendação × período do ' +
-      'dia (crédito medido: feedback humano + desfecho). Use para "o que funciona ' +
-      'melhor?" ou para priorizar ações por contexto.',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'get_delivery_ops',
-    description:
-      'ENTREGAS (delivery) agora: pendentes, em rota (com atraso vs ETA), ' +
-      'entregues hoje, entregadores, taxas de entrega coletadas hoje, zonas ' +
-      '(faixas de km com taxa) e distribuição das entregas por zona. Use para ' +
-      'qualquer pergunta sobre delivery, rotas, taxas de entrega ou cobertura.',
-    input_schema: { type: 'object', properties: {} },
-  },
-];
-
-const TOOL_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
-  get_current_situation: ['report.view'],
-  get_forecast: ['report.view'],
-  get_operating_profile: ['report.view'],
-  get_ai_performance: ['report.view'],
-  get_pending_actions: ['report.view'],
-  get_menu: ['product.view'],
-  get_sales: ['report.view', 'product.view'],
-  get_inventory: ['inventory.view'],
-  get_learned_patterns: ['report.view'],
-  get_ai_impact: ['report.view'],
-  get_what_works: ['report.view'],
-  get_delivery_ops: ['delivery.view'],
-};
-
 const EVIDENCE_KIND_PERMISSION: Readonly<Record<string, string>> = {
   customer: 'customer.view',
   delivery_late: 'delivery.view',
@@ -206,18 +89,13 @@ export function canUseChatTool(
   toolName: string,
   permissions: readonly string[],
 ): boolean {
-  const required = TOOL_PERMISSIONS[toolName];
-  if (!required) return false;
-  const available = new Set(permissions);
-  return required.every((permission) => available.has(permission));
+  return canUseAiChatTool(toolName, permissions);
 }
 
 export function chatToolNamesForPermissions(
   permissions: readonly string[],
 ): string[] {
-  return TOOLS.map((tool) => tool.name).filter((name) =>
-    canUseChatTool(name, permissions),
-  );
+  return aiChatToolsForPermissions(permissions).map((tool) => tool.name);
 }
 
 export function canExposeChatEvidence(
@@ -325,7 +203,15 @@ function summarizeToolEvidence(value: unknown, key = ''): string {
     }
     if (/Pct$/i.test(key)) return `${key} ${value}%`;
   }
-  return `${key} ${redactAiText(String(value))}`.trim();
+  if (
+    typeof value !== 'string' &&
+    typeof value !== 'number' &&
+    typeof value !== 'boolean' &&
+    typeof value !== 'bigint'
+  ) {
+    return '';
+  }
+  return `${key} ${redactAiText(value.toString())}`.trim();
 }
 
 function aliasToolRefsForProvider(
@@ -422,11 +308,8 @@ export const CHAT_SYSTEM_PROMPT =
 @Injectable()
 export class AssistantChatService {
   private readonly logger = new Logger(AssistantChatService.name);
-  private readonly client: Anthropic | null;
-  private readonly model: string;
 
   constructor(
-    configService: ConfigService,
     private readonly prisma: PrismaService,
     private readonly evidence: EvidenceService,
     private readonly forecast: ForecastService,
@@ -439,16 +322,8 @@ export class AssistantChatService {
     private readonly consolidation: ConsolidationService,
     private readonly bandit: BanditService,
     private readonly economics: EconomicsService,
-    private readonly costGuard: CostGuardService,
-    private readonly quota: AiUsageQuotaService,
-  ) {
-    const apiKey = configService.get<string>('ANTHROPIC_API_KEY');
-    this.model = configService.get<string>(
-      'ANTHROPIC_MODEL',
-      'claude-sonnet-5',
-    );
-    this.client = apiKey ? new Anthropic({ apiKey }) : null;
-  }
+    private readonly provider: AiProviderGateway,
+  ) {}
 
   async ask(
     tenantId: string,
@@ -460,9 +335,7 @@ export class AssistantChatService {
     const sourceRefs = new Map<string, string>();
     const guardEvidence = new Map<string, Evidence>();
     const toolsUsed = new Set<string>();
-    const availableTools = TOOLS.filter((tool) =>
-      canUseChatTool(tool.name, permissions),
-    );
+    const availableTools = aiChatToolsForPermissions(permissions);
 
     // Coletor de refs: tudo que uma ferramenta devolve alimenta as "fontes"
     // clicáveis + serve de guard leve (a UI mostra no que a resposta se apoia).
@@ -607,15 +480,8 @@ export class AssistantChatService {
     const startedAt = Date.now();
     let answer: string;
     let source: 'llm' | 'deterministic';
-    let inputTokens = 0;
-    let outputTokens = 0;
 
-    // Circuit breaker de custo: passou do teto diário do tenant → responde no
-    // modo determinístico (a partir das ferramentas) até o dia virar.
-    const budgetOk = this.client
-      ? await this.costGuard.withinBudget(tenantId)
-      : false;
-    if (this.client && budgetOk) {
+    if (this.provider.enabled) {
       try {
         const result = await this.runLlm(
           tenantId,
@@ -627,12 +493,11 @@ export class AssistantChatService {
         );
         answer = result.answer;
         source = 'llm';
-        inputTokens = result.inputTokens;
-        outputTokens = result.outputTokens;
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const providerError =
+          error instanceof AiProviderError ? error.code : 'upstream_failure';
         this.logger.warn(
-          `Chat LLM falhou, caindo no determinístico: ${message}`,
+          JSON.stringify({ event: 'ai_chat_provider_fallback', providerError }),
         );
         answer = await this.deterministicAnswer(runTool);
         source = 'deterministic';
@@ -671,8 +536,6 @@ export class AssistantChatService {
       toolsUsed: [...toolsUsed],
       refs: sources.map((s) => s.ref),
       latencyMs: Date.now() - startedAt,
-      inputTokens,
-      outputTokens,
     });
 
     return { answer, source, toolsUsed: [...toolsUsed], sources };
@@ -713,7 +576,7 @@ export class AssistantChatService {
       .filter((h) => h.question.length > 0);
   }
 
-  /** Loop de tool-use do Claude, limitado a poucas rodadas. */
+  /** Loop de tool-use neutro, limitado a poucas rodadas. */
   private async runLlm(
     tenantId: string,
     branchId: string,
@@ -723,144 +586,90 @@ export class AssistantChatService {
       name: string,
       input?: Record<string, unknown>,
     ) => Promise<unknown>,
-    availableTools: Anthropic.Tool[],
-  ): Promise<{ answer: string; inputTokens: number; outputTokens: number }> {
-    const messages: Anthropic.MessageParam[] = [
-      ...history.slice(-MAX_HISTORY).map((m) => ({
-        role: m.role,
-        content: redactAiText(m.content),
+    availableTools: AiToolDefinition[],
+  ): Promise<{ answer: string }> {
+    const input: AiProviderInputItem[] = [
+      ...history.slice(-MAX_HISTORY).map((message): AiProviderInputItem => ({
+        type: 'message',
+        role: message.role,
+        content: redactAiText(message.content),
       })),
-      { role: 'user', content: redactAiText(question) },
+      {
+        type: 'message',
+        role: 'user',
+        content: redactAiText(question),
+      },
     ];
     const originalRefByAlias = new Map<string, string>();
     const aliasByOriginalRef = new Map<string, string>();
 
-    let inputTokens = 0;
-    let outputTokens = 0;
-
     for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
-      const response = await this.callLlm(tenantId, branchId, {
-        model: this.model,
-        max_tokens: 2200,
-        system: CHAT_SYSTEM_PROMPT,
-        tools: availableTools,
-        messages,
-      });
-      inputTokens += response.usage?.input_tokens ?? 0;
-      outputTokens += response.usage?.output_tokens ?? 0;
-
-      const toolUses = response.content.filter(
-        (block): block is Anthropic.ToolUseBlock => block.type === 'tool_use',
+      const response = await this.provider.run(
+        { tenantId, branchId },
+        {
+          workload: 'chat',
+          promptVersion: 'chat-v2',
+          modelClass: 'default',
+          instructions: CHAT_SYSTEM_PROMPT,
+          input,
+          tools: availableTools,
+          toolChoice: 'auto',
+          maxOutputTokens: 2_200,
+        },
       );
 
-      // Sem novas ferramentas → o modelo já respondeu. Se veio vazio (raro, ex.
-      // truncagem), NÃO desiste: cai no fechamento forçado abaixo.
-      if (toolUses.length === 0) {
-        const text = response.content
-          .map((block) => (block.type === 'text' ? block.text : ''))
-          .join('')
-          .trim();
-        if (text) {
+      if (response.toolCalls.length === 0) {
+        if (response.text) {
           return {
-            answer: restoreChatRefs(text, originalRefByAlias),
-            inputTokens,
-            outputTokens,
+            answer: restoreChatRefs(response.text, originalRefByAlias),
           };
         }
         break;
       }
 
-      // Executa as ferramentas pedidas (mesmo se o turno truncou por tamanho:
-      // só blocos completos chegam aqui) e devolve os resultados ao modelo.
-      messages.push({ role: 'assistant', content: response.content });
-      const toolResults: Anthropic.ToolResultBlockParam[] = [];
-      for (const toolUse of toolUses) {
-        const output = await runTool(
-          toolUse.name,
-          (toolUse.input as Record<string, unknown>) ?? {},
-        );
+      input.push(...response.items);
+      for (const toolCall of response.toolCalls) {
+        const output = await runTool(toolCall.name, toolCall.arguments);
         const providerOutput = aliasToolRefsForProvider(
           sanitizeAiPayload(output),
           originalRefByAlias,
           aliasByOriginalRef,
         );
-        toolResults.push({
+        input.push({
           type: 'tool_result',
-          tool_use_id: toolUse.id,
-          content: JSON.stringify(providerOutput),
+          callId: toolCall.callId,
+          name: toolCall.name,
+          output: JSON.stringify(providerOutput),
         });
       }
-      messages.push({ role: 'user', content: toolResults });
     }
 
-    // Estourou as rodadas (ou veio vazio): pede o fechamento textual SEM mais
-    // ferramentas, com bastante espaço para a análise + sugestões/receitas.
-    const final = await this.callLlm(tenantId, branchId, {
-      model: this.model,
-      max_tokens: 2000,
-      system: CHAT_SYSTEM_PROMPT,
-      messages: [
-        ...messages,
-        {
-          role: 'user',
-          content:
-            'Agora responda o gestor de forma completa e prática com base em TUDO ' +
-            'que você já coletou nas ferramentas — não peça mais dados.',
-        },
-      ],
-    });
-    inputTokens += final.usage?.input_tokens ?? 0;
-    outputTokens += final.usage?.output_tokens ?? 0;
-    const text = final.content
-      .map((block) => (block.type === 'text' ? block.text : ''))
-      .join('')
-      .trim();
-    return {
-      answer: text
-        ? restoreChatRefs(text, originalRefByAlias)
-        : 'Não consegui concluir a análise.',
-      inputTokens,
-      outputTokens,
-    };
-  }
-
-  private async callLlm(
-    tenantId: string,
-    branchId: string,
-    request: Anthropic.MessageCreateParamsNonStreaming,
-  ): Promise<Anthropic.Message> {
-    const client = this.client as Anthropic;
-    const lease = await this.quota.reserveCall({
-      tenantId,
-      branchId,
-      maximumCostCents: maximumAiCostCents(request, request.max_tokens),
-    });
-    let response: Anthropic.Message;
-    try {
-      response = await client.messages.create(request);
-    } catch (error) {
-      await this.quota
-        .finalizeFailedCall(lease)
-        .catch((quotaError: unknown) => this.logQuotaFailure(quotaError));
-      throw error;
-    }
-    await this.quota
-      .finalizeCall(
-        lease,
-        estimateAiCostCents(
-          response.usage?.input_tokens ?? 0,
-          response.usage?.output_tokens ?? 0,
-        ),
-      )
-      .catch((error: unknown) => this.logQuotaFailure(error));
-    return response;
-  }
-
-  private logQuotaFailure(error: unknown) {
-    const errorType = error instanceof Error ? error.name : 'unknown';
-    this.logger.error(
-      JSON.stringify({ event: 'ai_quota_finalize_failed', errorType }),
+    const final = await this.provider.run(
+      { tenantId, branchId },
+      {
+        workload: 'chat',
+        promptVersion: 'chat-v2-final',
+        modelClass: 'default',
+        instructions: CHAT_SYSTEM_PROMPT,
+        input: [
+          ...input,
+          {
+            type: 'message',
+            role: 'user',
+            content:
+              'Agora responda o gestor de forma completa e prática com base em ' +
+              'tudo que já foi coletado. Não solicite novas ferramentas.',
+          },
+        ],
+        toolChoice: 'none',
+        maxOutputTokens: 2_000,
+      },
     );
+    return {
+      answer: final.text
+        ? restoreChatRefs(final.text, originalRefByAlias)
+        : 'Não consegui concluir a análise.',
+    };
   }
 
   /** Fallback sem LLM: resume a situação a partir das ferramentas (honesto). */
@@ -1042,8 +851,6 @@ export class AssistantChatService {
       toolsUsed: string[];
       refs: string[];
       latencyMs: number;
-      inputTokens: number;
-      outputTokens: number;
     },
   ): Promise<void> {
     try {
@@ -1054,45 +861,23 @@ export class AssistantChatService {
           decisionType: 'chat',
           decisionData: {
             question: entry.question.slice(0, 500),
-            answer: entry.answer.slice(0, 4000),
+            answer: entry.answer.slice(0, 4_000),
             source: entry.source,
             toolsUsed: entry.toolsUsed,
             refs: entry.refs,
+            latencyMs: entry.latencyMs,
           },
         },
       });
-      if (entry.source === 'llm') {
-        await this.prisma.aiPromptLog.create({
-          data: {
-            tenantId,
-            branchId,
-            provider: 'anthropic',
-            model: this.model,
-            promptVersion: 'chat-v1',
-            input: { toolsUsed: entry.toolsUsed },
-            output: {
-              inputTokens: entry.inputTokens,
-              outputTokens: entry.outputTokens,
-            },
-            latencyMs: entry.latencyMs,
-            costCents: estimateAiCostCents(
-              entry.inputTokens,
-              entry.outputTokens,
-            ),
-          },
-        });
-      }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Log de chat falhou: ${message}`);
+      const errorType = error instanceof Error ? error.name : 'unknown';
+      this.logger.warn(
+        JSON.stringify({ event: 'ai_chat_decision_log_failed', errorType }),
+      );
     }
   }
 
-  /**
-   * ENTREGAS para o chat: estado vivo do delivery (pendentes/em rota/atrasadas),
-   * taxas de hoje, zonas configuradas e distribuição por distância — tudo real,
-   * direto do banco. Refs `delivery:<id>` viram fontes clicáveis.
-   */
+  /** Read-only delivery state exposed to the chat tool. */
   private async toolDelivery(
     tenantId: string,
     branchId: string,

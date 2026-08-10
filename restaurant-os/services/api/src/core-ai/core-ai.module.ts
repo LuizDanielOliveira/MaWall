@@ -8,10 +8,11 @@ import { OperationalAlertsModule } from '../operational-alerts/operational-alert
 import { CommercialModule } from '../commercial/commercial.module';
 import { ProductsModule } from '../products/products.module';
 import { InventoryModule } from '../inventory/inventory.module';
+import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
 import { AiController } from './ai.controller';
 import { EvidenceService } from './retrieval/evidence.service';
 import { AssistantService } from './reasoning/assistant.service';
-import { AnthropicComposer } from './reasoning/anthropic-composer';
+import { ProviderComposer } from './reasoning/provider-composer';
 import { FeedbackService } from './feedback/feedback.service';
 import { LearningService } from './learning/learning.service';
 import { BanditService } from './learning/bandit.service';
@@ -49,6 +50,11 @@ import { AutonomyService } from './autonomy/autonomy.service';
 import { LeaderLockService } from './common/leader-lock.service';
 import { CostGuardService } from './common/cost-guard.service';
 import { AiUsageQuotaService } from './common/ai-usage-quota.service';
+import { OpenAiResponsesAdapter } from './providers/openai/openai-responses.adapter';
+import { AnthropicRollbackAdapter } from './providers/anthropic/anthropic-rollback.adapter';
+import { ProviderRouterService } from './providers/provider-router.service';
+import { AiProviderTelemetry } from './providers/ai-provider.telemetry';
+import { AiProviderGateway } from './providers/ai-provider.gateway';
 
 /**
  * CoreAI (Fase 6): retrieval de evidência do spine + reasoning + guard da
@@ -71,15 +77,21 @@ import { AiUsageQuotaService } from './common/ai-usage-quota.service';
     CommercialModule,
     ProductsModule,
     InventoryModule,
+    FeatureFlagsModule,
   ],
   controllers: [AiController],
   providers: [
     LeaderLockService,
     CostGuardService,
     AiUsageQuotaService,
+    OpenAiResponsesAdapter,
+    AnthropicRollbackAdapter,
+    ProviderRouterService,
+    AiProviderTelemetry,
+    AiProviderGateway,
     EvidenceService,
     AssistantService,
-    AnthropicComposer,
+    ProviderComposer,
     FeedbackService,
     LearningService,
     BanditService,

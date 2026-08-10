@@ -6,7 +6,7 @@ import { LearningService } from '../learning/learning.service';
 import { BanditService } from '../learning/bandit.service';
 import { ActionService } from '../actions/action.service';
 import { CalibrationService } from '../metacognition/calibration.service';
-import { AnthropicComposer } from './anthropic-composer';
+import { ProviderComposer } from './provider-composer';
 import {
   guardStatements,
   type Evidence,
@@ -27,7 +27,7 @@ export interface Briefing {
 
 /**
  * Compõe afirmações candidatas a partir da EVIDÊNCIA (reasoning determinístico).
- * É o ponto de inserção do LLM: um modelo Claude receberia (evidence, riskLevel)
+ * É o fallback local do provider: um modelo recebe (evidence, riskLevel)
  * e devolveria as frases COM refs; a saída passaria pelo MESMO guard. Como as
  * frases nascem da evidência, elas já são fundamentadas por construção — o guard
  * é a rede que pega qualquer ref inventada (por humano ou LLM).
@@ -207,7 +207,7 @@ export class AssistantService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly evidenceService: EvidenceService,
-    private readonly llm: AnthropicComposer,
+    private readonly llm: ProviderComposer,
     private readonly learning: LearningService,
     private readonly bandit: BanditService,
     private readonly actions: ActionService,
@@ -226,7 +226,7 @@ export class AssistantService {
         this.calibration.note(tenantId, branchId, now).catch(() => null),
       ]);
 
-    // Claude (se habilitado) redige a partir da evidência + APRENDIZADO +
+    // O provider selecionado (se habilitado) redige a partir da evidência +
     // AUTOAVALIAÇÃO (a IA admite onde não confia); senão, determinístico. Em
     // ambos os casos a saída passa pelo MESMO guard.
     const learningContext = [

@@ -720,9 +720,43 @@ export const envSchema = z
     // (tenants) pela área de plataforma. Vazio = ninguém é super-admin.
     SUPER_ADMIN_EMAILS: z.string().optional(),
 
-    // CoreAI (Fase 6/parte 2): chave da Anthropic. Ausente = assistente roda no
-    // modo determinístico (degradação graciosa). Modelo configurável.
-    ANTHROPIC_API_KEY: z.string().optional(),
+    // CoreAI/Sinapse. O modo sem chave é explícito e determinístico. Selecionar
+    // um provider de rede sem sua credencial faz o processo recusar o boot.
+    AI_PROVIDER: z
+      .enum(['deterministic', 'openai', 'anthropic'])
+      .default('deterministic'),
+    OPENAI_API_KEY: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(20).optional(),
+    ),
+    OPENAI_DEFAULT_MODEL: z
+      .enum(['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'])
+      .default('gpt-5.6-terra'),
+    OPENAI_COMPLEX_MODEL: z
+      .enum(['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'])
+      .default('gpt-5.6-sol'),
+    OPENAI_FAST_MODEL: z
+      .enum(['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'])
+      .default('gpt-5.6-luna'),
+    OPENAI_DEFAULT_REASONING_EFFORT: z
+      .enum(['none', 'low', 'medium', 'high', 'xhigh', 'max'])
+      .default('medium'),
+    OPENAI_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(120_000)
+      .default(30_000),
+    OPENAI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(1),
+    // A primeira faixa é stateless por decisão de privacidade. `true` não
+    // é aceito até existir uma decisão de retenção separada.
+    OPENAI_STORE_RESPONSES: z.literal('false').default('false'),
+    AI_SAFETY_IDENTIFIER_SECRET: optionalLongSecret,
+    AI_ANTHROPIC_ROLLBACK_ENABLED: z.enum(['true', 'false']).default('false'),
+    ANTHROPIC_API_KEY: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(20).optional(),
+    ),
     ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-6'),
     // O default do SDK é 10 min / 2 retries. Numa rota HTTP síncrona com laço
     // de tool-use, isso vira uma requisição de dezenas de minutos.
@@ -733,6 +767,18 @@ export const envSchema = z
       .max(120_000)
       .default(30_000),
     ANTHROPIC_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(1),
+    EVIDENCE_CACHE_TTL_MS: z.coerce
+      .number()
+      .int()
+      .min(1_000)
+      .max(24 * 60 * 60_000)
+      .default(180_000),
+    AI_DAILY_COST_CAP_CENTS: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(1_000_000_000)
+      .default(0),
     AUTOPILOT_ENABLED: z.enum(['true', 'false']).default('false'),
     PATTERN_MONITOR_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
     PATTERN_MONITOR_INTERVAL_MS: z.coerce
@@ -847,6 +893,52 @@ export const envSchema = z
       .default('UNVERIFIED'),
   })
   .superRefine((env, ctx) => {
+    if (
+      env.AI_PROVIDER !== 'deterministic' &&
+      env.AI_DAILY_COST_CAP_CENTS <= 0
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['AI_DAILY_COST_CAP_CENTS'],
+        message:
+          'providers de rede exigem AI_DAILY_COST_CAP_CENTS positivo; use AI_PROVIDER=deterministic sem teto',
+      });
+    }
+    if (env.AI_PROVIDER === 'openai') {
+      if (!env.OPENAI_API_KEY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['OPENAI_API_KEY'],
+          message: 'AI_PROVIDER=openai exige OPENAI_API_KEY',
+        });
+      }
+      if (!env.AI_SAFETY_IDENTIFIER_SECRET) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['AI_SAFETY_IDENTIFIER_SECRET'],
+          message:
+            'AI_PROVIDER=openai exige AI_SAFETY_IDENTIFIER_SECRET de 32+ caracteres',
+        });
+      }
+    }
+    if (env.AI_PROVIDER === 'anthropic') {
+      if (env.AI_ANTHROPIC_ROLLBACK_ENABLED !== 'true') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['AI_ANTHROPIC_ROLLBACK_ENABLED'],
+          message:
+            'AI_PROVIDER=anthropic exige rollback explicito em AI_ANTHROPIC_ROLLBACK_ENABLED=true',
+        });
+      }
+      if (!env.ANTHROPIC_API_KEY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ANTHROPIC_API_KEY'],
+          message: 'AI_PROVIDER=anthropic exige ANTHROPIC_API_KEY',
+        });
+      }
+    }
+
     if (
       env.KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS >=
       env.KAFKA_CONSUMER_SESSION_TIMEOUT_MS

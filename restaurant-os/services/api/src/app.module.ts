@@ -64,6 +64,7 @@ import { IntegrationReadinessModule } from './integrations/integration-readiness
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { SelfSignupModule } from './onboarding/self-signup.module';
 import { PublicStoreModule } from './public-store/public-store.module';
+import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 
 @Module({
   imports: [
@@ -132,6 +133,7 @@ import { PublicStoreModule } from './public-store/public-store.module';
     EdgePrintModule,
     RealtimeModule,
     PublicStoreModule,
+    FeatureFlagsModule,
     // Funil publico de signup (ONB-SELF-001): default-off, 404 desligado.
     SelfSignupModule,
   ],

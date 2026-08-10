@@ -1,4 +1,7 @@
-import { DailySummaryService } from './daily-summary.service';
+import {
+  DailySummaryService,
+  dailyNarrativeIsGrounded,
+} from './daily-summary.service';
 import { assembleDaily, type DailyInputs } from './daily-summary';
 
 describe('DailySummaryService read/refresh contract', () => {
@@ -38,9 +41,7 @@ describe('DailySummaryService read/refresh contract', () => {
           },
     );
     const prisma = { aiInsight: { findFirst } };
-    const config = { get: jest.fn().mockReturnValue(undefined) };
     const service = new DailySummaryService(
-      config as never,
       prisma as never,
       {} as never,
       {} as never,
@@ -87,5 +88,16 @@ describe('DailySummaryService read/refresh contract', () => {
       expected,
     );
     expect(compute).toHaveBeenCalledWith(tenantId, branchId, now);
+  });
+
+  it('rejects provider prose that introduces an unsupported figure', () => {
+    const grounded = summary();
+    expect(dailyNarrativeIsGrounded(grounded.narrative, grounded)).toBe(true);
+    expect(
+      dailyNarrativeIsGrounded(
+        `${grounded.narrative} Receita projetada de R$ 999.999,00.`,
+        grounded,
+      ),
+    ).toBe(false);
   });
 });

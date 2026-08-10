@@ -1,0 +1,197 @@
+import type { AiToolDefinition } from '../providers/ai-provider.port';
+
+export interface AiToolPolicy {
+  definition: AiToolDefinition;
+  permissions: readonly string[];
+  owner: 'core-ai';
+  timeoutMs: number;
+  risk: 'read_only';
+}
+
+const emptyParameters = () => ({
+  type: 'object' as const,
+  properties: {},
+  required: [],
+  additionalProperties: false,
+});
+
+export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
+  {
+    definition: {
+      name: 'get_current_situation',
+      description:
+        'Situação operacional agora: risco e evidências rastreáveis do salão e da produção.',
+      parameters: emptyParameters(),
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_forecast',
+      description:
+        'Previsão de ocupação das próximas duas horas e acurácia medida.',
+      parameters: emptyParameters(),
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_operating_profile',
+      description: 'Perfil operacional aprendido do histórico da filial.',
+      parameters: emptyParameters(),
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_ai_performance',
+      description: 'Desempenho medido das recomendações da Sinapse.',
+      parameters: emptyParameters(),
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_pending_actions',
+      description: 'Recomendações pendentes que o gestor pode confirmar.',
+      parameters: emptyParameters(),
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_menu',
+      description:
+        'Cardápio ativo, preços, custos, margens e engenharia de menu.',
+      parameters: emptyParameters(),
+      strict: true,
+    },
+    permissions: ['product.view'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_sales',
+      description: 'Vendas por produto em uma janela de até noventa dias.',
+      parameters: {
+        type: 'object',
+        properties: {
+          days: {
+            type: ['number', 'null'],
+            description: 'Janela em dias; null usa trinta dias.',
+          },
+        },
+        required: ['days'],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+    permissions: ['report.view', 'product.view'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_inventory',
+      description: 'Saldo, mínimo e risco de ruptura dos insumos ativos.',
+      parameters: emptyParameters(),
+      strict: true,
+    },
+    permissions: ['inventory.view'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_learned_patterns',
+      description: 'Associações observacionais encontradas no histórico.',
+      parameters: emptyParameters(),
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_ai_impact',
+      description: 'Impacto realizado e medido da Sinapse.',
+      parameters: emptyParameters(),
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_what_works',
+      description: 'Crédito medido por tipo e contexto de recomendação.',
+      parameters: emptyParameters(),
+      strict: true,
+    },
+    permissions: ['report.view'],
+    owner: 'core-ai',
+    timeoutMs: 5_000,
+    risk: 'read_only',
+  },
+  {
+    definition: {
+      name: 'get_delivery_ops',
+      description:
+        'Estado atual, atrasos, taxas, zonas e entregadores do delivery.',
+      parameters: emptyParameters(),
+      strict: true,
+    },
+    permissions: ['delivery.view'],
+    owner: 'core-ai',
+    timeoutMs: 8_000,
+    risk: 'read_only',
+  },
+] as const;
+
+export function canUseAiChatTool(
+  toolName: string,
+  permissions: readonly string[],
+): boolean {
+  const policy = AI_CHAT_TOOL_CATALOG.find(
+    (candidate) => candidate.definition.name === toolName,
+  );
+  if (!policy) return false;
+  const available = new Set(permissions);
+  return policy.permissions.every((permission) => available.has(permission));
+}
+
+export function aiChatToolsForPermissions(
+  permissions: readonly string[],
+): AiToolDefinition[] {
+  return AI_CHAT_TOOL_CATALOG.filter((policy) =>
+    canUseAiChatTool(policy.definition.name, permissions),
+  ).map((policy) => policy.definition);
+}

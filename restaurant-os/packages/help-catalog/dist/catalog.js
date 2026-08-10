@@ -1,0 +1,493 @@
+import { BRAIN_SURFACES, DASHBOARD_SECTIONS, HELP_ACTION_INVENTORY, HELP_CATALOG_RELEASE_SHA, HELP_CENTER_FLAG, HELP_PERMISSION_INVENTORY, HELP_ROUTE_INVENTORY, HELP_SURFACE_INVENTORY, INTEGRATION_TABS, KDS_SURFACES, ONBOARDING_SURFACES, PLATFORM_TABS, REPORT_IDS, SETTINGS_SURFACES, } from "./inventory.js";
+const text = (ptBR, enUS) => ({
+    "pt-BR": ptBR,
+    "en-US": enUS,
+});
+const structuralSummary = (name) => text(`Referência estrutural de ${name["pt-BR"]}. O procedimento detalhado aguarda validação humana.`, `Structural reference for ${name["en-US"]}. Detailed guidance awaits human validation.`);
+export const HELP_STATES = Object.freeze([
+    {
+        stateId: "state.default",
+        kind: "default",
+        label: text("Disponível", "Available"),
+        description: text("A superfície pode ser usada.", "The surface can be used."),
+    },
+    {
+        stateId: "state.loading",
+        kind: "loading",
+        label: text("Carregando", "Loading"),
+        description: text("Os dados ainda estão chegando.", "Data is still loading."),
+    },
+    {
+        stateId: "state.empty",
+        kind: "empty",
+        label: text("Sem dados", "No data"),
+        description: text("Não há registros para exibir.", "There are no records to show."),
+    },
+    {
+        stateId: "state.error",
+        kind: "error",
+        label: text("Falha", "Failure"),
+        description: text("A operação não concluiu.", "The operation did not complete."),
+    },
+    {
+        stateId: "state.permission",
+        kind: "permission",
+        label: text("Acesso restrito", "Restricted access"),
+        description: text("A sessão não possui a permissão exigida.", "The session does not have the required permission."),
+    },
+    {
+        stateId: "state.offline",
+        kind: "offline",
+        label: text("Offline", "Offline"),
+        description: text("A conexão está indisponível.", "The connection is unavailable."),
+    },
+    {
+        stateId: "state.disabled",
+        kind: "disabled",
+        label: text("Desativado", "Disabled"),
+        description: text("A capacidade está desativada por configuração.", "The capability is disabled by configuration."),
+    },
+]);
+const DEFAULT_STATE_IDS = HELP_STATES.map((state) => state.stateId);
+const DASHBOARD_LABELS = {
+    overview: text("Visão geral", "Overview"),
+    sell: text("Vender", "Sell"),
+    floor: text("Mapa do salão", "Floor map"),
+    tables: text("Mesas", "Tables"),
+    kitchen: text("Cozinha", "Kitchen"),
+    bar: text("Bar", "Bar"),
+    orders: text("Pedidos", "Orders"),
+    billing: text("Conta", "Bill"),
+    cash: text("Caixa", "Cash"),
+    menu: text("Cardápio", "Menu"),
+    inventory: text("Estoque", "Inventory"),
+    customers: text("Clientes", "Customers"),
+    reservations: text("Reservas", "Reservations"),
+    alerts: text("Central operacional", "Operations center"),
+    reports: text("Relatórios", "Reports"),
+    integrations: text("Integrações", "Integrations"),
+    onboarding: text("Implantação", "Implementation"),
+    delivery: text("Rotas e entregas", "Routes and delivery"),
+    ai: text("IA operacional", "Operational AI"),
+    settings: text("Configurações", "Settings"),
+    help: text("Central de Ajuda", "Help Center"),
+};
+const REPORT_LABELS = {
+    overview: text("Visão geral", "Overview"),
+    full: text("Relatório completo", "Full report"),
+    impact: text("Impacto", "Impact"),
+    reconciliation: text("Reconciliação", "Reconciliation"),
+    consistency: text("Consistência", "Consistency"),
+    payments: text("Pagamentos", "Payments"),
+    channels: text("Canais", "Channels"),
+    products: text("Produtos", "Products"),
+    cash: text("Caixa", "Cash"),
+    tables: text("Mesas", "Tables"),
+    production: text("Produção", "Production"),
+    inventory: text("Estoque", "Inventory"),
+    customers: text("Clientes", "Customers"),
+    reservations: text("Reservas", "Reservations"),
+};
+const SETTINGS_LABELS = {
+    general: text("Geral", "General"),
+    financial: text("Financeiro", "Financial"),
+    cash: text("Caixa", "Cash"),
+    stock: text("Estoque", "Stock"),
+    orders: text("Pedidos", "Orders"),
+    production: text("Produção", "Production"),
+    reservations: text("Reservas", "Reservations"),
+    tables: text("Mesas", "Tables"),
+    map: text("Mapa", "Map"),
+    print: text("Impressão", "Printing"),
+    security: text("Segurança", "Security"),
+    "personal-security": text("Segurança pessoal", "Personal security"),
+    personalization: text("Personalização", "Personalization"),
+    "alert-delivery": text("Aviso de alerta", "Alert delivery"),
+    storefront: text("Link público", "Public link"),
+    users: text("Usuários e papéis", "Users and roles"),
+    subscription: text("Assinatura", "Subscription"),
+};
+const BRAIN_LABELS = {
+    now: text("Agora", "Now"),
+    forecast: text("Previsão", "Forecast"),
+    memory: text("Memória", "Memory"),
+    autonomy: text("Autonomia", "Autonomy"),
+    health: text("Saúde", "Health"),
+    audit: text("Auditoria", "Audit"),
+    chat: text("Conversa", "Chat"),
+    council: text("Conselho", "Council"),
+    menu: text("Cardápio", "Menu"),
+    stock: text("Estoque", "Stock"),
+    daily: text("Resumo diário", "Daily summary"),
+    benchmark: text("Benchmark", "Benchmark"),
+    metacognition: text("Metacognição", "Metacognition"),
+    discoveries: text("Descobertas", "Discoveries"),
+    initiative: text("Iniciativa", "Initiative"),
+};
+const ONBOARDING_LABELS = {
+    business_profile: text("Perfil do negócio", "Business profile"),
+    branch_operations: text("Operação da filial", "Branch operations"),
+    catalog: text("Catálogo", "Catalog"),
+    team_access: text("Acesso da equipe", "Team access"),
+    payments_setup: text("Configuração de pagamentos", "Payments setup"),
+    fiscal_setup: text("Configuração fiscal", "Fiscal setup"),
+    pos_integration: text("Integração de PDV", "POS integration"),
+    impact_baseline: text("Linha de base de impacto", "Impact baseline"),
+    go_live_review: text("Revisão de go-live", "Go-live review"),
+};
+const INTEGRATION_LABELS = {
+    overview: text("Visão geral", "Overview"),
+    orders: text("Pedidos", "Orders"),
+    store: text("Loja", "Store"),
+    catalog: text("Cardápio", "Catalog"),
+    reviews: text("Avaliações", "Reviews"),
+    activity: text("Atividade", "Activity"),
+    health: text("Saúde", "Health"),
+    settings: text("Configurações", "Settings"),
+};
+const action = (actionId, surfaceId, ptBR, enUS, permissions = [], permissionMode = "all") => ({
+    actionId,
+    surfaceId,
+    label: text(ptBR, enUS),
+    permissions,
+    permissionMode,
+});
+const ACTION_SPECS = [
+    action("shell.help.open", "dashboard.help.main", "Abrir ajuda", "Open help"),
+    action("help.search", "dashboard.help.main", "Buscar ajuda", "Search help"),
+    action("help.open-page", "dashboard.help.main", "Abrir artigo", "Open article"),
+    action("help.close-drawer", "dashboard.help.main", "Fechar ajuda", "Close help"),
+    action("overview.refresh", "dashboard.overview.main", "Atualizar operação", "Refresh operation"),
+    action("overview.open-floor", "dashboard.overview.main", "Abrir salão", "Open floor"),
+    action("floor.open-table", "dashboard.floor.main", "Abrir mesa", "Open table", ["table.view"]),
+    action("floor.change-table-status", "dashboard.floor.main", "Alterar estado da mesa", "Change table status", ["floor_map.edit"]),
+    action("tables.open-table", "dashboard.tables.main", "Abrir atendimento", "Open service", ["table.view"]),
+    action("sell.search-product", "dashboard.sell.main", "Buscar produto", "Search product", ["order.create"]),
+    action("sell.register-sale", "dashboard.sell.main", "Registrar venda", "Register sale", ["order.create"]),
+    action("kds.filter-status", "kds.flow", "Filtrar estado", "Filter status"),
+    action("kds.change-view", "kds.flow", "Trocar visualização", "Change view"),
+    action("kds.start-ticket", "kds.flow", "Iniciar item", "Start item", ["kitchen.item.start", "bar.item.start"], "any"),
+    action("kds.mark-ready", "kds.flow", "Marcar pronto", "Mark ready", ["kitchen.item.ready", "bar.item.ready"], "any"),
+    action("kds.deliver-ticket", "kds.pass", "Entregar item", "Deliver item", ["kitchen.item.ready", "bar.item.ready"], "any"),
+    action("kds.toggle-demo", "kds.grid", "Alternar demonstração", "Toggle demo"),
+    action("orders.create", "dashboard.orders.main", "Criar pedido", "Create order", ["order.create"]),
+    action("orders.cancel-item", "dashboard.orders.main", "Cancelar item", "Cancel item", ["order.item.cancel"]),
+    action("orders.send-to-production", "dashboard.orders.main", "Enviar para produção", "Send to production", ["order.send_to_kitchen"]),
+    action("billing.open-table", "dashboard.billing.main", "Abrir mesa", "Open table", ["bill.view"]),
+    action("cash.open-shift", "dashboard.cash.main", "Abrir turno", "Open shift", ["shift.manage"]),
+    action("cash.close-shift", "dashboard.cash.main", "Encerrar turno", "Close shift", ["shift.manage"]),
+    action("cash.withdraw", "dashboard.cash.main", "Registrar sangria", "Record withdrawal", ["cash_register.withdraw"]),
+    action("menu.change-availability", "dashboard.menu.main", "Alterar disponibilidade", "Change availability", ["product.manage"]),
+    action("inventory.adjust", "dashboard.inventory.main", "Ajustar estoque", "Adjust inventory", ["inventory.manage"]),
+    action("customers.manage", "dashboard.customers.main", "Gerenciar cliente", "Manage customer", ["customer.manage"]),
+    action("reservations.manage", "dashboard.reservations.main", "Gerenciar reserva", "Manage reservation", ["reservation.manage"]),
+    action("alerts.open-target", "dashboard.alerts.main", "Abrir destino do alerta", "Open alert target", ["alert.view"]),
+    action("reports.select", "dashboard.reports.main", "Selecionar relatório", "Select report", ["report.view"]),
+    action("reports.export", "dashboard.reports.main", "Exportar relatório", "Export report", ["report.export"]),
+    action("integrations.open-connection", "dashboard.integrations.hub", "Abrir conexão", "Open connection", ["settings.manage"]),
+    action("integrations.change-tab", "dashboard.integrations.hub", "Trocar área da conexão", "Change connection area", ["settings.manage"]),
+    action("onboarding.start-run", "dashboard.onboarding.main", "Iniciar implantação", "Start implementation", ["settings.manage"]),
+    action("onboarding.start-step", "dashboard.onboarding.main", "Iniciar etapa", "Start step", ["settings.manage"]),
+    action("onboarding.complete-step", "dashboard.onboarding.main", "Concluir etapa", "Complete step", ["settings.manage"]),
+    action("onboarding.block-step", "dashboard.onboarding.main", "Bloquear etapa", "Block step", ["settings.manage"]),
+    action("onboarding.skip-step", "dashboard.onboarding.main", "Pular etapa", "Skip step", ["settings.manage"]),
+    action("onboarding.complete-run", "dashboard.onboarding.main", "Concluir implantação", "Complete implementation", ["settings.manage"]),
+    action("delivery.refresh", "dashboard.delivery.main", "Atualizar entregas", "Refresh deliveries", ["delivery.view"]),
+    action("ai.open-chat", "dashboard.ai.chat", "Abrir conversa", "Open chat"),
+    action("ai.apply-recommendation", "dashboard.ai.now", "Aplicar recomendação", "Apply recommendation"),
+    action("ai.dismiss-recommendation", "dashboard.ai.now", "Dispensar recomendação", "Dismiss recommendation"),
+    action("ai.record-feedback", "dashboard.ai.audit", "Registrar retorno", "Record feedback"),
+    action("settings.select-panel", "dashboard.settings.main", "Selecionar painel", "Select panel"),
+    action("settings.save", "dashboard.settings.general", "Salvar alterações", "Save changes", ["settings.manage"]),
+    action("settings.discard", "dashboard.settings.general", "Descartar alterações", "Discard changes", ["settings.manage"]),
+    action("settings.configure-mfa", "dashboard.settings.personal-security", "Configurar MFA", "Configure MFA"),
+    action("auth.login.submit", "auth.login", "Entrar", "Sign in"),
+    action("auth.forgot-password.open", "auth.forgot-password", "Recuperar acesso", "Recover access"),
+    action("auth.mfa.submit", "auth.mfa", "Confirmar segundo fator", "Confirm second factor"),
+    action("auth.set-password.submit", "auth.set-password", "Definir senha", "Set password"),
+    action("auth.recovery-codes.copy", "auth.recovery-codes", "Copiar códigos", "Copy codes"),
+    action("platform.create-tenant", "platform.accounts", "Criar conta", "Create account"),
+    action("platform.open-tenant", "platform.accounts", "Abrir conta", "Open account"),
+    action("platform.change-tenant-tab", "platform.tenant.summary", "Trocar área da conta", "Change account area"),
+    action("platform.impersonate", "platform.tenant.summary", "Acessar como conta", "Access as account"),
+    action("waiter.filter-tables", "waiter.tables", "Filtrar mesas", "Filter tables"),
+    action("waiter.open-table", "waiter.tables", "Abrir mesa", "Open table", ["table.view"]),
+    action("waiter.add-item", "waiter.order", "Adicionar item", "Add item", ["order.create"]),
+    action("waiter.request-bill", "waiter.table-detail", "Pedir conta", "Request bill", ["bill.view"]),
+    action("waiter.register-payment", "waiter.checkout", "Registrar pagamento", "Register payment", ["bill.view"]),
+    action("waiter.release-table", "waiter.checkout", "Liberar mesa", "Release table", ["table.view"]),
+    action("waiter.filter-priorities", "waiter.priorities", "Filtrar prioridades", "Filter priorities"),
+];
+const actionBySurface = new Map();
+for (const spec of ACTION_SPECS) {
+    const item = {
+        actionId: spec.actionId,
+        surfaceId: spec.surfaceId,
+        label: spec.label,
+        summary: structuralSummary(spec.label),
+        requiredPermissions: spec.permissions ?? [],
+        permissionMode: spec.permissionMode ?? "all",
+        requiredFlags: spec.actionId.startsWith("help.") || spec.actionId === "shell.help.open"
+            ? [HELP_CENTER_FLAG]
+            : [],
+        stateIds: DEFAULT_STATE_IDS,
+        contentStatus: "STRUCTURAL_ONLY",
+    };
+    const list = actionBySurface.get(spec.surfaceId) ?? [];
+    list.push(item);
+    actionBySurface.set(spec.surfaceId, list);
+}
+const surface = (surfaceId, label) => ({
+    surfaceId,
+    label,
+    summary: structuralSummary(label),
+    stateIds: DEFAULT_STATE_IDS,
+    actions: (actionBySurface.get(surfaceId) ?? []).sort((a, b) => a.actionId.localeCompare(b.actionId)),
+});
+const SURFACES = new Map();
+for (const section of DASHBOARD_SECTIONS) {
+    SURFACES.set(`dashboard.${section}.main`, surface(`dashboard.${section}.main`, DASHBOARD_LABELS[section]));
+}
+for (const id of REPORT_IDS) {
+    SURFACES.set(`dashboard.reports.${id}`, surface(`dashboard.reports.${id}`, REPORT_LABELS[id]));
+}
+for (const id of SETTINGS_SURFACES) {
+    SURFACES.set(`dashboard.settings.${id}`, surface(`dashboard.settings.${id}`, SETTINGS_LABELS[id]));
+}
+for (const id of BRAIN_SURFACES) {
+    SURFACES.set(`dashboard.ai.${id}`, surface(`dashboard.ai.${id}`, BRAIN_LABELS[id]));
+}
+SURFACES.set("dashboard.integrations.hub", surface("dashboard.integrations.hub", text("Conexões", "Connections")));
+for (const id of INTEGRATION_TABS) {
+    SURFACES.set(`dashboard.integrations.${id}`, surface(`dashboard.integrations.${id}`, INTEGRATION_LABELS[id]));
+}
+for (const id of ONBOARDING_SURFACES) {
+    SURFACES.set(`dashboard.onboarding.${id}`, surface(`dashboard.onboarding.${id}`, ONBOARDING_LABELS[id]));
+}
+for (const [id, label] of [
+    ["auth.login", text("Acesso", "Sign in")],
+    ["auth.mfa", text("Segundo fator", "Second factor")],
+    ["auth.forgot-password", text("Recuperação de acesso", "Access recovery")],
+    ["auth.set-password", text("Definir senha", "Set password")],
+    ["auth.recovery-codes", text("Códigos de recuperação", "Recovery codes")],
+    ["platform.accounts", text("Contas da plataforma", "Platform accounts")],
+    ["platform.universe", text("Universo da plataforma", "Platform universe")],
+    ["waiter.tables", text("Mesas do garçom", "Waiter tables")],
+    ["waiter.table-detail", text("Atendimento da mesa", "Table service")],
+    ["waiter.order", text("Comanda do garçom", "Waiter order")],
+    ["waiter.checkout", text("Fechamento do garçom", "Waiter checkout")],
+    ["waiter.priorities", text("Prioridades do garçom", "Waiter priorities")],
+]) {
+    SURFACES.set(id, surface(id, label));
+}
+const PLATFORM_LABELS = {
+    summary: text("Resumo", "Summary"),
+    plan: text("Plano", "Plan"),
+    onboarding: text("Implantação", "Implementation"),
+    integrations: text("Integrações", "Integrations"),
+    "data-health": text("Saúde dos dados", "Data health"),
+    impact: text("Impacto", "Impact"),
+};
+for (const id of PLATFORM_TABS) {
+    SURFACES.set(`platform.tenant.${id}`, surface(`platform.tenant.${id}`, PLATFORM_LABELS[id]));
+}
+const KDS_LABELS = {
+    flow: text("Fluxo", "Flow"),
+    stations: text("Praças", "Stations"),
+    grid: text("Grade", "Grid"),
+    pass: text("Passe", "Pass"),
+};
+for (const id of KDS_SURFACES) {
+    SURFACES.set(`kds.${id}`, surface(`kds.${id}`, KDS_LABELS[id]));
+}
+const dashboardPermission = {
+    sell: ["order.create"],
+    floor: ["floor_map.view", "table.view"],
+    tables: ["table.view"],
+    kitchen: ["kitchen.queue.view"],
+    bar: ["bar.queue.view"],
+    orders: ["order.view"],
+    billing: ["bill.view"],
+    cash: ["cash_register.view"],
+    menu: ["product.view", "category.view"],
+    inventory: ["inventory.view", "ingredient.view"],
+    customers: ["customer.view"],
+    reservations: ["reservation.manage", "reservation.view"],
+    alerts: ["alert.view"],
+    reports: ["report.view"],
+    integrations: ["settings.manage"],
+    onboarding: ["settings.manage"],
+    delivery: ["delivery.view"],
+    settings: ["settings.view", "user.view", "role.view", "delivery.config.manage"],
+};
+const dashboardSpecs = DASHBOARD_SECTIONS.map((section) => {
+    const routes = [`/app/${section}`];
+    const surfaceIds = [`dashboard.${section}.main`];
+    if (section === "floor" || section === "tables") {
+        routes.push(`/app/${section}/table/:tableId`);
+    }
+    if (section === "reports") {
+        routes.push(...REPORT_IDS.filter((id) => id !== "overview").map((id) => `/app/reports/${id}`));
+        surfaceIds.push(...REPORT_IDS.map((id) => `dashboard.reports.${id}`));
+    }
+    if (section === "settings") {
+        routes.push("/app/settings/subscription");
+        surfaceIds.push(...SETTINGS_SURFACES.map((id) => `dashboard.settings.${id}`));
+    }
+    if (section === "ai") {
+        surfaceIds.push(...BRAIN_SURFACES.map((id) => `dashboard.ai.${id}`));
+    }
+    if (section === "integrations") {
+        routes.push("/app/integrations/:publicId/:tab");
+        surfaceIds.push("dashboard.integrations.hub", ...INTEGRATION_TABS.map((id) => `dashboard.integrations.${id}`));
+    }
+    if (section === "onboarding") {
+        surfaceIds.push(...ONBOARDING_SURFACES.map((id) => `dashboard.onboarding.${id}`));
+    }
+    return {
+        pageId: `dashboard.${section}`,
+        routes,
+        title: DASHBOARD_LABELS[section],
+        audience: "authenticated",
+        permissions: dashboardPermission[section] ?? [],
+        permissionMode: "any",
+        flags: section === "help" ? [HELP_CENTER_FLAG] : [],
+        surfaceIds,
+        synonyms: {
+            "pt-BR": [section, DASHBOARD_LABELS[section]["pt-BR"]],
+            "en-US": [section, DASHBOARD_LABELS[section]["en-US"]],
+        },
+        related: section === "help" ? [] : ["dashboard.help"],
+    };
+});
+const PAGE_SPECS = [
+    ...dashboardSpecs,
+    {
+        pageId: "auth.login",
+        routes: ["/"],
+        title: text("Acesso", "Sign in"),
+        audience: "anonymous",
+        surfaceIds: ["auth.login", "auth.mfa", "auth.forgot-password"],
+    },
+    {
+        pageId: "auth.set-password",
+        routes: ["/auth/set-password"],
+        title: text("Definir senha", "Set password"),
+        audience: "anonymous",
+        surfaceIds: ["auth.set-password", "auth.recovery-codes"],
+    },
+    {
+        pageId: "platform.accounts",
+        routes: ["/platform", ...PLATFORM_TABS.map((tab) => `/platform/tenants/:tenantId/${tab}`)],
+        title: text("Plataforma", "Platform"),
+        audience: "platform",
+        surfaceIds: [
+            "platform.accounts",
+            "platform.universe",
+            ...PLATFORM_TABS.map((id) => `platform.tenant.${id}`),
+        ],
+    },
+    {
+        pageId: "waiter.tables",
+        routes: ["/waiter", "/waiter/tables"],
+        title: text("Mesas do garçom", "Waiter tables"),
+        audience: "waiter",
+        permissions: ["table.view"],
+        surfaceIds: ["waiter.tables"],
+    },
+    {
+        pageId: "waiter.table-detail",
+        routes: ["/waiter/tables/:tableId"],
+        title: text("Atendimento da mesa", "Table service"),
+        audience: "waiter",
+        permissions: ["table.view"],
+        surfaceIds: ["waiter.table-detail"],
+    },
+    {
+        pageId: "waiter.order",
+        routes: ["/waiter/tables/:tableId/order"],
+        title: text("Comanda", "Order"),
+        audience: "waiter",
+        permissions: ["order.create"],
+        surfaceIds: ["waiter.order"],
+    },
+    {
+        pageId: "waiter.checkout",
+        routes: ["/waiter/tables/:tableId/checkout"],
+        title: text("Fechamento", "Checkout"),
+        audience: "waiter",
+        permissions: ["bill.view"],
+        surfaceIds: ["waiter.checkout"],
+    },
+    {
+        pageId: "waiter.priorities",
+        routes: ["/waiter/orders"],
+        title: text("Prioridades", "Priorities"),
+        audience: "waiter",
+        surfaceIds: ["waiter.priorities"],
+    },
+    {
+        pageId: "kds.board",
+        routes: ["/kds"],
+        title: text("KDS", "KDS"),
+        audience: "kds",
+        permissions: ["kitchen.queue.view", "bar.queue.view"],
+        permissionMode: "any",
+        surfaceIds: KDS_SURFACES.map((id) => `kds.${id}`),
+    },
+];
+function makePage(spec) {
+    const surfaces = spec.surfaceIds.map((id) => {
+        const item = SURFACES.get(id);
+        if (!item)
+            throw new Error(`help_surface_not_registered:${id}`);
+        return item;
+    });
+    return {
+        pageId: spec.pageId,
+        routePatterns: [...spec.routes].sort(),
+        title: spec.title,
+        summary: structuralSummary(spec.title),
+        audiences: [spec.audience],
+        requiredPermissions: spec.permissions ?? [],
+        permissionMode: spec.permissionMode ?? "all",
+        requiredFlags: spec.flags ?? [],
+        surfaces,
+        states: HELP_STATES,
+        synonyms: spec.synonyms ?? {
+            "pt-BR": [spec.pageId, spec.title["pt-BR"]],
+            "en-US": [spec.pageId, spec.title["en-US"]],
+        },
+        relatedPageIds: spec.related ?? [],
+        contentStatus: "STRUCTURAL_ONLY",
+        owner: "UNASSIGNED_CONTENT_OWNER",
+        reviewedAt: null,
+        releaseSha: HELP_CATALOG_RELEASE_SHA,
+    };
+}
+export const HELP_CATALOG = Object.freeze({
+    schemaVersion: "1.0.0",
+    releaseSha: HELP_CATALOG_RELEASE_SHA,
+    locales: ["pt-BR", "en-US"],
+    permissions: HELP_PERMISSION_INVENTORY,
+    flags: [HELP_CENTER_FLAG],
+    states: HELP_STATES,
+    pages: PAGE_SPECS.map(makePage).sort((a, b) => a.pageId.localeCompare(b.pageId)),
+    expectedInventory: {
+        routePatterns: HELP_ROUTE_INVENTORY,
+        surfaceIds: HELP_SURFACE_INVENTORY,
+        actionIds: HELP_ACTION_INVENTORY,
+    },
+    blockers: [
+        {
+            blockerId: "HELP_CONTENT_OWNER_AND_REVIEW_REQUIRED",
+            scope: "release",
+            detail: text("O catálogo mede cobertura estrutural, mas nenhum procedimento foi marcado como revisado: falta responsável humano, revisão por função e aceite operacional.", "The catalog measures structural coverage, but no procedure is marked reviewed: a human owner, role review and operational acceptance are still required."),
+        },
+        {
+            blockerId: "HELP_VISIBLE_ACTION_INVENTORY_REQUIRES_FULL_AUDIT",
+            scope: "content",
+            detail: text("Os actionIds cobrem a linha de base auditada; a certificação de todas as ações visíveis exige varredura automatizada e revisão por tela.", "Action IDs cover the audited baseline; certification of every visible action requires automated discovery and screen-by-screen review."),
+        },
+    ],
+});

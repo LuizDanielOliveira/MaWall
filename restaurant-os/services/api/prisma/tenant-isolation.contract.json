@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "scopeClasses": {
     "global": [
       "Tenant",
@@ -31,7 +31,8 @@
       "OnboardingStep",
       "WebhookSubscription",
       "ProvisionAttempt",
-      "EmailDeliveryAttempt"
+      "EmailDeliveryAttempt",
+      "TenantFeatureFlagEvent"
     ],
     "branchRequired": [
       "OperationalMetricSnapshot",
@@ -106,7 +107,9 @@
       "AiInterventionExposure",
       "ProductModifierGroup",
       "BranchStorefrontSlug",
-      "PublicOrderTicket"
+      "PublicOrderTicket",
+      "PushSubscription",
+      "AlertNotification"
     ],
     "branchOptional": [
       "User",
@@ -580,6 +583,10 @@
     "TenantSubscription_creditCents_check",
     "TenantSubscription_dunningAttempts_check",
     "BillingInvoice_chargeAttempts_check",
+    "TenantFeatureFlagEvent_tenantId_fkey",
+    "TenantFeatureFlagEvent_revision_check",
+    "TenantFeatureFlagEvent_actorId_check",
+    "TenantFeatureFlagEvent_reason_check",
     "SignupAttempt_fingerprint_check",
     "SignupAttempt_status_shape_check"
   ],

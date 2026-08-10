@@ -2,9 +2,9 @@ import type { Statement } from '../guard/truth-guard';
 import {
   evidenceForProvider,
   restoreProviderEvidenceRefs,
-} from './anthropic-composer';
+} from './provider-composer';
 
-describe('AnthropicComposer privacy boundary', () => {
+describe('ProviderComposer privacy boundary', () => {
   it('aliases internal refs and redacts PII before serialization', () => {
     const bundle = evidenceForProvider([
       {

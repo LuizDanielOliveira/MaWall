@@ -1,19 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
-import { isWithinBudget, startOfLocalDay } from './cost-guard';
+import { startOfLocalDay } from './cost-guard';
 
 /**
- * Circuit breaker de custo do Claude (hardening) — serviço. Soma o gasto do dia
+ * Circuit breaker de custo do provedor de IA. Soma o gasto do dia
  * por tenant (AiPromptLog.costCents) e diz se ainda cabe no teto
- * `AI_DAILY_COST_CAP_CENTS`. Fail-open: qualquer erro de leitura NÃO bloqueia a
- * IA (pior caso = comportamento antigo). Cache curto para não somar a cada call.
+ * `AI_DAILY_COST_CAP_CENTS`. Quando há teto configurado, falhas de leitura
+ * bloqueiam novas chamadas para não ultrapassar o limite sem medição.
  */
 @Injectable()
 export class CostGuardService {
   private readonly logger = new Logger(CostGuardService.name);
-  private readonly cache = new Map<string, { spent: number; at: number }>();
-  private readonly CACHE_TTL_MS = 30_000;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -30,40 +28,50 @@ export class CostGuardService {
   /** Ainda pode chamar o LLM para este tenant hoje? */
   async withinBudget(
     tenantId: string,
+    maximumCallCostCents: number,
     now: Date = new Date(),
   ): Promise<boolean> {
     const cap = this.capCents();
-    if (cap <= 0) return true; // sem teto configurado
+    if (
+      cap <= 0 ||
+      !Number.isFinite(maximumCallCostCents) ||
+      maximumCallCostCents <= 0
+    ) {
+      this.logger.error(
+        JSON.stringify({ event: 'ai_cost_guard_invalid_bound' }),
+      );
+      return false;
+    }
     try {
       const spent = await this.spentToday(tenantId, now);
-      const ok = isWithinBudget(spent, cap);
+      const projected = spent + Math.ceil(maximumCallCostCents);
+      const ok = projected <= cap;
       if (!ok) {
         this.logger.warn(
-          `Teto de custo diário atingido (tenant=${tenantId}): ${spent}/${cap} cents — IA em modo determinístico.`,
+          JSON.stringify({
+            event: 'ai_cost_guard_cap_exceeded',
+            spentCents: spent,
+            reservedCents: Math.ceil(maximumCallCostCents),
+            capCents: cap,
+          }),
         );
       }
       return ok;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(
-        `Falha ao checar orçamento (${message}); permitindo (fail-open).`,
+      const errorType = error instanceof Error ? error.name : 'unknown';
+      this.logger.error(
+        JSON.stringify({ event: 'ai_cost_guard_read_failed', errorType }),
       );
-      return true;
+      return false;
     }
   }
 
-  /** Gasto de hoje em cents (cacheado 30s) — para painel/observabilidade também. */
+  /** Gasto de hoje em cents; enforcement always uses a fresh database read. */
   async spentToday(tenantId: string, now: Date = new Date()): Promise<number> {
-    const cached = this.cache.get(tenantId);
-    if (cached && now.getTime() - cached.at < this.CACHE_TTL_MS) {
-      return cached.spent;
-    }
     const agg = await this.prisma.aiPromptLog.aggregate({
       _sum: { costCents: true },
       where: { tenantId, createdAt: { gte: startOfLocalDay(now) } },
     });
-    const spent = agg._sum.costCents ?? 0;
-    this.cache.set(tenantId, { spent, at: now.getTime() });
-    return spent;
+    return agg._sum.costCents ?? 0;
   }
 }

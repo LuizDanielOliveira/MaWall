@@ -1,0 +1,300 @@
+import {
+  AiProviderError,
+  type AiProviderErrorCode,
+} from './ai-provider.errors';
+import { AiProviderGateway } from './ai-provider.gateway';
+import type {
+  AiProviderId,
+  AiProviderInvocation,
+  AiProviderRequest,
+  AiProviderResponse,
+} from './ai-provider.port';
+
+const request: AiProviderRequest = {
+  workload: 'chat',
+  promptVersion: 'contract-v1',
+  modelClass: 'default',
+  instructions: 'Use only supplied facts.',
+  input: [{ type: 'message', role: 'user', content: 'status' }],
+  maxOutputTokens: 100,
+};
+
+interface SuccessTelemetryInput {
+  quotaReconciled: boolean;
+}
+
+interface FailureTelemetryInput {
+  error: AiProviderError;
+  quotaReconciled: boolean;
+}
+
+function success(id: AiProviderId): AiProviderResponse {
+  return {
+    provider: id,
+    model: `${id}-model`,
+    responseId: 'response-1',
+    requestId: 'request-1',
+    text: 'ok',
+    items: [{ type: 'message', role: 'assistant', content: 'ok' }],
+    toolCalls: [],
+    usage: {
+      inputTokens: 20,
+      cachedInputTokens: 5,
+      outputTokens: 3,
+    },
+  };
+}
+
+function harness(
+  id: AiProviderId,
+  createResponse: (input: AiProviderInvocation) => Promise<AiProviderResponse>,
+  options: {
+    safetySecret?: string;
+    budget?: boolean;
+    openAiFlag?: boolean | Error;
+  } = {},
+) {
+  const events: string[] = [];
+  const provider = {
+    id,
+    enabled: true,
+    modelFor: jest.fn(() => `${id}-model`),
+    createResponse: jest.fn((input: AiProviderInvocation) => {
+      events.push('network');
+      return createResponse(input);
+    }),
+  };
+  const router = { enabled: true, active: jest.fn(() => provider) };
+  const lease = {
+    tenantId: 'tenant-1',
+    requestReservationKey: 'request-reservation',
+    costReservationKey: 'cost-reservation',
+    maximumCostCents: 99,
+  };
+  const quota = {
+    reserveCall: jest.fn(() => {
+      events.push('reserve');
+      return Promise.resolve(lease);
+    }),
+    finalizeCall: jest.fn().mockResolvedValue(undefined),
+    finalizeFailedCall: jest.fn().mockResolvedValue(undefined),
+  };
+  const costGuard = {
+    withinBudget: jest.fn().mockResolvedValue(options.budget ?? true),
+  };
+  const telemetry = {
+    success: jest
+      .fn<Promise<void>, [SuccessTelemetryInput]>()
+      .mockResolvedValue(undefined),
+    failure: jest
+      .fn<Promise<void>, [FailureTelemetryInput]>()
+      .mockResolvedValue(undefined),
+  };
+  const featureFlags = {
+    isEnabled: jest.fn(() =>
+      options.openAiFlag instanceof Error
+        ? Promise.reject(options.openAiFlag)
+        : Promise.resolve(options.openAiFlag ?? true),
+    ),
+  };
+  const config = {
+    get: jest.fn((key: string) =>
+      key === 'AI_SAFETY_IDENTIFIER_SECRET' ? options.safetySecret : undefined,
+    ),
+  };
+  return {
+    gateway: new AiProviderGateway(
+      router as never,
+      quota as never,
+      costGuard as never,
+      telemetry as never,
+      featureFlags as never,
+      config as never,
+    ),
+    provider,
+    quota,
+    costGuard,
+    telemetry,
+    featureFlags,
+    events,
+  };
+}
+
+describe('AiProviderGateway contract and fault handling', () => {
+  it.each(['openai', 'anthropic'] as const)(
+    'uses the same port contract for %s and reserves before the network',
+    async (id) => {
+      let invocation: AiProviderInvocation | undefined;
+      const h = harness(
+        id,
+        (input) => {
+          invocation = input;
+          return Promise.resolve(success(id));
+        },
+        { safetySecret: 's'.repeat(32) },
+      );
+
+      await expect(
+        h.gateway.run({ tenantId: 'tenant-1', branchId: 'branch-1' }, request),
+      ).resolves.toMatchObject({ provider: id, text: 'ok' });
+
+      expect(h.events).toEqual(['reserve', 'network']);
+      expect(h.quota.finalizeCall).toHaveBeenCalledTimes(1);
+      expect(h.quota.finalizeFailedCall).not.toHaveBeenCalled();
+      expect(h.telemetry.success).toHaveBeenCalledWith(
+        expect.objectContaining({ quotaReconciled: true }),
+      );
+      expect(invocation?.safetyIdentifier).toEqual(
+        id === 'openai' ? expect.stringMatching(/^[a-f0-9]{64}$/) : '',
+      );
+      if (id === 'openai') {
+        expect(h.featureFlags.isEnabled).toHaveBeenCalledWith(
+          'tenant-1',
+          'AI_OPENAI_ENABLED',
+        );
+      } else {
+        expect(h.featureFlags.isEnabled).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it.each([
+    ['disabled', false],
+    ['unavailable', new Error('feature store unavailable')],
+  ] as const)(
+    'fails closed when the OpenAI tenant flag is %s, before cost, quota and network',
+    async (_label, openAiFlag) => {
+      const h = harness('openai', () => Promise.resolve(success('openai')), {
+        safetySecret: 's'.repeat(32),
+        openAiFlag,
+      });
+
+      await expect(
+        h.gateway.run({ tenantId: 'tenant-1', branchId: 'branch-1' }, request),
+      ).rejects.toMatchObject({ code: 'disabled', provider: 'openai' });
+      expect(h.costGuard.withinBudget).not.toHaveBeenCalled();
+      expect(h.quota.reserveCall).not.toHaveBeenCalled();
+      expect(h.provider.modelFor).not.toHaveBeenCalled();
+      expect(h.provider.createResponse).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each<AiProviderErrorCode>([
+    'rate_limited',
+    'timeout',
+    'upstream_failure',
+    'invalid_response',
+    'invalid_tool',
+  ])(
+    'charges the pessimistic reservation and records %s failures',
+    async (code) => {
+      const h = harness(
+        'openai',
+        () =>
+          Promise.reject(
+            new AiProviderError(code, 'openai', code !== 'invalid_tool'),
+          ),
+        { safetySecret: 's'.repeat(32) },
+      );
+
+      await expect(
+        h.gateway.run({ tenantId: 'tenant-1', branchId: 'branch-1' }, request),
+      ).rejects.toMatchObject({ code });
+      expect(h.quota.finalizeFailedCall).toHaveBeenCalledTimes(1);
+      expect(h.quota.finalizeCall).not.toHaveBeenCalled();
+      expect(h.telemetry.failure).toHaveBeenCalledTimes(1);
+      const failureInput: unknown = h.telemetry.failure.mock.calls[0]?.[0];
+      expect(failureInput).toMatchObject({
+        error: { code },
+        quotaReconciled: true,
+      });
+    },
+  );
+
+  it('fails closed on cost and quota denial without touching the network', async () => {
+    const budget = harness('openai', () => Promise.resolve(success('openai')), {
+      safetySecret: 's'.repeat(32),
+      budget: false,
+    });
+    await expect(
+      budget.gateway.run(
+        { tenantId: 'tenant-1', branchId: 'branch-1' },
+        request,
+      ),
+    ).rejects.toMatchObject({ code: 'budget_exceeded' });
+    expect(budget.provider.createResponse).not.toHaveBeenCalled();
+    expect(budget.quota.reserveCall).not.toHaveBeenCalled();
+
+    const quota = harness('openai', () => Promise.resolve(success('openai')), {
+      safetySecret: 's'.repeat(32),
+    });
+    quota.quota.reserveCall.mockRejectedValueOnce(
+      new Error('private db error'),
+    );
+    await expect(
+      quota.gateway.run(
+        { tenantId: 'tenant-1', branchId: 'branch-1' },
+        request,
+      ),
+    ).rejects.toMatchObject({ code: 'quota_denied' });
+    expect(quota.provider.createResponse).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid strict schemas and missing safety config before reservation', async () => {
+    const invalid = harness(
+      'openai',
+      () => Promise.resolve(success('openai')),
+      {
+        safetySecret: 's'.repeat(32),
+      },
+    );
+    await expect(
+      invalid.gateway.run(
+        { tenantId: 'tenant-1', branchId: 'branch-1' },
+        {
+          ...request,
+          tools: [
+            {
+              name: 'unsafe',
+              description: 'unsafe schema',
+              strict: true,
+              parameters: {
+                type: 'object',
+                properties: { value: { type: 'string' } },
+                required: [],
+                additionalProperties: true,
+              },
+            },
+          ],
+        },
+      ),
+    ).rejects.toMatchObject({ code: 'invalid_tool' });
+    expect(invalid.quota.reserveCall).not.toHaveBeenCalled();
+
+    const missingSecret = harness('openai', () =>
+      Promise.resolve(success('openai')),
+    );
+    await expect(
+      missingSecret.gateway.run(
+        { tenantId: 'tenant-1', branchId: 'branch-1' },
+        request,
+      ),
+    ).rejects.toMatchObject({ code: 'misconfigured' });
+    expect(missingSecret.quota.reserveCall).not.toHaveBeenCalled();
+  });
+
+  it('does not mask a provider success when reconciliation logging fails', async () => {
+    const h = harness('openai', () => Promise.resolve(success('openai')), {
+      safetySecret: 's'.repeat(32),
+    });
+    h.quota.finalizeCall.mockRejectedValueOnce(new Error('db unavailable'));
+
+    await expect(
+      h.gateway.run({ tenantId: 'tenant-1', branchId: 'branch-1' }, request),
+    ).resolves.toMatchObject({ text: 'ok' });
+    expect(h.quota.finalizeCall).toHaveBeenCalledTimes(1);
+    expect(h.telemetry.success).toHaveBeenCalledWith(
+      expect.objectContaining({ quotaReconciled: false }),
+    );
+  });
+});
