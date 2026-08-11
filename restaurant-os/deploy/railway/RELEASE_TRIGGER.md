@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-07-23-wave-0-3-cutover`
+Release: `2026-08-11-planos-irmaos-fechados`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
