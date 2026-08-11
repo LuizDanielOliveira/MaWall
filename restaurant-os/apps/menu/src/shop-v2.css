@@ -38,6 +38,31 @@
   border: 0;
 }
 
+/* --- Capa da loja -------------------------------------------------------- */
+/*
+ * A altura e um TETO, nao uma proporcao fixa: 1200x630 num celular estreito
+ * daria uma faixa alta o bastante para empurrar o cardapio inteiro para baixo
+ * da dobra, e o cliente abriria a loja sem ver um unico produto. `object-fit:
+ * cover` corta pelo centro em vez de deformar a foto do restaurante.
+ */
+.shop-cover {
+  max-width: 84rem;
+  margin: 0 auto;
+  padding: 0 var(--shop-gutter);
+}
+
+.shop-cover img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1200 / 630;
+  max-height: 13rem;
+  object-fit: cover;
+  border-radius: var(--ros-radius-md);
+  /* Enquanto a imagem nao chega, o espaco ja e o dela: sem isto o cabecalho
+     salta para baixo no meio da leitura. */
+  background: var(--ros-brand-soft);
+}
+
 /* --- Identidade da loja ------------------------------------------------- */
 .shop-identity {
   padding: 1.25rem var(--shop-gutter) 0.75rem;

@@ -16,9 +16,17 @@ import { t } from '../strings';
  * vêm logo abaixo porque decidem se dá para pedir; tempo e pedido mínimo ficam
  * em terceiro porque são consulta, não decisão.
  *
- * Sem capa real, não inventamos fotografia de comida: a marca aparece pelo logo
- * e por um campo de cor derivado do accent da filial. Um gradiente genérico
- * gigante seria pior que nada — ocuparia meia tela dizendo nada.
+ * A CAPA, quando a loja tem uma. Ela era gravada no painel, viajava no payload
+ * e caía no chão: `coverUrl` existia no tipo do cliente e em NENHUM lugar da
+ * tela. O dono colava o endereço da foto, via a prévia funcionar no painel, e a
+ * loja continuava sem capa — sem erro em lugar nenhum para explicar.
+ *
+ * Sem capa não inventamos fotografia de comida: a marca aparece pelo logo e por
+ * um campo de cor derivado do accent da filial. Um gradiente genérico gigante
+ * seria pior que nada — ocuparia meia tela dizendo nada. E é por isso que a
+ * falha de carregamento tem de voltar a esse estado em vez de deixar o ícone de
+ * imagem quebrada: endereço colado de fora expira, bloqueia hotlink e some, e
+ * uma loja com foto rasgada parece abandonada.
  */
 export function StoreIdentity({
   store,
@@ -60,6 +68,7 @@ export function StoreIdentity({
 
   return (
     <>
+      <StoreCover store={store} compact={compact} />
       <header className="shop-identity">
         <div className="shop-identity__inner">
           <StoreMark store={store} />
@@ -159,6 +168,41 @@ export function StoreIdentity({
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * A CAPA — 1200x630, o mesmo recorte que WhatsApp e Instagram usam na prévia.
+ *
+ * Três decisões, e cada uma evita um jeito de a loja ficar pior COM a capa do
+ * que sem ela:
+ *
+ * 1. FALHA VOLTA AO ESTADO SEM CAPA. O endereço é colado de fora — Google
+ *    Imagens, Drive, um site que sai do ar. Esses links expiram e bloqueiam
+ *    hotlink. Uma faixa rasgada no topo faz a loja parecer abandonada; sumir em
+ *    silêncio devolve exatamente a tela que existia antes do campo.
+ *
+ * 2. SOME AO ROLAR, junto com o cabeçalho compacto. A capa é apresentação: ela
+ *    vale nos primeiros segundos e vira desperdício de tela quando a pessoa já
+ *    está escolhendo comida — e a tela do celular é o recurso mais escasso aqui.
+ *
+ * 3. `alt=""` e `aria-hidden`. É decoração: o nome da loja está no `h1` logo
+ *    abaixo, e um leitor de tela anunciando "capa de Mel" antes do nome só
+ *    atrasa quem já sabe onde está.
+ */
+function StoreCover({ store, compact }: { store: Store; compact: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const url = store.coverUrl;
+
+  // `https:` porque a CSP da página é `img-src 'self' data: https:` — um
+  // endereço `http://` seria bloqueado pelo navegador e o cliente veria um vazio
+  // sem explicação. O painel já avisa isso na hora de colar; aqui é a rede.
+  if (!url || failed || compact || !/^https:\/\//i.test(url)) return null;
+
+  return (
+    <div className="shop-cover" aria-hidden="true">
+      <img src={url} alt="" loading="eager" onError={() => setFailed(true)} />
+    </div>
   );
 }
 
