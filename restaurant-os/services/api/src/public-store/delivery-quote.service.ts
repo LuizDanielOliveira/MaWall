@@ -3,13 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { GeocodePrecisionSource } from '@prisma/client';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import { measureRouteDistance } from '../delivery/delivery-distance.service';
 import { feeForDistance, normalizeConfig } from '../delivery/delivery-zones';
 import { RoutingProvider } from '../delivery/routing-provider';
-import {
-  haversineMeters,
-  isPreciseEnough,
-  type PrecisionCandidate,
-} from './address-precision';
+import { isPreciseEnough, type PrecisionCandidate } from './address-precision';
 import type { BrazilianAddress } from './brazilian-address';
 import type { ResolvedStore } from './public-store-resolver.service';
 
@@ -377,42 +374,19 @@ export class DeliveryQuoteService {
   /**
    * Distancia de rua. Cai para linha reta e marca quando o roteador nao ajuda.
    *
-   * `RoutingProvider.route()` nunca rejeita: ele proprio degrada para
-   * `source: 'straight'`. Se olhassemos so a excecao, um roteador fora do ar
-   * passaria despercebido e a taxa estimada seria apresentada como taxa real.
-   * Por isso a checagem e do `source`, e o `catch` existe so para o caso de o
-   * provedor mudar esse contrato.
+   * A CONTA MUDOU DE ENDERECO, NAO DE VALOR. Ela vive em
+   * `delivery/delivery-distance.service.ts` porque o balcao passou a usar a
+   * mesma medicao: enquanto eram duas contas, o mesmo endereco custava dois
+   * precos conforme quem digitou. Aqui fica so a chamada — e o `logger.debug`,
+   * que e o unico pedaco que depende de quem esta medindo.
    */
-  private async measure(
+  private measure(
     origin: { lat: number; lng: number },
     destination: { lat: number; lng: number },
   ) {
-    const route = await this.routing
-      .route(origin, destination)
-      .catch((error: unknown) => {
-        const detail = error instanceof Error ? error.message : String(error);
-        this.logger.debug(`Roteador indisponivel (${detail})`);
-        return null;
-      });
-
-    if (route && route.source !== 'straight' && route.distanceMeters > 0) {
-      return {
-        distanceMeters: route.distanceMeters,
-        etaMinutes: Math.max(1, Math.round(route.durationSec / 60)),
-        estimated: false,
-      };
-    }
-
-    return {
-      distanceMeters: haversineMeters(
-        { latitude: origin.lat, longitude: origin.lng },
-        { latitude: destination.lat, longitude: destination.lng },
-      ),
-      // Sem rota nao ha duracao honesta para prometer. Preferimos nao dizer
-      // nada a dizer um numero que a cozinha vai usar como promessa.
-      etaMinutes: null,
-      estimated: true,
-    };
+    return measureRouteDistance(this.routing, origin, destination, (detail) =>
+      this.logger.debug(`Roteador indisponivel (${detail})`),
+    );
   }
 
   /** `<payload em base64url>.<HMAC-SHA256 em base64url>`. */

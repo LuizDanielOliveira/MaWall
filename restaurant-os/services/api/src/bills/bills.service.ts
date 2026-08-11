@@ -75,6 +75,16 @@ const paymentMethodSearchTerms: Record<PaymentMethod, string[]> = {
   VOUCHER: ['voucher', 'vale'],
   COURTESY: ['courtesy', 'cortesia'],
   PENDING: ['pending', 'pendente'],
+  // Quem procura por esse pagamento nao pensa "channel prepaid": pensa "ja
+  // pagou no iFood". Os termos sao os que o operador digita de verdade.
+  CHANNEL_PREPAID: [
+    'channel_prepaid',
+    'pago no app',
+    'pre-pago',
+    'prepago',
+    'marketplace',
+    'ifood',
+  ],
 };
 
 @Injectable()

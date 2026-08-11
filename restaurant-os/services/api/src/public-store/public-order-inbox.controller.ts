@@ -27,13 +27,25 @@ import { PublicOrderInboxService } from './public-order-inbox.service';
 export class PublicOrderInboxController {
   constructor(private readonly inbox: PublicOrderInboxService) {}
 
+  /**
+   * `queue=scheduled` e a aba de agendados (D2); o padrao continua sendo a fila
+   * de agora, com a MESMA resposta de sempre.
+   *
+   * Valor desconhecido cai no padrao em vez de dar 400: uma tela antiga que
+   * mande qualquer outra coisa precisa continuar vendo a fila, e nao um erro.
+   */
   @RequirePermissions('order.view')
   @Get()
   list(
     @CurrentUser() user: JwtPayload,
     @Query('status') status?: PublicOrderTicketStatus,
+    @Query('queue') queue?: string,
   ) {
-    return this.inbox.list(user, status);
+    return this.inbox.list(
+      user,
+      status,
+      queue === 'scheduled' ? 'scheduled' : 'now',
+    );
   }
 
   @RequirePermissions('order.create')

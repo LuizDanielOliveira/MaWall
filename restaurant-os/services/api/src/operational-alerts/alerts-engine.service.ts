@@ -11,6 +11,9 @@ import {
   AlertStatus,
   IntegrationConnectionStatus,
   KitchenTicketStatus,
+  OrderChannel,
+  OrderOrigin,
+  OrderStatus,
   Prisma,
   ProviderCommandStatus,
   PublicOrderTicketStatus,
@@ -29,6 +32,7 @@ import {
   safeErrorDescriptor,
 } from '../observability/safe-log';
 import { SettingsService } from '../settings/settings.service';
+import { PUBLIC_LINK_DELIVERY_WITHOUT_RUN } from './alert.constants';
 import {
   OperationalAlertsService,
   type AlertInput,
@@ -97,6 +101,26 @@ const PUBLIC_ORDER_REJECTION_BASELINE_MULTIPLIER = 2;
 const PUBLIC_ORDER_REJECTION_CEILING = 0.9;
 const PUBLIC_ORDER_REJECTION_BASELINE_MS = 7 * 24 * 60 * 60_000;
 const PUBLIC_ORDER_WINDOW_MS = 3_600_000;
+
+/**
+ * COMIDA SEM CORRIDA — a carencia e a janela da regra A1.
+ *
+ * DEZ MINUTOS porque o preparo minimo padrao da filial e vinte: o alerta chega
+ * com metade da janela de cozinha sobrando, que e o tempo que o operador tem
+ * para confirmar o endereco na Central antes de a comida ficar pronta e parada
+ * no balcao. Avisar no primeiro minuto seria ruido — o operador aceita e vai
+ * resolver a corrida em seguida, e um alerta que dispara na operacao normal e o
+ * unico jeito de perder um alerta para sempre.
+ *
+ * DOZE HORAS DE JANELA porque depois disso o pedido nao e mais pendencia: e
+ * historia. Um alerta perpetuo sobre a entrega de terca que ninguem despachou
+ * treina o operador a ignorar a lista inteira, e a lista e a mesma onde ele ve
+ * mesa atrasada e estoque zerado.
+ */
+const PUBLIC_LINK_DELIVERY_GRACE_MS = 10 * 60_000;
+const PUBLIC_LINK_DELIVERY_LOOKBACK_MS = 12 * 3_600_000;
+/** Teto de linhas por varredura: a lista existe para ser agida, nao lida. */
+const PUBLIC_LINK_DELIVERY_MAX_ALERTS = 25;
 
 type BranchScanClaim = {
   tenantId: string;
@@ -310,6 +334,12 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.checkChannelIntegration(ctx, now, claim);
           await this.checkIdempotencyPressure(ctx, claim);
           await this.checkPublicStorefrontFlood(
+            ctx,
+            branch.publicOrderingEnabled,
+            now,
+            claim,
+          );
+          await this.checkPublicLinkDeliveryWithoutRun(
             ctx,
             branch.publicOrderingEnabled,
             now,
@@ -1199,6 +1229,89 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       }
     }
     await this.resolveStaleAlerts(claim, [PUBLIC_STOREFRONT_FLOOD], aindaValem);
+  }
+
+  /**
+   * A1 — PEDIDO DO LINK QUE VIROU COMIDA E NAO VIROU CORRIDA.
+   *
+   * O aceite materializa `Order` + comanda + conta e SO cria `DeliveryOrder` se
+   * o ticket tiver coordenada. Sem ela nao cria — e a escolha esta certa,
+   * porque fabricar latitude despacharia o entregador para o meio do
+   * Atlantico. O que faltava era esta linha: ate aqui a divergencia era
+   * silenciosa e quem a descobria era o cliente ligando para perguntar da
+   * comida.
+   *
+   * O ALERTA E POR PEDIDO (`entityId = order.id`), e nao por filial: cada um
+   * exige uma acao propria na Central (confirmar aquele endereco), e um alerta
+   * agregado obrigaria o operador a descobrir sozinho quais sao os pedidos.
+   * Como consequencia, ele se RESOLVE sozinho: no instante em que a corrida
+   * nasce, o pedido some da lista de ativos e `resolveStaleAlerts` fecha a
+   * linha sem ninguem clicar.
+   *
+   * CRITICAL, e nao WARNING: nao e uma condicao que se acumula, e um cliente
+   * especifico que ja pagou e nao vai receber. A janela de correcao e o tempo
+   * de preparo, e ela esta correndo.
+   */
+  private async checkPublicLinkDeliveryWithoutRun(
+    ctx: Ctx,
+    publicOrderingEnabled: boolean,
+    now: Date,
+    claim: BranchScanClaim,
+  ) {
+    // Filial sem link publico nao tem como produzir esta condicao, e tambem nao
+    // tem alerta antigo a encerrar.
+    if (!publicOrderingEnabled) return;
+
+    const semCorrida = await this.prisma.order.findMany({
+      where: {
+        // tenantId/branchId LITERAIS, nao `...ctx`: o gate de escopo le o TEXTO
+        // do argumento e nao enxerga spread. Mesma razao ja escrita em
+        // `checkChannelIntegration` e em `checkPublicStorefrontFlood`.
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        origin: OrderOrigin.PUBLIC_LINK,
+        channel: OrderChannel.DELIVERY,
+        createdAt: {
+          gte: new Date(now.getTime() - PUBLIC_LINK_DELIVERY_LOOKBACK_MS),
+          lte: new Date(now.getTime() - PUBLIC_LINK_DELIVERY_GRACE_MS),
+        },
+        // Pedido cancelado nao precisa de corrida. Sem este filtro, cancelar
+        // seria a unica acao que NAO apaga o alerta — e o operador ficaria
+        // procurando um endereco para um pedido que ja nao existe.
+        status: { not: OrderStatus.CANCELLED },
+        // Filtro de RELACAO, e nao `include`: o que volta continua sendo linha
+        // de topo de `Order`, entao o guard de runtime do Prisma enxerga o
+        // tenant de tudo que sai daqui.
+        delivery: { is: null },
+      },
+      select: { id: true, code: true, customerName: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+      take: PUBLIC_LINK_DELIVERY_MAX_ALERTS,
+    });
+
+    for (const pedido of semCorrida) {
+      const minutos = minutesSince(pedido.createdAt, now);
+      await this.upsertAlert(claim, {
+        ...ctx,
+        type: PUBLIC_LINK_DELIVERY_WITHOUT_RUN,
+        severity: AlertSeverity.CRITICAL,
+        title: 'Pedido de entrega sem corrida na Central',
+        message:
+          `O pedido ${pedido.code ?? pedido.id} (${pedido.customerName ?? 'cliente do link'}) ` +
+          `foi aceito ha ${minutos} min, esta sendo preparado e NAO tem entrega na Central: ` +
+          'o endereco do cliente chegou sem coordenada. Confirme o endereco na Central de Rotas ' +
+          'antes de a comida ficar pronta, senao ninguem sai para entregar.',
+        entity: 'Order',
+        entityId: pedido.id,
+        metadata: { orderCode: pedido.code, minutesWithoutRun: minutos },
+      });
+    }
+
+    await this.resolveStaleAlerts(
+      claim,
+      [PUBLIC_LINK_DELIVERY_WITHOUT_RUN],
+      semCorrida.map((pedido) => pedido.id),
+    );
   }
 
   // ---- Reservas ----------------------------------------------------------

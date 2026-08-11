@@ -13,11 +13,11 @@ describe('tenant isolation database boundary', () => {
 
   beforeAll(async () => {
     const connectionString = process.env.DATABASE_URL;
-    const schema = process.env.TEST_DATABASE_SCHEMA;
+    const disposableDb = process.env.TEST_DATABASE_NAME;
     if (
       !connectionString ||
-      !schema ||
-      !/^mawall_test_[a-z0-9_]+$/i.test(schema)
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
     ) {
       throw new Error('Disposable test database context is required');
     }
@@ -26,7 +26,7 @@ describe('tenant isolation database boundary', () => {
     url.searchParams.delete('schema');
     client = new Client({ connectionString: url.toString() });
     await client.connect();
-    await client.query(`SET search_path TO "${schema}"`);
+    await client.query(`SET search_path TO public`);
 
     contract = JSON.parse(
       await readFile(

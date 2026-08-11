@@ -56,11 +56,18 @@ test("live route animation remains requestAnimationFrame-driven and cleans map r
 test("map recreation reapplies tiles, cancels deferred work and rows are keyboard selectable", () => {
   assert.match(source, /const invalidateTimer = window\.setTimeout/);
   assert.match(source, /window\.clearTimeout\(invalidateTimer\)/);
-  // O motor Mapbox GL (mapboxToken) tornou o effect de tiles do Leaflet inerte
-  // sob o token: o guard virou `if (mapboxToken) return;` e a lista de
-  // dependencias passou a fechar sobre [originLat, originLng, mapboxToken].
-  assert.match(source, /if \(mapboxToken\) return;/);
-  assert.match(source, /\[originLat, originLng, mapboxToken\]/);
+  // O motor Mapbox GL tornou o effect de tiles do Leaflet inerte enquanto ele
+  // esta no ar. F13(a): o guard deixou de olhar so para a EXISTENCIA do token
+  // e passou a olhar para o motor que esta REALMENTE de pe (`usingMapbox` =
+  // token presente E o motor nao desistiu). Se o guard voltar a ser
+  // `if (mapboxToken)`, o Leaflet fica inerte tambem quando o Mapbox caiu — e
+  // a tela volta a perder o mapa inteiro com a CDN bloqueada.
+  assert.match(source, /if \(usingMapbox\) return;/);
+  assert.match(source, /\[originLat, originLng, usingMapbox\]/);
+  assert.match(
+    source,
+    /const usingMapbox = Boolean\(mapboxToken\) && !mapboxFailed;/,
+  );
   assert.equal(source.match(/role="button"/g)?.length, 2);
   assert.equal(source.match(/tabIndex=\{0\}/g)?.length, 2);
   assert.equal(source.match(/event\.key === "Enter" \|\| event\.key === " "/g)?.length, 2);

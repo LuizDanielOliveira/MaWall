@@ -7,6 +7,7 @@ import {
   type Fulfillment,
   type MenuCategory,
   type MenuItem,
+  type OnlineCharge,
   type OrderStatus,
   type PaymentIntent,
   type Quote,
@@ -27,10 +28,17 @@ import { MenuScreen } from './screens/MenuScreen';
 import { ACCENT_STYLE_ID, accentStyleSheet } from './state/accent';
 import { useCart, type CartChange, type CartLine } from './state/cart';
 import { forgetCustomer, readCustomer, writeCustomer } from './state/customer';
+import { stepFromOrderStatus } from './state/journey';
 import { maximumOrderState, minimumOrderState } from './state/menu-view';
 import { extraCents, fromChoices, summarize } from './state/modifiers';
 import { createQuoteMemory, type QuoteMemory } from './state/quote-session';
-import { pathFor, routeFromPath, slugFromPath, type Step } from './state/steps';
+import {
+  bootRoute,
+  pathFor,
+  routeFromPath,
+  slugFromPath,
+  type Step,
+} from './state/steps';
 import { t } from './strings';
 
 /**
@@ -39,34 +47,43 @@ import { t } from './strings';
  */
 function paymentLabelOf(intent: PaymentIntent, pickup: boolean): string {
   if (intent === 'CASH_ON_DELIVERY') return t.payment.cash;
+  // O unico que NAO depende da modalidade: quem paga agora ja pagou, seja para
+  // buscar no balcao ou receber em casa.
+  if (intent === 'PIX_ONLINE') return t.payment.pixOnline;
   if (intent === 'CARD_ON_DELIVERY') {
     return pickup ? t.payment.cardPickup : t.payment.card;
   }
   return pickup ? t.payment.pixPickup : t.payment.pix;
 }
 
-/**
- * O passo em que o endereço aberto cai.
- *
- * `done` é rebaixado a `menu` de propósito: a confirmação depende de um
- * `placed` que vive em memória e não sobrevive a um recarregamento. Abrir
- * `/enviado` numa aba nova mostraria uma tela de confirmação sem pedido
- * nenhum — a mentira mais cara que esta página pode contar. O acompanhamento
- * que SOBREVIVE ao recarregamento é o de token (`/p/:token`), e é de outra
- * frente; o roteador já o reconhece.
- */
-function bootStep(): Step {
-  const step = routeFromPath(window.location.pathname).step;
-  return step === 'done' ? 'menu' : step;
-}
-
 export function App() {
   const slug = useMemo(() => slugFromPath(window.location.pathname), []);
+  /**
+   * A ROTA DE ABERTURA, resolvida uma vez.
+   *
+   * `/enviado` cai no cardapio (a confirmacao dele vive em memoria e nao
+   * sobrevive ao F5); `/pedir/:slug/p/:token` NAO cai: o token e o comprovante,
+   * e a tela nasce buscando o pedido no servidor. A regra inteira mora em
+   * `bootRoute`, que e funcao pura e tem teste — ver o comentario de lá sobre o
+   * gate de navegador que nao alcanca esta loja.
+   */
+  const boot = useMemo(() => bootRoute(window.location.pathname), []);
   const [store, setStore] = useState<Store | null>(null);
   const [categories, setCategories] = useState<MenuCategory[] | null>(null);
   const [open, setOpen] = useState(true);
   const [loadError, setLoadError] = useState<ShopError | null>(null);
-  const [step, setStep] = useState<Step>(bootStep);
+  const [step, setStep] = useState<Step>(boot.step);
+  /**
+   * O TOKEN DO ACOMPANHAMENTO que esta na URL.
+   *
+   * Nasce do caminho (quem reabriu o link) ou do envio (quem acabou de pedir),
+   * e e o que faz o comprovante sobreviver a fechar a aba. Separado de `placed`
+   * de proposito: `placed` e memoria desta sessao e some no F5; o token esta na
+   * barra de enderecos e no historico, e pode ser colado em qualquer aparelho.
+   */
+  const [trackToken, setTrackToken] = useState<string | null>(
+    boot.token ?? null,
+  );
   /**
    * O item aberto no configurador. `editingIndex` distingue ADICIONAR de
    * EDITAR: sem ele, editar viraria um segundo item na sacola — que é o bug que
@@ -97,6 +114,13 @@ export function App() {
     status: OrderStatus;
     totalCents: number;
     paymentIntent: PaymentIntent;
+    /**
+     * O QR do Pix, quando o pedido nasceu para ser pago agora. Fica SO em
+     * memoria: nada de pagamento vai para o `localStorage`, e quem recarrega
+     * continua vendo o ESTADO do pagamento (que vem do servidor) sem carregar
+     * um codigo de cobranca guardado no aparelho.
+     */
+    charge: OnlineCharge | null;
   } | null>(null);
 
   // Retirada e o padrao porque e o que toda loja consegue fazer; entrega
@@ -149,10 +173,14 @@ export function App() {
    * `pushState` por passo e `popstate` de volta resolvem os dois sentidos.
    */
   const goTo = useCallback(
-    (next: Step, options?: { replace?: boolean }) => {
+    (next: Step, options?: { replace?: boolean; token?: string | null }) => {
       setStep(next);
       if (!slug) return;
-      const url = pathFor(slug, { step: next });
+      // O token entra no CAMINHO quando existe: `/pedir/:slug/p/:token` e o
+      // endereco que sobrevive ao F5, e e ele que o botao "copiar link" copia.
+      // `Referrer-Policy: origin-when-cross-origin` ja esta no servidor
+      // estatico, entao o token nao viaja no referer para terceiros.
+      const url = pathFor(slug, { step: next, token: options?.token ?? undefined });
       // `replace` para a confirmacao: depois de enviar, o passo anterior e um
       // checkout de sacola VAZIA. Voltar para ele seria oferecer ao cliente uma
       // tela morta em vez do cardapio.
@@ -168,15 +196,18 @@ export function App() {
   useEffect(() => {
     if (!slug) return;
     // Carimba a entrada atual do historico com o passo em que a pagina abriu:
-    // sem isso o primeiro Voltar cairia numa entrada sem estado.
-    window.history.replaceState(
-      { step: bootStep() },
-      '',
-      pathFor(slug, { step: bootStep() }),
-    );
+    // sem isso o primeiro Voltar cairia numa entrada sem estado. O caminho
+    // reescrito e o da ROTA DE ABERTURA inteira, com token: montar so o passo
+    // apagaria o token da barra de enderecos no primeiro render — o
+    // comprovante morreria exatamente na tela que existe para guarda-lo.
+    window.history.replaceState({ step: boot.step }, '', pathFor(slug, boot));
     const onPop = () => {
-      const next = routeFromPath(window.location.pathname).step;
-      setStep(next === 'done' && !placedRef.current ? 'menu' : next);
+      const next = routeFromPath(window.location.pathname);
+      setTrackToken(next.token ?? null);
+      // Voltar para `/enviado` sem pedido em memoria cai no cardapio; voltar
+      // para `/p/:token` continua valendo, porque o token se reidrata sozinho.
+      const dead = next.step === 'done' && !next.token && !placedRef.current;
+      setStep(dead ? 'menu' : next.step);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -386,6 +417,10 @@ export function App() {
         throw new ShopError(SHOP_REFUSED, t.errors.notPlaced);
       }
 
+      // O TOKEN ENTRA NA URL AGORA, e nao quando o cliente for procurar.
+      // Antes disto "copiar link do pedido" copiava `/pedir/:slug`: quem
+      // colasse abria o cardapio, e quem recarregasse perdia o pedido de vista.
+      setTrackToken(result.trackingToken);
       setPlaced({
         token: result.trackingToken,
         status: result.status,
@@ -394,6 +429,11 @@ export function App() {
         // servidor é como uma divergência de centavos vira uma ligação.
         totalCents: result.totalCents,
         paymentIntent: form.payment.intent,
+        // AUSENTE NAO E ERRO: o provedor pode ter caido, e o servidor foi
+        // construido para nao derrubar o pedido por isso. A tela de
+        // acompanhamento diz para combinar o pagamento na entrega — o pedido
+        // existe, so o QR nao saiu.
+        charge: result.payment ?? null,
       });
       cart.clear();
       // Sacola nova, identidade nova: o próximo pedido não pode colidir com
@@ -402,7 +442,7 @@ export function App() {
       // A cotação foi consumida por este pedido. Reaproveitar o token no
       // próximo cobraria a taxa de uma distância que ninguém mediu de novo.
       setQuote(null);
-      goTo('done', { replace: true });
+      goTo('done', { replace: true, token: result.trackingToken });
     },
     [slug, clientRequestId, openedAt, cart, fulfillment, quote, goTo],
   );
@@ -423,25 +463,47 @@ export function App() {
     );
   }
 
-  if (step === 'done' && placed && store) {
-    return (
+  const trackingToken = trackToken ?? placed?.token ?? null;
+
+  // Quem abre o link com token chega aqui ANTES de o cabecalho da loja voltar
+  // da rede. Sem este ramo a tela caia no `else` do render principal e piscava
+  // um CHECKOUT DE SACOLA VAZIA por alguns instantes — para quem so queria ver
+  // se a comida saiu.
+  if (step === 'done' && trackingToken && !store) {
+    return <Fallback title={t.track.loadingTitle} body={t.track.loadingBody} />;
+  }
+
+  // O acompanhamento abre com o que HOUVER: a memoria de quem acabou de enviar,
+  // ou so o token de quem reabriu o link. As duas metades sao a mesma tela, e a
+  // segunda e a razao de tudo aqui poder ser nulo — ver `DoneScreen`.
+  if (step === 'done' && store && (placed || trackToken)) {
+    const token = trackingToken;
+    return token ? (
       <DoneScreen
         slug={slug}
         store={store}
-        token={placed.token}
-        initialStatus={placed.status}
-        totalCents={placed.totalCents}
-        fulfillment={fulfillment}
-        paymentLabel={paymentLabelOf(
-          placed.paymentIntent,
-          fulfillment === 'PICKUP',
-        )}
+        token={token}
+        initialStep={placed ? stepFromOrderStatus(placed.status) : null}
+        initialTotalCents={placed?.totalCents ?? null}
+        // A modalidade e a forma de pagamento vivem SO na memoria desta sessao:
+        // a rota de acompanhamento nao as devolve, e nao vai devolver — a
+        // allow-list dela e fechada. Quem reabriu o link recebe `null` e a tela
+        // omite as linhas em vez de chutar.
+        fulfillment={placed ? fulfillment : null}
+        paymentLabel={
+          placed
+            ? paymentLabelOf(placed.paymentIntent, fulfillment === 'PICKUP')
+            : null
+        }
+        charge={placed?.charge ?? null}
+        awaitingOnlinePayment={placed?.paymentIntent === 'PIX_ONLINE'}
         onNewOrder={() => {
           setPlaced(null);
+          setTrackToken(null);
           goTo('menu');
         }}
       />
-    );
+    ) : null;
   }
 
   const minimum = minimumOrderState(

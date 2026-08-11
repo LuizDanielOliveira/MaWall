@@ -293,6 +293,17 @@ export const t = {
     cardHint: 'A maquininha vai junto com o pedido.',
     pixHint: 'O Pix é feito na entrega, com o entregador.',
     atPickup: 'Você paga no balcão, ao retirar.',
+
+    // PAGAR AGORA, dentro do site. Só aparece onde a loja habilitou — e a
+    // frase diz que o código sai na próxima tela, para ninguém achar que o
+    // pedido já foi cobrado ao tocar no card.
+    pixOnline: 'Pix agora',
+    pixOnlineHint: 'O código sai na confirmação do pedido.',
+    // Quando a loja EXIGE o pré-pagamento acima de um valor, as outras formas
+    // somem. Sem esta frase o cliente que sempre pagou em dinheiro conclui que
+    // a página quebrou.
+    prepayRequired: (teto: string) =>
+      `Acima de ${teto}, esta loja recebe só por Pix na hora do pedido.`,
     needsChange: 'Precisa de troco?',
     exactAmount: 'Levo o valor exato',
     needChange: 'Vou precisar de troco',
@@ -311,11 +322,61 @@ export const t = {
     pendingTitle: 'Aguardando a confirmação da loja',
     pendingBody: 'Assim que a cozinha aceitar, seu pedido entra na fila.',
     acceptedTitle: 'Pedido aceito',
-    acceptedBody: 'A cozinha já está preparando.',
+    acceptedBody: 'A loja confirmou e vai começar o preparo.',
+    // A jornada que o ticket público passou a acompanhar. Antes destas frases a
+    // tela parava em "aceito" e o cliente ligava para perguntar se já tinha
+    // saído — o passo mais ligado para a loja não tinha resposta na tela.
+    preparingTitle: 'Em preparo',
+    preparingBody: 'A cozinha está preparando seu pedido.',
+    readyTitle: 'Pedido pronto',
+    readyBody: 'Saiu da cozinha e vai para a entrega.',
+    readyPickupTitle: 'Pronto para retirar',
+    readyPickupBody: 'Pode buscar no balcão.',
+    dispatchedTitle: 'Saiu para entrega',
+    dispatchedBody: 'O pedido está a caminho do endereço que você informou.',
+    deliveredTitle: 'Pedido entregue',
+    deliveredBody: 'Se algo não chegou como você pediu, fale com o restaurante.',
     rejectedTitle: 'A loja não pôde aceitar',
     rejectedBody: 'Nada foi cobrado. Fale com o restaurante para entender.',
+    // O motivo é escrito pelo restaurante PARA o cliente. Sem ele, "não pôde
+    // aceitar" manda a pessoa esperar comida que ninguém vai fazer.
+    rejectReasonLabel: 'O que a loja informou',
+    // Cancelado depois do aceite. Nada de "nada foi cobrado" aqui: no
+    // cancelamento pós-aceite o dinheiro pode já ter mudado de lugar, e a tela
+    // não afirma o que não sabe.
+    cancelledTitle: 'O pedido foi cancelado',
+    cancelledBody: 'Fale com o restaurante para entender e resolver.',
     expiredTitle: 'O pedido expirou sem resposta',
     expiredBody: 'Nada foi cobrado. Se ainda quiser, faça um novo pedido.',
+    // Reabrir o link busca o pedido no servidor: existe um instante entre
+    // abrir a página e a resposta chegar, e ele precisa dizer o que está
+    // acontecendo em vez de piscar uma confirmação vazia.
+    loadingTitle: 'Carregando seu pedido',
+    loadingBody: 'Buscando a situação mais recente com a loja.',
+
+    // PAGAMENTO POR PIX, dentro do site. Cada frase termina numa ação: pagar,
+    // esperar ou combinar com a loja.
+    payTitle: 'Pagamento por Pix',
+    payHowTo:
+      'Abra o app do banco, escolha Pix copia e cola e cole o código abaixo.',
+    payCopy: 'Copiar código Pix',
+    payCopied: 'Código copiado',
+    payQrAlt: 'QR Code do Pix deste pedido',
+    payExpiresIn: (tempo: string) => `O código vale por mais ${tempo}.`,
+    payPaid: 'Pagamento confirmado. A loja já foi avisada.',
+    payExpired:
+      'O código venceu. Fale com o restaurante para combinar o pagamento.',
+    payRefunded:
+      'O pagamento está sendo devolvido pelo mesmo Pix. Pode levar alguns minutos.',
+    // 202 sem cobrança: o provedor caiu e o pedido entrou assim mesmo. Não é
+    // erro — o pedido existe, só o código não saiu.
+    payUnavailable:
+      'Não foi possível gerar o código agora. Seu pedido entrou e o pagamento pode ser combinado na entrega.',
+    // Reabriu o link: o código existe, mas nasceu na tela do envio e não é
+    // guardado no aparelho. Dizer "não foi possível gerar" aqui seria mentir
+    // sobre uma cobrança que está de pé.
+    payPendingNoCode:
+      'Pagamento ainda não confirmado. Se você já pagou, o estado muda aqui em alguns instantes.',
     saveLink: 'Guarde este link para acompanhar.',
     newOrder: 'Fazer outro pedido',
     copyLink: 'Copiar link do pedido',
@@ -331,12 +392,28 @@ export const t = {
     factWhen: 'Previsão',
     factPayment: 'Pagamento',
     factTotal: 'Total',
+    factPlacedAt: 'Pedido feito',
+    // A janela PROMETIDA, com hora de relógio. A faixa "20 a 40 min" sozinha
+    // recomeçava toda vez que o cliente abria a tela: uma hora depois ela ainda
+    // prometia os mesmos 40 minutos.
+    promisedRange: (de: string, ate: string) => `Entre ${de} e ${ate}`,
 
-    // Trilha de TRES passos — os que o ticket público realmente acompanha.
+    // A trilha da jornada. Cada degrau é uma coisa que ACONTECE com a comida —
+    // a palavra do quarto muda com a modalidade, porque "pronto" não faz
+    // ninguém sair de casa e "pronto para retirar" faz.
     timelineLabel: 'Situação do pedido',
-    stepSent: 'Pedido enviado',
-    stepAccepted: 'Confirmado pela loja',
-    stepReady: 'Pronto para retirar',
+    trailSent: 'Pedido enviado',
+    trailAccepted: 'Confirmado pela loja',
+    trailPreparing: 'Em preparo',
+    trailReady: 'Pronto',
+    trailReadyPickup: 'Pronto para retirar',
+    trailDispatched: 'Saiu para entrega',
+    trailDelivered: 'Entregue',
+    trailPickedUp: 'Retirado',
+    // Quem reabriu o link não diz à tela se era entrega ou retirada, e a
+    // resposta do servidor também não. O último degrau precisa de uma palavra
+    // que seja verdade nos dois casos.
+    trailConcluded: 'Pedido concluído',
     stepNow: 'agora',
     updatedAt: (hora: string) => `Atualizado às ${hora}`,
     // O acompanhamento engolia toda falha e continuava perguntando de 15 em 15

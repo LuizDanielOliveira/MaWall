@@ -7,6 +7,7 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsISO8601,
   IsOptional,
   IsString,
   MaxLength,
@@ -141,6 +142,20 @@ export class CreatePublicOrderDto {
   @IsString()
   @MaxLength(140)
   paymentIntentNote?: string;
+
+  /**
+   * PARA QUANDO. Ausente significa "para agora", que e o comportamento de todo
+   * pedido que existe hoje.
+   *
+   * ISO com fuso, e nao "HH:MM": o cliente pode estar em outro fuso que o da
+   * loja (viajando, ou com o aparelho errado), e um horario sem fuso obrigaria
+   * o servidor a adivinhar de quem e o relogio. As tres travas — antecedencia
+   * minima, teto de dias e a agenda da filial — vivem no servico, porque
+   * dependem de dados da loja que o DTO nao conhece.
+   */
+  @IsOptional()
+  @IsISO8601()
+  scheduledFor?: string;
 
   /**
    * Isca. Campo invisível no formulário: gente não preenche, robô preenche

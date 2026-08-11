@@ -25,8 +25,12 @@ describe('tenant feature flag database invariants', () => {
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
-    const schema = process.env.TEST_DATABASE_SCHEMA;
-    if (!databaseUrl || !schema || !/^mawall_test_[a-z0-9_]+$/i.test(schema)) {
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !databaseUrl ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
       throw new Error('Disposable test database context is required');
     }
     const config = configService(databaseUrl);
@@ -48,7 +52,7 @@ describe('tenant feature flag database invariants', () => {
     pgUrl.searchParams.delete('schema');
     client = new Client({ connectionString: pgUrl.toString() });
     await client.connect();
-    await client.query(`SET search_path TO "${schema}"`);
+    await client.query(`SET search_path TO public`);
   });
 
   afterAll(async () => {

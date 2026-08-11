@@ -6,6 +6,7 @@ import { RoutingProvider } from '../delivery/routing-provider';
 import { OrdersModule } from '../orders/orders.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { RealtimeModule } from '../realtime/realtime.module';
+import { BranchOpeningHoursService } from './branch-opening-hours.service';
 import { DeliveryQuoteService } from './delivery-quote.service';
 import { PublicGeocodingService } from './public-geocoding.service';
 import { PublicMenuService } from './public-menu.service';
@@ -46,6 +47,9 @@ import { StorefrontAdminService } from './storefront-admin.service';
     PublicStoreResolverService,
     PublicStoreGuard,
     PublicMenuService,
+    // C1: quem decide aberto/fechado por HORARIO. A decisao em si vive num
+    // modulo puro ao lado; este provider so busca as linhas.
+    BranchOpeningHoursService,
     // `RoutingProvider` entra como provider, e não via `DeliveryModule`: ele não
     // tem dependência injetada nenhuma (lê `process.env` direto) e importar o
     // módulo inteiro traria `DeliveryController` — 20 rotas autenticadas —

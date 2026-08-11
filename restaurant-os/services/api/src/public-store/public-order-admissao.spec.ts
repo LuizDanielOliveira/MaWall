@@ -93,6 +93,13 @@ function servico(opcoes: Opcoes = {}) {
       }),
     },
     shift: { count: jest.fn().mockResolvedValue(1) },
+    // C1 — a loja passou a abrir por HORARIO, e a leitura dele acontece em
+    // `Promise.all` antes de qualquer teto. Sem estas duas portas o falso
+    // estoura no primeiro pedido; com elas vazias a filial cai no modo antigo
+    // (sem faixa cadastrada = o turno decide), que e o comportamento que estes
+    // testes sempre mediram.
+    branchOpeningHours: { findMany: jest.fn().mockResolvedValue([]) },
+    branchOpeningException: { findMany: jest.fn().mockResolvedValue([]) },
     publicOrderTicket: {
       count: jest
         .fn()
@@ -149,6 +156,10 @@ function servico(opcoes: Opcoes = {}) {
       orderRefusedByCap: jest.fn(),
       deliveryQuoteQuotaExhausted: jest.fn(),
     } as never,
+    // O pre-pagamento Pix. Nenhum destes testes usa `PIX_ONLINE`, mas a porta
+    // precisa existir no falso: o servico a chama de verdade e um falso
+    // incompleto faria o teste passar por um caminho mais curto que producao.
+    { createTicketPixCharge: jest.fn() } as never,
   );
 
   return { service, prisma, criados, contagens, agregacoes, ordem };

@@ -60,6 +60,12 @@ import {
   resolveKillSwitch,
 } from './integration-kill-switch';
 import {
+  openChannelBillWithin,
+  planChannelBill,
+  type ChannelBillLine,
+} from './channel-bill';
+import {
+  channelOrderPrepaid,
   computeChannelFinance,
   courierFromTimeline,
   extractChannelDisputeEvents,
@@ -70,6 +76,7 @@ import {
   preparationStartsInFuture,
   groupLogisticsEventsByOrder,
   mergeLogisticsTimeline,
+  PARTNER_COMMITTED_STATUSES,
   planChannelOrderMaterialization,
   readChannelFinanceRates,
   resolveScheduledPreparationStart,
@@ -2757,6 +2764,15 @@ export async function sweepAutoAcceptDraftOrders(
  * O segundo caso se reconhece pela AUSENCIA de rota (`delivery: { is: null }`)
  * num pedido de canal ainda vivo. `acceptFromPartner` e idempotente nos dois:
  * ele completa o que falta e nao refaz o que ja existe.
+ *
+ * O FILTRO E `PARTNER_COMMITTED_STATUSES`, nao CFM/CONFIRMED. Filtrar so o
+ * codigo do "confirmar" deixava de fora o pedido que o operador destravou
+ * TARDE: enquanto o vinculo esperava mapeamento de produto, o parceiro andou
+ * para RTP/DSP, e o vinculo guarda o ULTIMO status visto, nunca mais o CFM que
+ * ja passou. Esse pedido materializa em SENT, o gancho pos-commit e a unica
+ * chance que ele tem — e um pod reiniciado no meio dessa chance o deixava sem
+ * estoque e sem rota para sempre, porque nenhuma varredura posterior o
+ * reencontrava. Rede de seguranca que nao cobre o caso que a produz nao e rede.
  */
 export async function sweepPartnerConfirmedDraftOrders(
   prisma: Pick<PrismaService, 'channelOrderLink'>,
@@ -2766,7 +2782,7 @@ export async function sweepPartnerConfirmedDraftOrders(
     where: {
       tenantId: connection.tenantId,
       connectionId: connection.id,
-      externalStatus: { in: [...PARTNER_CONFIRMED_STATUS] },
+      externalStatus: { in: [...PARTNER_COMMITTED_STATUSES] },
       orderId: { not: null },
       order: {
         origin: { not: OrderOrigin.INTERNAL },
@@ -3125,6 +3141,19 @@ export async function linkChannelOrders(
           materializedAt = now;
           materializedNow = true;
           materializedSink?.push(orderId);
+          // NASCEU COMPROMETIDO NO PARCEIRO: o pipeline de aceite tambem
+          // precisa dele.
+          //
+          // `materializedSink` sozinho leva a `autoAcceptMaterializedOrders`, e
+          // os tres `accept*` desistem em `status !== DRAFT` — que e exatamente
+          // o estado com que este pedido nasce. Sem esta linha, comanda abre,
+          // cozinha produz, e a baixa de estoque e a `DeliveryOrder` (que so
+          // existem dentro dos `accept*`) NUNCA acontecem: a entrega nao
+          // aparece na Central de Rotas e o inventario fecha errado no fim do
+          // mes, longe demais da causa.
+          if (!outcome.plan.awaitingAcceptance) {
+            partnerConfirmedSink?.push(orderId);
+          }
         } else if (outcome.kind === 'MAPPING_REQUIRED') {
           // Pendencia de PRODUTO, nao de pedido: o pedido do marketplace nasce
           // la e nao tem par local para "mapear". O que falta e dizer qual
@@ -3344,21 +3373,19 @@ export async function linkChannelOrders(
     // pipeline do aceite (acceptFromPartner), que confere o DRAFT sozinho e
     // absorve a corrida com o aceite humano em silencio.
     //
-    // `existing?.orderId ?? orderId`, nunca so `existing`: `existing` e o
-    // vinculo lido ANTES do upsert, entao um pedido cujo PRIMEIRO evento
-    // visto ja e CFM (o lojista confirmou no app antes do nosso polling)
-    // nascia com orderId novo e NUNCA entrava neste coletor. Ele materializa
-    // direto em SENT — logo a varredura de DRAFT tambem nao o alcanca — e
-    // ficava para sempre sem entrega na Central de Rotas e sem baixa de
-    // estoque.
-    const confirmedOrderId = existing?.orderId ?? orderId;
+    // So o vinculo que JA existia (`existing?.orderId`): o pedido que acabou
+    // de materializar entra no coletor la em cima, no proprio ponto da
+    // materializacao, e por um criterio MAIS LARGO (todo plano que nao aguarda
+    // aceite, nao so CFM). Coletar os dois aqui empurraria o mesmo id duas
+    // vezes; `promotePartnerConfirmed` deduplica, mas duas fontes para o mesmo
+    // fato e a forma como uma das duas envelhece sem ninguem perceber.
     if (
       decision.mayMaterializeOrder &&
-      confirmedOrderId &&
+      existing?.orderId &&
       record.operation !== 'DELETE' &&
       PARTNER_CONFIRMED_STATUS.has(externalStatus)
     ) {
-      partnerConfirmedSink?.push(confirmedOrderId);
+      partnerConfirmedSink?.push(existing.orderId);
     }
 
     // DSP no parceiro: a rota local (se houver) marca a saida. `updateMany`
@@ -3406,6 +3433,7 @@ export async function linkChannelOrders(
       connection,
       { merchantRef, decision, productMappings, rates },
       materializedSink,
+      partnerConfirmedSink,
     );
   }
 
@@ -3430,6 +3458,14 @@ async function materializePendingLinks(
     rates: ChannelFinanceRates;
   },
   materializedSink?: string[],
+  // Mesmo coletor do caminho principal, pelo mesmo motivo — e aqui ele importa
+  // MAIS: este e o caminho do vinculo que ficou preso por falta de mapeamento.
+  // Quando o operador finalmente mapeia o produto, o parceiro ja avancou para
+  // RTP/DSP, e o pedido materializa direto em SENT. Sem este coletor ele
+  // nascia com comanda e sem NADA do que mora nos `accept*`: estoque intacto e
+  // sem `DeliveryOrder`. Ninguem descobria ate o cliente ligar perguntando da
+  // entrega que nunca apareceu na Central de Rotas.
+  partnerConfirmedSink?: string[],
 ) {
   const pending = await tx.channelOrderLink.findMany({
     where: {
@@ -3535,6 +3571,9 @@ async function materializePendingLinks(
     });
     materialized += 1;
     materializedSink?.push(orderId);
+    if (!outcome.plan.awaitingAcceptance) {
+      partnerConfirmedSink?.push(orderId);
+    }
   }
   return materialized;
 }
@@ -3717,10 +3756,16 @@ async function writeChannelOrder(
       branchId: connection.branchId,
       id: { in: [...new Set(plan.items.map((item) => item.productId))] },
     },
-    select: { id: true, kitchenStationId: true },
+    // `name` entra junto com a estacao (mesma leitura, uma coluna a mais)
+    // porque `BillItem.nameSnapshot` e SNAPSHOT: renomear o produto no cardapio
+    // nao pode reescrever o que a conta de ontem dizia que foi vendido.
+    select: { id: true, kitchenStationId: true, name: true },
   });
   const stationByProduct = new Map(
     products.map((product) => [product.id, product.kitchenStationId]),
+  );
+  const nameByProduct = new Map(
+    products.map((product) => [product.id, product.name]),
   );
 
   const order = await tx.order.create({
@@ -3762,6 +3807,7 @@ async function writeChannelOrder(
   // um a um usa o input irrestrito, onde as chaves compostas sao explicitas.
   const createdItems: Array<{ id: string; kitchenStationId: string | null }> =
     [];
+  const billLines: ChannelBillLine[] = [];
   for (const item of plan.items) {
     const created = await tx.orderItem.create({
       data: {
@@ -3779,6 +3825,15 @@ async function writeChannelOrder(
       select: { id: true, kitchenStationId: true },
     });
     createdItems.push(created);
+    billLines.push({
+      orderItemId: created.id,
+      // O produto veio do mapeamento, entao o nome existe; o fallback cobre a
+      // corrida em que alguem apagou o produto entre a leitura e agora — uma
+      // linha sem nome quebraria a conta inteira por causa de um rotulo.
+      nameSnapshot: nameByProduct.get(item.productId) ?? 'Item do canal',
+      quantity: item.quantity,
+      unitPriceCents: item.unitPriceCents,
+    });
   }
 
   // Comanda e confirmacao sao consequencia do ACEITE, nao da chegada. Enquanto
@@ -3795,6 +3850,31 @@ async function writeChannelOrder(
   const deferKitchen = preparationStartsInFuture(
     input.preparationStartAt ?? null,
   );
+
+  // A CONTA — o consumidor que faltava para `mayCreateBilling`.
+  //
+  // Sem a concessao nada muda: `MIRROR_ONLY` continua espelho e o faturamento
+  // segue no marketplace. Com ela, a venda do canal deixa de ser a unica que
+  // nao vira conta — e, mais concreto que o relatorio, a entrega desse pedido
+  // deixa de ser irrecebivel na porta (`DeliveryService.completeDelivery`
+  // recusa a baixa quando o pedido nao tem conta vinculada).
+  //
+  // A comanda tem `deferKitchen` porque preparar cedo estraga comida; a conta
+  // NAO tem, e de proposito: o compromisso financeiro do agendado nasce com o
+  // aceite, e adiar a conta junto com a cozinha tiraria do fechamento do dia
+  // uma venda que ja e certa.
+  if (decision.mayCreateBilling) {
+    await openChannelBillWithin(tx, connection, {
+      orderId: order.id,
+      channel: plan.order.channel,
+      prepaid: channelOrderPrepaid(plan.delivery.pendingCents),
+      plan: planChannelBill({
+        items: billLines,
+        deliveryFeeCents: plan.delivery.feeCents,
+        orderTotalCents: plan.order.totalCents,
+      }),
+    });
+  }
 
   if (decision.mayCreateKitchenTickets && !deferKitchen) {
     // Uma comanda POR ESTACAO, como no envio manual: comanda pertence a uma

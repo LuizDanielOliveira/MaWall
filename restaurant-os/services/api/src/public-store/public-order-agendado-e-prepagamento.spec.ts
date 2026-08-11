@@ -1,0 +1,452 @@
+import {
+  PublicOrderOnlinePixMode,
+  PublicOrderPaymentIntent,
+} from '@prisma/client';
+import type { CreatePublicOrderDto } from './dto/create-public-order.dto';
+import type { ResolvedStore } from './public-store-resolver.service';
+import { PublicOrderService } from './public-order.service';
+
+/**
+ * C1 + D2 + PRE-PAGAMENTO — as tres coisas que o envio do pedido passou a saber.
+ *
+ * C1. "Aberto" deixou de ser `Shift.count > 0`. Aqui isso e medido pelo que o
+ * cliente sente: a recusa do envio fora do horario carrega a MESMA frase que a
+ * tela mostra, e nao um 409 generico. A regra em si e provada sem banco em
+ * `branch-opening-hours.spec.ts`.
+ *
+ * D2. O agendado nao pode virar "pedido normal com uma data colada": ele tem
+ * janela minima e maxima, e validada contra a agenda da filial, nao entra na
+ * fila de agora e tem prazo RELATIVO A JANELA.
+ *
+ * PRE-PAGAMENTO. `publicOrderOnlinePixMode` tinha tres estados,
+ * `resolvePaymentIntent` ja aceitava `PIX_ONLINE` e
+ * `PaymentChargesService.createTicketPixCharge` ja existia inteiro. Faltava o
+ * chamador: o cliente escolhia "Pix online" e nao recebia QR nenhum. Estes
+ * testes fixam que a cobranca nasce DEPOIS do ticket e que a falha do provedor
+ * nao derruba a venda.
+ */
+
+const STORE: ResolvedStore = {
+  tenantId: 'tenant-1',
+  branchId: 'branch-1',
+  slug: 'loja',
+  name: 'Loja',
+  logoUrl: null,
+  coverUrl: null,
+  description: null,
+  addressLabel: null,
+  contactPhone: null,
+  timezone: 'America/Sao_Paulo',
+  currency: 'BRL',
+};
+
+const PRODUTO = {
+  id: 'produto-1',
+  name: 'Burger',
+  priceCents: 3_000,
+  available: true,
+  modifierGroups: [],
+};
+
+/** 2026-08-10 e segunda-feira; 21:30 UTC = 18:30 em Sao Paulo. */
+const SEGUNDA_18H30 = new Date('2026-08-10T21:30:00.000Z');
+const JANELA_SEGUNDA = [{ weekday: 1, opensAt: '18:00', closesAt: '23:00' }];
+
+function pedido(
+  extra: Partial<CreatePublicOrderDto> = {},
+): CreatePublicOrderDto {
+  return {
+    clientRequestId: `req-${Math.random().toString(36).slice(2)}`,
+    customerName: 'Cliente Teste',
+    customerPhone: '11988887777',
+    items: [{ productId: PRODUTO.id, quantity: 1 }],
+    fulfillment: 'PICKUP',
+    paymentIntent: PublicOrderPaymentIntent.CARD_ON_DELIVERY,
+    elapsedMs: 30_000,
+    ...extra,
+  };
+}
+
+type Opcoes = {
+  windows?: Array<{ weekday: number; opensAt: string; closesAt: string }>;
+  exceptions?: Array<{
+    date: Date;
+    closed: boolean;
+    opensAt: string | null;
+    closesAt: string | null;
+  }>;
+  pausedUntil?: Date | null;
+  turnosAbertos?: number;
+  pixMode?: PublicOrderOnlinePixMode;
+  prepayAboveCents?: number;
+  provedorForaDoAr?: boolean;
+};
+
+function servico(opcoes: Opcoes = {}) {
+  const criados: Array<Record<string, unknown>> = [];
+  const cobrancas: Array<Record<string, unknown>> = [];
+
+  const prisma: Record<string, unknown> = {
+    branchSettings: {
+      findFirst: jest.fn().mockResolvedValue({
+        publicOrderMaxItems: 30,
+        publicOrderMinTotalCents: 0,
+        publicOrderMaxTotalCents: 1_000_000,
+        publicOrderAcceptsPickup: true,
+        publicOrderAcceptsDelivery: false,
+        publicOrderHourlyCap: 0,
+        publicOrderMaxChangeCents: 10_000,
+        publicOrderChangeHourlyCapCents: 0,
+        publicOrderHourlyValueCapCents: 0,
+        publicOrderOnlinePixMode:
+          opcoes.pixMode ?? PublicOrderOnlinePixMode.DISABLED,
+        publicOrderPrepayAboveCents: opcoes.prepayAboveCents ?? 0,
+        timezone: 'America/Sao_Paulo',
+        publicStorePausedUntil: opcoes.pausedUntil ?? null,
+      }),
+    },
+    branchOpeningHours: {
+      findMany: jest.fn().mockResolvedValue(opcoes.windows ?? []),
+    },
+    branchOpeningException: {
+      findMany: jest.fn().mockResolvedValue(opcoes.exceptions ?? []),
+    },
+    shift: {
+      count: jest.fn().mockResolvedValue(opcoes.turnosAbertos ?? 1),
+    },
+    publicOrderTicket: {
+      count: jest.fn().mockResolvedValue(0),
+      aggregate: jest.fn().mockResolvedValue({ _sum: { totalCents: 0 } }),
+      create: jest
+        .fn()
+        .mockImplementation((args: { data: Record<string, unknown> }) => {
+          criados.push(args.data);
+          return {
+            ...args.data,
+            id: `ticket-${criados.length}`,
+            status: 'PENDING_REVIEW',
+          };
+        }),
+      findFirst: jest.fn().mockResolvedValue(null),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
+  };
+  prisma.$queryRaw = jest.fn().mockResolvedValue([{ locked: true }]);
+  prisma.$transaction = jest
+    .fn()
+    .mockImplementation((cb: (tx: unknown) => unknown) => cb(prisma));
+
+  const aceitarAutomaticamente = jest.fn().mockResolvedValue(undefined);
+  const createTicketPixCharge = jest
+    .fn()
+    .mockImplementation((entrada: Record<string, unknown>) => {
+      if (opcoes.provedorForaDoAr) {
+        return Promise.reject(new Error('PagBank fora do ar'));
+      }
+      cobrancas.push(entrada);
+      return Promise.resolve({
+        id: `cobranca-${cobrancas.length}`,
+        qrText: '00020126-copia-e-cola',
+        qrImageUrl: null,
+        expiresAt: new Date('2026-08-10T22:00:00.000Z'),
+      });
+    });
+
+  const service = new PublicOrderService(
+    prisma as never,
+    {
+      build: jest.fn().mockResolvedValue({
+        etag: 'etag-1',
+        categories: [{ id: 'cat', name: 'Cat', items: [PRODUTO] }],
+      }),
+    } as never,
+    { emitToBranch: jest.fn() } as never,
+    { get: jest.fn().mockReturnValue('segredo-de-teste') } as never,
+    { verifyQuoteToken: jest.fn() } as never,
+    { aceitarAutomaticamente } as never,
+    {
+      ticketCreated: jest.fn(),
+      ticketRejectedByOperator: jest.fn(),
+      orderRefusedByCap: jest.fn(),
+      deliveryQuoteQuotaExhausted: jest.fn(),
+    } as never,
+    { createTicketPixCharge } as never,
+  );
+
+  return {
+    service,
+    criados,
+    cobrancas,
+    aceitarAutomaticamente,
+    createTicketPixCharge,
+  };
+}
+
+describe('C1 — a recusa do envio fala a MESMA lingua da tela', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['nextTick'] });
+    jest.setSystemTime(SEGUNDA_18H30);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('dentro do horario cadastrado o pedido entra, mesmo SEM turno aberto', async () => {
+    // A metade "esqueceu de abrir o caixa" do defeito: a loja cheia recusava
+    // todo mundo. Receber a intencao nao materializa nada — quem materializa e
+    // o aceite, e la o turno continua sendo exigido.
+    const { service, criados } = servico({
+      windows: JANELA_SEGUNDA,
+      turnosAbertos: 0,
+    });
+
+    await expect(
+      service.create(STORE, pedido(), '203.0.113.9'),
+    ).resolves.toBeDefined();
+    expect(criados).toHaveLength(1);
+  });
+
+  it('fora do horario a recusa diz QUANDO a loja volta', async () => {
+    jest.setSystemTime(new Date('2026-08-10T14:00:00.000Z')); // 11:00 local
+    const { service, criados } = servico({ windows: JANELA_SEGUNDA });
+
+    await expect(
+      service.create(STORE, pedido(), '203.0.113.9'),
+    ).rejects.toThrow(
+      'A loja esta fechada no momento. Voltamos a receber hoje as 18:00.',
+    );
+    // Nada gravado: um pedido que a loja nao vai preparar nao deixa rastro.
+    expect(criados).toHaveLength(0);
+  });
+
+  it('a pausa manual recusa com a frase da pausa, e nao com a do horario', async () => {
+    const { service } = servico({
+      windows: JANELA_SEGUNDA,
+      pausedUntil: new Date('2026-08-10T22:10:00.000Z'),
+    });
+
+    await expect(
+      service.create(STORE, pedido(), '203.0.113.9'),
+    ).rejects.toThrow(/pausou os pedidos/);
+  });
+
+  it('filial sem horario cadastrado mantem a regra antiga, palavra por palavra', async () => {
+    const { service } = servico({ windows: [], turnosAbertos: 0 });
+
+    await expect(
+      service.create(STORE, pedido(), '203.0.113.9'),
+    ).rejects.toThrow('A loja esta fechada no momento');
+  });
+});
+
+describe('D2 — pedido agendado', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['nextTick'] });
+    jest.setSystemTime(SEGUNDA_18H30);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('grava a hora escolhida e um prazo RELATIVO A JANELA', async () => {
+    // Segunda seguinte, 18:15 local. Perto do teto de 7 dias de proposito: a
+    // proxima janela de uma loja que so abre as segundas fica quase colada
+    // nele, e e ai que um erro de sinal apareceria.
+    const alvo = new Date('2026-08-17T21:15:00.000Z');
+    const { service, criados } = servico({ windows: JANELA_SEGUNDA });
+
+    const resposta = await service.create(
+      STORE,
+      pedido({ scheduledFor: alvo.toISOString() }),
+      '203.0.113.9',
+    );
+
+    expect(resposta.scheduledFor).toBe(alvo.toISOString());
+    expect(criados[0].scheduledFor).toEqual(alvo);
+    // Duas horas depois da janela — e nao seis horas depois do ENVIO, que
+    // expiraria o pedido de segunda antes de a loja abrir.
+    expect(criados[0].expiresAt).toEqual(
+      new Date(alvo.getTime() + 2 * 3_600_000),
+    );
+  });
+
+  it('o agendado NAO passa pelo aceite automatico', async () => {
+    // Aceitar agora um pedido para a semana que vem abriria comanda e baixaria
+    // estoque hoje — a violacao literal de "nunca iniciar o preparo antes da
+    // hora".
+    const { service, aceitarAutomaticamente } = servico({
+      windows: JANELA_SEGUNDA,
+    });
+
+    await service.create(
+      STORE,
+      pedido({ scheduledFor: '2026-08-17T21:15:00.000Z' }),
+      '203.0.113.9',
+    );
+
+    expect(aceitarAutomaticamente).not.toHaveBeenCalled();
+  });
+
+  it('o pedido de agora continua passando pelo aceite automatico', async () => {
+    const { service, aceitarAutomaticamente } = servico({
+      windows: JANELA_SEGUNDA,
+    });
+
+    await service.create(STORE, pedido(), '203.0.113.9');
+
+    expect(aceitarAutomaticamente).toHaveBeenCalledTimes(1);
+  });
+
+  it('recusa agendamento colado no envio', async () => {
+    const { service, criados } = servico({ windows: JANELA_SEGUNDA });
+
+    await expect(
+      service.create(
+        STORE,
+        pedido({
+          scheduledFor: new Date(
+            SEGUNDA_18H30.getTime() + 5 * 60_000,
+          ).toISOString(),
+        }),
+        '203.0.113.9',
+      ),
+    ).rejects.toThrow(/antecedencia/);
+    expect(criados).toHaveLength(0);
+  });
+
+  it('recusa agendamento alem do teto de dias', async () => {
+    const { service } = servico({ windows: JANELA_SEGUNDA });
+
+    await expect(
+      service.create(
+        STORE,
+        pedido({ scheduledFor: '2026-09-15T22:00:00.000Z' }),
+        '203.0.113.9',
+      ),
+    ).rejects.toThrow(/7 dias/);
+  });
+
+  it('recusa agendamento para hora em que a loja esta fechada', async () => {
+    // Terca as 19:00 local: a filial so abre segunda. Sem esta trava, D2
+    // reabriria pela porta do futuro o defeito que C1 acabou de fechar.
+    const { service, criados } = servico({ windows: JANELA_SEGUNDA });
+
+    await expect(
+      service.create(
+        STORE,
+        pedido({ scheduledFor: '2026-08-11T22:00:00.000Z' }),
+        '203.0.113.9',
+      ),
+    ).rejects.toThrow(/nao esta aberta no horario escolhido/);
+    expect(criados).toHaveLength(0);
+  });
+
+  it('pedido sem agendamento continua com o prazo de sempre', async () => {
+    const { service, criados } = servico({ windows: JANELA_SEGUNDA });
+
+    await service.create(STORE, pedido(), '203.0.113.9');
+
+    expect(criados[0].scheduledFor).toBeNull();
+    expect(criados[0].expiresAt).toEqual(
+      new Date(SEGUNDA_18H30.getTime() + 6 * 3_600_000),
+    );
+  });
+});
+
+describe('pre-pagamento Pix — o consumidor que faltava', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['nextTick'] });
+    jest.setSystemTime(SEGUNDA_18H30);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('OFERECIDO + intencao Pix online: o ticket nasce E a cobranca tambem', async () => {
+    const { service, criados, cobrancas } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+    });
+
+    const resposta = await service.create(
+      STORE,
+      pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
+      '203.0.113.9',
+    );
+
+    expect(criados).toHaveLength(1);
+    expect(cobrancas).toHaveLength(1);
+    // A cobranca aponta para o TICKET, com o total exato: pre-pagamento
+    // parcial nao tem onde guardar o resto.
+    expect(cobrancas[0]).toMatchObject({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      ticketId: 'ticket-1',
+      amountCents: 3_000,
+    });
+    expect(resposta.payment).toEqual({
+      chargeId: 'cobranca-1',
+      qrCodeText: '00020126-copia-e-cola',
+      qrCodeImageUrl: null,
+      expiresAt: '2026-08-10T22:00:00.000Z',
+    });
+  });
+
+  it('provedor fora do ar: o pedido continua de pe, sem QR e sem cobranca orfa', async () => {
+    // Perder a venda porque o gateway caiu e a decisao errada. O cliente cai
+    // para pagamento na entrega, que e o caminho que a loja ja opera.
+    const { service, criados } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+      provedorForaDoAr: true,
+    });
+
+    const resposta = await service.create(
+      STORE,
+      pedido({ paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE }),
+      '203.0.113.9',
+    );
+
+    expect(criados).toHaveLength(1);
+    expect(resposta.payment).toBeUndefined();
+  });
+
+  it('sem intencao Pix online, o produtor de cobranca nem e chamado', async () => {
+    const { service, createTicketPixCharge } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+    });
+
+    await service.create(STORE, pedido(), '203.0.113.9');
+
+    expect(createTicketPixCharge).not.toHaveBeenCalled();
+  });
+
+  it('EXIGIDO abaixo do piso: pagar na entrega continua valendo', async () => {
+    // Exigir de todo mundo troca fraude por faturamento, e a perda e
+    // silenciosa: o pedido que nao aconteceu nao aparece em relatorio nenhum.
+    const { service, criados } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.REQUIRED,
+      prepayAboveCents: 10_000,
+    });
+
+    await expect(
+      service.create(STORE, pedido(), '203.0.113.9'),
+    ).resolves.toBeDefined();
+    expect(criados).toHaveLength(1);
+  });
+
+  it('EXIGIDO acima do piso barra ANTES de gravar qualquer coisa', async () => {
+    const { service, criados } = servico({
+      windows: JANELA_SEGUNDA,
+      pixMode: PublicOrderOnlinePixMode.REQUIRED,
+      prepayAboveCents: 1_000,
+    });
+
+    await expect(
+      service.create(STORE, pedido(), '203.0.113.9'),
+    ).rejects.toThrow(/Pix na hora do pedido/);
+    expect(criados).toHaveLength(0);
+  });
+});

@@ -37,6 +37,10 @@
     "branchRequired": [
       "OperationalMetricSnapshot",
       "BranchSettings",
+      "BranchOpeningHours",
+      "BranchOpeningException",
+      "Coupon",
+      "CouponRedemption",
       "FloorMap",
       "FloorArea",
       "FloorObject",
@@ -167,6 +171,30 @@
       "fields": ["tenantId", "branchId"],
       "references": ["tenantId", "id"],
       "constraint": "BranchSettings_tenantId_branchId_fkey"
+    },
+    {
+      "model": "BranchOpeningHours",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "BranchOpeningHours_tenantId_branchId_fkey"
+    },
+    {
+      "model": "BranchOpeningException",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "BranchOpeningException_tenantId_branchId_fkey"
+    },
+    {
+      "model": "Coupon",
+      "field": "branch",
+      "target": "Branch",
+      "fields": ["tenantId", "branchId"],
+      "references": ["tenantId", "id"],
+      "constraint": "Coupon_tenantId_branchId_fkey"
     },
     {
       "model": "UserRole",
@@ -523,6 +551,9 @@
     "AiActionExecution_tenantId_branchId_fkey",
     "AiActionExecution_tenantId_branchId_recommendationId_fkey",
     "BranchSettings_tenantId_branchId_fkey",
+    "BranchOpeningHours_tenantId_branchId_fkey",
+    "BranchOpeningException_tenantId_branchId_fkey",
+    "Coupon_tenantId_branchId_fkey",
     "UserRole_tenantId_userId_fkey",
     "UserRole_tenantId_roleId_fkey",
     "KitchenStation_tenantId_branchId_fkey",

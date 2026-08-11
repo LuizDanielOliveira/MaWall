@@ -1203,3 +1203,211 @@
     animation: none;
   }
 }
+
+/* ========================================================================== */
+/* F6 — TRIAGEM DO PICO / F13 — SELOS HONESTOS / B4 — AVISAR CLIENTE          */
+/* ========================================================================== */
+
+/* Alvo de toque de 44 px nos controles operacionais da Central.
+   A Central e usada em tablet no balcao, com a mao molhada e o telefone no
+   ombro: 37 px era a diferenca entre atribuir e errar a linha. */
+[data-ui-version="2"] .rd-btn,
+[data-ui-version="2"] .rd-row-actions select,
+[data-ui-version="2"] .rd-courier-picker,
+[data-ui-version="2"] .rd-map-tools button {
+  min-block-size: 2.75rem;
+}
+
+/* Largura tambem e alvo: medido em 24 px na faixa apertada, o seletor de
+   entregador era um alvo de toque de 24x44 — e trocar entregador com o dedo
+   virava selecionar a linha ao lado. */
+[data-ui-version="2"] .rd-courier-picker,
+[data-ui-version="2"] .rd-row-actions select {
+  min-inline-size: 6.5rem;
+}
+
+/* O botao neutro da linha estava PRESO NO TEMA CLARO.
+   `.rd-btn` sem variante herda `--surface-muted`/`--text`/`--border` do
+   substrato legado, e esses tres nao viram com `data-theme`: medido no tema
+   escuro, o fundo continuava o cinza claro do tema claro — um chip branco aceso
+   sobre o painel escuro. Passava no contraste (16,52:1) e continuava errado: e
+   o balcao as 22h. O `:not([class*="rd-btn-"])` deixa de fora TODA variante
+   (primary, ok, arrived, return, ifood, danger, notice), que tem cor propria e
+   vem depois. */
+[data-ui-version="2"] .rd-btn:not([class*="rd-btn-"]) {
+  border-color: var(--ros-border-strong);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
+
+/* MESMO defeito, medido nas duas variantes que so pintavam a borda e o texto e
+   deixavam o fundo com o substrato legado. No tema escuro davam texto claro
+   sobre fundo claro:
+     .rd-btn-ifood            marfim sobre cinza claro = 1,06:1 (reprova)
+     .rd-row-actions select   chip branco aceso no painel escuro
+   Nao era regressao desta frente — era o que ja estava no ar, e apareceu porque
+   a F6 passou a POR estes dois controles em toda linha da lista. */
+[data-ui-version="2"] .rd-btn-ifood {
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-row-actions select,
+[data-ui-version="2"] .rd-courier-picker {
+  border-color: var(--ros-border-strong);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+}
+
+[data-ui-version="2"] .rd-row-actions {
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* Faixa de triagem: buscar, filtrar por entregador, priorizar por atraso. */
+.rd-triage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.7rem 1.1rem;
+  border-block-end: 1px solid var(--ros-border);
+  background: var(--ros-canvas-soft);
+}
+
+.rd-triage-search {
+  flex: 1 1 11rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-block-size: 2.75rem;
+  padding-inline: 0.6rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 0.7rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text-muted);
+}
+
+.rd-triage-search input {
+  flex: 1;
+  min-inline-size: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.rd-triage-search input::placeholder {
+  color: var(--ros-text-muted);
+}
+
+.rd-triage-search:focus-within {
+  border-color: var(--ros-focus-color);
+  outline: 2px solid var(--ros-focus-color);
+  outline-offset: 1px;
+}
+
+.rd-triage-filter select,
+.rd-triage-sort {
+  min-block-size: 2.75rem;
+  min-inline-size: 6.5rem;
+  padding-inline: 0.65rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 0.7rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rd-triage-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.rd-triage-sort.is-on {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+
+/* Rotulo lido pelo leitor de tela sem ocupar a faixa, que ja esta apertada. */
+.rd-sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Resumo do lote parcial: fica no fluxo, nao some sozinho. */
+.rd-batch-summary {
+  margin: 0;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.6rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: 0.7rem;
+  font-weight: 650;
+}
+
+/* Acoes do card de entrega atrasada. */
+.rd-intel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-inline-start: auto;
+}
+
+/* B4 — "avisar cliente". Verde de sucesso so na BORDA e no texto: o par
+   preenchido reprovaria contraste, e o botao nao e a acao primaria da linha. */
+.rd-btn-notice {
+  border-color: var(--ros-success-strong);
+  background: var(--ros-surface-raised);
+  color: var(--ros-success-strong);
+  text-decoration: none;
+}
+
+/* F13 — selos sobre o mapa. Sempre visiveis, nunca so cor. */
+.rd-map-degraded,
+.rd-map-notice {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 0.6rem;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.rd-map-degraded {
+  inset-block-start: 0.8rem;
+  inset-inline-end: 0.8rem;
+  border-color: var(--ros-warning-strong);
+  color: var(--ros-warning-strong);
+}
+
+.rd-map-notice {
+  inset-block-end: 3.6rem;
+  inset-inline-start: 0.8rem;
+}
+
+.rd-legend-reach {
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  background: var(--ros-attention);
+}

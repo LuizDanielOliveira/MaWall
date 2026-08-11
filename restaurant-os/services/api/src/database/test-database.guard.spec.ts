@@ -13,13 +13,32 @@ describe('test database guard', () => {
     ).toThrow('Unsafe test database blocked');
   });
 
-  it('blocks a test database without a disposable schema', () => {
+  it('blocks a database that merely has "test" in the name', () => {
+    // `restaurant_os_test` e um banco de trabalho que alguem chamou de teste —
+    // nao e descartavel, e um `TRUNCATE` de reconstrucao de projecao apagaria
+    // o que ha nele. So o prefixo `mawall_test_`, escrito pela propria corrida,
+    // prova descartabilidade.
     expect(() =>
       assertIsolatedTestDatabase(
         'postgresql://restaurant@localhost:5432/restaurant_os_test',
         'test',
       ),
-    ).toThrow('requires an isolated schema');
+    ).toThrow('requires a disposable target');
+  });
+
+  it('allows a disposable database created by the suite runner', () => {
+    // A forma nova (11/08/2026): banco proprio, schema `public` dentro dele.
+    // Ela existe porque `pg_type` e catalogo do BANCO, entao schema descartavel
+    // dentro do banco de desenvolvimento nao isola migracao nenhuma.
+    expect(
+      assertIsolatedTestDatabase(
+        'postgresql://restaurant@localhost:5432/mawall_test_20260811_abcdef123456?schema=public',
+        'test',
+      ),
+    ).toMatchObject({
+      database: 'mawall_test_20260811_abcdef123456',
+      schema: 'public',
+    });
   });
 
   it('allows a disposable schema created by the suite runner', () => {

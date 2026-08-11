@@ -7,6 +7,7 @@ import { RoutingProvider } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
 import { AddressSearchService } from './address-search.service';
 import { OrdersModule } from '../orders/orders.module';
+import { RealtimeModule } from '../realtime/realtime.module';
 
 /**
  * Rotas & Entregas (delivery): módulo da nova Central de entregas com mapa real.
@@ -16,9 +17,15 @@ import { OrdersModule } from '../orders/orders.module';
  *
  * `BillsModule` não fecha ciclo: ele importa Auth/Settings/Inventory/
  * CashRegisters e nenhum deles conhece delivery.
+ *
+ * `RealtimeModule` e `@Global()` e a injecao funcionaria sem esta linha — ela
+ * esta aqui pelo mesmo motivo que esta em `PublicStoreModule`: a dependencia
+ * fica visivel no modulo, em vez de aparecer por magica no construtor do
+ * servico. Sem ela, dois tablets da mesma filial so convergiam no proximo
+ * `GET /delivery/overview`, que e a consulta mais cara do modulo.
  */
 @Module({
-  imports: [AuthModule, OrdersModule, BillsModule],
+  imports: [AuthModule, OrdersModule, BillsModule, RealtimeModule],
   controllers: [DeliveryController],
   providers: [
     DeliveryService,

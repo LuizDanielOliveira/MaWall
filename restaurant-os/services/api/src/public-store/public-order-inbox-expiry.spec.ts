@@ -151,6 +151,18 @@ function buildHarness(
           { id: PRODUCT, priceCents: 2500, isActive: true, isAvailable: true },
         ]),
     },
+    // C1: o turno do PDV deixou de ser a definicao de "loja aberta" e passou a
+    // ser CONDICAO DE ACEITE — e aqui e o aceite. Sem esta porta o falso
+    // estoura; com ela devolvendo zero, todo caso deste arquivo passaria a
+    // falhar pelo motivo errado e o prazo (que e o que ele mede) ficaria sem
+    // prova nenhuma.
+    shift: { count: () => Promise.resolve(1) },
+    // O preparo maximo da filial decide quando um agendado entra na fila. Os
+    // tickets deste arquivo nao sao agendados, entao o valor nao muda nada —
+    // mas a porta precisa existir pelo mesmo motivo das outras.
+    branchSettings: {
+      findFirst: () => Promise.resolve({ publicStorePrepMinutesMax: 40 }),
+    },
     deliveryOrder: { create: () => Promise.resolve({ id: 'entrega-1' }) },
     // O aceite migra o pre-pagamento do ticket para a  recem-criada, na
     // MESMA transacao. Sem cobranca nenhuma o  nao acha linha e
@@ -258,7 +270,14 @@ describe('PublicOrderInboxService.accept: o prazo vale sem depender do worker', 
 
     const result = await service.accept(USER, 'ticket-1');
 
-    expect(result).toEqual({ ticketId: 'ticket-1', orderId: 'pedido-1' });
+    expect(result).toEqual({
+      ticketId: 'ticket-1',
+      orderId: 'pedido-1',
+      // A1: a resposta passou a dizer se a corrida nasceu. Este ticket e de
+      // RETIRADA, entao `false` aqui e o normal e nao significa problema
+      // nenhum — o campo so acusa alguma coisa num ticket de entrega.
+      deliveryCreated: false,
+    });
     expect(store.row.status).toBe(PublicOrderTicketStatus.ACCEPTED);
     expect(store.row.reviewedBy).toBe('operador-1');
     expect(emitted).toContain('public_order.accepted');

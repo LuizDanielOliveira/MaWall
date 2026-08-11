@@ -53,7 +53,30 @@ if (!baseConnectionString) {
 }
 
 const baseUrl = parseSafeBaseUrl(baseConnectionString);
-const schema = `mawall_test_${new Date()
+/*
+ * BANCO DESCARTAVEL, e nao schema descartavel.
+ *
+ * Ate 11/08/2026 esta suite criava um SCHEMA dentro do banco apontado por
+ * `TEST_DATABASE_URL` e rodava as migracoes ali. O isolamento parecia
+ * suficiente e nao era: `pg_type` e `pg_constraint` sao catalogos do BANCO
+ * inteiro, entao toda migracao que protege um `CREATE TYPE` com
+ * `IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = ...)` — padrao que o
+ * repositorio usa — encontra o tipo que mora no `public` da maquina de dev,
+ * PULA a criacao no schema novo, e o `ALTER TABLE` seguinte morre com 42704
+ * porque o `search_path` da conexao contem so o schema descartavel.
+ *
+ * O sintoma e cruel: a suite inteira de integracao fica vermelha com um erro
+ * que aponta para uma migracao antiga e correta, numa maquina onde tudo mais
+ * funciona. Dois especialistas gastaram uma investigacao cada um nisso.
+ *
+ * A alternativa barata seria por `public` no `search_path` de fallback — e
+ * seria pior: os testes passariam a ENXERGAR as tabelas de desenvolvimento, e
+ * um teste que lesse dado real passaria por engano.
+ *
+ * Banco proprio resolve os dois de uma vez, e nao depende de nenhuma migracao
+ * ser escrita com cuidado.
+ */
+const disposableDatabase = `mawall_test_${new Date()
   .toISOString()
   .replace(/\D/g, '')}_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
 const adminUrl = new URL(baseUrl);
@@ -61,14 +84,17 @@ adminUrl.searchParams.delete('schema');
 adminUrl.searchParams.delete('options');
 
 const testUrl = new URL(baseUrl);
-testUrl.searchParams.set('schema', schema);
+testUrl.pathname = `/${disposableDatabase}`;
+// `public` do banco novo, que nasce vazio. O nome do schema volta a ser um
+// detalhe sem importancia — e essa e a diferenca.
+testUrl.searchParams.set('schema', 'public');
 
 const childEnvironment = {
   ...process.env,
   NODE_ENV: 'test',
   DATABASE_URL: testUrl.toString(),
   DATABASE_POOL_SIZE: '2',
-  TEST_DATABASE_SCHEMA: schema,
+  TEST_DATABASE_NAME: disposableDatabase,
   JWT_ACCESS_SECRET: 'test-only-access-secret-32-characters',
   JWT_REFRESH_SECRET: 'test-only-refresh-secret-32-characters',
   CORS_ORIGIN: 'http://localhost:5173',
@@ -98,16 +124,18 @@ const childEnvironment = {
   AUTOPILOT_ENABLED: 'false',
 };
 
-let schemaCreated = false;
+let databaseCreated = false;
 let suiteExitCode = 1;
 
 try {
   await withAdminClient(async (client) => {
-    await client.query(`CREATE SCHEMA "${schema}"`);
-    schemaCreated = true;
+    // `CREATE DATABASE` nao roda dentro de transacao; `client.query` solto e o
+    // caminho certo aqui.
+    await client.query(`CREATE DATABASE "${disposableDatabase}"`);
+    databaseCreated = true;
   });
 
-  console.log(`[db-test] Created disposable schema ${schema}.`);
+  console.log(`[db-test] Created disposable database ${disposableDatabase}.`);
   await runPnpm(['exec', 'prisma', 'migrate', 'deploy'], childEnvironment);
   await runPnpm(
     ['exec', 'jest', '--config', suiteConfig, '--runInBand', ...jestArguments],
@@ -119,16 +147,33 @@ try {
     `[db-test] ${error instanceof Error ? error.message : String(error)}`,
   );
 } finally {
-  if (schemaCreated) {
+  if (databaseCreated) {
     try {
-      await withAdminClient((client) =>
-        client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`),
-      );
-      console.log(`[db-test] Dropped disposable schema ${schema}.`);
+      await withAdminClient(async (client) => {
+        // O pool do Jest pode nao ter fechado ainda, e `DROP DATABASE` recusa
+        // enquanto houver conexao viva. `WITH (FORCE)` derruba as pendentes
+        // (PostgreSQL 13+); sem ele, uma conexao esquecida deixaria um banco
+        // orfao por execucao — e a suite roda muitas vezes por dia.
+        try {
+          await client.query(
+            `DROP DATABASE IF EXISTS "${disposableDatabase}" WITH (FORCE)`,
+          );
+        } catch {
+          // Servidor mais antigo: derruba as conexoes na mao e tenta de novo.
+          await client.query(
+            `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
+            [disposableDatabase],
+          );
+          await client.query(
+            `DROP DATABASE IF EXISTS "${disposableDatabase}"`,
+          );
+        }
+      });
+      console.log(`[db-test] Dropped disposable database ${disposableDatabase}.`);
     } catch (error) {
       suiteExitCode = 1;
       console.error(
-        `[db-test] Failed to drop ${schema}: ${
+        `[db-test] Failed to drop ${disposableDatabase}: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );

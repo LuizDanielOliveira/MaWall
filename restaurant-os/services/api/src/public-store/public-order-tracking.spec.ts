@@ -1,0 +1,371 @@
+import {
+  DeliveryStatus,
+  OrderChannel,
+  OrderStatus,
+  PublicOrderTicketStatus,
+} from '@prisma/client';
+import {
+  journeyStepOf,
+  projectPublicTracking,
+  publicPaymentStatus,
+  publicRejectReason,
+  type JourneyStep,
+  type TrackingSnapshot,
+} from './public-order-tracking';
+
+/**
+ * O que estes testes protegem: a tela do cliente conta a MESMA história que a
+ * cozinha e a Central, e nada além dela atravessa a fronteira anônima.
+ *
+ * A asserção que mais paga é a de conjunto exato das chaves. Ela não olha
+ * valor: olha o que existe. É a única forma de um `select` acrescentado por
+ * conveniência — endereço, telefone do entregador, id do pedido — falhar no
+ * commit em vez de estrear no link que circula em grupo de família.
+ */
+
+const ACEITE = new Date('2026-08-11T18:00:00.000Z');
+const ENVIO = new Date('2026-08-11T17:55:00.000Z');
+
+type Overrides = {
+  ticket?: Partial<TrackingSnapshot['ticket']>;
+  order?: TrackingSnapshot['order'];
+  delivery?: TrackingSnapshot['delivery'];
+  prepMinutes?: TrackingSnapshot['prepMinutes'];
+  charge?: TrackingSnapshot['charge'];
+};
+
+function snapshot(overrides: Overrides = {}): TrackingSnapshot {
+  return {
+    ticket: {
+      status: PublicOrderTicketStatus.ACCEPTED,
+      channel: OrderChannel.DELIVERY,
+      totalCents: 5_080,
+      createdAt: ENVIO,
+      reviewedAt: ACEITE,
+      rejectReason: null,
+      ...overrides.ticket,
+    },
+    order:
+      overrides.order === undefined
+        ? { status: OrderStatus.SENT }
+        : overrides.order,
+    delivery: overrides.delivery ?? null,
+    prepMinutes:
+      overrides.prepMinutes === undefined
+        ? { min: 20, max: 40 }
+        : overrides.prepMinutes,
+    charge: overrides.charge ?? null,
+  };
+}
+
+describe('jornada publica do pedido', () => {
+  describe('a allow-list da resposta', () => {
+    it('devolve SEIS campos, sempre os mesmos, em qualquer estado', () => {
+      // Conjunto EXATO e escrito à mão: comparar com uma constante do próprio
+      // módulo deixaria o teste carimbar qualquer chave que alguém somasse aos
+      // dois lugares no mesmo commit.
+      const esperado = [
+        'journeyStep',
+        'promisedWindow',
+        'totalCents',
+        'placedAt',
+        'rejectReason',
+        'paymentStatus',
+      ];
+
+      const estados: TrackingSnapshot[] = [
+        snapshot({
+          ticket: { status: PublicOrderTicketStatus.PENDING_REVIEW },
+          order: null,
+        }),
+        snapshot(),
+        snapshot({ order: { status: OrderStatus.READY } }),
+        snapshot({
+          order: { status: OrderStatus.READY },
+          delivery: {
+            status: DeliveryStatus.DISPATCHED,
+            promisedAt: null,
+            promisedDeadlineAt: null,
+          },
+        }),
+        snapshot({
+          ticket: {
+            status: PublicOrderTicketStatus.REJECTED,
+            rejectReason: 'Sem estoque do item',
+          },
+          order: null,
+        }),
+      ];
+
+      for (const estado of estados) {
+        expect(Object.keys(projectPublicTracking(estado))).toEqual(esperado);
+      }
+    });
+  });
+
+  describe('os degraus', () => {
+    const casos: Array<[string, TrackingSnapshot, JourneyStep]> = [
+      [
+        'enviado e ninguem olhou ainda',
+        snapshot({
+          ticket: { status: PublicOrderTicketStatus.PENDING_REVIEW },
+          order: null,
+        }),
+        'PENDING_REVIEW',
+      ],
+      [
+        'aceito, comanda aberta e a praca ainda nao pegou',
+        snapshot({ order: { status: OrderStatus.SENT } }),
+        'ACEITO',
+      ],
+      [
+        'a praca pegou o item',
+        snapshot({ order: { status: OrderStatus.IN_PREPARATION } }),
+        'EM_PREPARO',
+      ],
+      [
+        'parte pronta ainda e preparo: o cliente come o pedido inteiro',
+        snapshot({ order: { status: OrderStatus.PARTIALLY_READY } }),
+        'EM_PREPARO',
+      ],
+      [
+        'pronto numa ENTREGA: pronto para sair, nao para retirar',
+        snapshot({ order: { status: OrderStatus.READY } }),
+        'PRONTO',
+      ],
+      [
+        'pronto numa RETIRADA: a palavra muda porque quem busca e o cliente',
+        snapshot({
+          ticket: { channel: OrderChannel.TAKEAWAY },
+          order: { status: OrderStatus.READY },
+        }),
+        'PRONTO_PARA_RETIRAR',
+      ],
+      [
+        'despachado vence a cozinha: a comida saiu da loja',
+        snapshot({
+          order: { status: OrderStatus.READY },
+          delivery: {
+            status: DeliveryStatus.DISPATCHED,
+            promisedAt: null,
+            promisedDeadlineAt: null,
+          },
+        }),
+        'SAIU_PARA_ENTREGA',
+      ],
+      [
+        'corrida baixada',
+        snapshot({
+          order: { status: OrderStatus.READY },
+          delivery: {
+            status: DeliveryStatus.DELIVERED,
+            promisedAt: null,
+            promisedDeadlineAt: null,
+          },
+        }),
+        'ENTREGUE',
+      ],
+      [
+        'retirada concluida no balcao, sem corrida nenhuma',
+        snapshot({
+          ticket: { channel: OrderChannel.TAKEAWAY },
+          order: { status: OrderStatus.DELIVERED },
+        }),
+        'ENTREGUE',
+      ],
+      [
+        'recusado',
+        snapshot({
+          ticket: { status: PublicOrderTicketStatus.REJECTED },
+          order: null,
+        }),
+        'RECUSADO',
+      ],
+      [
+        'expirado nao e recusado: ninguem decidiu nada',
+        snapshot({
+          ticket: { status: PublicOrderTicketStatus.EXPIRED },
+          order: null,
+        }),
+        'EXPIRADO',
+      ],
+      [
+        'cancelado depois do aceite',
+        snapshot({ order: { status: OrderStatus.CANCELLED } }),
+        'CANCELADO',
+      ],
+    ];
+
+    for (const [nome, entrada, esperado] of casos) {
+      it(nome, () => {
+        expect(journeyStepOf(entrada)).toBe(esperado);
+      });
+    }
+
+    it('entrega ACEITA sem corrida continua andando pela cozinha', () => {
+      // O furo A1 do plano: ticket de entrega sem coordenada vira comida e NÃO
+      // vira corrida. A jornada não pode travar em "aceito" esperando uma linha
+      // que ninguém vai criar — o cliente ficaria olhando um degrau morto.
+      expect(
+        journeyStepOf(
+          snapshot({
+            order: { status: OrderStatus.IN_PREPARATION },
+            delivery: null,
+          }),
+        ),
+      ).toBe('EM_PREPARO');
+    });
+
+    it('corrida CANCELADA nao cancela o pedido do cliente', () => {
+      // Cancelar a corrida é gesto da Central (redespachar, trocar entregador).
+      // Quem decide o desfecho de quem pediu é o pedido interno.
+      expect(
+        journeyStepOf(
+          snapshot({
+            order: { status: OrderStatus.IN_PREPARATION },
+            delivery: {
+              status: DeliveryStatus.CANCELLED,
+              promisedAt: null,
+              promisedDeadlineAt: null,
+            },
+          }),
+        ),
+      ).toBe('EM_PREPARO');
+    });
+  });
+
+  describe('a janela prometida', () => {
+    it('sai da faixa de preparo ancorada no ACEITE, e nao no relogio de quem olha', () => {
+      const view = projectPublicTracking(snapshot());
+      expect(view.promisedWindow).toEqual({
+        from: '2026-08-11T18:20:00.000Z',
+        to: '2026-08-11T18:40:00.000Z',
+      });
+    });
+
+    it('a promessa CONGELADA da corrida vence a faixa de preparo', () => {
+      // Quando §A3/F5 passar a escrever `promisedDeadlineAt`, o número que a
+      // loja assumiu no aceite é o que o cliente lê — e é o mesmo que a
+      // pontualidade mede. Sem esta linha, tela e relatório divergiriam.
+      const view = projectPublicTracking(
+        snapshot({
+          delivery: {
+            status: DeliveryStatus.PENDING,
+            promisedAt: ACEITE,
+            promisedDeadlineAt: new Date('2026-08-11T19:05:00.000Z'),
+          },
+        }),
+      );
+      expect(view.promisedWindow?.to).toBe('2026-08-11T19:05:00.000Z');
+    });
+
+    it('nao promete nada antes de a loja aceitar', () => {
+      const view = projectPublicTracking(
+        snapshot({
+          ticket: { status: PublicOrderTicketStatus.PENDING_REVIEW },
+          order: null,
+        }),
+      );
+      expect(view.promisedWindow).toBeNull();
+    });
+
+    it('nao promete nada em pedido recusado', () => {
+      const view = projectPublicTracking(
+        snapshot({
+          ticket: { status: PublicOrderTicketStatus.REJECTED },
+          order: null,
+        }),
+      );
+      expect(view.promisedWindow).toBeNull();
+    });
+
+    it('sem faixa de preparo e sem promessa congelada, nao inventa janela', () => {
+      const view = projectPublicTracking(snapshot({ prepMinutes: null }));
+      expect(view.promisedWindow).toBeNull();
+    });
+  });
+
+  describe('o pagamento online', () => {
+    it('pedido sem cobranca nao inventa estado de pagamento', () => {
+      // O caso comum: paga na entrega. Um 'PENDING' aqui faria a tela cobrar
+      // um Pix que ninguem emitiu.
+      expect(projectPublicTracking(snapshot()).paymentStatus).toBeNull();
+    });
+
+    it('conciliado com o caixa continua sendo PAGO para quem pediu', () => {
+      expect(publicPaymentStatus({ status: 'SETTLED', paidAt: ACEITE })).toBe(
+        'PAID',
+      );
+      expect(publicPaymentStatus({ status: 'PAID', paidAt: ACEITE })).toBe(
+        'PAID',
+      );
+    });
+
+    it('cancelada DEPOIS de paga e estorno; antes, e codigo morto', () => {
+      // A distincao decide o telefonema: quem pagou precisa saber que o
+      // dinheiro esta voltando, e quem nao pagou so precisa saber que aquele
+      // Pix nao serve mais.
+      expect(publicPaymentStatus({ status: 'CANCELLED', paidAt: ACEITE })).toBe(
+        'REFUNDED',
+      );
+      expect(publicPaymentStatus({ status: 'CANCELLED', paidAt: null })).toBe(
+        'EXPIRED',
+      );
+    });
+
+    it('vencida e falha caem no mesmo balde, porque a acao e a mesma', () => {
+      expect(publicPaymentStatus({ status: 'EXPIRED', paidAt: null })).toBe(
+        'EXPIRED',
+      );
+      expect(publicPaymentStatus({ status: 'FAILED', paidAt: null })).toBe(
+        'EXPIRED',
+      );
+    });
+  });
+
+  describe('o motivo da recusa', () => {
+    it('chega a quem foi recusado', () => {
+      const view = projectPublicTracking(
+        snapshot({
+          ticket: {
+            status: PublicOrderTicketStatus.REJECTED,
+            rejectReason: 'Acabou o ingrediente principal',
+          },
+          order: null,
+        }),
+      );
+      expect(view.rejectReason).toBe('Acabou o ingrediente principal');
+    });
+
+    it('sai sem marcacao: nenhum consumidor recebe HTML', () => {
+      expect(publicRejectReason('Sem <b>estoque</b> hoje')).toBe(
+        'Sem estoque hoje',
+      );
+      // Tag sem fechamento é o caso que um regex de tag inteira deixaria passar.
+      expect(publicRejectReason('<script>alert(1)')).toBe('alert(1)');
+      expect(publicRejectReason('a > b')).toBe('a b');
+    });
+
+    it('motivo so vazio depois da limpeza vira null, e nao string vazia', () => {
+      expect(publicRejectReason('<b></b>')).toBeNull();
+      expect(publicRejectReason(null)).toBeNull();
+    });
+
+    it('respeita o teto de 280 do gravador', () => {
+      const enorme = 'x'.repeat(400);
+      expect(publicRejectReason(enorme)).toHaveLength(280);
+    });
+
+    it('pedido aceito nunca carrega motivo de recusa', () => {
+      // Recusar e aceitar o mesmo ticket é impossível pelo CAS, mas um motivo
+      // remanescente projetado sob "aceito" mandaria o cliente ligar para a
+      // loja perguntando por que o pedido dele foi negado.
+      const view = projectPublicTracking(
+        snapshot({
+          ticket: { rejectReason: 'sobra de uma recusa' },
+        }),
+      );
+      expect(view.rejectReason).toBeNull();
+    });
+  });
+});

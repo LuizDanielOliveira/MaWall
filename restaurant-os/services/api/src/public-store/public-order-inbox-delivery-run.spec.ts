@@ -1,0 +1,288 @@
+import { OrderChannel, PublicOrderTicketStatus } from '@prisma/client';
+import type { AuditLogService } from '../audit/audit.service';
+import type { JwtPayload } from '../auth/auth.types';
+import type { PrismaService } from '../database/prisma.service';
+import type { DirectOrderService } from '../orders/direct-order.service';
+import type { RealtimeService } from '../realtime/realtime.service';
+import { PublicOrderInboxService } from './public-order-inbox.service';
+
+/**
+ * A1 — ENTREGA SEM COORDENADA NASCE SEM CORRIDA, E AGORA ISSO SE SABE.
+ *
+ * O que ja estava certo e continua: ticket de entrega sem latitude/longitude
+ * NAO materializa `DeliveryOrder`. Fabricar coordenada mandaria o entregador
+ * para o meio do Atlantico, e a escolha de nao fabricar e a correta.
+ *
+ * O que estava errado era o SILENCIO. A resposta do aceite era identica nos
+ * dois casos, entao a comida ia para a cozinha, a conta ia para o caixa, e a
+ * Central de Rotas nao recebia nada — sem uma linha em lugar nenhum dizendo
+ * isso. Quem descobria era o cliente ligando para perguntar da comida.
+ *
+ * Estes testes fixam as duas metades da correcao no ponto onde ela acontece:
+ * a decisao sai na resposta, e ela e verdadeira nos dois sentidos (o espelho
+ * com coordenada cria UMA corrida, e nao zero nem duas).
+ */
+
+type TicketRow = {
+  id: string;
+  tenantId: string;
+  branchId: string;
+  status: PublicOrderTicketStatus;
+  expiresAt: Date;
+  scheduledFor: Date | null;
+  channel: OrderChannel;
+  customerName: string;
+  customerPhone: string;
+  customerNote: string | null;
+  itemsSnapshot: unknown;
+  totalCents: number;
+  addressLabel: string | null;
+  addressDistrict: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  distanceMeters: number | null;
+  deliveryFeeCents: number;
+  orderId?: string | null;
+};
+
+const TENANT = 'tenant-1';
+const BRANCH = 'branch-1';
+const PRODUCT = 'produto-1';
+
+const USER = {
+  sub: 'operador-1',
+  tenantId: TENANT,
+  branchId: BRANCH,
+} as unknown as JwtPayload;
+
+function ticketDeEntrega(overrides: Partial<TicketRow> = {}): TicketRow {
+  return {
+    id: 'ticket-1',
+    tenantId: TENANT,
+    branchId: BRANCH,
+    status: PublicOrderTicketStatus.PENDING_REVIEW,
+    expiresAt: new Date(Date.now() + 3_600_000),
+    scheduledFor: null,
+    channel: OrderChannel.DELIVERY,
+    customerName: 'Cliente',
+    customerPhone: '11999990000',
+    customerNote: null,
+    itemsSnapshot: [
+      {
+        productId: PRODUCT,
+        name: 'Prato',
+        quantity: 1,
+        unitPriceCents: 2500,
+        note: null,
+      },
+    ],
+    totalCents: 3200,
+    addressLabel: 'Rua A, 100',
+    addressDistrict: 'Centro',
+    latitude: null,
+    longitude: null,
+    distanceMeters: 4200,
+    deliveryFeeCents: 700,
+    orderId: null,
+    ...overrides,
+  };
+}
+
+function harness(row: TicketRow, turnosAbertos = 1) {
+  const store = { row };
+  const entregas: Array<Record<string, unknown>> = [];
+  const eventos: Array<Record<string, unknown>> = [];
+
+  const prisma = {
+    publicOrderTicket: {
+      findFirst: () => Promise.resolve({ ...store.row }),
+      updateMany: ({ data }: { data: Partial<TicketRow> }) => {
+        store.row = { ...store.row, ...data };
+        return Promise.resolve({ count: 1 });
+      },
+    },
+    product: {
+      findMany: () =>
+        Promise.resolve([
+          { id: PRODUCT, priceCents: 2500, isActive: true, isAvailable: true },
+        ]),
+    },
+    shift: { count: () => Promise.resolve(turnosAbertos) },
+    branchSettings: {
+      findFirst: () => Promise.resolve({ publicStorePrepMinutesMax: 40 }),
+    },
+    paymentCharge: { updateMany: () => Promise.resolve({ count: 0 }) },
+    deliveryOrder: {
+      create: ({ data }: { data: Record<string, unknown> }) => {
+        entregas.push(data);
+        return Promise.resolve({ id: `entrega-${entregas.length}` });
+      },
+    },
+  };
+
+  const directOrders = {
+    create: jest.fn(
+      async (
+        _user: JwtPayload,
+        _input: unknown,
+        extend?: (tx: unknown, created: unknown) => Promise<unknown>,
+      ) => {
+        await extend?.(prisma, {
+          orderId: 'pedido-1',
+          code: 'P-001',
+          totalCents: 3200,
+          billId: null,
+          lines: [{ name: 'Prato', quantity: 1 }],
+        });
+        return { order: { id: 'pedido-1' } };
+      },
+    ),
+  };
+
+  const service = new PublicOrderInboxService(
+    prisma as unknown as PrismaService,
+    directOrders as unknown as DirectOrderService,
+    {
+      emitToBranch: (
+        _t: string,
+        _b: string,
+        evento: string,
+        corpo: Record<string, unknown>,
+      ) => {
+        eventos.push({ evento, ...corpo });
+      },
+    } as unknown as RealtimeService,
+    { create: () => Promise.resolve(undefined) } as unknown as AuditLogService,
+    {
+      refundSettledCharge: jest.fn(),
+      settleMigratedCharges: jest.fn().mockResolvedValue(undefined),
+    } as never,
+    { ticketRejectedByOperator: jest.fn() } as never,
+  );
+
+  return { service, store, entregas, eventos, directOrders };
+}
+
+describe('A1 — o aceite diz se a corrida nasceu', () => {
+  it('entrega SEM coordenada: aceita, materializa a comida e NAO cria corrida', async () => {
+    const { service, entregas, store } = harness(ticketDeEntrega());
+
+    const resultado = await service.accept(USER, 'ticket-1');
+
+    expect(resultado.deliveryCreated).toBe(false);
+    // A comida foi mesmo feita — a correcao nao e recusar o aceite, e avisar.
+    expect(store.row.status).toBe(PublicOrderTicketStatus.ACCEPTED);
+    expect(entregas).toHaveLength(0);
+  });
+
+  it('entrega COM coordenada: exatamente UMA corrida, com a taxa e a distancia do ticket', async () => {
+    const { service, entregas } = harness(
+      ticketDeEntrega({ latitude: -23.55, longitude: -46.63 }),
+    );
+
+    const resultado = await service.accept(USER, 'ticket-1');
+
+    expect(resultado.deliveryCreated).toBe(true);
+    expect(entregas).toHaveLength(1);
+    expect(entregas[0]).toMatchObject({
+      tenantId: TENANT,
+      branchId: BRANCH,
+      orderId: 'pedido-1',
+      latitude: -23.55,
+      longitude: -46.63,
+      deliveryFeeCents: 700,
+      // A distancia COBRADA atravessa do ticket para a corrida.
+      distanceMeters: 4200,
+      status: 'PENDING',
+    });
+  });
+
+  it('a taxa de entrega so entra na conta quando a corrida nasce', async () => {
+    // Sem corrida nao ha entrega a cobrar: uma linha "Taxa de entrega" numa
+    // conta que ninguem vai entregar e dinheiro cobrado por servico nao
+    // prestado, e o cliente descobre no papel.
+    const semCorrida = harness(ticketDeEntrega());
+    await semCorrida.service.accept(USER, 'ticket-1');
+    expect(semCorrida.directOrders.create.mock.calls[0][1]).toMatchObject({
+      extraFeeCents: 0,
+    });
+
+    const comCorrida = harness(
+      ticketDeEntrega({ latitude: -23.55, longitude: -46.63 }),
+    );
+    await comCorrida.service.accept(USER, 'ticket-1');
+    expect(comCorrida.directOrders.create.mock.calls[0][1]).toMatchObject({
+      extraFeeCents: 700,
+    });
+  });
+
+  it('a tela recebe a mesma decisao pelo tempo real, e nao so pela resposta', async () => {
+    // Quem aceitou ve pelo retorno; qualquer outro tablet da filial precisa do
+    // evento, senao o selo de "sem corrida" so aparece para uma pessoa.
+    const { service, eventos } = harness(ticketDeEntrega());
+
+    await service.accept(USER, 'ticket-1');
+
+    expect(eventos).toContainEqual(
+      expect.objectContaining({
+        evento: 'public_order.accepted',
+        deliveryCreated: false,
+      }),
+    );
+  });
+
+  it('retirada tambem devolve false, e ali isso nao significa nada', async () => {
+    const { service, entregas } = harness(
+      ticketDeEntrega({ channel: OrderChannel.TAKEAWAY, deliveryFeeCents: 0 }),
+    );
+
+    const resultado = await service.accept(USER, 'ticket-1');
+
+    expect(resultado.deliveryCreated).toBe(false);
+    expect(entregas).toHaveLength(0);
+  });
+
+  it('sem caixa aberto o aceite nao materializa nada (C1)', async () => {
+    // O turno deixou de ser a definicao de "loja aberta" e virou condicao de
+    // ACEITE: e aqui que nasce conta, e conta sem caixa aberto e dinheiro que
+    // ninguem consegue receber.
+    const { service, directOrders, store } = harness(ticketDeEntrega(), 0);
+
+    await expect(service.accept(USER, 'ticket-1')).rejects.toThrow(
+      /Abra o caixa/i,
+    );
+    expect(directOrders.create).not.toHaveBeenCalled();
+    expect(store.row.status).toBe(PublicOrderTicketStatus.PENDING_REVIEW);
+  });
+
+  it('agendado para depois da janela de preparo nao abre comanda (D2)', async () => {
+    // A mesma regra do canal do parceiro: nunca iniciar o preparo antes da
+    // hora. Tres horas a frente, com 40 min de preparo, ainda faltam mais de
+    // duas horas para o pedido entrar na fila.
+    const { service, directOrders } = harness(
+      ticketDeEntrega({
+        scheduledFor: new Date(Date.now() + 3 * 3_600_000),
+        expiresAt: new Date(Date.now() + 6 * 3_600_000),
+      }),
+    );
+
+    await expect(service.accept(USER, 'ticket-1')).rejects.toThrow(/agendado/i);
+    expect(directOrders.create).not.toHaveBeenCalled();
+  });
+
+  it('agendado DENTRO da janela de preparo pode ser aceito', async () => {
+    // 20 min a frente com 40 min de preparo: ja passou da hora de comecar.
+    const { service, directOrders } = harness(
+      ticketDeEntrega({
+        latitude: -23.55,
+        longitude: -46.63,
+        scheduledFor: new Date(Date.now() + 20 * 60_000),
+      }),
+    );
+
+    await expect(service.accept(USER, 'ticket-1')).resolves.toMatchObject({
+      deliveryCreated: true,
+    });
+    expect(directOrders.create).toHaveBeenCalledTimes(1);
+  });
+});

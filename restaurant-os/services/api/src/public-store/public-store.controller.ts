@@ -15,6 +15,11 @@ import {
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import {
+  OrderChannel,
+  PublicOrderPaymentIntent,
+  PublicOrderTicketStatus,
+} from '@prisma/client';
 import type { Response } from 'express';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
 import { PrismaService } from '../database/prisma.service';
@@ -29,6 +34,7 @@ import { PublicQuoteDto } from './dto/public-quote.dto';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import { PublicGeocodingService } from './public-geocoding.service';
 import { PublicMenuService } from './public-menu.service';
+import { projectPublicTracking } from './public-order-tracking';
 import { PublicOrderService, hashTrackingToken } from './public-order.service';
 import type { ResolvedStore } from './public-store-resolver.service';
 import { PublicStoreGuard } from './public-store.guard';
@@ -86,6 +92,8 @@ export class PublicStoreController {
         publicOrderAcceptsDelivery: true,
         publicOrderMaxTotalCents: true,
         publicOrderMaxItems: true,
+        publicOrderOnlinePixMode: true,
+        publicOrderPrepayAboveCents: true,
       },
     });
 
@@ -150,6 +158,25 @@ export class PublicStoreController {
       fulfillment: {
         pickup: settings?.publicOrderAcceptsPickup ?? false,
         delivery: settings?.publicOrderAcceptsDelivery ?? false,
+      },
+      /*
+       * PAGAR DENTRO DO SITE — a política da filial, não uma constante nossa.
+       *
+       * A tela não pode oferecer Pix online por conta própria: quem decide é a
+       * loja, e o modo mora em `BranchSettings`. Sem este campo o app teria de
+       * escolher entre nunca mostrar (e o recurso não existir para ninguém) ou
+       * mostrar sempre — e aí o cliente pagaria adiantado numa loja que não
+       * combinou isso com o provedor e não sabe conciliar.
+       *
+       * Minúsculas na fronteira de propósito: o enum do banco é NOSSO
+       * vocabulário e pode ganhar valores; o que a tela consome é um contrato
+       * pequeno e estável. `requiredAboveCents` viaja junto porque a exigência
+       * é por VALOR — a tela precisa dizer ao cliente por que as outras formas
+       * sumiram, e o número é a explicação.
+       */
+      onlinePayment: {
+        pix: (settings?.publicOrderOnlinePixMode ?? 'DISABLED').toLowerCase(),
+        requiredAboveCents: settings?.publicOrderPrepayAboveCents ?? 0,
       },
     };
   }
@@ -359,6 +386,21 @@ export class PublicStoreController {
    *
    * A resposta é mínima de propósito — sem endereço, sem telefone, sem nome do
    * entregador. O link circula em grupo de família.
+   *
+   * A JORNADA ATRAVESSA, O DOMÍNIO NÃO. Até aqui a rota projetava três campos e
+   * o cliente ficava parado em "aceito" para sempre: o pedido andava pelo KDS e
+   * pela Central e nada disso chegava a quem estava com fome — o passo mais
+   * ligado para a loja ("já saiu?") não tinha resposta na tela. Agora a rota lê
+   * o pedido interno e a corrida e traduz os dois num vocabulário de cliente,
+   * dentro de `public-order-tracking.ts`. A tradução mora lá, e não aqui, para
+   * que acrescentar um campo à resposta seja uma edição naquele tipo fechado —
+   * com o teste de conjunto exato do storefront em cima.
+   *
+   * TRÊS CONSULTAS SEPARADAS, e nenhum `include`: o guard de runtime do Prisma
+   * só inspeciona linhas de topo, então um registro trazido por travessia
+   * viajaria como filho e passaria direto pelo isolamento. Cruzar em memória
+   * custa dois ida-e-volta e é o que o gate de baseline zero deste módulo
+   * exige.
    */
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
@@ -379,17 +421,108 @@ export class PublicStoreController {
         branchId: store.branchId,
         trackingTokenHash: hashTrackingToken(trackingToken),
       },
-      select: { status: true, totalCents: true, createdAt: true },
+      select: {
+        id: true,
+        status: true,
+        channel: true,
+        totalCents: true,
+        createdAt: true,
+        reviewedAt: true,
+        rejectReason: true,
+        orderId: true,
+        paymentIntent: true,
+      },
     });
 
     // Token inexistente e token de outra loja devolvem o MESMO 404. Um 403
     // confirmaria que o pedido existe.
     if (!ticket) throw new NotFoundException('Pedido nao encontrado');
 
-    return {
-      status: ticket.status,
-      totalCents: ticket.totalCents,
-      placedAt: ticket.createdAt.toISOString(),
-    };
+    // Sem `orderId` não há pedido interno: o ticket ainda é intenção, e as duas
+    // consultas seguintes seriam ida-e-volta ao banco para não descobrir nada
+    // — na rota mais consultada do acompanhamento, que o cliente recarrega de
+    // 15 em 15 segundos enquanto espera.
+    const order = ticket.orderId
+      ? await this.prisma.order.findFirst({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            id: ticket.orderId,
+          },
+          select: { status: true },
+        })
+      : null;
+
+    // A corrida só é consultada onde ela pode existir. Retirada nunca cria
+    // `DeliveryOrder` (é o que o aceite prova), então perguntar seria pagar uma
+    // consulta por pedido de balcão para receber `null`.
+    const delivery =
+      ticket.orderId && ticket.channel === OrderChannel.DELIVERY
+        ? await this.prisma.deliveryOrder.findFirst({
+            where: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              orderId: ticket.orderId,
+            },
+            select: {
+              status: true,
+              promisedAt: true,
+              promisedDeadlineAt: true,
+            },
+          })
+        : null;
+
+    // A faixa de preparo só é lida quando ela é a fonte da janela: com promessa
+    // congelada na corrida (§A3), ela não decide nada, e antes do aceite não há
+    // promessa nenhuma para montar.
+    const needsPrepRange =
+      ticket.status === PublicOrderTicketStatus.ACCEPTED &&
+      !delivery?.promisedDeadlineAt;
+
+    const settings = needsPrepRange
+      ? await this.prisma.branchSettings.findFirst({
+          where: { tenantId: store.tenantId, branchId: store.branchId },
+          select: {
+            publicStorePrepMinutesMin: true,
+            publicStorePrepMinutesMax: true,
+          },
+        })
+      : null;
+
+    // A cobrança só é procurada onde ela pode existir: `PIX_ONLINE` é a única
+    // intenção que gera cobrança antes do aceite. Perguntar em todo pedido
+    // custaria uma consulta por consulta de acompanhamento — e a esmagadora
+    // maioria paga na entrega.
+    const charge =
+      ticket.paymentIntent === PublicOrderPaymentIntent.PIX_ONLINE
+        ? await this.prisma.paymentCharge.findFirst({
+            where: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              publicOrderTicketId: ticket.id,
+            },
+            // Só o que a tradução pública consome. `providerChargeId`, valor e
+            // `settleError` ficam do lado de dentro: o cliente precisa saber se
+            // pagou, não com que provedor a loja trabalha.
+            select: { status: true, paidAt: true },
+            orderBy: { createdAt: 'desc' },
+          })
+        : null;
+
+    return projectPublicTracking({
+      ticket,
+      order,
+      delivery,
+      charge,
+      // Os mesmos padrões do cabeçalho da loja: a tela promete 20–40 min
+      // quando a filial não configurou nada, e a janela do acompanhamento não
+      // pode prometer outra coisa.
+      prepMinutes: needsPrepRange
+        ? {
+            min: settings?.publicStorePrepMinutesMin ?? 20,
+            max: settings?.publicStorePrepMinutesMax ?? 40,
+          }
+        : null,
+    });
   }
 }

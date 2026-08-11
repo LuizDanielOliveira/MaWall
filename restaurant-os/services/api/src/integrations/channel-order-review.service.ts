@@ -29,6 +29,7 @@ import { StockService } from '../inventory/stock.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { AdapterRegistryService } from './adapter-registry.service';
 import type { AwaitingChannelOrderSort } from './dto/awaiting-channel-orders-query.dto';
+import { openChannelBillWithin, planChannelBill } from './channel-bill';
 import {
   extractChannelDelivery,
   preparationStartsInFuture,
@@ -511,6 +512,16 @@ export class ChannelOrderReviewService {
         );
       }
 
+      // A CONTA, quando a matriz concede faturamento. Na MESMA transacao pelo
+      // mesmo motivo da entrega logo abaixo: uma conta gravada depois existe
+      // numa janela em que o aceite pode ter revertido, e o fechamento do dia
+      // passaria a somar uma venda que nao aconteceu.
+      await this.openChannelBill(
+        tx,
+        { tenantId: user.tenantId, branchId },
+        order,
+      );
+
       // Entrega na MESMA transacao do aceite, como o link publico faz: o caso
       // ruim do contrario e o pior possivel — comida na cozinha e nada na
       // Central de Rotas, que ninguem descobre ate o cliente ligar.
@@ -643,6 +654,9 @@ export class ChannelOrderReviewService {
             orderTiming: true,
             scheduledTo: true,
             preparationStartAt: true,
+            // Ver `loadAwaiting`: a conta do canal nasce destes dois.
+            prepaid: true,
+            deliveryFeeCents: true,
             connection: {
               select: {
                 authorityPolicies: {
@@ -661,6 +675,7 @@ export class ChannelOrderReviewService {
             id: true,
             kitchenStationId: true,
             quantity: true,
+            unitPriceCents: true,
             // Marca de baixa ja feita: idem, evita reprocessar todo ciclo.
             stockConsumedAt: true,
             product: { select: { name: true } },
@@ -762,6 +777,10 @@ export class ChannelOrderReviewService {
         });
       }
 
+      // A conta, se a matriz conceder. Mesma transacao, mesmo motivo do
+      // aceite humano.
+      await this.openChannelBill(tx, { tenantId, branchId }, order);
+
       // SEM enqueueProviderCommand de proposito: o ACCEPT veio DO parceiro.
       // Devolver um ACCEPT_ORDER ecoaria a confirmacao que ja aconteceu la.
 
@@ -853,6 +872,9 @@ export class ChannelOrderReviewService {
             orderTiming: true,
             scheduledTo: true,
             preparationStartAt: true,
+            // Ver `loadAwaiting`: a conta do canal nasce destes dois.
+            prepaid: true,
+            deliveryFeeCents: true,
             connection: {
               select: {
                 // O gate mora na CONFIG da conexao deste pedido — nao num
@@ -872,6 +894,7 @@ export class ChannelOrderReviewService {
             id: true,
             kitchenStationId: true,
             quantity: true,
+            unitPriceCents: true,
             product: { select: { name: true } },
           },
         },
@@ -970,6 +993,10 @@ export class ChannelOrderReviewService {
           },
         });
       }
+
+      // A conta, se a matriz conceder. Mesma transacao, mesmo motivo do
+      // aceite humano.
+      await this.openChannelBill(tx, { tenantId, branchId }, order);
 
       // A DIFERENCA deliberada para o CFM: aqui a confirmacao e NOSSA e o
       // parceiro ainda espera o accept — o comando volta. Idempotente pela
@@ -2442,6 +2469,12 @@ export class ChannelOrderReviewService {
             orderTiming: true,
             scheduledTo: true,
             preparationStartAt: true,
+            // Congelados na materializacao e lidos aqui porque a CONTA depende
+            // dos dois: `prepaid` decide se ha o que receber na porta e a taxa
+            // do parceiro e a linha que faz o total da conta bater com o que o
+            // cliente pagou no marketplace.
+            prepaid: true,
+            deliveryFeeCents: true,
             // Política do PEDIDO: é ela que diz se esta conexão pode produzir
             // efeito de estoque. Sem carregar aqui, o aceite baixaria estoque
             // de um espelho — movimento sem venda que ninguém pediu.
@@ -2460,6 +2493,10 @@ export class ChannelOrderReviewService {
             id: true,
             kitchenStationId: true,
             quantity: true,
+            // Preco da LINHA, nao do cardapio de agora: a conta do canal
+            // precisa somar o que foi vendido, e o produto pode ter mudado de
+            // preco entre a chegada do pedido e o aceite.
+            unitPriceCents: true,
             product: { select: { name: true } },
           },
         },
@@ -2622,6 +2659,74 @@ export class ChannelOrderReviewService {
     const policy =
       order.channelLink?.connection?.authorityPolicies?.[0] ?? null;
     return resolveAuthority(policy).mayCreateKitchenTickets;
+  }
+
+  /**
+   * A conexao deste pedido pode abrir CONTA aqui?
+   *
+   * Mesma delegacao (e mesmo motivo) das duas acima. O outro ponto que abre
+   * conta de canal (`writeChannelOrder`, para o pedido que ja nasce
+   * comprometido no parceiro) consulta a mesma matriz — se o aceite nao
+   * consultasse, conceder faturamento a uma conexao produziria conta por um
+   * caminho e nao pelo outro, e a venda do canal apareceria no fechamento do
+   * dia dependendo de quem confirmou o pedido primeiro.
+   */
+  private mayCreateBilling(order: {
+    channelLink: {
+      connection?: { authorityPolicies?: AuthorityPolicyRow[] } | null;
+    } | null;
+  }) {
+    const policy =
+      order.channelLink?.connection?.authorityPolicies?.[0] ?? null;
+    return resolveAuthority(policy).mayCreateBilling;
+  }
+
+  /**
+   * A conta do pedido de canal, na transacao do aceite.
+   *
+   * Um metodo so para os TRES aceites: humano, automatico e CFM do parceiro.
+   * Tres copias divergiriam na primeira correcao — e a que ficasse para tras
+   * seria descoberta pelo dono, no fechamento do mes, como venda faltando.
+   */
+  private async openChannelBill(
+    tx: Prisma.TransactionClient,
+    scope: { tenantId: string; branchId: string },
+    order: {
+      id: string;
+      channel: OrderChannel;
+      totalCents: number | null;
+      channelLink: {
+        prepaid?: boolean | null;
+        deliveryFeeCents?: number | null;
+        connection?: { authorityPolicies?: AuthorityPolicyRow[] } | null;
+      } | null;
+      items: Array<{
+        id: string;
+        quantity: number;
+        unitPriceCents: number;
+        product: { name: string };
+      }>;
+    },
+  ) {
+    if (!this.mayCreateBilling(order)) return;
+    await openChannelBillWithin(tx, scope, {
+      orderId: order.id,
+      channel: order.channel,
+      // Congelado no vinculo pela materializacao. `undefined` (vinculo sem a
+      // coluna) cai em `null`, que `openChannelBillWithin` trata como "nao
+      // sei" e recusa a conta — nunca como "a receber".
+      prepaid: order.channelLink?.prepaid ?? null,
+      plan: planChannelBill({
+        items: order.items.map((item) => ({
+          orderItemId: item.id,
+          nameSnapshot: item.product.name,
+          quantity: item.quantity,
+          unitPriceCents: item.unitPriceCents,
+        })),
+        deliveryFeeCents: order.channelLink?.deliveryFeeCents ?? null,
+        orderTotalCents: order.totalCents ?? 0,
+      }),
+    });
   }
 
   private requireBranch(user: JwtPayload) {

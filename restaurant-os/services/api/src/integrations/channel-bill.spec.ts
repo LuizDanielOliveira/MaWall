@@ -1,0 +1,213 @@
+import { BillStatus, OrderChannel } from '@prisma/client';
+import {
+  openChannelBillWithin,
+  planChannelBill,
+  type ChannelBillLine,
+} from './channel-bill';
+
+/**
+ * As DUAS invariantes que o resto do sistema exige de toda `Bill`:
+ *
+ *   subtotal = SOMA das linhas
+ *   total    = subtotal + taxa de servico - desconto
+ *
+ * Sao as mesmas que `recalculateBill` recomputa e que o laudo
+ * `bills_integrity` confere. Uma conta de canal que as quebre aparece no
+ * relatorio de reconciliacao do dono como divergencia, sem dizer de onde veio —
+ * e a venda de canal e justamente a que ele menos consegue conferir a mao.
+ */
+function expectInvariants(plan: ReturnType<typeof planChannelBill>) {
+  const soma = plan.lines.reduce(
+    (total, line) => total + line.unitPriceCents * line.quantity,
+    0,
+  );
+  expect(soma).toBe(plan.subtotalCents);
+  expect(plan.subtotalCents - plan.discountCents).toBe(plan.totalCents);
+}
+
+const ITEM: ChannelBillLine = {
+  orderItemId: 'item-1',
+  nameSnapshot: 'Prato',
+  quantity: 2,
+  unitPriceCents: 1_500,
+};
+
+describe('planChannelBill', () => {
+  it('taxa de entrega vira LINHA e o total continua sendo o do parceiro', () => {
+    const plan = planChannelBill({
+      items: [ITEM],
+      deliveryFeeCents: 900,
+      orderTotalCents: 3_900,
+    });
+
+    expectInvariants(plan);
+    expect(plan.totalCents).toBe(3_900);
+    expect(plan.discountCents).toBe(0);
+    expect(plan.lines.map((line) => line.nameSnapshot)).toEqual([
+      'Prato',
+      'Taxa de entrega',
+    ]);
+  });
+
+  it('taxa MAIOR que a sobra e cortada na sobra: nada de desconto fantasma', () => {
+    // O parceiro declara taxa de R$ 20 e cobra do cliente so R$ 5 a mais que os
+    // itens (o resto ele absorveu). Levar a taxa inteira para a conta obrigaria
+    // um desconto de R$ 15 que ninguem deu, so para a aritmetica fechar.
+    const plan = planChannelBill({
+      items: [ITEM],
+      deliveryFeeCents: 2_000,
+      orderTotalCents: 3_500,
+    });
+
+    expectInvariants(plan);
+    expect(plan.discountCents).toBe(0);
+    expect(plan.lines).toHaveLength(2);
+    expect(plan.lines[1]).toMatchObject({
+      nameSnapshot: 'Taxa de entrega',
+      unitPriceCents: 500,
+    });
+  });
+
+  it('sobra que a taxa nao explica vira UMA linha generica, nao taxa inflada', () => {
+    const plan = planChannelBill({
+      items: [ITEM],
+      deliveryFeeCents: 500,
+      orderTotalCents: 4_200,
+    });
+
+    expectInvariants(plan);
+    expect(plan.lines.map((line) => line.nameSnapshot)).toEqual([
+      'Prato',
+      'Taxa de entrega',
+      'Outros valores do canal',
+    ]);
+    expect(plan.lines[2].unitPriceCents).toBe(700);
+  });
+
+  it('cupom do marketplace (total MENOR que os itens) vira desconto', () => {
+    const plan = planChannelBill({
+      items: [ITEM],
+      deliveryFeeCents: 900,
+      orderTotalCents: 2_000,
+    });
+
+    expectInvariants(plan);
+    // A taxa NAO entra: nao ha sobra para ela cobrir, e uma linha de taxa aqui
+    // so aumentaria o desconto pelo mesmo valor — barulho nos dois lados.
+    expect(plan.lines).toHaveLength(1);
+    expect(plan.subtotalCents).toBe(3_000);
+    expect(plan.discountCents).toBe(1_000);
+    expect(plan.totalCents).toBe(2_000);
+  });
+
+  it('taxa NAO informada (null) nao vira zero silencioso nem quebra a conta', () => {
+    const plan = planChannelBill({
+      items: [ITEM],
+      deliveryFeeCents: null,
+      orderTotalCents: 3_400,
+    });
+
+    expectInvariants(plan);
+    expect(plan.lines.map((line) => line.nameSnapshot)).toEqual([
+      'Prato',
+      'Outros valores do canal',
+    ]);
+  });
+});
+
+type Args = Record<string, unknown>;
+
+function billTx() {
+  const billCreates: Array<{ data: Args }> = [];
+  const billItemRows: Args[] = [];
+  const tx = {
+    bill: {
+      create: jest.fn((args: { data: Args }) => {
+        billCreates.push(args);
+        return Promise.resolve({ id: 'bill-1' });
+      }),
+    },
+    billItem: {
+      createMany: jest.fn((args: { data: Args[] }) => {
+        for (const row of args.data) billItemRows.push(row);
+        return Promise.resolve({ count: args.data.length });
+      }),
+    },
+  };
+  return { tx, billCreates, billItemRows };
+}
+
+const SCOPE = { tenantId: 'tenant-1', branchId: 'branch-1' };
+
+describe('openChannelBillWithin', () => {
+  const plan = planChannelBill({
+    items: [ITEM],
+    deliveryFeeCents: 900,
+    orderTotalCents: 3_900,
+  });
+
+  it('pedido A RECEBER nasce PAYMENT_REQUESTED, com escopo de tenant em tudo', async () => {
+    const h = billTx();
+
+    const billId = await openChannelBillWithin(h.tx as never, SCOPE, {
+      orderId: 'order-1',
+      channel: OrderChannel.DELIVERY,
+      prepaid: false,
+      plan,
+    });
+
+    expect(billId).toBe('bill-1');
+    expect(h.billCreates[0].data).toMatchObject({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+      tableSessionId: null,
+      status: BillStatus.PAYMENT_REQUESTED,
+      serviceFeeCents: 0,
+      totalCents: 3_900,
+    });
+    expect(h.billItemRows).toHaveLength(2);
+    expect(h.billItemRows.every((row) => row.tenantId === 'tenant-1')).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ['PRE-PAGO no marketplace', true],
+    ['pagamento NAO informado pelo parceiro', null],
+  ])('%s nao abre conta nenhuma', async (_caso, prepaid) => {
+    // Abrir a conta com saldo em aberto faria `completeDelivery` exigir forma
+    // de pagamento e caixa aberto — e o entregador cobraria na porta um
+    // dinheiro que o aplicativo ja cobrou. Recusar e o lado seguro.
+    const h = billTx();
+
+    const billId = await openChannelBillWithin(h.tx as never, SCOPE, {
+      orderId: 'order-1',
+      channel: OrderChannel.DELIVERY,
+      prepaid,
+      plan,
+    });
+
+    expect(billId).toBeNull();
+    expect(h.billCreates).toHaveLength(0);
+    expect(h.billItemRows).toHaveLength(0);
+  });
+
+  it('conta de valor ZERO nao nasce: nao ha o que receber nem o que fechar', async () => {
+    const h = billTx();
+
+    const billId = await openChannelBillWithin(h.tx as never, SCOPE, {
+      orderId: 'order-1',
+      channel: OrderChannel.DELIVERY,
+      prepaid: false,
+      plan: planChannelBill({
+        items: [],
+        deliveryFeeCents: null,
+        orderTotalCents: 0,
+      }),
+    });
+
+    expect(billId).toBeNull();
+    expect(h.billCreates).toHaveLength(0);
+  });
+});

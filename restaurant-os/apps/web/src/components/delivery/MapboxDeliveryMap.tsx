@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { DeliveryCourier, DeliveryDto, DeliveryZone } from "../../lib/api";
 import {
@@ -12,6 +12,7 @@ import {
   type MapboxMap,
   type MapboxMarker,
 } from "../../lib/mapbox-gl-loader";
+import type { ReachabilityFeature } from "./delivery-reachability";
 import {
   STATUS_META,
   brl,
@@ -67,6 +68,21 @@ interface MapboxDeliveryMapProps {
   clockOffsetMs: number;
   simSpeed: number;
   reduceMotion: boolean;
+  /**
+   * F13(a). Chamado UMA vez quando este motor nao consegue operar: o script do
+   * CDN nao veio (rede da loja, bloqueio corporativo, CDN fora) ou o estilo
+   * nunca carregou. O pai troca para o Leaflet — sem isto o operador perde o
+   * mapa inteiro no meio do despacho e a unica saida seria remover a variavel
+   * de ambiente do servidor.
+   */
+  onFail?: () => void;
+  /**
+   * F13(b). Contornos de alcance REAL (isochrone), do maior para o menor. O
+   * circulo de raio fixo ignora rio, ponte, viaduto e mao unica; estes
+   * poligonos sao a area que o entregador de fato cobre no tempo. `null` = a
+   * camada esta desligada ou indisponivel — nunca desenhamos "quase certo".
+   */
+  reachability?: ReachabilityFeature[] | null;
 }
 
 interface MarkerHandle {
@@ -126,6 +142,9 @@ const MAP_KIND_STYLE: Record<MapKind, string> = {
 const ZONES_SOURCE = "rd-zones";
 const ZONES_FILL = "rd-zones-fill";
 const ZONES_LINE = "rd-zones-line";
+const REACH_SOURCE = "rd-reach";
+const REACH_FILL = "rd-reach-fill";
+const REACH_LINE = "rd-reach-line";
 const PREVIEW_SOURCE = "rd-preview";
 const PREVIEW_HALO = "rd-preview-halo";
 const PREVIEW_LINE = "rd-preview-line";
@@ -337,6 +356,8 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
       clockOffsetMs,
       simSpeed,
       reduceMotion,
+      onFail,
+      reachability = null,
     },
     ref,
   ) {
@@ -360,10 +381,24 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
     const onSelectRef = useRef(onSelect);
     const mapKindRef = useRef(mapKind);
     const activeStyleRef = useRef(MAP_KIND_STYLE[mapKind]);
+    const lastReachSignature = useRef("");
+    // F13(a): a desistencia e IRREVERSIVEL na vida da tela. Se o pai pudesse
+    // voltar para o Mapbox a cada refetch, uma CDN intermitente ficaria
+    // trocando o motor debaixo do dedo do operador no meio do despacho.
+    const failedRef = useRef(false);
+    const onFailRef = useRef(onFail);
     useEffect(() => { clockOffsetRef.current = clockOffsetMs; }, [clockOffsetMs]);
     useEffect(() => { simSpeedRef.current = simSpeed; }, [simSpeed]);
     useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
     useEffect(() => { mapKindRef.current = mapKind; }, [mapKind]);
+    useEffect(() => { onFailRef.current = onFail; }, [onFail]);
+
+    const giveUp = useCallback(() => {
+      if (failedRef.current) return;
+      failedRef.current = true;
+      setLoadFailed(true);
+      onFailRef.current?.();
+    }, []);
 
     const originLat = origin.lat;
     const originLng = origin.lng;
@@ -374,17 +409,16 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
       loadMapboxGl(token).then(
         (loaded) => {
           if (disposed) return;
-          setLoadFailed(false);
           setGl(loaded);
         },
         () => {
-          if (!disposed) setLoadFailed(true);
+          if (!disposed) giveUp();
         },
       );
       return () => {
         disposed = true;
       };
-    }, [token]);
+    }, [token, giveUp]);
 
     // Mesmo gatilho de tema que invalida o cache da deliveryPalette.
     useEffect(() => {
@@ -418,14 +452,39 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
         // Cross-fade curto dos tiles: percebido como carregamento mais rapido.
         fadeDuration: 150,
       });
+      /**
+       * F13(a) — o script pode vir do cache e o ESTILO nao vir.
+       *
+       * Bloqueio corporativo de `api.mapbox.com`, proxy da loja e token publico
+       * recusado (403) produzem o mesmo quadro: `mapbox-gl.js` na memoria, Map
+       * criado, e nenhum `style.load` — tela cinza no meio do despacho. Duas
+       * redes de seguranca, ambas com prazo: um erro antes do estilo encurta a
+       * espera para 1,5 s (erro nessa fase quase nunca e tile faltando), e um
+       * teto de 8 s cobre o caso em que a requisicao do estilo nem responde.
+       */
+      const styleLoaded = { done: false };
+      let errorGrace = 0;
+      const watchdog = window.setTimeout(() => {
+        if (!styleLoaded.done) giveUp();
+      }, 8_000);
+      created.on("error", () => {
+        if (styleLoaded.done || errorGrace) return;
+        errorGrace = window.setTimeout(() => {
+          if (!styleLoaded.done) giveUp();
+        }, 1_500);
+      });
       // style.load dispara a CADA setStyle (troca de tipo de mapa): sources e
       // layers proprios morrem com o estilo antigo — purga os registros para o
       // reconcile reconstruir tudo, e reaplica a config do tipo atual.
       created.on("style.load", () => {
+        styleLoaded.done = true;
+        window.clearTimeout(watchdog);
+        window.clearTimeout(errorGrace);
         applyMapKindConfig(created, mapKindRef.current);
         for (const [, entry] of mountedVehicles) removeVehicleEntry(created, entry);
         mountedVehicles.clear();
         lastZonesSignature.current = "";
+        lastReachSignature.current = "";
         setStyleReady(true);
       });
       /**
@@ -443,6 +502,8 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
       resizeObserver.observe(canvas);
       setMap(created);
       return () => {
+        window.clearTimeout(watchdog);
+        window.clearTimeout(errorGrace);
         resizeObserver.disconnect();
         setMap(null);
         setStyleReady(false);
@@ -454,12 +515,13 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
         originShape.current?.marker.destroy();
         originShape.current = null;
         lastZonesSignature.current = "";
+        lastReachSignature.current = "";
         previewFitSignature.current = "";
         lastFitSignature.current = "";
         created.remove();
         canvas.remove();
       };
-    }, [gl, originLat, originLng]);
+    }, [gl, originLat, originLng, giveUp]);
 
     // Tema + tipo de mapa: operacional<->foco e so setConfigProperty (nada e
     // recriado); satelite troca o style (setStyle) e o style.load acima purga
@@ -507,6 +569,29 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
       if (zonesSource && lastZonesSignature.current !== zonesSignature) {
         lastZonesSignature.current = zonesSignature;
         zonesSource.setData({ type: "FeatureCollection", features: zoneFeatures });
+      }
+
+      // --- ALCANCE REAL (isochrone). Vem pronto do pai, ja ordenado do maior
+      // contorno para o menor, porque desenhar o de 30 min por cima do de 10
+      // esconderia justamente a area que da para atender rapido. A cor sai da
+      // MESMA paleta de zonas para o operador nao ler duas linguagens de cor.
+      ensureReachLayers(map);
+      const reachFeatures: GeoFeature[] = [];
+      let reachSignature = "";
+      (reachability ?? []).forEach((feature, index) => {
+        const minutes = feature.properties?.contour ?? 0;
+        const color = palette.zones[index % palette.zones.length];
+        reachSignature += `${minutes}:${color}|`;
+        reachFeatures.push({
+          type: "Feature",
+          geometry: feature.geometry,
+          properties: { color, minutes },
+        });
+      });
+      const reachSource = map.getSource(REACH_SOURCE);
+      if (reachSource && lastReachSignature.current !== reachSignature) {
+        lastReachSignature.current = reachSignature;
+        reachSource.setData({ type: "FeatureCollection", features: reachFeatures });
       }
 
       const boundsPoints: LngLatLike[] = [[originLng, originLat]];
@@ -695,7 +780,7 @@ export const MapboxDeliveryMap = forwardRef<MapboxDeliveryMapHandle, MapboxDeliv
           map.jumpTo({ center: [originLng, originLat], zoom: 14 });
         }
       }
-    }, [map, gl, styleReady, deliveries, couriers, courierColor, zones, maxKm, showDelivered, showZones, originLat, originLng, theme, t]);
+    }, [map, gl, styleReady, deliveries, couriers, courierColor, zones, maxKm, showDelivered, showZones, reachability, originLat, originLng, theme, t]);
 
     // --- PREVIEW da opcao de rota destacada no planner (halo + traco + fluxo).
     useEffect(() => {
@@ -852,6 +937,30 @@ function ensureZoneLayers(map: MapboxMap): void {
     slot: "bottom",
     layout: { "line-cap": "round", "line-join": "round" },
     paint: { "line-color": ["get", "color"], "line-opacity": 0.5, "line-width": 1.5, "line-dasharray": [2, 2] },
+  });
+}
+
+/**
+ * F13(b) — camada do alcance real. Fica no slot "bottom", junto das zonas, para
+ * nunca cobrir pin, rota ou veiculo: e contexto de decisao, nao operacao.
+ */
+function ensureReachLayers(map: MapboxMap): void {
+  if (map.getSource(REACH_SOURCE)) return;
+  map.addSource(REACH_SOURCE, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({
+    id: REACH_FILL,
+    type: "fill",
+    source: REACH_SOURCE,
+    slot: "bottom",
+    paint: { "fill-color": ["get", "color"], "fill-opacity": 0.1 },
+  });
+  map.addLayer({
+    id: REACH_LINE,
+    type: "line",
+    source: REACH_SOURCE,
+    slot: "bottom",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": ["get", "color"], "line-opacity": 0.75, "line-width": 2 },
   });
 }
 

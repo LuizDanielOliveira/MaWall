@@ -1,10 +1,23 @@
-import { Body, Controller, Get, Put, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Put,
+  UseGuards,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import {
+  OpeningExceptionDto,
+  PauseStorefrontDto,
+  ReplaceOpeningHoursDto,
+} from './dto/opening-hours.dto';
 import { UpdateStorefrontDto } from './dto/update-storefront.dto';
 import { StorefrontAdminService } from './storefront-admin.service';
 
@@ -43,5 +56,61 @@ export class StorefrontAdminController {
   @Put()
   update(@CurrentUser() user: JwtPayload, @Body() dto: UpdateStorefrontDto) {
     return this.storefront.update(user, dto);
+  }
+
+  /*
+   * HORARIO DE FUNCIONAMENTO (C1) — rotas AUTENTICADAS, e nao publicas.
+   *
+   * Nenhuma delas entra em `EXPECTED_PUBLIC_ROUTES`: todas herdam
+   * `JwtAuthGuard` + `PermissionGuard` e exigem `branch.manage`, a mesma
+   * permissao do resto desta tela. O lado anonimo desta frente e um so — o
+   * `GET /public/v1/s/:slug/status`, que ja existe e nao muda de assinatura.
+   */
+
+  @RequirePermissions('branch.manage')
+  @Get('opening-hours')
+  openingHours(@CurrentUser() user: JwtPayload) {
+    return this.storefront.openingHours(user);
+  }
+
+  /** A semana INTEIRA de uma vez. Ver `replaceOpeningHours`. */
+  @RequirePermissions('branch.manage')
+  @Put('opening-hours')
+  replaceOpeningHours(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: ReplaceOpeningHoursDto,
+  ) {
+    return this.storefront.replaceOpeningHours(user, dto.windows);
+  }
+
+  @RequirePermissions('branch.manage')
+  @Put('opening-exceptions')
+  upsertOpeningException(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: OpeningExceptionDto,
+  ) {
+    return this.storefront.upsertOpeningException(user, dto);
+  }
+
+  @RequirePermissions('branch.manage')
+  @Delete('opening-exceptions/:date')
+  removeOpeningException(
+    @CurrentUser() user: JwtPayload,
+    @Param('date') date: string,
+  ) {
+    return this.storefront.removeOpeningException(user, date);
+  }
+
+  /**
+   * Pausar e despausar pelo MESMO endpoint (`minutes: 0` despausa).
+   *
+   * Duas rotas para os dois sentidos abririam a chance de a tela chamar uma e
+   * nao a outra, e "pausada para sempre" e o unico estado que este botao nao
+   * pode produzir.
+   */
+  @RequirePermissions('branch.manage')
+  @Put('pause')
+  pause(@CurrentUser() user: JwtPayload, @Body() dto: PauseStorefrontDto) {
+    return this.storefront.pausePublicStore(user, dto.minutes, dto.reason);
   }
 }

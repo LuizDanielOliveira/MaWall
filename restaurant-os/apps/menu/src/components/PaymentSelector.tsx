@@ -1,63 +1,41 @@
 import type { PaymentIntent } from '../api';
 import { money, parseMoneyToCents } from '../format';
+import { paymentCardsFor, type OnlinePixPolicy } from '../state/online-payment';
 import { t } from '../strings';
 
 /**
  * COMO O CLIENTE VAI PAGAR.
  *
- * Cards de seleção, não três botões iguais. A diferença importa: "Dinheiro" e
+ * Cards de seleção, não botões iguais. A diferença importa: "Dinheiro" e
  * "Cartão na entrega" não são a mesma decisão — um exige pensar em troco, o
  * outro não exige nada — e botões idênticos escondem isso.
  *
- * As três formas são as que o backend aceita hoje
- * (`PublicOrderPaymentIntent`). Nenhuma delas cobra online: o pagamento
- * acontece na retirada ou na entrega, e a tela diz isso em vez de sugerir um
- * checkout com cartão que não existe.
+ * QUAIS FORMAS APARECEM É DECISÃO DA LOJA, não desta tela. Três delas pagam na
+ * entrega ou na retirada e existem sempre; o Pix dentro do site só existe onde
+ * a filial habilitou, e vira a única quando ela exige pré-pagamento acima de um
+ * valor. A regra inteira mora em `state/online-payment.ts` — pura e testada,
+ * porque mostrar um pagamento online que o servidor vai recusar faz o cliente
+ * achar que resolveu o pagamento quando não resolveu.
  */
-
-/**
- * Os nomes internos do enum dizem `ON_DELIVERY`, mas a MODALIDADE decide o que
- * o cliente lê. Numa retirada, "Cartão na entrega" promete um entregador que
- * não vai sair — e o cliente fica esperando em casa. O `intent` enviado ao
- * servidor continua o mesmo; muda só a palavra na tela.
- */
-function optionsFor(pickup: boolean): Array<{
-  intent: PaymentIntent;
-  label: string;
-  hint: string;
-  glyph: 'cash' | 'card' | 'pix';
-}> {
-  return [
-    {
-      intent: 'CASH_ON_DELIVERY',
-      label: t.payment.cash,
-      hint: pickup ? t.payment.atPickup : t.payment.cashHint,
-      glyph: 'cash',
-    },
-    {
-      intent: 'CARD_ON_DELIVERY',
-      label: pickup ? t.payment.cardPickup : t.payment.card,
-      hint: pickup ? t.payment.atPickup : t.payment.cardHint,
-      glyph: 'card',
-    },
-    {
-      intent: 'PIX_ON_DELIVERY',
-      label: pickup ? t.payment.pixPickup : t.payment.pix,
-      hint: pickup ? t.payment.atPickup : t.payment.pixHint,
-      glyph: 'pix',
-    },
-  ];
-}
 
 export function PaymentSelector({
   value,
   onChange,
   pickup,
+  online,
+  currency,
 }: {
   value: PaymentIntent | null;
   onChange: (intent: PaymentIntent) => void;
   pickup: boolean;
+  online: OnlinePixPolicy;
+  currency: string;
 }) {
+  // A lista vem PRONTA do módulo puro: este componente não descreve cartão
+  // nenhum, e é isso que faz o conjunto de formas de pagamento ser provável por
+  // comando numa loja que não tem renderizador de DOM nos testes.
+  const options = paymentCardsFor(online, pickup);
+
   return (
     <fieldset className="shop-pay">
       {/* O `fieldset` PRECISA de `legend` para o leitor de tela agrupar os
@@ -65,8 +43,18 @@ export function PaymentSelector({
           e os dois juntos apareciam como "Como você vai pagar" duas vezes.
           Fica só para quem ouve. */}
       <legend className="shop-sr">{t.payment.title}</legend>
+
+      {/* UMA FRASE, e antes dos cards: sem ela o cliente que já pagava em
+          dinheiro nesta loja abre o checkout, não encontra a opção e conclui
+          que a página quebrou. */}
+      {online.mandatory ? (
+        <p className="shop-note" role="note">
+          {t.payment.prepayRequired(money(online.thresholdCents, currency))}
+        </p>
+      ) : null}
+
       <div className="shop-pay__grid">
-        {optionsFor(pickup).map((option) => {
+        {options.map((option) => {
           const selected = value === option.intent;
           return (
             <label

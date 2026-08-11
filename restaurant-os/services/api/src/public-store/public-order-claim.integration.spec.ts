@@ -8,7 +8,13 @@ import {
 } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
+import { BillsService } from '../bills/bills.service';
+import { CashWalletService } from '../cash-registers/cash-wallet.service';
 import { PrismaService } from '../database/prisma.service';
+import { MetricsService } from '../observability/metrics.service';
+import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
+import { PagSeguroClient } from '../payments/pagseguro.client';
+import { PaymentChargesService } from '../payments/payment-charges.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { DomainEventsService } from '../domain-events/domain-events.service';
 import { StockService } from '../inventory/stock.service';
@@ -57,8 +63,12 @@ describe('aceite do ticket publico sob corrida', () => {
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
-    const schema = process.env.TEST_DATABASE_SCHEMA;
-    if (!databaseUrl || !schema || !/^mawall_test_[a-z0-9_]+$/i.test(schema)) {
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !databaseUrl ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
       throw new Error('Disposable test database context is required');
     }
     config = configService(databaseUrl);
@@ -459,6 +469,30 @@ function buildInbox(
     gate ? gatedDirectOrders(directOrders, gate) : directOrders,
     emitter,
     audit,
+    // COBRANCA E SINAIS SAO OBRIGATORIOS, e o compilador nao avisa aqui.
+    //
+    // `ts-jest` roda em `isolatedModules`: transpila sem checar tipo, entao um
+    // argumento faltando nao vira erro de compilacao — vira `undefined` e
+    // explode em runtime, dentro da transacao, com uma mensagem que aponta para
+    // o servico e nao para este arquivo. Ja custou tres investigacoes.
+    //
+    // Sao os objetos de PRODUCAO de proposito: um duble com `jest.fn()` faria
+    // esta corrida passar por um caminho mais curto que o real, e o que esta
+    // suite prova e exatamente o comportamento sob concorrencia.
+    new PaymentChargesService(
+      prisma,
+      new PagSeguroClient(config),
+      new BillsService(
+        prisma,
+        audit,
+        emitter,
+        settings,
+        stock,
+        new CashWalletService(prisma, audit, emitter),
+        events,
+      ),
+    ),
+    new PublicStorefrontSignalsService(new MetricsService()),
   );
 }
 

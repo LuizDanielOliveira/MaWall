@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -13,13 +13,17 @@ import {
   CreditCard,
   Eye,
   EyeOff,
+  Crosshair,
   Layers3,
   LocateFixed,
+  MessageCircle,
   Navigation,
   PackageCheck,
   RotateCcw,
   Route as RouteIcon,
+  Search,
   Sparkles,
+  Timer,
   TriangleAlert,
   Truck,
   UserPlus,
@@ -37,6 +41,16 @@ import {
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { CourierOperationsModal } from "./CourierOperationsModal";
 import { IfoodDriverModal } from "./IfoodDriverModal";
+import { joinNoticeLines, whatsAppNoticeHref } from "./customer-notice.js";
+import {
+  fetchDeliveryReachability,
+  sortReachabilityFeatures,
+} from "./delivery-reachability";
+import {
+  summarizeBatchAssign,
+  triageDeliveries,
+  type DeliverySort,
+} from "./delivery-triage.js";
 import {
   MapboxDeliveryMap,
   type MapboxDeliveryMapHandle,
@@ -71,7 +85,29 @@ import "./delivery-v2.css";
  * globo, luz por tema); sem token, o Leaflet + CartoDB abaixo segue como
  * fallback permanente. Paleta, markup dos marcadores e geometria da simulacao
  * vivem em geo-sim.ts e valem para os dois. Todos os effects Leaflet ficam
- * inertes sob o Mapbox (guard mapboxToken no topo de cada um).
+ * inertes sob o motor Mapbox (guard `usingMapbox` no topo de cada um).
+ *
+ * F13(a) — O MOTOR CAI PARA O LEAFLET, NAO PARA UMA TELA CINZA. Ate aqui o pai
+ * escolhia o motor olhando SO para a existencia do token: com token e a CDN da
+ * Mapbox inacessivel (rede da loja, bloqueio corporativo, CDN fora), o filho
+ * pintava um overlay de erro e o operador perdia o mapa inteiro no meio do
+ * despacho — a unica saida seria remover a variavel do servidor. Agora o filho
+ * avisa por `onFail` e `mapboxFailed` troca o motor UMA vez, com selo visivel.
+ *
+ * PONTOS DE MONTAGEM DA F1 (cancelar entrega / desatribuir entregador).
+ * A F1 e de outra frente e ainda nao existe; os tres lugares onde os botoes
+ * entram estao marcados no codigo com `PONTO DE MONTAGEM F1` e ja tem tudo o
+ * que eles precisam em maos:
+ *   1. `ActiveRow` — dentro de `.rd-row-actions`, ao lado de "Escolher rota".
+ *      Recebe `d` inteiro e `busy`; `onUnassign`/`onCancel` entram como props
+ *      irmas de `onDispatch`, e o seletor de entregador ja esta la (trocar de
+ *      entregador e desatribuir sao o MESMO controle com valor vazio).
+ *   2. `DeliveryRow` (pendentes) — mesma faixa de acoes, ao lado de "Atribuir".
+ *   3. Card de entrega atrasada (`rd-intel-card.is-late`) — a acao de cancelar
+ *      fecha o trio "focar, reatribuir, cancelar" que a F6 abriu ali.
+ * NENHUMA chamada de API foi inventada aqui: quem fizer a F1 escreve a mutation
+ * e liga nos tres pontos. O que a F6 garante e que os tres ja tem lugar, largura
+ * e alvo de toque de 44 px — nao vai ser preciso reescrever a linha de novo.
  */
 
 function nameInteractiveMarker(marker: L.Marker, label: string) {
@@ -192,10 +228,30 @@ export function RoutesDeliveries({
   const [selectedRouteIndex, setSelectedRouteIndex] = useState(0);
   const [showDelivered, setShowDelivered] = useState(false);
   const [showZones, setShowZones] = useState(true);
+  /**
+   * F6 — triagem no pico. Estado LOCAL de proposito: filtro que sobrevive ao
+   * refetch e nao vai para a URL nem para o servidor. Quem pesquisa "98765" no
+   * meio do almoco quer o pedido daquela ligacao, nao uma preferencia salva.
+   */
+  const [query, setQuery] = useState("");
+  const [courierFilter, setCourierFilter] = useState("");
+  const [sort, setSort] = useState<DeliverySort>("backend");
+  const [batchSummary, setBatchSummary] = useState<string | null>(null);
+  /** F13(b): a camada de alcance real e OPT-IN — nao gasta cota sem pedido. */
+  const [showReach, setShowReach] = useState(false);
+  /**
+   * F13(a): o motor Mapbox desistiu nesta sessao. Uma via so — ver `onFail`.
+   */
+  const [mapboxFailed, setMapboxFailed] = useState(false);
   // Tipo de mapa funcional (operacional/foco/satelite), lembrado por operador.
   const [mapKind, setMapKind] = useState<MapKind>(() => {
-    const stored = typeof window === "undefined" ? null : window.localStorage.getItem("rd-map-kind");
-    return stored === "focus" || stored === "satellite" ? stored : "operational";
+    const stored =
+      typeof window === "undefined"
+        ? null
+        : window.localStorage.getItem("rd-map-kind");
+    return stored === "focus" || stored === "satellite"
+      ? stored
+      : "operational";
   });
   const changeMapKind = (kind: MapKind) => {
     setMapKind(kind);
@@ -252,8 +308,45 @@ export function RoutesDeliveries({
   });
 
   // Motor preferido: Mapbox GL v3 quando o backend expoe o token publico; sem
-  // token o Leaflet abaixo permanece intacto como fallback permanente.
+  // token — OU quando o motor Mapbox desistiu (F13a) — o Leaflet abaixo
+  // permanece intacto como fallback permanente.
   const mapboxToken = data?.mapboxToken ?? null;
+  const usingMapbox = Boolean(mapboxToken) && !mapboxFailed;
+  const onMapboxFail = useCallback(() => setMapboxFailed(true), []);
+
+  /**
+   * F13(b) — ALCANCE REAL (isochrone), a resposta que ja era calculada e
+   * jogada fora. Opt-in: nenhuma chamada acontece com a camada desligada, e o
+   * `staleTime` alto existe porque a malha viaria da filial nao muda no turno
+   * (o transito muda, e por isso nao e cache eterno). Cai junto com o motor
+   * Mapbox: sob Leaflet a camada nao e oferecida, com o motivo escrito na tela.
+   */
+  const reachabilityQuery = useQuery({
+    queryKey: ["delivery", "reachability"],
+    queryFn: fetchDeliveryReachability,
+    enabled: Boolean(token) && usingMapbox && showReach,
+    staleTime: 10 * 60_000,
+    retry: 1,
+  });
+  const reachabilityFeatures = useMemo(
+    () =>
+      showReach && reachabilityQuery.data?.available
+        ? sortReachabilityFeatures(reachabilityQuery.data.geojson)
+        : null,
+    [showReach, reachabilityQuery.data],
+  );
+  /** Selo honesto: por que a camada pedida nao esta desenhando. */
+  const reachNotice = !showReach
+    ? null
+    : !usingMapbox
+      ? t("delivery.routes.reachNoEngine")
+      : reachabilityQuery.isLoading
+        ? t("delivery.routes.reachLoading")
+        : reachabilityQuery.isError
+          ? t("delivery.routes.reachError")
+          : reachabilityQuery.data && !reachabilityQuery.data.available
+            ? t("delivery.routes.reachUnavailable")
+            : null;
   // Offset server-sincronizado tambem por valor (prop do motor Mapbox); o
   // Leaflet segue lendo o ref clockOffset dentro do loop.
   const clockOffsetMs = useMemo(
@@ -397,7 +490,7 @@ export function RoutesDeliveries({
   const originLat = data?.origin?.lat;
   const originLng = data?.origin?.lng;
   useEffect(() => {
-    if (mapboxToken) return;
+    if (usingMapbox) return;
     if (
       !mapRef.current ||
       mapObj.current ||
@@ -441,12 +534,12 @@ export function RoutesDeliveries({
       mountedDeliveryMarkerSignatures.clear();
       lastFitSignature.current = "";
     };
-  }, [originLat, originLng, mapboxToken]);
+  }, [originLat, originLng, usingMapbox]);
 
   // Tile-layer do fallback: CartoDB Voyager. Com token, o motor Mapbox GL
-  // substitui o Leaflet e este effect fica inerte (guard mapboxToken).
+  // substitui o Leaflet e este effect fica inerte (guard usingMapbox).
   useEffect(() => {
-    if (mapboxToken) return;
+    if (usingMapbox) return;
     const map = mapObj.current;
     if (!map) return;
     if (tileRef.current) {
@@ -467,13 +560,13 @@ export function RoutesDeliveries({
     layer.addTo(map);
     layer.bringToBack();
     tileRef.current = layer;
-  }, [originLat, originLng, mapboxToken]);
+  }, [originLat, originLng, usingMapbox]);
 
   // Reconcilia pins + rotas + veiculos por identidade. Refetches que trazem os
   // mesmos dados preservam as instancias Leaflet, o foco, os tooltips e a
   // animacao em curso; somente itens novos, alterados ou removidos tocam o DOM.
   useEffect(() => {
-    if (mapboxToken) return;
+    if (usingMapbox) return;
     const map = mapObj.current;
     if (
       !map ||
@@ -764,10 +857,10 @@ export function RoutesDeliveries({
       else
         map.setView([data.origin.lat, data.origin.lng], 14, { animate: false });
     }
-  }, [data, courierColor, showDelivered, showZones, t, mapboxToken]);
+  }, [data, courierColor, showDelivered, showZones, t, usingMapbox]);
 
   useEffect(() => {
-    if (mapboxToken) return;
+    if (usingMapbox) return;
     const map = mapObj.current;
     const layer = previewLayer.current;
     const renderer = previewRenderer.current;
@@ -838,11 +931,11 @@ export function RoutesDeliveries({
     routeOptionsQuery.data,
     routePlanningId,
     selectedRouteIndex,
-    mapboxToken,
+    usingMapbox,
   ]);
 
   useEffect(() => {
-    if (mapboxToken) return;
+    if (usingMapbox) return;
     for (const [id, marker] of deliveryMarkers.current) {
       marker
         .getElement()
@@ -860,12 +953,12 @@ export function RoutesDeliveries({
         duration: 0.3,
       });
     }
-  }, [selectedId, data, routePlanningId, mapboxToken]);
+  }, [selectedId, data, routePlanningId, usingMapbox]);
 
   // Renderiza apenas enquanto existe uma rota ativa. O rAF acompanha a janela,
   // pausa em abas ocultas e e limitado a 10 fps para preservar a thread principal.
   useEffect(() => {
-    if (mapboxToken) return;
+    if (usingMapbox) return;
     if (!movingSignature) return;
 
     const motionPreference = window.matchMedia(
@@ -926,25 +1019,67 @@ export function RoutesDeliveries({
       motionPreference.removeEventListener("change", syncMotion);
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [movingSignature, mapboxToken]);
+  }, [movingSignature, usingMapbox]);
 
   if (!token) return null;
 
   const stats = data?.stats;
-  const pending = (data?.deliveries ?? []).filter(
-    (d) => d.status === "PENDING",
-  );
-  const active = (data?.deliveries ?? []).filter(
+  const allDeliveries = data?.deliveries ?? [];
+  const triage = {
+    query,
+    courierId: courierFilter,
+    sort,
+    nowMs: activeClockMs,
+  };
+  // F6: busca/filtro/ordenacao aplicados as DUAS listas. O contador da secao
+  // passa a mostrar "3 de 18" quando ha filtro — sem isso o operador acha que
+  // a fila esvaziou e para de despachar.
+  const pendingAll = allDeliveries.filter((d) => d.status === "PENDING");
+  const activeAll = allDeliveries.filter(
     (d) =>
       d.status === "ASSIGNED" ||
       d.status === "DISPATCHED" ||
       (d.status === "DELIVERED" && !d.returnedAt),
   );
+  const pending = triageDeliveries({ deliveries: pendingAll, ...triage });
+  const active = triageDeliveries({ deliveries: activeAll, ...triage });
+  const filtering = query.trim().length > 0 || courierFilter !== "";
   const couriers = data?.couriers ?? [];
-  const availableCouriers = couriers.filter((c) => c.status === "AVAILABLE");
-  const assignBatch = (ids: string[], courierId: string | null) => {
+  /**
+   * F6 — o dropdown deixa de esconder quem esta na rua.
+   *
+   * Listar so `AVAILABLE` tornava impossivel pela tela empilhar uma segunda
+   * parada em quem ja saiu — que e exatamente o ganho que o otimizador de rota
+   * promete. Quem esta em rota aparece num grupo separado e com a carga ao
+   * lado ("2 ativas"), para empilhar ser uma decisao e nao um acidente.
+   */
+  const assignableCouriers = couriers.filter((c) => c.status !== "OFFLINE");
+  const assignBatch = async (ids: string[], courierId: string | null) => {
     if (!courierId) return;
-    for (const id of ids) assignMut.mutate({ id, courierId });
+    setBatchSummary(null);
+    /**
+     * F6 — o lote para de mentir.
+     *
+     * O laco anterior disparava N `mutate` sem `await` e sem tratamento por
+     * item: falhando a terceira de cinco, o lote ficava meio atribuido e a tela
+     * nao dizia quais entraram. `allSettled` espera todas e o resumo nomeia o
+     * que falhou; nao ha transacao no servidor, entao a tela e a unica chance
+     * de o operador saber o que ainda precisa de mao.
+     */
+    const results = await Promise.allSettled(
+      ids.map((id) => assignMut.mutateAsync({ id, courierId })),
+    );
+    const summary = summarizeBatchAssign(results);
+    setBatchSummary(
+      summary.failed === 0
+        ? t("delivery.routes.batchAllOk", { count: summary.assigned })
+        : t("delivery.routes.batchPartial", {
+            assigned: summary.assigned,
+            total: summary.total,
+            failed: summary.failed,
+            reasons: summary.reasons.join(" · "),
+          }),
+    );
   };
   const planningDelivery =
     data?.deliveries.find((delivery) => delivery.id === routePlanningId) ??
@@ -954,8 +1089,22 @@ export function RoutesDeliveries({
   const ifoodDriverDelivery =
     data?.deliveries.find((delivery) => delivery.id === ifoodDriverId) ?? null;
 
+  /**
+   * F6 — "focar no mapa" a partir do card de atraso.
+   *
+   * O card de entrega atrasada era texto puro enquanto o card de lote, menos
+   * urgente, tinha botao. Selecionar limpa o filtro que estaria escondendo a
+   * linha: focar num pedido que a busca filtrou fora deixaria o mapa apontando
+   * para uma entrega sem linha correspondente na lista.
+   */
+  const focusDelivery = (id: string) => {
+    setQuery("");
+    setCourierFilter("");
+    setSelectedId(id);
+  };
+
   const recenterMap = () => {
-    if (mapboxToken) {
+    if (usingMapbox) {
       mapboxMapRef.current?.recenter();
       return;
     }
@@ -979,9 +1128,39 @@ export function RoutesDeliveries({
   // Chegada por engine: o Leaflet marca via loop rAF (arrivedRef); o Mapbox
   // deriva do MESMO relogio simulado compartilhado com os cronometros da lista.
   const deliveryArrived = (delivery: DeliveryDto) =>
-    mapboxToken
+    usingMapbox
       ? simulationArrived(delivery, activeClockMs, simSpeed)
       : arrivedRef.current.has(delivery.id);
+
+  /**
+   * B4 camada 1 — a mensagem pronta para o WhatsApp DO OPERADOR.
+   *
+   * O sistema nao envia: monta o texto e abre o `wa.me`. Sem credencial de
+   * mensageria neste produto, um botao que fingisse enviar seria pior que a
+   * ausencia do botao. O aviso da Central nao carrega link de acompanhamento
+   * porque uma entrega nao guarda o token do ticket do link publico (o token
+   * cru so existe na resposta ao cliente; ver o relatorio da frente) — quem
+   * carrega o link e a caixa de entrada, que nasce do proprio ticket.
+   */
+  const noticeHrefFor = (delivery: DeliveryDto) => {
+    const eta =
+      delivery.status === "DISPATCHED" && delivery.etaMinutes
+        ? t("delivery.routes.noticeEta", { count: delivery.etaMinutes })
+        : null;
+    const body =
+      delivery.status === "DISPATCHED"
+        ? t("delivery.routes.noticeDispatched", { code: delivery.code })
+        : t("delivery.routes.noticePreparing", { code: delivery.code });
+    return whatsAppNoticeHref({
+      phone: delivery.phone,
+      message: joinNoticeLines([
+        t("delivery.routes.noticeHello", { name: delivery.customerName }),
+        body,
+        eta,
+        data?.origin?.name ?? null,
+      ]),
+    });
+  };
 
   return (
     <div className="rd-page">
@@ -989,7 +1168,7 @@ export function RoutesDeliveries({
         {!data?.origin && !overviewQuery.isLoading && (
           <div className="rd-map-empty">{t("delivery.routes.noOrigin")}</div>
         )}
-        {mapboxToken && data?.origin ? (
+        {usingMapbox && mapboxToken && data?.origin ? (
           <MapboxDeliveryMap
             ref={mapboxMapRef}
             token={mapboxToken}
@@ -1009,9 +1188,19 @@ export function RoutesDeliveries({
             clockOffsetMs={clockOffsetMs}
             simSpeed={simSpeed}
             reduceMotion={reduceMotion}
+            onFail={onMapboxFail}
+            reachability={reachabilityFeatures}
           />
         ) : (
           <div ref={mapRef} className="rd-map" />
+        )}
+        {/* F13(a): degradado com SELO, nunca em silencio. O operador precisa
+            saber que esta vendo o mapa simples antes de decidir por ele. */}
+        {mapboxFailed && (
+          <p className="rd-map-degraded" role="status">
+            <TriangleAlert size={13} aria-hidden="true" />{" "}
+            {t("delivery.routes.mapDegraded")}
+          </p>
         )}
         <div
           className="rd-map-tools"
@@ -1032,13 +1221,27 @@ export function RoutesDeliveries({
           >
             <Layers3 size={14} /> {t("delivery.routes.zonesToggle")}
           </button>
+          {/* F13(b): alcance REAL pela rua, nao circulo de raio fixo. O
+              circulo diz que o outro lado do rio esta perto; o isochrone diz
+              que sao 40 min de carro. So aparece sob o motor que sabe
+              desenhar poligono vetorial. */}
+          {usingMapbox && (
+            <button
+              className={showReach ? "is-on" : ""}
+              onClick={() => setShowReach((value) => !value)}
+              title={t("delivery.routes.reachToggleTitle")}
+              aria-pressed={showReach}
+            >
+              <Timer size={14} /> {t("delivery.routes.reachToggle")}
+            </button>
+          )}
           <button
             onClick={recenterMap}
             title={t("delivery.routes.recenterTitle")}
           >
             <LocateFixed size={14} /> {t("delivery.routes.recenter")}
           </button>
-          {mapboxToken && (
+          {usingMapbox && (
             <div
               className="rd-map-kind"
               role="group"
@@ -1069,7 +1272,21 @@ export function RoutesDeliveries({
           <span className="rd-legend-live">
             <i className="rd-live-dot" /> {t("delivery.routes.liveRoute")}
           </span>
+          {reachabilityFeatures && (
+            <span>
+              <i className="rd-legend-reach" />{" "}
+              {t("delivery.routes.reachLegend")}
+            </span>
+          )}
         </div>
+        {/* F13(b): a camada foi pedida e nao esta desenhando — a tela DIZ o
+            motivo. Selo silencioso vira "a cobertura mudou" na cabeca de quem
+            recusa o pedido de borda. */}
+        {reachNotice && (
+          <p className="rd-map-notice" role="status">
+            {reachNotice}
+          </p>
+        )}
         {routePlanningId && canDispatch && (
           <RoutePlannerPanel
             delivery={planningDelivery}
@@ -1165,16 +1382,56 @@ export function RoutesDeliveries({
               <span className="rd-intel-title">
                 <Sparkles size={13} /> {t("delivery.routes.intelTitle")}
               </span>
-              {data.intel.late.map((l) => (
-                <div key={l.id} className="rd-intel-card is-late">
-                  <TriangleAlert size={15} />
-                  <span>
-                    {t("delivery.routes.lateEntry")} <b>{l.code}</b>{" "}
-                    {t("delivery.routes.lateOverdue")} <b>{l.overdueMin} min</b>{" "}
-                    {t("delivery.routes.latePrioritize")}
-                  </span>
-                </div>
-              ))}
+              {/* F6 — o card mais urgente da tela era o unico sem acao: texto
+                  puro, enquanto o card de lote (menos urgente) tinha botao.
+                  Agora ele leva ao pedido em vez de so anunciar o problema. */}
+              {data.intel.late.map((l) => {
+                const lateDelivery = allDeliveries.find((d) => d.id === l.id);
+                const lateNotice = lateDelivery
+                  ? noticeHrefFor(lateDelivery)
+                  : null;
+                return (
+                  <div key={l.id} className="rd-intel-card is-late">
+                    <TriangleAlert size={15} aria-hidden="true" />
+                    <div className="rd-intel-body">
+                      <span>
+                        {t("delivery.routes.lateEntry")} <b>{l.code}</b>{" "}
+                        {t("delivery.routes.lateOverdue")}{" "}
+                        <b>{l.overdueMin} min</b>{" "}
+                        {t("delivery.routes.latePrioritize")}
+                      </span>
+                    </div>
+                    <div className="rd-intel-actions">
+                      <button
+                        className="rd-btn"
+                        type="button"
+                        onClick={() => focusDelivery(l.id)}
+                        title={t("delivery.routes.focusTitle", {
+                          code: l.code,
+                        })}
+                      >
+                        <Crosshair size={13} aria-hidden="true" />{" "}
+                        {t("delivery.routes.focus")}
+                      </button>
+                      {lateNotice && (
+                        <a
+                          className="rd-btn rd-btn-notice"
+                          href={lateNotice}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <MessageCircle size={13} aria-hidden="true" />{" "}
+                          {t("delivery.routes.notice")}
+                        </a>
+                      )}
+                      {/* PONTO DE MONTAGEM F1 (3/3) — cancelar a entrega
+                          atrasada entra AQUI, fechando o trio focar/avisar/
+                          cancelar. Tudo o que falta e a mutation; a linha ja
+                          tem largura, ordem e alvo de toque. */}
+                    </div>
+                  </div>
+                );
+              })}
               {data.intel.batches.map((b, i) => (
                 <div key={i} className="rd-intel-card">
                   <div className="rd-intel-body">
@@ -1197,7 +1454,7 @@ export function RoutesDeliveries({
                       className="rd-btn rd-btn-primary"
                       disabled={busy || !b.suggestedCourierId}
                       onClick={() =>
-                        assignBatch(b.stopIds, b.suggestedCourierId)
+                        void assignBatch(b.stopIds, b.suggestedCourierId)
                       }
                     >
                       {t("delivery.routes.assignBatch")}
@@ -1205,6 +1462,14 @@ export function RoutesDeliveries({
                   )}
                 </div>
               ))}
+              {/* F6 — o resultado do lote, item a item. `role="status"` porque
+                  o operador dispara e ja olha para a lista; se o resumo nao
+                  for anunciado, o lote parcial passa despercebido. */}
+              {batchSummary && (
+                <p className="rd-batch-summary" role="status">
+                  {batchSummary}
+                </p>
+              )}
             </section>
           )}
 
@@ -1265,20 +1530,74 @@ export function RoutesDeliveries({
           })}
         </section>
 
+        {/* F6 — a triagem do pico. Sem ela, achar "o pedido do cliente que
+            acabou de ligar" numa lista de 40 era rolar com o olho, e a entrega
+            mais atrasada podia estar em qualquer posicao. */}
+        <div className="rd-triage" role="search">
+          <label className="rd-triage-search">
+            <Search size={14} aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("delivery.routes.searchPlaceholder")}
+              aria-label={t("delivery.routes.searchAria")}
+            />
+          </label>
+          <label className="rd-triage-filter">
+            <span className="rd-sr-only">
+              {t("delivery.routes.filterCourierAria")}
+            </span>
+            <select
+              value={courierFilter}
+              onChange={(event) => setCourierFilter(event.target.value)}
+            >
+              <option value="">{t("delivery.routes.filterAll")}</option>
+              <option value="__none">{t("delivery.routes.filterNone")}</option>
+              {couriers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className={
+              sort === "urgency" ? "rd-triage-sort is-on" : "rd-triage-sort"
+            }
+            aria-pressed={sort === "urgency"}
+            onClick={() =>
+              setSort((value) => (value === "urgency" ? "backend" : "urgency"))
+            }
+            title={t("delivery.routes.sortUrgencyTitle")}
+          >
+            <Clock3 size={13} aria-hidden="true" />{" "}
+            {t("delivery.routes.sortUrgency")}
+          </button>
+        </div>
+
         <section className="rd-list">
           <span className="rd-section-title">
-            {t("delivery.routes.pendingSection")} ({pending.length})
+            {t("delivery.routes.pendingSection")}{" "}
+            {filtering
+              ? t("delivery.routes.countFiltered", {
+                  shown: pending.length,
+                  total: pendingAll.length,
+                })
+              : `(${pending.length})`}
           </span>
           {pending.map((d) => (
             <DeliveryRow
               key={d.id}
               d={d}
               selected={d.id === selectedId}
-              couriers={availableCouriers}
+              couriers={assignableCouriers}
               busy={busy}
               canAssign={canAssign}
               canCallIfoodDriver={canCallIfoodDriver}
               ifoodStatus={ifoodDriverStatus[d.id] ?? null}
+              noticeHref={noticeHrefFor(d)}
               onSelect={() => setSelectedId(d.id)}
               onAssign={(cid) => assignMut.mutate({ id: d.id, courierId: cid })}
               onCallIfoodDriver={() => {
@@ -1288,27 +1607,43 @@ export function RoutesDeliveries({
             />
           ))}
           {pending.length === 0 && (
-            <p className="rd-empty">{t("delivery.routes.emptyPending")}</p>
+            <p className="rd-empty">
+              {filtering
+                ? t("delivery.routes.emptyFiltered")
+                : t("delivery.routes.emptyPending")}
+            </p>
           )}
         </section>
 
         <section className="rd-list">
           <span className="rd-section-title">
-            {t("delivery.routes.activeSection")} ({active.length})
+            {t("delivery.routes.activeSection")}{" "}
+            {filtering
+              ? t("delivery.routes.countFiltered", {
+                  shown: active.length,
+                  total: activeAll.length,
+                })
+              : `(${active.length})`}
           </span>
           {active.map((d) => (
             <ActiveRow
               key={d.id}
               d={d}
               selected={d.id === selectedId}
+              couriers={assignableCouriers}
               busy={busy}
               arrived={deliveryArrived(d)}
               nowMs={activeClockMs}
               simSpeed={simSpeed}
+              canAssign={canAssign}
               canDispatch={canDispatch}
               canDeliver={canDeliver}
               canConfirmReturn={canConfirmReturn}
+              noticeHref={noticeHrefFor(d)}
               onSelect={() => setSelectedId(d.id)}
+              onReassign={(cid) =>
+                assignMut.mutate({ id: d.id, courierId: cid })
+              }
               onDispatch={() => {
                 setSelectedId(d.id);
                 setSelectedRouteIndex(0);
@@ -1319,7 +1654,11 @@ export function RoutesDeliveries({
             />
           ))}
           {active.length === 0 && (
-            <p className="rd-empty">{t("delivery.routes.emptyActive")}</p>
+            <p className="rd-empty">
+              {filtering
+                ? t("delivery.routes.emptyFiltered")
+                : t("delivery.routes.emptyActive")}
+            </p>
           )}
         </section>
         {/* arrivedVersion forca re-render quando alguem chega */}
@@ -1496,6 +1835,65 @@ function RoutePlannerPanel({
   );
 }
 
+/**
+ * F6 — o seletor de entregador das duas linhas, com quem esta NA RUA visivel.
+ *
+ * Antes so `AVAILABLE` era listado, e empilhar uma segunda parada em quem ja
+ * saiu — o ganho que o proprio otimizador da tela promete — era impossivel por
+ * aqui. Os dois grupos ficam separados e a carga (`activeCount`) aparece ao
+ * lado do nome: empilhar vira uma decisao informada, nao um acidente.
+ */
+function CourierPicker({
+  couriers,
+  value,
+  disabled,
+  ariaLabel,
+  onChange,
+}: {
+  couriers: DeliveryCourier[];
+  value: string;
+  disabled?: boolean;
+  ariaLabel: string;
+  onChange: (courierId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const available = couriers.filter((c) => c.status === "AVAILABLE");
+  const onRoute = couriers.filter((c) => c.status === "ON_ROUTE");
+  const label = (c: DeliveryCourier) =>
+    c.activeCount > 0
+      ? `${c.name} · ${t("delivery.routes.activeCount", { count: c.activeCount })}`
+      : c.name;
+  return (
+    <select
+      className="rd-courier-picker"
+      value={value}
+      disabled={disabled}
+      aria-label={ariaLabel}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">{t("delivery.routes.courierPlaceholder")}</option>
+      {available.length > 0 && (
+        <optgroup label={t("delivery.routes.groupAvailable")}>
+          {available.map((c) => (
+            <option key={c.id} value={c.id}>
+              {label(c)}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {onRoute.length > 0 && (
+        <optgroup label={t("delivery.routes.groupOnRoute")}>
+          {onRoute.map((c) => (
+            <option key={c.id} value={c.id}>
+              {label(c)}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </select>
+  );
+}
+
 function DeliveryRow({
   d,
   selected,
@@ -1504,6 +1902,7 @@ function DeliveryRow({
   canAssign,
   canCallIfoodDriver,
   ifoodStatus,
+  noticeHref,
   onSelect,
   onAssign,
   onCallIfoodDriver,
@@ -1516,6 +1915,8 @@ function DeliveryRow({
   canCallIfoodDriver: boolean;
   /** Estado conhecido do entregador do iFood; null = nunca foi chamado. */
   ifoodStatus: ChannelDriverRequestStatus | null;
+  /** B4: `null` quando o telefone nao permite montar o `wa.me` com certeza. */
+  noticeHref: string | null;
   onSelect: () => void;
   onAssign: (courierId: string) => void;
   onCallIfoodDriver: () => void;
@@ -1562,23 +1963,16 @@ function DeliveryRow({
           </span>
         )}
       </div>
-      {(canAssign || canCallIfoodDriver) && (
+      {(canAssign || canCallIfoodDriver || noticeHref) && (
         <div className="rd-row-actions" onClick={(e) => e.stopPropagation()}>
           {canAssign && (
             <>
-              <select
+              <CourierPicker
+                couriers={couriers}
                 value={courierId}
-                onChange={(e) => setCourierId(e.target.value)}
-              >
-                <option value="">
-                  {t("delivery.routes.courierPlaceholder")}
-                </option>
-                {couriers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                ariaLabel={t("delivery.routes.assignAria", { code: d.code })}
+                onChange={setCourierId}
+              />
               <button
                 className="rd-btn rd-btn-primary"
                 disabled={busy || !courierId}
@@ -1598,6 +1992,23 @@ function DeliveryRow({
               {t("delivery.ifoodDriver.rowCta")}
             </button>
           )}
+          {/* B4 camada 1: abre o WhatsApp DO OPERADOR com o texto pronto. E um
+              link e nao um botao de proposito — o alvo e outro aplicativo, e o
+              operador precisa poder abrir em outra aba. */}
+          {noticeHref && (
+            <a
+              className="rd-btn rd-btn-notice"
+              href={noticeHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t("delivery.routes.noticeTitle")}
+            >
+              <MessageCircle size={13} aria-hidden="true" />{" "}
+              {t("delivery.routes.notice")}
+            </a>
+          )}
+          {/* PONTO DE MONTAGEM F1 (2/3) — cancelar a entrega pendente entra
+              AQUI, ao lado de "Atribuir". `d` e `busy` ja estao em maos. */}
         </div>
       )}
     </div>
@@ -1816,33 +2227,54 @@ function DeliverySettlementModal({
 function ActiveRow({
   d,
   selected,
+  couriers,
   busy,
   arrived,
   nowMs,
   simSpeed,
+  canAssign,
   canDispatch,
   canDeliver,
   canConfirmReturn,
+  noticeHref,
   onSelect,
+  onReassign,
   onDispatch,
   onDeliver,
   onReturn,
 }: {
   d: DeliveryDto;
   selected: boolean;
+  couriers: DeliveryCourier[];
   busy: boolean;
   arrived: boolean;
   nowMs: number;
   simSpeed: number;
+  canAssign: boolean;
   canDispatch: boolean;
   canDeliver: boolean;
   canConfirmReturn: boolean;
+  /** B4: `null` quando o telefone nao permite montar o `wa.me` com certeza. */
+  noticeHref: string | null;
   onSelect: () => void;
+  onReassign: (courierId: string) => void;
   onDispatch: () => void;
   onDeliver: () => void;
   onReturn: () => void;
 }) {
   const { t } = useTranslation();
+  /**
+   * F6 — reatribuir na linha ATIVA, que era a linha sem clique.
+   *
+   * A troca so existia na linha pendente: entregador que furou o turno com uma
+   * entrega ja atribuida obrigava o operador a resolver por fora do sistema. A
+   * mutation e o endpoint sao os MESMOS da atribuicao — o que faltava era o
+   * controle. Trocar so e oferecido antes do despacho: com a moto na rua, a
+   * troca precisa passar por cancelar/desatribuir (F1), que sabe o que fazer
+   * com a rota, o prazo e o dinheiro ja em campo.
+   */
+  const [swapping, setSwapping] = useState(false);
+  const canReassign = canAssign && d.status === "ASSIGNED";
   // Contagem regressiva do prazo — no MESMO relogio simulado do marcador, para
   // marcador e cronometro contarem a mesma historia (ETA real acelerado a vista).
   let timer: { text: string; tone: "ok" | "warn" | "late" | "arrived" } | null =
@@ -1923,6 +2355,40 @@ function ActiveRow({
         </span>
       </div>
       <div className="rd-row-actions" onClick={(e) => e.stopPropagation()}>
+        {canReassign &&
+          (swapping ? (
+            <>
+              <CourierPicker
+                couriers={couriers}
+                value=""
+                disabled={busy}
+                ariaLabel={t("delivery.routes.reassignAria", { code: d.code })}
+                onChange={(courierId) => {
+                  if (!courierId) return;
+                  setSwapping(false);
+                  onReassign(courierId);
+                }}
+              />
+              <button
+                className="rd-btn"
+                type="button"
+                onClick={() => setSwapping(false)}
+              >
+                {t("delivery.routes.reassignCancel")}
+              </button>
+            </>
+          ) : (
+            <button
+              className="rd-btn"
+              type="button"
+              disabled={busy}
+              onClick={() => setSwapping(true)}
+              title={t("delivery.routes.reassignTitle")}
+            >
+              <UserPlus size={13} aria-hidden="true" />{" "}
+              {t("delivery.routes.reassign")}
+            </button>
+          ))}
         {canDispatch && d.status === "ASSIGNED" && (
           <button
             className="rd-btn rd-btn-primary"
@@ -1956,6 +2422,24 @@ function ActiveRow({
               : t("delivery.routes.returningToStore")}
           </button>
         )}
+        {/* B4 camada 1 — o aviso que mais importa: "saiu para entrega". */}
+        {noticeHref && (
+          <a
+            className="rd-btn rd-btn-notice"
+            href={noticeHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={t("delivery.routes.noticeTitle")}
+          >
+            <MessageCircle size={13} aria-hidden="true" />{" "}
+            {t("delivery.routes.notice")}
+          </a>
+        )}
+        {/* PONTO DE MONTAGEM F1 (1/3) — cancelar a entrega e desatribuir o
+            entregador entram AQUI, como irmaos de `onDispatch`. `d` traz
+            status, entregador e prazo; `busy` ja cobre o estado ocupado; o
+            seletor de entregador acima e o MESMO controle que a F1 reusa para
+            desatribuir (valor vazio). Nenhuma chamada foi inventada. */}
       </div>
     </div>
   );

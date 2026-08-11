@@ -49,8 +49,12 @@ describe('Cash wallet settlement', () => {
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
-    const schema = process.env.TEST_DATABASE_SCHEMA;
-    if (!databaseUrl || !schema || !/^mawall_test_[a-z0-9_]+$/i.test(schema)) {
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !databaseUrl ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
       throw new Error('Disposable test database context is required');
     }
     const config = configService(databaseUrl);

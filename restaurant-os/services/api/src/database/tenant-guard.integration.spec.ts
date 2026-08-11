@@ -48,11 +48,11 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
 
   beforeAll(async () => {
     const connectionString = process.env.DATABASE_URL;
-    const schema = process.env.TEST_DATABASE_SCHEMA;
+    const disposableDb = process.env.TEST_DATABASE_NAME;
     if (
       !connectionString ||
-      !schema ||
-      !/^mawall_test_[a-z0-9_]+$/i.test(schema)
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
     ) {
       throw new Error('Disposable test database context is required');
     }

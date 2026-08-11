@@ -3,10 +3,20 @@ import {
   api,
   ShopError,
   type Fulfillment,
-  type OrderStatus,
+  type JourneyStep,
+  type OnlineCharge,
+  type PaymentStatus,
   type Store,
 } from '../api';
 import { StoreContact, storeTime } from '../components/StoreContact';
+import {
+  isBadEnding,
+  isTerminal,
+  modalityOf,
+  stepFromTracked,
+  trailFor,
+  type TrailKey,
+} from '../state/journey';
 import { money, t } from '../strings';
 
 /**
@@ -25,87 +35,131 @@ const TRACK_INTERVAL_MS = 15_000;
 /**
  * CONFIRMACAO E ACOMPANHAMENTO.
  *
- * A versao anterior era um "check" verde, duas frases e um botao. Faltava tudo
- * que faz o cliente relaxar: quanto ele pagou, como vai pagar, quando fica
- * pronto, onde retirar, e — principalmente — em que ponto o pedido esta AGORA.
+ * Esta tela tem DOIS donos e e a mesma para os dois:
  *
- * A linha do tempo mapeia os quatro estados que o backend realmente tem
- * (`PublicOrderTicket.status`) para a lingua do cliente. Nao inventa "em
- * preparo" nem "saiu para entrega": esses estados vivem no pedido interno, e o
- * ticket publico nao os acompanha. Prometer um rastreamento que nao existe seria
- * pior que nao ter nenhum — o cliente ficaria olhando uma etapa que nunca muda.
+ *   - quem acabou de enviar o pedido e chegou aqui com tudo em memoria;
+ *   - quem REABRIU o link `/pedir/:slug/p/:token` — de outra aba, de outro
+ *     aparelho, no dia seguinte. Esse nao tem memoria nenhuma: o token na URL e
+ *     o comprovante inteiro, e a tela nasce buscando o pedido no servidor.
+ *
+ * A segunda metade e a razao de quase todo `null` nas propriedades abaixo. O
+ * caminho honesto quando um dado nao veio e nao mostrar a linha — e nunca
+ * inventar: a modalidade, por exemplo, NAO atravessa a rota de acompanhamento
+ * (a allow-list e fechada), entao a escada de degraus para no que vale para
+ * entrega e retirada ate o proprio degrau denunciar qual das duas e.
+ *
+ * A jornada vem do servidor derivada do pedido interno e da corrida. Esta tela
+ * nao adivinha nada dela: so escolhe as palavras.
  */
 
-type Step = { key: string; label: string; state: 'done' | 'now' | 'next' };
-
-/**
- * O estado do ticket vira uma trilha de tres passos.
- *
- * REJECTED e EXPIRED nao entram na trilha: nao sao "um passo antes do fim", sao
- * outro desfecho. Mostra-los como etapa apagada sugeriria que ainda pode andar.
- */
-function stepsFor(status: OrderStatus): Step[] | null {
-  if (status === 'REJECTED' || status === 'EXPIRED') return null;
-  const accepted = status === 'ACCEPTED';
-  return [
-    { key: 'sent', label: t.track.stepSent, state: 'done' },
-    {
-      key: 'accepted',
-      label: t.track.stepAccepted,
-      state: accepted ? 'done' : 'now',
-    },
-    {
-      key: 'ready',
-      label: t.track.stepReady,
-      state: accepted ? 'now' : 'next',
-    },
-  ];
+/** `1500` vira "25:00". Segundos sempre com dois digitos, ou o relogio pisca. */
+function formatCountdown(seconds: number): string {
+  const minutos = Math.floor(seconds / 60);
+  const resto = seconds % 60;
+  return `${minutos}:${String(resto).padStart(2, '0')}`;
 }
 
-const COPY: Record<OrderStatus, { title: string; body: string }> = {
+/** A palavra de cada degrau. O mapa vive aqui; a ordem, em `state/journey.ts`. */
+const TRAIL_LABEL: Record<TrailKey, string> = {
+  sent: t.track.trailSent,
+  accepted: t.track.trailAccepted,
+  preparing: t.track.trailPreparing,
+  ready: t.track.trailReady,
+  readyPickup: t.track.trailReadyPickup,
+  dispatched: t.track.trailDispatched,
+  delivered: t.track.trailDelivered,
+  pickedUp: t.track.trailPickedUp,
+  concluded: t.track.trailConcluded,
+};
+
+const COPY: Record<JourneyStep, { title: string; body: string }> = {
   // "Enviado", não "confirmado": o restaurante ainda vai aceitar. Dizer
   // confirmado aqui seria mentir sobre o estado, e a mentira aparece quando o
   // pedido for recusado.
   PENDING_REVIEW: { title: t.track.pendingTitle, body: t.track.pendingBody },
-  ACCEPTED: { title: t.track.acceptedTitle, body: t.track.acceptedBody },
-  REJECTED: { title: t.track.rejectedTitle, body: t.track.rejectedBody },
-  EXPIRED: { title: t.track.expiredTitle, body: t.track.expiredBody },
+  ACEITO: { title: t.track.acceptedTitle, body: t.track.acceptedBody },
+  EM_PREPARO: { title: t.track.preparingTitle, body: t.track.preparingBody },
+  PRONTO: { title: t.track.readyTitle, body: t.track.readyBody },
+  PRONTO_PARA_RETIRAR: {
+    title: t.track.readyPickupTitle,
+    body: t.track.readyPickupBody,
+  },
+  SAIU_PARA_ENTREGA: {
+    title: t.track.dispatchedTitle,
+    body: t.track.dispatchedBody,
+  },
+  ENTREGUE: { title: t.track.deliveredTitle, body: t.track.deliveredBody },
+  RECUSADO: { title: t.track.rejectedTitle, body: t.track.rejectedBody },
+  EXPIRADO: { title: t.track.expiredTitle, body: t.track.expiredBody },
+  CANCELADO: { title: t.track.cancelledTitle, body: t.track.cancelledBody },
 };
 
 export function DoneScreen({
   slug,
   store,
   token,
-  initialStatus,
-  totalCents,
+  initialStep,
+  initialTotalCents,
   fulfillment,
   paymentLabel,
+  charge,
+  awaitingOnlinePayment,
   onNewOrder,
 }: {
   slug: string;
   store: Store;
   token: string;
-  initialStatus: OrderStatus;
-  totalCents: number;
-  fulfillment: Fulfillment;
-  paymentLabel: string;
+  /** `null` = a tela nasceu do link, sem memoria: pergunta ao servidor. */
+  initialStep: JourneyStep | null;
+  initialTotalCents: number | null;
+  /** So quem acabou de pedir sabe; o link nao carrega isso. */
+  fulfillment: Fulfillment | null;
+  paymentLabel: string | null;
+  /**
+   * O QR emitido no envio. Vive SO nesta sessao de proposito: nada de pagamento
+   * vai para o `localStorage`, e recarregar a pagina deixa o cliente com o
+   * ESTADO do pagamento (que vem do servidor) em vez do codigo.
+   */
+  charge: OnlineCharge | null;
+  /** O cliente escolheu pagar agora — mesmo que o QR nao tenha saido. */
+  awaitingOnlinePayment: boolean;
   onNewOrder: () => void;
 }) {
-  const [status, setStatus] = useState<OrderStatus>(initialStatus);
+  const [step, setStep] = useState<JourneyStep | null>(initialStep);
+  const [totalCents, setTotalCents] = useState<number | null>(
+    initialTotalCents,
+  );
+  const [placedAt, setPlacedAt] = useState<number | null>(null);
+  const [rejectReason, setRejectReason] = useState<string | null>(null);
+  const [promised, setPromised] = useState<{ from: number; to: number } | null>(
+    null,
+  );
   const [updatedAt, setUpdatedAt] = useState<number>(() => Date.now());
   const [online, setOnline] = useState(() => navigator.onLine);
   const [copied, setCopied] = useState(false);
+  const [copiedPix, setCopiedPix] = useState(false);
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | null>(
+    awaitingOnlinePayment ? 'PENDING' : null,
+  );
+  /** Segundos que faltam para o codigo vencer. Conta de verdade, e para em 0. */
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
 
   /** `gone` = o servidor não conhece mais este token; `stale` = rede. */
   const [trackError, setTrackError] = useState<'gone' | 'stale' | null>(null);
   const [retryTick, setRetryTick] = useState(0);
   const failures = useRef(0);
 
-  // Enquanto está pendente vale perguntar; depois de resolvido, não. Continuar
-  // consultando um pedido finalizado só gastaria bateria e cota de rede de
-  // quem já foi buscar a comida.
+  /*
+   * O ACOMPANHAMENTO SEGUE A JORNADA, e não morre no aceite.
+   *
+   * A versão anterior parava de perguntar assim que o estado saía de
+   * `PENDING_REVIEW`: dois segundos depois de a loja aceitar, a tela congelava
+   * — e "já saiu para entrega?" continuava sem resposta, que é a pergunta que
+   * faz o cliente ligar. Agora ele para nos estados TERMINAIS (ver
+   * `isTerminal`), e não no primeiro que muda.
+   */
   useEffect(() => {
-    if (status !== 'PENDING_REVIEW' || trackError) return;
+    if ((step !== null && isTerminal(step)) || trackError) return;
     let cancelled = false;
 
     const ask = () => {
@@ -114,7 +168,29 @@ export function DoneScreen({
         .then((result) => {
           if (cancelled) return;
           failures.current = 0;
-          setStatus(result.status);
+          const next = stepFromTracked(result);
+          // Corpo sem degrau nenhum: uma API mais velha do que esta tela, ou
+          // uma resposta que não é a que pedimos. Mantém o último estado
+          // conhecido em vez de apagar a tela.
+          if (next) setStep(next);
+          setTotalCents(result.totalCents);
+          setPlacedAt(Date.parse(result.placedAt));
+          setRejectReason(result.rejectReason ?? null);
+          // O ESTADO do pagamento vem do servidor, e nao do relogio desta aba:
+          // o cliente pode ter pago pelo app do banco em outro aparelho, e e o
+          // provedor quem sabe. `undefined` (API antiga) nao apaga o que a tela
+          // ja sabia sobre o proprio envio.
+          if (result.paymentStatus !== undefined) {
+            setPaymentStatus(result.paymentStatus);
+          }
+          setPromised(
+            result.promisedWindow
+              ? {
+                  from: Date.parse(result.promisedWindow.from),
+                  to: Date.parse(result.promisedWindow.to),
+                }
+              : null,
+          );
           setUpdatedAt(Date.now());
         })
         .catch((caught: unknown) => {
@@ -131,16 +207,45 @@ export function DoneScreen({
         });
     };
 
-    // Uma consulta imediata só quando o cliente PEDIU ("Atualizar agora"): na
-    // montagem o estado veio junto com a resposta do envio, e perguntar de novo
-    // no mesmo segundo é uma requisição por nada.
-    if (retryTick > 0) ask();
+    // Consulta IMEDIATA quando a tela ainda não sabe de nada — é o caso de quem
+    // abriu o link: esperar 15 s olhando "carregando" seria a tela fingindo que
+    // não sabe o que fazer. Quem acabou de enviar já recebeu o estado junto com
+    // a resposta do envio, e perguntar de novo no mesmo segundo seria uma
+    // requisição por nada.
+    if (step === null || retryTick > 0) ask();
     const timer = setInterval(ask, TRACK_INTERVAL_MS);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [slug, token, status, trackError, retryTick]);
+  }, [slug, token, step, trackError, retryTick]);
+
+  /*
+   * O RELOGIO DO PIX conta o tempo que o codigo ainda tem.
+   *
+   * Um "expira em 30 minutos" fixo mente a partir do segundo seguinte, e o
+   * cliente que volta meia hora depois copia um codigo morto e leva erro no app
+   * do banco sem entender por que. Chegando a zero, a tela deixa de oferecer o
+   * copia-e-cola em vez de continuar sugerindo um pagamento impossivel.
+   */
+  useEffect(() => {
+    if (!charge) return;
+    const deadline = Date.parse(charge.expiresAt);
+    // Data que nao da para entender: mostra o codigo SEM relogio, em vez de um
+    // "NaN:NaN" ao lado de uma cobranca legitima. O codigo continua valendo; o
+    // que falta e so a contagem.
+    if (!Number.isFinite(deadline)) return;
+    const tick = () => {
+      const left = Math.max(0, Math.floor((deadline - Date.now()) / 1000));
+      setSecondsLeft(left);
+      return left;
+    };
+    if (tick() === 0) return;
+    const timer = setInterval(() => {
+      if (tick() === 0) clearInterval(timer);
+    }, 1_000);
+    return () => clearInterval(timer);
+  }, [charge]);
 
   // Offline: a tela continua mostrando o ultimo estado CONHECIDO e diz que e o
   // ultimo conhecido. Um spinner eterno faria o cliente achar que travou.
@@ -155,9 +260,28 @@ export function DoneScreen({
     };
   }, []);
 
-  const copy = COPY[status];
-  const steps = stepsFor(status);
-  const failed = status === 'REJECTED' || status === 'EXPIRED';
+  // Reabriu o link e a primeira resposta ainda não chegou. Enquanto isso a tela
+  // diz o que está fazendo — em vez de piscar uma confirmação sem pedido.
+  if (step === null) {
+    return (
+      <div className="shop">
+        <div className="shop-done2">
+          <h1 className="shop-done2__title" data-step-title="done" tabIndex={-1}>
+            {trackError === 'gone' ? t.track.goneTitle : t.track.loadingTitle}
+          </h1>
+          <p className="shop-done2__body">
+            {trackError === 'gone' ? t.track.goneHint : t.track.loadingBody}
+          </p>
+          {trackError ? <StoreContact store={store} /> : null}
+        </div>
+      </div>
+    );
+  }
+
+  const copy = COPY[step];
+  const failed = isBadEnding(step);
+  const modality = modalityOf(step, fulfillment);
+  const steps = trailFor(step, fulfillment);
 
   return (
     <div className="shop">
@@ -182,6 +306,84 @@ export function DoneScreen({
         </h1>
         <p className="shop-done2__body">{copy.body}</p>
 
+        {/* O MOTIVO da recusa, escrito pelo restaurante PARA o cliente. Ele já
+            era exigido do operador (mínimo de 3 caracteres) e gravado — e
+            nunca chegava a quem foi recusado, que ficava esperando comida que
+            ninguém ia fazer. */}
+        {failed && rejectReason ? (
+          <div className="shop-note" role="note">
+            <strong>{t.track.rejectReasonLabel}</strong>
+            <div>{rejectReason}</div>
+          </div>
+        ) : null}
+
+        {/*
+          O PAGAMENTO POR PIX — o código, o relógio e os finais possíveis.
+
+          Aparece para quem escolheu pagar agora E para quem REABRIU o link de
+          um pedido que tem cobrança: o estado vem do servidor, o código não —
+          ele nasceu no envio e não é guardado no aparelho. Por isso as duas
+          frases sem código são diferentes: "não saiu" (o provedor caiu no
+          envio, e o pedido entrou assim mesmo) e "ainda não confirmado" (o
+          código existe, só não está nesta aba).
+
+          "Pago" encerra o assunto; "venceu" manda combinar na entrega; e
+          "devolvendo" existe porque quem pagou e foi recusado precisa saber
+          que o dinheiro está voltando antes de ligar para a loja.
+        */}
+        {awaitingOnlinePayment || paymentStatus !== null ? (
+          <div className="shop-note" role="note">
+            <strong>{t.track.payTitle}</strong>
+            {paymentStatus === 'PAID' ? (
+              <div>{t.track.payPaid}</div>
+            ) : paymentStatus === 'REFUNDED' ? (
+              <div>{t.track.payRefunded}</div>
+            ) : !charge ? (
+              <div>
+                {awaitingOnlinePayment
+                  ? t.track.payUnavailable
+                  : t.track.payPendingNoCode}
+              </div>
+            ) : paymentStatus === 'EXPIRED' || secondsLeft === 0 ? (
+              <div>{t.track.payExpired}</div>
+            ) : (
+              <>
+                <div>{t.track.payHowTo}</div>
+                {/* O COPIA-E-COLA primeiro, e a imagem depois: quem está no
+                    celular não consegue fotografar a própria tela, e é ele a
+                    maioria de quem abre o link. */}
+                <code className="shop-pix__code">{charge.qrCodeText}</code>
+                <div>
+                  <button
+                    type="button"
+                    className="shop-btn shop-btn--primary"
+                    onClick={() => {
+                      void navigator.clipboard
+                        ?.writeText(charge.qrCodeText)
+                        .then(() => setCopiedPix(true))
+                        .catch(() => undefined);
+                    }}
+                  >
+                    {copiedPix ? t.track.payCopied : t.track.payCopy}
+                  </button>
+                </div>
+                {charge.qrCodeImageUrl ? (
+                  <img
+                    className="shop-pix__qr"
+                    src={charge.qrCodeImageUrl}
+                    alt={t.track.payQrAlt}
+                  />
+                ) : null}
+                {secondsLeft !== null ? (
+                  <div role="status">
+                    {t.track.payExpiresIn(formatCountdown(secondsLeft))}
+                  </div>
+                ) : null}
+              </>
+            )}
+          </div>
+        ) : null}
+
         {/* O que o cliente vai querer conferir depois: loja, prazo, como paga e
             quanto deu. Sem isso ele volta ao WhatsApp para perguntar. */}
         <dl className="shop-done2__facts">
@@ -189,18 +391,23 @@ export function DoneScreen({
             <dt>{t.track.factStore}</dt>
             <dd>{store.name}</dd>
           </div>
-          <div>
-            <dt>{t.track.factHow}</dt>
-            <dd>
-              {fulfillment === 'DELIVERY'
-                ? t.fulfillment.delivery
-                : t.store.pickupOnly}
-            </dd>
-          </div>
+          {/* A modalidade só aparece quando é sabida: quem reabriu o link não a
+              recebe do servidor, e escrever "Retirada no balcão" por padrão
+              mandaria ao balcão quem está esperando em casa. */}
+          {modality ? (
+            <div>
+              <dt>{t.track.factHow}</dt>
+              <dd>
+                {modality === 'DELIVERY'
+                  ? t.fulfillment.delivery
+                  : t.store.pickupOnly}
+              </dd>
+            </div>
+          ) : null}
           {/* ONDE retirar. A tela dizia "Retirada no balcão" e o cliente
               terminava o pedido para depois procurar o restaurante no Google —
               com o nome que ele leu no topo e mais nada. */}
-          {fulfillment === 'PICKUP' && store.addressLabel ? (
+          {modality === 'PICKUP' && store.addressLabel ? (
             <div>
               <dt>{t.track.factWhere}</dt>
               <dd>{store.addressLabel}</dd>
@@ -210,35 +417,52 @@ export function DoneScreen({
             <div>
               <dt>{t.track.factWhen}</dt>
               <dd>
-                {t.store.prepReady(
-                  store.prepMinutes.min,
-                  store.prepMinutes.max,
-                )}
+                {/* A JANELA PROMETIDA, contada do instante em que a loja
+                    assumiu o pedido. A faixa de preparo sozinha ("20 a 40 min")
+                    recomeçava a cada vez que o cliente abria a tela: uma hora
+                    depois ela continuava prometendo os mesmos 40 minutos. */}
+                {promised
+                  ? t.track.promisedRange(
+                      storeTime(promised.from, store.timezone),
+                      storeTime(promised.to, store.timezone),
+                    )
+                  : t.store.prepReady(
+                      store.prepMinutes.min,
+                      store.prepMinutes.max,
+                    )}
               </dd>
             </div>
           ) : null}
-          <div>
-            <dt>{t.track.factPayment}</dt>
-            <dd>{paymentLabel}</dd>
-          </div>
-          <div>
-            <dt>{t.track.factTotal}</dt>
-            <dd>
-              <strong>{money(totalCents, store.currency)}</strong>
-            </dd>
-          </div>
+          {placedAt ? (
+            <div>
+              <dt>{t.track.factPlacedAt}</dt>
+              <dd>{storeTime(placedAt, store.timezone)}</dd>
+            </div>
+          ) : null}
+          {paymentLabel ? (
+            <div>
+              <dt>{t.track.factPayment}</dt>
+              <dd>{paymentLabel}</dd>
+            </div>
+          ) : null}
+          {totalCents !== null ? (
+            <div>
+              <dt>{t.track.factTotal}</dt>
+              <dd>
+                <strong>{money(totalCents, store.currency)}</strong>
+              </dd>
+            </div>
+          ) : null}
         </dl>
 
         {steps ? (
           <ol className="shop-track" aria-label={t.track.timelineLabel}>
-            {steps.map((step) => (
-              <li key={step.key} className={`is-${step.state}`}>
+            {steps.map((rung) => (
+              <li key={rung.key} className={`is-${rung.state}`}>
                 <span className="shop-track__dot" aria-hidden="true" />
                 <span className="shop-track__label">
-                  {step.label}
-                  {step.state === 'now' ? (
-                    <em>{t.track.stepNow}</em>
-                  ) : null}
+                  {TRAIL_LABEL[rung.key]}
+                  {rung.state === 'now' ? <em>{t.track.stepNow}</em> : null}
                 </span>
               </li>
             ))}
@@ -296,8 +520,9 @@ export function DoneScreen({
             type="button"
             className="shop-btn shop-btn--ghost"
             onClick={() => {
-              // O link E o comprovante: sem conta, e a unica forma de o cliente
-              // reabrir o pedido depois de fechar a aba.
+              // O link E o comprovante, e agora ele carrega o TOKEN: copiar a
+              // barra de enderecos antes desta frente entregava `/pedir/:slug`
+              // — quem colasse abria o cardapio, nao o pedido.
               void navigator.clipboard
                 ?.writeText(window.location.href)
                 .then(() => setCopied(true))

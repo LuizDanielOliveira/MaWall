@@ -523,8 +523,276 @@ export class StorefrontAdminService {
     return this.get(user);
   }
 
+  /**
+   * A grade da semana e as excecoes, como a tela precisa delas.
+   *
+   * Duas consultas separadas e cruzamento em memoria, e nao um `include`: o
+   * guard de runtime do Prisma so inspeciona linhas de topo, entao um registro
+   * trazido por relacao atravessaria o isolamento entre clientes sem que
+   * nenhuma consulta parecesse errada. O gate deste modulo proibe `include` por
+   * isso.
+   */
+  async openingHours(user: JwtPayload) {
+    const branchId = this.requireBranch(user);
+
+    const [windows, exceptions, settings] = await Promise.all([
+      this.prisma.branchOpeningHours.findMany({
+        where: { tenantId: user.tenantId, branchId },
+        select: { id: true, weekday: true, opensAt: true, closesAt: true },
+        orderBy: [{ weekday: 'asc' }, { opensAt: 'asc' }],
+      }),
+      this.prisma.branchOpeningException.findMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          // So o que ainda decide alguma coisa. Feriado do ano passado e
+          // historia, e uma lista que cresce para sempre vira uma tela que
+          // ninguem consegue usar.
+          date: { gte: startOfTodayUtc() },
+        },
+        select: {
+          id: true,
+          date: true,
+          closed: true,
+          opensAt: true,
+          closesAt: true,
+          note: true,
+        },
+        orderBy: [{ date: 'asc' }],
+      }),
+      this.prisma.branchSettings.findFirst({
+        where: { tenantId: user.tenantId, branchId },
+        select: {
+          timezone: true,
+          publicStorePausedUntil: true,
+          publicStorePauseReason: true,
+        },
+      }),
+    ]);
+
+    const pausedUntil = settings?.publicStorePausedUntil ?? null;
+    return {
+      timezone: settings?.timezone ?? 'America/Sao_Paulo',
+      windows,
+      exceptions: exceptions.map((exception) => ({
+        ...exception,
+        date: exception.date.toISOString().slice(0, 10),
+      })),
+      pause:
+        pausedUntil && pausedUntil.getTime() > Date.now()
+          ? {
+              until: pausedUntil.toISOString(),
+              // O texto do gerente aparece para QUEM ADMINISTRA, e nunca na
+              // rota anonima: mandar texto livre do banco para o storefront
+              // transformaria um campo de configuracao em publicacao aberta.
+              reason: settings?.publicStorePauseReason ?? null,
+            }
+          : null,
+    };
+  }
+
+  /**
+   * Substitui a semana INTEIRA numa transacao.
+   *
+   * `deleteMany` + `createMany` no mesmo commit, e nao um diff linha a linha: a
+   * tela edita a grade toda, e um diff que falha no meio deixa a filial com
+   * meia grade — uma loja que fecha na hora errada, sem nada na tela indicando
+   * que faltou salvar. Ou a semana nova inteira vale, ou a antiga continua.
+   *
+   * O par (abre, fecha) NAO e validado como "fecha depois de abre" de
+   * proposito: fechar antes de abrir e como se escreve a faixa que atravessa a
+   * meia-noite ("18:00 as 02:00"), e recusa-la fecharia todo bar deste sistema.
+   */
+  async replaceOpeningHours(user: JwtPayload, windows: OpeningWindowInput[]) {
+    const branchId = this.requireBranch(user);
+
+    // Duas faixas iguais no mesmo dia sao erro de digitacao, e o banco recusa
+    // com a unique — mas a mensagem dele nao serve para humano nenhum.
+    const chaves = new Set(
+      windows.map((window) => `${window.weekday}:${window.opensAt}`),
+    );
+    if (chaves.size !== windows.length) {
+      throw new BadRequestException(
+        'Ha duas faixas comecando no mesmo horario no mesmo dia',
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.branchOpeningHours.deleteMany({
+        where: { tenantId: user.tenantId, branchId },
+      });
+      if (windows.length === 0) return;
+      await tx.branchOpeningHours.createMany({
+        data: windows.map((window) => ({
+          tenantId: user.tenantId,
+          branchId,
+          weekday: window.weekday,
+          opensAt: window.opensAt,
+          closesAt: window.closesAt,
+        })),
+      });
+    });
+
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'storefront.opening_hours_replaced',
+      entity: 'Branch',
+      entityId: branchId,
+      after: { windows },
+    });
+
+    return this.openingHours(user);
+  }
+
+  /**
+   * Feriado, folga, ou um dia que abre em horario diferente.
+   *
+   * `upsert` pela data: a tela marca e desmarca o mesmo dia varias vezes, e um
+   * `create` cru bateria na unique com uma mensagem de banco que ninguem
+   * entende. Fechada com horario preenchido tem os horarios LIMPOS — deixar
+   * lixo ali daria duas leituras possiveis para o mesmo dia.
+   */
+  async upsertOpeningException(user: JwtPayload, input: OpeningExceptionInput) {
+    const branchId = this.requireBranch(user);
+    const date = new Date(`${input.date}T00:00:00.000Z`);
+    if (!Number.isFinite(date.getTime())) {
+      throw new BadRequestException('Data invalida');
+    }
+    if (!input.closed && (!input.opensAt || !input.closesAt)) {
+      throw new BadRequestException(
+        'Um dia aberto em horario diferente precisa dizer qual horario',
+      );
+    }
+
+    const linha = {
+      closed: input.closed,
+      opensAt: input.closed ? null : (input.opensAt ?? null),
+      closesAt: input.closed ? null : (input.closesAt ?? null),
+      note: input.note ?? null,
+    };
+
+    await this.prisma.branchOpeningException.upsert({
+      where: {
+        tenantId_branchId_date: {
+          tenantId: user.tenantId,
+          branchId,
+          date,
+        },
+      },
+      create: { tenantId: user.tenantId, branchId, date, ...linha },
+      update: linha,
+    });
+
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'storefront.opening_exception_set',
+      entity: 'Branch',
+      entityId: branchId,
+      after: { date: input.date, ...linha },
+    });
+
+    return this.openingHours(user);
+  }
+
+  async removeOpeningException(user: JwtPayload, date: string) {
+    const branchId = this.requireBranch(user);
+    const parsed = new Date(`${date}T00:00:00.000Z`);
+    if (!Number.isFinite(parsed.getTime())) {
+      throw new BadRequestException('Data invalida');
+    }
+
+    await this.prisma.branchOpeningException.deleteMany({
+      where: { tenantId: user.tenantId, branchId, date: parsed },
+    });
+
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'storefront.opening_exception_removed',
+      entity: 'Branch',
+      entityId: branchId,
+      after: { date },
+    });
+
+    return this.openingHours(user);
+  }
+
+  /**
+   * "Estamos lotados, volto em 40 min" — e o botao que a desfaz.
+   *
+   * A PAUSA EXPIRA SOZINHA, e essa e a decisao inteira. Um botao de pausar que
+   * dependesse de alguem lembrar de despausar deixaria a loja fechada a noite
+   * inteira depois do rush — e o prejuizo seria invisivel, porque o pedido que
+   * nao aconteceu nao aparece em relatorio nenhum. `minutes: 0` e o
+   * "despausar" explicito.
+   */
+  async pausePublicStore(user: JwtPayload, minutes: number, reason?: string) {
+    const branchId = this.requireBranch(user);
+    const until = minutes > 0 ? new Date(Date.now() + minutes * 60_000) : null;
+    const patch = {
+      publicStorePausedUntil: until,
+      publicStorePauseReason: until
+        ? (reason?.trim().slice(0, 140) ?? null)
+        : null,
+    };
+
+    // `upsert` pelo mesmo motivo do resto desta tela: a linha de configuracao
+    // nasce sob demanda, e uma filial recem-criada pode nao ter nenhuma —
+    // `updateMany` nao gravaria nada e nao daria erro.
+    await this.prisma.branchSettings.upsert({
+      where: { tenantId_branchId: { tenantId: user.tenantId, branchId } },
+      create: { tenantId: user.tenantId, branchId, ...patch },
+      update: patch,
+    });
+
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: until ? 'storefront.paused' : 'storefront.resumed',
+      entity: 'Branch',
+      entityId: branchId,
+      after: { until: until?.toISOString() ?? null, minutes },
+    });
+
+    return this.openingHours(user);
+  }
+
   private requireBranch(user: JwtPayload) {
     if (!user.branchId) throw new BadRequestException('Selecione uma filial');
     return user.branchId;
   }
+}
+
+export type OpeningWindowInput = {
+  weekday: number;
+  opensAt: string;
+  closesAt: string;
+};
+
+export type OpeningExceptionInput = {
+  date: string;
+  closed: boolean;
+  opensAt?: string;
+  closesAt?: string;
+  note?: string;
+};
+
+/**
+ * Meia-noite UTC de hoje — o corte da lista de excecoes.
+ *
+ * A coluna e `@db.Date` e o Prisma a devolve em meia-noite UTC; comparar com um
+ * instante local esconderia o feriado de hoje para as lojas a oeste de
+ * Greenwich exatamente no dia em que ele importa.
+ */
+function startOfTodayUtc(): Date {
+  const now = new Date();
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+  );
 }

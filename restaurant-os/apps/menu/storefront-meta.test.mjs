@@ -175,3 +175,60 @@ test('sem loja o HTML sai intacto — e e o mesmo de um slug que nao existe', ()
   assert.equal(injectStorefrontMeta(HTML, undefined), HTML);
   assert.equal(injectStorefrontMeta(HTML, {}), HTML);
 });
+
+/**
+ * O COMPROVANTE QUE SOBREVIVE AO F5 — a metade que e do SERVIDOR.
+ *
+ * O gate de navegador do repositorio sobe `apps/web/dist` e navega rotas
+ * `/app/...`: ele nao enxerga esta loja, entao a prova de "recarregar a pagina
+ * e ver o acompanhamento" nao existe por clique (docs/plano-link-publico.md
+ * §8.4). Ela e feita em duas metades que se encaixam:
+ *
+ *   1. AQUI: recarregar `/pedir/:slug/p/:token` devolve o app (200 + HTML), em
+ *      vez do 404 que um servidor estatico normal daria para um caminho que nao
+ *      existe em disco;
+ *   2. em `src/state/steps.test.ts`: esse mesmo caminho abre o passo de
+ *      acompanhamento com o token, e nao o cardapio.
+ *
+ * Sem a primeira, o link com token e um 404 e nada do resto importa.
+ */
+test('recarregar o link com token devolve o app, e nao 404', async () => {
+  const { createSpaServer } = await import('./serve.mjs');
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+
+  // Diretorio proprio: a suite roda sem `build`, e depender de `dist` faria
+  // este teste passar ou falhar conforme o que sobrou da ultima compilacao.
+  const dist = await mkdtemp(join(tmpdir(), 'storefront-spa-'));
+  await writeFile(join(dist, 'index.html'), HTML, 'utf8');
+  await writeFile(join(dist, 'assets-existe.js'), 'export default 1;', 'utf8');
+
+  const server = createSpaServer(dist);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const token = 'aB3dEf7hJ9kMnPqRsTuVwXyZ0123456789';
+    const resposta = await fetch(`${base}/pedir/cantina-do-ze/p/${token}`);
+    assert.equal(resposta.status, 200);
+    assert.match(resposta.headers.get('content-type') ?? '', /text\/html/);
+    // HTML de entrada nunca e cacheado: um comprovante servido de cache
+    // mostraria o pedido de ontem.
+    assert.equal(resposta.headers.get('cache-control'), 'no-store');
+    // O caminho completo do pedido nao pode vazar para terceiros pelo referer.
+    assert.equal(
+      resposta.headers.get('referrer-policy'),
+      'origin-when-cross-origin',
+    );
+    assert.match(await resposta.text(), /<html/);
+
+    // Contraprova: asset ausente continua 404. Entregar HTML com content-type
+    // de JS quebraria o carregamento de chunk em silencio.
+    const chunk = await fetch(`${base}/assets/nao-existe.js`);
+    assert.equal(chunk.status, 404);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dist, { recursive: true, force: true });
+  }
+});

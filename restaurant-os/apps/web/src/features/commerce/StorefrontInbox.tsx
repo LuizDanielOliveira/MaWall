@@ -1,13 +1,51 @@
 import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { api, type PublicOrderTicket } from "../../lib/api";
+import {
+  joinNoticeLines,
+  storefrontTrackingUrl,
+  whatsAppNoticeHref,
+} from "../../components/delivery/customer-notice.js";
 import "./storefront-inbox.css";
 
 type Props = {
   /** `null` enquanto a sessao nao resolveu; a consulta fica desligada. */
   token: string | null;
   canReview: boolean;
+  /**
+   * B4 camada 1 — o endereco publico da loja, quando quem monta a tela o tem.
+   *
+   * Fica como prop e nao como consulta propria porque `GET /v1/storefront/config`
+   * exige `branch.manage`, e quem opera a caixa de entrada costuma ter so a
+   * permissao de revisar: uma consulta aqui responderia 403 para o caixa e
+   * encheria a tela de erro por causa de um enfeite da mensagem.
+   */
+  storeSlug?: string | null;
 };
+
+/**
+ * Origem do app publico — a MESMA regra do painel de configuracao do link.
+ * Em desenvolvimento o cardapio roda numa porta propria; em producao vem da
+ * variavel de build, porque o admin e a loja publica nao compartilham origem.
+ */
+const STOREFRONT_ORIGIN =
+  (import.meta.env.VITE_STOREFRONT_ORIGIN as string | undefined) ??
+  (import.meta.env.DEV ? "http://localhost:5176" : window.location.origin);
+
+/**
+ * O token de acompanhamento DESTE ticket, quando existir na resposta.
+ *
+ * Hoje ele nunca existe: `PublicOrderTicket` grava apenas o SHA-256 do token
+ * (`schema.prisma`, `trackingTokenHash`) e o token cru so aparece uma vez, na
+ * resposta ao cliente. A leitura defensiva e a costura: no dia em que a API
+ * expuser um token de compartilhamento para o operador, o link entra na
+ * mensagem sem tocar nesta tela. Ate la a mensagem sai sem link — que e melhor
+ * que sair com um link que abre "pedido nao encontrado".
+ */
+function trackingTokenOf(ticket: PublicOrderTicket): string | null {
+  return (ticket as { trackingToken?: string | null }).trackingToken ?? null;
+}
 
 function money(cents: number) {
   return new Intl.NumberFormat("pt-BR", {
@@ -35,7 +73,8 @@ function waitingFor(iso: string) {
  * cliente esperando sem saber — por isso a espera aparece em cada cartao e a
  * fila e ordenada pelo mais antigo.
  */
-export function StorefrontInbox({ token, canReview }: Props) {
+export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -91,6 +130,40 @@ export function StorefrontInbox({ token, canReview }: Props) {
     [reason, reject],
   );
 
+  /**
+   * B4 camada 1 — "avisar cliente" em um clique, sem credencial nenhuma.
+   *
+   * Quem pede pelo link fecha a aba e fica no escuro: nao ha um unico envio de
+   * WhatsApp/SMS/e-mail no servidor. Aqui o sistema so MONTA a mensagem e abre
+   * o `wa.me`; quem envia e o operador, do aparelho dele, com o gesto dele.
+   * Sem telefone utilizavel o botao nao aparece — nao ha versao "quase certa"
+   * de mandar mensagem para um numero.
+   */
+  const noticeHrefFor = useCallback(
+    (ticket: PublicOrderTicket) => {
+      const trackingUrl = storefrontTrackingUrl({
+        origin: STOREFRONT_ORIGIN,
+        slug: storeSlug,
+        token: trackingTokenOf(ticket),
+      });
+      return whatsAppNoticeHref({
+        phone: ticket.customerPhone,
+        message: joinNoticeLines([
+          t("orders.storefrontInbox.noticeHello", {
+            name: ticket.customerName,
+          }),
+          t("orders.storefrontInbox.noticeReceived", {
+            total: money(ticket.totalCents),
+          }),
+          trackingUrl
+            ? t("orders.storefrontInbox.noticeTrack", { url: trackingUrl })
+            : t("orders.storefrontInbox.noticeSoon"),
+        ]),
+      });
+    },
+    [storeSlug, t],
+  );
+
   if (!canReview) return null;
 
   if (!isLoading && tickets.length === 0) {
@@ -123,88 +196,109 @@ export function StorefrontInbox({ token, canReview }: Props) {
       ) : null}
 
       <ul className="sfi__list">
-        {tickets.map((ticket: PublicOrderTicket) => (
-          <li key={ticket.id} className="sfi__card">
-            <div className="sfi__row">
-              <div>
-                <p className="sfi__customer">{ticket.customerName}</p>
-                <p className="sfi__meta">
-                  {ticket.customerPhone} · esperando{" "}
-                  {waitingFor(ticket.createdAt)}
-                </p>
+        {tickets.map((ticket: PublicOrderTicket) => {
+          const noticeHref = noticeHrefFor(ticket);
+          return (
+            <li key={ticket.id} className="sfi__card">
+              <div className="sfi__row">
+                <div>
+                  <p className="sfi__customer">{ticket.customerName}</p>
+                  <p className="sfi__meta">
+                    {ticket.customerPhone} · esperando{" "}
+                    {waitingFor(ticket.createdAt)}
+                  </p>
+                </div>
+                <strong className="sfi__total">
+                  {money(ticket.totalCents)}
+                </strong>
               </div>
-              <strong className="sfi__total">{money(ticket.totalCents)}</strong>
-            </div>
 
-            <ul className="sfi__items">
-              {ticket.itemsSnapshot.map((line, index) => (
-                <li key={`${line.productId}-${index}`}>
-                  <span className="sfi__qty">{line.quantity}×</span> {line.name}
-                  {line.note ? (
-                    <span className="sfi__note"> — {line.note}</span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
+              <ul className="sfi__items">
+                {ticket.itemsSnapshot.map((line, index) => (
+                  <li key={`${line.productId}-${index}`}>
+                    <span className="sfi__qty">{line.quantity}×</span>{" "}
+                    {line.name}
+                    {line.note ? (
+                      <span className="sfi__note"> — {line.note}</span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
 
-            {ticket.customerNote ? (
-              <p className="sfi__customer-note">{ticket.customerNote}</p>
-            ) : null}
+              {ticket.customerNote ? (
+                <p className="sfi__customer-note">{ticket.customerNote}</p>
+              ) : null}
 
-            {rejecting === ticket.id ? (
-              <div className="sfi__reject">
-                <label className="sfi__field">
-                  <span>Motivo da recusa</span>
-                  <input
-                    type="text"
-                    value={reason}
-                    onChange={(event) => setReason(event.target.value)}
-                    placeholder="Ex.: item em falta hoje"
-                    autoFocus
-                  />
-                </label>
+              {rejecting === ticket.id ? (
+                <div className="sfi__reject">
+                  <label className="sfi__field">
+                    <span>Motivo da recusa</span>
+                    <input
+                      type="text"
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                      placeholder="Ex.: item em falta hoje"
+                      autoFocus
+                    />
+                  </label>
+                  <div className="sfi__actions">
+                    <button
+                      type="button"
+                      className="sfi__btn sfi__btn--ghost"
+                      onClick={() => {
+                        setRejecting(null);
+                        setReason("");
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      className="sfi__btn sfi__btn--danger"
+                      disabled={reason.trim().length < 3 || reject.isPending}
+                      onClick={() => submitRejection(ticket.id)}
+                    >
+                      Confirmar recusa
+                    </button>
+                  </div>
+                </div>
+              ) : (
                 <div className="sfi__actions">
                   <button
                     type="button"
                     className="sfi__btn sfi__btn--ghost"
-                    onClick={() => {
-                      setRejecting(null);
-                      setReason("");
-                    }}
+                    onClick={() => setRejecting(ticket.id)}
                   >
-                    Cancelar
+                    Recusar
                   </button>
+                  {/* Link e nao botao: o destino e outro aplicativo, e o operador
+                    precisa poder abrir sem perder a fila de vista. Sem telefone
+                    utilizavel o link nao aparece — nao ha meio-termo entre
+                    mandar para o cliente certo e mandar para um estranho. */}
+                  {noticeHref ? (
+                    <a
+                      className="sfi__btn sfi__btn--notice"
+                      href={noticeHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={t("orders.storefrontInbox.noticeTitle")}
+                    >
+                      {t("orders.storefrontInbox.notice")}
+                    </a>
+                  ) : null}
                   <button
                     type="button"
-                    className="sfi__btn sfi__btn--danger"
-                    disabled={reason.trim().length < 3 || reject.isPending}
-                    onClick={() => submitRejection(ticket.id)}
+                    className="sfi__btn sfi__btn--primary"
+                    disabled={accept.isPending}
+                    onClick={() => accept.mutate(ticket.id)}
                   >
-                    Confirmar recusa
+                    Aceitar e enviar à cozinha
                   </button>
                 </div>
-              </div>
-            ) : (
-              <div className="sfi__actions">
-                <button
-                  type="button"
-                  className="sfi__btn sfi__btn--ghost"
-                  onClick={() => setRejecting(ticket.id)}
-                >
-                  Recusar
-                </button>
-                <button
-                  type="button"
-                  className="sfi__btn sfi__btn--primary"
-                  disabled={accept.isPending}
-                  onClick={() => accept.mutate(ticket.id)}
-                >
-                  Aceitar e enviar à cozinha
-                </button>
-              </div>
-            )}
-          </li>
-        ))}
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

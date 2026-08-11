@@ -10,6 +10,8 @@ import type { RoutingProvider } from '../delivery/routing-provider';
 import { DomainEventsService } from '../domain-events/domain-events.service';
 import { StockService } from '../inventory/stock.service';
 import { DirectOrderService } from '../orders/direct-order.service';
+import type { PaymentChargesService } from '../payments/payment-charges.service';
+import type { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import { SettingsService } from '../settings/settings.service';
 import { MetricsService } from '../observability/metrics.service';
@@ -52,6 +54,8 @@ describe('storefront publico', () => {
   let quoteQuota: QuoteQuotaService;
   let inbox: PublicOrderInboxService;
   let storefront: StorefrontAdminService;
+  /** O dublê dos contadores, para as rotas montadas dentro dos casos. */
+  let storefrontSignals: PublicStorefrontSignalsService;
   const tenantIds = new Set<string>();
 
   /**
@@ -71,8 +75,12 @@ describe('storefront publico', () => {
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
-    const schema = process.env.TEST_DATABASE_SCHEMA;
-    if (!databaseUrl || !schema || !/^mawall_test_[a-z0-9_]+$/i.test(schema)) {
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !databaseUrl ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
       throw new Error('Disposable test database context is required');
     }
     tenantContext = new TenantContextService();
@@ -89,6 +97,34 @@ describe('storefront publico', () => {
       emitToBar: jest.fn(),
       emitToUser: jest.fn(),
     } as unknown as RealtimeService;
+
+    /*
+     * OS CONTADORES DO STOREFRONT — dublê, e obrigatório.
+     *
+     * Este arquivo montava os serviços com a lista de dependências ANTIGA, e o
+     * `ts-jest` deste repositório roda em modo `isolatedModules`: ele transpila
+     * sem checar tipo, então um construtor com um argumento a menos não vira
+     * erro de compilação — vira `undefined` dentro do serviço e explode na
+     * primeira chamada (`Cannot read properties of undefined (reading
+     * 'ticketCreated')`). Medido antes desta correção: 12 dos 34 casos
+     * falhavam, incluindo os quatro que provam a costura com a Central de
+     * Rotas. O arquivo parecia cobertura e era vermelho.
+     */
+    const signals = {
+      onPressure: jest.fn(),
+      quoteWithoutCartSession: jest.fn(),
+      ticketCreated: jest.fn(),
+      ticketRejectedByOperator: jest.fn(),
+      orderRefusedByCap: jest.fn(),
+      deliveryQuoteQuotaExhausted: jest.fn(),
+    } as unknown as PublicStorefrontSignalsService;
+
+    const charges = {
+      refundSettledCharge: jest.fn(),
+      settleMigratedCharges: jest.fn(),
+    } as unknown as PaymentChargesService;
+
+    storefrontSignals = signals;
 
     quotes = new DeliveryQuoteService(prisma, routing, config);
     quoteQuota = new QuoteQuotaService(
@@ -111,7 +147,17 @@ describe('storefront publico', () => {
       realtime,
       audit,
     );
-    inbox = new PublicOrderInboxService(prisma, directOrders, realtime, audit);
+    inbox = new PublicOrderInboxService(
+      prisma,
+      directOrders,
+      realtime,
+      audit,
+      // Estorno do pré-pagamento: nenhum caso deste arquivo cobra antes do
+      // aceite, então o dublê basta — e um `PaymentChargesService` real
+      // arrastaria o cliente do provedor para uma suíte que prova isolamento.
+      charges,
+      signals,
+    );
     // O aceite automatico do link chama o MESMO caminho do aceite humano, entao
     // o servico de pedido publico recebe o inbox REAL. Um duble aqui esconderia
     // justamente a costura que este arquivo existe para provar.
@@ -122,6 +168,7 @@ describe('storefront publico', () => {
       config,
       quotes,
       inbox,
+      signals,
     );
 
     // O lado do DONO. Entra aqui porque `publicOrderAcceptsDelivery` só existe
@@ -623,6 +670,7 @@ describe('storefront publico', () => {
           quotes,
           prisma,
           quoteQuota,
+          storefrontSignals,
         );
 
         return controller.quote(resolvedStore(a), {
@@ -1122,6 +1170,272 @@ describe('storefront publico', () => {
             where: { tenantId: a.tenantId, branchId: a.branchId },
           }),
         ).toBe(0);
+      });
+
+      /**
+       * O ACOMPANHAMENTO — a jornada que o cliente vê, e a fronteira que ela
+       * não pode alargar.
+       *
+       * Mora dentro do bloco de entrega porque reusa o cenário inteiro dele
+       * (filial com coordenada, zonas, cotação assinada): a jornada só tem os
+       * degraus de rua quando existe uma corrida de verdade para andar.
+       *
+       * As duas perguntas destes casos:
+       *
+       *   1. o cliente vê o pedido ANDAR — antes disto a tela parava em
+       *      "aceito" e ele ligava para a loja perguntando se já tinha saído;
+       *   2. e não vê mais nada além disso. O link circula em grupo de
+       *      família: a asserção de CONJUNTO EXATO das chaves é o que impede
+       *      que endereço, telefone do entregador ou id interno entrem na
+       *      resposta por conveniência de tela.
+       */
+      describe('acompanhamento por token', () => {
+        /** A rota de acompanhamento, com o tenant vinculado como o guard faz. */
+        function trackRoute(
+          a: Awaited<ReturnType<typeof seedStore>>,
+          token: string,
+        ) {
+          const controller = new PublicStoreController(
+            menu,
+            orders,
+            {} as never,
+            quotes,
+            prisma,
+            quoteQuota,
+            storefrontSignals,
+          );
+
+          return tenantContext.runWithTenant(a.tenantId, async () => {
+            tenantContext.enforceStrictIsolation();
+            return controller.track(resolvedStore(a) as never, token);
+          });
+        }
+
+        function operatorOf(a: { tenantId: string; branchId: string }) {
+          return {
+            sub: randomUUID(),
+            tenantId: a.tenantId,
+            branchId: a.branchId,
+            email: 'gerente@loja.tld',
+          } satisfies JwtPayload;
+        }
+
+        async function ticketOf(a: { tenantId: string; branchId: string }) {
+          return prisma.publicOrderTicket.findFirstOrThrow({
+            where: { tenantId: a.tenantId, branchId: a.branchId },
+            select: { id: true },
+          });
+        }
+
+        it('a resposta tem SEIS campos, e a lista é escrita à mão', async () => {
+          const a = await seedStore(prisma, 'loja-track-chaves', 'Item');
+          tenantIds.add(a.tenantId);
+
+          const placed = await place(a);
+          const body = await trackRoute(a, placed.trackingToken);
+
+          // Conjunto EXATO. Uma chave a mais quebra este teste de propósito: é
+          // o que transforma "alarguei a projeção" em erro no commit em vez de
+          // vazamento em produção.
+          expect(Object.keys(body)).toEqual([
+            'journeyStep',
+            'promisedWindow',
+            'totalCents',
+            'placedAt',
+            'rejectReason',
+            'paymentStatus',
+          ]);
+          // Pedido que paga na entrega não tem cobrança: o campo existe e é
+          // nulo, em vez de aparecer só às vezes — chave que some conforme o
+          // caso é o que faz a tela do cliente virar `undefined`.
+          expect(body.paymentStatus).toBeNull();
+        });
+
+        it('nao devolve endereco, telefone nem id interno em NENHUM estado', async () => {
+          const a = await seedStore(prisma, 'loja-track-vazamento', 'Item', {
+            kitchenStation: true,
+          });
+          tenantIds.add(a.tenantId);
+          await enableDelivery(a);
+
+          const quoted = await quoteFor(a);
+          const placed = await place(a, {
+            fulfillment: 'DELIVERY',
+            quoteToken: quoted.quoteToken,
+            customerName: 'Maria',
+            customerPhone: '11987654321',
+          });
+
+          const ticket = await ticketOf(a);
+          await tenantContext.runWithTenant(a.tenantId, async () =>
+            inbox.accept(operatorOf(a), ticket.id),
+          );
+
+          const corpo = JSON.stringify(
+            await trackRoute(a, placed.trackingToken),
+          );
+
+          // Asserção sobre o corpo SERIALIZADO, e não sobre as chaves de topo:
+          // um campo aninhado (dentro da janela prometida, por exemplo) passaria
+          // pela contagem de chaves e chegaria ao cliente do mesmo jeito.
+          for (const proibido of [
+            'Paulista',
+            '11987654321',
+            'Maria',
+            '-23.5551',
+            ticket.id,
+          ]) {
+            expect(corpo).not.toContain(proibido);
+          }
+        });
+
+        it('a jornada anda: aceite, despacho e baixa', async () => {
+          const a = await seedStore(prisma, 'loja-track-jornada', 'Item', {
+            kitchenStation: true,
+          });
+          tenantIds.add(a.tenantId);
+          await enableDelivery(a);
+
+          const quoted = await quoteFor(a);
+          const placed = await place(a, {
+            fulfillment: 'DELIVERY',
+            quoteToken: quoted.quoteToken,
+          });
+
+          // 1) Enviado: ninguém olhou ainda.
+          await expect(
+            trackRoute(a, placed.trackingToken).then(
+              (body) => body.journeyStep,
+            ),
+          ).resolves.toBe('PENDING_REVIEW');
+
+          const ticket = await ticketOf(a);
+          await tenantContext.runWithTenant(a.tenantId, async () =>
+            inbox.accept(operatorOf(a), ticket.id),
+          );
+
+          // 2) Aceito: o pedido do link nasce EM PREPARO porque tem praça de
+          // produção — é o mesmo caminho do pedido de balcão.
+          const aceito = await trackRoute(a, placed.trackingToken);
+          expect(aceito.journeyStep).toBe('EM_PREPARO');
+
+          // A janela prometida sai da faixa de preparo da filial ancorada no
+          // ACEITE. Antes desta frente o cliente lia um "20 a 40 min" que
+          // recomeçava a cada vez que ele abria a tela.
+          expect(aceito.promisedWindow).not.toBeNull();
+          const inicio = Date.parse(aceito.promisedWindow!.from);
+          const fim = Date.parse(aceito.promisedWindow!.to);
+          expect(fim - inicio).toBe(20 * 60_000);
+
+          // 3) Despachado: quem manda no degrau é a corrida, não a cozinha —
+          // a comida já não está na loja.
+          await prisma.deliveryOrder.updateMany({
+            where: { tenantId: a.tenantId, branchId: a.branchId },
+            data: { status: 'DISPATCHED', dispatchedAt: new Date() },
+          });
+          await expect(
+            trackRoute(a, placed.trackingToken).then(
+              (body) => body.journeyStep,
+            ),
+          ).resolves.toBe('SAIU_PARA_ENTREGA');
+
+          // 4) Baixado.
+          await prisma.deliveryOrder.updateMany({
+            where: { tenantId: a.tenantId, branchId: a.branchId },
+            data: { status: 'DELIVERED', deliveredAt: new Date() },
+          });
+          await expect(
+            trackRoute(a, placed.trackingToken).then(
+              (body) => body.journeyStep,
+            ),
+          ).resolves.toBe('ENTREGUE');
+        });
+
+        it('a retirada termina em PRONTO PARA RETIRAR, e nao em "saiu"', async () => {
+          const a = await seedStore(prisma, 'loja-track-balcao', 'Item', {
+            kitchenStation: true,
+          });
+          tenantIds.add(a.tenantId);
+
+          const placed = await place(a);
+          const ticket = await ticketOf(a);
+          await tenantContext.runWithTenant(a.tenantId, async () =>
+            inbox.accept(operatorOf(a), ticket.id),
+          );
+
+          // A cozinha termina o pedido. Quem vem buscar precisa da palavra que
+          // manda ele SAIR DE CASA — "pronto" sem mais nada não faz ninguém ir
+          // ao balcão.
+          await prisma.order.updateMany({
+            where: { tenantId: a.tenantId, branchId: a.branchId },
+            data: { status: 'READY' },
+          });
+
+          await expect(
+            trackRoute(a, placed.trackingToken).then(
+              (body) => body.journeyStep,
+            ),
+          ).resolves.toBe('PRONTO_PARA_RETIRAR');
+        });
+
+        it('o motivo da recusa chega a quem foi recusado', async () => {
+          const a = await seedStore(prisma, 'loja-track-recusa', 'Item');
+          tenantIds.add(a.tenantId);
+
+          const placed = await place(a);
+          const ticket = await ticketOf(a);
+          await tenantContext.runWithTenant(a.tenantId, async () =>
+            inbox.reject(operatorOf(a), ticket.id, 'Acabou a massa hoje'),
+          );
+
+          const body = await trackRoute(a, placed.trackingToken);
+          expect(body.journeyStep).toBe('RECUSADO');
+          // Gravado desde sempre e nunca projetado: o cliente ficava esperando
+          // comida que ninguém ia fazer.
+          expect(body.rejectReason).toBe('Acabou a massa hoje');
+          // Recusado não tem promessa: uma janela aqui mandaria esperar.
+          expect(body.promisedWindow).toBeNull();
+        });
+
+        it('motivo com HTML sai sem marcacao nenhuma', async () => {
+          const a = await seedStore(prisma, 'loja-track-html', 'Item');
+          tenantIds.add(a.tenantId);
+
+          const placed = await place(a);
+          const ticket = await ticketOf(a);
+          // O motivo é escrito por um operador autenticado e gravado CRU
+          // (`trim().slice(0,280)`, sem sanitização). A saída é a única chance.
+          await tenantContext.runWithTenant(a.tenantId, async () =>
+            inbox.reject(
+              operatorOf(a),
+              ticket.id,
+              'Sem <b>estoque</b> <script>alert(1)</script>',
+            ),
+          );
+
+          const body = await trackRoute(a, placed.trackingToken);
+          expect(body.rejectReason).not.toContain('<');
+          expect(body.rejectReason).not.toContain('>');
+          expect(body.rejectReason).toContain('Sem estoque');
+        });
+
+        it('token de outra loja continua devolvendo o mesmo 404', async () => {
+          const a = await seedStore(prisma, 'loja-track-a', 'Item');
+          const b = await seedStore(prisma, 'loja-track-b', 'Item');
+          tenantIds.add(a.tenantId);
+          tenantIds.add(b.tenantId);
+
+          const placed = await place(a);
+
+          // A jornada nova lê DUAS tabelas a mais (pedido interno e corrida).
+          // Se o escopo tivesse ficado só no ticket, o pedido de outra loja
+          // apareceria pelo caminho novo — por isso o caso de isolamento é
+          // repetido aqui, e não herdado do teste antigo.
+          const negado = await trackRoute(b, placed.trackingToken).catch(
+            (error: unknown) => error as HttpException,
+          );
+          expect(negado.getStatus()).toBe(404);
+        });
       });
     });
 

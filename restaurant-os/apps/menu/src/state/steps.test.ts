@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pathFor, routeFromPath, slugFromPath, type Step } from './steps.ts';
+import {
+  bootRoute,
+  pathFor,
+  routeFromPath,
+  slugFromPath,
+  type Step,
+} from './steps.ts';
 
 /**
  * O que estes testes protegem: o Voltar do celular volta um PASSO em vez de
@@ -54,9 +60,6 @@ test('barra final nao cria um passo diferente', () => {
 });
 
 test('o acompanhamento por token ja e reconhecido, com a caixa preservada', () => {
-  // A TELA e de outra frente; o roteamento e desta. Reconhecer o caminho hoje
-  // e o que faz aquela frente ser uma mudanca de render, e nao um segundo
-  // roteador ao lado deste.
   const token = 'aB3dEf7hJ9kMnPqRsTuVwXyZ0123456789';
   const route = routeFromPath(`/pedir/cantina-do-ze/p/${token}`);
 
@@ -69,6 +72,28 @@ test('o acompanhamento por token ja e reconhecido, com a caixa preservada', () =
     pathFor('cantina-do-ze', route),
     `/pedir/cantina-do-ze/p/${token}`,
   );
+});
+
+test('recarregar `/p/:token` abre o ACOMPANHAMENTO, e nao o cardapio', () => {
+  // Esta e a frente inteira do comprovante que sobrevive ao F5, e o gate de
+  // navegador do repositorio nao a alcanca (ele sobe `apps/web`, nao esta
+  // loja). Entao a prova e aqui: a mesma decisao que o boot da tela toma.
+  const token = 'aB3dEf7hJ9kMnPqRsTuVwXyZ0123456789';
+  assert.deepEqual(bootRoute(`/pedir/cantina-do-ze/p/${token}`), {
+    step: 'done',
+    token,
+  });
+});
+
+test('recarregar `/enviado` cai no cardapio, porque a confirmacao morreu com a aba', () => {
+  // O passo `done` sem token depende de um pedido em MEMORIA. Abrir esse
+  // endereco numa aba nova mostraria uma confirmacao sem pedido nenhum — a
+  // mentira mais cara que esta pagina pode contar.
+  assert.deepEqual(bootRoute('/pedir/cantina-do-ze/enviado'), { step: 'menu' });
+  assert.deepEqual(bootRoute('/pedir/cantina-do-ze/fechar'), {
+    step: 'checkout',
+  });
+  assert.deepEqual(bootRoute('/pedir/cantina-do-ze'), { step: 'menu' });
 });
 
 test('o passo nao depende da caixa do endereco digitado', () => {

@@ -1,4 +1,4 @@
-import { KitchenTicketStatus, OrderStatus } from '@prisma/client';
+import { BillStatus, KitchenTicketStatus, OrderStatus } from '@prisma/client';
 import {
   applyChannelDisputeEvents,
   applyChannelLogisticsEvents,
@@ -14,7 +14,9 @@ import {
   renewRunLease,
   resolveSyncLimits,
   stableStringify,
+  sweepPartnerConfirmedDraftOrders,
 } from './integration-sync.service';
+import { PARTNER_COMMITTED_STATUSES } from './channel-order-materializer';
 
 describe('IntegrationSyncService primitives', () => {
   it('produces stable checksums independent of object key insertion order', () => {
@@ -185,6 +187,13 @@ const SOR_POLICY_ROW: PolicyRow = {
   ownsFiscal: false,
 };
 
+/**
+ * A MESMA politica com faturamento CONCEDIDO — a unica diferenca e
+ * `ownsBilling`. Duas linhas que so diferem no flag em teste sao o que separa
+ * "a conta nasce porque o dono concedeu" de "a conta nasce sempre".
+ */
+const BILLING_POLICY_ROW: PolicyRow = { ...SOR_POLICY_ROW, ownsBilling: true };
+
 type LinkRow = {
   id: string;
   orderId: string | null;
@@ -239,6 +248,10 @@ function channelTx(
     policy?: PolicyRow | null;
     dispute?: DisputeRow | null;
     productMappings?: ProductMappingRow[];
+    /** Vinculos que ficaram SEM pedido canonico (segunda passada). */
+    pendingLinks?: Array<{ externalId: string; financeSource: string }>;
+    /** Espelho mais recente que a segunda passada rele para materializar. */
+    mirrorPayload?: Args | null;
   } = {},
 ) {
   const upserts: UpsertArgs[] = [];
@@ -252,6 +265,8 @@ function channelTx(
   const orderCreates: CreateArgs[] = [];
   const ticketCreates: CreateArgs[] = [];
   const commandUpserts: UpsertArgs[] = [];
+  const billCreates: CreateArgs[] = [];
+  const billItemCreates: Args[] = [];
   const tx = {
     integrationAuthorityPolicy: {
       findUnique: jest.fn<Promise<PolicyRow | null>, [FindArgs]>(() =>
@@ -296,9 +311,30 @@ function channelTx(
         linkCreates.push(args);
         return Promise.resolve(args);
       }),
-      findMany: jest.fn<Promise<LinkRow[]>, [FindArgs]>(() =>
-        Promise.resolve([]),
+      findMany: jest.fn<Promise<unknown[]>, [FindArgs]>(() =>
+        Promise.resolve(options.pendingLinks ?? []),
       ),
+    },
+    // Espelho que a SEGUNDA PASSADA rele: o vinculo pendente ficou preso
+    // justamente porque o evento nao veio neste ciclo.
+    integrationExternalRecord: {
+      findFirst: jest.fn<Promise<{ payload: Args } | null>, [FindArgs]>(() =>
+        Promise.resolve(
+          options.mirrorPayload ? { payload: options.mirrorPayload } : null,
+        ),
+      ),
+    },
+    bill: {
+      create: jest.fn((args: CreateArgs) => {
+        billCreates.push(args);
+        return Promise.resolve({ id: `bill-${billCreates.length}` });
+      }),
+    },
+    billItem: {
+      createMany: jest.fn((args: { data: Args[] }) => {
+        for (const row of args.data) billItemCreates.push(row);
+        return Promise.resolve({ count: args.data.length });
+      }),
     },
     order: {
       updateMany: jest.fn((args: UpdateArgs) => {
@@ -321,10 +357,20 @@ function channelTx(
     },
     product: {
       findMany: jest.fn<
-        Promise<Array<{ id: string; kitchenStationId: string | null }>>,
+        Promise<
+          Array<{ id: string; kitchenStationId: string | null; name: string }>
+        >,
         [FindArgs]
       >(() =>
-        Promise.resolve([{ id: 'product-1', kitchenStationId: 'station-1' }]),
+        Promise.resolve([
+          {
+            id: 'product-1',
+            kitchenStationId: 'station-1',
+            // O nome vem do produto LOCAL: `BillItem.nameSnapshot` congela o
+            // que foi vendido, e nao o rotulo que o parceiro mandou.
+            name: 'Produto local',
+          },
+        ]),
       ),
     },
     kitchenTicket: {
@@ -379,6 +425,8 @@ function channelTx(
     orderCreates,
     ticketCreates,
     commandUpserts,
+    billCreates,
+    billItemCreates,
   };
 }
 
@@ -1135,6 +1183,333 @@ describe('pedido de canal que NASCE confirmado entra no pipeline de aceite', () 
 
     expect(h.orderCreates).toHaveLength(1);
     expect(partnerConfirmedSink).toEqual(['order-new-1']);
+  });
+
+  /**
+   * F12 — o pedido DESTRAVADO TARDE.
+   *
+   * Enquanto o vinculo esperava o operador mapear o produto, o parceiro andou:
+   * o espelho mais recente ja esta em RTP/DSP. Quando o mapeamento chega, a
+   * segunda passada materializa o pedido JA em SENT — e `materializedSink`
+   * sozinho leva a `acceptAutomatic`, que desiste em `status !== DRAFT`. Sem o
+   * coletor de comprometidos, a comanda abre, a cozinha produz, e o estoque e
+   * a `DeliveryOrder` nunca acontecem: entrega invisivel na Central de Rotas e
+   * inventario fechando errado.
+   */
+  it.each(['RTP', 'DSP'])(
+    'vinculo destravado TARDE (%s) entra no pipeline de aceite, nao so no de materializacao',
+    async (partnerStatus) => {
+      const h = channelTx({
+        // Nenhum pedido novo na pagina: e o ciclo normal depois que o operador
+        // corrigiu o mapeamento e clicou sincronizar.
+        pendingLinks: [{ externalId: 'ext-preso', financeSource: 'ESTIMATE' }],
+        mirrorPayload: {
+          status: partnerStatus,
+          totalCents: 3_000,
+          items: [
+            {
+              externalRef: 'SKU-1',
+              name: 'Prato',
+              quantity: 1,
+              unitPriceCents: 3_000,
+            },
+          ],
+        },
+        productMappings: [
+          {
+            externalId: 'SKU-1',
+            externalNameKey: null,
+            localEntityId: 'product-1',
+          },
+        ],
+      });
+      const materializedSink: string[] = [];
+      const partnerConfirmedSink: string[] = [];
+
+      await linkChannelOrders(
+        h.tx as never,
+        CONNECTION,
+        [],
+        1,
+        materializedSink,
+        undefined,
+        partnerConfirmedSink,
+      );
+
+      expect(h.orderCreates).toHaveLength(1);
+      expect(materializedSink).toEqual(['order-new-1']);
+      expect(partnerConfirmedSink).toEqual(['order-new-1']);
+    },
+  );
+
+  it('vinculo destravado que continua AGUARDANDO ACEITE (PLC) fica so na fila humana', async () => {
+    // O contrapeso do teste acima: empurrar TODO pedido materializado para o
+    // pipeline de aceite promoveria sozinho um pedido que ninguem aceitou —
+    // producao e baixa de estoque de uma venda que o restaurante ainda pode
+    // recusar.
+    const h = channelTx({
+      pendingLinks: [{ externalId: 'ext-preso', financeSource: 'ESTIMATE' }],
+      mirrorPayload: {
+        status: 'PLC',
+        totalCents: 3_000,
+        items: [
+          {
+            externalRef: 'SKU-1',
+            name: 'Prato',
+            quantity: 1,
+            unitPriceCents: 3_000,
+          },
+        ],
+      },
+      productMappings: [
+        {
+          externalId: 'SKU-1',
+          externalNameKey: null,
+          localEntityId: 'product-1',
+        },
+      ],
+    });
+    const materializedSink: string[] = [];
+    const partnerConfirmedSink: string[] = [];
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [],
+      1,
+      materializedSink,
+      undefined,
+      partnerConfirmedSink,
+    );
+
+    expect(materializedSink).toEqual(['order-new-1']);
+    expect(partnerConfirmedSink).toEqual([]);
+  });
+
+  it('pedido que NASCE em RTP na pagina tambem entra — o coletor nao e so do CFM', async () => {
+    const h = channelTx({
+      link: null,
+      productMappings: [
+        {
+          externalId: 'SKU-1',
+          externalNameKey: null,
+          localEntityId: 'product-1',
+        },
+      ],
+    });
+    const partnerConfirmedSink: string[] = [];
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [
+        orderRecord({
+          status: 'RTP',
+          totalCents: 2_500,
+          items: [
+            {
+              externalRef: 'SKU-1',
+              name: 'Prato',
+              quantity: 1,
+              unitPriceCents: 2_500,
+            },
+          ],
+        }),
+      ] as never,
+      1,
+      undefined,
+      undefined,
+      partnerConfirmedSink,
+    );
+
+    // UMA vez, nao duas: o coletor da materializacao e o do CFM nao podem
+    // empurrar o mesmo id — duas fontes para o mesmo fato e como uma delas
+    // envelhece sem ninguem perceber.
+    expect(partnerConfirmedSink).toEqual(['order-new-1']);
+  });
+});
+
+describe('sweepPartnerConfirmedDraftOrders — a rede de seguranca do F12', () => {
+  it('varre TODO status que o parceiro ja comprometeu, nao so CFM/CONFIRMED', async () => {
+    // O gancho pos-commit e a unica chance do pedido destravado tarde; um pod
+    // reiniciado no meio dela o deixava sem estoque e sem rota para sempre,
+    // porque o vinculo guarda o ULTIMO status visto (RTP/DSP) e nunca mais o
+    // CFM que ja passou.
+    const findMany = jest.fn(() => Promise.resolve([{ orderId: 'order-1' }]));
+    const prisma = { channelOrderLink: { findMany } };
+
+    const swept = await sweepPartnerConfirmedDraftOrders(prisma as never, {
+      id: 'conn-1',
+      tenantId: 'tenant-1',
+    });
+
+    expect(swept).toEqual(['order-1']);
+    const args = findMany.mock.calls[0][0] as unknown as {
+      where: { externalStatus: { in: string[] }; tenantId: string };
+    };
+    expect(args.where.tenantId).toBe('tenant-1');
+    expect(args.where.externalStatus.in).toEqual(
+      expect.arrayContaining(['CFM', 'CONFIRMED', 'RTP', 'DSP', 'SPS']),
+    );
+    // Derivado do STATUS_MAP, nunca de uma segunda lista escrita a mao.
+    expect(args.where.externalStatus.in).toEqual([
+      ...PARTNER_COMMITTED_STATUSES,
+    ]);
+  });
+});
+
+/**
+ * =====================================================================
+ * F11 — a venda do canal vira CONTA (o consumidor de `mayCreateBilling`).
+ * =====================================================================
+ */
+describe('linkChannelOrders — conta do pedido de canal', () => {
+  const RECEBIVEL = {
+    status: 'CFM',
+    totalCents: 4_000,
+    // `pendingCents > 0`: o cliente paga na porta. E o caso que quebrava —
+    // `completeDelivery` recusa a baixa de uma entrega sem conta vinculada.
+    pendingCents: 4_000,
+    deliveryFeeCents: 1_000,
+    items: [
+      {
+        externalRef: 'SKU-1',
+        name: 'Prato',
+        quantity: 1,
+        unitPriceCents: 3_000,
+      },
+    ],
+  };
+
+  const MAPPINGS = [
+    { externalId: 'SKU-1', externalNameKey: null, localEntityId: 'product-1' },
+  ];
+
+  it('SEM `ownsBilling` nenhuma conta nasce — o espelho continua espelho', async () => {
+    const h = channelTx({ link: null, productMappings: MAPPINGS });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord(RECEBIVEL)] as never,
+      1,
+    );
+
+    expect(h.orderCreates).toHaveLength(1);
+    expect(h.billCreates).toHaveLength(0);
+    expect(h.billItemCreates).toHaveLength(0);
+  });
+
+  it('COM `ownsBilling` nasce UMA conta, com as duas invariantes fechadas', async () => {
+    const h = channelTx({
+      link: null,
+      policy: BILLING_POLICY_ROW,
+      productMappings: MAPPINGS,
+    });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord(RECEBIVEL)] as never,
+      1,
+    );
+
+    expect(h.billCreates).toHaveLength(1);
+    const conta = h.billCreates[0].data;
+    expect(conta.tenantId).toBe('tenant-1');
+    expect(conta.branchId).toBe('branch-1');
+    expect(conta.orderId).toBe('order-new-1');
+    expect(conta.status).toBe(BillStatus.PAYMENT_REQUESTED);
+    // total = subtotal + taxa de servico - desconto (a formula que
+    // `recalculateBill` recomputa e que o laudo `bills_integrity` confere).
+    expect(conta.totalCents).toBe(4_000);
+    expect(conta.subtotalCents).toBe(4_000);
+    expect(conta.serviceFeeCents).toBe(0);
+    expect(conta.discountCents).toBe(0);
+    // subtotal = SOMA das linhas: item + taxa de entrega.
+    const linhas = h.billItemCreates;
+    expect(linhas).toHaveLength(2);
+    expect(
+      linhas.reduce((total, linha) => total + Number(linha.totalCents), 0),
+    ).toBe(4_000);
+    expect(linhas.map((linha) => linha.nameSnapshot)).toEqual([
+      'Produto local',
+      'Taxa de entrega',
+    ]);
+    // Escopo do tenant em TODA linha filha: uma conta com item de outro
+    // cliente e o pior tipo de vazamento, porque parece dinheiro legitimo.
+    expect(linhas.every((linha) => linha.tenantId === 'tenant-1')).toBe(true);
+  });
+
+  it('PRE-PAGO no marketplace NAO ganha conta — cobrar de novo na porta e pior', async () => {
+    const h = channelTx({
+      link: null,
+      policy: BILLING_POLICY_ROW,
+      productMappings: MAPPINGS,
+    });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ ...RECEBIVEL, pendingCents: 0 })] as never,
+      1,
+    );
+
+    expect(h.orderCreates).toHaveLength(1);
+    expect(h.billCreates).toHaveLength(0);
+  });
+
+  it('pedido SEM `pendingCents` (o parceiro nao disse) tambem nao ganha conta', async () => {
+    const h = channelTx({
+      link: null,
+      policy: BILLING_POLICY_ROW,
+      productMappings: MAPPINGS,
+    });
+    const semPendente: Args = { ...RECEBIVEL };
+    delete semPendente.pendingCents;
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord(semPendente)] as never,
+      1,
+    );
+
+    expect(h.billCreates).toHaveLength(0);
+  });
+
+  it('pedido AGUARDANDO ACEITE (PLC) nao ganha conta: a venda ainda pode ser recusada', async () => {
+    const h = channelTx({
+      link: null,
+      policy: BILLING_POLICY_ROW,
+      productMappings: MAPPINGS,
+    });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord({ ...RECEBIVEL, status: 'PLC' })] as never,
+      1,
+    );
+
+    expect(h.orderCreates).toHaveLength(1);
+    expect(h.billCreates).toHaveLength(0);
+  });
+
+  it('REPLAY do mesmo evento nao cria uma segunda conta', async () => {
+    // O vinculo ja tem `orderId`: a materializacao nao roda de novo, e e ela
+    // que abre a conta. `Bill.orderId` unico e o segundo cinto no banco.
+    const h = channelTx({ policy: BILLING_POLICY_ROW });
+
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord(RECEBIVEL)] as never,
+      1,
+    );
+
+    expect(h.orderCreates).toHaveLength(0);
+    expect(h.billCreates).toHaveLength(0);
   });
 });
 

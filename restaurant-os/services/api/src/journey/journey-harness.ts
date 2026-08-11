@@ -35,6 +35,9 @@ import { QuoteQuotaService } from '../public-store/quote-quota.service';
 import { MemoryQuoteQuotaStore } from '../public-store/quote-quota.store';
 import { StorefrontAdminService } from '../public-store/storefront-admin.service';
 import { MetricsService } from '../observability/metrics.service';
+import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
+import { PagSeguroClient } from '../payments/pagseguro.client';
+import { PaymentChargesService } from '../payments/payment-charges.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import { ReportsService } from '../reports/reports.service';
 import { SettingsService } from '../settings/settings.service';
@@ -795,11 +798,29 @@ export function buildJourneyServices(
   const publicMenu = new PublicMenuService(prisma);
   const routing = journeyRoutingProvider();
   const deliveryQuotes = new DeliveryQuoteService(prisma, routing, config);
+  // Metrica e sinais do link publico: os objetos de PRODUCAO, e nao dubles. A
+  // jornada existe para provar a fiacao, e um `jest.fn()` aqui provaria que a
+  // fiacao do TESTE funciona.
+  const publicStoreMetrics = new MetricsService();
+  const publicStoreSignals = new PublicStorefrontSignalsService(
+    publicStoreMetrics,
+  );
+  // Cobranca Pix do pre-pagamento. O cliente PagSeguro nasce sem transporte
+  // configurado, entao nenhuma chamada de rede sai daqui — o que a jornada
+  // precisa provar e que o caminho EXISTE e esta ligado, nao que o provedor
+  // responde.
+  const paymentCharges = new PaymentChargesService(
+    prisma,
+    new PagSeguroClient(config),
+    bills,
+  );
   const publicOrderInbox = new PublicOrderInboxService(
     prisma,
     directOrders,
     realtime,
     audit,
+    paymentCharges,
+    publicStoreSignals,
   );
   // Aceite automatico do link usa o MESMO caminho do aceite humano, entao a
   // jornada monta o servico com o inbox REAL.
@@ -810,6 +831,8 @@ export function buildJourneyServices(
     config,
     deliveryQuotes,
     publicOrderInbox,
+    publicStoreSignals,
+    paymentCharges,
   );
   const storeResolver = new PublicStoreResolverService(prisma);
   // Teto agregado das cotacoes pagas. Contagem em memoria: a jornada nao sobe
@@ -831,6 +854,7 @@ export function buildJourneyServices(
     journeyAddressSearch(),
     directOrders,
     audit,
+    realtime,
     bills,
     idempotency,
   );
@@ -961,8 +985,12 @@ export async function createJourneyWorld(
   options: JourneyWorldOptions = {},
 ): Promise<JourneyWorld> {
   const databaseUrl = process.env.DATABASE_URL;
-  const schema = process.env.TEST_DATABASE_SCHEMA;
-  if (!databaseUrl || !schema || !/^mawall_test_[a-z0-9_]+$/i.test(schema)) {
+  const disposableDb = process.env.TEST_DATABASE_NAME;
+  if (
+    !databaseUrl ||
+    !disposableDb ||
+    !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+  ) {
     throw new Error(
       'Disposable test database context is required (run via test:integration).',
     );

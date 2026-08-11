@@ -15,6 +15,13 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+/*
+ * A REGRA DE "NUNCA INICIAR O PREPARO ANTES DA HORA" JA EXISTIA, e vem do canal
+ * do parceiro (criterio de homologacao do iFood). Reusa-la aqui em vez de
+ * escrever a segunda e o que impede as duas divergirem na primeira correcao
+ * feita so numa delas.
+ */
+import { preparationStartsInFuture } from '../integrations/channel-order-materializer';
 import { DirectOrderService } from '../orders/direct-order.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { PaymentChargesService } from '../payments/payment-charges.service';
@@ -111,13 +118,39 @@ export class PublicOrderInboxService {
     private readonly signals: PublicStorefrontSignalsService,
   ) {}
 
-  async list(user: JwtPayload, status?: PublicOrderTicketStatus) {
+  /**
+   * A fila do operador — e, desde D2, DUAS filas.
+   *
+   * `queue: 'now'` (o padrao) e o que sempre existiu: o que precisa de decisao
+   * agora. `queue: 'scheduled'` e a aba nova, com o que ainda nao chegou a hora.
+   *
+   * O AGENDADO SAI DA FILA DE AGORA, e essa e a regra inteira da frente: um
+   * pedido para sabado no meio da fila de sexta e um convite para o operador
+   * aceitar e a cozinha produzir com um dia de antecedencia. Ele volta sozinho
+   * `prepMinutesMax` antes da hora — o tempo que a PROPRIA filial declara
+   * precisar para preparar, e nao um numero fixo que erraria nos dois sentidos
+   * (pizzaria e cafeteria nao promovem no mesmo instante).
+   */
+  async list(
+    user: JwtPayload,
+    status?: PublicOrderTicketStatus,
+    queue: 'now' | 'scheduled' = 'now',
+  ) {
     const branchId = this.requireBranch(user);
+    const promocao = await this.instanteDePromocao(user.tenantId, branchId);
     const tickets = await this.prisma.publicOrderTicket.findMany({
       where: {
         tenantId: user.tenantId,
         branchId,
         status: status ?? PublicOrderTicketStatus.PENDING_REVIEW,
+        // Ticket antigo tem `scheduledFor` nulo e precisa continuar na fila de
+        // agora — por isso o `OR` com `null`, e nao um `lte` sozinho: um filtro
+        // por data pura esconderia a base historica inteira no dia do deploy.
+        ...(queue === 'scheduled'
+          ? { scheduledFor: { gt: promocao } }
+          : {
+              OR: [{ scheduledFor: null }, { scheduledFor: { lte: promocao } }],
+            }),
       },
       orderBy: [{ createdAt: 'asc' }],
       // Fila: o mais antigo primeiro. Quem está esperando há mais tempo é quem
@@ -156,10 +189,46 @@ export class PublicOrderInboxService {
         paymentIntentNote: true,
         createdAt: true,
         expiresAt: true,
+        // Sem isto a aba de agendados mostraria pedidos sem dizer PARA QUANDO,
+        // que e a unica informacao que distingue um do outro ali.
+        scheduledFor: true,
       },
     });
 
     return this.marcarReincidencia(tickets);
+  }
+
+  /**
+   * A partir de que instante um agendado ja conta como "de agora".
+   *
+   * E `agora + preparo maximo da filial`: o ticket aparece na fila com tempo de
+   * ser preparado ate a hora prometida. Filial sem a configuracao cai em 40 min,
+   * o mesmo default que o cabecalho da loja ja mostra ao cliente — divergir aqui
+   * faria a tela prometer um tempo e a fila trabalhar com outro.
+   */
+  private async instanteDePromocao(
+    tenantId: string,
+    branchId: string,
+  ): Promise<Date> {
+    const preparo = await this.minutosDePreparo(tenantId, branchId);
+    return new Date(Date.now() + preparo * 60_000);
+  }
+
+  /**
+   * O preparo maximo declarado pela filial, com o MESMO default (40) que o
+   * cabecalho da loja mostra ao cliente. Um leitor so para os dois usos: a
+   * promocao do agendado e a barreira do aceite precisam concordar, senao o
+   * ticket some da fila e continua sendo recusado no clique.
+   */
+  private async minutosDePreparo(
+    tenantId: string,
+    branchId: string,
+  ): Promise<number> {
+    const settings = await this.prisma.branchSettings.findFirst({
+      where: { tenantId, branchId },
+      select: { publicStorePrepMinutesMax: true },
+    });
+    return settings?.publicStorePrepMinutesMax ?? 40;
   }
 
   /**
@@ -472,6 +541,10 @@ export class PublicOrderInboxService {
         // decoração da fila: sem esta coluna aqui, a única coisa entre um
         // ticket de seis dias e a cozinha seria um job assíncrono.
         expiresAt: true,
+        // Entra no aceite porque e CONDICAO dele, e nao decoracao da aba: sem
+        // esta coluna aqui, aceitar um agendado de sabado numa sexta abriria
+        // comanda e baixaria estoque com um dia de antecedencia.
+        scheduledFor: true,
         channel: true,
         customerName: true,
         customerPhone: true,
@@ -508,6 +581,49 @@ export class PublicOrderInboxService {
       // decide quem venceu é o CAS lá embaixo, dentro da transação.
       throw new ConflictException('Este pedido ja foi revisado');
     }
+    /*
+     * O TURNO DO PDV E CONDICAO DE ACEITE — e passou a ser SO isso (C1).
+     *
+     * Ate esta frente ele era a definicao de "loja aberta" e barrava o CLIENTE
+     * no envio; agora quem decide isso e o horario de funcionamento. O turno
+     * fica onde ele sempre significou alguma coisa de verdade: aqui, onde o
+     * pedido vira `Order` + comanda + conta + baixa de estoque. Materializar
+     * sem caixa aberto produz conta que ninguem consegue receber e comida que
+     * ninguem registrou tendo vendido.
+     *
+     * ANTES DA TRANSACAO de proposito: e uma condicao da FILIAL, nao do ticket,
+     * e nao ha corrida a proteger — abrir o caixa no meio do aceite nao muda o
+     * que precisa acontecer.
+     */
+    const turnosAbertos = await this.prisma.shift.count({
+      where: { tenantId: user.tenantId, branchId, status: 'OPEN' },
+    });
+    if (turnosAbertos === 0) {
+      throw new ConflictException(
+        'Abra o caixa antes de aceitar pedidos do link',
+      );
+    }
+
+    /*
+     * AGENDADO SO E ACEITO NA JANELA — a mesma regra do canal do parceiro
+     * ("nunca iniciar o preparo antes da hora",
+     * `channel-order-materializer.ts:888-930`), reusada em vez de reescrita.
+     *
+     * A hora que vale aqui e a da PROMOCAO (a hora prometida menos o preparo da
+     * filial), e nao a hora prometida: segurar ate o minuto exato faria a
+     * cozinha comecar quando o cliente ja deveria estar comendo.
+     */
+    const agendadoPara = ticket.scheduledFor;
+    if (agendadoPara && preparationStartsInFuture(agendadoPara)) {
+      const preparo = await this.minutosDePreparo(user.tenantId, branchId);
+      const promocao = new Date(agendadoPara.getTime() - preparo * 60_000);
+      if (preparationStartsInFuture(promocao)) {
+        throw new ConflictException(
+          'Este pedido e agendado e ainda nao entrou na fila de preparo',
+        );
+      }
+    }
+
     if (ticket.expiresAt.getTime() <= Date.now()) {
       // Mensagem própria, e não "já foi revisado": ninguém revisou nada. O
       // operador precisa entender que o pedido venceu para poder ligar de
@@ -521,11 +637,21 @@ export class PublicOrderInboxService {
     const lines = ticket.itemsSnapshot as unknown as SnapshotLine[];
     await this.assertPricesUnchanged(user.tenantId, branchId, lines);
 
-    // Entrega precisa de destino. Um ticket de entrega sem coordenada só existe
-    // se foi criado antes de a cotação assinada passar a ser obrigatória —
-    // materializar um `DeliveryOrder` com latitude fabricada mandaria o
-    // entregador para o meio do Atlântico, então o pedido nasce sem corrida e o
-    // operador resolve pela Central.
+    /*
+     * Entrega precisa de destino. Um ticket de entrega sem coordenada so existe
+     * se foi criado antes de a cotacao assinada passar a ser obrigatoria —
+     * materializar um `DeliveryOrder` com latitude fabricada mandaria o
+     * entregador para o meio do Atlantico, entao o pedido nasce sem corrida e o
+     * operador resolve pela Central.
+     *
+     * A ESCOLHA DE NAO FABRICAR COORDENADA CONTINUA CERTA; O QUE FALTAVA ERA O
+     * AVISO (A1). Ate aqui isto acontecia em SILENCIO: a resposta do aceite era
+     * identica nos dois casos, a caixa de entrada nao tinha como marcar o
+     * pedido, e quem descobria que a comida ficou sem corrida era o cliente
+     * ligando. Agora a decisao sai na resposta (`deliveryCreated`) e, se
+     * ninguem resolver, a varredura de alertas acende sozinha —
+     * `PUBLIC_LINK_DELIVERY_WITHOUT_RUN` em `operational-alerts`.
+     */
     const routable =
       ticket.channel === OrderChannel.DELIVERY &&
       ticket.latitude != null &&
@@ -797,10 +923,27 @@ export class PublicOrderInboxService {
       user.tenantId,
       branchId,
       'public_order.accepted',
-      { ticketId: ticket.id, orderId: created.order!.id },
+      {
+        ticketId: ticket.id,
+        orderId: created.order!.id,
+        deliveryCreated: routable,
+      },
     );
 
-    return { ticketId: ticket.id, orderId: created.order!.id };
+    return {
+      ticketId: ticket.id,
+      orderId: created.order!.id,
+      /*
+       * A DECISAO SAI NA RESPOSTA (A1).
+       *
+       * `false` num ticket de ENTREGA significa: a comida foi para a cozinha e
+       * a conta para o caixa, e nao ha corrida nenhuma na Central. Quem clicou
+       * precisa saber disso no mesmo segundo — e a tela marca o pedido com o
+       * selo de "sem corrida". Num ticket de RETIRADA `false` e o normal e nao
+       * quer dizer nada: nao ha entrega a criar.
+       */
+      deliveryCreated: routable,
+    };
   }
 
   async reject(user: JwtPayload, ticketId: string, reason: string) {

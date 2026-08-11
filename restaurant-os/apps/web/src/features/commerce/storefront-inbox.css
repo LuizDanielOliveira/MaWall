@@ -134,13 +134,18 @@
 
 .sfi__btn {
   flex: 1;
-  min-height: 2.5rem;
+  /* 44 px reais: a fila e revisada em tablet no balcao, e a linha tem tres
+     acoes agora. 40 px punha "recusar" a um deslize de "aceitar". */
+  min-height: 2.75rem;
   padding: 0 0.875rem;
   border-radius: var(--ros-radius-sm);
   border: 1px solid transparent;
   font-weight: 600;
   font-size: 0.9375rem;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .sfi__btn--primary {
@@ -159,6 +164,16 @@
 .sfi__btn--danger {
   background: var(--ros-danger-strong);
   color: var(--ros-text-inverse, #ffffff);
+}
+
+/* B4 — "avisar cliente". Tom de sucesso na borda e no texto, nunca preenchido:
+   a acao primaria da linha continua sendo aceitar, e o par preenchido em
+   `--ros-success` reprovaria o contraste do gate. */
+.sfi__btn--notice {
+  background: var(--ros-surface);
+  border-color: var(--ros-success-strong);
+  color: var(--ros-success-strong);
+  text-decoration: none;
 }
 
 .sfi__btn:disabled {

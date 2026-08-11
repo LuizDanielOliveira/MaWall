@@ -126,6 +126,21 @@ enum PaymentMethod {
   VOUCHER
   COURTESY
   PENDING
+  /// DINHEIRO QUE O MARKETPLACE JA RECEBEU — nao entra na maquininha da casa.
+  ///
+  /// Existe porque o pedido pre-pago do parceiro (o caso MAJORITARIO do iFood)
+  /// nao tinha como virar conta. Reusar `CREDIT_MACHINE` ou `PIX_EXTERNAL`
+  /// injetaria na conciliacao da adquirente e do Pix do dono um valor que nunca
+  /// passou por nenhuma das duas — o operador fecharia o caixa com uma
+  /// diferenca que nao existe no extrato. E `PENDING` e excluido de `paidCents`
+  /// por `recalculateBill`, entao o saldo reabriria e o entregador cobraria de
+  /// novo na porta.
+  ///
+  /// Conta como PAGO para o saldo da conta, e como repasse do parceiro (nao
+  /// como recebimento da casa) no fechamento. Os dois `Record<PaymentMethod, …>`
+  /// que existem forcam cada consumidor a decidir o que fazer com ele — o
+  /// compilador nao deixa ninguem herdar um default silencioso.
+  CHANNEL_PREPAID
 }
 
 enum BillStatus {
@@ -623,7 +638,10 @@ model Branch {
   eventStoreEntries  EventStoreEntry[]
   idempotencyKeys    IdempotencyKey[]
 
-  settings BranchSettings?
+  settings          BranchSettings?
+  openingHours      BranchOpeningHours[]
+  openingExceptions BranchOpeningException[]
+  coupons           Coupon[]
 
   // Localização geográfica (origem das rotas de entrega) + endereço legível.
   latitude       Float?
@@ -861,14 +879,33 @@ model PublicOrderTicket {
   /// o preco vigente e mostra a diferenca ao operador antes de confirmar.
   itemsSnapshot        Json
   subtotalCents        Int
+  /// DESCONTO CONGELADO — o que o cupom tirou, no momento em que o cliente viu.
+  ///
+  /// Vive aqui e nao e recalculado no aceite pelo mesmo motivo do
+  /// `cashChangeCents`: o cliente fechou a tela com um numero, e o aceite que
+  /// mudasse esse numero estaria cobrando outro preco do que foi combinado. A
+  /// validade do cupom e reconferida no aceite; o VALOR nao e reinventado.
+  discountCents        Int                      @default(0)
+  couponId             String?
   totalCents           Int
   menuEtag             String
   orderId              String?                  @unique
   rejectReason         String?
   reviewedBy           String?
   reviewedAt           DateTime?
+  /// PEDIDO AGENDADO — a janela que o cliente escolheu (D2).
+  ///
+  /// `null` = para agora, que e o caso de hoje e continua sendo o default. Com
+  /// data, o ticket NAO entra na fila de agora: ele e promovido para a caixa de
+  /// entrada `prepMinutes` antes da hora. Sem essa separacao, um pedido para
+  /// amanha ao meio-dia apareceria hoje a noite e a cozinha faria a comida.
+  scheduledFor         DateTime?
   /// Ticket nao revisado vira EXPIRED por job. Sem isso a caixa de entrada
   /// acumula lixo para sempre.
+  ///
+  /// Para ticket agendado o prazo e RELATIVO a janela, e nao fixo em 6 h: um
+  /// pedido feito com tres dias de antecedencia expiraria antes de chegar a
+  /// vez dele.
   expiresAt            DateTime
   /// IP e dado pessoal (LGPD). Hash com sal permite bloquear repetidor sem
   /// guardar o endereco.
@@ -887,10 +924,110 @@ model PublicOrderTicket {
   /// comentario de `PaymentCharge`: no aceite elas migram para a `Bill`.
   paymentCharges PaymentCharge[]
 
+  coupon Coupon? @relation(fields: [couponId], references: [id], onDelete: SetNull)
+
   @@unique([tenantId, branchId, clientRequestId])
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId, status, createdAt])
   @@index([tenantId, branchId, expiresAt])
+  /// A aba "agendados" e o job de promocao leem por esta chave.
+  @@index([tenantId, branchId, scheduledFor])
+}
+
+/// PERCENT usa `percentOff`; FIXED usa `amountOffCents`; FREE_SHIPPING zera a
+/// taxa e nao toca no subtotal.
+enum CouponType {
+  PERCENT
+  FIXED
+  FREE_SHIPPING
+}
+
+/**
+ * CUPOM DO CANAL PROPRIO (D1 do plano do link publico).
+ * O link so sabia cobrar tabela cheia mais taxa por distancia, entao toda
+ * promocao do canal onde NAO ha comissao acontecia fora do sistema — no papel,
+ * no boca a boca, sem contagem e sem teto.
+ * DUAS DECISOES QUE O DESENHO CARREGA:
+ * 1. NAO HA ROTA `POST /coupon/validate`. O cupom entra no `POST /quote` que ja
+ * existe e sai DENTRO do token assinado, pelo mesmo motivo da taxa: o corpo
+ * do pedido nao informa dinheiro. Uma rota anonima de validacao com resposta
+ * binaria e um oraculo de enumeracao de codigos.
+ * 2. O CONSUMO E DEBITADO NO ACEITE, nao na cotacao. Cotar e barato, anonimo e
+ * ilimitado: um laco de cotacoes zeraria a promocao sem vender um prato.
+ * `redeemedCount` sobe por CAS (`updateMany` com o teto no `where`), que e o
+ * unico jeito de o teto valer sob concorrencia.
+ */
+model Coupon {
+  id       String @id @default(uuid())
+  tenantId String
+  branchId String
+
+  /// Normalizado em MAIUSCULAS na escrita. A unicidade e por filial: duas lojas
+  /// da mesma rede podem rodar "BEMVINDO" com regras diferentes.
+  code   String
+  type   CouponType
+  active Boolean    @default(true)
+
+  /// 1..100, so quando `type = PERCENT`.
+  percentOff       Int?
+  /// So quando `type = FIXED`.
+  amountOffCents   Int?
+  /// Piso de subtotal para o cupom valer. `0` = sem piso.
+  minSubtotalCents Int  @default(0)
+
+  startsAt DateTime?
+  endsAt   DateTime?
+
+  /// `0` = sem teto global. Comparado contra `redeemedCount` por CAS.
+  maxRedemptions         Int @default(0)
+  /// Teto por telefone normalizado. `0` = sem teto por pessoa.
+  maxRedemptionsPerPhone Int @default(1)
+  redeemedCount          Int @default(0)
+
+  /// Um cupom de frete gratis nao faz sentido na retirada, e um de primeira
+  /// compra pode valer so na entrega. Sao duas perguntas, nao uma.
+  appliesToPickup   Boolean @default(true)
+  appliesToDelivery Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch      Branch              @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  tickets     PublicOrderTicket[]
+  redemptions CouponRedemption[]
+
+  @@unique([tenantId, branchId, code])
+  @@index([tenantId, branchId, active])
+}
+
+/**
+ * O LIVRO do cupom: quem usou, em qual pedido.
+ * Existe por duas razoes que o contador sozinho nao resolve. A primeira e o teto
+ * POR TELEFONE: conta-lo varrendo `PublicOrderTicket` exigiria indexar telefone
+ * junto com cupom, e telefone e o campo que o proprio codigo ja registra como
+ * enumeravel — quanto menos caminho barato ate ele, melhor. A segunda e a
+ * auditoria: quando o dono perguntar "quem usou meu cupom de R$ 20", a resposta
+ * precisa existir sem varrer pedido.
+ * A unicidade por (cupom, ticket) e o que torna o debito idempotente: um aceite
+ * repetido por retentativa colide aqui em vez de debitar duas vezes.
+ */
+model CouponRedemption {
+  id            String   @id @default(uuid())
+  tenantId      String
+  branchId      String
+  couponId      String
+  ticketId      String
+  /// Telefone JA normalizado (so digitos, com DDI). O teto por pessoa compara
+  /// esta coluna; guardar o formato digitado faria "(11) 99999-9999" e
+  /// "11999999999" contarem como duas pessoas.
+  customerPhone String
+  createdAt     DateTime @default(now())
+
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+
+  @@unique([couponId, ticketId])
+  @@index([couponId, customerPhone])
+  @@index([tenantId, branchId, createdAt])
 }
 
 model BranchSettings {
@@ -1026,7 +1163,7 @@ model BranchSettings {
   /// porta de lojas cujo pico legitimo e maior que o palpite de quem escreveu a
   /// migracao. O valor certo sai da distribuicao da propria filial — soma por
   /// hora dos ultimos 30 dias, pico observado, mais folga declarada.
-  publicOrderHourlyValueCapCents  Int @default(0)
+  publicOrderHourlyValueCapCents Int @default(0)
 
   /// TETO PROPRIO DO CAMINHO AUTOMATICO, sempre <= o da fila humana.
   ///
@@ -1037,7 +1174,7 @@ model BranchSettings {
   ///
   /// Quando este teto fecha, o ticket NAO e recusado — cai para revisao humana.
   /// Recusa automatica continua nao existindo, de proposito.
-  publicOrderAutoAcceptHourlyCap  Int @default(20)
+  publicOrderAutoAcceptHourlyCap Int @default(20)
 
   /// PRE-PAGAMENTO PIX: desligado, oferecido ou exigido por regra.
   ///
@@ -1049,10 +1186,22 @@ model BranchSettings {
   /// partir do segundo pedido do mesmo remetente na hora.
   ///
   /// `DISABLED` e o default e mantem o comportamento de hoje intacto.
-  publicOrderOnlinePixMode        PublicOrderOnlinePixMode @default(DISABLED)
+  publicOrderOnlinePixMode    PublicOrderOnlinePixMode @default(DISABLED)
   /// Acima deste valor o pre-pagamento e exigido, quando o modo e `REQUIRED`.
   /// `0` = exige em qualquer valor.
-  publicOrderPrepayAboveCents     Int @default(0)
+  publicOrderPrepayAboveCents Int                      @default(0)
+
+  /// PAUSA MANUAL DA LOJA — "estamos lotados, volto em 40 min".
+  ///
+  /// Ate agora a unica forma de parar de receber pedido era despublicar o link
+  /// ou fechar o turno do PDV, e as duas sao grosseiras: a primeira apaga a
+  /// loja do ar, a segunda derruba o caixa junto. A pausa e temporaria, tem
+  /// hora para acabar e o cliente le o motivo em vez de achar que a loja
+  /// fechou. `null` = sem pausa. Data no passado tambem = sem pausa: a pausa
+  /// expira sozinha, sem ninguem precisar lembrar de desligar.
+  publicStorePausedUntil DateTime?
+  /// Texto curto que o cliente le durante a pausa. `null` usa a frase padrao.
+  publicStorePauseReason String?
 
   /// ENTREGA DE ALERTA — a partir de qual gravidade o sistema INTERROMPE alguem.
   ///
@@ -1078,6 +1227,77 @@ model BranchSettings {
 
   @@unique([tenantId, branchId])
   @@index([tenantId])
+}
+
+/**
+ * HORARIO DE FUNCIONAMENTO DA LOJA PUBLICA (C1 do plano do link publico).
+ * O QUE ISTO CONSERTA. "Aberto" era literalmente `Shift.count(status:'OPEN') > 0`
+ * — o turno do PDV. Esqueceu de abrir o turno, o link recusa todo mundo com o
+ * salao cheio; esqueceu de fechar, o link aceita pedido as 3h da manha. O
+ * comentario no codigo assumia a limitacao ("nao existe modelo de horario de
+ * funcionamento no schema"); este modelo e a resposta.
+ * O turno do PDV continua sendo condicao para ACEITAR — sem caixa aberto nao ha
+ * quem materialize o pedido. O que ele deixa de ser e a definicao de "aberto".
+ * POR QUE `String` "HH:MM" E NAO `DateTime`. A faixa e uma regra de parede
+ * ("abre 11:00"), nao um instante. Guardar instante obrigaria a escolher uma
+ * data para ancora-lo e a recalcular a cada consulta; e o fuso que importa e o
+ * da filial, que ja existe em `BranchSettings.timezone`.
+ * POR QUE FAIXAS E NAO UM PAR ABRE/FECHA POR DIA. Almoco e jantar com fechamento
+ * no meio da tarde e o caso comum no Brasil, e um par unico so consegue
+ * representar isso mentindo (dizendo que a loja fica aberta as 15h).
+ */
+model BranchOpeningHours {
+  id       String @id @default(uuid())
+  tenantId String
+  branchId String
+
+  /// 0 = domingo ... 6 = sabado, igual a `Date.getDay()`.
+  weekday  Int
+  /// "HH:MM" no fuso da filial.
+  opensAt  String
+  closesAt String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  /// Duas faixas iguais no mesmo dia sao erro de digitacao, nao configuracao.
+  @@unique([tenantId, branchId, weekday, opensAt])
+  @@index([tenantId, branchId, weekday])
+}
+
+/**
+ * EXCECAO POR DATA — feriado, folga, ou um dia que abre em horario diferente.
+ * Vence a faixa semanal do dia correspondente, inteira. Um feriado com
+ * `closed = true` fecha o dia mesmo que existam tres faixas para aquela
+ * segunda-feira; com `closed = false` e horario preenchido, substitui as faixas
+ * do dia (Natal que abre so no almoco).
+ * POR QUE UMA TABELA SEPARADA e nao uma coluna na faixa: a excecao e sobre o
+ * DIA, e as faixas sao varias por dia. Marcar "fechado" numa das faixas deixaria
+ * as outras abertas — a forma errada de dizer feriado.
+ */
+model BranchOpeningException {
+  id       String @id @default(uuid())
+  tenantId String
+  branchId String
+
+  /// Dia, sem hora. `@db.Date` para que fuso do servidor nao mova o feriado.
+  date     DateTime @db.Date
+  closed   Boolean  @default(true)
+  /// Preenchidos so quando `closed = false`. "HH:MM" no fuso da filial.
+  opensAt  String?
+  closesAt String?
+  /// O que o cliente le. "Feriado", "Confraternizacao da equipe".
+  note     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, branchId, date])
+  @@index([tenantId, branchId, date])
 }
 
 /**
@@ -1695,17 +1915,17 @@ enum CourierPayModel {
 }
 
 model Courier {
-  id        String        @id @default(uuid())
-  tenantId  String
-  branchId  String
-  name      String
-  phone     String?
-  vehicle   String        @default("MOTO") // MOTO | BIKE | CAR
-  plate     String?
-  document  String?
-  notes     String?
-  isActive  Boolean       @default(true)
-  status    CourierStatus @default(AVAILABLE)
+  id       String        @id @default(uuid())
+  tenantId String
+  branchId String
+  name     String
+  phone    String?
+  vehicle  String        @default("MOTO") // MOTO | BIKE | CAR
+  plate    String?
+  document String?
+  notes    String?
+  isActive Boolean       @default(true)
+  status   CourierStatus @default(AVAILABLE)
 
   /// Como esta pessoa ganha. Ver `CourierPayModel`.
   ///
@@ -1726,8 +1946,8 @@ model Courier {
   /// definido, e o cálculo devolve "não configurado" em vez de zero.
   payZoneCents  Int[]           @default([])
 
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   branch     Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
   deliveries DeliveryOrder[]
@@ -1754,8 +1974,30 @@ model DeliveryOrder {
   status                 DeliveryStatus @default(PENDING)
   courierId              String?
   routeSeq               Int? // posição na rota otimizada do entregador
-  distanceMeters         Int? // distância estimada (leg da rota)
-  etaMinutes             Int? // ETA estimado (min)
+  /// DISTÂNCIA COBRADA — o número que sustentou o preço, imutável quando não nulo.
+  ///
+  /// Vale a regra de F4 (§8.2/K1 do plano do link público), e não a de A2: o
+  /// otimizador escrevia aqui a cada `assign` com haversine puro, destruindo a
+  /// prova do que o cliente pagou. Sob a regra de A2 ("só o despacho escreve") o
+  /// dado sobreviveria ao `assign` e morreria no clique seguinte — mais tarde,
+  /// não menos. Depois da criação, só é escrito quando está `null` (pedido de
+  /// balcão sem cotação prévia).
+  distanceMeters         Int? // distância COBRADA (leg da rota, congelada na criação)
+  /// ETA do DESPACHO (rota real). Continua com este significado de propósito:
+  /// a promessa (F5/A3) já está no ar e usa este campo como denominador da
+  /// pontualidade. Trocar o significado agora moveria em silêncio uma métrica
+  /// que já está sendo medida em produção.
+  etaMinutes             Int? // ETA estimado (min) — medido no despacho
+  /// DISTÂNCIA DE PLANEJAMENTO — a última perna medida por máquina.
+  ///
+  /// Escrevem aqui o otimizador de rota E o despacho. É a resposta explícita ao
+  /// item 2 de K1: com `distanceMeters` travado, a medição real do despacho de
+  /// um pedido do link não teria coluna, e o pedido do link nunca teria ida
+  /// medida. `courierSummary` soma `distanceMeters ?? plannedLegMeters` e mostra
+  /// a origem na tela — para pedido do link isso é distância COBRADA, não
+  /// rodada, e quem paga o entregador precisa ler isso, não descobrir.
+  plannedLegMeters       Int?
+  plannedEtaMinutes      Int?
   routeGeometry          Json? // [[lng,lat], …] da rua real (OSRM/Mapbox) origem→endereço
   routeDurationSec       Int? // duração de viagem da rota real (s) — base do timer ao vivo
   routeSource            String? // mapbox (trânsito ao vivo) | osrm | straight
@@ -1770,6 +2012,19 @@ model DeliveryOrder {
   arrivedAt              DateTime?
   settledAt              DateTime?
   returnedAt             DateTime?
+  /// CANCELAMENTO (§8.2/K4 — as regras de F1 e de C3 somadas).
+  ///
+  /// `DeliveryStatus.CANCELLED` existia no enum sem um único escritor em `src`,
+  /// então a corrida de um cliente que desistiu ficava presa em PENDING/ASSIGNED
+  /// contando em `stats.pending` e em `awaitingSettlement` para sempre.
+  ///
+  /// `cancelledById` é o humano responsável: cancelar é uma autoridade
+  /// (permissão `delivery.cancel`), e sem o autor o motivo não vale como prova.
+  /// `cancelReason` é obrigatório na regra de negócio, não no banco — cancelamento
+  /// vindo de propagação do pedido interno tem motivo herdado.
+  cancelledAt            DateTime?
+  cancelledById          String?
+  cancelReason           String?
   paymentStatus          String         @default("PENDING")
   paymentMethod          PaymentMethod?
   amountReceivedCents    Int?
@@ -2349,36 +2604,36 @@ enum PaymentChargeStatus {
 /// recusa linha com os dois alvos e linha sem nenhum. Uma regra de dinheiro que
 /// mora so no servico sobrevive ate a primeira rota nova que esquece dela.
 model PaymentCharge {
-  id               String              @id @default(uuid())
-  tenantId         String
-  branchId         String
+  id                  String              @id @default(uuid())
+  tenantId            String
+  branchId            String
   /// Alvo 1: conta ja aberta (balcao, mesa, pedido ja aceito).
-  billId           String?
+  billId              String?
   /// Alvo 2: intencao do link publico, ANTES de existir conta. No aceite, a
   /// cobranca liquidada MIGRA para a `Bill` recem-criada e entra no caixa pelo
   /// caminho canonico.
   publicOrderTicketId String?
-  billSplitId      String?
-  provider         String              @default("pagseguro")
-  providerChargeId String?
-  environment      String              @default("sandbox")
-  amountCents      Int
-  qrText           String?
-  qrImageUrl       String?
-  status           PaymentChargeStatus @default(PENDING)
-  settleError      String?
-  createdBy        String
-  paidAt           DateTime?
-  settledAt        DateTime?
-  expiresAt        DateTime?
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
+  billSplitId         String?
+  provider            String              @default("pagseguro")
+  providerChargeId    String?
+  environment         String              @default("sandbox")
+  amountCents         Int
+  qrText              String?
+  qrImageUrl          String?
+  status              PaymentChargeStatus @default(PENDING)
+  settleError         String?
+  createdBy           String
+  paidAt              DateTime?
+  settledAt           DateTime?
+  expiresAt           DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
   // RESTRICT, nao Cascade: uma cobranca e uma linha do razao. Apagar a conta
   // (ou a filial) nao pode apagar o jornal do dinheiro por efeito colateral.
-  branch    Branch     @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
-  bill      Bill?      @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Restrict)
-  billSplit BillSplit? @relation(fields: [tenantId, branchId, billSplitId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_billSplit_scope_fkey")
+  branch            Branch             @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  bill              Bill?              @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Restrict)
+  billSplit         BillSplit?         @relation(fields: [tenantId, branchId, billSplitId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_billSplit_scope_fkey")
   publicOrderTicket PublicOrderTicket? @relation(fields: [tenantId, branchId, publicOrderTicketId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_publicTicket_scope_fkey")
 
   @@unique([tenantId, branchId, id])

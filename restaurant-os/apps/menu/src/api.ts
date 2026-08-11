@@ -92,18 +92,104 @@ export type Store = {
    * clientes digitar CEP e conferir pino para receber uma recusa no envio.
    */
   fulfillment: { pickup: boolean; delivery: boolean };
+  /**
+   * A loja aceita pagamento DENTRO do site? Opcional pelo mesmo motivo dos
+   * campos acima: contra uma API anterior a esta frente o campo nao vem, e a
+   * tela volta a oferecer so as formas na entrega — que e o comportamento de
+   * sempre e nunca cobra ninguem por engano.
+   */
+  onlinePayment?: OnlinePayment | null;
 };
 
 export type PaymentIntent =
   | 'CASH_ON_DELIVERY'
   | 'CARD_ON_DELIVERY'
-  | 'PIX_ON_DELIVERY';
+  | 'PIX_ON_DELIVERY'
+  /**
+   * PAGO DENTRO DO SITE, antes de a loja aceitar. Nao e "Pix na entrega" com
+   * outro nome: aqui o dinheiro entra ANTES, e por isso ele so existe quando a
+   * filial habilita (ver `Store.onlinePayment`).
+   */
+  | 'PIX_ONLINE';
+
+/** A politica de pre-pagamento da filial. Ver `state/online-payment.ts`. */
+export type OnlinePayment = {
+  pix: 'disabled' | 'offered' | 'required';
+  /** Acima DESTE valor o pre-pagamento passa a ser obrigatorio. */
+  requiredAboveCents: number;
+};
+
+/**
+ * O QR do Pix, quando o pedido nasceu com cobranca.
+ *
+ * `qrCodeImageUrl` pode vir `null` e a tela NAO pode depender dela: o
+ * copia-e-cola e o caminho que funciona em todo banco, e a imagem e um atalho.
+ * Uma tela que so mostra a figura deixa sem saida quem esta no navegador do
+ * proprio celular que abriria o banco.
+ */
+export type OnlineCharge = {
+  chargeId: string;
+  qrCodeText: string;
+  qrCodeImageUrl: string | null;
+  expiresAt: string;
+};
+
+/** O que o cliente precisa saber sobre o dinheiro que ele ja mandou. */
+export type PaymentStatus = 'PENDING' | 'PAID' | 'EXPIRED' | 'REFUNDED';
 
 export type OrderStatus =
   | 'PENDING_REVIEW'
   | 'ACCEPTED'
   | 'REJECTED'
   | 'EXPIRED';
+
+/**
+ * A JORNADA, na lingua do cliente.
+ *
+ * Sete degraus e tres desfechos. Nao e `OrderStatus`: aquele e o vocabulario do
+ * TICKET (o que o link gravou), e para em "aceito"; este e o do PEDIDO, que
+ * anda pela cozinha e pela rua. Colapsar os dois faria a tela chamar de
+ * "aceito" um pedido que ja esta na moto.
+ *
+ * `PRONTO` e `PRONTO_PARA_RETIRAR` sao o mesmo degrau em modalidades
+ * diferentes, e a retirada TERMINA no segundo — ver `state/journey.ts`.
+ */
+export type JourneyStep =
+  | 'PENDING_REVIEW'
+  | 'ACEITO'
+  | 'EM_PREPARO'
+  | 'PRONTO'
+  | 'PRONTO_PARA_RETIRAR'
+  | 'SAIU_PARA_ENTREGA'
+  | 'ENTREGUE'
+  | 'RECUSADO'
+  | 'EXPIRADO'
+  | 'CANCELADO';
+
+/**
+ * O corpo do acompanhamento. CINCO campos, e a lista e fechada no servidor com
+ * um teste de conjunto exato — nao ha endereco, entregador nem id de pedido
+ * para ler aqui, e nao e esquecimento: o link circula em grupo de familia.
+ *
+ * `status` sobrevive no tipo como OPCIONAL pelo mesmo motivo dos campos do
+ * cabecalho da loja: a pagina pode estar apontando para uma API anterior a esta
+ * frente (rollback, deploy pela metade). Nesse mundo o corpo antigo chega, e a
+ * traducao de `state/journey.ts` mantem a tela de pe em vez de deixa-la branca.
+ */
+export type TrackedOrder = {
+  journeyStep?: JourneyStep;
+  status?: OrderStatus;
+  promisedWindow?: { from: string; to: string } | null;
+  totalCents: number;
+  placedAt: string;
+  rejectReason?: string | null;
+  /**
+   * `null` quando o pedido nao tem cobranca online — o caso comum. E a UNICA
+   * coisa que o acompanhamento conta sobre o pagamento: nada de id de cobranca,
+   * nada do provedor, nada de valor pago separado do total.
+   */
+  paymentStatus?: PaymentStatus | null;
+};
 
 export type Fulfillment = 'PICKUP' | 'DELIVERY';
 
@@ -409,6 +495,13 @@ export const api = {
       trackingToken: string;
       status: OrderStatus;
       totalCents: number;
+      /**
+       * A cobranca, quando o pedido nasceu para ser pago agora. AUSENTE nao e
+       * erro: o provedor pode ter caido, e o servidor foi construido para nao
+       * derrubar o pedido por isso. O pedido existe; so o QR nao saiu, e a tela
+       * manda combinar o pagamento na entrega em vez de mostrar uma falha.
+       */
+      payment?: OnlineCharge | null;
     }>(
       `/s/${encodeURIComponent(slug)}/orders`,
       { method: 'POST', body: JSON.stringify(payload) },
@@ -418,7 +511,7 @@ export const api = {
     ),
 
   track: (slug: string, token: string) =>
-    request<{ status: OrderStatus; totalCents: number; placedAt: string }>(
+    request<TrackedOrder>(
       `/s/${encodeURIComponent(slug)}/t/${encodeURIComponent(token)}`,
       undefined,
       READ,

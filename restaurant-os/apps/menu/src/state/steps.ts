@@ -84,3 +84,26 @@ export function pathFor(slug: string, route: Route): string {
   if (route.step === 'menu') return base;
   return `${base}/${SEGMENT[route.step]}`;
 }
+
+/**
+ * ONDE A PAGINA ABRE — a diferenca entre um comprovante e uma tela mentirosa.
+ *
+ * `/enviado` e `/p/:token` sao o MESMO passo com dois destinos diferentes, e a
+ * distincao e a frente inteira do comprovante que sobrevive ao F5:
+ *
+ *   - `/enviado` depende de um pedido que vive em MEMORIA. Recarregar mostraria
+ *     uma confirmacao sem pedido nenhum — a mentira mais cara que esta pagina
+ *     pode contar. Por isso ele e rebaixado ao cardapio no boot.
+ *   - `/p/:token` carrega o comprovante na propria URL. Ele reidrata do
+ *     servidor e continua valendo depois de fechar a aba, trocar de aparelho ou
+ *     mandar o link para quem esta esperando em casa.
+ *
+ * Funcao pura e fora do componente de proposito: e a decisao que o gate de
+ * navegador NAO alcanca (ele sobe `apps/web`, nao esta loja), entao ela precisa
+ * ser provavel por teste de unidade em vez de por clique.
+ */
+export function bootRoute(pathname: string): Route {
+  const route = routeFromPath(pathname);
+  if (route.step === 'done' && !route.token) return { step: 'menu' };
+  return route;
+}

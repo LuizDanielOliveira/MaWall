@@ -1,0 +1,18 @@
+-- DINHEIRO QUE O MARKETPLACE JA RECEBEU.
+--
+-- O pedido pre-pago do parceiro — o caso MAJORITARIO do iFood — nao tinha como
+-- virar conta, porque nenhuma forma de pagamento existente descrevia o que
+-- aconteceu com ele:
+--
+--   `CREDIT_MACHINE` / `PIX_EXTERNAL` injetariam na conciliacao da adquirente e
+--   do Pix do dono um valor que nunca passou por nenhuma das duas. O operador
+--   fecharia o caixa com uma diferenca que nao existe em extrato nenhum.
+--
+--   `PENDING` e excluido de `paidCents` por `recalculateBill`, entao o saldo
+--   reabriria e o entregador cobraria de novo na porta de um cliente que ja
+--   pagou.
+--
+-- Nao ha `DEFAULT` novo e nenhuma linha existente muda: e um valor a mais no
+-- vocabulario. Os dois `Record<PaymentMethod, ...>` do codigo forcam cada
+-- consumidor a decidir o que fazer com ele — ninguem herda um default silencioso.
+ALTER TYPE "PaymentMethod" ADD VALUE IF NOT EXISTS 'CHANNEL_PREPAID';

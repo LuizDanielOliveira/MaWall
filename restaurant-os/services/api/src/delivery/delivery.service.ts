@@ -31,6 +31,7 @@ import {
   lateDeliveries,
 } from '../core-ai/routing/delivery-intel';
 import { courierPayForDelivery, courierPayTotal } from './courier-pay';
+import { measureRouteDistance } from './delivery-distance.service';
 import { RoutingProvider } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
 import { AddressSearchService } from './address-search.service';
@@ -42,6 +43,7 @@ import {
 } from './delivery-zones';
 import { DirectOrderService } from '../orders/direct-order.service';
 import { BillsService } from '../bills/bills.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import type {
@@ -196,6 +198,7 @@ export class DeliveryService {
     private readonly addressSearch: AddressSearchService,
     private readonly directOrders: DirectOrderService,
     private readonly audit: AuditLogService,
+    private readonly realtime: RealtimeService,
     // A baixa da entrega FECHA UMA CONTA. Fechar conta é um primitivo do
     // domínio de contas (estoque + evento + projeção), não uma linha de UPDATE
     // que cada canal reescreve à sua maneira — por isso a dependência é
@@ -1257,7 +1260,16 @@ export class DeliveryService {
       entityId: deliveryId,
       metadata: { courierId },
     });
-    return this.optimizeCourierRoute(tenantId, branchId, courierId);
+    // O aviso sai DEPOIS da otimizacao, que tambem escreve (`routeSeq`,
+    // `etaMinutes`): avisar antes faria a outra tela buscar uma rota com a
+    // ordem das paradas ainda pela metade.
+    const optimized = await this.optimizeCourierRoute(
+      tenantId,
+      branchId,
+      courierId,
+    );
+    this.announce(tenantId, branchId, deliveryId, 'assign');
+    return optimized;
   }
 
   async dispatch(
@@ -1364,6 +1376,7 @@ export class DeliveryService {
         totalTravelMeters: routeData.totalTravelMeters ?? null,
       },
     });
+    this.announce(tenantId, branchId, deliveryId, 'dispatch');
     return { ok: true };
   }
 
@@ -1647,6 +1660,7 @@ export class DeliveryService {
         cashRegisterId: settlement.cashRegisterId,
       },
     });
+    this.announce(tenantId, branchId, deliveryId, 'settle');
     return this.settlementResponse(settlement.settled);
   }
 
@@ -1800,6 +1814,10 @@ export class DeliveryService {
         note: input.note?.trim() || null,
       },
     });
+    // O retorno e a transicao que LIBERA o entregador. Sem o aviso, a outra
+    // tela continuava mostrando a moto na rua e o proximo pedido ia para
+    // alguem que ja estava carregado.
+    this.announce(tenantId, branchId, deliveryId, 'return');
     return {
       ok: true,
       returnedAt: returnedAt.toISOString(),
@@ -1970,12 +1988,20 @@ export class DeliveryService {
     let deliveryFeeCents: number | null = null;
     let distanceMeters: number | null = null;
     if (branch?.latitude != null && branch?.longitude != null) {
-      distanceMeters = Math.round(
-        haversineMeters(
-          { lat: branch.latitude, lng: branch.longitude },
-          { lat: geo.lat, lng: geo.lng },
-        ),
+      /*
+       * A MESMA MEDICAO QUE O CLIENTE VIU NO LINK — e a mesma que a cotacao
+       * deste modal acabou de mostrar ao operador.
+       *
+       * Antes eram duas contas: rua no link, linha reta aqui. Alem do preco
+       * divergente, este numero e o que fica GRAVADO em `distanceMeters` — a
+       * prova do que foi cobrado. Congelar aqui uma linha reta seria congelar
+       * o numero errado para sempre, em toda entrega de balcao.
+       */
+      const measured = await this.measureToPoint(
+        { lat: branch.latitude, lng: branch.longitude },
+        { lat: geo.lat, lng: geo.lng },
       );
+      distanceMeters = measured.distanceMeters;
       const q = feeForDistance(distanceMeters / 1000, cfg);
       if (q.outOfRange && !input.outOfRangeReason) {
         throw new BadRequestException(
@@ -2170,6 +2196,18 @@ export class DeliveryService {
    * Com `lat/lng` o ponto já foi decidido por um humano (candidato escolhido ou
    * pino arrastado) e só precisa ser precificado. Sem eles, cai no geocoding de
    * texto livre — que é o caminho antigo e o menos confiável dos dois.
+   *
+   * A DISTANCIA E DE RUA, e e a mesma medicao do link publico. Enquanto o
+   * balcao media em linha reta, o mesmo endereco tinha dois precos conforme
+   * quem digitou — e quem atendia o telefone nao conseguia explicar a diferenca
+   * para o cliente que estava olhando o outro numero no celular. O `estimated`
+   * viaja junto porque uma taxa chutada precisa chegar a tela marcada como
+   * chute: e o que impede o operador de prometer um preco que o roteirizador
+   * caido inventou.
+   *
+   * So o candidato CONFIRMADO e cotado por rua. A lista de `searchAddress`
+   * continua em linha reta de proposito: cotar por rua cada sugestao
+   * multiplicaria a chamada paga ao roteirizador por tecla digitada.
    */
   async quote(
     tenantId: string,
@@ -2195,15 +2233,18 @@ export class DeliveryService {
         feeCents: null,
         outOfRange: false,
         originConfigured: false,
+        // Sem origem nao houve medicao nenhuma — e "nao medido" nao e
+        // "estimado". Devolver `true` aqui faria a tela mostrar o selo de
+        // estimativa sobre uma taxa que sequer existe (`feeCents: null`).
+        estimated: false,
       };
     }
-    const distanceKm =
-      haversineMeters(
-        { lat: branch.latitude, lng: branch.longitude },
-        { lat: resolved.lat, lng: resolved.lng },
-      ) / 1000;
+    const measured = await this.measureToPoint(
+      { lat: branch.latitude, lng: branch.longitude },
+      { lat: resolved.lat, lng: resolved.lng },
+    );
     const q = feeForDistance(
-      distanceKm,
+      measured.distanceMeters / 1000,
       normalizeConfig(branch.deliveryConfig),
     );
     return {
@@ -2214,7 +2255,32 @@ export class DeliveryService {
       feeCents: q.feeCents,
       outOfRange: q.outOfRange,
       originConfigured: true,
+      estimated: measured.estimated,
     };
+  }
+
+  /**
+   * A MESMA medicao do link publico, com o log de degradacao do balcao.
+   *
+   * O medidor mora em `delivery-distance.service.ts` e nao sabe quem o chamou;
+   * o aviso de que o roteirizador caiu e que muda de dono. Aqui ele e `warn` e
+   * nao `debug`: no balcao a taxa estimada vira comanda impressa e dinheiro
+   * cobrado na porta, entao a queda do provedor precisa aparecer na
+   * observabilidade sem alguem ter que ligar o log verboso.
+   */
+  private measureToPoint(
+    origin: { lat: number; lng: number },
+    destination: { lat: number; lng: number },
+  ) {
+    return measureRouteDistance(this.routing, origin, destination, (detail) => {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'delivery_routing_unavailable',
+          detail,
+          consequencia: 'taxa medida em linha reta ate o roteador voltar',
+        }),
+      );
+    });
   }
 
   /**
@@ -2242,6 +2308,54 @@ export class DeliveryService {
 
     const geo = await this.geocoding.geocode(address);
     return geo ? { lat: geo.lat, lng: geo.lng, label: geo.label } : null;
+  }
+
+  /**
+   * O AVISO QUE FAZ O SEGUNDO TABLET CONVERGIR — sempre DEPOIS do commit.
+   *
+   * A Central roda em varios aparelhos ao mesmo tempo (balcao, cozinha, o
+   * tablet do gerente). Sem este aviso, quem nao clicou so descobria a
+   * transicao no proximo `GET /delivery/overview` — a consulta mais cara do
+   * modulo, e ainda assim tarde: dois operadores atribuiam o mesmo pedido a
+   * dois entregadores porque as duas telas mostravam "pendente".
+   *
+   * POR QUE DEPOIS DO COMMIT, E NUNCA DENTRO. Um evento emitido dentro da
+   * transacao chega antes de o dado existir para quem ler: o cliente recebe o
+   * aviso, refaz a consulta e ve o estado ANTIGO — pior que nao avisar, porque
+   * agora ele acredita que esta atualizado. Se a transacao ainda por cima
+   * reverter, o aviso ficou de pe sobre um fato que nunca aconteceu.
+   *
+   * POR QUE `delivery.updated` E NAO UM NOME NOVO. O evento ja existe (o canal
+   * do parceiro emite em `channel-order-review` e `channel-shipping`) e o
+   * roteador do front ja invalida as raizes `delivery` e `channel-shipping`
+   * para qualquer `delivery.*`. Um nome novo exigiria mudar o front para
+   * ganhar exatamente o mesmo efeito.
+   *
+   * PAYLOAD SO COM IDENTIFICADORES. `delivery.*` nao tem entrada no mapa de
+   * permissoes do `RealtimeService`, entao cai na sala da FILIAL INTEIRA — todo
+   * mundo conectado recebe. Nome, telefone e endereco do cliente nao podem
+   * viajar aqui; quem tem permissao busca o corpo pela rota autenticada.
+   *
+   * A FALHA DO AVISO NAO DERRUBA A TRANSICAO. O efeito ja esta commitado: uma
+   * excecao do socket depois disso transformaria uma entrega atribuida com
+   * sucesso em erro 500 na tela de quem atribuiu, e o refetch periodico da
+   * Central cobre a perda do aviso.
+   */
+  private announce(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+    transition: 'assign' | 'dispatch' | 'settle' | 'return',
+  ) {
+    try {
+      this.realtime.emitToBranch(tenantId, branchId, 'delivery.updated', {
+        deliveryOrderId: deliveryId,
+        transition,
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Aviso de entrega nao emitido (${detail})`);
+    }
   }
 
   private async find(tenantId: string, branchId: string, id: string) {

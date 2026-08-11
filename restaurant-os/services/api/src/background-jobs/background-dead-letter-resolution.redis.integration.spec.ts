@@ -134,9 +134,9 @@ describe('dead-letter resolution with real Redis, BullMQ and PostgreSQL', () => 
   }
 
   beforeAll(async () => {
-    const schema = process.env.TEST_DATABASE_SCHEMA;
-    if (!schema || !/^mawall_test_[a-z0-9_]+$/i.test(schema)) {
-      throw new Error('Disposable PostgreSQL schema is required');
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (!disposableDb || !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)) {
+      throw new Error('Disposable test database context is required');
     }
     const parsedRedis = new URL(redisUrl);
     if (

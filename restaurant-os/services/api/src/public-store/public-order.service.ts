@@ -17,7 +17,15 @@ import {
 } from '@prisma/client';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import { PaymentChargesService } from '../payments/payment-charges.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import {
+  decideStoreOpen,
+  scheduleAcceptsAt,
+  storeClosedMessage,
+  type StoreOpenInput,
+} from './branch-opening-hours';
+import { readStoreOpenInput } from './branch-opening-hours.service';
 import { composeAddressLine } from './brazilian-address';
 import {
   DeliveryQuoteService,
@@ -51,6 +59,39 @@ const MIN_FILL_MS = 3_000;
 const TICKET_TTL_HOURS = 6;
 
 /**
+ * PEDIDO AGENDADO — os dois limites da janela (D2).
+ *
+ * O PISO E 30 MIN porque abaixo disso o agendamento nao e agendamento: e um
+ * pedido normal carregando uma promessa que a cozinha nao tem como cumprir. O
+ * preparo maximo padrao da filial e 40 min, entao 30 ja e otimista — e o piso
+ * existe para impedir "agende para daqui a dois minutos", nao para substituir o
+ * preparo, que continua sendo quem manda na promocao para a fila.
+ *
+ * O TETO E 7 DIAS porque o ticket congela preco, cardapio e taxa. Um
+ * agendamento para daqui a tres semanas atravessa mudanca de tabela e de
+ * equipe, e `assertPricesUnchanged` recusaria no aceite — o cliente
+ * descobriria no dia, sem tempo de resolver.
+ *
+ * Sao constantes e nao colunas de propria filial de proposito: nao existe
+ * coluna para isso no schema, e afrouxar uma coluna sem tela que a escreva e a
+ * mesma patologia que este plano denuncia em `publicOrderAutoAccept`.
+ */
+const SCHEDULE_MIN_LEAD_MIN = 30;
+const SCHEDULE_MAX_LEAD_DAYS = 7;
+
+/**
+ * Quanto o ticket agendado sobrevive DEPOIS da janela prometida.
+ *
+ * O TTL fixo de 6 h a partir do envio nao serve ao agendado: um pedido para o
+ * almoco de sabado enviado na quinta expiraria antes de a loja abrir, e o
+ * cliente receberia "expirado" por um pedido que nunca chegou a aparecer para
+ * ninguem. A partir daqui o prazo e RELATIVO A JANELA — e continua sendo um
+ * prazo: duas horas depois da hora prometida, produzir a comida ja e pior que
+ * expirar.
+ */
+const SCHEDULED_TTL_AFTER_WINDOW_HOURS = 2;
+
+/**
  * A LOJA ESTA CHEIA, e a tela precisa saber DISSO — nao de um 503 qualquer.
  *
  * Os dois tetos agregados lancavam `ServiceUnavailableException` com frase
@@ -82,10 +123,29 @@ export class PublicOrderCapacityExceededException extends HttpException {
   }
 }
 
+/**
+ * O QR do pre-pagamento, quando ele existe.
+ *
+ * OPCIONAL DE PROPOSITO, e nunca uma promessa: o pedido nasce com ou sem ele.
+ * Ver `emitirPrePagamento` — perder a venda porque o provedor de pagamento
+ * ficou fora do ar seria a decisao errada.
+ */
+export type PublicOrderPrepayment = {
+  chargeId: string;
+  /** Copia-e-cola do Pix. */
+  qrCodeText: string;
+  /** `null` quando o provedor nao devolve imagem. */
+  qrCodeImageUrl: string | null;
+  expiresAt: string;
+};
+
 export type PublicOrderAccepted = {
   trackingToken: string;
   status: PublicOrderTicketStatus;
   totalCents: number;
+  /** ISO, presente so no pedido agendado (D2). */
+  scheduledFor?: string;
+  payment?: PublicOrderPrepayment;
 };
 
 type SnapshotLine = {
@@ -143,6 +203,15 @@ export class PublicOrderService {
      * O ataque so seria percebido pela cozinha, quando a comida ja foi feita.
      */
     private readonly signals: PublicStorefrontSignalsService,
+    /*
+     * O PRE-PAGAMENTO PIX. Ultimo parametro de proposito: este servico e
+     * montado a mao em specs de integracao e no harness de jornada, e uma
+     * dependencia nova no meio da lista deslocaria em silencio todas as outras
+     * naqueles arquivos. No fim, quem nao a passa recebe `undefined` — e o
+     * unico caminho que a usa e o `PIX_ONLINE`, que aqueles arquivos nao
+     * exercitam.
+     */
+    private readonly charges: PaymentChargesService,
   ) {}
 
   async create(
@@ -208,10 +277,40 @@ export class PublicOrderService {
     // leitura do menu.
     const quote = wantsDelivery ? this.requireQuote(store, dto) : null;
 
-    const open = await this.isOpen(store);
-    if (!open) {
-      throw new ConflictException('A loja esta fechada no momento');
+    /*
+     * A LOJA ABRE POR HORARIO, e nao mais por turno do PDV (C1).
+     *
+     * O que estava aqui era `Shift.count({status:'OPEN'}) > 0`, e as duas
+     * falhas eram diarias e opostas: esqueceu de abrir o turno e o link recusa
+     * todo mundo com a loja cheia; esqueceu de fechar e aceita pedido as tres
+     * da manha. A decisao inteira vive em `branch-opening-hours.ts` — puro, com
+     * relogio injetado — e o turno continua sendo condicao para ACEITAR, que e
+     * onde alguem materializa comida.
+     *
+     * A MESMA FRASE da tela sai daqui: `storeClosedMessage` e a unica fonte, e
+     * o `GET /status` a usa tambem. Duas frases para a mesma condicao produzem
+     * o pior desfecho para quem esta com o celular na mao — a tela promete um
+     * horario e o botao responde outro.
+     */
+    const agora = new Date();
+    const horario = await readStoreOpenInput(this.prisma, store, agora);
+    const abertura = decideStoreOpen(horario);
+    if (!abertura.open) {
+      throw new ConflictException(
+        storeClosedMessage(abertura, horario.timezone, agora),
+      );
     }
+
+    /*
+     * PEDIDO AGENDADO (D2) — validado contra o MESMO horario, nunca contra o
+     * relogio solto.
+     *
+     * A janela vem depois da checagem de "aberto agora" de proposito: uma loja
+     * fechada nao pode receber agendamento tampouco, e inverter a ordem faria a
+     * mensagem de erro falar de janela para quem so queria pedir com a loja
+     * fechada.
+     */
+    const scheduledFor = this.resolveSchedule(dto, horario, agora);
 
     /*
      * O TETO HORARIO SAIU DAQUI e foi para dentro da transacao de escrita.
@@ -369,7 +468,22 @@ export class PublicOrderService {
     }
 
     const { token, hash } = newTrackingToken();
-    const expiresAt = new Date(Date.now() + TICKET_TTL_HOURS * 3_600_000);
+    /*
+     * O PRAZO DO TICKET AGENDADO E RELATIVO A JANELA (D2, e K2 pelo mesmo
+     * motivo): quem conta o prazo a partir do ENVIO expira o pedido de sabado
+     * enviado na quinta antes de a loja abrir. `Math.max` mantem o piso de 6 h
+     * para o agendamento curto — encurtar o prazo de revisao por causa de um
+     * agendamento para daqui a uma hora seria trocar um defeito por outro.
+     */
+    const expiresAt = scheduledFor
+      ? new Date(
+          Math.max(
+            scheduledFor.getTime() +
+              SCHEDULED_TTL_AFTER_WINDOW_HOURS * 3_600_000,
+            agora.getTime() + TICKET_TTL_HOURS * 3_600_000,
+          ),
+        )
+      : new Date(agora.getTime() + TICKET_TTL_HOURS * 3_600_000);
 
     const sourceIpHash = this.hashIp(sourceIp, store.branchId);
 
@@ -394,6 +508,10 @@ export class PublicOrderService {
         totalCents,
         menuEtag: menu.etag,
         expiresAt,
+        // `null` = para agora. A coluna e o unico lugar que separa a fila de
+        // agora da aba de agendados; derivar isso do `expiresAt` faria os dois
+        // conceitos brigarem na primeira mudanca de TTL.
+        scheduledFor,
         sourceIpHash,
       });
 
@@ -421,14 +539,29 @@ export class PublicOrderService {
        * celular na mão; o acompanhamento pelo link mostra o estado real logo em
        * seguida.
        */
-      void this.inbox
-        .aceitarAutomaticamente(store.tenantId, store.branchId, ticket.id)
-        .catch(() => undefined);
+      /*
+       * O AGENDADO NAO PASSA PELO AUTOMATICO. Aceitar agora um pedido para
+       * sabado abriria comanda e baixaria estoque hoje — a violacao literal do
+       * "nunca iniciar o preparo antes da hora" que a integracao de canais ja
+       * escreve por extenso. Ele entra pela aba de agendados e e promovido
+       * perto da hora.
+       */
+      if (!scheduledFor) {
+        void this.inbox
+          .aceitarAutomaticamente(store.tenantId, store.branchId, ticket.id)
+          .catch(() => undefined);
+      }
 
       return {
         trackingToken: token,
         status: ticket.status,
         totalCents: ticket.totalCents,
+        ...(scheduledFor ? { scheduledFor: scheduledFor.toISOString() } : {}),
+        ...(await this.emitirPrePagamento(
+          store,
+          ticket,
+          payment.paymentIntent,
+        )),
       };
     } catch (error) {
       if (
@@ -783,22 +916,122 @@ export class PublicOrderService {
   }
 
   /**
-   * "Aberto" = a filial habilitou o link E existe turno aberto.
+   * O QR NASCE AQUI — o consumidor que faltava para o produtor ja pronto.
    *
-   * Não existe modelo de horário de funcionamento no schema, e inventar um
-   * seria pior que usar o sinal verdadeiro: turno aberto significa que tem
-   * gente na cozinha agora. Um cardápio que aceita pedido às 23h de uma loja
-   * que fechou às 22h produz comida que ninguém prepara.
+   * O QUE ESTAVA MEIO CONSTRUIDO. `publicOrderOnlinePixMode` tem tres estados,
+   * `resolvePaymentIntent` ja aceitava `PIX_ONLINE` e
+   * `PaymentChargesService.createTicketPixCharge` ja existia inteiro — com CAS
+   * no ticket, um QR por ticket e expiracao limitada pela do ticket. E ninguem
+   * chamava. O cliente escolhia "Pix online" e nao recebia QR nenhum: coluna
+   * afrouxada, produtor pronto, zero consumidor — a mesma patologia que os dois
+   * planos denunciam em `publicOrderAutoAccept`.
+   *
+   * DEPOIS DO TICKET, NUNCA ANTES. Cobranca orfa (dinheiro que entrou sem
+   * pedido) e o pior estado possivel deste fluxo: nao ha o que entregar, nao ha
+   * quem reclamar para, e o estorno depende de alguem descobrir. O produtor
+   * exige o ticket existindo e trava a linha dele — invertendo a ordem, essa
+   * garantia nao teria como valer.
+   *
+   * FALHA DO PROVEDOR NAO DERRUBA O PEDIDO. O ticket ja esta gravado e a
+   * cozinha ja foi avisada; devolver erro aqui apagaria uma venda real por uma
+   * indisponibilidade de terceiro. A resposta sai SEM `payment` e o cliente cai
+   * para pagamento na entrega, que e o caminho que a loja ja opera. O
+   * `publicOrderOnlinePixMode = REQUIRED` continua valendo no envio seguinte —
+   * ele barra ANTES de gravar, e nao aqui.
    */
-  private async isOpen(store: ResolvedStore) {
-    const openShifts = await this.prisma.shift.count({
-      where: {
+  private async emitirPrePagamento(
+    store: ResolvedStore,
+    ticket: { id: string; totalCents: number },
+    intencao: PublicOrderPaymentIntent,
+  ): Promise<{ payment?: PublicOrderPrepayment }> {
+    if (intencao !== PublicOrderPaymentIntent.PIX_ONLINE) return {};
+
+    try {
+      const cobranca = await this.charges.createTicketPixCharge({
         tenantId: store.tenantId,
         branchId: store.branchId,
-        status: 'OPEN',
-      },
-    });
-    return openShifts > 0;
+        ticketId: ticket.id,
+        // O produtor DESMENTE em voz alta se discordar do total do ticket:
+        // pre-pagamento parcial nao tem onde guardar o resto (nao existe conta,
+        // nao existe saldo devedor que alguem possa cobrar depois).
+        amountCents: ticket.totalCents,
+      });
+
+      if (!cobranca.qrText) return {};
+
+      return {
+        payment: {
+          chargeId: cobranca.id,
+          qrCodeText: cobranca.qrText,
+          qrCodeImageUrl: cobranca.qrImageUrl ?? null,
+          // O produtor ja limita a expiracao pela do ticket: um QR que
+          // sobrevive a decisao e um cliente pagando por um pedido que ja
+          // expirou, e ai o estorno deixa de ser opcional.
+          expiresAt: (cobranca.expiresAt ?? new Date()).toISOString(),
+        },
+      };
+    } catch (error) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'public_order_prepayment_failed',
+          ticketRef: ticket.id,
+          motivo: error instanceof Error ? error.message : 'desconhecido',
+          consequencia:
+            'o pedido foi gravado e segue sem QR; o cliente paga na entrega',
+        }),
+      );
+      return {};
+    }
+  }
+
+  /**
+   * O AGENDAMENTO, VALIDADO CONTRA A AGENDA — e nao contra o relogio (D2).
+   *
+   * Quatro recusas, cada uma com a instrucao do que fazer:
+   *
+   *   - data invalida: o corpo mentiu o formato;
+   *   - cedo demais: o pedido precisa caber no preparo da propria filial. Sem
+   *     este piso, "agendar para daqui a dois minutos" seria um pedido normal
+   *     com a promessa errada colada nele;
+   *   - longe demais: um agendamento para daqui a tres semanas atravessa
+   *     mudanca de cardapio, de preco e de equipe, e a revalidacao do aceite
+   *     recusaria — o cliente descobriria no dia;
+   *   - fora do horario: pedir para as tres da manha numa loja que fecha as
+   *     23h e exatamente o defeito que C1 fechou, so que no futuro.
+   *
+   * `null` significa "para agora", que continua sendo o comportamento de todo
+   * pedido que existe hoje.
+   */
+  private resolveSchedule(
+    dto: CreatePublicOrderDto,
+    horario: StoreOpenInput,
+    agora: Date,
+  ): Date | null {
+    if (!dto.scheduledFor) return null;
+
+    const alvo = new Date(dto.scheduledFor);
+    if (!Number.isFinite(alvo.getTime())) {
+      throw new BadRequestException('Data de agendamento invalida');
+    }
+
+    const emMinutos = (alvo.getTime() - agora.getTime()) / 60_000;
+    if (emMinutos < SCHEDULE_MIN_LEAD_MIN) {
+      throw new BadRequestException(
+        `Agende com pelo menos ${SCHEDULE_MIN_LEAD_MIN} min de antecedencia`,
+      );
+    }
+    if (emMinutos > SCHEDULE_MAX_LEAD_DAYS * 24 * 60) {
+      throw new BadRequestException(
+        `Agende no maximo ${SCHEDULE_MAX_LEAD_DAYS} dias a frente`,
+      );
+    }
+    if (!scheduleAcceptsAt(horario, alvo)) {
+      throw new ConflictException(
+        'A loja nao esta aberta no horario escolhido. Escolha outro horario.',
+      );
+    }
+
+    return alvo;
   }
 
   /**

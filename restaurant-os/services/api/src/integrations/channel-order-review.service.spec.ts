@@ -93,6 +93,22 @@ function buildHarness(
         return data;
       }),
     },
+    // A conta do canal (F11). Presente no duble mesmo nos testes que nao a
+    // exercitam: um duble sem o metodo faria o teste passar por um caminho
+    // MAIS CURTO que a producao — verde aqui, `TypeError` no primeiro aceite
+    // de uma conexao com faturamento concedido.
+    bill: {
+      create: jest.fn(({ data }: { data: AnyRecord }) => {
+        bills.push(data);
+        return Promise.resolve({ id: `bill-${bills.length}` });
+      }),
+    },
+    billItem: {
+      createMany: jest.fn(({ data }: { data: AnyRecord[] }) => {
+        billItems.push(...data);
+        return Promise.resolve({ count: data.length });
+      }),
+    },
     integrationConnection: {
       findUniqueOrThrow: jest.fn(async () => ({
         tenantId: 'tenant-1',
@@ -121,6 +137,8 @@ function buildHarness(
   };
 
   const deliveries: AnyRecord[] = [];
+  const bills: AnyRecord[] = [];
+  const billItems: AnyRecord[] = [];
   const linkUpdates: AnyRecord[] = [];
   const disputeUpdates: AnyRecord[] = [];
   const prisma: AnyRecord = {
@@ -230,6 +248,8 @@ function buildHarness(
     stock,
     addressSearch,
     deliveries,
+    bills,
+    billItems,
     linkUpdates,
     disputeUpdates,
     status: () => currentStatus,
@@ -266,6 +286,115 @@ function channelOrder(overrides: AnyRecord = {}) {
     ...overrides,
   };
 }
+
+/**
+ * F11 — o aceite tambem abre a CONTA quando a matriz concede faturamento.
+ *
+ * Sem isto, `writeChannelOrder` abriria conta so para o pedido que ja nasce
+ * comprometido no parceiro, e o pedido que chega PLC (o caso comum: cliente
+ * pede, alguem aqui aceita) continuaria sem conta — a mesma entrega
+ * irrecebivel na porta, agora dependendo de QUEM confirmou primeiro.
+ */
+const BILLING_POLICY = { ...SOR_POLICY, ownsBilling: true };
+
+function billableChannelOrder(overrides: AnyRecord = {}) {
+  return channelOrder({
+    channel: 'DELIVERY',
+    totalCents: 5_000,
+    channelLink: {
+      ...LINK,
+      // `prepaid: false` = ha o que receber na porta. E o unico caso que abre
+      // conta; o pre-pago no marketplace nao tem forma de pagamento local.
+      prepaid: false,
+      deliveryFeeCents: 1_000,
+      connection: { authorityPolicies: [BILLING_POLICY] },
+    },
+    items: [
+      {
+        id: 'item-1',
+        kitchenStationId: 'station-kitchen',
+        quantity: 2,
+        unitPriceCents: 1_500,
+        product: { name: 'Prato' },
+      },
+      {
+        id: 'item-3',
+        kitchenStationId: 'station-bar',
+        quantity: 1,
+        unitPriceCents: 1_000,
+        product: { name: 'Bebida' },
+      },
+    ],
+    ...overrides,
+  });
+}
+
+describe('ChannelOrderReviewService — conta do pedido de canal', () => {
+  it('SEM `ownsBilling` o aceite nao abre conta nenhuma', async () => {
+    const h = buildHarness(channelOrder());
+
+    await h.service.accept(USER, 'order-1');
+
+    expect(h.status()).toBe(OrderStatus.SENT);
+    expect(h.bills).toHaveLength(0);
+  });
+
+  it('COM `ownsBilling` o aceite humano abre UMA conta, na mesma transacao', async () => {
+    const h = buildHarness(billableChannelOrder());
+
+    await h.service.accept(USER, 'order-1');
+
+    expect(h.bills).toHaveLength(1);
+    expect(h.bills[0]).toMatchObject({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+      totalCents: 5_000,
+      subtotalCents: 5_000,
+      discountCents: 0,
+    });
+    // Duas linhas de item + a taxa de entrega que o parceiro declarou.
+    expect(h.billItems.map((row) => row.nameSnapshot)).toEqual([
+      'Prato',
+      'Bebida',
+      'Taxa de entrega',
+    ]);
+    expect(
+      h.billItems.reduce((total, row) => total + Number(row.totalCents), 0),
+    ).toBe(5_000);
+  });
+
+  it('o CFM do parceiro abre a MESMA conta que o aceite humano', async () => {
+    const h = buildHarness(billableChannelOrder());
+
+    await h.service.acceptFromPartner({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      orderId: 'order-1',
+    });
+
+    expect(h.bills).toHaveLength(1);
+    expect(h.bills[0].orderId).toBe('order-1');
+  });
+
+  it('PRE-PAGO no marketplace nao abre conta: cobrar de novo na porta e pior', async () => {
+    const h = buildHarness(
+      billableChannelOrder({
+        channelLink: {
+          ...LINK,
+          prepaid: true,
+          deliveryFeeCents: 1_000,
+          connection: { authorityPolicies: [BILLING_POLICY] },
+        },
+      }),
+    );
+
+    await h.service.accept(USER, 'order-1');
+
+    expect(h.status()).toBe(OrderStatus.SENT);
+    expect(h.bills).toHaveLength(0);
+  });
+});
 
 describe('ChannelOrderReviewService', () => {
   describe('accept', () => {

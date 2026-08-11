@@ -54,6 +54,10 @@ function buildService(driverRequest: AnyRecord | null) {
     {} as never,
     {} as never,
     audit as never,
+    // A atribuicao avisa a Central pos-commit; aqui o duplo so precisa nao
+    // explodir. Que a emissao acontece, e depois do commit, esta provado em
+    // `delivery-realtime.spec.ts`.
+    { emitToBranch: jest.fn() } as never,
     // Atribuicao de entregador nao fecha conta: o fechamento canonico nao e
     // exercitado por este caminho.
     {} as never,

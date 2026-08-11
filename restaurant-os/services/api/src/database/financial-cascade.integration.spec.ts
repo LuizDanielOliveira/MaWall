@@ -78,11 +78,11 @@ describe('financial ledger cascade boundary', () => {
 
   beforeAll(async () => {
     const connectionString = process.env.DATABASE_URL;
-    const schema = process.env.TEST_DATABASE_SCHEMA;
+    const disposableDb = process.env.TEST_DATABASE_NAME;
     if (
       !connectionString ||
-      !schema ||
-      !/^mawall_test_[a-z0-9_]+$/i.test(schema)
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
     ) {
       throw new Error('Disposable test database context is required');
     }
@@ -91,7 +91,7 @@ describe('financial ledger cascade boundary', () => {
     url.searchParams.delete('schema');
     client = new Client({ connectionString: url.toString() });
     await client.connect();
-    await client.query(`SET search_path TO "${schema}"`);
+    await client.query(`SET search_path TO public`);
   });
 
   afterEach(async () => {
@@ -526,8 +526,12 @@ describe('floor demo seed against a real database', () => {
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
-    const schema = process.env.TEST_DATABASE_SCHEMA;
-    if (!databaseUrl || !schema || !/^mawall_test_[a-z0-9_]+$/i.test(schema)) {
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !databaseUrl ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
       throw new Error('Disposable test database context is required');
     }
     prisma = new PrismaService(configService(databaseUrl));

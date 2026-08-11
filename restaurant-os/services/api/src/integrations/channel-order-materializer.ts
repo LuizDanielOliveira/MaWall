@@ -223,6 +223,22 @@ const STATUS_MAP: Record<string, OrderStatus> = {
 /** Estados em que o pedido ainda depende de uma decisao humana aqui. */
 const AWAITING_ACCEPTANCE = new Set(['PLC', 'PLACED']);
 
+/**
+ * Status do parceiro que ja significam "aceito LA" — o pedido nasce em SENT.
+ *
+ * DERIVADO do proprio `STATUS_MAP`, e nao de uma segunda lista escrita a mao.
+ * Uma lista paralela envelhece no primeiro estado novo que o iFood publicar: o
+ * `STATUS_MAP` ganha a linha (senao o pedido nem materializa) e a varredura de
+ * recuperacao nao ganha — e o pedido nesse estado volta a ficar sem baixa de
+ * estoque e sem `DeliveryOrder`, que e exatamente o defeito que a varredura
+ * existe para cobrir. Manter as duas coladas e o que impede a divergencia.
+ */
+export const PARTNER_COMMITTED_STATUSES: readonly string[] = Object.entries(
+  STATUS_MAP,
+)
+  .filter(([, status]) => status === OrderStatus.SENT)
+  .map(([code]) => code);
+
 /** Status em que o pedido ja nasceu morto: espelha, nao materializa. */
 const TERMINAL_WITHOUT_EFFECT = new Set(['CANCELLED', 'CAN']);
 
@@ -641,6 +657,23 @@ export function extractChannelDelivery(payload: ChannelOrderPayload) {
 export const MAX_COMMISSION_BPS = 5000;
 
 /**
+ * O marketplace ja recebeu do cliente?
+ *
+ * `pendingCents === 0` significa que sim; `null` continua `null`, porque "nao
+ * sei se foi pago" e diferente de "a receber". Numa funcao so, e nao repetida
+ * em cada leitor, porque os dois consumidores decidem DINHEIRO com ela: a taxa
+ * de pagamento online (`computeChannelFinance`) e a criacao da conta
+ * (`channel-bill.ts`). Duas copias divergiriam no dia em que o iFood mudasse o
+ * campo, e o sintoma seria o entregador cobrar de novo na porta um pedido que o
+ * app ja tinha cobrado.
+ */
+export function channelOrderPrepaid(
+  pendingCents: number | null,
+): boolean | null {
+  return pendingCents === null ? null : pendingCents === 0;
+}
+
+/**
  * Taxas configuradas da conexao, todas opcionais e independentes.
  *
  * As taxas oficiais vigentes (Basico 12%, Entrega 23%, Flex 12%/23%, pagamento
@@ -749,9 +782,7 @@ export function computeChannelFinance(
   const deliveryFeeCents = cents(delivery.feeCents);
   const pendingCents = cents(delivery.pendingCents);
 
-  // `pendingCents === 0` significa que o marketplace ja recebeu do cliente.
-  // Null continua null: "nao sei se foi pago" e diferente de "a receber".
-  const prepaid = pendingCents === null ? null : pendingCents === 0;
+  const prepaid = channelOrderPrepaid(pendingCents);
 
   const partnerDelivery = delivery.deliveredBy === 'IFOOD';
   // Guarda dupla: mesmo que um chamador pule readChannelFinanceRates, lixo

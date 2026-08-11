@@ -39,8 +39,12 @@ describe('DeliveryService settlement concurrency', () => {
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
-    const schema = process.env.TEST_DATABASE_SCHEMA;
-    if (!databaseUrl || !schema || !/^mawall_test_[a-z0-9_]+$/i.test(schema)) {
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !databaseUrl ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
       throw new Error('Disposable test database context is required');
     }
     const config = configService(databaseUrl);
@@ -220,6 +224,12 @@ function buildService(prisma: PrismaService) {
     {} as never,
     {} as never,
     auditMock as unknown as AuditLogService,
+    // A baixa avisa a Central pos-commit. O duplo silencioso basta: o que este
+    // spec mede e o recebimento unico sob concorrencia, e a emissao tem prova
+    // propria em `delivery-realtime.spec.ts`.
+    {
+      emitToBranch: jest.fn(),
+    } as unknown as RealtimeService,
     // Fechamento canonico REAL sobre a transacao do delivery — so o estoque e
     // o outbox sao dublados. Este spec mede dinheiro, nao insumo, mas quem
     // fecha a conta continua sendo quem sempre fechou.

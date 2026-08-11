@@ -66,8 +66,12 @@ describe('cash register duty segregation migration', () => {
 
   beforeAll(async () => {
     const databaseUrl = process.env.DATABASE_URL;
-    const schema = process.env.TEST_DATABASE_SCHEMA;
-    if (!databaseUrl || !schema || !/^mawall_test_[a-z0-9_]+$/i.test(schema)) {
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !databaseUrl ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
       throw new Error('Disposable test database context is required');
     }
 
@@ -78,7 +82,7 @@ describe('cash register duty segregation migration', () => {
     url.searchParams.delete('schema');
     migrationRunner = new Client({ connectionString: url.toString() });
     await migrationRunner.connect();
-    await migrationRunner.query(`SET search_path TO "${schema}"`);
+    await migrationRunner.query(`SET search_path TO public`);
 
     // O schema de teste já nasce migrado, então as chaves novas existem. Para
     // provar a migração é preciso desfazer o mundo dela: apagar as duas

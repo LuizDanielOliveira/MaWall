@@ -85,6 +85,13 @@ function servico(opcoes: { hourlyCap?: number; jaNaHora?: number } = {}) {
       }),
     },
     shift: { count: jest.fn().mockResolvedValue(1) },
+    // C1 — a loja passou a abrir por HORARIO, e a leitura dele acontece em
+    // `Promise.all` antes de qualquer teto. Sem estas duas portas o falso
+    // estoura no primeiro pedido; com elas vazias a filial cai no modo antigo
+    // (sem faixa cadastrada = o turno decide), que e o comportamento que estes
+    // testes sempre mediram.
+    branchOpeningHours: { findMany: jest.fn().mockResolvedValue([]) },
+    branchOpeningException: { findMany: jest.fn().mockResolvedValue([]) },
     publicOrderTicket: {
       count: jest
         .fn()
@@ -138,6 +145,10 @@ function servico(opcoes: { hourlyCap?: number; jaNaHora?: number } = {}) {
       orderRefusedByCap: jest.fn(),
       deliveryQuoteQuotaExhausted: jest.fn(),
     } as never,
+    // O pre-pagamento Pix. Nenhum destes testes usa `PIX_ONLINE`, mas a porta
+    // precisa existir no falso: o servico a chama de verdade e um falso
+    // incompleto faria o teste passar por um caminho mais curto que producao.
+    { createTicketPixCharge: jest.fn() } as never,
   );
 
   return { service, prisma, criados, contagens, inbox };
@@ -245,6 +256,14 @@ describe('AF4 — o sinal de reincidencia sai do banco e chega ao operador', () 
   function fila(linhas: Array<Record<string, unknown>>) {
     const prisma = {
       publicOrderTicket: { findMany: jest.fn().mockResolvedValue(linhas) },
+      // D2: a fila passou a separar "agora" de "agendado", e o corte usa o
+      // preparo maximo da PROPRIA filial. Sem esta porta o falso estoura antes
+      // de chegar na contagem de reincidencia, que e o que este bloco mede.
+      branchSettings: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ publicStorePrepMinutesMax: 40 }),
+      },
     };
     const service = new PublicOrderInboxService(
       prisma as never,

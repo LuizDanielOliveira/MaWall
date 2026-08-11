@@ -623,3 +623,37 @@
   font-size: 0.75rem;
   color: var(--ros-brand);
 }
+
+/* O CODIGO COPIA-E-COLA do Pix. Fonte monoespacada e quebra por caractere: o
+   payload do Pix e uma linha unica de ~200 caracteres sem espaco, e sem
+   `overflow-wrap: anywhere` ele estoura a largura da tela e leva a pagina
+   inteira para a rolagem horizontal. O bloco tem altura maxima porque o codigo
+   nao precisa ser LIDO — precisa ser copiado. */
+.shop-pix__code {
+  display: block;
+  margin: 0.75rem 0;
+  padding: 0.625rem;
+  max-height: 5.5rem;
+  overflow-y: auto;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-ink-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* A imagem e ATALHO, nunca o caminho: quem esta no celular nao fotografa a
+   propria tela. Por isso ela vem depois do botao de copiar e some sem alarde
+   quando o provedor nao a manda. */
+.shop-pix__qr {
+  display: block;
+  margin: 0.75rem auto 0;
+  width: min(12rem, 60%);
+  height: auto;
+  border-radius: var(--ros-radius-sm);
+  background: #fff;
+}

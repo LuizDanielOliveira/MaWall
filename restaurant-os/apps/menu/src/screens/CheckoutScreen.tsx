@@ -24,6 +24,7 @@ import {
 } from '../state/customer';
 import { StoreContact } from '../components/StoreContact';
 import { maximumOrderState, minimumOrderState } from '../state/menu-view';
+import { coerceIntent, onlinePixPolicy } from '../state/online-payment';
 import { money, t } from '../strings';
 
 type Cart = ReturnType<typeof useCart>;
@@ -151,7 +152,21 @@ export function CheckoutScreen({
     store?.maxItems,
   );
 
-  const isCash = intent === 'CASH_ON_DELIVERY';
+  /*
+   * A POLITICA DE PRE-PAGAMENTO DA LOJA, recalculada a cada centavo.
+   *
+   * Ela depende do TOTAL, e o total muda enquanto o cliente mexe na sacola e no
+   * endereco: quem escolheu dinheiro com R$ 80 e acrescentou uma sobremesa pode
+   * cruzar o piso da filial. `coerceIntent` corrige a escolha na hora, em vez
+   * de deixar o servidor recusar depois de o formulario inteiro preenchido.
+   */
+  const online = onlinePixPolicy(store?.onlinePayment, totalCents);
+  const effectiveIntent = coerceIntent(intent, online);
+  useEffect(() => {
+    if (effectiveIntent !== intent) setIntent(effectiveIntent);
+  }, [effectiveIntent, intent]);
+
+  const isCash = effectiveIntent === 'CASH_ON_DELIVERY';
   const changeError = isCash
     ? validateChange({
         needsChange,
@@ -215,7 +230,10 @@ export function CheckoutScreen({
         note: note.trim(),
         trap,
         payment: {
-          intent,
+          // A forma CORRIGIDA pela politica da loja, e nao a ultima que o
+          // cliente tocou: com o pre-pagamento obrigatorio, mandar a escolha
+          // antiga levaria um 400 no fim do formulario.
+          intent: effectiveIntent,
           // O troco so viaja quando o cliente pediu troco. Mandar o total como
           // "pago com" faria o entregador sair com dinheiro trocado a toa.
           tenderedCents:
@@ -478,7 +496,7 @@ export function CheckoutScreen({
             <h2 className="shop-co__blocktitle">{t.checkout.payTitle}</h2>
 
             <PaymentSelector
-              value={intent}
+              value={effectiveIntent}
               onChange={(next) => {
                 setIntent(next);
                 // Trocar de forma limpa o troco: manter "pago com 100" depois
@@ -489,6 +507,8 @@ export function CheckoutScreen({
                 }
               }}
               pickup={!delivering}
+              online={online}
+              currency={currency}
             />
 
             {/* O troco se conta sobre o total COM a taxa: perguntar sobre o

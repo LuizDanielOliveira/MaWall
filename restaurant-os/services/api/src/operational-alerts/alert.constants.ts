@@ -1,5 +1,16 @@
 import { AlertSeverity } from '@prisma/client';
 
+/**
+ * Pedido de ENTREGA do link publico que virou comida e nao virou corrida (A1).
+ *
+ * A condicao nasce de uma escolha correta: ticket de entrega sem coordenada nao
+ * materializa `DeliveryOrder`, porque inventar latitude mandaria o entregador
+ * para o meio do Atlantico. O que faltava era o AVISO — ate aqui isso
+ * acontecia em silencio, e quem descobria era o cliente ligando.
+ */
+export const PUBLIC_LINK_DELIVERY_WITHOUT_RUN =
+  'PUBLIC_LINK_DELIVERY_WITHOUT_RUN';
+
 export type AlertModule =
   | 'KITCHEN'
   | 'BAR'
@@ -45,6 +56,13 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // dono — nao quem cuida de cozinha, de mesa ou de estoque. 'SYSTEM' cai no
   // default de `targetFor` e fica visivel a todo usuario autenticado.
   PUBLIC_STOREFRONT_FLOOD: 'SYSTEM',
+  // Comida sem corrida tambem cai em 'SYSTEM', e nao num modulo novo de
+  // entregas: `AlertModule` e um Record EXAUSTIVO duplicado no front
+  // (`MODULE_IMPACT`), entao criar um valor aqui quebra a tela antes de
+  // qualquer alerta aparecer nela. 'SYSTEM' cai no default de `targetFor` e
+  // fica visivel a todo usuario autenticado — que e o certo: um pedido pago
+  // sem ninguem para entregar nao e assunto de um cargo so.
+  [PUBLIC_LINK_DELIVERY_WITHOUT_RUN]: 'SYSTEM',
 };
 
 /** Permissões que liberam ver alertas de cada módulo (qualquer uma basta). */

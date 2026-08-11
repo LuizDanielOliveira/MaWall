@@ -45,11 +45,11 @@ describe('AI and operational database boundaries', () => {
 
   beforeAll(async () => {
     const connectionString = process.env.DATABASE_URL;
-    const schema = process.env.TEST_DATABASE_SCHEMA;
+    const disposableDb = process.env.TEST_DATABASE_NAME;
     if (
       !connectionString ||
-      !schema ||
-      !/^mawall_test_[a-z0-9_]+$/i.test(schema)
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
     ) {
       throw new Error('Disposable test database context is required');
     }
@@ -59,7 +59,10 @@ describe('AI and operational database boundaries', () => {
     baseConnectionString = url.toString();
     client = new Client({ connectionString: baseConnectionString });
     await client.connect();
-    await client.query(`SET search_path TO "${schema}"`);
+    // Banco descartavel proprio: as tabelas nascem no `public` dele, e a URL ja
+    // aponta para o banco certo. Fixar search_path num nome de schema que nao
+    // existe mais deixaria a conexao cega para as proprias tabelas.
+    await client.query(`SET search_path TO public`);
   });
 
   afterAll(async () => {
