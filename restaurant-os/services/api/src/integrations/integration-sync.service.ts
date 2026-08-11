@@ -26,6 +26,7 @@ import {
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import { cancelDeliveryWithin } from '../delivery/cancel-delivery-within';
 import {
   descendingDateIdWhere,
   type PreparedCursorRequest,
@@ -3363,6 +3364,35 @@ export async function linkChannelOrders(
             },
             data: { status: KitchenTicketStatus.CANCELLED },
           });
+          /*
+           * E A CORRIDA TAMBEM (C3(c) do plano do link publico).
+           *
+           * A comanda ja parava; a entrega nao. O pedido cancelado no parceiro
+           * deixava `DeliveryOrder` preso em PENDING/ASSIGNED contando em
+           * `stats.pending` e em `awaitingSettlement` para sempre — e o
+           * entregador saindo para um endereco onde ninguem espera mais nada.
+           *
+           * `cancelledById: null` de proposito: aqui nao ha operador da casa,
+           * quem cancelou foi o parceiro. O MOTIVO e obrigatorio e e ele que
+           * explica a corrida que sumiu.
+           *
+           * Corrida ja baixada LANCA e aborta a transacao inteira, o que e o
+           * comportamento certo: o parceiro dizer "cancelado" depois de a
+           * mercadoria ter sido entregue e recebida e uma divergencia que
+           * precisa de humano, nao de um update silencioso.
+           */
+          await cancelDeliveryWithin(
+            tx,
+            {
+              tenantId: connection.tenantId,
+              branchId: connection.branchId,
+              orderId: existing.orderId,
+            },
+            {
+              reason: 'Cancelado no canal pelo parceiro.',
+              cancelledById: null,
+            },
+          );
         }
         updatedSink?.push(existing.orderId);
       }

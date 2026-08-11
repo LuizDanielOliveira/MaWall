@@ -58,6 +58,8 @@ export class RoutingProvider {
     { routes: RouteOption[]; at: number }
   >();
   private readonly TTL = 3 * 60_000; // trânsito muda: cache curto
+  /** Quantas vezes cada host de roteamento falhou desde o boot do processo. */
+  private readonly quedasPorHost = new Map<string, number>();
   private readonly osrmBase =
     process.env.OSRM_URL ?? 'https://router.project-osrm.org';
   private readonly mapboxToken = process.env.MAPBOX_TOKEN ?? '';
@@ -262,15 +264,62 @@ export class RoutingProvider {
     const timer = setTimeout(() => ctrl.abort(), 6000);
     try {
       const res = await fetch(url, { signal: ctrl.signal });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        this.registrarQueda(url, `HTTP ${res.status}`);
+        return null;
+      }
       return (await res.json()) as T;
     } catch (error) {
       const m = error instanceof Error ? error.message : String(error);
+      // Rede fora e timeout continuam em `debug`: eles acontecem em rajada e um
+      // `warn` por tentativa afogaria o log justamente quando ele importa. O
+      // contador sobe do mesmo jeito — e ele e quem alimenta o alerta.
       this.logger.debug(`Roteamento indisponível (${m})`);
+      this.contarQueda(url);
       return null;
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /**
+   * A QUEDA DO ROTEIRIZADOR DEIXA DE SER INVISIVEL.
+   *
+   * `if (!res.ok) return null` engolia tudo em silencio, e `routes()` encadeia
+   * `mapbox ?? osrm ?? [straight]`: com o provedor fora do ar o sistema continua
+   * respondendo, so que em linha reta. O sintoma nao aparece como erro — aparece
+   * como taxa de entrega e area de cobertura piorando sem uma linha de log, que
+   * e o pior formato possivel para um defeito de dinheiro.
+   *
+   * SO O HOST VAI PARA O LOG, NUNCA A URL. A chamada do Mapbox leva
+   * `access_token` na query string: logar a URL publicaria o segredo no arquivo
+   * de log, no agregador e em qualquer print que alguem colar num chamado.
+   */
+  private registrarQueda(url: string, detalhe: string) {
+    const host = this.contarQueda(url);
+    this.logger.warn(
+      JSON.stringify({
+        event: 'routing_provider_unavailable',
+        host,
+        detalhe,
+        quedas: this.quedasPorHost.get(host) ?? 0,
+        consequencia: 'rota cai para linha reta ate o provedor voltar',
+      }),
+    );
+  }
+
+  private contarQueda(url: string): string {
+    const host = hostDe(url);
+    this.quedasPorHost.set(host, (this.quedasPorHost.get(host) ?? 0) + 1);
+    return host;
+  }
+
+  /**
+   * Quedas por host desde o boot. Leitura para diagnostico e para a regra de
+   * alerta operacional que compara despachos em `straight` com o total.
+   */
+  get routingFailures(): Record<string, number> {
+    return Object.fromEntries(this.quedasPorHost);
   }
 
   private straight(origin: LatLng, dest: LatLng): RealRoute {
@@ -285,5 +334,14 @@ export class RoutingProvider {
       source: 'straight',
       liveTraffic: false,
     };
+  }
+}
+
+/** Host da URL, ou um rotulo — nunca a URL, que carrega o token na query. */
+function hostDe(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return 'url-invalida';
   }
 }

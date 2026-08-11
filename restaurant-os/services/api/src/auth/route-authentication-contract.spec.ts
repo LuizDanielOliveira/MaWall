@@ -94,6 +94,19 @@ const EXPECTED_PUBLIC_ROUTES = [
   'GET /public/v1/s/:storeSlug/status',
   'GET /public/v1/s/:storeSlug/t/:trackingToken',
   'POST /public/v1/s/:storeSlug/orders',
+  // Cancelamento pelo próprio cliente (§C3a) — a sétima rota anônima, e a
+  // ÚNICA escrita pública que muda um registro já existente em vez de criar
+  // um novo. O que a autoriza é a posse do token opaco de acompanhamento: a
+  // busca é pelo SHA-256 dele com `tenantId+branchId` no `where`, e token de
+  // outra loja recebe o mesmo 404 de token inexistente.
+  //
+  // O ALCANCE É O QUE A TORNA ACEITÁVEL: ela só age enquanto o ticket está em
+  // `PENDING_REVIEW`, que é o estado em que NADA foi materializado — sem
+  // `Order`, sem comanda, sem conta, sem baixa de estoque. Depois do aceite
+  // ela responde 409 mandando ligar para a loja, porque a partir dali cancelar
+  // é decisão de um humano do outro lado. A transição é por CAS no status, e o
+  // segundo clique devolve o mesmo corpo em vez de transicionar de novo.
+  'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel',
   // Cotação de entrega: não grava nada e não cria pedido. Devolve taxa,
   // distância e coordenada dentro de um token assinado por HMAC, vinculado à
   // loja e válido por 30 minutos — é ele, e não o corpo da requisição, que

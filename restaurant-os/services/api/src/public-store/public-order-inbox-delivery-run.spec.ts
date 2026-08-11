@@ -108,10 +108,24 @@ function harness(row: TicketRow, turnosAbertos = 1) {
         ]),
     },
     shift: { count: () => Promise.resolve(turnosAbertos) },
+    // A ORIGEM DA MEDICAO da promessa congelada (§A3/F5). Sem esta linha o
+    // aceite de entrega com coordenada quebraria em `undefined.findFirst`
+    // dentro da promessa — e o `isolatedModules` deste `ts-jest` nao acusaria
+    // nada em tempo de compilacao.
+    branch: {
+      findFirst: () =>
+        Promise.resolve({ latitude: -23.5613, longitude: -46.6565 }),
+    },
     branchSettings: {
       findFirst: () => Promise.resolve({ publicStorePrepMinutesMax: 40 }),
     },
     paymentCharge: { updateMany: () => Promise.resolve({ count: 0 }) },
+    // A JANELA DE RETIRADA vai para o pedido na mesma transacao do aceite
+    // (§A3). O falso precisa da porta mesmo nos casos de ENTREGA, que nao a
+    // usam: `isolatedModules` nao acusa a ausencia, e o que aparece e um
+    // `Cannot read properties of undefined (reading 'updateMany')` apontando
+    // para o servico em vez de para este arquivo.
+    order: { updateMany: () => Promise.resolve({ count: 1 }) },
     deliveryOrder: {
       create: ({ data }: { data: Record<string, unknown> }) => {
         entregas.push(data);
@@ -158,6 +172,18 @@ function harness(row: TicketRow, turnosAbertos = 1) {
       settleMigratedCharges: jest.fn().mockResolvedValue(undefined),
     } as never,
     { ticketRejectedByOperator: jest.fn() } as never,
+    // O roteirizador da promessa congelada (§A3/F5): 2 km em 12 min, fixo, para
+    // o prazo do teste ser verificavel. Sem ele o aceite de ENTREGA — que e
+    // exatamente o que este arquivo exercita — chamaria `undefined.route`.
+    {
+      route: jest.fn().mockResolvedValue({
+        geometry: [],
+        durationSec: 720,
+        distanceMeters: 2_000,
+        source: 'mapbox',
+        liveTraffic: true,
+      }),
+    } as never,
   );
 
   return { service, store, entregas, eventos, directOrders };

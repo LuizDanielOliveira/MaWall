@@ -126,6 +126,15 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
     name: 'Confirmar retorno do entregador',
     module: 'delivery',
   },
+  // Cancelar e decidir PERDER a venda — nao pode herdar de `delivery.deliver`,
+  // que e de quem recebe dinheiro na porta. Ate esta chave existir, uma entrega
+  // que o cliente desistiu nao tinha saida nenhuma: ficava em `stats.pending` e
+  // em `awaitingSettlement` para sempre.
+  {
+    key: 'delivery.cancel',
+    name: 'Cancelar entrega',
+    module: 'delivery',
+  },
   {
     key: 'delivery.config.manage',
     name: 'Gerenciar configuração do delivery',

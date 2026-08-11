@@ -171,6 +171,12 @@ function servico(opcoes: Opcoes = {}) {
       deliveryQuoteQuotaExhausted: jest.fn(),
     } as never,
     { createTicketPixCharge } as never,
+    // O CUPOM (D1). Nenhum caso deste arquivo manda token com cupom, entao o
+    // servico nunca e tocado — mas a porta existe no falso pelo mesmo motivo
+    // das duas acima: `isolatedModules` nao acusa argumento faltando, e o
+    // `undefined` explodiria dentro do servico com a pilha apontando para o
+    // lugar errado.
+    { resolveForOrder: jest.fn() } as never,
   );
 
   return {

@@ -1,0 +1,190 @@
+import { ConflictException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+
+/**
+ * CANCELAR A CORRIDA DE DENTRO DA TRANSACAO DE QUEM CANCELOU O PEDIDO.
+ *
+ * POR QUE ISTO E UMA FUNCAO, E NAO UM METODO DE `DeliveryService`.
+ *
+ * A clausula C3(c) exige que o cancelamento do pedido interno propague para a
+ * corrida NA MESMA TRANSACAO. Sem isso, o pedido commita cancelado e a corrida
+ * fica para depois — e se o "depois" falhar, o pedido esta cancelado e o
+ * entregador continua a caminho de um endereco onde ninguem espera mais nada.
+ *
+ * Quem cancela pedido e `OrdersService`; quem cancela pedido de canal e
+ * `IntegrationSyncService`. Nenhum dos dois pode injetar `DeliveryService`:
+ * `DeliveryModule` JA IMPORTA `OrdersModule` (`delivery.module.ts:28`), entao a
+ * seta de volta fecharia um ciclo de modulos. `forwardRef` resolveria o ciclo em
+ * tempo de execucao e deixaria a arquitetura mentindo sobre quem depende de quem.
+ *
+ * A saida e que estas tres funcoes nao precisam de NADA injetado — sao puras em
+ * relacao ao servico, operando so sobre o `tx` que o chamador ja tem na mao.
+ * Entao elas moram aqui, `DeliveryService` delega, e existe UMA implementacao.
+ * Duas seriam a patologia que o §8.2/K4 nomeia: um segundo caminho para mexer
+ * em dinheiro e em estado de entrega, que diverge do primeiro na primeira
+ * correcao feita so num deles.
+ *
+ * O AVISO DE TEMPO REAL NAO SAI DAQUI. Ele tem de sair depois do commit do
+ * chamador — so ele sabe quando o fato passou a existir para os outros tablets.
+ * Use `DeliveryService.announceDeliveryUpdated` logo apos commitar.
+ */
+
+export type CancelDeliveryScope = {
+  tenantId: string;
+  branchId: string;
+  orderId: string;
+};
+
+export type CancelDeliveryReason = {
+  reason: string;
+  /**
+   * `null` e aceito porque nem todo cancelamento tem humano da casa: a
+   * propagacao vinda do canal do parceiro nao tem operador. O MOTIVO, esse, e
+   * sempre obrigatorio — e ele que explica a corrida que sumiu.
+   */
+  cancelledById: string | null;
+};
+
+export type CancelDeliveryOutcome = {
+  deliveryId: string;
+  courierReleased: boolean;
+};
+
+/**
+ * Devolve `null` quando nao ha o que fazer: pedido sem corrida, ou corrida ja
+ * cancelada. Lanca `DELIVERY_ALREADY_SETTLED` quando a corrida ja foi baixada —
+ * dinheiro ja mudou de mao e mercadoria ja foi entregue, e isso precisa PARAR a
+ * transacao inteira do chamador, nao virar aviso.
+ *
+ * A busca e por `orderId` porque quem propaga e o cancelamento do PEDIDO, e ele
+ * nao conhece o id da corrida.
+ */
+export async function cancelDeliveryWithin(
+  tx: Prisma.TransactionClient,
+  scope: CancelDeliveryScope,
+  motivo: CancelDeliveryReason,
+): Promise<CancelDeliveryOutcome | null> {
+  const delivery = await tx.deliveryOrder.findFirst({
+    where: {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      orderId: scope.orderId,
+    },
+    select: { id: true, status: true, courierId: true, settledAt: true },
+  });
+  if (!delivery) return null;
+  if (delivery.status === 'CANCELLED') return null;
+  if (delivery.settledAt || delivery.status === 'DELIVERED') {
+    throw new ConflictException({
+      code: 'DELIVERY_ALREADY_SETTLED',
+      message:
+        'A entrega deste pedido já foi baixada. Cancelar o pedido agora exige estorno no caixa e devolução da mercadoria.',
+    });
+  }
+
+  const applied = await applyDeliveryCancellation(tx, {
+    tenantId: scope.tenantId,
+    branchId: scope.branchId,
+    deliveryId: delivery.id,
+    courierId: delivery.courierId,
+    reason: motivo.reason,
+    cancelledById: motivo.cancelledById,
+    cancelledAt: new Date(),
+  });
+  if (!applied.cancelled) {
+    throw new ConflictException({
+      code: 'DELIVERY_CANCEL_RACE',
+      message:
+        'A entrega deste pedido mudou de estado durante o cancelamento. Tente de novo.',
+    });
+  }
+  return { deliveryId: delivery.id, courierReleased: applied.courierReleased };
+}
+
+export async function applyDeliveryCancellation(
+  tx: Prisma.TransactionClient,
+  params: {
+    tenantId: string;
+    branchId: string;
+    deliveryId: string;
+    courierId: string | null;
+    reason: string;
+    cancelledById: string | null;
+    cancelledAt: Date;
+  },
+): Promise<{ cancelled: boolean; courierReleased: boolean }> {
+  /*
+   * CAS pelo status: entre a leitura e esta escrita a entrega pode ter sido
+   * despachada ou baixada por outro tablet. Um update incondicional traria uma
+   * entrega ja entregue de volta para CANCELLED e apagaria a venda. E o CAS
+   * tambem e o que faz o segundo cancelamento contar UMA vez so nos agregados:
+   * o perdedor afeta zero linhas.
+   *
+   * A lista e BRANCA (`IN`) e nao preta (`NOT IN (DELIVERED, CANCELLED)`). Hoje
+   * as duas descrevem o mesmo conjunto — o enum tem cinco valores —, mas um
+   * estado novo no enum amanha entraria automaticamente na lista preta e viraria
+   * cancelavel sem ninguem decidir isso.
+   */
+  const cancelled = await tx.deliveryOrder.updateMany({
+    where: {
+      id: params.deliveryId,
+      tenantId: params.tenantId,
+      branchId: params.branchId,
+      status: { in: ['PENDING', 'ASSIGNED', 'DISPATCHED'] },
+    },
+    data: {
+      status: 'CANCELLED',
+      cancelledAt: params.cancelledAt,
+      cancelledById: params.cancelledById,
+      cancelReason: params.reason,
+    },
+  });
+  if (cancelled.count !== 1) {
+    return { cancelled: false, courierReleased: false };
+  }
+  const courierReleased = params.courierId
+    ? await releaseCourierIfIdle(
+        tx,
+        params.tenantId,
+        params.branchId,
+        params.courierId,
+        params.deliveryId,
+      )
+    : false;
+  return { cancelled: true, courierReleased };
+}
+
+/**
+ * Devolve o entregador para `AVAILABLE` se, tirando esta entrega, nao sobrou
+ * nada com ele. Regra unica: o cancelamento e o `confirmReturn` chamam a MESMA
+ * funcao, senao os dois divergem no dia em que alguem corrigir so um.
+ */
+export async function releaseCourierIfIdle(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  branchId: string,
+  courierId: string,
+  exceptDeliveryId: string,
+): Promise<boolean> {
+  const remaining = await tx.deliveryOrder.count({
+    where: {
+      tenantId,
+      branchId,
+      courierId,
+      id: { not: exceptDeliveryId },
+      OR: [
+        { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
+        { status: 'DELIVERED', returnedAt: null },
+      ],
+    },
+  });
+  if (remaining > 0) return false;
+  // `updateMany` com tenant/filial no WHERE, e nao `update` por id: a decisao e
+  // sobre a disponibilidade de uma pessoa, e consulta que decide sobre gente nao
+  // e a excecao de escopo do arquivo.
+  await tx.courier.updateMany({
+    where: { id: courierId, tenantId, branchId },
+    data: { status: 'AVAILABLE' },
+  });
+  return true;
+}

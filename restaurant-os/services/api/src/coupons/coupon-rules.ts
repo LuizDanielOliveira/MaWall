@@ -154,7 +154,10 @@ export function decideCoupon(
   // `0` = sem teto. A comparacao e `>=` porque `redeemedCount` conta o que JA
   // foi debitado: com teto 10 e 10 debitados, o proximo seria o decimo
   // primeiro.
-  if (coupon.maxRedemptions > 0 && coupon.redeemedCount >= coupon.maxRedemptions) {
+  if (
+    coupon.maxRedemptions > 0 &&
+    coupon.redeemedCount >= coupon.maxRedemptions
+  ) {
     return refuse(COUPON_REFUSAL.GLOBAL_CAP);
   }
 

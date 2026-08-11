@@ -42,7 +42,17 @@ function maskPostalCode(raw: string) {
     : digits;
 }
 
-function payloadOf(form: AddressForm): QuoteAsk {
+/**
+ * `cart` viaja junto do endereco porque a cotacao e a UNICA porta onde o
+ * desconto pode ser calculado (D1): o cupom nao ganha rota propria, ele entra
+ * aqui e sai dentro do token assinado.
+ *
+ * Nao muda `quoteKeyOf`, e essa omissao e deliberada — ver o comentario de la.
+ */
+function payloadOf(
+  form: AddressForm,
+  cart?: { subtotalCents: number; couponCode: string | null },
+): QuoteAsk {
   return {
     postalCode: form.postalCode,
     number: form.number.trim(),
@@ -50,6 +60,8 @@ function payloadOf(form: AddressForm): QuoteAsk {
     reference: form.reference.trim() || undefined,
     pin: form.pin ?? undefined,
     gps: form.gps ?? undefined,
+    subtotalCents: cart?.subtotalCents,
+    couponCode: cart?.couponCode || undefined,
   };
 }
 
@@ -63,6 +75,13 @@ function keyOf(form: AddressForm) {
  *
  * Complemento e referencia entram no ticket e nao no calculo — cotar por causa
  * deles gastaria o orcamento pago da loja para receber a mesma taxa de volta.
+ *
+ * SACOLA E CUPOM TAMBEM NAO ENTRAM AQUI, e pelo mesmo motivo, que agora vale
+ * dinheiro de duas formas: cotar a cada toque no "+" da sacola gastaria uma
+ * consulta paga por item acrescentado, e a loja tem teto por hora. O desconto
+ * mostrado acompanha a sacola por CONTA LOCAL (`state/coupon.ts`), a partir da
+ * regra que a cotacao devolveu — e o valor que vale continua sendo o que o
+ * servidor recalcula no envio.
  */
 function quoteKeyOf(form: AddressForm) {
   return JSON.stringify([
@@ -78,6 +97,7 @@ export function AddressStep({
   currency,
   initial,
   memory,
+  cart,
   onConfirm,
   onPickup,
   onBack,
@@ -93,6 +113,15 @@ export function AddressStep({
    * — ou um 503, se a loja estivesse com o teto cheio. Ver `createQuoteMemory`.
    */
   memory: QuoteMemory;
+  /**
+   * A sacola e o cupom digitado, para a cotacao poder responder o desconto.
+   *
+   * Opcional porque esta tela precisa continuar cotando um endereco sozinha
+   * (o teste dela monta a tela sem sacola nenhuma); ausente, a cotacao sai sem
+   * `subtotalCents` e o servidor nao aplica cupom — que e exatamente o
+   * comportamento certo para uma tela que nao teria como mostrar o desconto.
+   */
+  cart?: { subtotalCents: number; couponCode: string | null };
   onConfirm: (form: AddressForm, quote: Quote) => void;
   onPickup: () => void;
   onBack: () => void;
@@ -134,6 +163,20 @@ export function AddressStep({
     setForm((current) => ({ ...current, ...fields }));
   }, []);
 
+  /*
+   * A SACOLA E LIDA DE UMA REF, e nao das dependencias de `runQuote`.
+   *
+   * `runQuote` precisa continuar ESTAVEL: o disparo automatico da cotacao
+   * depende disso para nao re-cotar a cada render. Pondo `cart` nas
+   * dependencias, cada toque no "+" da sacola recriaria o callback, o efeito
+   * dispararia, e o cliente que ajusta a quantidade cinco vezes queimaria cinco
+   * consultas PAGAS da filial — ate a loja parar de conseguir cotar entrega
+   * para quem chegasse depois. A ref entrega o valor mais recente sem entrar na
+   * identidade do callback.
+   */
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
+
   const runQuote = useCallback(
     async (current: AddressForm): Promise<Quote | null> => {
       const mine = ++attempt.current;
@@ -143,7 +186,7 @@ export function AddressStep({
       try {
         const result = await memory.quote(
           (request) => api.quote(slug, request),
-          payloadOf(current),
+          payloadOf(current, cartRef.current),
         );
         if (mine !== attempt.current) return null;
         setQuote(result);

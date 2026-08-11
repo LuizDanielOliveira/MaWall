@@ -16,6 +16,8 @@ import {
   PublicOrderTicketStatus,
 } from '@prisma/client';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { totalWithCoupon } from '../coupons/coupon-rules';
+import { CouponsService } from '../coupons/coupons.service';
 import { PrismaService } from '../database/prisma.service';
 import { PaymentChargesService } from '../payments/payment-charges.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -212,6 +214,13 @@ export class PublicOrderService {
      * exercitam.
      */
     private readonly charges: PaymentChargesService,
+    /*
+     * O CUPOM (D1), pelo mesmo raciocinio do parametro acima e no fim da lista
+     * pelo mesmo motivo: o unico caminho que o toca e o pedido que chega com um
+     * `couponId` DENTRO do token assinado, e nenhum dos arquivos que montam
+     * este servico a mao exercita esse caminho.
+     */
+    private readonly coupons: CouponsService,
   ) {}
 
   async create(
@@ -276,6 +285,18 @@ export class PublicOrderService {
     // pedido que nao tem para onde ir nao deve deixar rastro nem custar uma
     // leitura do menu.
     const quote = wantsDelivery ? this.requireQuote(store, dto) : null;
+    /*
+     * A RETIRADA TAMBEM PODE TRAZER UM TOKEN — e ele so carrega o cupom.
+     *
+     * Quem busca no balcao nao cota entrega, mas digita cupom, e o desconto
+     * precisa vir de um envelope assinado pelo mesmo motivo da taxa: o corpo do
+     * pedido nao informa dinheiro. O token de retirada nao tem endereco nem
+     * coordenada, e `addressColumns` continua lendo SO o `quote` de entrega —
+     * um token de retirada nunca vira endereco de entrega.
+     */
+    const pickupQuote = wantsDelivery
+      ? null
+      : this.optionalCouponQuote(store, dto);
 
     /*
      * A LOJA ABRE POR HORARIO, e nao mais por turno do PDV (C1).
@@ -417,7 +438,45 @@ export class PublicOrderService {
 
     // A taxa vem do TOKEN VERIFICADO, nunca do corpo.
     const deliveryFeeCents = quote?.feeCents ?? 0;
-    const totalCents = subtotalCents + deliveryFeeCents;
+
+    /*
+     * O CUPOM (D1): identidade do token, VALOR recalculado aqui.
+     *
+     * Tres coisas acontecem nesta chamada, e nenhuma delas podia acontecer na
+     * cotacao:
+     *
+     *   1. o desconto sai do subtotal DE VERDADE — o que acabou de ser somado
+     *      item a item contra o cardapio. O subtotal que viajou no token veio
+     *      da tela, e usa-lo como dinheiro deixaria o cliente inflar o proprio
+     *      desconto percentual informando uma sacola que ele nao tem;
+     *   2. o cupom e RELIDO do banco. Entre cotar e enviar cabem 30 minutos, e
+     *      o dono pode ter desligado a promocao nesse intervalo;
+     *   3. a cota POR TELEFONE e conferida, porque so agora existe telefone.
+     *
+     * Recusa (422) em vez de cobrar cheio em silencio: o cliente confirmou uma
+     * tela com um total, e um pedido que nasce mais caro do que aquilo e uma
+     * cobranca que ninguem combinou. E ANTES de qualquer escrita, como todo o
+     * resto deste bloco.
+     */
+    const couponToken = quote ?? pickupQuote;
+    const coupon = couponToken?.couponId
+      ? await this.coupons.resolveForOrder(store, {
+          couponId: couponToken.couponId,
+          fulfillment: wantsDelivery ? 'DELIVERY' : 'PICKUP',
+          subtotalCents,
+          deliveryFeeCents,
+          customerPhone,
+        })
+      : null;
+    const discountCents = coupon?.discountCents ?? 0;
+
+    // Piso em zero por construcao, e a taxa somada ANTES do desconto: descontar
+    // primeiro faria um cupom de 100% mandar a loja pagar o entregador.
+    const totalCents = totalWithCoupon({
+      subtotalCents,
+      deliveryFeeCents,
+      discountCents,
+    });
 
     // Depois do total, porque o troco depende dele — e o cliente paga a comida
     // MAIS a entrega. Calcular o troco sobre o subtotal mandaria o entregador
@@ -505,6 +564,12 @@ export class PublicOrderService {
         ...addressColumns(quote),
         itemsSnapshot: lines,
         subtotalCents,
+        // CONGELADOS AQUI, os dois. O aceite reconfere a VALIDADE do cupom e
+        // debita a cota; ele nao reinventa o valor. Recalcular no aceite faria
+        // o operador confirmar um total diferente do que o cliente fechou —
+        // exatamente o defeito que `cashChangeCents` ja evita no troco.
+        discountCents,
+        couponId: coupon?.couponId ?? null,
         totalCents,
         menuEtag: menu.etag,
         expiresAt,
@@ -700,6 +765,39 @@ export class PublicOrderService {
       );
     }
 
+    return quote;
+  }
+
+  /**
+   * O token da RETIRADA: opcional de verdade, mas nunca ignorado em silencio.
+   *
+   * Duas metades, e a segunda e a que importa:
+   *
+   *   - SEM token, o pedido de retirada segue como sempre seguiu. Nenhuma tela
+   *     antiga quebra e nenhum cliente e obrigado a cotar nada para buscar
+   *     comida no balcao;
+   *   - COM token invalido, vencido ou de outra loja, o pedido e RECUSADO. A
+   *     tentacao aqui e cair para "sem cupom" e deixar o pedido passar mais
+   *     caro; o resultado seria o cliente confirmar R$ 45 na tela e receber uma
+   *     comanda de R$ 50 sem nenhum aviso. Um pedido a menos e barato; uma
+   *     cobranca que ninguem combinou custa a confianca na loja.
+   *
+   * 422 pelo mesmo motivo de `requireQuote`: o corpo esta correto e a sacola
+   * esta certa — o que envelheceu foi o token, e a tela precisa mandar o
+   * cliente para o campo do cupom, nao para a lista de itens.
+   */
+  private optionalCouponQuote(
+    store: ResolvedStore,
+    dto: CreatePublicOrderDto,
+  ): QuoteTokenPayload | null {
+    if (!dto.quoteToken) return null;
+
+    const quote = this.quotes.verifyQuoteToken(dto.quoteToken, store);
+    if (!quote) {
+      throw new UnprocessableEntityException(
+        'Este cupom expirou. Confira o cupom e tente de novo.',
+      );
+    }
     return quote;
   }
 

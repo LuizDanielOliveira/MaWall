@@ -34,6 +34,7 @@ import { PublicQuoteDto } from './dto/public-quote.dto';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import { PublicGeocodingService } from './public-geocoding.service';
 import { PublicMenuService } from './public-menu.service';
+import { PublicOrderInboxService } from './public-order-inbox.service';
 import { projectPublicTracking } from './public-order-tracking';
 import { PublicOrderService, hashTrackingToken } from './public-order.service';
 import type { ResolvedStore } from './public-store-resolver.service';
@@ -45,8 +46,8 @@ import {
 import { ITEM_NOTE_MAX, sanitizeText } from './sanitize';
 
 /**
- * A fronteira externa do storefront. Seis rotas, todas declaradas em
- * `EXPECTED_PUBLIC_ROUTES` do contrato de inventário — uma sétima rota pública
+ * A fronteira externa do storefront. Sete rotas, todas declaradas em
+ * `EXPECTED_PUBLIC_ROUTES` do contrato de inventário — uma oitava rota pública
  * adicionada aqui deixa o CI vermelho até alguém revisar e declarar.
  *
  * O `@PublicRoute` no nível da classe libera do `JwtAuthGuard` global; o
@@ -73,6 +74,14 @@ export class PublicStoreController {
     private readonly prisma: PrismaService,
     private readonly quota: QuoteQuotaService,
     private readonly signals: PublicStorefrontSignalsService,
+    /*
+     * O outro lado do link, e nao um segundo servico de ticket. O cancelamento
+     * do cliente e uma TRANSICAO do ticket, irma do aceite e da recusa: mora
+     * onde elas moram, senao o proximo estado do ticket nasce num terceiro
+     * arquivo e a regra de "quem pode virar o que" deixa de existir num lugar
+     * so.
+     */
+    private readonly inbox: PublicOrderInboxService,
   ) {}
 
   /** Cabeçalho da loja: nome, marca, tempo de preparo, aviso. */
@@ -267,10 +276,6 @@ export class PublicStoreController {
       },
     });
 
-    if (!settings?.publicOrderAcceptsDelivery) {
-      throw new ConflictException('Esta loja nao esta entregando agora');
-    }
-
     /*
      * A SESSAO DE CARRINHO, conferida ANTES do geocoder — que e o que custa.
      *
@@ -293,6 +298,33 @@ export class PublicStoreController {
       }
     } else {
       this.signals.quoteWithoutCartSession();
+    }
+
+    /*
+     * A PRÉVIA DE RETIRADA SAI ANTES DE TUDO QUE CUSTA — e antes da recusa de
+     * entrega, que é a ordem que mudou aqui.
+     *
+     * Quem vai buscar no balcão não tem endereço, não tem taxa e não tem rota:
+     * `quotePickup` só resolve o cupom contra o subtotal. Deixá-la seguir o
+     * caminho de entrega tinha três consequências, e a primeira sozinha já
+     * decide: a loja que só faz retirada recebia "Esta loja nao esta entregando
+     * agora" ao tentar aplicar um cupom de retirada — a recusa de uma
+     * modalidade que ela nem estava pedindo. As outras duas são de conta paga:
+     * reservaria `publicQuoteHourlyCap` e chamaria o geocoder, os dois cobrados
+     * por chamada, para responder uma pergunta que não tem endereço nenhum.
+     *
+     * A recusa de entrega continua existindo, logo abaixo, e agora só alcança
+     * quem de fato pediu entrega.
+     */
+    if (dto.fulfillment === 'PICKUP') {
+      return this.quotes.quotePickup(store, {
+        couponCode: dto.couponCode,
+        subtotalCents: dto.subtotalCents,
+      });
+    }
+
+    if (!settings?.publicOrderAcceptsDelivery) {
+      throw new ConflictException('Esta loja nao esta entregando agora');
     }
 
     const complement = sanitizeText(dto.complement, 60) || null;
@@ -359,6 +391,21 @@ export class PublicStoreController {
       reference,
       coordinate: located.coordinate,
       inputsFingerprint,
+      /*
+       * O CUPOM ENTRA PELA ROTA QUE JÁ EXISTE, e sai DENTRO do token assinado
+       * (§D1) — pelo mesmo motivo da taxa: o corpo do pedido não informa
+       * dinheiro. Uma rota `POST /coupon/validate` anônima seria um oráculo de
+       * enumeração de códigos com resposta binária.
+       *
+       * `subtotalCents` viaja junto porque desconto percentual e piso mínimo
+       * são perguntas sobre a SACOLA, não sobre o endereço. Ele é o eco que a
+       * loja usa para decidir se mostra o campo de cupom: enquanto estes dois
+       * campos não atravessavam, o storefront escondia o campo em vez de
+       * oferecer um que responderia "não foi possível aplicar" a códigos
+       * válidos. Com esta linha, o cupom acende sem deploy novo da loja.
+       */
+      couponCode: dto.couponCode,
+      subtotalCents: dto.subtotalCents,
     });
   }
 
@@ -449,7 +496,13 @@ export class PublicStoreController {
             branchId: store.branchId,
             id: ticket.orderId,
           },
-          select: { status: true },
+          // O prazo congelado da RETIRADA (§A3) viaja junto do status: é uma
+          // coluna na consulta que já acontece, e sem ela a janela do balcão
+          // voltaria a ser recalculada contra a faixa de preparo atual da
+          // filial a cada leitura. `promisedAt` fica de fora — lá `null` é
+          // "para agora" e um valor é a hora agendada, e nenhum dos dois decide
+          // o que o cliente lê.
+          select: { status: true, promisedDeadlineAt: true },
         })
       : null;
 
@@ -472,12 +525,22 @@ export class PublicStoreController {
           })
         : null;
 
-    // A faixa de preparo só é lida quando ela é a fonte da janela: com promessa
-    // congelada na corrida (§A3), ela não decide nada, e antes do aceite não há
-    // promessa nenhuma para montar.
-    const needsPrepRange =
-      ticket.status === PublicOrderTicketStatus.ACCEPTED &&
-      !delivery?.promisedDeadlineAt;
+    /*
+     * A FAIXA DE PREPARO É LIDA EM TODO PEDIDO ACEITO — inclusive quando a
+     * promessa já está congelada.
+     *
+     * A versão anterior pulava a consulta quando `promisedDeadlineAt` existia,
+     * na suposição de que a promessa congelada trazia as DUAS pontas da janela.
+     * Ela traz uma só: o FIM. O começo continua saindo de `reviewedAt +
+     * prepMinutesMin`, e sem a faixa `promisedWindowOf` devolve `null` — ou
+     * seja, o cliente PERDIA a janela exatamente no momento em que a loja
+     * passou a congelá-la (§A3). Foi o teste de jornada que pegou.
+     *
+     * Antes do aceite a consulta continua não acontecendo: ali não há promessa
+     * nenhuma para montar, e esta é a rota que o cliente recarrega de 15 em 15
+     * segundos enquanto espera.
+     */
+    const needsPrepRange = ticket.status === PublicOrderTicketStatus.ACCEPTED;
 
     const settings = needsPrepRange
       ? await this.prisma.branchSettings.findFirst({
@@ -524,5 +587,66 @@ export class PublicStoreController {
           }
         : null,
     });
+  }
+
+  /**
+   * O CLIENTE DESISTE — a sétima rota anônima, e a segunda que escreve.
+   *
+   * Até aqui um pedido enviado tinha três saídas e nenhuma delas era do
+   * cliente: aceite, recusa ou expiração em 6 h. Quem digitou o endereço
+   * errado, pediu na loja errada ou simplesmente mudou de ideia não tinha
+   * gesto nenhum — e o desfecho real era a cozinha produzindo comida que
+   * ninguém ia buscar.
+   *
+   * AS SEIS TRAVAS DA REGRA DE PORTA (§3 do plano), uma a uma:
+   *
+   *  1. `PublicStoreGuard` no nível da classe, nunca `@PublicRoute` solto: o
+   *     slug precisa ser de loja publicada e ativa, e o tenant fica vinculado
+   *     ao contexto com isolamento estrito;
+   *  2. declarada em `EXPECTED_PUBLIC_ROUTES` com a justificativa em prosa
+   *     logo abaixo — o contrato compara o CONJUNTO inteiro, então uma rota
+   *     anônima nova sem essa linha deixa o CI vermelho;
+   *  3. teto por IP de 5 em 10 minutos, o mesmo do envio e não o do cardápio:
+   *     ler é barato, mudar o desfecho de um pedido não;
+   *  4. teto agregado por filial reusando `publicOrderHourlyCap`, porque o
+   *     teto por IP não protege a loja (o slug é público e trocar de IP é
+   *     grátis);
+   *  5. idempotência por CAS no status, dentro do serviço: o segundo clique
+   *     devolve o mesmo corpo, não um erro e não uma segunda transição;
+   *  6. projeção de UM campo — `{status}` e nada mais. A jornada completa já
+   *     tem rota própria (`GET /t/:token`), e devolvê-la aqui daria dois
+   *     lugares para a mesma verdade divergir.
+   *
+   * A POSSE DO TOKEN É A AUTORIZAÇÃO, igual ao acompanhamento: busca por
+   * SHA-256 com `tenantId+branchId` no `where` e 404 uniforme para token
+   * inexistente e token de outra loja.
+   */
+  @PublicRoute(
+    'Cancelamento do proprio pedido pelo cliente anonimo do storefront. ' +
+      'Autorizada pela posse do token de acompanhamento (SHA-256 no banco, ' +
+      'busca com tenantId+branchId no where e 404 uniforme), e valida apenas ' +
+      'enquanto o ticket esta em PENDING_REVIEW: depois do aceite a comida ja ' +
+      'esta sendo preparada e a rota responde 409 mandando ligar para a loja. ' +
+      'Nao cria nada e nao apaga nada — faz uma transicao de status por CAS, ' +
+      'entao o segundo clique devolve o mesmo resultado em vez de uma segunda ' +
+      'transicao. Protegida por teto de 5 chamadas por 10 minutos por IP e ' +
+      'pelo teto agregado por filial publicOrderHourlyCap. Devolve so o status.',
+  )
+  @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  @SkipHttpIdempotency()
+  @Header('Cache-Control', 'no-store')
+  @HttpCode(200)
+  @Post('s/:storeSlug/t/:trackingToken/cancel')
+  cancel(
+    @CurrentStore() store: ResolvedStore,
+    @Param('trackingToken') trackingToken: string,
+  ) {
+    // O hash é feito AQUI e o serviço recebe só ele: importar
+    // `hashTrackingToken` lá dentro fecharia um ciclo de módulos
+    // (`public-order.service` → inbox → `public-order.service`).
+    return this.inbox.cancelarPeloCliente(
+      store,
+      hashTrackingToken(trackingToken),
+    );
   }
 }

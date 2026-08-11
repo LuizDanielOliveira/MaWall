@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import {
   OrderChannel,
@@ -16,6 +17,20 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 /*
+ * A FORMULA DA PROMESSA E DO MEDIDOR SAO IMPORTADAS, NUNCA REESCRITAS (A3/F5).
+ *
+ * Sao tres criadores de corrida — balcao, link e canal — e o defeito que esta
+ * frente fecha nasceu justamente de cada um calcular o proprio numero. Uma
+ * copia local aqui, por menor que fosse, recriaria a divergencia com o nome de
+ * "so um ajuste do link".
+ */
+import { measureRouteDistance } from '../delivery/delivery-distance.service';
+import {
+  computeDeliveryPromise,
+  type DeliveryPromise,
+} from '../delivery/delivery-promise';
+import { RoutingProvider } from '../delivery/routing-provider';
+/*
  * A REGRA DE "NUNCA INICIAR O PREPARO ANTES DA HORA" JA EXISTIA, e vem do canal
  * do parceiro (criterio de homologacao do iFood). Reusa-la aqui em vez de
  * escrever a segunda e o que impede as duas divergirem na primeira correcao
@@ -26,6 +41,18 @@ import { DirectOrderService } from '../orders/direct-order.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { PaymentChargesService } from '../payments/payment-charges.service';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
+/*
+ * O VOCABULARIO PUBLICO E A MARCA DO CANCELAMENTO vem do modulo puro da
+ * jornada, e nao sao redeclarados aqui: o escritor (este arquivo) e o leitor
+ * (`GET /t/:token`) precisam concordar sobre o que significa um ticket
+ * `REJECTED` com `reviewedBy` de cliente. Duas constantes iguais em dois
+ * arquivos e a primeira correcao feita so num deles.
+ */
+import {
+  CANCELADO_PELO_CLIENTE,
+  MOTIVO_CANCELAMENTO_DO_CLIENTE,
+  type JourneyStep,
+} from './public-order-tracking';
 
 /**
  * Quem consta como revisor quando ninguem clicou.
@@ -116,6 +143,13 @@ export class PublicOrderInboxService {
        `estornarPrePagamento`. */
     private readonly charges: PaymentChargesService,
     private readonly signals: PublicStorefrontSignalsService,
+    /*
+     * O roteirizador entra para medir o tempo de ROTA da promessa (A3/F5). Ele
+     * ja e provider deste modulo (`public-store.module.ts`), entao nao ha
+     * modulo novo no grafo — so mais um consumidor do mesmo objeto que a
+     * cotacao ja usa.
+     */
+    private readonly routing: RoutingProvider,
   ) {}
 
   /**
@@ -224,11 +258,32 @@ export class PublicOrderInboxService {
     tenantId: string,
     branchId: string,
   ): Promise<number> {
+    return (await this.faixaDePreparo(tenantId, branchId)).max;
+  }
+
+  /**
+   * A FAIXA INTEIRA de preparo da filial — as duas pontas do "20 a 40 min".
+   *
+   * Os defaults sao os MESMOS do cabecalho da loja (`public-store.controller`)
+   * e do acompanhamento: uma filial sem linha de configuracao promete 20-40 na
+   * vitrine, e congelar 0-40 no aceite faria a janela do comprovante contradizer
+   * a da tela em que o cliente comprou.
+   */
+  private async faixaDePreparo(
+    tenantId: string,
+    branchId: string,
+  ): Promise<{ min: number; max: number }> {
     const settings = await this.prisma.branchSettings.findFirst({
       where: { tenantId, branchId },
-      select: { publicStorePrepMinutesMax: true },
+      select: {
+        publicStorePrepMinutesMin: true,
+        publicStorePrepMinutesMax: true,
+      },
     });
-    return settings?.publicStorePrepMinutesMax ?? 40;
+    return {
+      min: settings?.publicStorePrepMinutesMin ?? 20,
+      max: settings?.publicStorePrepMinutesMax ?? 40,
+    };
   }
 
   /**
@@ -447,6 +502,14 @@ export class PublicOrderInboxService {
     branchId: string,
     ticketId: string,
     motivo: string,
+    /**
+     * O QUE ACONTECEU, na linha do estorno. Tem default para a recusa e a
+     * expiracao, que sempre foram os dois chamadores; o cancelamento do cliente
+     * (C3a) passa o proprio. Sem o parametro, o jornal financeiro registraria
+     * "recusado" para dinheiro devolvido porque o CLIENTE desistiu, e quem
+     * auditasse depois procuraria uma decisao da loja que nunca houve.
+     */
+    origem = 'Pedido do link recusado',
   ): Promise<void> {
     try {
       const cobrancas = await this.prisma.paymentCharge.findMany({
@@ -462,7 +525,7 @@ export class PublicOrderInboxService {
       for (const cobranca of cobrancas) {
         await this.charges.refundSettledCharge(user, cobranca.id, {
           amountCents: cobranca.amountCents,
-          reason: `Pedido do link recusado: ${motivo}`.slice(0, 280),
+          reason: `${origem}: ${motivo}`.slice(0, 280),
         });
       }
     } catch (erro) {
@@ -657,6 +720,44 @@ export class PublicOrderInboxService {
       ticket.latitude != null &&
       ticket.longitude != null;
 
+    /*
+     * A PROMESSA E CONGELADA AQUI, FORA DA TRANSACAO (A3/F5).
+     *
+     * FORA porque ela mede a rota, e medir a rota e uma chamada de rede com 6 s
+     * de teto: dentro da transacao, ela seguraria a trava da linha do ticket e
+     * o lote de escrita do pedido pelo tempo do provedor externo.
+     *
+     * Ate esta linha, `promisedDeadlineAt` tinha coluna, indice dedicado e DOIS
+     * leitores (`impact-metrics` e `impact-aggregation`) e nenhum escritor no
+     * link. A pontualidade caia no calculo legado `deliveredAt > dispatchedAt +
+     * etaMinutes`: o prazo nascia no DESPACHO, entao todo minuto perdido na
+     * cozinha sumia da conta e o insight de "concentracao de atrasos" apontava
+     * o dedo para o entregador que cumpriu a parte dele.
+     */
+    const promessa = routable
+      ? await this.promessaDaCorrida(user.tenantId, branchId, ticket)
+      : null;
+
+    /*
+     * A JANELA DE RETIRADA, congelada no PEDIDO (A3).
+     *
+     * A entrega congela na corrida; a retirada nao tinha onde congelar ate a
+     * coluna existir, e a janela era recalculada a cada leitura a partir da
+     * faixa de preparo ATUAL da filial. O defeito nao aparece em teste e
+     * aparece no restaurante: o dono que troca "20-40" por "40-60" as 20h muda,
+     * RETROATIVAMENTE, o que a loja prometeu a quem pediu as 19h — e a tela do
+     * cliente passa a mostrar outro horario, sem que nada tenha acontecido com
+     * o pedido dele.
+     *
+     * So a RETIRADA entra aqui. Um pedido de entrega tem a promessa na corrida,
+     * e gravar tambem no pedido criaria duas promessas para a mesma comida —
+     * duas linhas que a primeira correcao feita numa so faz divergir.
+     */
+    const janelaDeRetirada =
+      ticket.channel !== OrderChannel.DELIVERY
+        ? await this.promessaDaRetirada(user.tenantId, branchId, ticket)
+        : null;
+
     // `create` devolve o agregado completo (`{ order, extension }`), nao um id
     // solto: o mesmo objeto que ja foi emitido para o KDS e para o salao.
     const created = await this.directOrders.create(
@@ -815,6 +916,38 @@ export class PublicOrderInboxService {
           data: { billId: order.billId, publicOrderTicketId: null },
         });
 
+        /*
+         * A JANELA DE RETIRADA VAI PARA O PEDIDO, na mesma transacao.
+         *
+         * `updateMany` e nao `update`: a chave unica de `Order` e composta
+         * (`tenantId_branchId_id`) e passa-la aninhada esconderia o escopo do
+         * gate de isolamento deste modulo, que le o `where` em busca das duas
+         * chaves. Aqui elas estao inline, e o filtro por `id` ja garante a
+         * linha unica.
+         *
+         * O QUE CONGELA E O PRAZO, e nao a largura da janela: o comeco dela
+         * continua saindo de `prepMinutesMin` na leitura. Consequencia que fica
+         * escrita para nao virar surpresa: o dono que mexer no PISO do preparo
+         * ainda move o inicio da janela de um pedido ja aceito. Fechar isso
+         * exigiria uma terceira coluna, e a decisao de nao ter uma foi
+         * deliberada — `promisedAt` tem dono semantico (hora AGENDADA) e
+         * reaproveita-la para "inicio da janela" faria a mesma coluna significar
+         * duas coisas em duas tabelas.
+         */
+        if (janelaDeRetirada) {
+          await tx.order.updateMany({
+            where: {
+              tenantId: user.tenantId,
+              branchId,
+              id: order.orderId,
+            },
+            data: {
+              promisedAt: janelaDeRetirada.promisedAt,
+              promisedDeadlineAt: janelaDeRetirada.promisedDeadlineAt,
+            },
+          });
+        }
+
         if (!routable) return;
 
         await tx.deliveryOrder.create({
@@ -848,27 +981,47 @@ export class PublicOrderInboxService {
              */
             paymentMethod: metodoDeEntrega(ticket.paymentIntent),
             /*
-             * SEMENTE, NAO REGISTRO DO QUE FOI COBRADO.
+             * A DISTANCIA QUE SUSTENTOU O PRECO — e agora ela FICA (K1/F4).
              *
-             * O comentario anterior dizia "este numero e o que foi COBRADO", e
-             * isso e falso: `DeliveryOrder.distanceMeters` e SOBRESCRITO na
-             * primeira atribuicao de rota — `optimizeCourierRoute` grava
-             * `leg.legMeters` (haversine) em `delivery.service.ts`, e o
-             * despacho grava a distancia do provedor de rota. Depois disso o
-             * campo e distancia de PLANEJAMENTO, e e assim que o resumo do
-             * entregador o soma.
+             * ESTE COMENTARIO JA DISSE O CONTRARIO, DUAS VEZES, e as duas
+             * versoes eram verdade quando foram escritas. Vale registrar por
+             * que ele mudou, porque a proxima pessoa vai encontrar as duas
+             * afirmacoes no historico:
              *
-             * A distancia que sustentou o preco continua guardada, e nao aqui:
-             * ela vive em `PublicOrderTicket.distanceMeters`, ao lado do
-             * `deliveryFeeCents` que ela gerou — os dois imutaveis, porque o
-             * ticket e o registro do que o cliente aceitou.
+             *  1. a primeira versao dizia "este numero e o que foi COBRADO" —
+             *     falso na epoca, porque `optimizeCourierRoute` gravava
+             *     `leg.legMeters` (haversine) por cima e o despacho gravava a
+             *     distancia do provedor;
+             *  2. a segunda dizia "e SOBRESCRITO, entao vira distancia de
+             *     PLANEJAMENTO" — verdade na epoca, e falso agora.
              *
-             * QUEM FOR CONFERIR TAXA no futuro precisa ler o TICKET. Ler este
-             * campo daria a distancia que o entregador percorreu no plano, e a
-             * conferencia acusaria diferenca em toda entrega otimizada. Ha
-             * teste amarrando essa separacao.
+             * A regra vigente e a de F4/K1: `distanceMeters` e IMUTAVEL quando
+             * nao nulo. O otimizador nao escreve mais nele e o despacho so
+             * preenche quando esta `null`; quem carrega o planejamento e
+             * `plannedLegMeters`, ao lado de `plannedEtaMinutes`.
+             *
+             * O QUE ISSO DESTRAVA: a conferencia de taxa pode ler os DOIS
+             * numeros e mostrar a diferenca entre o que foi cobrado e o que foi
+             * rodado. Antes ela nao existia porque um dos dois era destruido.
+             *
+             * O ticket continua sendo o registro do que o cliente aceitou
+             * (`distanceMeters` ao lado do `deliveryFeeCents` que ela gerou), e
+             * copiar daqui e o que faz a corrida nascer ja com o numero certo.
              */
             distanceMeters: ticket.distanceMeters,
+            /*
+             * O PRAZO QUE A LOJA ASSUMIU AO ACEITAR — congelado, e nunca
+             * reescrito pelo despacho.
+             *
+             * `promisedAt` fica de fora no pedido IMEDIATO de proposito: naquela
+             * coluna `null` significa "para agora" e um valor significa hora
+             * AGENDADA (e o que o canal do parceiro grava, ver
+             * `promisedDeliveryAt`). Repetir o instante do aceite ali nao
+             * acrescenta informacao e apagaria a unica forma de distinguir o
+             * pedido de agora do pedido de amanha as 20h.
+             */
+            promisedAt: ticket.scheduledFor ?? undefined,
+            promisedDeadlineAt: promessa?.promisedDeadlineAt,
             status: 'PENDING',
           },
           select: { id: true },
@@ -1017,6 +1170,404 @@ export class PublicOrderInboxService {
     );
 
     return { ticketId };
+  }
+
+  /**
+   * O CLIENTE DESISTE (C3a) — o gesto que nao existia.
+   *
+   * Ate aqui um ticket enviado tinha tres saidas, e nenhuma delas era do
+   * cliente: aceite, recusa ou expiracao em 6 h. Quem digitava o endereco
+   * errado, pedia na loja errada ou simplesmente mudou de ideia ficava sem
+   * botao — e o desfecho real era a loja preparando comida que ninguem ia
+   * buscar, ou o cliente ligando para pedir para nao fazer.
+   *
+   * A POSSE DO TOKEN E A AUTORIZACAO, igual ao acompanhamento: a busca e pelo
+   * SHA-256 com `tenantId+branchId` no `where`, e token inexistente, token de
+   * outra loja e token de ticket apagado devolvem o MESMO 404 — um 403 aqui
+   * confirmaria que o pedido existe.
+   *
+   * SO ENQUANTO NINGUEM OLHOU. Depois do aceite a comida ja esta sendo feita e
+   * existem `Order`, comanda, conta e baixa de estoque: desfazer isso por uma
+   * rota anonima seria dar a quem tem o link o poder de cancelar producao. Sai
+   * 409 com a instrucao de ligar para a loja, que e o unico caminho honesto —
+   * do outro lado ha um humano que pode decidir.
+   *
+   * IDEMPOTENTE POR CAS, e nao por leitura: a leitura de cima e advisory e fica
+   * a um instante da escrita. Quem decide e o `updateMany` com o status no
+   * `where`. O segundo clique casa zero linhas, le o estado atual e devolve a
+   * MESMA resposta do primeiro — nao um erro, e nao uma segunda transicao (que
+   * gravaria `reviewedAt` de novo e contaria duas vezes no teto).
+   */
+  async cancelarPeloCliente(
+    store: { tenantId: string; branchId: string },
+    /**
+     * O HASH, e nao o token cru. Quem hasheia e o controller, que ja importa
+     * `hashTrackingToken`: importa-lo aqui fecharia um ciclo de modulos
+     * (`public-order.service` -> este arquivo -> `public-order.service`).
+     */
+    trackingTokenHash: string,
+  ): Promise<{ status: JourneyStep }> {
+    const ticket = await this.prisma.publicOrderTicket.findFirst({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        trackingTokenHash,
+      },
+      select: { id: true, status: true },
+    });
+
+    if (!ticket) throw new NotFoundException('Pedido nao encontrado');
+
+    // Atalho barato para o caso comum (o cliente volta na tela de um pedido que
+    // ja terminou). Nao e a garantia: quem decide e o CAS la embaixo.
+    if (ticket.status !== PublicOrderTicketStatus.PENDING_REVIEW) {
+      return this.respostaDeTicketJaDecidido(ticket);
+    }
+
+    /*
+     * O TETO AGREGADO DESTA ROTA E O `publicOrderHourlyCap` — o mesmo numero do
+     * envio, e nao um segundo teto para o dono configurar.
+     *
+     * O teto por IP protege o RITMO de um visitante e nao protege a loja: o
+     * slug e publico e trocar de IP e gratis (CGNAT compartilha endereco, um
+     * /64 IPv6 tem 18 quintilhoes deles). O numero certo aqui e o de pedidos
+     * por hora porque UM CANCELAMENTO SO EXISTE ATRAS DE UM PEDIDO: passar
+     * disso significa que alguem esta batendo na porta com token que nao e
+     * dele, ou que o teto foi reconfigurado para baixo no meio da hora.
+     *
+     * A leitura fica FORA da transacao de proposito: e configuracao da filial,
+     * nao linha em disputa, e abrir a transacao para le-la seguraria a trava do
+     * ticket por um ida-e-volta a mais.
+     */
+    const settings = await this.prisma.branchSettings.findFirst({
+      where: { tenantId: store.tenantId, branchId: store.branchId },
+      select: { publicOrderHourlyCap: true },
+    });
+
+    const resultado = await this.prisma.$transaction(async (tx) => {
+      const teto = settings?.publicOrderHourlyCap ?? 0;
+      if (teto > 0) {
+        const naHora = await tx.publicOrderTicket.count({
+          where: {
+            tenantId: store.tenantId,
+            branchId: store.branchId,
+            // Pelo STATUS, que e indexado junto com o escopo
+            // (`[tenantId, branchId, status, createdAt]`), e nao pela marca de
+            // autoria: contar por `reviewedBy` varreria a fila inteira da hora
+            // para achar as desistencias.
+            status: PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER,
+            reviewedAt: { gte: new Date(Date.now() - 3_600_000) },
+          },
+        });
+        if (naHora >= teto) {
+          // 503 e nao 429 pelo mesmo motivo do envio: o problema nao e a taxa
+          // DESTE cliente, que pode estar cancelando o primeiro pedido da vida
+          // dele. E a frase precisa dar a saida que continua existindo — do
+          // outro lado do telefone ha um humano que cancela na hora.
+          throw new ServiceUnavailableException(
+            'Nao foi possivel cancelar agora. Ligue para a loja para cancelar ' +
+              'este pedido.',
+          );
+        }
+      }
+
+      const claimed = await tx.publicOrderTicket.updateMany({
+        where: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          id: ticket.id,
+          status: PublicOrderTicketStatus.PENDING_REVIEW,
+        },
+        data: {
+          /*
+           * STATUS PROPRIO, e nao `REJECTED` com uma marca de autoria.
+           *
+           * `alerts-engine.service.ts` conta `REJECTED` como "a loja recusou" e
+           * dispara alerta operacional pela TAXA DE RECUSA. Reaproveitar aquele
+           * status faria toda desistencia de cliente engordar a taxa — o
+           * sistema acusando o restaurante por uma decisao que nao foi dele, e
+           * o gerente levando alerta numa noite em que nao errou nada. Com
+           * valor proprio, o contador exclui a desistencia por CONSTRUCAO, sem
+           * filtro novo em lugar nenhum.
+           *
+           * `EXPIRED` tampouco serviria: afirmaria que ninguem olhou a tempo,
+           * que e outra historia e manda o cliente fazer outra coisa.
+           */
+          status: PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER,
+          reviewedBy: CANCELADO_PELO_CLIENTE,
+          reviewedAt: new Date(),
+          // Para a fila do operador, que le esta coluna. NAO viaja para a tela
+          // do cliente: a projecao publica so devolve `rejectReason` no
+          // desfecho `RECUSADO`.
+          rejectReason: MOTIVO_CANCELAMENTO_DO_CLIENTE,
+        },
+      });
+
+      if (claimed.count === 1) return 'cancelado' as const;
+
+      // Perdeu a corrida: alguem aceitou, recusou ou expirou o ticket entre a
+      // leitura e a escrita. Uma leitura a mais SO neste caminho para devolver
+      // o estado verdadeiro em vez de um erro generico.
+      const atual = await tx.publicOrderTicket.findFirst({
+        where: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          id: ticket.id,
+        },
+        select: { status: true },
+      });
+      if (!atual) throw new NotFoundException('Pedido nao encontrado');
+      return atual;
+    });
+
+    if (resultado !== 'cancelado') {
+      return this.respostaDeTicketJaDecidido(resultado);
+    }
+
+    /*
+     * O DINHEIRO VOLTA, e volta pelo caminho canonico.
+     *
+     * Um ticket em `PENDING_REVIEW` pode ja estar PAGO: o pre-pagamento Pix
+     * (`publicOrderPrepayAboveCents`) cobra ANTES do aceite, e a cobranca
+     * aponta para o ticket porque conta ainda nao existe. Sem esta chamada,
+     * "cancelar" seria um caminho novo para dinheiro sumir — exatamente o que a
+     * regra de dinheiro do §K4 existe para impedir — e o cliente ficaria sem
+     * comida e sem o Pix.
+     *
+     * DEPOIS do CAS, nunca antes: estornar e falhar o cancelamento deixaria o
+     * cliente sem dinheiro E com o pedido de pe. E nao derruba o cancelamento
+     * se falhar, pela mesma razao da recusa: a decisao ja aconteceu, e o
+     * estorno pendente cai na varredura de conciliacao.
+     *
+     * O ATOR SINTETIZADO carrega a filial porque o caminho adiante chama
+     * `requireBranch` — o mesmo padrao (e o mesmo motivo) do aceite automatico.
+     */
+    const ator = {
+      tenantId: store.tenantId,
+      branchId: store.branchId,
+      sub: CANCELADO_PELO_CLIENTE,
+    } as JwtPayload;
+    await this.estornarPrePagamento(
+      ator,
+      store.branchId,
+      ticket.id,
+      MOTIVO_CANCELAMENTO_DO_CLIENTE,
+      'Pedido do link cancelado pelo cliente',
+    );
+
+    await this.audit.create({
+      tenantId: store.tenantId,
+      branchId: store.branchId,
+      // Nao ha usuario: quem agiu foi o portador do token. O sentinela e o
+      // mesmo que ficou em `reviewedBy`, entao a auditoria e a linha do ticket
+      // contam a mesma historia — e nenhuma das duas inventa um operador.
+      userId: CANCELADO_PELO_CLIENTE,
+      action: 'public_order.cancelled_by_customer',
+      entity: 'PublicOrderTicket',
+      entityId: ticket.id,
+    });
+
+    /*
+     * A FILA DO OPERADOR PRECISA PERDER O CARTAO NA HORA.
+     *
+     * Sem este aviso o ticket cancelado continua na tela ate o proximo
+     * `GET /public-orders`, e o desfecho e o pior possivel: o operador aceita
+     * um pedido que o cliente ja cancelou, a cozinha produz, o estoque baixa e
+     * a conta nasce. O aceite ainda barraria (o CAS la tambem confere o
+     * status), mas so depois do clique — e o cartao continuaria na fila
+     * confundindo quem esta olhando.
+     */
+    this.realtime.emitToBranch(
+      store.tenantId,
+      store.branchId,
+      'public_order.cancelled',
+      { ticketId: ticket.id },
+    );
+
+    return { status: 'CANCELADO' };
+  }
+
+  /**
+   * A RESPOSTA DE UM TICKET QUE JA TEM DESFECHO — a metade idempotente da rota.
+   *
+   * Devolve 200 com o estado verdadeiro em vez de erro em TODOS os desfechos
+   * que ja satisfazem a intencao de quem clicou ("nao quero mais este
+   * pedido"): cancelado por ele, recusado pela loja ou expirado. Devolver 409
+   * nesses casos faria a tela mostrar erro para quem conseguiu exatamente o que
+   * queria.
+   *
+   * `ACCEPTED` e a excecao e por isso este metodo LANCA: ali a intencao NAO
+   * esta satisfeita — a comida esta sendo feita — e fingir sucesso seria a
+   * mentira mais cara desta rota, porque o cliente desligaria a tela achando
+   * que cancelou.
+   */
+  private respostaDeTicketJaDecidido(ticket: {
+    status: PublicOrderTicketStatus;
+  }): { status: JourneyStep } {
+    switch (ticket.status) {
+      case PublicOrderTicketStatus.ACCEPTED:
+        throw new ConflictException(
+          'A loja ja aceitou este pedido e a comida esta sendo preparada. ' +
+            'Ligue para a loja para cancelar.',
+        );
+      case PublicOrderTicketStatus.EXPIRED:
+        return { status: 'EXPIRADO' };
+      case PublicOrderTicketStatus.REJECTED:
+        return { status: 'RECUSADO' };
+      case PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER:
+        return { status: 'CANCELADO' };
+      default:
+        // `PENDING_REVIEW` nao chega aqui: os dois chamadores so entram com
+        // ticket ja decidido. Se chegar, alguem acrescentou um caminho — e um
+        // "cancelado" otimista seria pior que pedir para tentar de novo.
+        throw new ConflictException(
+          'Nao foi possivel cancelar agora. Tente de novo.',
+        );
+    }
+  }
+
+  /**
+   * A PROMESSA DA CORRIDA DO LINK — o segundo dos tres criadores (A3/F5).
+   *
+   * A FORMULA E IMPORTADA (`computeDeliveryPromise`) e a MEDICAO tambem
+   * (`measureRouteDistance`): balcao, link e canal precisam responder o mesmo
+   * numero para o mesmo par de pontos, e a unica forma de garantir isso e nao
+   * ter uma segunda conta.
+   *
+   * POR QUE MEDIR AQUI, se a cotacao ja mediu. Porque o ETA daquela medicao NAO
+   * SOBREVIVE: `PublicOrderTicket` guarda `distanceMeters` e `deliveryFeeCents`
+   * (os dois que sustentam o preco) e nao tem coluna para os minutos. O plano
+   * (§A3) assume "o `etaMinutes` da cotacao" disponivel no aceite; no codigo
+   * ele foi descartado no envio.
+   *
+   * As duas saidas possiveis sem essa coluna, e por que esta venceu:
+   *
+   *   - NAO medir: a promessa vira so o preparo, e uma entrega de 15 min de
+   *     moto passa a estourar o prazo sem ninguem ter errado nada. Isso e o
+   *     MESMO defeito do ETA legado, com o sinal trocado — o numero volta a
+   *     mentir, agora contra a loja;
+   *   - medir de novo: uma chamada de rota por pedido ACEITO (nao por tecla
+   *     digitada, que e o que o §K6 proibe), com 6 s de teto e degradacao
+   *     declarada. E o mesmo custo que o criador do balcao ja paga por corrida
+   *     criada, e o transito no aceite e mais recente que o da cotacao.
+   *
+   * O QUE ESTA MEDICAO NAO PODE TOCAR: `distanceMeters`. Aquele numero e o que
+   * sustentou a TAXA que o cliente aceitou e mora no ticket, imutavel (§K1).
+   * Daqui sai o tempo, e so o tempo.
+   */
+  private async promessaDaCorrida(
+    tenantId: string,
+    branchId: string,
+    ticket: {
+      scheduledFor: Date | null;
+      latitude: number | null;
+      longitude: number | null;
+    },
+  ): Promise<DeliveryPromise> {
+    // O mesmo formato que a cotacao usa para a mesma pergunta: a filial e
+    // identificada por `id`, e `tenantId` fica no `where` porque um `id` sem
+    // tenant e uma linha de qualquer restaurante.
+    const branch = await this.prisma.branch.findFirst({
+      where: { id: branchId, tenantId },
+      select: { latitude: true, longitude: true },
+    });
+
+    let routeEtaMinutes: number | null = null;
+    if (
+      branch?.latitude != null &&
+      branch.longitude != null &&
+      ticket.latitude != null &&
+      ticket.longitude != null
+    ) {
+      const medida = await measureRouteDistance(
+        this.routing,
+        { lat: branch.latitude, lng: branch.longitude },
+        { lat: ticket.latitude, lng: ticket.longitude },
+        (detail) =>
+          this.logger.warn(
+            JSON.stringify({
+              event: 'public_order_promise_route_degraded',
+              branchRef: branchId,
+              detail,
+              consequencia:
+                'a promessa sai so com o preparo, marcada como PREP_ONLY',
+            }),
+          ),
+      );
+      // `null` no caminho degradado, e nao um palpite: o medidor recusa
+      // inventar duracao quando nao houve rota, e a promessa herda essa recusa
+      // em vez de transformar metros em minutos por conta propria.
+      routeEtaMinutes = medida.etaMinutes;
+    }
+
+    /*
+     * O AGENDADO CONTA A PARTIR DA JANELA, E SEM O PREPARO (K2).
+     *
+     * `baseInstant` recebe a janela porque a promessa do pedido de amanha as
+     * 20h nao pode ser contada do envio — e por isso a assinatura da formula
+     * pede `baseInstant` e nao `now`.
+     *
+     * O PREPARO ZERA no agendado, e isso nao e uma segunda formula: e o termo
+     * valendo zero porque ele JA FOI CONSUMIDO antes da janela. A fila promove
+     * o ticket em `scheduledFor - prepMinutesMax` justamente para a comida
+     * ficar pronta NA hora combinada (ver `instanteDePromocao`), e o envio
+     * recusa agendamento que nao caiba no preparo da filial. Somar o preparo
+     * outra vez daria 40 minutos de folga de presente: toda entrega agendada
+     * entregue atrasada seria contada como pontual, que e exatamente o tipo de
+     * numero generoso que esta frente existe para acabar.
+     */
+    const agendado = ticket.scheduledFor;
+    return computeDeliveryPromise({
+      baseInstant: agendado ?? new Date(),
+      prepMinutesMax: agendado
+        ? 0
+        : await this.minutosDePreparo(tenantId, branchId),
+      routeEtaMinutes,
+    });
+  }
+
+  /**
+   * A PROMESSA DA RETIRADA, congelada no PEDIDO (A3).
+   *
+   * MESMA FORMULA da entrega — `computeDeliveryPromise`, importada. Nao ha
+   * segunda conta aqui, e essa e a razao de o modulo puro existir: o dia em que
+   * a folga da zona deixar de ser zero, a retirada muda junto sem ninguem
+   * precisar lembrar dela.
+   *
+   * SEM TERMO DE ROTA, e nao com rota zero: quem retira nao percorre nada, e a
+   * promessa da retirada e literalmente a da cozinha. Com `routeEtaMinutes:
+   * null` ela sai marcada `PREP_ONLY`, que e a verdade.
+   *
+   * AGENDADO ZERA O PREPARO, pela mesma razao da entrega: a fila promove o
+   * ticket em `scheduledFor - prepMinutesMax` justamente para a comida ficar
+   * pronta NA hora combinada, entao somar o preparo outra vez daria 40 minutos
+   * de folga de presente e toda retirada agendada entregue atrasada contaria
+   * como pontual.
+   *
+   * `promisedAt` SO NO AGENDADO. A coluna significa a mesma coisa que a irma de
+   * `DeliveryOrder`, que o canal do parceiro ja escreve: `null` e "para agora",
+   * e um valor e a hora COMBINADA. Repetir ali o instante do aceite duplicaria
+   * `createdAt` sem informacao nova e apagaria a unica forma de distinguir o
+   * pedido de agora do pedido de amanha as 20h.
+   */
+  private async promessaDaRetirada(
+    tenantId: string,
+    branchId: string,
+    ticket: { scheduledFor: Date | null },
+  ): Promise<{ promisedAt: Date | null; promisedDeadlineAt: Date }> {
+    const agendado = ticket.scheduledFor;
+    const promessa = computeDeliveryPromise({
+      baseInstant: agendado ?? new Date(),
+      prepMinutesMax: agendado
+        ? 0
+        : await this.minutosDePreparo(tenantId, branchId),
+      routeEtaMinutes: null,
+    });
+
+    return {
+      promisedAt: agendado,
+      promisedDeadlineAt: promessa.promisedDeadlineAt,
+    };
   }
 
   private async assertPricesUnchanged(

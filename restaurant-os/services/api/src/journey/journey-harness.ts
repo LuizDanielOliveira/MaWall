@@ -11,6 +11,7 @@ import { CategoriesService } from '../categories/categories.service';
 import { CommercialProvisioningService } from '../commercial/commercial-provisioning.service';
 import { EntitlementsService } from '../commercial/entitlements.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
+import { CouponsService } from '../coupons/coupons.service';
 import { PrismaService } from '../database/prisma.service';
 import type { AddressSearchService } from '../delivery/address-search.service';
 import { DeliveryService } from '../delivery/delivery.service';
@@ -797,7 +798,17 @@ export function buildJourneyServices(
   );
   const publicMenu = new PublicMenuService(prisma);
   const routing = journeyRoutingProvider();
-  const deliveryQuotes = new DeliveryQuoteService(prisma, routing, config);
+  // Cupom (D1): o servico REAL, contra o mesmo Postgres da jornada. Ele so e
+  // consultado quando a cotacao traz `subtotalCents` e quando o pedido chega
+  // com um cupom dentro do token, entao a jornada sem promocao passa por aqui
+  // sem uma consulta a mais — e a jornada COM promocao passa a ser possivel.
+  const coupons = new CouponsService(prisma);
+  const deliveryQuotes = new DeliveryQuoteService(
+    prisma,
+    routing,
+    config,
+    coupons,
+  );
   // Metrica e sinais do link publico: os objetos de PRODUCAO, e nao dubles. A
   // jornada existe para provar a fiacao, e um `jest.fn()` aqui provaria que a
   // fiacao do TESTE funciona.
@@ -821,6 +832,10 @@ export function buildJourneyServices(
     audit,
     paymentCharges,
     publicStoreSignals,
+    // O MESMO roteirizador determinístico da jornada: o aceite congela a
+    // promessa (§A3/F5) medindo a rota, e um segundo provedor aqui faria a
+    // taxa e o prazo do mesmo pedido saírem de medições diferentes.
+    routing,
   );
   // Aceite automatico do link usa o MESMO caminho do aceite humano, entao a
   // jornada monta o servico com o inbox REAL.
@@ -833,6 +848,7 @@ export function buildJourneyServices(
     publicOrderInbox,
     publicStoreSignals,
     paymentCharges,
+    coupons,
   );
   const storeResolver = new PublicStoreResolverService(prisma);
   // Teto agregado das cotacoes pagas. Contagem em memoria: a jornada nao sobe

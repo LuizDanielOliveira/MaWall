@@ -1,0 +1,364 @@
+import { DeliveryStatus } from '@prisma/client';
+import { DeliveryService } from './delivery.service';
+
+/**
+ * A ENTREGA PRESA GANHA DUAS SAIDAS: cancelar e tirar o entregador.
+ *
+ * `DeliveryStatus.CANCELLED` estava no enum e nao tinha UM escritor em `src`, e
+ * `courierId: null` nunca era gravado fora de fixture. Cliente desiste, endereco
+ * nao existe, moto quebra: a corrida ficava em `stats.pending` e em
+ * `awaitingSettlement` para sempre, e a unica saida era a baixa — que exige
+ * receber dinheiro e fechar a conta.
+ *
+ * O QUE ESTE SPEC PROTEGE DE VERDADE e a REGRA DE DINHEIRO: cancelar uma
+ * entrega cuja conta ja recebeu pagamento seria um caminho novo para dinheiro
+ * perder o dono. O teste do estorno falha com a implementacao "simples" (um
+ * update de status) e e o motivo de esta frente existir com esse tamanho.
+ */
+
+type AnyRecord = Record<string, any>;
+
+/** Uma escrita capturada do Prisma, com os dois campos que o teste confere. */
+interface EscritaPrisma {
+  where: Record<string, unknown>;
+  data: Record<string, unknown>;
+}
+
+const TENANT = 'tenant-1';
+const BRANCH = 'branch-1';
+const DELIVERY_ID = 'delivery-1';
+const COURIER_ID = 'courier-1';
+const MOTIVO = 'Cliente desistiu pelo telefone';
+
+interface CenarioOpcoes {
+  status?: DeliveryStatus;
+  settledAt?: Date | null;
+  courierId?: string | null;
+  cancelledAt?: Date | null;
+  orderId?: string | null;
+  bill?: { id: string; status: string; paidCents: number; totalCents: number };
+  partnerDriver?: { status: string } | null;
+  /** Quantas OUTRAS entregas ativas o entregador ainda tem. */
+  outrasAtivas?: number;
+  cancelCount?: number;
+}
+
+function cenario(options: CenarioOpcoes = {}) {
+  const delivery = {
+    id: DELIVERY_ID,
+    tenantId: TENANT,
+    branchId: BRANCH,
+    status: options.status ?? DeliveryStatus.DISPATCHED,
+    courierId: options.courierId === undefined ? COURIER_ID : options.courierId,
+    settledAt: options.settledAt ?? null,
+    cancelledAt: options.cancelledAt ?? null,
+    orderId: options.orderId === undefined ? 'order-1' : options.orderId,
+    routeGeometry: [
+      [-46.63, -23.55],
+      [-46.63, -23.52],
+    ],
+    distanceMeters: 4_200,
+  };
+  /*
+   * As escritas sao capturadas por closure, e nao lidas de `mock.calls`: assim
+   * elas chegam TIPADAS ao teste. Ler `mock.calls[0][0].data` devolve `any` e
+   * cada acesso vira divida no orcamento de lint da API — divida que sai do
+   * teto compartilhado com todo mundo por causa de um spec.
+   */
+  const escritasDaEntrega: EscritaPrisma[] = [];
+  const escritasDoEntregador: EscritaPrisma[] = [];
+  const updateManyEntrega = jest.fn((args: EscritaPrisma) => {
+    escritasDaEntrega.push(args);
+    return Promise.resolve({ count: options.cancelCount ?? 1 });
+  });
+  const updateManyEntregador = jest.fn((args: EscritaPrisma) => {
+    escritasDoEntregador.push(args);
+    return Promise.resolve({ count: 1 });
+  });
+  const findFirstNoTx = jest.fn().mockResolvedValue(delivery);
+  const tx: AnyRecord = {
+    deliveryOrder: {
+      updateMany: updateManyEntrega,
+      count: jest.fn().mockResolvedValue(options.outrasAtivas ?? 0),
+      findFirst: findFirstNoTx,
+    },
+    courier: { updateMany: updateManyEntregador },
+  };
+  const prisma: AnyRecord = {
+    deliveryOrder: {
+      findFirst: jest.fn().mockResolvedValue(delivery),
+      updateMany: updateManyEntrega,
+      count: jest.fn().mockResolvedValue(options.outrasAtivas ?? 0),
+    },
+    courier: { updateMany: updateManyEntregador },
+    channelDriverRequest: {
+      findFirst: jest.fn().mockResolvedValue(options.partnerDriver ?? null),
+    },
+    bill: {
+      findFirst: jest.fn().mockResolvedValue(
+        options.bill ?? {
+          id: 'bill-1',
+          status: 'PAYMENT_REQUESTED',
+          paidCents: 0,
+          totalCents: 5_000,
+        },
+      ),
+    },
+    $transaction: jest.fn((run: (client: AnyRecord) => Promise<unknown>) =>
+      run(tx),
+    ),
+  };
+  const audit: AnyRecord = { create: jest.fn().mockResolvedValue(undefined) };
+  const emitToBranch = jest.fn();
+  const service = new DeliveryService(
+    prisma as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    audit as never,
+    { emitToBranch } as never,
+    {} as never,
+  );
+  return {
+    service,
+    tx,
+    audit,
+    emitToBranch,
+    delivery,
+    escritasDaEntrega,
+    escritasDoEntregador,
+    updateManyEntrega,
+    updateManyEntregador,
+    trocarBuscaNoTx: (valor: unknown) => findFirstNoTx.mockResolvedValue(valor),
+  };
+}
+
+describe('cancelar a corrida', () => {
+  it('grava CANCELLED com motivo e autor, e libera o entregador', async () => {
+    const h = cenario();
+
+    const resultado = await h.service.cancelDelivery(
+      TENANT,
+      BRANCH,
+      DELIVERY_ID,
+      { reason: MOTIVO },
+      'gerente-1',
+    );
+
+    const escrita = h.escritasDaEntrega[0];
+    expect(escrita.where).toMatchObject({
+      id: DELIVERY_ID,
+      tenantId: TENANT,
+      branchId: BRANCH,
+      status: { in: ['PENDING', 'ASSIGNED', 'DISPATCHED'] },
+    });
+    expect(escrita.data).toMatchObject({
+      status: 'CANCELLED',
+      cancelReason: MOTIVO,
+      cancelledById: 'gerente-1',
+    });
+    expect(escrita.data.cancelledAt).toBeInstanceOf(Date);
+    expect(h.updateManyEntregador).toHaveBeenCalledWith({
+      where: { id: COURIER_ID, tenantId: TENANT, branchId: BRANCH },
+      data: { status: 'AVAILABLE' },
+    });
+    expect(resultado.courierReleased).toBe(true);
+    expect(h.emitToBranch).toHaveBeenCalledWith(
+      TENANT,
+      BRANCH,
+      'delivery.updated',
+      { deliveryOrderId: DELIVERY_ID, transition: 'cancel' },
+    );
+  });
+
+  it('nao libera o entregador que ainda tem outra entrega na mao', async () => {
+    const h = cenario({ outrasAtivas: 1 });
+
+    const resultado = await h.service.cancelDelivery(
+      TENANT,
+      BRANCH,
+      DELIVERY_ID,
+      { reason: MOTIVO },
+    );
+
+    expect(resultado.courierReleased).toBe(false);
+    expect(h.updateManyEntregador).not.toHaveBeenCalled();
+  });
+
+  /*
+   * A PORTA DO DINHEIRO. Sem ela, "cancelar" numa conta ja paga tira a corrida
+   * da lista e deixa o pagamento sem dono: o cliente pagou e ninguem devolveu.
+   * Devolver dinheiro tem caminho canonico (estorno da conta, no caixa, com
+   * permissao e chave propria) e ele nao pode ser reimplementado aqui.
+   */
+  it('recusa cancelar conta ja paga e manda estornar pelo caixa', async () => {
+    const h = cenario({
+      bill: {
+        id: 'bill-1',
+        status: 'CLOSED',
+        paidCents: 5_000,
+        totalCents: 5_000,
+      },
+    });
+
+    await expect(
+      h.service.cancelDelivery(TENANT, BRANCH, DELIVERY_ID, { reason: MOTIVO }),
+    ).rejects.toMatchObject({
+      response: { code: 'DELIVERY_CANCEL_REQUIRES_REFUND' },
+    });
+
+    expect(h.updateManyEntrega).not.toHaveBeenCalled();
+    expect(h.updateManyEntregador).not.toHaveBeenCalled();
+    expect(h.audit.create).not.toHaveBeenCalled();
+  });
+
+  it('recusa cancelar entrega ja baixada', async () => {
+    const h = cenario({
+      status: DeliveryStatus.DELIVERED,
+      settledAt: new Date(),
+    });
+
+    await expect(
+      h.service.cancelDelivery(TENANT, BRANCH, DELIVERY_ID, { reason: MOTIVO }),
+    ).rejects.toMatchObject({
+      response: { code: 'DELIVERY_ALREADY_SETTLED' },
+    });
+
+    expect(h.updateManyEntrega).not.toHaveBeenCalled();
+  });
+
+  it('recusa cancelar com entregador do parceiro em rota', async () => {
+    const h = cenario({ partnerDriver: { status: 'ASSIGNED' } });
+
+    await expect(
+      h.service.cancelDelivery(TENANT, BRANCH, DELIVERY_ID, { reason: MOTIVO }),
+    ).rejects.toMatchObject({
+      response: { code: 'DELIVERY_PARTNER_DRIVER_LIVE' },
+    });
+
+    expect(h.updateManyEntrega).not.toHaveBeenCalled();
+  });
+
+  it('o segundo clique nao explode nem cancela de novo', async () => {
+    const cancelledAt = new Date('2026-08-11T12:00:00.000Z');
+    const h = cenario({ status: DeliveryStatus.CANCELLED, cancelledAt });
+
+    const resultado = await h.service.cancelDelivery(
+      TENANT,
+      BRANCH,
+      DELIVERY_ID,
+      { reason: MOTIVO },
+    );
+
+    expect(resultado).toMatchObject({
+      ok: true,
+      cancelledAt: cancelledAt.toISOString(),
+      courierReleased: false,
+    });
+    expect(h.updateManyEntrega).not.toHaveBeenCalled();
+  });
+
+  it('perde a corrida do CAS e devolve conflito em vez de mentir', async () => {
+    const h = cenario({ cancelCount: 0 });
+
+    await expect(
+      h.service.cancelDelivery(TENANT, BRANCH, DELIVERY_ID, { reason: MOTIVO }),
+    ).rejects.toThrow(/mudou de estado/);
+  });
+});
+
+describe('tirar o entregador', () => {
+  it('devolve a entrega para PENDING preservando a geometria', async () => {
+    const h = cenario();
+
+    const resultado = await h.service.unassign(
+      TENANT,
+      BRANCH,
+      DELIVERY_ID,
+      'gerente-1',
+    );
+
+    const escrita = h.escritasDaEntrega[0];
+    expect(escrita.where.status).toEqual({ in: ['ASSIGNED', 'DISPATCHED'] });
+    expect(escrita.data).toEqual({
+      status: 'PENDING',
+      courierId: null,
+      assignedAt: null,
+      dispatchedAt: null,
+      routeSeq: null,
+    });
+    // Origem e destino nao mudaram: recalcular rota so gastaria cota paga.
+    expect(escrita.data).not.toHaveProperty('routeGeometry');
+    expect(escrita.data).not.toHaveProperty('distanceMeters');
+    expect(resultado).toMatchObject({
+      status: 'PENDING',
+      courierReleased: true,
+    });
+  });
+
+  it('recusa tirar entregador de entrega que nao tem entregador', async () => {
+    const h = cenario({ status: DeliveryStatus.PENDING, courierId: null });
+
+    await expect(
+      h.service.unassign(TENANT, BRANCH, DELIVERY_ID),
+    ).rejects.toThrow(/atribuída ou despachada/);
+
+    expect(h.updateManyEntrega).not.toHaveBeenCalled();
+  });
+});
+
+describe('propagacao: pedido cancelado derruba a corrida na MESMA transacao', () => {
+  it('cancela a corrida do pedido e devolve o entregador', async () => {
+    const h = cenario();
+
+    const resultado = await h.service.cancelDeliveryWithin(
+      h.tx as never,
+      { tenantId: TENANT, branchId: BRANCH, orderId: 'order-1' },
+      { reason: 'Pedido cancelado no caixa', cancelledById: 'gerente-1' },
+    );
+
+    expect(resultado).toEqual({
+      deliveryId: DELIVERY_ID,
+      courierReleased: true,
+    });
+    expect(h.updateManyEntrega).toHaveBeenCalled();
+  });
+
+  it('devolve null quando o pedido nao tem corrida', async () => {
+    const h = cenario();
+    h.trocarBuscaNoTx(null);
+
+    const resultado = await h.service.cancelDeliveryWithin(
+      h.tx as never,
+      { tenantId: TENANT, branchId: BRANCH, orderId: 'order-sem-entrega' },
+      { reason: 'Pedido cancelado no caixa', cancelledById: null },
+    );
+
+    expect(resultado).toBeNull();
+    expect(h.updateManyEntrega).not.toHaveBeenCalled();
+  });
+
+  /*
+   * Cancelar um pedido cuja entrega JA FOI BAIXADA mexe com dinheiro recebido e
+   * mercadoria entregue. Isso precisa parar a transacao inteira de quem
+   * cancelou — virar aviso deixaria a venda cancelada com o dinheiro no caixa.
+   */
+  it('explode a transacao quando a corrida ja foi baixada', async () => {
+    const h = cenario();
+    h.trocarBuscaNoTx({
+      id: DELIVERY_ID,
+      status: DeliveryStatus.DELIVERED,
+      courierId: COURIER_ID,
+      settledAt: new Date(),
+    });
+
+    await expect(
+      h.service.cancelDeliveryWithin(
+        h.tx as never,
+        { tenantId: TENANT, branchId: BRANCH, orderId: 'order-1' },
+        { reason: 'Pedido cancelado no caixa', cancelledById: null },
+      ),
+    ).rejects.toMatchObject({ response: { code: 'DELIVERY_ALREADY_SETTLED' } });
+  });
+});

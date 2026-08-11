@@ -315,6 +315,133 @@ describe('DeliveryService bill close hook', () => {
     });
     expect(deliveryRow.status).toBe('DISPATCHED');
   });
+
+  /*
+   * METADE PIX, METADE DINHEIRO — o caso comum que não tinha representação.
+   *
+   * O DTO tinha um método escalar e a baixa exigia que ele cobrisse o saldo
+   * inteiro. Quem estava na porta fechava a conta por outro caminho, e a
+   * entrega ficava inconsistente: a venda aparecia no caixa e a corrida ficava
+   * em `awaitingSettlement` para sempre.
+   */
+  it('fecha a conta uma vez só com dois recebimentos, e o troco sai só do dinheiro', async () => {
+    const fixture = await seedDispatchedDelivery(prisma, {
+      timing: 'ON_BILL_CLOSED',
+      paidCents: 0,
+    });
+    tenantIds.add(fixture.tenantId);
+    const { delivery } = buildServices(prisma);
+
+    const result = await delivery.completeDelivery(
+      fixture.tenantId,
+      fixture.branchId,
+      fixture.deliveryId,
+      {
+        payments: [
+          { method: PaymentMethod.PIX_EXTERNAL, amountCents: 2_500 },
+          {
+            method: PaymentMethod.CASH,
+            amountCents: 1_500,
+            tenderedCents: 2_000,
+          },
+        ],
+      },
+      actor(fixture),
+      `close-split-${randomUUID()}`,
+    );
+    expect(result.paymentStatus).toBe('PAID_AT_DOOR');
+    expect(result.changeCents).toBe(500);
+
+    const payments = await prisma.externalPaymentRecord.findMany({
+      where: { tenantId: fixture.tenantId },
+      orderBy: { amountCents: 'desc' },
+    });
+    expect(payments).toHaveLength(2);
+    expect(payments.map((payment) => payment.method)).toEqual([
+      PaymentMethod.PIX_EXTERNAL,
+      PaymentMethod.CASH,
+    ]);
+    expect(payments.map((payment) => payment.amountCents)).toEqual([
+      2_500, 1_500,
+    ]);
+    expect(payments.map((payment) => payment.changeCents)).toEqual([0, 500]);
+    // As duas parcelas entram no MESMO caixa aberto: é o fechamento do turno
+    // que precisa somar as duas, e não uma delas ficar fora da gaveta.
+    expect(
+      new Set(payments.map((payment) => payment.cashRegisterId)).size,
+    ).toBe(1);
+    /*
+     * SÓ UMA parcela carrega a chave de idempotência, e isso é da estrutura:
+     * `ExternalPaymentRecord` tem unique [tenantId, branchId, idempotencyKeyId].
+     * O que amarra as duas é a transação — ou entram as duas, ou nenhuma.
+     */
+    expect(
+      payments.filter((payment) => payment.idempotencyKeyId !== null),
+    ).toHaveLength(1);
+
+    const bill = await prisma.bill.findFirstOrThrow({
+      where: { id: fixture.billId },
+    });
+    expect(bill.status).toBe('CLOSED');
+    expect(bill.paidCents).toBe(TOTAL_CENTS);
+
+    const deliveryRow = await prisma.deliveryOrder.findFirstOrThrow({
+      where: { id: fixture.deliveryId },
+    });
+    // Pagamento dividido não tem UM método: nomear um dos dois na entrega
+    // apresentaria como forma de pagamento algo que cobriu metade dela.
+    expect(deliveryRow.paymentMethod).toBeNull();
+    expect(deliveryRow.amountReceivedCents).toBe(TOTAL_CENTS);
+    expect(deliveryRow.changeCents).toBe(500);
+
+    // O gatilho de estoque continua disparando uma vez só.
+    const movements = await prisma.stockMovement.findMany({
+      where: {
+        tenantId: fixture.tenantId,
+        type: StockMovementType.SALE_CONSUMPTION,
+      },
+    });
+    expect(movements).toHaveLength(1);
+  });
+
+  it('soma menor que o saldo não grava nada — nem meia baixa', async () => {
+    const fixture = await seedDispatchedDelivery(prisma, {
+      timing: 'ON_BILL_CLOSED',
+      paidCents: 0,
+    });
+    tenantIds.add(fixture.tenantId);
+    const { delivery } = buildServices(prisma);
+
+    await expect(
+      delivery.completeDelivery(
+        fixture.tenantId,
+        fixture.branchId,
+        fixture.deliveryId,
+        {
+          payments: [
+            { method: PaymentMethod.PIX_EXTERNAL, amountCents: 2_500 },
+            { method: PaymentMethod.CASH, amountCents: 500 },
+          ],
+        },
+        actor(fixture),
+        `close-short-${randomUUID()}`,
+      ),
+    ).rejects.toThrow(/não cobre o saldo/);
+
+    await expect(
+      prisma.externalPaymentRecord.count({
+        where: { tenantId: fixture.tenantId },
+      }),
+    ).resolves.toBe(0);
+    await expect(
+      prisma.stockMovement.count({ where: { tenantId: fixture.tenantId } }),
+    ).resolves.toBe(0);
+    const deliveryRow = await prisma.deliveryOrder.findFirstOrThrow({
+      where: { id: fixture.deliveryId },
+    });
+    expect(deliveryRow.status).toBe('DISPATCHED');
+    expect(deliveryRow.settledAt).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------

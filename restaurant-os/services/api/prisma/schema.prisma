@@ -744,6 +744,18 @@ enum PublicOrderTicketStatus {
   ACCEPTED
   REJECTED
   EXPIRED
+  /// O CLIENTE DESISTIU antes de a loja olhar (C3-a).
+  ///
+  /// Valor proprio, e nao `REJECTED` com uma marca em `reviewedBy`, por uma
+  /// razao que nao e de elegancia: `alerts-engine.service.ts:1136` conta
+  /// `REJECTED` como "a loja recusou" e dispara alerta pela TAXA DE RECUSA.
+  /// Reaproveitar o status faria toda desistencia de cliente engordar essa taxa
+  /// — o sistema acusando o restaurante por uma decisao que nao foi dele, e o
+  /// gerente recebendo alerta numa noite em que nao errou nada.
+  ///
+  /// E o desfecho tambem e outro para quem le: "a loja nao pode aceitar seu
+  /// pedido" e "voce cancelou" mandam a pessoa fazer coisas diferentes.
+  CANCELLED_BY_CUSTOMER
 }
 
 /// De onde veio a coordenada que o entregador vai usar.
@@ -2288,30 +2300,44 @@ model MenuVersionProduct {
  */
 
 model Order {
-  id              String       @id @default(uuid())
-  tenantId        String
-  branchId        String
-  tableSessionId  String?
-  channel         OrderChannel @default(DINE_IN)
+  id                 String       @id @default(uuid())
+  tenantId           String
+  branchId           String
+  tableSessionId     String?
+  channel            OrderChannel @default(DINE_IN)
   /// Default `INTERNAL` porque todo pedido historico foi criado por operador:
   /// os canais externos sao posteriores a este campo.
-  origin          OrderOrigin  @default(INTERNAL)
+  origin             OrderOrigin  @default(INTERNAL)
   /// Identificador no sistema de origem (numero do pedido no iFood, por
   /// exemplo). E o que permite casar com o painel do parceiro numa disputa.
-  originRef       String?
-  code            String?
-  customerName    String?
-  customerPhone   String?
-  subtotalCents   Int          @default(0)
-  totalCents      Int          @default(0)
-  fulfillmentNote String?
-  status          OrderStatus  @default(DRAFT)
-  createdBy       String
-  sentAt          DateTime?
-  cancelledAt     DateTime?
-  cancelReason    String?
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  originRef          String?
+  code               String?
+  customerName       String?
+  customerPhone      String?
+  subtotalCents      Int          @default(0)
+  totalCents         Int          @default(0)
+  fulfillmentNote    String?
+  status             OrderStatus  @default(DRAFT)
+  createdBy          String
+  sentAt             DateTime?
+  /// A PROMESSA CONGELADA DA RETIRADA — o "pronto as HH:MM" que o cliente leu.
+  ///
+  /// `DeliveryOrder` ja tinha o par para a ENTREGA; a retirada nao tinha nada, e
+  /// a janela era recalculada a cada leitura a partir da faixa de preparo ATUAL
+  /// da filial. Consequencia: o dono que troca "20-40 min" por "40-60" as 20h
+  /// muda, retroativamente, o que a loja prometeu a quem pediu as 19h — e a
+  /// pontualidade da retirada passa a medir contra um numero que ninguem
+  /// combinou.
+  ///
+  /// Nulo em todo pedido que nao veio do link: o balcao promete pela boca do
+  /// atendente, e inventar prazo para ele seria medir cumprimento de uma
+  /// promessa que nunca foi feita.
+  promisedAt         DateTime?
+  promisedDeadlineAt DateTime?
+  cancelledAt        DateTime?
+  cancelReason       String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
 
   branch   Branch         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
   session  TableSession?  @relation(fields: [tenantId, branchId, tableSessionId], references: [tenantId, branchId, id], onDelete: Cascade)

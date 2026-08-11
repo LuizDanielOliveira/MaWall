@@ -1,0 +1,17 @@
+-- O CLIENTE DESISTIU — um desfecho proprio, e nao `REJECTED` com uma marca.
+--
+-- O cancelamento do cliente (C3-a) nasceu gravando `REJECTED` e marcando o autor
+-- num campo de texto, porque nao havia valor no enum. Funciona, e mesmo assim
+-- esta errado por um motivo medido: `alerts-engine.service.ts:1136` conta
+-- `REJECTED` como "a loja recusou" e dispara alerta pela TAXA DE RECUSA da
+-- filial. Reaproveitar o status faria toda desistencia de cliente engordar essa
+-- taxa — o sistema acusando o restaurante por uma decisao que nao foi dele, e o
+-- gerente recebendo alerta numa noite em que nao errou nada.
+--
+-- O desfecho tambem e outro para quem le a tela: "a loja nao pode aceitar seu
+-- pedido" e "voce cancelou" mandam a pessoa fazer coisas diferentes.
+--
+-- Nenhuma linha existente muda: e um valor a mais no vocabulario. O contador da
+-- taxa de recusa passa a excluir a desistencia por construcao, sem precisar de
+-- filtro novo em lugar nenhum.
+ALTER TYPE "PublicOrderTicketStatus" ADD VALUE IF NOT EXISTS 'CANCELLED_BY_CUSTOMER';

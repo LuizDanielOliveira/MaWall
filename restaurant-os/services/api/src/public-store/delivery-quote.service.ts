@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GeocodePrecisionSource } from '@prisma/client';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { totalWithCoupon } from '../coupons/coupon-rules';
+import { CouponsService, type AppliedCoupon } from '../coupons/coupons.service';
 import { PrismaService } from '../database/prisma.service';
 import { measureRouteDistance } from '../delivery/delivery-distance.service';
 import { feeForDistance, normalizeConfig } from '../delivery/delivery-zones';
@@ -69,6 +71,47 @@ export type QuoteTokenPayload = {
    * de faltar e o correto: `reuse` recusa e a cotacao segue o caminho normal.
    */
   inputsFingerprint?: string;
+  /**
+   * O CUPOM (D1) — pelo mesmo motivo da taxa, e com uma diferenca importante.
+   *
+   * O que viaja assinado e a IDENTIDADE do cupom, nao o valor dele. `couponId`
+   * e o que o `POST /orders` obedece; `discountCents` e `subtotalCents` sao o
+   * que o cliente VIU, e existem para o registro e para a conferencia, nao para
+   * a conta. O valor final e recalculado no envio contra o subtotal de verdade
+   * (ver `CouponsService.resolveForOrder`), porque o subtotal da cotacao vem da
+   * tela: aceita-lo como dinheiro deixaria o cliente informar um subtotal
+   * inflado e ganhar um desconto percentual maior que a propria sacola.
+   *
+   * O QUE ISTO IMPEDE, EM UMA FRASE: o corpo do pedido nao carrega nem o codigo
+   * nem o valor do cupom. Sem o token, nao ha desconto — do mesmo jeito que sem
+   * o token nao ha taxa.
+   *
+   * Opcionais porque token de antes desta frente nao os tem, e a ausencia
+   * significa exatamente "pedido sem cupom", que e o caminho da maioria.
+   */
+  couponId?: string | null;
+  couponCode?: string | null;
+  discountCents?: number;
+  /** O subtotal contra o qual o desconto acima foi calculado. Previsao da tela. */
+  subtotalCents?: number;
+  /**
+   * A modalidade desta cotacao.
+   *
+   * Registrada para o token dizer o que ele e: uma cotacao de RETIRADA nao tem
+   * endereco nem taxa, e sem este campo ela seria indistinguivel de uma cotacao
+   * de entrega degradada (aquela em que o geocoder falhou e tudo veio zerado).
+   * A decisao de dinheiro nao depende dele — `resolveForOrder` reconfere a
+   * modalidade REAL do pedido contra `appliesToPickup`/`appliesToDelivery`.
+   */
+  fulfillment?: 'PICKUP' | 'DELIVERY';
+};
+
+/** O cupom como a TELA o recebe. Ver `AppliedCoupon` para o porque de `rule`. */
+export type QuotedCoupon = {
+  applied: boolean;
+  code: string | null;
+  discountCents: number;
+  rule: AppliedCoupon['rule'] | null;
 };
 
 export type PublicDeliveryQuote = {
@@ -93,6 +136,30 @@ export type PublicDeliveryQuote = {
      */
     estimated: boolean;
   };
+  /**
+   * O cupom desta cotacao. `null` = a loja nao tem promocao aplicavel E o
+   * cliente nao digitou codigo nenhum.
+   *
+   * `applied: false` com `discountCents: 0` e a resposta de TODA recusa —
+   * codigo inexistente, expirado, esgotado, fora da modalidade ou abaixo do
+   * piso. Uma frase por motivo seria um oraculo de enumeracao: bastaria um
+   * dicionario para descobrir quais promocoes a loja tem no ar.
+   */
+  coupon: QuotedCoupon | null;
+  /**
+   * A conta fechada, do jeito que a tela mostra.
+   *
+   * Existe porque o cliente precisa ver TRES numeros que vem de tres lugares
+   * diferentes (cardapio, medidor de distancia, cupom) somando um so. Deixar a
+   * tela somar sozinha e como o total do botao e o total cobrado divergem em um
+   * centavo de arredondamento e ninguem descobre ate a reclamacao.
+   */
+  totals: {
+    subtotalCents: number;
+    feeCents: number;
+    discountCents: number;
+    totalCents: number;
+  };
   quoteToken: string;
 };
 
@@ -104,6 +171,21 @@ export type QuoteRequest = {
   coordinate: PrecisionCandidate | null;
   /** Ver `quoteInputsFingerprint`. Viaja assinado dentro do token. */
   inputsFingerprint: string;
+  /**
+   * O CUPOM digitado pelo cliente, cru. `normalizeCouponCode` limpa.
+   *
+   * Ausente e o caminho da maioria e nao desliga nada: a promocao automatica da
+   * filial (frete gratis acima de X) e avaliada do mesmo jeito.
+   */
+  couponCode?: string | null;
+  /**
+   * O subtotal da sacola COMO A TELA A SOMA. Previsao, nunca dinheiro.
+   *
+   * Serve a uma coisa so: mostrar o desconto antes de existir pedido. O valor
+   * que vale e recalculado no envio contra o cardapio. Ausente conta como zero,
+   * e o efeito e o correto — nenhum cupom com piso de subtotal se aplica.
+   */
+  subtotalCents?: number;
 };
 
 /** Os insumos que mudam a TAXA. Complemento e referencia nao estao aqui. */
@@ -173,6 +255,20 @@ export class DeliveryQuoteService {
     private readonly prisma: PrismaService,
     private readonly routing: RoutingProvider,
     private readonly config: ConfigService,
+    /*
+     * O CUPOM ENTRA AQUI, ACIMA DO MEDIDOR — e nunca dentro dele (K6).
+     *
+     * `measureRouteDistance` devolve metros e nao sabe o que e promocao. A
+     * separacao nao e estetica: o BALCAO usa o mesmo medidor para cotar uma
+     * entrega tirada no PDV, entao um medidor que conhecesse cupom levaria
+     * desconto do link publico para dentro de uma venda onde ninguem digitou
+     * codigo. Desconto e camada do storefront; distancia e camada de entregas.
+     *
+     * Ultimo parametro de proposito, como `PaymentChargesService` em
+     * `PublicOrderService`: este servico e montado a mao em specs, e uma
+     * dependencia no meio da lista deslocaria em silencio todas as outras.
+     */
+    private readonly coupons: CouponsService,
   ) {}
 
   async quote(
@@ -236,6 +332,42 @@ export class DeliveryQuoteService {
       reference: request.reference,
     };
 
+    /*
+     * O CUPOM, DEPOIS DA TAXA E SO DEPOIS DELA.
+     *
+     * A ordem e obrigatoria e nao e detalhe: `FREE_SHIPPING` desconta
+     * exatamente `feeCents`, entao um cupom avaliado antes da medicao daria
+     * zero de desconto em toda entrega — e o cliente veria "frete gratis
+     * aplicado" com a taxa cheia na linha de baixo.
+     *
+     * FORA DA AREA NAO GANHA CUPOM. `withinRange: false` significa que este
+     * pedido nao vai virar entrega nenhuma; aplicar promocao ali so serviria
+     * para o cliente ver um desconto numa tela que ja o esta mandando para a
+     * retirada.
+     */
+    /*
+     * A PROMOCAO SO E APLICADA QUANDO A TELA CONSEGUE MOSTRA-LA.
+     *
+     * `subtotalCents` ausente nao e "sacola vazia": e uma tela que nao conhece
+     * o campo (aba aberta desde antes desta frente, cache, um cliente da API
+     * escrito por terceiro). Aplicar desconto para ela produziria o pior
+     * desfecho possivel — o servidor gravando um total menor do que o que a
+     * pessoa esta lendo na propria tela, sem uma linha explicando de onde veio
+     * a diferenca. Sem o campo, nenhuma consulta de cupom acontece.
+     */
+    const wantsCouponAwareQuote = request.subtotalCents !== undefined;
+    const subtotalCents = Math.max(0, Math.trunc(request.subtotalCents ?? 0));
+    const coupon =
+      withinRange && wantsCouponAwareQuote
+        ? await this.coupons.resolveForQuote(store, {
+            code: request.couponCode,
+            fulfillment: 'DELIVERY',
+            subtotalCents,
+            deliveryFeeCents: feeCents,
+          })
+        : null;
+    const discountCents = coupon?.discountCents ?? 0;
+
     const payload: QuoteTokenPayload = {
       tenantId: store.tenantId,
       branchId: store.branchId,
@@ -251,6 +383,11 @@ export class DeliveryQuoteService {
       exp: Date.now() + QUOTE_TTL_MS,
       etaMinutes,
       inputsFingerprint: request.inputsFingerprint,
+      couponId: coupon?.couponId ?? null,
+      couponCode: coupon?.code ?? null,
+      discountCents,
+      subtotalCents,
+      fulfillment: 'DELIVERY',
     };
 
     return {
@@ -275,6 +412,115 @@ export class DeliveryQuoteService {
         distanceMeters,
         etaMinutes,
         estimated,
+      },
+      coupon: quotedCoupon(request.couponCode, coupon),
+      totals: {
+        subtotalCents,
+        feeCents,
+        discountCents,
+        totalCents: totalWithCoupon({
+          subtotalCents,
+          deliveryFeeCents: feeCents,
+          discountCents,
+        }),
+      },
+      quoteToken: this.issueQuoteToken(payload),
+    };
+  }
+
+  /**
+   * A COTACAO DA RETIRADA — a mesma porta, sem o geocoder.
+   *
+   * Existe porque cupom nao e assunto de entrega: quem busca no balcao tambem
+   * digita `BEMVINDO10`, e sem este caminho a unica forma de precificar um
+   * cupom seria mandar quem vai retirar preencher um CEP que ninguem vai usar.
+   *
+   * O QUE ELA NAO FAZ, e e por isso que ela e barata: nao resolve endereco, nao
+   * chama roteador, nao consome a cota agregada da filial. Cotar retirada custa
+   * uma consulta ao banco e nada de terceiro — e por isso ela NAO pode passar
+   * pelo mesmo teto que existe para proteger a fatura da Mapbox (regra de porta
+   * do plano, §3: o teto agregado vale "so quando `fulfillment=DELIVERY`").
+   *
+   * O token que sai daqui carrega `withinRange: true` e taxa zero. Ele nao e
+   * aceito como cotacao de entrega: o `POST /orders` de uma entrega exige
+   * endereco e coordenada, e um token de retirada nao tem nenhum dos dois.
+   */
+  async quotePickup(
+    store: ResolvedStore,
+    request: { couponCode?: string | null; subtotalCents?: number },
+  ): Promise<PublicDeliveryQuote> {
+    const subtotalCents = Math.max(0, Math.trunc(request.subtotalCents ?? 0));
+    const coupon = await this.coupons.resolveForQuote(store, {
+      code: request.couponCode,
+      fulfillment: 'PICKUP',
+      subtotalCents,
+      deliveryFeeCents: 0,
+    });
+    const discountCents = coupon?.discountCents ?? 0;
+
+    const address: QuoteAddress = {
+      street: '',
+      number: '',
+      complement: null,
+      district: '',
+      city: '',
+      state: '',
+      postalCode: '',
+      reference: null,
+    };
+
+    const payload: QuoteTokenPayload = {
+      tenantId: store.tenantId,
+      branchId: store.branchId,
+      latitude: null,
+      longitude: null,
+      precisionSource: null,
+      precisionMeters: null,
+      distanceMeters: 0,
+      feeCents: 0,
+      withinRange: true,
+      estimated: false,
+      address,
+      exp: Date.now() + QUOTE_TTL_MS,
+      etaMinutes: null,
+      couponId: coupon?.couponId ?? null,
+      couponCode: coupon?.code ?? null,
+      discountCents,
+      subtotalCents,
+      fulfillment: 'PICKUP',
+    };
+
+    return {
+      address: {
+        street: '',
+        district: '',
+        city: '',
+        state: '',
+        postalCode: '',
+      },
+      coordinate: null,
+      precision: {
+        source: GeocodePrecisionSource.CEP_CENTROID,
+        meters: 0,
+        preciseEnough: false,
+      },
+      delivery: {
+        withinRange: true,
+        feeCents: 0,
+        distanceMeters: 0,
+        etaMinutes: null,
+        estimated: false,
+      },
+      coupon: quotedCoupon(request.couponCode, coupon),
+      totals: {
+        subtotalCents,
+        feeCents: 0,
+        discountCents,
+        totalCents: totalWithCoupon({
+          subtotalCents,
+          deliveryFeeCents: 0,
+          discountCents,
+        }),
       },
       quoteToken: this.issueQuoteToken(payload),
     };
@@ -366,6 +612,38 @@ export class DeliveryQuoteService {
         distanceMeters: payload.distanceMeters,
         etaMinutes: payload.etaMinutes ?? null,
         estimated: payload.estimated,
+      },
+      /*
+       * O CUPOM ATRAVESSA CONGELADO, sem uma consulta a mais.
+       *
+       * Este e o caminho degradado: a filial estourou o teto de consultas pagas
+       * da hora e a resposta e a cotacao que ELA JA PAGOU. Reavaliar o cupom
+       * aqui daria uma resposta diferente da original — o cliente veria o
+       * desconto mudar sozinho no meio do checkout, num momento em que nada do
+       * que ele fez mudou. E nao ha risco em reaproveitar: o valor que vale e
+       * recalculado no envio, contra o banco e contra o subtotal de verdade.
+       */
+      coupon: payload.couponId
+        ? {
+            applied: true,
+            code: payload.couponCode ?? null,
+            discountCents: payload.discountCents ?? 0,
+            // A regra nao viaja no token (ela nao decide nada do lado do
+            // servidor) e por isso nao volta aqui. A tela mantem a que recebeu
+            // na cotacao original — e se ela nao tiver nenhuma, mostra o valor
+            // congelado sem recalcular, que e o certo neste caminho.
+            rule: null,
+          }
+        : null,
+      totals: {
+        subtotalCents: payload.subtotalCents ?? 0,
+        feeCents: payload.feeCents,
+        discountCents: payload.discountCents ?? 0,
+        totalCents: totalWithCoupon({
+          subtotalCents: payload.subtotalCents ?? 0,
+          deliveryFeeCents: payload.feeCents,
+          discountCents: payload.discountCents ?? 0,
+        }),
       },
       quoteToken: this.issueQuoteToken(refreshed),
     };
@@ -521,6 +799,44 @@ export class DeliveryQuoteService {
   private get secret() {
     return this.config.get<string>('PUBLIC_STORE_TOKEN_SECRET') ?? 'dev-only';
   }
+}
+
+/**
+ * O bloco de cupom da resposta — e a UNICA frase que o cliente recebe.
+ *
+ * TRES ESTADOS, e a diferenca entre o segundo e o terceiro e o que impede o
+ * oraculo:
+ *
+ *   - nada digitado e nenhuma promocao automatica: `null`. A tela nao mostra
+ *     linha de desconto nenhuma;
+ *   - aplicado: `applied: true` com o valor e a regra;
+ *   - RECUSADO, por qualquer motivo: `applied: false` com desconto zero. Codigo
+ *     que nao existe, codigo vencido, cupom esgotado, cupom de entrega usado na
+ *     retirada e sacola abaixo do piso produzem BYTE A BYTE a mesma resposta.
+ *
+ * O custo dessa uniformidade e real e foi escolhido: o cliente que esta a R$ 12
+ * do piso do cupom nao e avisado disso, e vai achar que o codigo esta quebrado.
+ * A alternativa e pior — "faltam R$ 12" confirma que o codigo EXISTE, e a
+ * confirmacao e tudo de que um robo com um dicionario precisa para levantar o
+ * catalogo de promocoes da loja antes do fim de semana.
+ */
+function quotedCoupon(
+  requested: string | null | undefined,
+  applied: AppliedCoupon | null,
+): QuotedCoupon | null {
+  if (applied) {
+    return {
+      applied: true,
+      code: applied.code,
+      discountCents: applied.discountCents,
+      rule: applied.rule,
+    };
+  }
+  // Sem codigo digitado nao houve pergunta, entao nao ha o que responder. Uma
+  // recusa aqui faria a tela acusar um cupom invalido para quem nunca digitou
+  // um.
+  if (!requested || !requested.trim()) return null;
+  return { applied: false, code: null, discountCents: 0, rule: null };
 }
 
 /** Comparacao em tempo constante, mesmo padrao do token de acompanhamento. */

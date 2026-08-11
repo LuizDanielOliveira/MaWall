@@ -31,6 +31,13 @@ import { forgetCustomer, readCustomer, writeCustomer } from './state/customer';
 import { stepFromOrderStatus } from './state/journey';
 import { maximumOrderState, minimumOrderState } from './state/menu-view';
 import { extraCents, fromChoices, summarize } from './state/modifiers';
+import {
+  forgetOrders,
+  readOrders,
+  rebuildCart,
+  rememberOrder,
+  type PastOrder,
+} from './state/order-history';
 import { createQuoteMemory, type QuoteMemory } from './state/quote-session';
 import {
   bootRoute,
@@ -138,6 +145,29 @@ export function App() {
     return saved ? { ...EMPTY_ADDRESS_FORM, ...saved } : null;
   });
   const [quote, setQuote] = useState<Quote | null>(null);
+  /**
+   * O CUPOM APLICADO nesta sessao (D1).
+   *
+   * Mora aqui, e nao no checkout, pelo mesmo motivo do token da cotacao:
+   * aplicar um cupom significa REFAZER A COTACAO — o desconto viaja assinado,
+   * junto da taxa — e quem tem o endereco e a memoria de cotacao e este
+   * componente. Nao vai para o `localStorage`: um codigo guardado de semana
+   * passada seria aplicado sozinho num pedido novo e o cliente veria um
+   * desconto sumir no envio, quando o servidor descobrisse que ele venceu.
+   */
+  const [couponCode, setCouponCode] = useState('');
+  /**
+   * Os pedidos que ESTE APARELHO ja fez nesta loja (D3).
+   *
+   * Lido uma vez na abertura, e nao a cada render: a lista so muda quando um
+   * pedido novo e enviado ou quando o cliente a apaga, e os dois passam por
+   * aqui.
+   */
+  const [pastOrders, setPastOrders] = useState<PastOrder[]>(() =>
+    slug ? readOrders(slug) : [],
+  );
+  /** O que "pedir de novo" nao conseguiu trazer de volta. Ver `rebuildCart`. */
+  const [rebuilt, setRebuilt] = useState<{ missing: string[] } | null>(null);
   /**
    * O token da última cotação ACEITA, guardado pela sessão inteira.
    *
@@ -359,6 +389,77 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [undo]);
 
+  /**
+   * APLICA (ou remove) UM CUPOM — refazendo a cotacao.
+   *
+   * POR QUE UMA COTACAO INTEIRA, e nao uma chamada so de cupom: porque cupom
+   * NAO TEM ROTA PROPRIA. Uma rota anonima "validar cupom" seria um oraculo de
+   * enumeracao com resposta binaria — um dicionario e um laco levantam o
+   * catalogo de promocoes da loja. O desconto entra na mesma porta da taxa e
+   * volta dentro do mesmo token assinado, e e por isso que aplicar um cupom
+   * custa exatamente o mesmo que confirmar um endereco.
+   *
+   * DEVOLVE `false` EM VEZ DE LEVANTAR. Para a tela, "o servidor nao aplicou" e
+   * um estado do formulario, nao um erro de rede — e a frase e a mesma para
+   * todos os motivos, de proposito. A falha de REDE tambem cai em `false`: o
+   * cliente tenta de novo, e distinguir aqui daria a ele uma informacao sobre o
+   * cupom que nem o servidor deu.
+   *
+   * O CODIGO SO E ADOTADO SE O SERVIDOR APLICOU. Guardar o codigo recusado
+   * faria a proxima cotacao (a que o cliente dispara ao corrigir o numero da
+   * casa) levar junto um cupom que ja se sabe invalido, e a tela mostraria a
+   * recusa de novo sem ninguem ter pedido.
+   */
+  const applyCoupon = useCallback(
+    async (code: string): Promise<boolean> => {
+      if (!slug) return false;
+      // Remover e uma cotacao sem cupom: o token precisa voltar a ser um token
+      // sem desconto, senao o envio continuaria carregando o cupom antigo.
+      if (!code) {
+        setCouponCode('');
+        if (addressForm && fulfillment === 'DELIVERY') {
+          const fresh = await quoteMemory
+            .quote((request) => api.quote(slug, request), {
+              postalCode: addressForm.postalCode,
+              number: addressForm.number.trim(),
+              complement: addressForm.complement.trim() || undefined,
+              reference: addressForm.reference.trim() || undefined,
+              pin: addressForm.pin ?? undefined,
+              gps: addressForm.gps ?? undefined,
+              subtotalCents: cart.subtotalCents,
+            })
+            .catch(() => null);
+          if (fresh) setQuote(fresh);
+        }
+        return true;
+      }
+
+      if (!addressForm || fulfillment !== 'DELIVERY') return false;
+
+      const fresh = await quoteMemory
+        .quote((request) => api.quote(slug, request), {
+          postalCode: addressForm.postalCode,
+          number: addressForm.number.trim(),
+          complement: addressForm.complement.trim() || undefined,
+          reference: addressForm.reference.trim() || undefined,
+          pin: addressForm.pin ?? undefined,
+          gps: addressForm.gps ?? undefined,
+          subtotalCents: cart.subtotalCents,
+          couponCode: code,
+        })
+        .catch(() => null);
+
+      if (!fresh) return false;
+      // A cotacao nova vale de qualquer jeito (endereco, taxa e prazo podem ter
+      // mudado); so o CODIGO depende de o cupom ter pegado.
+      setQuote(fresh);
+      if (!fresh.coupon?.applied) return false;
+      setCouponCode(code);
+      return true;
+    },
+    [slug, addressForm, fulfillment, cart.subtotalCents, quoteMemory],
+  );
+
   const submit = useCallback(
     async (form: {
       name: string;
@@ -417,6 +518,33 @@ export function App() {
         throw new ShopError(SHOP_REFUSED, t.errors.notPlaced);
       }
 
+      /*
+       * O APARELHO LEMBRA DESTE PEDIDO (D3).
+       *
+       * ANTES de limpar a sacola, que e a proxima linha — depois dela as linhas
+       * ja nao existem e o "pedir de novo" nasceria vazio.
+       *
+       * Guarda o que o cliente ESCOLHEU (ids, quantidades, observacao,
+       * complementos) e o total que o SERVIDOR devolveu. Preco de item nao
+       * entra: ele e relido do cardapio na hora de reconstruir, porque preco
+       * tem uma fonte so — a mesma razao pela qual o servidor revalida preco no
+       * aceite.
+       */
+      rememberOrder({
+        slug,
+        token: result.trackingToken,
+        placedAt: Date.now(),
+        totalCents: result.totalCents,
+        lines: cart.lines.map((line) => ({
+          productId: line.productId,
+          name: line.name,
+          quantity: line.quantity,
+          note: line.note,
+          modifiers: line.modifiers ?? [],
+        })),
+      });
+      setPastOrders(readOrders(slug));
+
       // O TOKEN ENTRA NA URL AGORA, e nao quando o cliente for procurar.
       // Antes disto "copiar link do pedido" copiava `/pedir/:slug`: quem
       // colasse abria o cardapio, e quem recarregasse perdia o pedido de vista.
@@ -442,6 +570,11 @@ export function App() {
       // A cotação foi consumida por este pedido. Reaproveitar o token no
       // próximo cobraria a taxa de uma distância que ninguém mediu de novo.
       setQuote(null);
+      // E o cupom foi consumido junto: ele viajava DENTRO daquele token. Manter
+      // o código na tela do pedido seguinte prometeria um desconto que só
+      // existe depois de uma cotação nova — e cupom de uso único já teria sido
+      // debitado no aceite deste.
+      setCouponCode('');
       goTo('done', { replace: true, token: result.trackingToken });
     },
     [slug, clientRequestId, openedAt, cart, fulfillment, quote, goTo],
@@ -592,6 +725,136 @@ export function App() {
         </div>
       ) : null}
 
+      {/*
+        D3 — "PEDIR DE NOVO", no cardápio e sem conta.
+        ==============================================
+        Vive AQUI e não numa rota nova por duas razões. A primeira é de
+        produto: o cliente que volta decide o que vai pedir no cardápio, e um
+        "meus pedidos" escondido atrás de um menu é um caminho que ele não
+        percorre. A segunda é de superfície: nada disto fala com o servidor —
+        a lista é do aparelho, e o único jeito de reabrir um pedido é o token
+        que ele já tem. Não existe (e não vai existir) busca por telefone: o
+        telefone é enumerável e indexado, e o formulário "digite seu telefone"
+        seria um dump da agenda de clientes da loja.
+      */}
+      {step === 'menu' && pastOrders.length > 0 && categories ? (
+        <div className="shop-layout" style={{ paddingBottom: 0 }}>
+          <section className="shop-past" aria-labelledby="past-orders-title">
+            <header className="shop-past__head">
+              <h2 id="past-orders-title">{t.orders.title}</h2>
+              <p>{t.orders.hint}</p>
+            </header>
+            <ul className="shop-past__list">
+              {pastOrders.slice(0, 3).map((order) => (
+                <li key={order.token} className="shop-past__item">
+                  <div className="shop-past__facts">
+                    <strong>
+                      {money(order.totalCents, store?.currency ?? 'BRL')}
+                    </strong>
+                    <span>
+                      {t.orders.when(
+                        new Date(order.placedAt).toLocaleDateString('pt-BR', {
+                          day: '2-digit',
+                          month: '2-digit',
+                        }),
+                      )}{' '}
+                      · {t.orders.items(order.lines.length)}
+                    </span>
+                  </div>
+                  <div className="shop-past__actions">
+                    <button
+                      type="button"
+                      className="shop-btn shop-btn--ghost"
+                      onClick={() => {
+                        setTrackToken(order.token);
+                        goTo('done', { token: order.token });
+                      }}
+                    >
+                      {t.orders.track}
+                    </button>
+                    <button
+                      type="button"
+                      className="shop-btn shop-btn--primary"
+                      onClick={() => {
+                        // O cardápio de HOJE decide o que volta e por quanto.
+                        // Restaurar preço do histórico somaria uma sacola de
+                        // março e receberia a conta de agosto.
+                        const available = new Map(
+                          categories
+                            .flatMap((category) => category.items)
+                            .map((item) => [item.id, item] as const),
+                        );
+                        const { lines, missing } = rebuildCart(
+                          order,
+                          available,
+                        );
+                        for (const line of lines) {
+                          const item = available.get(line.productId);
+                          cart.add(
+                            {
+                              ...line,
+                              // O resumo ("Mal passado · 2× Bacon") é o que
+                              // faz duas linhas do mesmo produto se
+                              // distinguirem na sacola. Recalculado do
+                              // cardápio de hoje, como o preço.
+                              modifierSummary: item
+                                ? summarize(
+                                    item,
+                                    fromChoices(line.modifiers ?? []),
+                                  ) || null
+                                : null,
+                            },
+                            line.quantity,
+                          );
+                        }
+                        setRebuilt({ missing });
+                        setOrderOpen(lines.length > 0);
+                      }}
+                    >
+                      {t.orders.again}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="shop-past__forget"
+              onClick={() => {
+                forgetOrders();
+                setPastOrders([]);
+              }}
+            >
+              {t.orders.forget}
+            </button>
+          </section>
+        </div>
+      ) : null}
+
+      {/* O que "pedir de novo" NÃO conseguiu trazer. Sumir com um item em
+          silêncio é como o cliente confere o total, acha estranho e não tem
+          como descobrir o que mudou — a mesma regra da reconciliação da
+          sacola, logo acima. */}
+      {rebuilt && step === 'menu' ? (
+        <div className="shop-layout" style={{ paddingBottom: 0 }}>
+          <div className="shop-changed" role="status">
+            <strong>
+              {rebuilt.missing.length > 0 && cart.count === 0
+                ? t.orders.missingAll
+                : t.orders.rebuilt}
+            </strong>
+            {rebuilt.missing.length > 0 ? (
+              <ul>
+                <li>{t.orders.missing(rebuilt.missing.join(', '))}</li>
+              </ul>
+            ) : null}
+            <button type="button" onClick={() => setRebuilt(null)}>
+              {t.cart.changedAck}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {step === 'menu' ? (
         <MenuScreen
           store={store}
@@ -628,6 +891,9 @@ export function App() {
           currency={store?.currency ?? 'BRL'}
           initial={addressForm}
           memory={quoteMemory}
+          // A sacola viaja com a cotacao para o desconto poder ser calculado na
+          // MESMA porta que calcula a taxa (D1): cupom nao ganha rota propria.
+          cart={{ subtotalCents: cart.subtotalCents, couponCode }}
           onConfirm={(confirmed, confirmedQuote) => {
             setAddressForm(confirmed);
             // O endereço CONFIRMADO é o que o aparelho lembra — não o
@@ -668,6 +934,8 @@ export function App() {
           }}
           deliveryForm={addressForm}
           deliveryQuote={quote}
+          couponCode={couponCode}
+          onApplyCoupon={applyCoupon}
           onEditAddress={() => goTo('address')}
           onBack={() => goTo('menu')}
           onEditLine={editLine}
@@ -676,8 +944,15 @@ export function App() {
             // O endereço mora AQUI, e não no checkout: esquecer só o nome e o
             // telefone deixaria metade da identidade para trás.
             forgetCustomer();
+            // O HISTÓRICO SAI JUNTO. "Esquecer meus dados neste aparelho" que
+            // deixasse para trás a lista dos últimos pedidos — com o token de
+            // cada um — cumpriria metade do que promete, e a metade que fica é
+            // justamente a que reabre pedido.
+            forgetOrders();
+            setPastOrders([]);
             setAddressForm(null);
             setQuote(null);
+            setCouponCode('');
           }}
           onSubmit={submit}
         />

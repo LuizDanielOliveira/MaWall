@@ -493,6 +493,21 @@ function buildInbox(
       ),
     ),
     new PublicStorefrontSignalsService(new MetricsService()),
+    // O roteirizador da promessa congelada (§A3/F5). Duble determinstico: esta
+    // suite prova CONCORRENCIA no aceite, e uma chamada de rede aqui tornaria
+    // o resultado dependente da Mapbox estar de pe. `straight` faz o medidor
+    // devolver `etaMinutes: null`, entao a promessa nasce so com o preparo — o
+    // que esta suite nao mede, mas continua exercitando o caminho.
+    {
+      route: () =>
+        Promise.resolve({
+          geometry: [],
+          durationSec: 0,
+          distanceMeters: 0,
+          source: 'straight',
+          liveTraffic: false,
+        }),
+    } as never,
   );
 }
 

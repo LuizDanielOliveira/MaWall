@@ -2,25 +2,32 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
- * ONDE MORA A DISTANCIA QUE SUSTENTOU O PRECO.
+ * A DISTANCIA QUE SUSTENTOU O PRECO NAO E SOBRESCRITA POR ESTIMATIVA.
  *
- * O aceite de um pedido do link publico copia `ticket.distanceMeters` para
- * `DeliveryOrder.distanceMeters`, e um comentario ali dizia que esse campo era
- * "o que foi COBRADO". Nao e: ele e SOBRESCRITO na primeira atribuicao de rota
- * — `optimizeCourierRoute` grava `leg.legMeters`, e o despacho grava a
- * distancia do provedor. Dali em diante o campo e distancia de PLANEJAMENTO, e
- * o resumo do entregador o soma como tal.
+ * Este spec nascia afirmando o contrario, e estava certo na epoca: o aceite do
+ * link publico copiava `ticket.distanceMeters` para `DeliveryOrder`, e o campo
+ * era REESCRITO na primeira atribuicao (`optimizeCourierRoute` gravava
+ * `leg.legMeters`, haversine puro) e de novo no despacho. Quem fosse construir
+ * conferencia de taxa leria o campo achando que era o cobrado e acharia
+ * diferenca em toda entrega otimizada.
  *
- * Nada se perde: a distancia da cotacao continua no `PublicOrderTicket`, ao
- * lado do `deliveryFeeCents` que ela gerou. O risco nao e perda de dado, e
- * LEITURA ERRADA — quem for construir conferencia de taxa amanha vai olhar o
- * campo do `DeliveryOrder`, achar que e o cobrado, e a conferencia vai acusar
- * diferenca em toda entrega que passou pelo otimizador.
+ * F4/K1 fechou isso: `distanceMeters` passou a ser IMUTAVEL depois da criacao —
+ * so e escrito quando esta nulo (pedido nascido sem cotacao previa) — e o
+ * planejamento ganhou coluna propria, `plannedLegMeters`.
  *
- * Este teste nao roda o servico: ele fixa a ESTRUTURA que torna a leitura
- * errada possivel, para que a proxima pessoa esbarre nele antes de escrever a
- * conferencia. Testar comportamento aqui exigiria banco e nao provaria mais:
- * o que precisa ser verdade e "existem dois campos, e um deles muda".
+ * POR QUE AS ASSERCOES SAO PELA INVARIANTE, e nao pelo nome da variavel. A
+ * versao anterior casava `/distanceMeters:\s*leg\.legMeters/`: um `expect` que
+ * fotografa uma linha de codigo reprova quando alguem renomeia uma variavel e
+ * aprova quando alguem reintroduz o defeito escrevendo o mesmo valor por outro
+ * caminho. O que precisa continuar verdade e a REGRA: planejamento escreve na
+ * coluna de planejamento, e a coluna do que foi cobrado so aceita escrita
+ * quando esta nula.
+ *
+ * Continua sendo um teste de ESTRUTURA (le o fonte, nao roda o servico) porque
+ * o comportamento ja tem prova propria com banco de verdade, em
+ * `delivery/delivery-charged-distance.integration.spec.ts`. O que este arquivo
+ * guarda e o leitor de amanha: quem for escrever a conferencia de taxa esbarra
+ * aqui antes de escolher a coluna errada.
  */
 describe('a distancia cobrada e a de planejamento sao campos diferentes', () => {
   const raiz = join(__dirname, '..', '..');
@@ -43,30 +50,46 @@ describe('a distancia cobrada e a de planejamento sao campos diferentes', () => 
     expect(bloco).toMatch(/deliveryFeeCents\s+Int/);
   });
 
-  it('o campo do DeliveryOrder e mesmo reescrito depois do aceite', () => {
-    // Se um dia PARAR de ser reescrito, este teste falha — e ai a separacao
-    // deixou de ser necessaria e o comentario do inbox precisa mudar junto.
-    expect(delivery).toMatch(/distanceMeters:\s*leg\.legMeters/);
-    expect(delivery).toMatch(/distanceMeters:\s*route\.distanceMeters/);
+  it('a corrida tem duas colunas: a cobrada e a planejada', () => {
+    const bloco = schema.slice(
+      schema.indexOf('model DeliveryOrder'),
+      schema.indexOf('model DeliveryOrder') + 6000,
+    );
+    expect(bloco).toContain('model DeliveryOrder');
+    expect(bloco).toMatch(/distanceMeters\s+Int\?/);
+    expect(bloco).toMatch(/plannedLegMeters\s+Int\?/);
   });
 
-  it('o aceite nao promete que o campo copiado e o valor cobrado', () => {
-    const trecho = inbox.slice(
-      Math.max(
-        0,
-        inbox.indexOf('distanceMeters: ticket.distanceMeters') - 1400,
-      ),
-      inbox.indexOf('distanceMeters: ticket.distanceMeters'),
+  it('o planejamento escreve na coluna de planejamento, nunca na cobrada', () => {
+    const otimizador = delivery.slice(
+      delivery.indexOf('async optimizeCourierRoute'),
+      delivery.indexOf('async location'),
     );
-    expect(trecho.length).toBeGreaterThan(100);
-    /*
-     * A checagem e pelo que o comentario AFIRMA, e nao pela ausencia da frase
-     * antiga: o comentario novo cita a frase antiga entre aspas para explicar
-     * o que estava errado, e uma busca por ausencia reprovaria justamente a
-     * explicacao. Foi o primeiro resultado deste teste.
-     */
-    expect(trecho).toMatch(/SOBRESCRITO/);
-    expect(trecho).toMatch(/PublicOrderTicket/);
-    expect(trecho).toMatch(/PLANEJAMENTO/);
+    // Guarda contra fatia vazia: sem o metodo, os `not.toMatch` passariam a
+    // aprovar um arquivo que nem contem o codigo em questao.
+    expect(otimizador).toContain('optimizeRoute(');
+    expect(otimizador).toMatch(/plannedLegMeters/);
+    expect(otimizador).not.toMatch(/\bdistanceMeters:/);
+    expect(otimizador).not.toMatch(/\betaMinutes:/);
+  });
+
+  it('o despacho so preenche a cobrada quando ela ainda nao existe', () => {
+    const despacho = delivery.slice(
+      delivery.indexOf('async dispatch('),
+      delivery.indexOf('async routeOptions('),
+    );
+    expect(despacho).toContain('this.routing.routes(');
+    // A medicao real da ida sempre vai para a coluna de planejamento...
+    expect(despacho).toMatch(/plannedLegMeters:\s*route\.distanceMeters/);
+    // ...e a coluna do que foi cobrado so e tocada sob a condicao de estar
+    // nula. E esta condicao que impede o pedido do link de perder a prova do
+    // preco um clique depois da atribuicao.
+    expect(despacho).toMatch(/delivery\.distanceMeters == null/);
+  });
+
+  it('o aceite copia a distancia da cotacao para a corrida', () => {
+    // O ticket continua sendo o registro do que o cliente aceitou; a corrida
+    // recebe uma copia que, agora, ninguem reescreve.
+    expect(inbox).toMatch(/distanceMeters:\s*ticket\.distanceMeters/);
   });
 });

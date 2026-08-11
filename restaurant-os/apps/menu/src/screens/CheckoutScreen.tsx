@@ -23,6 +23,7 @@ import {
   writeCustomer,
 } from '../state/customer';
 import { StoreContact } from '../components/StoreContact';
+import { checkoutTotals, serverUnderstandsCoupons } from '../state/coupon';
 import { maximumOrderState, minimumOrderState } from '../state/menu-view';
 import { coerceIntent, onlinePixPolicy } from '../state/online-payment';
 import { money, t } from '../strings';
@@ -53,6 +54,8 @@ export function CheckoutScreen({
   onFulfillmentChange,
   deliveryForm,
   deliveryQuote,
+  couponCode,
+  onApplyCoupon,
   onEditAddress,
   onBack,
   onEditLine,
@@ -67,6 +70,17 @@ export function CheckoutScreen({
   onFulfillmentChange: (next: Fulfillment) => void;
   deliveryForm: AddressForm | null;
   deliveryQuote: Quote | null;
+  /** O codigo aplicado nesta sessao, ou vazio. Mora no App: ver `onApplyCoupon`. */
+  couponCode: string;
+  /**
+   * Aplica (ou remove, com string vazia) um cupom.
+   *
+   * Mora no App e nao aqui porque aplicar cupom significa REFAZER A COTACAO —
+   * o desconto viaja dentro do token assinado, junto da taxa, e quem tem o
+   * endereco e a memoria de cotacao da sessao e o App. Devolve `false` quando o
+   * servidor nao aplicou, e e isso que vira a frase generica na tela.
+   */
+  onApplyCoupon: (code: string) => Promise<boolean>;
   onEditAddress: () => void;
   onBack: () => void;
   /** Corrigir o pedido a partir daqui — ver o resumo, abaixo. */
@@ -109,6 +123,17 @@ export function CheckoutScreen({
   const [tendered, setTendered] = useState('');
   const [summaryOpen, setSummaryOpen] = useState(false);
   /**
+   * O que esta DIGITADO no campo, separado do que foi APLICADO.
+   *
+   * Dois estados e nao um: o aplicado vem do App (ele e quem refaz a cotacao) e
+   * o digitado e desta tela. Colapsar os dois faria o campo se limpar sozinho
+   * quando o servidor recusasse — e o cliente perderia o codigo que ele acabou
+   * de ler no Instagram, sem poder conferir a digitacao.
+   */
+  const [couponDraft, setCouponDraft] = useState('');
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponRefused, setCouponRefused] = useState(false);
+  /**
    * Estados do envio. `slow` existe separado de `sending` porque um envio que
    * demora precisa dizer "nao feche esta pagina" — sem isso o cliente recarrega
    * no meio e fica sem saber se pediu.
@@ -137,7 +162,22 @@ export function CheckoutScreen({
   // Taxa so entra na conta quando a cotacao existe. Somar zero enquanto ela nao
   // voltou mostraria um total que o cliente veria mudar depois de decidir.
   const feeCents = delivering ? (deliveryQuote?.delivery.feeCents ?? 0) : 0;
-  const totalCents = cart.subtotalCents + feeCents;
+  /*
+   * A CONTA INTEIRA SAI DE UM LUGAR SO (D1).
+   *
+   * Antes era `subtotal + taxa` escrito aqui e repetido no rodape e no campo de
+   * troco. Com o desconto entrando, tres somas soltas viram tres oportunidades
+   * de o botao prometer um numero e a conta cobrar outro — e o desconto muda
+   * quando a sacola muda, entao elas divergiriam em uso normal, nao em caso
+   * raro. `checkoutTotals` recalcula o desconto para a sacola de AGORA a partir
+   * da regra que a cotacao devolveu, sem gastar outra consulta paga.
+   */
+  const totals = checkoutTotals({
+    subtotalCents: cart.subtotalCents,
+    feeCents,
+    quote: delivering ? deliveryQuote : null,
+  });
+  const totalCents = totals.totalCents;
   // Entrega sem cotacao nao pode virar pedido: o servidor grava taxa e distancia
   // a partir do token, e sem token o ticket sairia sem endereco.
   const addressReady = !delivering || deliveryQuote !== null;
@@ -323,6 +363,25 @@ export function CheckoutScreen({
               : money(feeCents, currency)}
           </strong>
         </div>
+        {/* O desconto tem LINHA PRÓPRIA, com sinal. Um total menor sem linha
+            que o explique faz o cliente conferir a conta três vezes — e a
+            promoção que deveria ser um presente vira uma dúvida. O nome diz de
+            onde veio: código digitado ou promoção da casa. */}
+        {totals.discountCents > 0 ? (
+          <div className="shop-co__row">
+            <span>
+              {deliveryQuote?.coupon?.rule?.type === 'FREE_SHIPPING' &&
+              !couponCode
+                ? t.coupon.freeShipping
+                : `${t.cart.discount}${
+                    deliveryQuote?.coupon?.code
+                      ? ` · ${deliveryQuote.coupon.code}`
+                      : ''
+                  }`}
+            </span>
+            <strong>-{money(totals.discountCents, currency)}</strong>
+          </div>
+        ) : null}
         <div className="shop-co__row is-total">
           <span>{t.cart.total}</span>
           <strong>{money(totalCents, currency)}</strong>
@@ -415,6 +474,90 @@ export function CheckoutScreen({
                   : t.fulfillment.setAddress}
               </button>
             </div>
+          ) : null}
+
+          {/*
+            O CUPOM (D1).
+            =============
+            SÓ APARECE ONDE FUNCIONA, e a condição é medida em vez de suposta:
+            `serverUnderstandsCoupons` confere se a API devolveu o ECO do
+            subtotal que esta tela mandou. Uma rota que ainda não repassa o
+            campo devolve zero, e nesse mundo o campo fica escondido — porque um
+            campo de cupom que responde "não foi possível aplicar" para TODO
+            código, inclusive os válidos, faz o cliente concluir que a promoção
+            que ele viu no Instagram é mentira da loja. No dia em que a rota
+            passar a repassar, ele acende sozinho.
+
+            Hoje isso restringe o cupom à ENTREGA: é a modalidade em que esta
+            tela já tem uma cotação nas mãos. A retirada entra quando a rota
+            aceitar cotar sem endereço (`fulfillment: 'PICKUP'`).
+          */}
+          {delivering && serverUnderstandsCoupons(deliveryQuote) ? (
+            <section className="shop-co__block">
+              <h2 className="shop-co__blocktitle">{t.coupon.title}</h2>
+              {deliveryQuote?.coupon?.applied && couponCode ? (
+                <p className="shop-co__forget">
+                  <span>{t.coupon.applied(deliveryQuote.coupon.code ?? couponCode)}</span>
+                  <button
+                    type="button"
+                    disabled={couponBusy || sending}
+                    onClick={() => {
+                      setCouponDraft('');
+                      setCouponRefused(false);
+                      void onApplyCoupon('');
+                    }}
+                  >
+                    {t.coupon.remove}
+                  </button>
+                </p>
+              ) : (
+                <div className="shop-co__coupon">
+                  <label className="shop-field">
+                    <span className="shop-field__label">
+                      {t.coupon.placeholder}
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="text"
+                      autoCapitalize="characters"
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={32}
+                      value={couponDraft}
+                      onChange={(event) => {
+                        setCouponDraft(event.target.value.slice(0, 32));
+                        // A recusa some ao digitar: mantê-la faria a frase
+                        // acusar o código NOVO por causa do anterior.
+                        setCouponRefused(false);
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="shop-btn shop-btn--ghost"
+                    disabled={couponBusy || sending || !couponDraft.trim()}
+                    onClick={async () => {
+                      setCouponBusy(true);
+                      setCouponRefused(false);
+                      try {
+                        const ok = await onApplyCoupon(couponDraft.trim());
+                        setCouponRefused(!ok);
+                      } finally {
+                        setCouponBusy(false);
+                      }
+                    }}
+                  >
+                    {couponBusy ? t.coupon.checking : t.coupon.apply}
+                  </button>
+                </div>
+              )}
+              {couponRefused ? (
+                <p className="shop-field__hint" role="alert">
+                  <span className="shop-field__error">{t.coupon.refused}</span>{' '}
+                  {t.coupon.refusedHint}
+                </p>
+              ) : null}
+            </section>
           ) : null}
 
           <section className="shop-co__block">

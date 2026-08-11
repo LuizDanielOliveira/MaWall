@@ -147,6 +147,21 @@ function buildHarness(
       findMany: jest.fn(async () => []),
     },
     integrationExternalRecord: { findFirst: jest.fn(async () => null) },
+    /*
+     * O PREPARO MAXIMO DA FILIAL, lido pela promessa congelada (§A3/F5).
+     *
+     * Sem esta porta no falso, todo caso que cria rota morria em
+     * `Cannot read properties of undefined (reading 'findFirst')` — e o
+     * `isolatedModules` deste `ts-jest` nao acusa nada em compilacao. 40 min e
+     * o `@default` da coluna: a deadline de um pedido imediato deste harness e
+     * `agora + 40 min`, sem termo de rota (o canal nao mede rota).
+     */
+    branchSettings: {
+      // `mockResolvedValue` e nao `async () => x`: um `async` sem `await` dentro
+      // e uma violacao de `require-await`, e o orcamento de lint da casa conta
+      // cada uma. O dublê responde a mesma coisa pelos dois caminhos.
+      findFirst: jest.fn().mockResolvedValue({ publicStorePrepMinutesMax: 40 }),
+    },
     channelOrderLink: {
       findFirst: jest.fn(async () => order?.channelLink ?? null),
     },

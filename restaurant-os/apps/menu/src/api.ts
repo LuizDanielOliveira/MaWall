@@ -235,6 +235,46 @@ export type QuoteRequest = {
    * pelo servidor; invalida ou de outra loja e recusada com 400.
    */
   cartSession?: string;
+  /**
+   * O CUPOM digitado pelo cliente (D1). Cru — o servidor normaliza.
+   *
+   * Ele nao ganha rota propria: entra na cotacao que ja existe e volta DENTRO
+   * do token assinado. Uma rota "validar cupom" anonima seria um oraculo de
+   * enumeracao — bastaria um dicionario para levantar as promocoes da loja.
+   */
+  couponCode?: string;
+  /**
+   * O subtotal da sacola, como ESTA TELA o soma.
+   *
+   * Serve a uma coisa so: o servidor conseguir responder "quanto este cupom
+   * tira?" antes de existir pedido. Nao e dinheiro e nao e obedecido — o
+   * desconto que vale e recalculado no envio, contra o cardapio, item a item.
+   */
+  subtotalCents?: number;
+};
+
+/** A regra do cupom, para a tela recalcular o desconto sem gastar cotacao. */
+export type CouponRule = {
+  type: 'PERCENT' | 'FIXED' | 'FREE_SHIPPING';
+  percentOff: number | null;
+  amountOffCents: number | null;
+  minSubtotalCents: number;
+};
+
+/**
+ * O cupom, como a cotacao o devolve.
+ *
+ * `applied: false` e a resposta de TODA recusa — codigo que nao existe, cupom
+ * vencido, esgotado, fora da modalidade ou sacola abaixo do piso. Nao ha o que
+ * traduzir aqui: a resposta e uma so, de proposito, e a tela mostra uma frase
+ * so. Diferenciar ajudaria exclusivamente quem esta tentando descobrir quais
+ * codigos existem.
+ */
+export type QuotedCoupon = {
+  applied: boolean;
+  code: string | null;
+  discountCents: number;
+  rule: CouponRule | null;
 };
 
 export type Quote = {
@@ -254,8 +294,30 @@ export type Quote = {
     etaMinutes: number | null;
   };
   /**
-   * Token opaco que CONGELA esta cotacao. O pedido manda so ele: taxa e
-   * distancia gravadas no ticket saem daqui, nunca do corpo da requisicao.
+   * O cupom desta cotacao. `null` = nada digitado e nenhuma promocao da casa
+   * aplicavel. `undefined` = a API e anterior a esta frente.
+   */
+  coupon?: QuotedCoupon | null;
+  /**
+   * A conta fechada pelo SERVIDOR — e, junto com ela, a resposta a pergunta
+   * "esta API entende cupom?".
+   *
+   * `subtotalCents` e o ECO do que a tela mandou. Uma API que ainda nao le o
+   * campo devolve zero aqui, e e assim que a tela descobre, sem campo de
+   * versao e sem adivinhacao, que nao deve oferecer o cupom ainda (ver
+   * `serverUnderstandsCoupons`). No dia em que a rota passar a repassar o
+   * subtotal, o campo do cupom acende sozinho — sem novo deploy da loja.
+   */
+  totals?: {
+    subtotalCents: number;
+    feeCents: number;
+    discountCents: number;
+    totalCents: number;
+  };
+  /**
+   * Token opaco que CONGELA esta cotacao. O pedido manda so ele: taxa,
+   * distancia e CUPOM gravados no ticket saem daqui, nunca do corpo da
+   * requisicao.
    */
   quoteToken: string;
 };

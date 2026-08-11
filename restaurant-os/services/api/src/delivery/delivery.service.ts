@@ -32,6 +32,7 @@ import {
 } from '../core-ai/routing/delivery-intel';
 import { courierPayForDelivery, courierPayTotal } from './courier-pay';
 import { measureRouteDistance } from './delivery-distance.service';
+import { computeDeliveryPromise } from './delivery-promise';
 import { RoutingProvider } from './routing-provider';
 import { GeocodingProvider } from './geocoding-provider';
 import { AddressSearchService } from './address-search.service';
@@ -46,7 +47,16 @@ import { BillsService } from '../bills/bills.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
+import {
+  applyDeliveryCancellation,
+  cancelDeliveryWithin,
+  releaseCourierIfIdle,
+  type CancelDeliveryOutcome,
+  type CancelDeliveryReason,
+  type CancelDeliveryScope,
+} from './cancel-delivery-within';
 import type {
+  CancelDeliveryDto,
   CourierSummaryQueryDto,
   CompleteDeliveryDto,
   ConfirmCourierReturnDto,
@@ -68,6 +78,15 @@ const PERMANENT_SETTLEMENT_IDEMPOTENCY_EXPIRY = new Date(
 );
 /** Origem gravada no evento `bill.closed` das contas fechadas na porta. */
 const DELIVERY_CLOSE_SOURCE = 'DeliveryService.completeDelivery';
+
+/**
+ * Preparo maximo assumido quando a filial nunca configurou o dela.
+ *
+ * O MESMO 40 que o storefront usa (`public-order-inbox.service.ts`) e que o
+ * schema traz como default da coluna. Um numero diferente aqui faria a mesma
+ * cozinha prometer dois prazos conforme quem digitou o pedido.
+ */
+const DEFAULT_PREP_MINUTES_MAX = 40;
 
 export interface DeliverySettlementResult {
   ok: true;
@@ -155,9 +174,12 @@ interface DeliveryRow {
   courierId: string | null;
   routeSeq: number | null;
   distanceMeters: number | null;
+  plannedLegMeters: number | null;
   etaMinutes: number | null;
+  plannedEtaMinutes: number | null;
   placedAt: Date;
   promisedAt: Date | null;
+  promisedDeadlineAt: Date | null;
   dispatchedAt: Date | null;
   deliveredAt: Date | null;
   routeGeometry: Prisma.JsonValue;
@@ -273,8 +295,14 @@ export class DeliveryService {
                   ] as [number, number][])
                 : null
             : null;
+        // O ETA do despacho manda; antes dele, o do planejamento (que respeita
+        // a ordem das paradas do entregador); por ultimo, a linha reta. O termo
+        // do meio existe porque o otimizador deixou de escrever em `etaMinutes`
+        // — sem ele, a segunda parada de uma rota voltaria a ser estimada como
+        // se saisse da loja.
         const etaMinutes =
           d.etaMinutes ??
+          d.plannedEtaMinutes ??
           (distanceFromStore == null
             ? null
             : Math.max(1, Math.round(distanceFromStore / 420)));
@@ -305,7 +333,11 @@ export class DeliveryService {
             ? (courierName.get(d.courierId) ?? null)
             : null,
           routeSeq: d.routeSeq,
-          distanceMeters: d.distanceMeters ?? distanceFromStore,
+          // Cobrada, planejada, e so entao a linha reta do mapa. A ordem e a
+          // mesma do relatorio do entregador: a tela e o relatorio nao podem
+          // discordar sobre a distancia da mesma entrega.
+          distanceMeters:
+            d.distanceMeters ?? d.plannedLegMeters ?? distanceFromStore,
           etaMinutes,
           placedAt: d.placedAt.toISOString(),
           promisedAt: d.promisedAt?.toISOString() ?? null,
@@ -335,12 +367,21 @@ export class DeliveryService {
           changeCents: d.changeCents,
           dispatchedAt: d.dispatchedAt ? d.dispatchedAt.toISOString() : null,
           deliveredAt: d.deliveredAt ? d.deliveredAt.toISOString() : null,
+          /*
+           * O PRAZO DA TELA E O PROMETIDO, quando ele existe.
+           *
+           * Derivar do despacho faz a entrega que ficou 40 minutos na bancada
+           * chegar "no prazo" — a Central mostrava verde para o pedido que o
+           * cliente ja tinha ligado cobrando. O fallback continua para as
+           * entregas anteriores a promessa congelada.
+           */
           deadlineAt:
-            d.dispatchedAt && etaMinutes != null
+            d.promisedDeadlineAt?.toISOString() ??
+            (d.dispatchedAt && etaMinutes != null
               ? new Date(
                   d.dispatchedAt.getTime() + etaMinutes * 60_000,
                 ).toISOString()
-              : null,
+              : null),
           channelDriverStatus: d.channelDriverRequest?.status ?? null,
         };
       },
@@ -723,6 +764,11 @@ export class DeliveryService {
             totalCents: true,
             deliveryFeeCents: true,
             distanceMeters: true,
+            // A ida medida por maquina. Entra no relatorio porque, com a
+            // distancia cobrada congelada, ela e a UNICA ida que existe em
+            // pedido nascido sem cotacao previa — sem ela o entregador do
+            // canal do parceiro apareceria com zero km rodado.
+            plannedLegMeters: true,
             assignedAt: true,
             dispatchedAt: true,
             deliveredAt: true,
@@ -730,6 +776,9 @@ export class DeliveryService {
             settledAt: true,
             returnedAt: true,
             etaMinutes: true,
+            // O prazo congelado no aceite. Sem ele a pontualidade compara o
+            // ETA do despacho com ele mesmo.
+            promisedDeadlineAt: true,
             returnDistanceMeters: true,
             totalTravelMeters: true,
             paymentStatus: true,
@@ -815,12 +864,25 @@ export class DeliveryService {
               60_000,
           ),
         );
-      const lateCount = delivered.filter((delivery) =>
-        delivery.dispatchedAt && delivery.etaMinutes != null
-          ? delivery.deliveredAt!.getTime() >
-            delivery.dispatchedAt.getTime() + delivery.etaMinutes * 60_000
-          : false,
-      ).length;
+      /*
+       * ATRASO MEDIDO CONTRA A PROMESSA, quando ela existe.
+       *
+       * O prazo antigo nascia no DESPACHO (`dispatchedAt + etaMinutes`): todo
+       * minuto perdido na cozinha e na bancada sumia da conta, e uma entrega
+       * que ficou 40 minutos parada e saiu voando aparecia como pontual. Pior:
+       * e este numero que alimenta o insight de "concentracao de atrasos", que
+       * aponta o dedo para o entregador que cumpriu a parte dele.
+       *
+       * O fallback legado fica porque toda entrega criada antes desta frente
+       * tem `promisedDeadlineAt` nulo — remover o fallback zeraria o historico
+       * de pontualidade em vez de corrigi-lo.
+       */
+      const lateCount = delivered.filter((delivery) => {
+        const deadline = deliveryDeadline(delivery);
+        return deadline.at
+          ? delivery.deliveredAt!.getTime() > deadline.at.getTime()
+          : false;
+      }).length;
       const payment = paymentsByCourier.get(courier.id) ?? {
         totalCents: 0,
         byMethod: {},
@@ -857,27 +919,29 @@ export class DeliveryService {
         receivedCents: payment.totalCents,
         receivedByMethod: payment.byMethod,
         outboundDistanceMeters: delivered.reduce(
-          (sum, delivery) => sum + (delivery.distanceMeters ?? 0),
+          (sum, delivery) => sum + (outboundDistance(delivery).meters ?? 0),
           0,
         ),
+        /*
+         * DE ONDE VEIO A QUILOMETRAGEM que este relatorio esta somando.
+         *
+         * `CHARGED` significa distancia COBRADA do cliente (pedido do link
+         * publico, congelada na cotacao), nao distancia rodada. E a melhor
+         * aproximacao disponivel enquanto nao houver GPS do entregador, mas
+         * quem vai PAGAR essa pessoa precisa ler isso na tela — descobrir
+         * depois, no acerto, e como a conversa sobre dinheiro azeda.
+         */
+        outboundDistanceSources: distanceSourceTally(delivered),
         returnDistanceMeters: delivered.reduce(
           (sum, delivery) => sum + (delivery.returnDistanceMeters ?? 0),
           0,
         ),
         totalDistanceMeters: delivered.reduce(
-          (sum, delivery) =>
-            sum +
-            (delivery.totalTravelMeters ??
-              (delivery.distanceMeters ?? 0) +
-                (delivery.returnDistanceMeters ?? 0)),
+          (sum, delivery) => sum + travelledMeters(delivery),
           0,
         ),
         distanceMeters: delivered.reduce(
-          (sum, delivery) =>
-            sum +
-            (delivery.totalTravelMeters ??
-              (delivery.distanceMeters ?? 0) +
-                (delivery.returnDistanceMeters ?? 0)),
+          (sum, delivery) => sum + travelledMeters(delivery),
           0,
         ),
         awaitingSettlement: own.filter(
@@ -926,7 +990,10 @@ export class DeliveryService {
                 config,
                 {
                   totalTravelMeters: delivery.totalTravelMeters,
-                  outboundMeters: delivery.distanceMeters,
+                  // Mesma regra do relatorio: cobrada quando existe, planejada
+                  // quando nao. Ler so `distanceMeters` deixaria de pagar o km
+                  // do pedido de canal, que nunca teve cotacao previa.
+                  outboundMeters: outboundDistance(delivery).meters,
                   deliveryFeeCents: delivery.deliveryFeeCents,
                 },
                 faixasDaFilial as never,
@@ -938,6 +1005,8 @@ export class DeliveryService {
         deliveries: delivered.map((delivery) => {
           const ownPayments = paymentsByDelivery.get(delivery.id) ?? [];
           const deliveredAt = delivery.deliveredAt!;
+          const deadline = deliveryDeadline(delivery);
+          const outbound = outboundDistance(delivery);
           const travelMinutes = delivery.dispatchedAt
             ? Math.max(
                 0,
@@ -967,17 +1036,18 @@ export class DeliveryService {
             returnedAt: delivery.returnedAt?.toISOString() ?? null,
             travelMinutes,
             returnMinutes,
-            onTime:
-              delivery.dispatchedAt && delivery.etaMinutes != null
-                ? deliveredAt.getTime() <=
-                  delivery.dispatchedAt.getTime() + delivery.etaMinutes * 60_000
-                : null,
-            outboundMeters: delivery.distanceMeters ?? 0,
+            onTime: deadline.at
+              ? deliveredAt.getTime() <= deadline.at.getTime()
+              : null,
+            // Contra QUE prazo a linha foi julgada. `DISPATCH_ETA` e o legado:
+            // ele nao enxerga o tempo de cozinha, e a tela precisa poder dizer
+            // isso em vez de apresentar os dois como a mesma medida.
+            deadlineSource: deadline.source,
+            deadlineAt: deadline.at?.toISOString() ?? null,
+            outboundMeters: outbound.meters ?? 0,
+            outboundSource: outbound.source,
             returnMeters: delivery.returnDistanceMeters ?? 0,
-            totalMeters:
-              delivery.totalTravelMeters ??
-              (delivery.distanceMeters ?? 0) +
-                (delivery.returnDistanceMeters ?? 0),
+            totalMeters: travelledMeters(delivery),
             paymentStatus: delivery.paymentStatus,
             paymentMethod: delivery.paymentMethod,
             receivedCents: ownPayments.reduce(
@@ -1304,38 +1374,72 @@ export class DeliveryService {
       where: { id: branchId, tenantId },
       select: { latitude: true, longitude: true },
     });
-    let routeData: Prisma.DeliveryOrderUpdateInput = {};
-    if (branch?.latitude != null && branch?.longitude != null) {
-      const origin = { lat: branch.latitude, lng: branch.longitude };
-      const destination = { lat: delivery.latitude, lng: delivery.longitude };
-      const [routes, returnRoutes] = await Promise.all([
-        this.routing.routes(origin, destination),
-        this.routing.routes(destination, origin),
-      ]);
-      const route = routes[routeIndex] ?? routes[0];
-      const returnRoute = returnRoutes[0];
-      if (!route)
-        throw new BadRequestException(
-          'Nenhuma rota disponível para esta entrega',
-        );
-      routeData = {
-        routeGeometry: route.geometry,
-        routeDurationSec: route.durationSec,
-        distanceMeters: route.distanceMeters,
-        routeSource: route.source,
-        routeChoiceIndex: route.index,
-        routeLabel: route.label,
-        routeCongestion: route.congestion,
-        routeComputedAt: new Date(),
-        etaMinutes: Math.max(1, Math.round(route.durationSec / 60)),
-        returnDistanceMeters:
-          returnRoute?.distanceMeters ?? route.distanceMeters,
-        returnRouteDurationSec: returnRoute?.durationSec ?? route.durationSec,
-        totalTravelMeters:
-          route.distanceMeters +
-          (returnRoute?.distanceMeters ?? route.distanceMeters),
-      };
+    /*
+     * DESPACHO CEGO: RECUSADO.
+     *
+     * Este bloco era um `if` sem `else`. Sem coordenada da filial nao ha de
+     * onde medir, entao o update saia gravando apenas `status` e
+     * `dispatchedAt`: a entrega ia para a rua sem geometria, sem ETA, sem
+     * prazo, fora do calculo de atrasadas e com `totalTravelMeters` nulo no
+     * relatorio — ou seja, a entrega que ninguem cobra e que ninguem descobre.
+     * Duas rotas do PROPRIO arquivo (`routeOptions` e `optimizeCourierRoute`)
+     * ja recusam esse caso com esta mesma frase; o despacho era a excecao que
+     * passava, e era justamente a acao que manda gente para a rua.
+     */
+    if (branch?.latitude == null || branch?.longitude == null) {
+      throw new BadRequestException('Filial sem coordenadas de origem');
     }
+    const origin = { lat: branch.latitude, lng: branch.longitude };
+    const destination = { lat: delivery.latitude, lng: delivery.longitude };
+    const [routes, returnRoutes] = await Promise.all([
+      this.routing.routes(origin, destination),
+      this.routing.routes(destination, origin),
+    ]);
+    const route = routes[routeIndex] ?? routes[0];
+    const returnRoute = returnRoutes[0];
+    if (!route)
+      throw new BadRequestException(
+        'Nenhuma rota disponível para esta entrega',
+      );
+    const routeData: Prisma.DeliveryOrderUpdateInput = {
+      routeGeometry: route.geometry,
+      routeDurationSec: route.durationSec,
+      /*
+       * A MEDICAO REAL DA IDA VAI PARA A COLUNA DE PLANEJAMENTO — sempre.
+       *
+       * Com `distanceMeters` travado apos a criacao, este numero (a rota de rua
+       * que o provedor acabou de medir) nao teria coluna nenhuma, e o pedido do
+       * link nunca teria ida medida. `plannedLegMeters` e onde ele mora, e e o
+       * que `courierSummary` soma quando nao ha distancia cobrada.
+       */
+      plannedLegMeters: route.distanceMeters,
+      plannedEtaMinutes: Math.max(1, Math.round(route.durationSec / 60)),
+      /*
+       * `distanceMeters` SO QUANDO ESTA NULA.
+       *
+       * Ela e a distancia COBRADA, congelada na criacao — para o pedido do link
+       * publico e a prova do que o cliente pagou. Sobrescrever aqui destruia
+       * essa prova um clique depois do `assign`, e o efeito so aparecia na
+       * conferencia de taxa, meses adiante, como diferenca em toda entrega
+       * despachada. Nula significa pedido que nasceu sem cotacao previa
+       * (balcao de filial sem coordenada na epoca, canal do parceiro): ai o
+       * despacho e a primeira e unica medicao que existe, e ele preenche.
+       */
+      ...(delivery.distanceMeters == null
+        ? { distanceMeters: route.distanceMeters }
+        : {}),
+      routeSource: route.source,
+      routeChoiceIndex: route.index,
+      routeLabel: route.label,
+      routeCongestion: route.congestion,
+      routeComputedAt: new Date(),
+      etaMinutes: Math.max(1, Math.round(route.durationSec / 60)),
+      returnDistanceMeters: returnRoute?.distanceMeters ?? route.distanceMeters,
+      returnRouteDurationSec: returnRoute?.durationSec ?? route.durationSec,
+      totalTravelMeters:
+        route.distanceMeters +
+        (returnRoute?.distanceMeters ?? route.distanceMeters),
+    };
 
     // O DESPACHO TAMBEM E UMA REIVINDICACAO, porque ele ARMA o predicado da
     // baixa. Entre o guard de status la em cima e esta escrita houve ate duas
@@ -1368,11 +1472,15 @@ export class DeliveryService {
       entityId: deliveryId,
       metadata: {
         courierId: delivery.courierId,
-        routeIndex: routeData.routeChoiceIndex ?? routeIndex,
-        routeSource: routeData.routeSource ?? null,
-        routeLabel: routeData.routeLabel ?? null,
-        outboundMeters: routeData.distanceMeters ?? null,
-        returnMeters: routeData.returnDistanceMeters ?? null,
+        routeIndex: route.index ?? routeIndex,
+        routeSource: route.source,
+        routeLabel: route.label,
+        // O que o provedor MEDIU agora, e nao o que ficou na coluna: quando a
+        // entrega ja tinha distancia cobrada, a coluna nao foi tocada, e um log
+        // que so contasse a escrita esconderia a medicao do despacho.
+        outboundMeters: route.distanceMeters,
+        chargedDistanceKept: delivery.distanceMeters,
+        returnMeters: returnRoute?.distanceMeters ?? route.distanceMeters,
         totalTravelMeters: routeData.totalTravelMeters ?? null,
       },
     });
@@ -1530,33 +1638,16 @@ export class DeliveryService {
 
       const remainingCents = Math.max(0, bill.totalCents - bill.paidCents);
       const prepaid = remainingCents === 0;
-      if (!prepaid && !input.paymentMethod) {
-        throw new BadRequestException(
-          'Informe como o cliente pagou antes de baixar o pedido',
-        );
-      }
-      const tenderedCents = prepaid
-        ? 0
-        : input.paymentMethod === PaymentMethod.CASH
-          ? (input.tenderedCents ?? remainingCents)
-          : remainingCents;
-      if (!prepaid && tenderedCents < remainingCents) {
-        throw new BadRequestException(
-          'O valor recebido não cobre o saldo da entrega',
-        );
-      }
-      if (
-        !prepaid &&
-        input.paymentMethod !== PaymentMethod.CASH &&
-        tenderedCents !== remainingCents
-      ) {
-        throw new BadRequestException(
-          'Troco só pode ser registrado em pagamento em dinheiro',
-        );
-      }
-      const changeCents = prepaid
-        ? 0
-        : Math.max(0, tenderedCents - remainingCents);
+      const parts = prepaid ? [] : settlementParts(input, remainingCents);
+
+      const tenderedCents = parts.reduce(
+        (sum, part) => sum + part.tenderedCents,
+        0,
+      );
+      const changeCents = parts.reduce(
+        (sum, part) => sum + part.changeCents,
+        0,
+      );
 
       let cashRegisterId: string | null = null;
       let paymentId: string | null = null;
@@ -1575,24 +1666,45 @@ export class DeliveryService {
           );
         }
         cashRegisterId = openCashRegister.id;
-        const payment = await tx.externalPaymentRecord.create({
-          data: {
-            tenantId,
-            branchId,
-            billId: bill.id,
-            idempotencyKeyId,
-            cashRegisterId: openCashRegister.id,
-            method: input.paymentMethod!,
-            amountCents: remainingCents,
-            tenderedCents,
-            changeCents,
-            note:
-              input.proofNote?.trim() || `Recebido na entrega ${delivery.code}`,
-            createdBy: actorId,
-          },
-          select: { id: true },
-        });
-        paymentId = payment.id;
+        /*
+         * UM REGISTRO POR PARCELA, na MESMA transacao ja travada.
+         *
+         * "Metade PIX, metade dinheiro" nao tinha representacao: o DTO tinha um
+         * metodo escalar e a baixa exigia que ele cobrisse o saldo inteiro. A
+         * saida de campo era fechar a conta por outro caminho e deixar a
+         * entrega inconsistente — a venda aparecia no caixa e a corrida ficava
+         * em `awaitingSettlement` para sempre.
+         *
+         * SO A PRIMEIRA PARCELA CARREGA A CHAVE DE IDEMPOTENCIA. Nao e
+         * descuido: `ExternalPaymentRecord` tem unique
+         * `[tenantId, branchId, idempotencyKeyId]`, entao duas parcelas com a
+         * mesma chave sao fisicamente impossiveis sem afrouxar um unique que
+         * protege TODOS os outros caminhos de pagamento do sistema. O que amarra
+         * as parcelas umas as outras e a transacao: ou entram todas, ou nao
+         * entra nenhuma. A recuperacao do retry acha a primeira e a confere
+         * contra `settlementPaymentId` da entrega.
+         */
+        for (const [index, part] of parts.entries()) {
+          const payment = await tx.externalPaymentRecord.create({
+            data: {
+              tenantId,
+              branchId,
+              billId: bill.id,
+              idempotencyKeyId: index === 0 ? idempotencyKeyId : null,
+              cashRegisterId: openCashRegister.id,
+              method: part.method,
+              amountCents: part.amountCents,
+              tenderedCents: part.tenderedCents,
+              changeCents: part.changeCents,
+              note:
+                input.proofNote?.trim() ||
+                `Recebido na entrega ${delivery.code}`,
+              createdBy: actorId,
+            },
+            select: { id: true },
+          });
+          paymentId = paymentId ?? payment.id;
+        }
       }
 
       // 3. FECHAMENTO PELO CAMINHO CANÔNICO. Um `tx.bill.update` aqui fecharia
@@ -1625,7 +1737,11 @@ export class DeliveryService {
         where: { id: deliveryId },
         data: {
           paymentStatus: prepaid ? 'PREPAID' : 'PAID_AT_DOOR',
-          paymentMethod: prepaid ? null : input.paymentMethod,
+          // Uma parcela, um metodo. Em pagamento dividido a coluna fica nula de
+          // proposito: escolher um dos dois nomearia como forma de pagamento da
+          // entrega algo que cobriu metade dela. As parcelas inteiras estao nos
+          // `ExternalPaymentRecord`, que e onde o caixa le.
+          paymentMethod: parts.length === 1 ? parts[0].method : null,
           amountReceivedCents: prepaid ? 0 : remainingCents,
           changeCents,
           settlementPaymentId: paymentId,
@@ -1640,6 +1756,7 @@ export class DeliveryService {
         tenderedCents,
         changeCents,
         cashRegisterId,
+        parts,
       };
     });
 
@@ -1653,7 +1770,14 @@ export class DeliveryService {
       metadata: {
         courierId: settlement.settled.courierId,
         paymentStatus: settlement.prepaid ? 'PREPAID' : 'PAID_AT_DOOR',
-        paymentMethod: input.paymentMethod ?? null,
+        // As parcelas INTEIRAS no diario: numa baixa dividida, um metodo
+        // escalar aqui esconderia metade do dinheiro de quem for auditar.
+        payments: settlement.parts.map((part) => ({
+          method: part.method,
+          amountCents: part.amountCents,
+          tenderedCents: part.tenderedCents,
+          changeCents: part.changeCents,
+        })),
         receivedCents: settlement.prepaid ? 0 : settlement.remainingCents,
         tenderedCents: settlement.tenderedCents,
         changeCents: settlement.changeCents,
@@ -1776,28 +1900,17 @@ export class DeliveryService {
     });
 
     if (delivery.courierId) {
-      // `tenantId`/`branchId` aqui nao e paranoia com UUID: e a disciplina que
-      // TODAS as outras consultas deste arquivo seguem, e a decisao que esta
-      // contagem toma e sobre disponibilidade de uma pessoa. Consulta que
-      // decide sobre gente nao deve ser a excecao do arquivo.
-      const remaining = await this.prisma.deliveryOrder.count({
-        where: {
-          tenantId,
-          branchId,
-          courierId: delivery.courierId,
-          id: { not: deliveryId },
-          OR: [
-            { status: { in: ['ASSIGNED', 'DISPATCHED'] } },
-            { status: 'DELIVERED', returnedAt: null },
-          ],
-        },
-      });
-      if (remaining === 0) {
-        await this.prisma.courier.update({
-          where: { id: delivery.courierId },
-          data: { status: 'AVAILABLE' },
-        });
-      }
+      // A MESMA regra do cancelamento e da desatribuicao, escrita uma vez so:
+      // so volta a `AVAILABLE` quem nao tem outra entrega ativa nem retorno
+      // pendente. Duas copias divergiriam na primeira mudanca, e a divergencia
+      // apareceria como entregador "disponivel" com entrega na mao.
+      await releaseCourierIfIdle(
+        this.prisma,
+        tenantId,
+        branchId,
+        delivery.courierId,
+        deliveryId,
+      );
     }
 
     await this.audit.create({
@@ -1824,6 +1937,293 @@ export class DeliveryService {
       returnMeters,
       totalTravelMeters,
     };
+  }
+
+  /**
+   * CANCELAR A CORRIDA — a saida que nao existia.
+   *
+   * `DeliveryStatus.CANCELLED` estava no enum desde sempre e nao tinha UM
+   * escritor em `src`. Cliente desiste, endereco nao existe, moto quebra: a
+   * entrega ficava em `stats.pending` e em `awaitingSettlement` para sempre, e a
+   * unica saida era a baixa — que EXIGE receber dinheiro e fechar a conta. Nao
+   * existia "entrega que voltou com a mercadoria". O proprio codigo do parceiro
+   * mandava o operador "tirar a atribuicao antes de chamar o entregador do
+   * iFood": uma instrucao que a API nao permitia cumprir.
+   *
+   * A REGRA DE DINHEIRO E O QUE TORNA ISTO SEGURO (K4 do plano, metade de C3).
+   * Cancelar uma entrega cuja conta JA RECEBEU dinheiro seria um caminho novo
+   * para dinheiro sumir: a corrida sai da lista, o pagamento fica na conta e
+   * ninguem devolve nada ao cliente. Devolver dinheiro tem caminho canonico
+   * proprio (estorno da conta, com permissao propria, motivo, chave de
+   * idempotencia e vinculo ao pagamento original) e ele NAO pode ser
+   * reimplementado aqui. Entao a porta fecha com instrucao, em vez de abrir um
+   * segundo caminho.
+   *
+   * O QUE ELE NAO FAZ: nao cancela o pedido nem a conta. A mercadoria voltou,
+   * mas quem decide o destino da venda e o modulo de pedidos — e a propagacao
+   * na direcao contraria (pedido cancelado derruba a corrida) tem porta propria
+   * em `cancelDeliveryForOrderWithin`.
+   */
+  async cancelDelivery(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+    input: CancelDeliveryDto,
+    actorId?: string,
+  ) {
+    const reason = input.reason.trim();
+    const [delivery, partnerDriver] = await Promise.all([
+      this.find(tenantId, branchId, deliveryId),
+      // Mesma exclusao mutua da atribuicao: com entregador do parceiro a
+      // caminho, cancelar so a corrida da casa deixaria uma moto contratada
+      // indo para um endereco que a loja acabou de desistir de atender — e a
+      // casa pagando por ela.
+      this.prisma.channelDriverRequest.findFirst({
+        where: {
+          tenantId,
+          branchId,
+          deliveryOrderId: deliveryId,
+          status: { in: ['REQUESTED', 'ASSIGNED'] },
+        },
+        select: { status: true },
+      }),
+    ]);
+
+    if (delivery.status === 'CANCELLED') {
+      // Segundo clique (ou segundo tablet): a transicao ja aconteceu uma vez.
+      // Recusar aqui obrigaria o operador a recarregar para descobrir que deu
+      // certo.
+      return {
+        ok: true as const,
+        deliveryId,
+        cancelledAt: delivery.cancelledAt?.toISOString() ?? null,
+        courierReleased: false,
+        billStillOpen: null as boolean | null,
+      };
+    }
+    if (delivery.settledAt || delivery.status === 'DELIVERED') {
+      throw new ConflictException({
+        code: 'DELIVERY_ALREADY_SETTLED',
+        message:
+          'Esta entrega já foi baixada. Devolver o dinheiro é estorno da conta, no caixa — cancelar aqui não desfaria o recebimento.',
+      });
+    }
+    if (partnerDriver) {
+      throw new ConflictException({
+        code: 'DELIVERY_PARTNER_DRIVER_LIVE',
+        message:
+          'Esta entrega tem entregador do iFood em andamento. Cancele o entregador do parceiro antes de cancelar a entrega.',
+      });
+    }
+
+    /*
+     * O DINHEIRO QUE JA ENTROU MANDA NA DECISAO.
+     *
+     * `paidCents > 0` numa conta que ainda nao foi estornada significa que o
+     * cliente pagou (PIX antecipado do link publico, pagamento no caixa antes
+     * da saida). Sem esta porta, "cancelar" seria a forma mais rapida de fazer
+     * um pagamento perder o dono.
+     */
+    const bill = delivery.orderId
+      ? await this.prisma.bill.findFirst({
+          where: { tenantId, branchId, orderId: delivery.orderId },
+          select: { id: true, status: true, paidCents: true, totalCents: true },
+        })
+      : null;
+    if (bill && bill.paidCents > 0) {
+      throw new ConflictException({
+        code: 'DELIVERY_CANCEL_REQUIRES_REFUND',
+        message:
+          'Esta entrega já tem pagamento registrado. Estorne o pagamento na conta (caixa) antes de cancelar — a entrega volta com a mercadoria, o dinheiro volta pelo caixa.',
+        billId: bill.id,
+        paidCents: bill.paidCents,
+      });
+    }
+
+    const cancelledAt = new Date();
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const applied = await applyDeliveryCancellation(tx, {
+        tenantId,
+        branchId,
+        deliveryId,
+        courierId: delivery.courierId,
+        reason,
+        cancelledById: actorId ?? null,
+        cancelledAt,
+      });
+      if (!applied.cancelled) {
+        throw new ConflictException(
+          'Esta entrega mudou de estado durante o cancelamento. Recarregue a Central de Rotas.',
+        );
+      }
+      return applied;
+    });
+
+    await this.audit.create({
+      tenantId,
+      branchId,
+      userId: actorId,
+      action: 'delivery.cancelled',
+      entity: 'DeliveryOrder',
+      entityId: deliveryId,
+      metadata: {
+        reason,
+        previousStatus: delivery.status,
+        courierId: delivery.courierId,
+        courierReleased: outcome.courierReleased,
+        billId: bill?.id ?? null,
+      },
+    });
+    this.announce(tenantId, branchId, deliveryId, 'cancel');
+    return {
+      ok: true as const,
+      deliveryId,
+      cancelledAt: cancelledAt.toISOString(),
+      courierReleased: outcome.courierReleased,
+      // A conta segue viva: a venda pode ser refeita, transferida ou cancelada
+      // em Pedidos. A tela precisa dizer isso, senao o operador cancela a
+      // corrida e o pedido fica aberto no caixa ate o fechamento do turno.
+      billStillOpen: bill ? bill.status !== BillStatus.CLOSED : null,
+    };
+  }
+
+  /**
+   * TIRAR O ENTREGADOR — rota irma do cancelamento.
+   *
+   * Nao da para reaproveitar `assign` com nulo: `AssignDeliveryDto.courierId` e
+   * `@IsNotEmpty`. E sem esta porta, "entregador furou o turno" e "moto quebrou
+   * no meio da rota" nao tinham gesto nenhum: a entrega ficava presa naquele
+   * nome ate ser baixada.
+   *
+   * VOLTA PARA `PENDING`, E NAO PARA `ASSIGNED`. Uma entrega ASSIGNED com
+   * `courierId` nulo desaparece da unica lista que o operador olha (a de
+   * pendentes) e continua aceitando despacho — a Central mandaria para a rua
+   * uma entrega que ninguem esta levando. `PENDING` e a verdade: ela esta
+   * esperando alguem.
+   *
+   * A GEOMETRIA JA CALCULADA FICA. Origem e destino nao mudaram; recalcular
+   * rota a cada troca de entregador so gastaria cota do roteirizador para
+   * chegar ao mesmo desenho.
+   */
+  async unassign(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+    actorId?: string,
+  ) {
+    const delivery = await this.find(tenantId, branchId, deliveryId);
+    if (delivery.status !== 'ASSIGNED' && delivery.status !== 'DISPATCHED') {
+      throw new BadRequestException(
+        'Só dá para tirar o entregador de uma entrega atribuída ou despachada',
+      );
+    }
+
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const released = await tx.deliveryOrder.updateMany({
+        where: {
+          id: deliveryId,
+          tenantId,
+          branchId,
+          status: { in: ['ASSIGNED', 'DISPATCHED'] },
+        },
+        data: {
+          status: 'PENDING',
+          courierId: null,
+          assignedAt: null,
+          dispatchedAt: null,
+          routeSeq: null,
+        },
+      });
+      if (released.count !== 1) {
+        throw new ConflictException(
+          'Esta entrega mudou de estado enquanto o entregador era retirado. Recarregue a Central de Rotas.',
+        );
+      }
+      const courierReleased = delivery.courierId
+        ? await releaseCourierIfIdle(
+            tx,
+            tenantId,
+            branchId,
+            delivery.courierId,
+            deliveryId,
+          )
+        : false;
+      return { courierReleased };
+    });
+
+    await this.audit.create({
+      tenantId,
+      branchId,
+      userId: actorId,
+      action: 'delivery.unassigned',
+      entity: 'DeliveryOrder',
+      entityId: deliveryId,
+      metadata: {
+        previousStatus: delivery.status,
+        courierId: delivery.courierId,
+        courierReleased: outcome.courierReleased,
+      },
+    });
+    this.announce(tenantId, branchId, deliveryId, 'unassign');
+    return {
+      ok: true as const,
+      deliveryId,
+      status: 'PENDING' as const,
+      courierReleased: outcome.courierReleased,
+    };
+  }
+
+  /**
+   * PROPAGACAO: o pedido interno foi cancelado, a corrida cai junto — NA MESMA
+   * TRANSACAO de quem cancelou (C3(c) do plano do link publico).
+   *
+   * Recebe o `tx` do chamador de proposito: um cancelamento de pedido que
+   * commita e SO DEPOIS derruba a corrida deixa uma janela em que a comida esta
+   * cancelada e o entregador ainda esta a caminho do cliente. Se a transacao do
+   * pedido reverter, este cancelamento reverte junto.
+   *
+   * Devolve `null` quando nao ha o que cancelar (pedido sem corrida, ou corrida
+   * ja cancelada) e LANCA quando a corrida ja foi baixada — porque ai o
+   * cancelamento do pedido esta mexendo com dinheiro recebido e mercadoria
+   * entregue, e isso precisa parar a transacao inteira, nao virar aviso.
+   *
+   * A BUSCA E POR `orderId` porque quem propaga e o cancelamento do PEDIDO, e
+   * ele nao conhece o id da corrida.
+   *
+   * `cancelledById` aceita `null` porque nem todo cancelamento tem humano: a
+   * propagacao vinda do canal do parceiro nao tem operador da casa. O motivo,
+   * esse, e sempre obrigatorio — e ele que explica a corrida que sumiu.
+   *
+   * O aviso de tempo real NAO sai daqui: ele tem de sair depois do commit do
+   * chamador. Use `announceDeliveryUpdated` logo apos commitar.
+   *
+   * A IMPLEMENTACAO MORA EM `cancel-delivery-within.ts`, como funcao. Quem
+   * cancela pedido e `OrdersService`; quem cancela pedido de canal e
+   * `IntegrationSyncService`. Nenhum dos dois pode injetar este servico:
+   * `DeliveryModule` ja importa `OrdersModule`, e a seta de volta fecharia um
+   * ciclo. Como a operacao e pura em relacao ao servico — so mexe no `tx` do
+   * chamador —, a funcao atende os tres sem `forwardRef` e sem uma segunda
+   * implementacao, que e o que o §8.2/K4 proibe.
+   */
+  cancelDeliveryWithin(
+    tx: Prisma.TransactionClient,
+    scope: CancelDeliveryScope,
+    motivo: CancelDeliveryReason,
+  ): Promise<CancelDeliveryOutcome | null> {
+    return cancelDeliveryWithin(tx, scope, motivo);
+  }
+
+  /**
+   * O aviso da Central para quem cancelou dentro da PROPRIA transacao (a
+   * propagacao acima). Publico porque o commit e de quem chamou: so ele sabe
+   * quando o fato passou a existir para os outros tablets.
+   */
+  announceDeliveryUpdated(
+    tenantId: string,
+    branchId: string,
+    deliveryId: string,
+  ) {
+    this.announce(tenantId, branchId, deliveryId, 'cancel');
   }
 
   /** Otimiza (e PERSISTE) a rota do entregador: sequência + distância + ETA. */
@@ -1858,15 +2258,31 @@ export class DeliveryService {
       stops.map((s) => ({ id: s.id, lat: s.latitude, lng: s.longitude })),
     );
 
-    // Persiste a sequência/ETA/distância por entrega.
+    /*
+     * PLANEJAMENTO GRAVA EM COLUNA DE PLANEJAMENTO.
+     *
+     * Isto aqui gravava `distanceMeters` e `etaMinutes` — as colunas do que foi
+     * COBRADO e do que foi MEDIDO no despacho — com haversine puro, sem
+     * condicao nenhuma sobre o valor anterior. O pedido do link publico chega
+     * com a distancia da rota real congelada na criacao (foi ela que sustentou
+     * a taxa que o cliente pagou), e o primeiro clique de "atribuir" a
+     * substituia por uma linha reta. A prova do preco morria em silencio, e o
+     * resumo do entregador passava a somar a linha reta como quilometragem
+     * rodada.
+     *
+     * Por que o otimizador nao preenche `distanceMeters` nem quando ela esta
+     * nula: quem mede de verdade e o despacho (rota de rua, com o provedor).
+     * Deixar a haversine entrar primeiro congelaria o numero PIOR para sempre,
+     * porque depois de preenchida a coluna nao aceita mais escrita.
+     */
     await this.prisma.$transaction(
       route.legs.map((leg, i) =>
         this.prisma.deliveryOrder.update({
           where: { id: leg.id },
           data: {
             routeSeq: i + 1,
-            distanceMeters: leg.legMeters,
-            etaMinutes: leg.etaMinutes,
+            plannedLegMeters: leg.legMeters,
+            plannedEtaMinutes: leg.etaMinutes,
           },
         }),
       ),
@@ -1962,7 +2378,16 @@ export class DeliveryService {
     // Taxa de entrega pela ZONA (distância real da loja até o endereço).
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, tenantId },
-      select: { latitude: true, longitude: true, deliveryConfig: true },
+      select: {
+        latitude: true,
+        longitude: true,
+        deliveryConfig: true,
+        // O preparo maximo declarado pela filial e o primeiro termo da promessa
+        // (ver `delivery-promise.ts`). E o MESMO numero que a loja publica no
+        // link: dois numeros de preparo para a mesma cozinha seriam duas
+        // promessas para a mesma comida.
+        settings: { select: { publicStorePrepMinutesMax: true } },
+      },
     });
 
     // Ponto confirmado na tela vence o geocoding: o que o operador viu no mapa
@@ -1987,6 +2412,8 @@ export class DeliveryService {
     const cfg = normalizeConfig(branch?.deliveryConfig);
     let deliveryFeeCents: number | null = null;
     let distanceMeters: number | null = null;
+    /** Minutos de rota medidos — `null` quando nao houve medicao nenhuma. */
+    let routeEtaMinutes: number | null = null;
     if (branch?.latitude != null && branch?.longitude != null) {
       /*
        * A MESMA MEDICAO QUE O CLIENTE VIU NO LINK — e a mesma que a cotacao
@@ -2002,6 +2429,7 @@ export class DeliveryService {
         { lat: geo.lat, lng: geo.lng },
       );
       distanceMeters = measured.distanceMeters;
+      routeEtaMinutes = measured.etaMinutes;
       const q = feeForDistance(distanceMeters / 1000, cfg);
       if (q.outOfRange && !input.outOfRangeReason) {
         throw new BadRequestException(
@@ -2044,6 +2472,29 @@ export class DeliveryService {
       );
     }
 
+    /*
+     * A PROMESSA NASCE COM A ENTREGA, e nao no despacho.
+     *
+     * Ate aqui `promisedDeadlineAt` tinha coluna, indice e dois leitores
+     * (`impact-metrics` e `impact-aggregation`) — e nenhum escritor. Sem ela, a
+     * pontualidade e medida como `deliveredAt > dispatchedAt + etaMinutes`: o
+     * relogio so comeca quando a moto sai, e o tempo da cozinha desaparece da
+     * conta. Congelar aqui e o que faz "atrasado" significar atrasado para o
+     * CLIENTE, que e quem esperou.
+     *
+     * `promisedAt` fica de fora de proposito: naquela coluna, `null` significa
+     * "pedido imediato" e um valor significa hora AGENDADA (e o que o canal do
+     * parceiro grava). Repetir `placedAt` ali nao acrescenta informacao e
+     * destruiria a unica forma de distinguir o pedido de agora do pedido de
+     * amanha as 20h. A explicacao inteira esta em `delivery-promise.ts`.
+     */
+    const promise = computeDeliveryPromise({
+      baseInstant: new Date(),
+      prepMinutesMax:
+        branch?.settings?.publicStorePrepMinutesMax ?? DEFAULT_PREP_MINUTES_MAX,
+      routeEtaMinutes,
+    });
+
     const { extension } = await this.directOrders.create(
       user,
       {
@@ -2082,6 +2533,7 @@ export class DeliveryService {
             totalCents: order.totalCents,
             deliveryFeeCents,
             distanceMeters,
+            promisedDeadlineAt: promise.promisedDeadlineAt,
             status: 'PENDING',
           },
           select: {
@@ -2345,7 +2797,8 @@ export class DeliveryService {
     tenantId: string,
     branchId: string,
     deliveryId: string,
-    transition: 'assign' | 'dispatch' | 'settle' | 'return',
+    transition:
+      'assign' | 'unassign' | 'dispatch' | 'settle' | 'return' | 'cancel',
   ) {
     try {
       this.realtime.emitToBranch(tenantId, branchId, 'delivery.updated', {
@@ -2435,6 +2888,199 @@ function startOfDay(now: Date): Date {
   const d = new Date(now);
   d.setHours(0, 0, 0, 0);
   return d;
+}
+
+/** Uma forma de pagamento da baixa, ja conferida contra o saldo. */
+interface SettlementPart {
+  method: PaymentMethod;
+  amountCents: number;
+  tenderedCents: number;
+  changeCents: number;
+}
+
+/**
+ * O QUE O CLIENTE PAGOU NA PORTA, EM ATE N FORMAS — conferido antes de virar
+ * dinheiro no caixa.
+ *
+ * O caso comum "metade no PIX, metade em dinheiro" nao tinha representacao: o
+ * DTO tinha um metodo escalar e a baixa exigia que ele cobrisse o saldo
+ * inteiro. Quem estava na porta fechava a conta por outro caminho e a entrega
+ * ficava inconsistente — venda no caixa, corrida em `awaitingSettlement` para
+ * sempre.
+ *
+ * A CONTA E FECHADA, E NAO "PELO MENOS". A soma das parcelas tem de dar
+ * EXATAMENTE o saldo: o excedente em dinheiro e troco e viaja em
+ * `tenderedCents`, que e o campo que diz quanto o cliente entregou na mao.
+ * Aceitar soma maior faria uma nota de R$ 50 num saldo de R$ 43 virar
+ * recebimento de R$ 50 no fechamento do caixa, e a diferenca so apareceria na
+ * conferencia da gaveta.
+ *
+ * Funcao pura de proposito: e conta de dinheiro, e conta de dinheiro precisa
+ * ser exercitavel sem transacao, sem caixa aberto e sem banco.
+ */
+function settlementParts(
+  input: CompleteDeliveryDto,
+  remainingCents: number,
+): SettlementPart[] {
+  const declared = input.payments?.length
+    ? input.payments.map((part) => ({
+        method: part.method,
+        amountCents: part.amountCents,
+        // Sem `tenderedCents` declarado, o cliente entregou exatamente a
+        // parcela — nao ha troco a calcular.
+        tenderedCents: part.tenderedCents ?? part.amountCents,
+      }))
+    : input.paymentMethod
+      ? [
+          {
+            method: input.paymentMethod,
+            amountCents: remainingCents,
+            // Compatibilidade com o campo escalar: fora do dinheiro, o
+            // recebido e o saldo, e `tenderedCents` do corpo e ignorado como
+            // sempre foi.
+            tenderedCents:
+              input.paymentMethod === PaymentMethod.CASH
+                ? (input.tenderedCents ?? remainingCents)
+                : remainingCents,
+          },
+        ]
+      : [];
+
+  if (declared.length === 0) {
+    throw new BadRequestException(
+      'Informe como o cliente pagou antes de baixar o pedido',
+    );
+  }
+
+  const parts: SettlementPart[] = declared.map((part) => {
+    if (part.amountCents <= 0) {
+      throw new BadRequestException(
+        'Cada forma de pagamento precisa de um valor maior que zero',
+      );
+    }
+    if (part.tenderedCents < part.amountCents) {
+      throw new BadRequestException(
+        'O valor recebido não cobre o saldo da entrega',
+      );
+    }
+    if (
+      part.method !== PaymentMethod.CASH &&
+      part.tenderedCents !== part.amountCents
+    ) {
+      throw new BadRequestException(
+        'Troco só pode ser registrado em pagamento em dinheiro',
+      );
+    }
+    return {
+      method: part.method,
+      amountCents: part.amountCents,
+      tenderedCents: part.tenderedCents,
+      changeCents: part.tenderedCents - part.amountCents,
+    };
+  });
+
+  const total = parts.reduce((sum, part) => sum + part.amountCents, 0);
+  if (total < remainingCents) {
+    throw new BadRequestException(
+      'O valor recebido não cobre o saldo da entrega',
+    );
+  }
+  if (total > remainingCents) {
+    throw new BadRequestException(
+      'A soma das formas de pagamento passa do saldo da entrega. O que sobra em dinheiro é troco: informe o valor entregue pelo cliente.',
+    );
+  }
+  return parts;
+}
+
+/** Ida cobrada, ida planejada, e nada medido — nesta ordem de preferencia. */
+type OutboundSource = 'CHARGED' | 'PLANNED' | null;
+
+interface DistanceColumns {
+  distanceMeters: number | null;
+  plannedLegMeters: number | null;
+}
+
+/**
+ * A IDA DESTA ENTREGA, E DE ONDE O NUMERO VEIO.
+ *
+ * `distanceMeters` e a distancia COBRADA, congelada na criacao; ela existe em
+ * todo pedido que passou por cotacao (link publico e balcao). `plannedLegMeters`
+ * e a ultima perna medida por maquina — otimizador ou despacho — e e a unica
+ * que existe em pedido nascido sem cotacao (canal do parceiro, filial que ainda
+ * nao tinha coordenada).
+ *
+ * A origem viaja junto de proposito. Somar as duas como se fossem a mesma coisa
+ * e o que faz a quilometragem do turno parecer medida quando parte dela e
+ * preco. Quem paga o entregador precisa ver a diferenca na tela, e nao
+ * descobri-la no acerto do mes.
+ */
+function outboundDistance(delivery: DistanceColumns): {
+  meters: number | null;
+  source: OutboundSource;
+} {
+  if (delivery.distanceMeters != null) {
+    return { meters: delivery.distanceMeters, source: 'CHARGED' };
+  }
+  if (delivery.plannedLegMeters != null) {
+    return { meters: delivery.plannedLegMeters, source: 'PLANNED' };
+  }
+  return { meters: null, source: null };
+}
+
+/** Ida + volta, com o total real do despacho na frente quando ele existe. */
+function travelledMeters(
+  delivery: DistanceColumns & {
+    totalTravelMeters: number | null;
+    returnDistanceMeters: number | null;
+  },
+): number {
+  return (
+    delivery.totalTravelMeters ??
+    (outboundDistance(delivery).meters ?? 0) +
+      (delivery.returnDistanceMeters ?? 0)
+  );
+}
+
+/** Quantas entregas do periodo sustentam o total com cada tipo de numero. */
+function distanceSourceTally(deliveries: readonly DistanceColumns[]) {
+  const tally = { charged: 0, planned: 0, unmeasured: 0 };
+  for (const delivery of deliveries) {
+    const source = outboundDistance(delivery).source;
+    if (source === 'CHARGED') tally.charged += 1;
+    else if (source === 'PLANNED') tally.planned += 1;
+    else tally.unmeasured += 1;
+  }
+  return tally;
+}
+
+/**
+ * O PRAZO CONTRA O QUAL A ENTREGA E JULGADA.
+ *
+ * `promisedDeadlineAt` e a promessa congelada no momento em que a loja assumiu
+ * o pedido — inclui a cozinha. O legado (`dispatchedAt + etaMinutes`) so comeca
+ * a contar quando a moto sai, entao ele mede o ETA do despacho contra ele
+ * mesmo: uma entrega parada 40 minutos na bancada aparece pontual. O fallback
+ * continua existindo porque toda entrega anterior a esta frente tem a promessa
+ * nula, e apagar o historico nao e corrigi-lo.
+ */
+function deliveryDeadline(delivery: {
+  promisedDeadlineAt: Date | null;
+  dispatchedAt: Date | null;
+  etaMinutes: number | null;
+}): { at: Date | null; source: 'PROMISE' | 'DISPATCH_ETA' | null } {
+  if (delivery.promisedDeadlineAt) {
+    return { at: delivery.promisedDeadlineAt, source: 'PROMISE' };
+  }
+  if (delivery.dispatchedAt && delivery.etaMinutes != null) {
+    return {
+      at: new Date(
+        delivery.dispatchedAt.getTime() + delivery.etaMinutes * 60_000,
+      ),
+      source: 'DISPATCH_ETA',
+    };
+  }
+  return { at: null, source: null };
 }
 
 function formatDeliveryMoney(cents: number): string {

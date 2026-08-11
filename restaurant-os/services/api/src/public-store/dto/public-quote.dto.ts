@@ -1,5 +1,7 @@
 import { Type } from 'class-transformer';
 import {
+  IsIn,
+  IsInt,
   IsLatitude,
   IsLongitude,
   IsNumber,
@@ -8,6 +10,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -62,14 +65,79 @@ export class PublicQuoteDto {
   @MaxLength(4096)
   cartSession?: string;
 
-  /** 8 digitos. Com ou sem hifen: `normalizePostalCode` limpa. */
+  /**
+   * A MODALIDADE desta cotacao (D1).
+   *
+   * Ausente significa `DELIVERY` — que e o que toda tela existente pede hoje, e
+   * por isso a ausencia nao pode significar outra coisa. Ele existe para a
+   * RETIRADA conseguir cotar: quem busca no balcao tambem digita cupom, e sem
+   * esta chave a unica forma de precificar um desconto de retirada seria pedir
+   * um CEP que ninguem vai usar.
+   *
+   * A consequencia de porta (§3 do plano) e vinculante: com `PICKUP` a rota NAO
+   * pode gastar geocoder nem consumir o teto agregado da filial — preview de
+   * retirada nao custa dinheiro de terceiro e nao pode gastar a cota de quem
+   * esta cotando entrega de verdade.
+   */
+  @IsOptional()
+  @IsIn(['PICKUP', 'DELIVERY'])
+  fulfillment?: 'PICKUP' | 'DELIVERY';
+
+  /**
+   * 8 digitos. Com ou sem hifen: `normalizePostalCode` limpa.
+   *
+   * Exigido em toda cotacao de ENTREGA e dispensado na de retirada. A condicao
+   * e explicita em vez de `@IsOptional` solto: uma cotacao de entrega sem CEP
+   * passaria pela validacao e falharia la dentro, com uma mensagem sobre
+   * geocodificacao para um cliente que so esqueceu de digitar o CEP.
+   */
+  @ValidateIf((dto: PublicQuoteDto) => dto.fulfillment !== 'PICKUP')
   @IsString()
   @MaxLength(16)
   postalCode!: string;
 
+  @ValidateIf((dto: PublicQuoteDto) => dto.fulfillment !== 'PICKUP')
   @IsString()
   @MaxLength(12)
   number!: string;
+
+  /**
+   * O CODIGO DIGITADO PELO CLIENTE. Cru — `normalizeCouponCode` limpa.
+   *
+   * O que ele NAO e: dinheiro. O cliente informa um codigo e o servidor decide
+   * quanto ele vale, do mesmo jeito que o cliente informa um endereco e o
+   * servidor decide quanto custa levar ate la. O valor sai daqui dentro do
+   * token assinado e o `POST /orders` nao aceita desconto pelo corpo.
+   *
+   * 32 e folgado de proposito para um codigo promocional; o teto existe para
+   * limitar o que atravessa a fronteira, nao para validar o formato — validar
+   * formato aqui devolveria 400 para codigo malformado e 200 para codigo
+   * inexistente, que e exatamente a distincao que esta frente nao pode dar.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  couponCode?: string;
+
+  /**
+   * O SUBTOTAL DA SACOLA COMO A TELA A SOMA. Previsao, nunca dinheiro.
+   *
+   * O servidor precisa dele para responder "quanto este cupom tira?" ANTES de
+   * existir pedido — e nao ha pedido nenhum numa cotacao. O numero nao e
+   * confiavel e nao precisa ser: nada e gravado aqui, e o desconto que vale e
+   * recalculado no envio contra o cardapio, item a item. Quem informar um
+   * subtotal inflado consegue exatamente uma coisa: uma previsao errada na
+   * propria tela.
+   *
+   * O teto acompanha o do pedido (`publicOrderMaxTotalCents` chega a milhoes de
+   * centavos nas lojas grandes); 100 milhoes e o ponto em que o numero deixa de
+   * ser uma sacola e passa a ser um teste de estouro.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100_000_000)
+  subtotalCents?: number;
 
   @IsOptional()
   @IsString()

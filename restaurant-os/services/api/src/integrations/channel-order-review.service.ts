@@ -25,6 +25,13 @@ import {
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { AddressSearchService } from '../delivery/address-search.service';
+/*
+ * A FORMULA DA PROMESSA, IMPORTADA (A3/F5). O canal e o TERCEIRO criador de
+ * corrida, e deixa-lo de fora era o que mantinha o prazo do parceiro medido
+ * contra o ETA do proprio despacho — a mesma trapaca que a frente fecha nos
+ * outros dois.
+ */
+import { computeDeliveryPromise } from '../delivery/delivery-promise';
 import { StockService } from '../inventory/stock.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { AdapterRegistryService } from './adapter-registry.service';
@@ -193,6 +200,16 @@ type DeliveryRouteResolution =
  * Null em pedido imediato — que e o que "sem promessa de horario" significa.
  * Nunca vira `placedAt`: prometer o que ninguem prometeu e pior que nao saber.
  */
+/**
+ * O PREPARO MAXIMO DA FILIAL quando ela nao tem linha de configuracao.
+ *
+ * Mesmo 40 do `@default` da coluna e dos outros dois criadores de corrida.
+ * Divergir aqui faria o pedido do canal nascer com um prazo diferente do
+ * pedido do balcao na MESMA filial, e ninguem conseguiria explicar a
+ * diferenca olhando a tela.
+ */
+const PREPARO_MAXIMO_PADRAO_MIN = 40;
+
 export function promisedDeliveryAt(
   link:
     | {
@@ -443,6 +460,16 @@ export class ChannelOrderReviewService {
       branchId,
       order,
     );
+    // A promessa acompanha a rota: so existe prazo de entrega onde existe
+    // entrega, e so e calculada fora da transacao pelo mesmo motivo que ela.
+    const promessa =
+      route.kind === 'CREATE'
+        ? await this.promessaDaCorrida(
+            user.tenantId,
+            branchId,
+            order.channelLink,
+          )
+        : null;
 
     // AGENDADO: aceitar e assumir o compromisso — abrir cozinha e outra
     // decisao, do relogio. Com `preparationStartAt` futuro o pedido vira SENT
@@ -550,6 +577,10 @@ export class ChannelOrderReviewService {
             // ser despachada horas antes da janela — o adiamento da cozinha
             // valia so para a comanda.
             promisedAt: promisedDeliveryAt(order.channelLink),
+            // O PRAZO CONTRA O QUAL A PONTUALIDADE E MEDIDA (A3/F5).
+            // Congelado no aceite e nunca reescrito pelo despacho — ver
+            // `promessaDaCorrida`.
+            promisedDeadlineAt: promessa?.promisedDeadlineAt,
           },
         });
       }
@@ -697,6 +728,11 @@ export class ChannelOrderReviewService {
     }
 
     const route = await this.resolveDeliveryRoute(tenantId, branchId, order);
+    // A promessa acompanha a rota — ver `promessaDaCorrida`.
+    const promessa =
+      route.kind === 'CREATE'
+        ? await this.promessaDaCorrida(tenantId, branchId, order.channelLink)
+        : null;
     // Mesma regra do aceite automatico: agendado sem `preparationStartAt` no
     // payload nao pode virar preparo imediato.
     const preparationStartAt = resolveScheduledPreparationStart(
@@ -773,6 +809,10 @@ export class ChannelOrderReviewService {
             // ser despachada horas antes da janela — o adiamento da cozinha
             // valia so para a comanda.
             promisedAt: promisedDeliveryAt(order.channelLink),
+            // O PRAZO CONTRA O QUAL A PONTUALIDADE E MEDIDA (A3/F5).
+            // Congelado no aceite e nunca reescrito pelo despacho — ver
+            // `promessaDaCorrida`.
+            promisedDeadlineAt: promessa?.promisedDeadlineAt,
           },
         });
       }
@@ -912,6 +952,11 @@ export class ChannelOrderReviewService {
     }
 
     const route = await this.resolveDeliveryRoute(tenantId, branchId, order);
+    // A promessa acompanha a rota — ver `promessaDaCorrida`.
+    const promessa =
+      route.kind === 'CREATE'
+        ? await this.promessaDaCorrida(tenantId, branchId, order.channelLink)
+        : null;
     // AGENDADO tambem quando o parceiro NAO mandou `preparationStartDateTime`:
     // sem isto, um pedido com `orderTiming: SCHEDULED` para amanha as 20h caia
     // no ramo "imediato" e o automatismo — sem ninguem no circuito para
@@ -990,6 +1035,10 @@ export class ChannelOrderReviewService {
             // ser despachada horas antes da janela — o adiamento da cozinha
             // valia so para a comanda.
             promisedAt: promisedDeliveryAt(order.channelLink),
+            // O PRAZO CONTRA O QUAL A PONTUALIDADE E MEDIDA (A3/F5).
+            // Congelado no aceite e nunca reescrito pelo despacho — ver
+            // `promessaDaCorrida`.
+            promisedDeadlineAt: promessa?.promisedDeadlineAt,
           },
         });
       }
@@ -2269,6 +2318,13 @@ export class ChannelOrderReviewService {
     const route: DeliveryRouteResolution | null = needsDelivery
       ? await this.resolveDeliveryRoute(tenantId, branchId, order)
       : null;
+    // A promessa acompanha a rota — ver `promessaDaCorrida`. Aqui ela e ainda
+    // mais necessaria: esta e a rota que nasce numa VARREDURA, longe do aceite,
+    // e sem prazo proprio ela cairia no ETA legado do despacho para sempre.
+    const promessa =
+      route?.kind === 'CREATE'
+        ? await this.promessaDaCorrida(tenantId, branchId, order.channelLink)
+        : null;
     const actor = { sub: 'PARTNER_SYNC', tenantId, branchId } as JwtPayload;
 
     const applied = await this.prisma.$transaction(async (tx) => {
@@ -2298,6 +2354,8 @@ export class ChannelOrderReviewService {
               deliveryFeeCents: route.feeCents,
               status: DeliveryStatus.PENDING,
               promisedAt: promisedDeliveryAt(order.channelLink),
+              // O prazo congelado (A3/F5), igual aos outros tres criadores.
+              promisedDeadlineAt: promessa?.promisedDeadlineAt,
             },
           ],
           skipDuplicates: true,
@@ -2354,6 +2412,55 @@ export class ChannelOrderReviewService {
    * nome proprio e vai para a auditoria: "nao criou rota" sem motivo vira
    * chamado de suporte sem resposta.
    */
+  /**
+   * A PROMESSA CONGELADA DA CORRIDA DO CANAL — o terceiro criador (A3/F5).
+   *
+   * `promisedAt` ja era gravado aqui (a hora agendada do parceiro) e a DEADLINE
+   * faltava: `promisedDeadlineAt` tem coluna, indice e dois leitores
+   * (`impact-metrics`, `impact-aggregation`) e nao tinha escritor nenhum. Sem
+   * ela, a pontualidade do canal e medida como `deliveredAt > dispatchedAt +
+   * etaMinutes` — prazo que nasce no DESPACHO, com o tempo de cozinha fora da
+   * conta.
+   *
+   * SAI `PREP_ONLY`, E ISSO E DECLARADO. O payload do parceiro traz endereco e
+   * taxa, nao traz duracao de rota, e este servico nao injeta roteirizador — a
+   * taxa do canal e decisao do marketplace, nao nossa medicao. Preferir um
+   * prazo honesto e curto a um prazo inventado e a mesma escolha que
+   * `measureRouteDistance` faz no caminho degradado, e a marca `basis` existe
+   * para quem for ler nao confundir estimativa com medicao.
+   *
+   * AGENDADO CONTA DA JANELA E SEM O PREPARO (K2). `preparationStartAt` do
+   * parceiro e literalmente `deliveryDateTimeStart - deliveryTime`: o preparo
+   * acontece ANTES da janela, por construcao. Soma-lo de novo daria 40 minutos
+   * de folga de presente a todo pedido agendado, e um agendado entregue
+   * atrasado seria contado como pontual.
+   *
+   * Roda FORA da transacao, junto com a rota, e pelo mesmo motivo: e uma
+   * consulta a mais, e consulta dentro da transacao segura as linhas do pedido.
+   */
+  private async promessaDaCorrida(
+    tenantId: string,
+    branchId: string,
+    link:
+      | { orderTiming?: string | null; scheduledTo?: Date | string | null }
+      | null
+      | undefined,
+  ) {
+    const agendado = promisedDeliveryAt(link);
+    const settings = await this.prisma.branchSettings.findFirst({
+      where: { tenantId, branchId },
+      select: { publicStorePrepMinutesMax: true },
+    });
+
+    return computeDeliveryPromise({
+      baseInstant: agendado ?? new Date(),
+      prepMinutesMax: agendado
+        ? 0
+        : (settings?.publicStorePrepMinutesMax ?? PREPARO_MAXIMO_PADRAO_MIN),
+      routeEtaMinutes: null,
+    });
+  }
+
   private async resolveDeliveryRoute(
     // tenantId direto (nao JwtPayload): o aceite do PARCEIRO nao tem usuario.
     tenantId: string,

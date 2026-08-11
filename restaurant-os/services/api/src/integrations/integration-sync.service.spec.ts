@@ -397,6 +397,15 @@ function channelTx(
         deliveryUpdates.push(args);
         return Promise.resolve({ count: 1 });
       }),
+      /*
+       * A LEITURA que a propagacao do cancelamento faz primeiro (C3-c).
+       *
+       * `null` = este pedido de canal nao tem corrida, que e o caso da grande
+       * maioria dos cenarios deste arquivo. Devolver `null` faz a propagacao
+       * sair sem escrever — e e por isso que ela precisa existir mesmo aqui:
+       * sem a porta, o fake explode e a pilha acusa o servico em vez do teste.
+       */
+      findFirst: jest.fn().mockResolvedValue(null),
     },
     channelOrderDispute: {
       findUnique: jest.fn<Promise<DisputeRow | null>, [FindArgs]>(() =>

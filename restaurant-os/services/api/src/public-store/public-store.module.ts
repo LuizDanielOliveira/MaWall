@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuditModule } from '../audit/audit.module';
+import { CouponsModule } from '../coupons/coupons.module';
 import { DatabaseModule } from '../database/database.module';
 import { RoutingProvider } from '../delivery/routing-provider';
 import { OrdersModule } from '../orders/orders.module';
@@ -37,6 +38,10 @@ import { StorefrontAdminService } from './storefront-admin.service';
     AuditModule,
     // Estorno do pre-pagamento quando o pedido do link e recusado ou expira.
     PaymentsModule,
+    // D1: cupom e frete gratis acima de X. Modulo SEM controller de proposito —
+    // cupom nao ganha rota anonima propria (seria oraculo de enumeracao); ele
+    // entra no `POST /quote` que ja existe e sai dentro do token assinado.
+    CouponsModule,
   ],
   controllers: [
     PublicStoreController,

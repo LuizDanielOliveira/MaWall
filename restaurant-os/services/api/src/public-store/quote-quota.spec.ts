@@ -125,7 +125,15 @@ describe('teto agregado por filial na cotacao paga', () => {
     } as unknown as ConfigService;
 
     const metrics = new MetricsService();
-    const quotes = new DeliveryQuoteService(prisma, routing, config);
+    // Cupom nao participa do teto agregado: nenhum caso daqui manda
+    // `subtotalCents`, entao o servico nao e tocado. Vai vazio, e nao ausente,
+    // porque `isolatedModules` nao acusaria a falta em tempo de compilacao.
+    const quotes = new DeliveryQuoteService(
+      prisma,
+      routing,
+      config,
+      {} as never,
+    );
     const quota = new QuoteQuotaService(new MemoryQuoteQuotaStore(), metrics);
     const controller = new PublicStoreController(
       null as never,
@@ -137,6 +145,10 @@ describe('teto agregado por filial na cotacao paga', () => {
       // O servico de sinais de verdade, ligado nas MESMAS metricas: e ele que a
       // rota chama quando a cotacao chega sem sessao de carrinho.
       new PublicStorefrontSignalsService(metrics),
+      // A caixa de entrada so serve ao cancelamento do cliente (§C3a), que
+      // nenhum caso deste arquivo exercita — `null` explicito pelo mesmo
+      // motivo do arquivo vizinho: `isolatedModules` nao acusaria a omissao.
+      null as never,
     );
 
     const response = { setHeader: jest.fn() };

@@ -221,6 +221,37 @@
   cursor: pointer;
 }
 
+/* CUPOM: campo e botao na MESMA linha, e o botao nao encolhe.
+   Com os dois empilhados, o botao "Aplicar" nascia abaixo da dobra em telas
+   pequenas — o cliente digitava o codigo e nao encontrava como aplicar. O campo
+   estica, o botao mantem o alvo de toque de 44px, e em tela estreita a dupla
+   quebra em duas linhas em vez de espremer o botao. */
+.shop-co__coupon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.shop-co__coupon .shop-field {
+  flex: 1 1 10rem;
+  margin: 0;
+}
+
+.shop-co__coupon input {
+  /* O codigo e lido de um cartaz ou de um story: caixa alta e espacamento
+     evitam confundir 0 com O e 1 com l na conferencia. */
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.shop-co__coupon button {
+  flex: 0 0 auto;
+  min-height: 2.75rem;
+  width: auto;
+  padding: 0 1rem;
+}
+
 .shop-co__totals {
   border-top: 1px solid var(--ros-border);
   padding-top: 0.625rem;

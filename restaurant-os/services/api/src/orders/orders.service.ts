@@ -20,6 +20,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { cancelDeliveryWithin } from '../delivery/cancel-delivery-within';
 import {
   descendingDateIdWhere,
   type PreparedCursorRequest,
@@ -2061,96 +2062,130 @@ export class OrdersService {
 
     const itemIds = order.items.map((item) => item.id);
     const billId = order.session?.bill?.id ?? null;
+    // A transacao devolve as DUAS coisas em vez de escrever numa variavel de
+    // fora: o aviso de tempo real da corrida so pode sair DEPOIS do commit, e o
+    // compilador nao enxerga atribuicao feita dentro do callback — devolver e o
+    // que mantem o tipo honesto sem asserção.
+    const { order: cancelled, delivery: cancelledDelivery } =
+      await this.prisma.$transaction(async (tx) => {
+        const now = new Date();
 
-    const cancelled = await this.prisma.$transaction(async (tx) => {
-      const now = new Date();
-
-      await tx.orderItem.updateMany({
-        where: {
-          orderId: order.id,
-          status: { not: OrderItemStatus.CANCELLED },
-        },
-        data: {
-          status: OrderItemStatus.CANCELLED,
-          cancelledAt: now,
-          cancelledBy: user.sub,
-          cancelReason: dto.reason,
-        },
-      });
-
-      // Pedido enviado: desfaz tickets de produção e itens da conta gerados.
-      if (!isDraft && itemIds.length > 0) {
-        await tx.kitchenTicketItem.deleteMany({
-          where: { orderItemId: { in: itemIds } },
-        });
-        // Cancela tickets que ficaram sem itens.
-        const emptyTickets = await tx.kitchenTicket.findMany({
-          where: { orderId: order.id, items: { none: {} } },
-          select: { id: true },
-        });
-        if (emptyTickets.length > 0) {
-          await tx.kitchenTicket.updateMany({
-            where: { id: { in: emptyTickets.map((t) => t.id) } },
-            data: { status: 'CANCELLED', cancelledAt: now },
-          });
-        }
-        if (billId) {
-          await tx.billItem.deleteMany({
-            where: { billId, orderItemId: { in: itemIds } },
-          });
-          await this.recalculateBill(tx, billId, user.tenantId, branchId);
-        }
-      }
-
-      const updatedOrder = await tx.order.update({
-        where: { id: order.id },
-        data: {
-          status: OrderStatus.CANCELLED,
-          cancelledAt: now,
-          cancelReason: dto.reason,
-        },
-      });
-
-      if (order.tableSessionId) {
-        await tx.tableSessionEvent.create({
+        await tx.orderItem.updateMany({
+          where: {
+            orderId: order.id,
+            status: { not: OrderItemStatus.CANCELLED },
+          },
           data: {
-            tenantId: user.tenantId,
-            branchId,
-            tableSessionId: order.tableSessionId,
-            type: 'order.cancelled',
-            message: `Pedido cancelado: ${dto.reason ?? 'sem motivo'}`,
-            createdBy: user.sub,
-            metadata: this.toJson({
-              orderId: order.id,
-              reason: dto.reason ?? null,
-            }),
+            status: OrderItemStatus.CANCELLED,
+            cancelledAt: now,
+            cancelledBy: user.sub,
+            cancelReason: dto.reason,
           },
         });
-      }
 
-      await this.domainEventsService.appendWithin(tx, {
-        tenantId: user.tenantId,
-        branchId,
-        aggregateType: 'Order',
-        aggregateId: order.id,
-        correlationId: order.tableSessionId,
-        eventType: 'order.cancelled',
-        payload: this.toJson({
-          orderId: order.id,
-          tableSessionId: order.tableSessionId,
-          status: updatedOrder.status,
-          reason: dto.reason ?? null,
-          itemIds,
-        }),
-        metadata: this.toJson({
-          source: 'OrdersService.cancel',
-          tableSessionId: order.tableSessionId,
-        }),
-        createdBy: user.sub,
+        // Pedido enviado: desfaz tickets de produção e itens da conta gerados.
+        if (!isDraft && itemIds.length > 0) {
+          await tx.kitchenTicketItem.deleteMany({
+            where: { orderItemId: { in: itemIds } },
+          });
+          // Cancela tickets que ficaram sem itens.
+          const emptyTickets = await tx.kitchenTicket.findMany({
+            where: { orderId: order.id, items: { none: {} } },
+            select: { id: true },
+          });
+          if (emptyTickets.length > 0) {
+            await tx.kitchenTicket.updateMany({
+              where: { id: { in: emptyTickets.map((t) => t.id) } },
+              data: { status: 'CANCELLED', cancelledAt: now },
+            });
+          }
+          if (billId) {
+            await tx.billItem.deleteMany({
+              where: { billId, orderItemId: { in: itemIds } },
+            });
+            await this.recalculateBill(tx, billId, user.tenantId, branchId);
+          }
+        }
+
+        const updatedOrder = await tx.order.update({
+          where: { id: order.id },
+          data: {
+            status: OrderStatus.CANCELLED,
+            cancelledAt: now,
+            cancelReason: dto.reason,
+          },
+        });
+
+        if (order.tableSessionId) {
+          await tx.tableSessionEvent.create({
+            data: {
+              tenantId: user.tenantId,
+              branchId,
+              tableSessionId: order.tableSessionId,
+              type: 'order.cancelled',
+              message: `Pedido cancelado: ${dto.reason ?? 'sem motivo'}`,
+              createdBy: user.sub,
+              metadata: this.toJson({
+                orderId: order.id,
+                reason: dto.reason ?? null,
+              }),
+            },
+          });
+        }
+
+        await this.domainEventsService.appendWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          aggregateType: 'Order',
+          aggregateId: order.id,
+          correlationId: order.tableSessionId,
+          eventType: 'order.cancelled',
+          payload: this.toJson({
+            orderId: order.id,
+            tableSessionId: order.tableSessionId,
+            status: updatedOrder.status,
+            reason: dto.reason ?? null,
+            itemIds,
+          }),
+          metadata: this.toJson({
+            source: 'OrdersService.cancel',
+            tableSessionId: order.tableSessionId,
+          }),
+          createdBy: user.sub,
+        });
+
+        /*
+         * A CORRIDA CAI JUNTO, NA MESMA TRANSACAO (C3(c) do plano do link
+         * publico).
+         *
+         * `DeliveryStatus.CANCELLED` existia no enum sem escritor nenhum: o
+         * pedido era cancelado e a corrida ficava presa em PENDING/ASSIGNED,
+         * contando em `stats.pending` e em `awaitingSettlement` para sempre — e,
+         * pior que o contador, o entregador continuava a caminho de um endereco
+         * onde ninguem espera mais nada.
+         *
+         * Aqui DENTRO, e nao depois do commit: um cancelamento que commita e so
+         * depois derruba a corrida deixa exatamente essa janela aberta. Se a
+         * transacao do pedido reverter, este cancelamento reverte junto.
+         *
+         * A funcao vem de `delivery/cancel-delivery-within` e nao de
+         * `DeliveryService` porque `DeliveryModule` ja importa `OrdersModule` — a
+         * seta de volta fecharia um ciclo de modulos. Ela e pura em relacao ao
+         * servico: so mexe neste `tx`.
+         *
+         * Corrida ja baixada LANCA (`DELIVERY_ALREADY_SETTLED`) e aborta o
+         * cancelamento inteiro, de proposito: cancelar um pedido cuja entrega ja
+         * aconteceu mexe com dinheiro recebido e mercadoria entregue, e isso e
+         * decisao de estorno no caixa, nao efeito colateral de um botao.
+         */
+        const delivery = await cancelDeliveryWithin(
+          tx,
+          { tenantId: user.tenantId, branchId, orderId: order.id },
+          { reason: dto.reason ?? 'Pedido cancelado', cancelledById: user.sub },
+        );
+
+        return { order: updatedOrder, delivery };
       });
-
-      return updatedOrder;
-    });
 
     await this.auditLogService.create({
       tenantId: user.tenantId,
@@ -2186,6 +2221,21 @@ export class OrdersService {
         order: fullOrder,
       },
     );
+
+    // A Central precisa saber que a corrida caiu, e o aviso sai DEPOIS do
+    // commit — antes dele o fato ainda pode reverter, e um tablet que apagasse
+    // a linha cedo demais mostraria uma entrega que voltou a existir.
+    if (cancelledDelivery) {
+      this.realtimeService.emitToBranch(
+        user.tenantId,
+        branchId,
+        'delivery.updated',
+        {
+          deliveryOrderId: cancelledDelivery.deliveryId,
+          transition: 'cancel',
+        },
+      );
+    }
 
     return fullOrder;
   }

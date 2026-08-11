@@ -29,6 +29,13 @@ const BRANCH = 'branch-1';
 const DELIVERY_ID = 'delivery-1';
 const COURIER_ID = 'courier-1';
 const BRANCH_ROOM = `tenant:${TENANT}:branch:${BRANCH}`;
+/** A sala de quem TEM `delivery.view` — para onde `delivery.*` deve ir. */
+const DELIVERY_ROOM = `${BRANCH_ROOM}:permission:delivery.view`;
+
+/** O tablet da Central: tem `delivery.view` e precisa ver a transicao. */
+const CENTRAL = 'tablet-da-central';
+/** A tela de caixa: esta na mesma filial e NAO tem `delivery.view`. */
+const CAIXA = 'tela-do-caixa';
 
 /** O evento so vale se chegar rapido; a Central nao tem tela de "aguarde". */
 const REALTIME_BUDGET_MS = 1_000;
@@ -36,26 +43,53 @@ const REALTIME_BUDGET_MS = 1_000;
 type Received = { rooms: string[]; event: string; payload: AnyRecord };
 
 /**
- * Um namespace de socket com UM cliente inscrito na sala da filial — o segundo
- * tablet do balcao, que nao clicou em nada e precisa mudar de estado sozinho.
+ * Namespace de socket em memoria com DOIS clientes na mesma filial — e a
+ * entrega feita de verdade, cliente a cliente, em vez de so registrar a chamada.
+ *
+ * POR QUE DOIS. `delivery.*` ia para a sala da FILIAL INTEIRA enquanto a familia
+ * nao tinha entrada no mapa de permissoes do `RealtimeService`: todo socket
+ * conectado recebia, inclusive quem nao pode ver entrega. Um teste que compara o
+ * NOME da sala prova pouco — ele passa de novo no dia em que alguem renomear a
+ * sala e reabrir o vazamento. Este aqui prova o motivo: o evento chega a quem
+ * tem `delivery.view` e NAO chega a quem nao tem.
  */
 function subscribedBranch() {
-  const received: Received[] = [];
+  const inbox = new Map<string, Received[]>([
+    [CENTRAL, []],
+    [CAIXA, []],
+  ]);
+  // Os dois estao na sala da filial (e assim que o gateway inscreve todo
+  // mundo); so a Central esta tambem na sala da permissao.
+  const membership = new Map<string, Set<string>>([
+    [BRANCH_ROOM, new Set([CENTRAL, CAIXA])],
+    [DELIVERY_ROOM, new Set([CENTRAL])],
+  ]);
   const namespace = {
     to: (rooms: string[]) => ({
-      emit: (event: string, payload: AnyRecord) =>
-        received.push({ rooms, event, payload }),
+      emit: (event: string, payload: AnyRecord) => {
+        for (const room of rooms) {
+          for (const client of membership.get(room) ?? []) {
+            inbox.get(client)?.push({ rooms, event, payload });
+          }
+        }
+      },
     }),
-    adapter: { rooms: new Map([[BRANCH_ROOM, new Set(['tablet-2'])]]) },
-    server: { engine: { clientsCount: 1 } },
+    adapter: { rooms: membership },
+    server: {
+      engine: { clientsCount: membership.get(BRANCH_ROOM)?.size ?? 0 },
+    },
   };
   const realtime = new RealtimeService();
   realtime.bindNamespace(namespace as never);
-  return { realtime, received };
+  return {
+    realtime,
+    received: inbox.get(CENTRAL)!,
+    semPermissao: inbox.get(CAIXA)!,
+  };
 }
 
 function buildService(prisma: AnyRecord, extras: AnyRecord = {}) {
-  const { realtime, received } = subscribedBranch();
+  const { realtime, received, semPermissao } = subscribedBranch();
   const audit: AnyRecord = { create: jest.fn().mockResolvedValue(undefined) };
   const service = new DeliveryService(
     prisma as never,
@@ -67,7 +101,7 @@ function buildService(prisma: AnyRecord, extras: AnyRecord = {}) {
     realtime,
     (extras.bills ?? {}) as never,
   );
-  return { service, received, audit };
+  return { service, received, semPermissao, audit };
 }
 
 /** Milissegundos entre a chamada da transicao e o evento na mao do cliente. */
@@ -77,16 +111,22 @@ async function timed<T>(action: () => Promise<T>) {
   return { result, elapsedMs: Date.now() - startedAt };
 }
 
-function expectDeliveryEvent(received: Received[], transition: string) {
-  expect(received).toHaveLength(1);
-  expect(received[0].rooms).toEqual([BRANCH_ROOM]);
-  expect(received[0].event).toBe('delivery.updated');
-  expect(received[0].payload).toMatchObject({
+function expectDeliveryEvent(
+  h: { received: Received[]; semPermissao: Received[] },
+  transition: string,
+) {
+  expect(h.received).toHaveLength(1);
+  expect(h.received[0].rooms).toEqual([DELIVERY_ROOM]);
+  expect(h.received[0].event).toBe('delivery.updated');
+  expect(h.received[0].payload).toMatchObject({
     event: 'delivery.updated',
     tenantId: TENANT,
     branchId: BRANCH,
     data: { deliveryOrderId: DELIVERY_ID, transition },
   });
+  // A metade que sobrevive a uma renomeacao de sala: quem nao tem
+  // `delivery.view` nao recebe entrega nenhuma, em nenhuma transicao.
+  expect(h.semPermissao).toHaveLength(0);
 }
 
 describe('a Central acende sozinha nas quatro transicoes', () => {
@@ -128,7 +168,7 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
       h.service.assign(TENANT, BRANCH, DELIVERY_ID, COURIER_ID),
     );
 
-    expectDeliveryEvent(h.received, 'assign');
+    expectDeliveryEvent(h, 'assign');
     expect(elapsedMs).toBeLessThan(REALTIME_BUDGET_MS);
   });
 
@@ -180,7 +220,7 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
       h.service.dispatch(TENANT, BRANCH, DELIVERY_ID),
     );
 
-    expectDeliveryEvent(h.received, 'dispatch');
+    expectDeliveryEvent(h, 'dispatch');
     expect(elapsedMs).toBeLessThan(REALTIME_BUDGET_MS);
   });
 
@@ -249,7 +289,7 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
     );
 
     expect(emittedInsideTransaction).toBe(0);
-    expectDeliveryEvent(h.received, 'settle');
+    expectDeliveryEvent(h, 'settle');
     expect(elapsedMs).toBeLessThan(REALTIME_BUDGET_MS);
   });
 
@@ -270,7 +310,9 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
         update: jest.fn().mockResolvedValue(undefined),
         count: jest.fn().mockResolvedValue(0),
       },
-      courier: { update: jest.fn().mockResolvedValue(undefined) },
+      // `updateMany` com tenant/filial no WHERE: a liberacao do entregador e a
+      // MESMA rotina do cancelamento e da desatribuicao.
+      courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     const h = buildService(prisma);
 
@@ -278,7 +320,7 @@ describe('a Central acende sozinha nas quatro transicoes', () => {
       h.service.confirmReturn(TENANT, BRANCH, DELIVERY_ID, {}),
     );
 
-    expectDeliveryEvent(h.received, 'return');
+    expectDeliveryEvent(h, 'return');
     expect(elapsedMs).toBeLessThan(REALTIME_BUDGET_MS);
   });
 });

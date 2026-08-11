@@ -407,6 +407,19 @@ describe('OrdersService workflow guards', () => {
       tableSessionEvent: {
         create: jest.fn().mockResolvedValue({ id: 'event-1' }),
       },
+      /*
+       * A PORTA DA CORRIDA precisa existir mesmo aqui, num pedido de MESA que
+       * nao tem entrega nenhuma.
+       *
+       * O cancelamento passou a propagar para `DeliveryOrder` na mesma
+       * transacao (C3-c), e a propagacao comeca por um `findFirst` — que devolve
+       * `null`, o caminho certo para "pedido sem corrida". Sem esta porta o fake
+       * explode com `Cannot read properties of undefined` e o erro aponta para o
+       * SERVICO, quando o incompleto e o teste.
+       */
+      deliveryOrder: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
     };
     const prisma = {
       order: {
@@ -458,6 +471,116 @@ describe('OrdersService workflow guards', () => {
       }),
     );
     expect(realtime.emitToBranch).toHaveBeenCalled();
+  });
+
+  /*
+   * C3(c): O PEDIDO CAIU, A CORRIDA CAI JUNTO — E DENTRO DA MESMA TRANSACAO.
+   *
+   * `DeliveryStatus.CANCELLED` existia no enum sem escritor nenhum, entao o
+   * pedido era cancelado e a corrida ficava presa em PENDING/ASSIGNED contando
+   * em `stats.pending` e em `awaitingSettlement` para sempre. Pior que o
+   * contador: o entregador seguia para um endereco onde ninguem espera mais
+   * nada.
+   *
+   * O que este teste prende e a FIACAO, nao a regra de cancelamento (essa tem
+   * prova propria em `delivery-cancel.spec.ts`): que `OrdersService.cancel`
+   * chama a propagacao, que ela recebe o MESMO `tx` — e nao um cliente novo —,
+   * e que o aviso da Central sai depois. Sem a chamada, o teste fica vermelho no
+   * `updateMany` da entrega.
+   */
+  it('cancela a corrida do pedido no mesmo tx, e avisa a Central depois', async () => {
+    const draftOrder = {
+      id: 'order-1',
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      tableSessionId: null,
+      status: OrderStatus.DRAFT,
+      items: [{ id: 'item-1' }],
+    };
+    const fullOrder = {
+      ...draftOrder,
+      status: OrderStatus.CANCELLED,
+      session: null,
+      kitchenTickets: [],
+    };
+    const tx = {
+      orderItem: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      order: {
+        update: jest.fn().mockResolvedValue({
+          ...draftOrder,
+          status: OrderStatus.CANCELLED,
+        }),
+      },
+      tableSessionEvent: { create: jest.fn() },
+      deliveryOrder: {
+        // Desta vez o pedido TEM corrida, e ela esta com um entregador.
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'delivery-1',
+          status: 'ASSIGNED',
+          courierId: 'courier-1',
+          settledAt: null,
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        count: jest.fn().mockResolvedValue(0),
+      },
+      courier: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    const prisma = {
+      order: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValueOnce(draftOrder)
+          .mockResolvedValueOnce(fullOrder),
+      },
+      $transaction: jest
+        .fn()
+        .mockImplementation((callback: (client: typeof tx) => unknown) =>
+          callback(tx),
+        ),
+    };
+    const audit = { create: jest.fn().mockResolvedValue(undefined) };
+    const realtime = { emitToBranch: jest.fn(), emitToSession: jest.fn() };
+    const service = new OrdersService(
+      prisma as never,
+      audit as never,
+      realtime as never,
+      {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ blockSaleWithoutStock: false }),
+      } as never,
+    );
+
+    await service.cancel(user as never, draftOrder.id, {
+      reason: 'Cliente desistiu',
+    });
+
+    // A corrida caiu, com motivo e autor — o motivo e o que explica, depois,
+    // uma entrega que sumiu da fila.
+    expect(tx.deliveryOrder.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'CANCELLED',
+          cancelReason: 'Cliente desistiu',
+          cancelledById: user.sub,
+        }) as unknown,
+      }),
+    );
+    // E o entregador voltou a ficar disponivel, porque nao sobrou nada com ele.
+    expect(tx.courier.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: 'AVAILABLE' },
+      }),
+    );
+    // O aviso da Central sai DEPOIS do commit. Antes dele o fato ainda pode
+    // reverter, e um tablet que apagasse a linha cedo demais mostraria uma
+    // entrega que voltou a existir.
+    expect(realtime.emitToBranch).toHaveBeenCalledWith(
+      user.tenantId,
+      user.branchId,
+      'delivery.updated',
+      { deliveryOrderId: 'delivery-1', transition: 'cancel' },
+    );
   });
 
   it('blocks cancellation after the draft stage', async () => {

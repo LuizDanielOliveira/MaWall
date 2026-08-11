@@ -71,26 +71,22 @@ export const JOURNEY_STEPS = [
 export type JourneyStep = (typeof JOURNEY_STEPS)[number];
 
 /**
- * QUEM "REVISOU" O TICKET QUANDO QUEM DESISTIU FOI O CLIENTE (C3a).
+ * QUEM CONSTA COMO REVISOR QUANDO QUEM DESISTIU FOI O CLIENTE (C3a).
  *
- * `PublicOrderTicketStatus` tem quatro valores e nenhum deles e "cancelado" —
- * acrescentar um exigiria migracao do enum, que e artefato de valor unico e
- * pertence a outra frente (§8.3 do plano). Entao o cancelamento do cliente
- * grava o desfecho que ja existe (`REJECTED`, que significa "morreu sem virar
- * comida") e MARCA O AUTOR em `reviewedBy`.
+ * `reviewedBy` e texto livre e ja carrega um sentinela do mesmo tipo
+ * (`auto-accept`, do aceite automatico), entao gravar o portador do token aqui
+ * nao inventa um usuario que nao existe: quem auditar ve que a decisao foi do
+ * cliente em vez de encontrar o campo vazio e ter de adivinhar. `reviewedBy` de
+ * operador e sempre um UUID, entao nao ha colisao possivel.
  *
- * `reviewedBy` e o campo certo para isso, e nao um remendo: ele responde "quem
- * decidiu este ticket", a resposta aqui e "o proprio cliente", e o campo ja
- * carrega um sentinela do mesmo tipo (`auto-accept`, do aceite automatico).
- * `reviewedBy` de operador e sempre um UUID de usuario, entao nao ha colisao
- * possivel.
- *
- * A MARCA NAO E COSMETICA. Sem ela o cliente que cancelou abriria a tela de
- * acompanhamento e leria "A loja nao pode aceitar seu pedido" com um motivo
- * escrito por ninguem — o sistema culpando a loja por uma decisao do cliente.
- * O escritor esta em `public-order-inbox.service.ts`; o leitor, logo abaixo.
- * Os dois moram no mesmo arquivo de proposito: separados, a proxima correcao
- * iria para um so.
+ * O QUE ELE NAO DECIDE MAIS: o desfecho. Quem diz que o ticket foi cancelado e
+ * `PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER`, valor proprio no enum. A
+ * versao anterior desta frente gravava `REJECTED` com esta marca, e o defeito
+ * so aparece fora do recorte do storefront: `alerts-engine.service.ts` conta
+ * `REJECTED` como "a loja recusou" e dispara alerta pela TAXA DE RECUSA — toda
+ * desistencia de cliente engordava a taxa e o gerente levava alerta numa noite
+ * em que nao errou nada. Com valor proprio, o contador exclui a desistencia por
+ * CONSTRUCAO, sem filtro novo em lugar nenhum.
  */
 export const CANCELADO_PELO_CLIENTE = 'customer-cancel';
 
@@ -143,18 +139,22 @@ export type TrackingSnapshot = {
     createdAt: Date;
     reviewedAt: Date | null;
     rejectReason: string | null;
-    /**
-     * Quem decidiu o ticket. Entra no retrato SO para distinguir a recusa da
-     * loja do cancelamento do cliente (ver `CANCELADO_PELO_CLIENTE`) — e nunca
-     * atravessa para a resposta: e um id de usuario da loja.
-     *
-     * Opcional porque quem monta o retrato de um ticket ainda em
-     * `PENDING_REVIEW` nao tem o que preencher, e um campo obrigatorio ali
-     * viraria `null` digitado a mao em toda chamada.
-     */
-    reviewedBy?: string | null;
   };
-  order: { status: OrderStatus } | null;
+  order: {
+    status: OrderStatus;
+    /**
+     * O PRAZO DA RETIRADA congelado no aceite (§A3).
+     *
+     * Opcional porque o retrato de um ticket ainda nao aceito nao tem pedido
+     * nenhum, e porque pedido de ENTREGA nao usa esta coluna: a promessa dele
+     * mora na corrida. Quando existe, vence a faixa de preparo — ver
+     * `promisedWindowOf`.
+     *
+     * `Order.promisedAt` NAO entra: la `null` significa "para agora" e um valor
+     * significa hora AGENDADA, e nada disso decide a janela que o cliente le.
+     */
+    promisedDeadlineAt?: Date | null;
+  } | null;
   delivery: {
     status: DeliveryStatus;
     promisedAt: Date | null;
@@ -235,15 +235,13 @@ export function publicPaymentStatus(
 export function journeyStepOf(snapshot: TrackingSnapshot): JourneyStep {
   const { ticket, order, delivery } = snapshot;
 
-  if (ticket.status === PublicOrderTicketStatus.REJECTED) {
-    // A MESMA LINHA DO BANCO, DUAS HISTORIAS DIFERENTES. `REJECTED` com a marca
-    // do cliente e desistencia dele; sem a marca e decisao da loja. Colapsar as
-    // duas em "RECUSADO" faria a tela dizer "a loja nao pode aceitar" para quem
-    // apertou Cancelar — e o cliente ligaria para reclamar de uma recusa que
-    // nao houve.
-    return ticket.reviewedBy === CANCELADO_PELO_CLIENTE
-      ? 'CANCELADO'
-      : 'RECUSADO';
+  if (ticket.status === PublicOrderTicketStatus.REJECTED) return 'RECUSADO';
+  // DUAS HISTORIAS, DOIS STATUS. Colapsar a desistencia em "RECUSADO" faria a
+  // tela dizer "a loja nao pode aceitar" para quem apertou Cancelar — e o
+  // cliente ligaria para reclamar de uma recusa que nao houve. O status ja
+  // carrega a diferenca, entao nao ha marca nenhuma para ler aqui.
+  if (ticket.status === PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER) {
+    return 'CANCELADO';
   }
   if (ticket.status === PublicOrderTicketStatus.EXPIRED) return 'EXPIRADO';
   if (ticket.status === PublicOrderTicketStatus.PENDING_REVIEW) {
@@ -292,12 +290,19 @@ export function journeyStepOf(snapshot: TrackingSnapshot): JourneyStep {
 /**
  * A JANELA PROMETIDA — congelada quando existe, derivada quando não.
  *
- * A promessa congelada (`promisedAt`/`promisedDeadlineAt` da corrida) é a
- * fonte preferida: é o número que a loja assumiu no aceite e o mesmo que a
- * pontualidade mede. Enquanto os escritores dela não existirem (§A3/F5 — hoje
- * NENHUMA linha do storefront os escreve, conferido por grep), a janela sai da
- * faixa de preparo da filial ancorada no instante do aceite: é exatamente o que
- * o cliente já leu na loja ("Pronto em 20–40 min"), só que contado a partir de
+ * A promessa congelada (`promisedDeadlineAt` da corrida) é a fonte preferida do
+ * FIM da janela: é o número que a loja assumiu no aceite e o mesmo que a
+ * pontualidade mede. Desde §A3/F5 ela existe — o aceite do link a grava, e o
+ * balcão e o canal gravam a delas.
+ *
+ * ELA TRAZ UMA PONTA SÓ, e essa é a parte fácil de errar: o COMEÇO continua
+ * saindo de `reviewedAt + prepMinutesMin`, porque a promessa é um prazo, não um
+ * intervalo. Quem chamar este módulo sem a faixa de preparo de um pedido aceito
+ * recebe `null` — a janela some da tela justamente onde a loja se comprometeu.
+ *
+ * Sem promessa congelada (retirada, entrega sem corrida), a janela inteira sai
+ * da faixa da filial ancorada no instante do aceite: é exatamente o que o
+ * cliente já leu na loja ("Pronto em 20–40 min"), só que contado a partir de
  * quando a loja assumiu o pedido em vez de flutuar com o relógio de quem olha.
  *
  * `null` antes do aceite e nos desfechos, porque nesses estados não há promessa
@@ -311,7 +316,24 @@ export function promisedWindowOf(
   if (step === 'CANCELADO') return null;
 
   const base = snapshot.ticket.reviewedAt ?? null;
-  const frozen = snapshot.delivery?.promisedDeadlineAt ?? null;
+  /*
+   * UMA CADEIA DE PREFERÊNCIA PARA O FIM DA JANELA, e ela é o coração desta
+   * função: pedido (retirada) → corrida (entrega) → faixa de preparo.
+   *
+   * As duas primeiras são a promessa CONGELADA no aceite; a terceira é a
+   * derivação que existia quando ninguém congelava nada. Enquanto ela era o
+   * único caminho, o dono que trocasse "20–40" por "40–60" às 20h reescrevia o
+   * que a loja prometeu a quem pediu às 19h — o cliente abria a mesma tela do
+   * mesmo pedido e lia outro horário.
+   *
+   * As colunas do PEDIDO só existem na retirada, e as da CORRIDA só na entrega:
+   * não há pedido com as duas, e é por isso que uma cadeia basta no lugar de
+   * uma regra por modalidade.
+   */
+  const frozen =
+    snapshot.order?.promisedDeadlineAt ??
+    snapshot.delivery?.promisedDeadlineAt ??
+    null;
   const prep = snapshot.prepMinutes;
 
   const from =
@@ -322,8 +344,17 @@ export function promisedWindowOf(
 
   if (!from || !to) return null;
 
-  // Promessa congelada mais apertada que o piso do preparo produziria uma
-  // janela invertida na tela ("entre 19:40 e 19:20"). Quem manda é a promessa.
+  return janelaEntre(from, to);
+}
+
+/**
+ * As duas pontas em ISO, com a inversão resolvida.
+ *
+ * Promessa congelada mais apertada que o piso do preparo produziria uma janela
+ * invertida na tela ("entre 19:40 e 19:20"). Quem manda é a promessa: o começo
+ * cede.
+ */
+function janelaEntre(from: Date, to: Date): PromisedWindow {
   return {
     from: (from > to ? to : from).toISOString(),
     to: to.toISOString(),

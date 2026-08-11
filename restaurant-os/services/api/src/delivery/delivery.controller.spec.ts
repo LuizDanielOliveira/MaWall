@@ -26,6 +26,12 @@ describe('DeliveryController permissions', () => {
     ['create', 'delivery.create'],
     ['routeOptions', 'delivery.dispatch'],
     ['assign', 'delivery.assign'],
+    // Tirar o entregador e a mesma autoridade de atribuir: quem pode decidir
+    // quem leva pode decidir que essa pessoa nao leva mais.
+    ['unassign', 'delivery.assign'],
+    // Cancelar NAO herda de `delivery.deliver`: baixar e receber dinheiro por
+    // uma venda que aconteceu; cancelar e decidir perder a venda.
+    ['cancel', 'delivery.cancel'],
     ['dispatch', 'delivery.dispatch'],
     ['deliver', 'delivery.deliver'],
     ['confirmReturn', 'delivery.return'],

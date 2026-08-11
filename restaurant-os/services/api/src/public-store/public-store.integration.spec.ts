@@ -4,6 +4,7 @@ import type { ConfigService } from '@nestjs/config';
 import { GeocodePrecisionSource, StorefrontSlugStatus } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
+import { CouponsService } from '../coupons/coupons.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import type { RoutingProvider } from '../delivery/routing-provider';
@@ -46,6 +47,7 @@ describe('storefront publico', () => {
   let menu: PublicMenuService;
   let orders: PublicOrderService;
   let quotes: DeliveryQuoteService;
+  let coupons: CouponsService;
   /**
    * Teto agregado da cotacao paga. Contagem em memoria: esta suite prova
    * isolamento entre lojas no BANCO; o teto atravessando instancias e provado
@@ -64,13 +66,16 @@ describe('storefront publico', () => {
    * é o da rota, não o da linha reta.
    */
   const routing = {
-    route: jest.fn(async () => ({
+    // `mockResolvedValue` e nao `async () => x`: `async` sem `await` dentro e
+    // uma violacao de `require-await`, e o orcamento de lint da casa conta cada
+    // uma. O duble responde exatamente a mesma coisa pelos dois caminhos.
+    route: jest.fn().mockResolvedValue({
       geometry: [] as [number, number][],
       durationSec: 720,
       distanceMeters: 2_000,
       source: 'mapbox' as const,
       liveTraffic: true,
-    })),
+    }),
   } as unknown as RoutingProvider;
 
   beforeAll(async () => {
@@ -126,7 +131,12 @@ describe('storefront publico', () => {
 
     storefrontSignals = signals;
 
-    quotes = new DeliveryQuoteService(prisma, routing, config);
+    // O servico de cupom e o REAL, contra o mesmo Postgres: o que esta suite
+    // prova sobre desconto e a conta fechando no banco, e um duble com
+    // `jest.fn()` provaria apenas que o duble devolve o que foi combinado com
+    // ele.
+    coupons = new CouponsService(prisma);
+    quotes = new DeliveryQuoteService(prisma, routing, config, coupons);
     quoteQuota = new QuoteQuotaService(
       new MemoryQuoteQuotaStore(),
       new MetricsService(),
@@ -157,6 +167,11 @@ describe('storefront publico', () => {
       // arrastaria o cliente do provedor para uma suíte que prova isolamento.
       charges,
       signals,
+      // O MESMO roteirizador da cotacao, e nao um dublê novo: a promessa
+      // congelada do aceite (§A3/F5) mede a rota pelo mesmo caminho que
+      // precificou a entrega, e um segundo dublê aqui poderia devolver 2 km
+      // para a taxa e outra coisa para o prazo.
+      routing,
     );
     // O aceite automatico do link chama o MESMO caminho do aceite humano, entao
     // o servico de pedido publico recebe o inbox REAL. Um duble aqui esconderia
@@ -169,6 +184,12 @@ describe('storefront publico', () => {
       quotes,
       inbox,
       signals,
+      // Cobranca Pix: nenhum caso desta suite emite pre-pagamento, e o
+      // parametro existe aqui para que o PROXIMO (o cupom) caia na posicao
+      // certa. Omitir o do meio e como um argumento vira o de outro em
+      // silencio — `isolatedModules` nao acusa.
+      charges,
+      coupons,
     );
 
     // O lado do DONO. Entra aqui porque `publicOrderAcceptsDelivery` só existe
@@ -646,6 +667,18 @@ describe('storefront publico', () => {
        */
       function quoteRoute(a: Awaited<ReturnType<typeof seedStore>>) {
         const geocoding = {
+          /*
+           * ESTE FICA `async`, e o roteirizador la em cima nao — a diferenca
+           * nao e descuido.
+           *
+           * `jest.fn().mockResolvedValue(x)` devolve um mock SEM tipo de
+           * retorno, e este dublê e passado ao controller: com ele, o tipo do
+           * que `quote()` devolve deixa de ser resolvivel e SEIS chamadas nos
+           * testes de cotacao viram `no-unsafe-call`. Trocar uma violacao de
+           * `require-await` por seis de outra regra e piorar o orcamento com
+           * aparencia de arrumacao. O roteirizador nao tem esse problema porque
+           * ja e convertido para `RoutingProvider` na saida.
+           */
           resolve: jest.fn(async () => ({
             address: {
               postalCode: '01310100',
@@ -671,6 +704,7 @@ describe('storefront publico', () => {
           prisma,
           quoteQuota,
           storefrontSignals,
+          inbox,
         );
 
         return controller.quote(resolvedStore(a), {
@@ -1190,12 +1224,13 @@ describe('storefront publico', () => {
        *      resposta por conveniência de tela.
        */
       describe('acompanhamento por token', () => {
-        /** A rota de acompanhamento, com o tenant vinculado como o guard faz. */
-        function trackRoute(
-          a: Awaited<ReturnType<typeof seedStore>>,
-          token: string,
-        ) {
-          const controller = new PublicStoreController(
+        /**
+         * O controller do storefront como o Nest o monta — inclusive a caixa
+         * de entrada REAL, que é quem executa o cancelamento do cliente. Um
+         * dublê aqui provaria só que o controller chama alguém.
+         */
+        function publicController() {
+          return new PublicStoreController(
             menu,
             orders,
             {} as never,
@@ -1203,11 +1238,29 @@ describe('storefront publico', () => {
             prisma,
             quoteQuota,
             storefrontSignals,
+            inbox,
           );
+        }
 
+        /** A rota de acompanhamento, com o tenant vinculado como o guard faz. */
+        function trackRoute(
+          a: Awaited<ReturnType<typeof seedStore>>,
+          token: string,
+        ) {
           return tenantContext.runWithTenant(a.tenantId, async () => {
             tenantContext.enforceStrictIsolation();
-            return controller.track(resolvedStore(a) as never, token);
+            return publicController().track(resolvedStore(a) as never, token);
+          });
+        }
+
+        /** A rota de cancelamento, montada do mesmo jeito. */
+        function cancelRoute(
+          a: Awaited<ReturnType<typeof seedStore>>,
+          token: string,
+        ) {
+          return tenantContext.runWithTenant(a.tenantId, async () => {
+            tenantContext.enforceStrictIsolation();
+            return publicController().cancel(resolvedStore(a) as never, token);
           });
         }
 
@@ -1319,13 +1372,50 @@ describe('storefront publico', () => {
           const aceito = await trackRoute(a, placed.trackingToken);
           expect(aceito.journeyStep).toBe('EM_PREPARO');
 
-          // A janela prometida sai da faixa de preparo da filial ancorada no
-          // ACEITE. Antes desta frente o cliente lia um "20 a 40 min" que
-          // recomeçava a cada vez que ele abria a tela.
+          /*
+           * A JANELA PROMETIDA AGORA VEM DA PROMESSA CONGELADA (§A3/F5), e não
+           * mais da faixa de preparo derivada na leitura.
+           *
+           * Enquanto `promisedDeadlineAt` não tinha escritor, o fim da janela
+           * era `reviewedAt + prepMax` e este teste media 20 min de largura
+           * (40 − 20). Com o aceite gravando a promessa, o fim passa a ser o
+           * número que a LOJA assumiu — preparo máximo mais os 12 min de rota
+           * que o roteirizador desta suíte devolve para os 2 km fixos —, e é
+           * contra ele que a pontualidade vai ser medida.
+           */
+          const corrida = await prisma.deliveryOrder.findFirstOrThrow({
+            where: { tenantId: a.tenantId, branchId: a.branchId },
+            select: { promisedAt: true, promisedDeadlineAt: true },
+          });
+          expect(corrida.promisedDeadlineAt).not.toBeNull();
+          // Pedido imediato NÃO grava `promisedAt`: naquela coluna `null`
+          // significa "para agora" e um valor significa hora agendada. Repetir
+          // o instante do aceite apagaria a diferença.
+          expect(corrida.promisedAt).toBeNull();
+
           expect(aceito.promisedWindow).not.toBeNull();
           const inicio = Date.parse(aceito.promisedWindow!.from);
           const fim = Date.parse(aceito.promisedWindow!.to);
-          expect(fim - inicio).toBe(20 * 60_000);
+          // O fim é a promessa congelada, ao milissegundo: se a tela mostrasse
+          // um número e a Central medisse outro, a pontualidade voltaria a ser
+          // uma conta que ninguém consegue conferir.
+          expect(fim).toBe(corrida.promisedDeadlineAt!.getTime());
+          /*
+           * 32 min de largura: 40 de preparo + 12 de rota, menos os 20 do piso
+           * da faixa mínima da filial. Cresceu porque o prazo passou a incluir
+           * a rua.
+           *
+           * A comparação tem folga de um minuto, e a folga é um FATO do
+           * desenho, não frouxidão de teste: a promessa é congelada ANTES da
+           * transação (medir rota é rede, e rede dentro da transação segura as
+           * linhas do pedido), enquanto `reviewedAt` é escrito DENTRO dela.
+           * Os dois instantes distam o tempo de materializar pedido, comanda,
+           * conta e baixa de estoque — dezenas a centenas de milissegundos —, e
+           * uma igualdade exata aqui seria um teste que reprova sozinho no
+           * primeiro dia de banco lento.
+           */
+          expect(fim - inicio).toBeLessThanOrEqual(32 * 60_000);
+          expect(fim - inicio).toBeGreaterThan(31 * 60_000);
 
           // 3) Despachado: quem manda no degrau é a corrida, não a cozinha —
           // a comida já não está na loja.
@@ -1349,6 +1439,70 @@ describe('storefront publico', () => {
               (body) => body.journeyStep,
             ),
           ).resolves.toBe('ENTREGUE');
+        });
+
+        it('a janela da retirada nao muda quando o dono mexe no preparo depois', async () => {
+          const a = await seedStore(prisma, 'loja-retirada-congela', 'Item', {
+            kitchenStation: true,
+          });
+          tenantIds.add(a.tenantId);
+
+          const placed = await place(a);
+          const ticket = await ticketOf(a);
+          await tenantContext.runWithTenant(a.tenantId, async () =>
+            inbox.accept(operatorOf(a), ticket.id),
+          );
+
+          const antes = await trackRoute(a, placed.trackingToken);
+          expect(antes.promisedWindow).not.toBeNull();
+
+          // A RETIRADA CONGELA NO PEDIDO — a entrega congela na corrida, e quem
+          // retira não tem corrida nenhuma.
+          const pedido = await prisma.order.findFirstOrThrow({
+            where: { tenantId: a.tenantId, branchId: a.branchId },
+            select: { promisedAt: true, promisedDeadlineAt: true },
+          });
+          expect(pedido.promisedDeadlineAt).not.toBeNull();
+          // `promisedAt` NULO num pedido imediato, e isso é a asserção — não
+          // uma omissão. Naquela coluna `null` significa "para agora" e um
+          // valor significa hora AGENDADA, exatamente como o canal do parceiro
+          // já a usa; repetir ali o instante do aceite apagaria a única forma
+          // de distinguir o pedido de agora do pedido de amanhã às 20h.
+          expect(pedido.promisedAt).toBeNull();
+          // E o fim da janela que o cliente lê É o prazo gravado, ao
+          // milissegundo: se a tela mostrasse um número e o banco guardasse
+          // outro, a promessa não seria congelada coisa nenhuma.
+          expect(antes.promisedWindow!.to).toBe(
+            pedido.promisedDeadlineAt!.toISOString(),
+          );
+
+          /*
+           * O DONO MEXE NO PREPARO DEPOIS — e é isto que a coluna existe para
+           * impedir.
+           *
+           * Enquanto o prazo era recalculado a cada leitura contra a faixa
+           * ATUAL da filial, trocar "20–40" por "20–60" às 20h reescrevia o que
+           * a loja prometeu a quem pediu às 19h: o cliente abria a mesma tela do
+           * mesmo pedido e lia outro horário, sem que nada tivesse acontecido
+           * com a comida dele. Com o prazo congelado, mudar a configuração vale
+           * do próximo pedido em diante — que é o único momento em que uma
+           * política nova pode valer.
+           *
+           * O TETO É O QUE MUDA AQUI, e o piso fica de fora de propósito: o
+           * COMEÇO da janela continua sendo derivado (`reviewedAt +
+           * prepMinutesMin`), porque congelá-lo exigiria uma terceira coluna e
+           * `promisedAt` já tem dono semântico. Ou seja: mexer no PISO ainda
+           * move o início da janela de um pedido já aceito. Fica dito em vez de
+           * escondido — e é o teto que carrega a promessa que a pontualidade
+           * mede.
+           */
+          await prisma.branchSettings.updateMany({
+            where: { tenantId: a.tenantId, branchId: a.branchId },
+            data: { publicStorePrepMinutesMax: 60 },
+          });
+
+          const depois = await trackRoute(a, placed.trackingToken);
+          expect(depois.promisedWindow).toEqual(antes.promisedWindow);
         });
 
         it('a retirada termina em PRONTO PARA RETIRAR, e nao em "saiu"', async () => {
@@ -1435,6 +1589,190 @@ describe('storefront publico', () => {
             (error: unknown) => error as HttpException,
           );
           expect(negado.getStatus()).toBe(404);
+        });
+
+        /**
+         * O CANCELAMENTO PELO CLIENTE (§C3a) — a sétima rota anônima.
+         *
+         * Mora aqui porque é a mesma porta: o token que mostra a jornada é o
+         * que autoriza desistir dela. Os casos abaixo cobrem as três coisas
+         * que decidem se uma escrita anônima pode existir — o que ela muda, o
+         * que ela NÃO muda, e o que acontece quando alguém bate duas vezes.
+         */
+        describe('cancelamento pelo cliente', () => {
+          /**
+           * A RECUSA de uma chamada que DEVIA falhar, com o tipo certo.
+           *
+           * `.catch((e) => e as HttpException)` produz a união "corpo ou
+           * exceção", e aí `negado.getStatus()` chama um método que metade da
+           * união não tem: o compilador desiste, o valor vira `any` e o
+           * orçamento de lint da casa paga a conta. Aqui o tipo é um só — e a
+           * chamada que NÃO falha morre com uma frase que diz o que se
+           * esperava, em vez de seguir e quebrar numa asserção adiante.
+           */
+          function recusaDe<T>(chamada: Promise<T>): Promise<HttpException> {
+            return chamada.then(
+              () => {
+                throw new Error('a chamada devia ter sido recusada');
+              },
+              (erro: unknown) => erro as HttpException,
+            );
+          }
+
+          it('desiste antes de a loja olhar, e a jornada diz CANCELADO', async () => {
+            const a = await seedStore(prisma, 'loja-cancela', 'Item');
+            tenantIds.add(a.tenantId);
+
+            const placed = await place(a);
+
+            await expect(cancelRoute(a, placed.trackingToken)).resolves.toEqual(
+              { status: 'CANCELADO' },
+            );
+
+            const body = await trackRoute(a, placed.trackingToken);
+            // CANCELADO e não RECUSADO. O enum do banco tem os dois desfechos
+            // na MESMA linha (`REJECTED`), e sem a marca de autoria a tela
+            // diria "a loja não pôde aceitar" para quem apertou Cancelar — o
+            // sistema culpando a loja por uma decisão do cliente.
+            expect(body.journeyStep).toBe('CANCELADO');
+            // A frase gravada é para a fila do operador. Devolvê-la aqui faria
+            // a tela do cliente explicar a ele o que ele mesmo acabou de
+            // fazer, com um texto que a projeção só entrega na recusa.
+            expect(body.rejectReason).toBeNull();
+            expect(body.promisedWindow).toBeNull();
+
+            // A CONSEQUÊNCIA QUE IMPORTA PARA A LOJA: o cartão sai da fila. Um
+            // ticket cancelado que continua na caixa de entrada é comida sendo
+            // produzida para quem já desistiu.
+            const fila = await tenantContext.runWithTenant(
+              a.tenantId,
+              async () => inbox.list(operatorOf(a)),
+            );
+            expect(fila).toHaveLength(0);
+          });
+
+          it('o segundo clique devolve o mesmo corpo, sem uma segunda transicao', async () => {
+            const a = await seedStore(prisma, 'loja-cancela-2x', 'Item');
+            tenantIds.add(a.tenantId);
+
+            const placed = await place(a);
+
+            const primeiro = await cancelRoute(a, placed.trackingToken);
+            const decidido = await prisma.publicOrderTicket.findFirstOrThrow({
+              where: { tenantId: a.tenantId, branchId: a.branchId },
+              select: { reviewedAt: true, status: true },
+            });
+
+            const segundo = await cancelRoute(a, placed.trackingToken);
+            const depois = await prisma.publicOrderTicket.findFirstOrThrow({
+              where: { tenantId: a.tenantId, branchId: a.branchId },
+              select: { reviewedAt: true, status: true },
+            });
+
+            // Mesmo corpo: o cliente que tocou duas vezes (ou recarregou a
+            // aba) não pode ver erro na segunda.
+            expect(segundo).toEqual(primeiro);
+            // E UMA transição só. Sem o CAS, a segunda escrita reescreveria
+            // `reviewedAt` — e o instante do cancelamento, que é o que conta no
+            // teto por hora e na auditoria, passaria a ser o do último clique.
+            expect(depois).toEqual(decidido);
+          });
+
+          it('depois do aceite recusa com 409 e manda ligar para a loja', async () => {
+            const a = await seedStore(prisma, 'loja-cancela-tarde', 'Item', {
+              kitchenStation: true,
+            });
+            tenantIds.add(a.tenantId);
+
+            const placed = await place(a);
+            const ticket = await ticketOf(a);
+            await tenantContext.runWithTenant(a.tenantId, async () =>
+              inbox.accept(operatorOf(a), ticket.id),
+            );
+
+            const negado = await recusaDe(cancelRoute(a, placed.trackingToken));
+
+            // 409 e não 403: quem tem o token tem o direito de pedir; o que
+            // mudou foi o estado do mundo — a comida está sendo feita.
+            expect(negado.getStatus()).toBe(409);
+            expect(JSON.stringify(negado.getResponse())).toContain(
+              'Ligue para a loja',
+            );
+
+            // O QUE A ROTA NÃO PODE FAZER. Se ela cancelasse produção, quem
+            // tem o link (que circula em grupo de família) poderia derrubar
+            // comanda, conta e baixa de estoque de um pedido já aceito.
+            await expect(
+              prisma.order.findFirstOrThrow({
+                where: { tenantId: a.tenantId, branchId: a.branchId },
+                select: { status: true },
+              }),
+            ).resolves.not.toMatchObject({ status: 'CANCELLED' });
+          });
+
+          it('token de outra loja nao cancela pedido nenhum', async () => {
+            const a = await seedStore(prisma, 'loja-cancela-a', 'Item');
+            const b = await seedStore(prisma, 'loja-cancela-b', 'Item');
+            tenantIds.add(a.tenantId);
+            tenantIds.add(b.tenantId);
+
+            const placed = await place(a);
+
+            const negado = await recusaDe(cancelRoute(b, placed.trackingToken));
+            // O MESMO 404 do token inexistente. Um 403 aqui confirmaria a
+            // existência do pedido para quem tentou.
+            expect(negado.getStatus()).toBe(404);
+
+            // E o `where` não mentiu: o ticket da loja A continua de pé.
+            await expect(
+              prisma.publicOrderTicket.findFirstOrThrow({
+                where: { tenantId: a.tenantId, branchId: a.branchId },
+                select: { status: true },
+              }),
+            ).resolves.toEqual({ status: 'PENDING_REVIEW' });
+          });
+
+          it('o teto agregado da filial vale tambem para o cancelamento', async () => {
+            const a = await seedStore(prisma, 'loja-cancela-teto', 'Item');
+            tenantIds.add(a.tenantId);
+
+            const primeiro = await place(a);
+            const segundo = await place(a);
+
+            // O teto é apertado DEPOIS dos envios de propósito: o mesmo número
+            // governa as duas rotas, e apertá-lo antes barraria a criação em
+            // vez do cancelamento — o teste ficaria verde provando outra coisa.
+            await prisma.branchSettings.updateMany({
+              where: { tenantId: a.tenantId, branchId: a.branchId },
+              data: { publicOrderHourlyCap: 1 },
+            });
+
+            await expect(
+              cancelRoute(a, primeiro.trackingToken),
+            ).resolves.toEqual({ status: 'CANCELADO' });
+
+            const negado = await recusaDe(
+              cancelRoute(a, segundo.trackingToken),
+            );
+            // 503 e não 429 pelo mesmo motivo do envio: o problema não é a
+            // taxa DESTE cliente, é a capacidade da loja.
+            expect(negado.getStatus()).toBe(503);
+            expect(JSON.stringify(negado.getResponse())).toContain(
+              'Ligue para a loja',
+            );
+
+            // E o teto recusa sem transicionar nada: o segundo ticket segue na
+            // fila, que é o único estado do qual o cliente pode tentar de novo.
+            expect(
+              await prisma.publicOrderTicket.count({
+                where: {
+                  tenantId: a.tenantId,
+                  branchId: a.branchId,
+                  status: 'PENDING_REVIEW',
+                },
+              }),
+            ).toBe(1);
+          });
         });
       });
     });

@@ -36,6 +36,17 @@ export type DirectOrderInput = {
   customerPhone?: string;
   fulfillmentNote?: string;
   extraFeeCents?: number;
+  /**
+   * DESCONTO DO PEDIDO — hoje, o cupom do link publico (D1).
+   *
+   * Chega em centavos e ja decidido: quem calcula e quem tem autoridade sobre a
+   * promocao (`CouponsService`), e este servico nao sabe o que e cupom. A
+   * separacao e a mesma da taxa de entrega — `extraFeeCents` tambem chega
+   * pronto, porque quem mede distancia nao e quem monta pedido.
+   *
+   * Ausente e zero, que e o caminho de toda venda de balcao.
+   */
+  discountCents?: number;
   items: Array<{
     productId: string;
     quantity: number;
@@ -258,7 +269,21 @@ export class DirectOrderService {
           product.priceCents + (resolvedByLine.get(lineIndex)?.extraCents ?? 0);
         return sum + unit * requested.quantity;
       }, 0);
-      const totalCents = subtotalCents + Math.max(0, input.extraFeeCents ?? 0);
+      const extraFeeCents = Math.max(0, input.extraFeeCents ?? 0);
+      const discountCents = Math.max(0, input.discountCents ?? 0);
+      /*
+       * A SOMA DAS LINHAS DA CONTA: comida mais taxa, sem o desconto.
+       *
+       * O desconto nao entra aqui porque ele NAO E UMA LINHA — ver o
+       * `bill.create` abaixo para o porque. Ele sai do total, e o total e o que
+       * o cliente paga.
+       */
+      const billLinesCents = subtotalCents + extraFeeCents;
+      // Piso em zero: um cupom maior que a conta nao pode fazer o restaurante
+      // dever dinheiro ao cliente. `CouponsService` ja limita o desconto ao
+      // subtotal; este piso e a rede embaixo, para o dia em que outro chamador
+      // passar um desconto que ninguem conferiu.
+      const totalCents = Math.max(0, billLinesCents - discountCents);
       const hasProduction =
         !streetSale &&
         input.items.some((requested) =>
@@ -408,6 +433,26 @@ export class DirectOrderService {
       // (provada em src/database/channel-bill-subtotal-backfill.integration
       // .spec.ts) — sem ela, a reconciliação de qualquer período passado
       // continuaria acusando essas contas para sempre.
+      //
+      // O DESCONTO ENTRA COMO `discountCents`, E NAO COMO UMA LINHA NEGATIVA.
+      //
+      // A tentacao e simetrica com a taxa de entrega logo abaixo: se a taxa e
+      // um `BillItem`, por que o desconto nao seria um `BillItem` de valor
+      // negativo? Porque as duas invariantes que TODA conta do sistema respeita
+      // sao `subtotal = SOMA das linhas` e `total = subtotal + taxa de servico
+      // - desconto`, e a segunda ja tem um lugar para desconto. Uma linha
+      // negativa apareceria dentro do subtotal, faria a mesma conta duas vezes
+      // e ainda poria um `unitPriceCents` negativo numa tabela onde nenhuma
+      // outra linha e negativa — o rateio da conta (`BillSplitItem`) dividiria
+      // um item de valor negativo entre as pessoas da mesa.
+      //
+      // O precedente ja existe e e literal: `planChannelBill` (integrations/
+      // channel-bill.ts) resolve o cupom de marketplace exatamente assim, "a
+      // sobra negativa vira `discountCents`, o campo que existe para isso e que
+      // a formula do total ja subtrai". Duas respostas para a mesma pergunta e
+      // como o relatorio de reconciliacao do dono passa a acusar as contas do
+      // link e nao as do iFood.
+      //
       const bill = await tx.bill.create({
         data: {
           tenantId: user.tenantId,
@@ -416,8 +461,9 @@ export class DirectOrderService {
           orderId: order.id,
           channel: input.channel,
           status: BillStatus.PAYMENT_REQUESTED,
-          subtotalCents: totalCents,
+          subtotalCents: billLinesCents,
           serviceFeeCents: 0,
+          discountCents,
           totalCents,
         },
       });
@@ -433,7 +479,12 @@ export class DirectOrderService {
             unitPriceCents: line.unitPriceCents,
             totalCents: line.unitPriceCents * line.quantity,
           })),
-          ...((input.extraFeeCents ?? 0) > 0
+          // O MESMO numero que entrou em `billLinesCents`, e nao
+          // `input.extraFeeCents` de novo: ler a entrada crua aqui e o subtotal
+          // saneado la em cima e como uma taxa negativa passada por engano
+          // vira uma conta cujo subtotal nao bate com a soma das proprias
+          // linhas.
+          ...(extraFeeCents > 0
             ? [
                 {
                   tenantId: user.tenantId,
@@ -442,8 +493,8 @@ export class DirectOrderService {
                   orderItemId: null,
                   nameSnapshot: 'Taxa de entrega',
                   quantity: 1,
-                  unitPriceCents: input.extraFeeCents ?? 0,
-                  totalCents: input.extraFeeCents ?? 0,
+                  unitPriceCents: extraFeeCents,
+                  totalCents: extraFeeCents,
                 },
               ]
             : []),

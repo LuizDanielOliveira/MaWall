@@ -160,6 +160,12 @@ function servico(opcoes: Opcoes = {}) {
     // precisa existir no falso: o servico a chama de verdade e um falso
     // incompleto faria o teste passar por um caminho mais curto que producao.
     { createTicketPixCharge: jest.fn() } as never,
+    // O CUPOM (D1). Nenhum caso deste arquivo manda token com cupom, entao o
+    // servico nunca e tocado — mas a porta existe no falso pelo mesmo motivo
+    // das duas acima: `isolatedModules` nao acusa argumento faltando, e o
+    // `undefined` explodiria dentro do servico com a pilha apontando para o
+    // lugar errado.
+    { resolveForOrder: jest.fn() } as never,
   );
 
   return { service, prisma, criados, contagens, agregacoes, ordem };
@@ -347,6 +353,12 @@ describe('AF8 e AF4b — o caminho automatico ganha freio proprio', () => {
       prisma as never,
       {} as never,
       {} as never,
+      {} as never,
+      {} as never,
+      // Sinais e roteirizador: este bloco troca `aceitarTicket` por um espiao,
+      // entao nenhum dos dois e chamado — mas a POSICAO importa, porque
+      // `isolatedModules` nao checa tipo e um argumento a menos vira
+      // `undefined` calado no proximo caso que exercitar o aceite de verdade.
       {} as never,
       {} as never,
     );

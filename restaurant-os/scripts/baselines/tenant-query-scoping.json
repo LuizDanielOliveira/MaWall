@@ -25,7 +25,7 @@
     "services/api/src/data-retention/retention.service.ts": 3,
     "services/api/src/deadlines/deadline.projection.ts": 2,
     "services/api/src/deadlines/deadline.service.ts": 2,
-    "services/api/src/delivery/delivery.service.ts": 10,
+    "services/api/src/delivery/delivery.service.ts": 9,
     "services/api/src/documents/documents.service.ts": 1,
     "services/api/src/domain-events/kafka-inbox-attempt.service.ts": 5,
     "services/api/src/domain-events/outbox.service.ts": 2,

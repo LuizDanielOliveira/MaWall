@@ -162,6 +162,12 @@ function buildService(existing: {
     // precisa existir no falso: o servico a chama de verdade e um falso
     // incompleto faria o teste passar por um caminho mais curto que producao.
     { createTicketPixCharge: jest.fn() } as never,
+    // O CUPOM (D1). Nenhum caso deste arquivo manda token com cupom, entao o
+    // servico nunca e tocado — mas a porta existe no falso pelo mesmo motivo
+    // das duas acima: `isolatedModules` nao acusa argumento faltando, e o
+    // `undefined` explodiria dentro do servico com a pilha apontando para o
+    // lugar errado.
+    { resolveForOrder: jest.fn() } as never,
   );
 
   return {

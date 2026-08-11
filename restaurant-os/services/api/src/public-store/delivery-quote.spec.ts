@@ -90,7 +90,12 @@ describe('cotacao de entrega do storefront', () => {
       ),
     } as unknown as ConfigService;
 
-    return new DeliveryQuoteService(prisma, routing, config);
+    // O quarto argumento e o servico de cupom. Ele so e tocado quando a
+    // requisicao traz `subtotalCents` — o que nenhum caso deste arquivo faz —,
+    // e vai como objeto vazio pelo motivo do `isolatedModules`: argumento
+    // faltando nao e erro de compilacao aqui, e sim `undefined` explodindo em
+    // runtime dentro do servico, com a pilha apontando para o lugar errado.
+    return new DeliveryQuoteService(prisma, routing, config, {} as never);
   }
 
   const coordinate: PrecisionCandidate = {
@@ -328,6 +333,12 @@ describe('cotacao gasta geocoder pago', () => {
       prisma as never,
       new QuoteQuotaService(new MemoryQuoteQuotaStore(), metrics),
       new PublicStorefrontSignalsService(metrics),
+      // A caixa de entrada entra so para o cancelamento do cliente (§C3a), que
+      // nenhum caso deste arquivo exercita. `null` explicito e nao omissao:
+      // este `ts-jest` roda em `isolatedModules` e nao checa tipo, entao um
+      // argumento a menos viraria `undefined` em silencio e o proximo caso a
+      // chamar `cancel` quebraria longe daqui.
+      null as never,
     );
 
     return { controller, geocoding, quotes };

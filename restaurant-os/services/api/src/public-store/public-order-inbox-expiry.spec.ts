@@ -173,6 +173,10 @@ function buildHarness(
     // segue — mas ele precisa existir no falso, senao o teste passaria por um
     // caminho que producao nao percorre.
     paymentCharge: { updateMany: () => Promise.resolve({ count: 0 }) },
+    // A janela de retirada congelada no aceite (§A3) escreve aqui, na mesma
+    // transacao — e este spec cobre justamente a RETIRADA, entao a porta nao e
+    // opcional: sem ela o aceite morre em `undefined.updateMany`.
+    order: { updateMany: () => Promise.resolve({ count: 1 }) },
   };
 
   const directOrders = {
@@ -217,6 +221,13 @@ function buildHarness(
       refundSettledCharge: jest.fn(),
       settleMigratedCharges: jest.fn().mockResolvedValue(undefined),
     } as never,
+    // Sinais e roteirizador, pelo mesmo motivo do comentario acima: os dois
+    // existem no falso porque o aceite os alcanca de verdade. Este spec cobre
+    // RETIRADA, entao a promessa (§A3/F5) nao chega a medir rota — mas a
+    // posicao do argumento precisa estar certa, senao o proximo caso de
+    // entrega escrito aqui recebe `undefined` sem nenhum aviso.
+    { ticketRejectedByOperator: jest.fn() } as never,
+    { route: jest.fn() } as never,
   );
 
   return { service, store, directOrders, emitted };

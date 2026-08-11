@@ -27,15 +27,22 @@ const VIZINHA: Pick<ResolvedStore, 'tenantId' | 'branchId'> = {
 };
 
 function servico(segredo = 'segredo-de-teste') {
-  // A ordem e (prisma, routing, config): so o terceiro importa aqui, porque a
-  // assinatura nao toca banco nem roteador — e e isso que a torna barata o
-  // bastante para rodar antes do geocoder, que e quem custa dinheiro.
+  // A ordem e (prisma, routing, config, coupons): so o terceiro importa aqui,
+  // porque a assinatura nao toca banco, roteador nem cupom — e e isso que a
+  // torna barata o bastante para rodar antes do geocoder, que e quem custa
+  // dinheiro.
+  //
+  // O quarto vai VAZIO e nao ausente. `ts-jest` roda em `isolatedModules` e nao
+  // checa tipo: um argumento faltando nao vira erro de compilacao, vira
+  // `undefined` e explode em runtime no primeiro caminho que o tocar. Passar o
+  // objeto vazio deixa a omissao visivel aqui em vez de virar investigacao.
   return new DeliveryQuoteService(
     {} as never,
     {} as never,
     {
       get: jest.fn().mockReturnValue(segredo),
     } as never,
+    {} as never,
   );
 }
 

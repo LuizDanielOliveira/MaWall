@@ -113,6 +113,10 @@ export const t = {
     changedAck: 'Entendi',
     remove: 'Remover',
     subtotal: 'Subtotal',
+    // O desconto tem linha PRÓPRIA, e não some dentro do total: um total menor
+    // sem uma linha explicando de onde veio a diferença faz o cliente conferir
+    // a conta três vezes e ligar para a loja.
+    discount: 'Desconto',
     pickupNoFee: 'Sem taxa na retirada',
     deliveryFee: 'Taxa de entrega',
     // A taxa só existe depois da cotação. Enquanto não existe, a linha diz
@@ -161,6 +165,48 @@ export const t = {
     forgetDataDone: 'Pronto. Este aparelho não guarda mais seus dados.',
     forgetDataHint:
       'Nome, telefone e endereço ficam guardados só neste aparelho, para você não redigitar.',
+  },
+
+  coupon: {
+    title: 'Cupom de desconto',
+    placeholder: 'Digite o código',
+    apply: 'Aplicar',
+    checking: 'Conferindo…',
+    // Diz o CÓDIGO aplicado: numa loja que roda três promoções, "cupom
+    // aplicado" não conta ao cliente qual delas ele conseguiu.
+    applied: (code: string) => `Cupom ${code} aplicado.`,
+    remove: 'Remover cupom',
+    // UMA frase para toda recusa — código que não existe, vencido, esgotado,
+    // fora da modalidade ou sacola abaixo do mínimo. Não é preguiça de
+    // escrever cinco: uma frase por motivo diria ao robô quais códigos EXISTEM,
+    // e existir é a metade cara de descobrir uma promoção. O custo aceito é
+    // real: quem está a R$ 12 do mínimo não é avisado disso.
+    refused: 'Não foi possível aplicar este cupom.',
+    refusedHint:
+      'Confira o código com a loja. Ele pode ter vencido, ter acabado ou não valer para este pedido.',
+    // Frete grátis é promoção da casa e ninguém digitou nada para ganhá-la: a
+    // linha de desconto precisa dizer isso, senão o cliente procura o cupom que
+    // ele não usou.
+    freeShipping: 'Frete grátis desta loja',
+  },
+
+  orders: {
+    // "Pedir de novo" sem conta: a lista mora NESTE aparelho. Não há busca por
+    // telefone e não vai haver — telefone é enumerável, e um formulário
+    // "digite seu telefone" é um dump da agenda de clientes da loja.
+    title: 'Seus últimos pedidos aqui',
+    hint: 'Ficam guardados só neste aparelho.',
+    again: 'Pedir de novo',
+    track: 'Acompanhar',
+    when: (data: string) => `Pedido em ${data}`,
+    items: (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`,
+    // O que NÃO voltou precisa ser dito com nome. Uma sacola que reaparece
+    // menor sem explicação é o cliente conferindo o total e não achando o erro.
+    rebuilt: 'Adicionamos ao seu pedido o que ainda está no cardápio.',
+    missing: (nomes: string) => `Fora do cardápio hoje: ${nomes}.`,
+    missingAll: 'Nenhum item deste pedido está no cardápio hoje.',
+    forget: 'Apagar meus pedidos deste aparelho',
+    forgotten: 'Pronto. Este aparelho não guarda mais seus pedidos.',
   },
 
   fulfillment: {

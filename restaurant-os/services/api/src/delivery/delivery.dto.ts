@@ -151,7 +151,35 @@ const DELIVERY_PAYMENT_METHODS = [
   PaymentMethod.VOUCHER,
 ] as const;
 
+/**
+ * UMA das formas de pagamento da baixa. `tenderedCents` so faz sentido em
+ * dinheiro: e o que o cliente colocou na mao do entregador, e a diferenca para
+ * `amountCents` e o troco.
+ */
+export class DeliveryPaymentPartDto {
+  @IsIn(DELIVERY_PAYMENT_METHODS)
+  method!: (typeof DELIVERY_PAYMENT_METHODS)[number];
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100_000_000)
+  amountCents!: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100_000_000)
+  tenderedCents?: number;
+}
+
 export class CompleteDeliveryDto {
+  /**
+   * O caminho antigo, mantido: um metodo so, cobrindo o saldo inteiro. Quem ja
+   * chama assim continua chamando — trocar o contrato de uma rota de dinheiro
+   * para acrescentar um caso quebraria todo cliente que ja funciona.
+   */
   @IsOptional()
   @IsIn(DELIVERY_PAYMENT_METHODS)
   paymentMethod?: (typeof DELIVERY_PAYMENT_METHODS)[number];
@@ -163,10 +191,41 @@ export class CompleteDeliveryDto {
   @Max(100_000_000)
   tenderedCents?: number;
 
+  /**
+   * "Metade no PIX, metade em dinheiro" — o caso que nao tinha representacao.
+   *
+   * Quando vem, ela MANDA: o campo escalar acima e ignorado. O teto de 6
+   * parcelas nao e estetico — cada parcela vira um `ExternalPaymentRecord` no
+   * fechamento do caixa, e uma lista sem teto e um corpo de requisicao que
+   * escreve o quanto quiser no razao financeiro.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(6)
+  @ValidateNested({ each: true })
+  @Type(() => DeliveryPaymentPartDto)
+  payments?: DeliveryPaymentPartDto[];
+
   @IsOptional()
   @IsString()
   @MaxLength(300)
   proofNote?: string;
+}
+
+/**
+ * O motivo do cancelamento e OBRIGATORIO.
+ *
+ * Cancelar e decidir perder uma venda; sem motivo gravado, a Central mostra
+ * corridas que sumiram e ninguem consegue dizer se foi desistencia do cliente,
+ * endereco errado ou moto quebrada — que sao tres problemas diferentes, com
+ * tres consertos diferentes.
+ */
+export class CancelDeliveryDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  reason!: string;
 }
 
 export class ConfirmCourierReturnDto {

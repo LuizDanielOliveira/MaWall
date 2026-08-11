@@ -1442,6 +1442,106 @@
   border: 1px solid var(--ros-border);
 }
 
+/* ---------------------------------------------------------------------------
+   D3 — "PEDIR DE NOVO". A lista dos ultimos pedidos DESTE aparelho.
+
+   Fica no topo do cardapio, acima das categorias, porque e ali que o cliente
+   que volta decide o que vai pedir. Discreta de proposito: quem chega pela
+   primeira vez nao ve nada (a secao so existe se houver historico), e quem
+   volta encontra o pedido de sempre a um toque, sem conta e sem login.
+   --------------------------------------------------------------------------- */
+.shop-past {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  margin-bottom: 0.875rem;
+  border-radius: var(--ros-radius-md);
+  border: 1px solid var(--ros-border);
+  background: var(--shop-elev-1);
+}
+
+.shop-past__head h2 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--ros-ink);
+}
+
+.shop-past__head p {
+  margin: 0.125rem 0 0;
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-past__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Fatos a esquerda, acoes a direita — e em tela estreita as acoes descem para
+   a linha de baixo INTEIRAS, em vez de espremer dois botoes em 40px cada. */
+.shop-past__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--shop-surface);
+}
+
+.shop-past__facts {
+  display: flex;
+  flex-direction: column;
+  min-width: 8rem;
+}
+
+.shop-past__facts strong {
+  font-size: 0.9375rem;
+  color: var(--ros-ink);
+}
+
+.shop-past__facts span {
+  font-size: 0.75rem;
+  color: var(--ros-ink-muted);
+}
+
+.shop-past__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+/* Os dois botoes mantem o alvo de toque de 44px; `width: auto` desfaz o
+   `width: 100%` que `.shop-btn` usa quando ele e o CTA de uma tela. */
+.shop-past__actions .shop-btn {
+  width: auto;
+  min-height: 2.5rem;
+  padding: 0 0.875rem;
+  font-size: 0.8125rem;
+}
+
+/* A porta de saida. Dado guardado no aparelho de uma pessoa precisa dela
+   VISIVEL — a mesma decisao de "esquecer meus dados" no checkout. */
+.shop-past__forget {
+  align-self: flex-start;
+  padding: 0.25rem 0;
+  border: none;
+  background: none;
+  color: var(--ros-ink-muted);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* Aviso de mudanca no pedido: precisa ser lido, nao decorado. */
 .shop-changed {
   display: flex;

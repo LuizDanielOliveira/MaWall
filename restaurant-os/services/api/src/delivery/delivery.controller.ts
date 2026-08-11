@@ -20,6 +20,7 @@ import { DeliveryService } from './delivery.service';
 import {
   AddressSearchDto,
   AssignDeliveryDto,
+  CancelDeliveryDto,
   CompleteDeliveryDto,
   ConfirmCourierReturnDto,
   CourierSummaryQueryDto,
@@ -208,6 +209,44 @@ export class DeliveryController {
       this.branch(user),
       id,
       body.courierId,
+      user.sub,
+    );
+  }
+
+  /**
+   * Tirar o entregador herda `delivery.assign`: e a mesma autoridade — decidir
+   * QUEM leva o pedido —, e uma permissao propria criaria um cargo que pode
+   * tirar e nao pode devolver.
+   */
+  @RequirePermissions('delivery.assign')
+  @Post(':id/unassign')
+  unassign(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.delivery.unassign(
+      user.tenantId,
+      this.branch(user),
+      id,
+      user.sub,
+    );
+  }
+
+  /**
+   * Cancelar tem permissao PROPRIA (`delivery.cancel`) e nao herda de
+   * `delivery.deliver`: baixar e receber dinheiro por uma venda que aconteceu;
+   * cancelar e decidir perder a venda. Quem entrega na porta nao precisa
+   * decidir isso, e quem decide isso nem sempre esta na porta.
+   */
+  @RequirePermissions('delivery.cancel')
+  @Post(':id/cancel')
+  cancel(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: CancelDeliveryDto,
+  ) {
+    return this.delivery.cancelDelivery(
+      user.tenantId,
+      this.branch(user),
+      id,
+      body,
       user.sub,
     );
   }
