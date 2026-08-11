@@ -15,7 +15,13 @@ import {
   PublicOrderPaymentIntent,
   PublicOrderTicketStatus,
 } from '@prisma/client';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto';
 import { totalWithCoupon } from '../coupons/coupon-rules';
 import { CouponsService } from '../coupons/coupons.service';
 import { PrismaService } from '../database/prisma.service';
@@ -526,7 +532,11 @@ export class PublicOrderService {
       );
     }
 
-    const { token, hash } = newTrackingToken();
+    // O id nasce aqui para que o token possa ser DERIVADO dele antes do insert:
+    // e o que permite ao operador remontar o link do cliente depois, sem que o
+    // banco guarde o token cru. Ver `derivedTrackingToken`.
+    const ticketId = randomUUID();
+    const { token, hash } = derivedTrackingToken(ticketId, this.tokenSecret());
     /*
      * O PRAZO DO TICKET AGENDADO E RELATIVO A JANELA (D2, e K2 pelo mesmo
      * motivo): quem conta o prazo a partir do ENVIO expira o pedido de sabado
@@ -550,6 +560,10 @@ export class PublicOrderService {
       const ticket = await this.admitirEEscrever(store, settings, totalCents, {
         tenantId: store.tenantId,
         branchId: store.branchId,
+        // O id vem daqui, e nao do `@default(uuid())` do banco, porque o token
+        // de acompanhamento e DERIVADO dele — e a derivacao precisa acontecer
+        // antes do insert. Ver `derivedTrackingToken`.
+        id: ticketId,
         clientRequestId: dto.clientRequestId,
         trackingTokenHash: hash,
         channel: wantsDelivery ? OrderChannel.DELIVERY : OrderChannel.TAKEAWAY,
@@ -635,7 +649,7 @@ export class PublicOrderService {
       ) {
         // Duplo-toque ou reenvio: devolve o pedido que já existe em vez de
         // criar um segundo.
-        return this.resumeExistingTicket(store, dto, hash, token, totalCents);
+        return this.resumeExistingTicket(store, dto, totalCents);
       }
       throw error;
     }
@@ -667,11 +681,15 @@ export class PublicOrderService {
    *     então um retry legítimo reproduz a mesma sacola. Quem chegar com o id de
    *     outra pessoa e uma sacola diferente não gira o token dela: recebe 409.
    */
+  /*
+   * O token do INSERT QUE PERDEU nao entra mais aqui, e nao deveria ter
+   * entrado: ele era derivado de um id que nunca chegou ao banco. Quem manda e
+   * o id da linha que EXISTE — e dele o token sai por derivacao, entao a
+   * retentativa devolve exatamente o mesmo link da primeira resposta.
+   */
   private async resumeExistingTicket(
     store: ResolvedStore,
     dto: CreatePublicOrderDto,
-    hash: string,
-    token: string,
     totalCents: number,
   ): Promise<PublicOrderAccepted> {
     const existing = await this.prisma.publicOrderTicket.findFirst({
@@ -697,6 +715,14 @@ export class PublicOrderService {
         'Este pedido ja foi enviado com outro conteudo',
       );
     }
+
+    // Derivado do id da linha QUE EXISTE. Antes rotacionava para o token do
+    // insert que perdeu a corrida — um token derivado de um id que nunca chegou
+    // ao banco, e que o operador nunca conseguiria remontar.
+    const { token, hash } = derivedTrackingToken(
+      existing.id,
+      this.tokenSecret(),
+    );
 
     const rotated = await this.prisma.publicOrderTicket.updateMany({
       where: {
@@ -1161,11 +1187,14 @@ export class PublicOrderService {
    * um repetidor sem guardar o endereço de ninguém.
    */
   private hashIp(ip: string, branchId: string) {
-    const secret =
-      this.config.get<string>('PUBLIC_STORE_TOKEN_SECRET') ?? 'dev-only';
     return createHash('sha256')
-      .update(`${secret}:${branchId}:${ip}`)
+      .update(`${this.tokenSecret()}:${branchId}:${ip}`)
       .digest('hex');
+  }
+
+  /** O mesmo segredo do token de cotacao e da sessao de carrinho. */
+  private tokenSecret() {
+    return this.config.get<string>('PUBLIC_STORE_TOKEN_SECRET') ?? 'dev-only';
   }
 }
 
@@ -1219,6 +1248,36 @@ function addressColumns(quote: QuoteTokenPayload | null) {
  */
 export function newTrackingToken() {
   const token = randomBytes(32).toString('base64url');
+  return { token, hash: hashTrackingToken(token) };
+}
+
+/**
+ * O TOKEN DERIVADO DO ID DO TICKET — para o operador conseguir mandar o link.
+ *
+ * O QUE ISTO CONSERTA. A camada 1 do §B4 pede que o operador avise o cliente
+ * com um clique, mandando o link de acompanhamento pelo WhatsApp dele. So que o
+ * banco guarda apenas o SHA-256 do token: o token cru existe uma unica vez, na
+ * resposta ao cliente. Nem o servidor conseguia reconstruir o link. A mensagem
+ * saia sem link, que e o comportamento honesto — e inutil justamente no caso que
+ * a frente existe para resolver: o cliente que fechou a aba.
+ *
+ * POR QUE ISTO NAO AFROUXA NADA. O banco continua guardando so o hash. Quem
+ * tiver um dump completo tem ids e hashes, e nenhum dos dois vira token sem o
+ * segredo, que mora no ambiente. E o mesmo desenho da sessao de carrinho e do
+ * token de cotacao, que ja estao no ar.
+ *
+ * POR QUE O ID DO TICKET, e nao o `clientRequestId`. O `clientRequestId` vem do
+ * corpo da requisicao — ele passa por proxy, por log de acesso e pelo aparelho
+ * do cliente. O id e gerado aqui e o cliente nunca o ve.
+ *
+ * O TOKEN DEIXA DE ROTACIONAR NO RETRY, e isso e ganho: derivado do mesmo id, a
+ * retentativa devolve o MESMO link. Antes, o cliente cuja primeira resposta se
+ * perdeu na rede ficava com um link morto no historico do navegador.
+ */
+export function derivedTrackingToken(ticketId: string, secret: string) {
+  const token = createHmac('sha256', secret)
+    .update(`public-order-tracking:${ticketId}`)
+    .digest('base64url');
   return { token, hash: hashTrackingToken(token) };
 }
 

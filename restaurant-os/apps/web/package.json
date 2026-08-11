@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
-    "build": "tsc -b && vite build",
+    "build": "pnpm --filter @restaurant-os/help-catalog build && tsc -b && vite build",
     "lint": "node ./scripts/lint-budget.mjs",
     "test": "node --test ./src/lib/*.test.mjs",
     "preview": "vite preview --port 4173",
