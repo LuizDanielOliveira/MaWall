@@ -3843,6 +3843,23 @@ export type AddressSearchResult = {
   maxKm: number;
   candidates: AddressCandidate[];
 };
+/**
+ * Resposta da isocrona. `available: false` = o servidor nao tem token de
+ * roteirizacao — e a tela DIZ isso, em vez de mostrar mapa sem camada e deixar
+ * o operador achar que a filial nao alcanca ninguem.
+ */
+export type DeliveryReachabilityResponse = {
+  available: boolean;
+  geojson: {
+    type: "FeatureCollection";
+    features: {
+      type: "Feature";
+      geometry: { type: "Polygon"; coordinates: [number, number][][] };
+      properties?: { contour?: number };
+    }[];
+  } | null;
+};
+
 export type DeliveryCourier = {
   id: string;
   name: string;
@@ -6338,6 +6355,19 @@ export const api = {
   },
   deliveryCouriers(token: string) {
     return apiFetch<DeliveryCourier[]>("/delivery/couriers", { token });
+  },
+  /**
+   * Alcance REAL da filial dirigindo 10/20/30 min, com transito.
+   *
+   * Passa a viver aqui — e nao num `fetch` proprio — porque o `fetch` cru nao
+   * renova o token apos 401: a camada sumia da tela no meio do turno e o
+   * operador voltava a decidir pedido de borda por circulo de raio fixo, que
+   * ignora rio, ponte e mao unica.
+   */
+  deliveryReachability(token: string) {
+    return apiFetch<DeliveryReachabilityResponse>("/delivery/isochrone", {
+      token,
+    });
   },
   deliveryCreateCourier(token: string, body: CourierInput & { name: string }) {
     return apiFetch<DeliveryCourier>("/delivery/couriers", {

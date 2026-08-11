@@ -323,7 +323,7 @@ export function RoutesDeliveries({
    */
   const reachabilityQuery = useQuery({
     queryKey: ["delivery", "reachability"],
-    queryFn: fetchDeliveryReachability,
+    queryFn: () => fetchDeliveryReachability(token as string),
     enabled: Boolean(token) && usingMapbox && showReach,
     staleTime: 10 * 60_000,
     retry: 1,

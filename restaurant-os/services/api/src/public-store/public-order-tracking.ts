@@ -51,7 +51,9 @@ import { sanitizeText } from './sanitize';
  *     novo);
  *   - `CANCELADO` é o pedido interno cancelado depois do aceite. Sem ele a tela
  *     ficaria parada em "em preparo" para sempre, que é exatamente o defeito
- *     que o §B3 existe para fechar do lado da recusa.
+ *     que o §B3 existe para fechar do lado da recusa. Desde a §C3a ele tem uma
+ *     SEGUNDA origem, e nenhuma das duas e a loja recusando: a desistencia do
+ *     proprio cliente antes da revisao — ver `CANCELADO_PELO_CLIENTE`.
  */
 export const JOURNEY_STEPS = [
   'PENDING_REVIEW',
@@ -67,6 +69,41 @@ export const JOURNEY_STEPS = [
 ] as const;
 
 export type JourneyStep = (typeof JOURNEY_STEPS)[number];
+
+/**
+ * QUEM "REVISOU" O TICKET QUANDO QUEM DESISTIU FOI O CLIENTE (C3a).
+ *
+ * `PublicOrderTicketStatus` tem quatro valores e nenhum deles e "cancelado" —
+ * acrescentar um exigiria migracao do enum, que e artefato de valor unico e
+ * pertence a outra frente (§8.3 do plano). Entao o cancelamento do cliente
+ * grava o desfecho que ja existe (`REJECTED`, que significa "morreu sem virar
+ * comida") e MARCA O AUTOR em `reviewedBy`.
+ *
+ * `reviewedBy` e o campo certo para isso, e nao um remendo: ele responde "quem
+ * decidiu este ticket", a resposta aqui e "o proprio cliente", e o campo ja
+ * carrega um sentinela do mesmo tipo (`auto-accept`, do aceite automatico).
+ * `reviewedBy` de operador e sempre um UUID de usuario, entao nao ha colisao
+ * possivel.
+ *
+ * A MARCA NAO E COSMETICA. Sem ela o cliente que cancelou abriria a tela de
+ * acompanhamento e leria "A loja nao pode aceitar seu pedido" com um motivo
+ * escrito por ninguem — o sistema culpando a loja por uma decisao do cliente.
+ * O escritor esta em `public-order-inbox.service.ts`; o leitor, logo abaixo.
+ * Os dois moram no mesmo arquivo de proposito: separados, a proxima correcao
+ * iria para um so.
+ */
+export const CANCELADO_PELO_CLIENTE = 'customer-cancel';
+
+/**
+ * O que fica gravado em `rejectReason` no cancelamento do cliente.
+ *
+ * NAO viaja para a tela do cliente (a projecao so devolve `rejectReason` no
+ * desfecho `RECUSADO`); existe para a fila do operador, que le a mesma coluna.
+ * Sem a frase, o ticket sumiria da caixa de entrada como "recusado" sem motivo
+ * nenhum e o proximo turno procuraria o colega que recusou em silencio.
+ */
+export const MOTIVO_CANCELAMENTO_DO_CLIENTE =
+  'Cancelado pelo cliente pelo link, antes da revisao da loja';
 
 /** Janela prometida, em ISO-8601. Duas pontas ou nenhuma. */
 export type PromisedWindow = { from: string; to: string };
@@ -106,6 +143,16 @@ export type TrackingSnapshot = {
     createdAt: Date;
     reviewedAt: Date | null;
     rejectReason: string | null;
+    /**
+     * Quem decidiu o ticket. Entra no retrato SO para distinguir a recusa da
+     * loja do cancelamento do cliente (ver `CANCELADO_PELO_CLIENTE`) — e nunca
+     * atravessa para a resposta: e um id de usuario da loja.
+     *
+     * Opcional porque quem monta o retrato de um ticket ainda em
+     * `PENDING_REVIEW` nao tem o que preencher, e um campo obrigatorio ali
+     * viraria `null` digitado a mao em toda chamada.
+     */
+    reviewedBy?: string | null;
   };
   order: { status: OrderStatus } | null;
   delivery: {
@@ -188,7 +235,16 @@ export function publicPaymentStatus(
 export function journeyStepOf(snapshot: TrackingSnapshot): JourneyStep {
   const { ticket, order, delivery } = snapshot;
 
-  if (ticket.status === PublicOrderTicketStatus.REJECTED) return 'RECUSADO';
+  if (ticket.status === PublicOrderTicketStatus.REJECTED) {
+    // A MESMA LINHA DO BANCO, DUAS HISTORIAS DIFERENTES. `REJECTED` com a marca
+    // do cliente e desistencia dele; sem a marca e decisao da loja. Colapsar as
+    // duas em "RECUSADO" faria a tela dizer "a loja nao pode aceitar" para quem
+    // apertou Cancelar — e o cliente ligaria para reclamar de uma recusa que
+    // nao houve.
+    return ticket.reviewedBy === CANCELADO_PELO_CLIENTE
+      ? 'CANCELADO'
+      : 'RECUSADO';
+  }
   if (ticket.status === PublicOrderTicketStatus.EXPIRED) return 'EXPIRADO';
   if (ticket.status === PublicOrderTicketStatus.PENDING_REVIEW) {
     return 'PENDING_REVIEW';

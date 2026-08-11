@@ -1,4 +1,4 @@
-import { config } from "../../lib/config";
+import { api } from "../../lib/api";
 
 /**
  * F13(b) — o "alcance real" da filial (isochrone).
@@ -10,13 +10,13 @@ import { config } from "../../lib/config";
  * ponte, viaduto e mao unica — o pedido do outro lado do rio parece perto no
  * circulo e leva 40 minutos de carro.
  *
- * POR QUE ESTE FETCH NAO USA `lib/api.ts`: nesta rodada o cliente compartilhado
- * pertence a outra frente e nao aceita duas edicoes paralelas (ver §8.3 do
- * plano). O acesso aqui e o minimo honesto — GET, cookie httpOnly, sem corpo,
- * sem chave de idempotencia. O que se perde e o retry automatico apos 401: por
- * isso a camada FALHA VISIVEL (selo de indisponivel) em vez de sumir calada, e
- * o React Query repete. Assim que `api.ts` estiver livre, este modulo vira uma
- * linha `deliveryIsochrone(token)` la e some daqui.
+ * A BUSCA MORA NO CLIENTE COMPARTILHADO (`api.deliveryReachability`), e nao num
+ * `fetch` proprio. Houve um `fetch` cru aqui por uma rodada, enquanto `api.ts`
+ * pertencia a outra frente, e o que se perdia era o retry automatico apos 401:
+ * a camada sumia da tela no meio do turno e o operador voltava a decidir pedido
+ * de borda por circulo de raio fixo. O que sobrou neste modulo e o que ele
+ * sempre deveria ter sido — a VALIDACAO da forma, que o cliente HTTP nao tem
+ * como fazer.
  */
 
 /**
@@ -44,30 +44,14 @@ export type ReachabilityResponse = {
   geojson: ReachabilityGeoJson | null;
 };
 
-export class ReachabilityError extends Error {
-  readonly status: number;
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = "ReachabilityError";
-    this.status = status;
-  }
-}
-
-export async function fetchDeliveryReachability(): Promise<ReachabilityResponse> {
-  const response = await fetch(`${config.apiUrl}/delivery/isochrone`, {
-    method: "GET",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-  });
-  const text = await response.text();
-  const data = text ? (JSON.parse(text) as Record<string, unknown>) : null;
-  if (!response.ok) {
-    const raw = data?.message ?? data?.error ?? `HTTP ${response.status}`;
-    throw new ReachabilityError(
-      Array.isArray(raw) ? raw.join(", ") : String(raw),
-      response.status,
-    );
-  }
+export async function fetchDeliveryReachability(
+  token: string,
+): Promise<ReachabilityResponse> {
+  const data = await api.deliveryReachability(token);
+  // `available` do servidor diz que ele TEM roteirizador; a validacao aqui diz
+  // que o que chegou e desenhavel. As duas precisam ser verdade, senao o motor
+  // do mapa recebe geometria de outro formato e derruba o mapa inteiro por
+  // causa de uma camada opcional.
   const geojson = parseReachability(data?.geojson);
   return { available: Boolean(data?.available) && geojson !== null, geojson };
 }

@@ -276,6 +276,23 @@ export class RealtimeService {
     if (event.startsWith('order.')) {
       return ['order.view'];
     }
+    /*
+     * ENTREGA E ENTREGADOR — a familia que faltava no mapa.
+     *
+     * `delivery.*` e `courier.*` caiam no retorno vazio abaixo e iam para a
+     * sala da FILIAL INTEIRA: todo mundo conectado recebia, inclusive quem nao
+     * tem `delivery.view`. Passou despercebido porque ate hoje os unicos
+     * emissores eram do canal do parceiro; com as transicoes proprias emitindo
+     * (`assign`, `dispatch`, `settle`, `confirmReturn`), a frequencia sobe e o
+     * vazamento fica constante.
+     *
+     * `courier.*` importa tanto quanto: nome, telefone e placa do entregador
+     * sao dado pessoal de um trabalhador, e nao um detalhe operacional que todo
+     * cliente de socket da filial precise ver.
+     */
+    if (event.startsWith('delivery.') || event.startsWith('courier.')) {
+      return ['delivery.view'];
+    }
     return [];
   }
 
