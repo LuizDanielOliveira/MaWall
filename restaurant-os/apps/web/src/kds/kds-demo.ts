@@ -83,6 +83,9 @@ function product(
     preparationTimeMinutes: prepMinutes,
     isActive: true,
     isAvailable: true,
+    // Ordem da vitrine: a demo da cozinha nao tem vitrine, entao o valor e o
+    // default da coluna. Presente porque `Product` passou a exigi-lo.
+    sortOrder: 0,
     createdAt: new Date(0).toISOString(),
     updatedAt: new Date(0).toISOString(),
   };

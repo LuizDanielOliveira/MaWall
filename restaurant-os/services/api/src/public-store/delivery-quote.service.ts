@@ -468,6 +468,73 @@ export class DeliveryQuoteService {
     return payload;
   }
 
+  /**
+   * SESSAO DE CARRINHO — o vinculo que faz a cotacao custar alguma coisa.
+   *
+   * O ATAQUE QUE ISTO ENCARECE (medido no plano, §2.2-d). `POST /quote` nao
+   * grava nada, entao escapa de TODOS os tetos de pedido — e cada chamada
+   * aceita gasta um geocode E uma rota PAGOS da Mapbox. Com IP rotacionado, o
+   * teto por IP some, e a filial queima os 240/h em minutos. Duas perdas ao
+   * mesmo tempo: a fatura, e a loja virando so-retirada pelo resto da hora sem
+   * ninguem ter decidido isso.
+   *
+   * A sessao e emitida no payload da loja — a PRIMEIRA chamada que qualquer
+   * cliente faz — e nao numa rota nova: a superficie anonima tem seis rotas
+   * declaradas nominalmente no contrato de CI, e uma setima exige justificativa
+   * propria. Reaproveitar a porta que ja existe custa zero superficie.
+   *
+   * O QUE ELA E E O QUE ELA NAO E. Ela nao e identidade nem prova de humanidade
+   * — quem quiser continua conseguindo uma. O que ela da e um IDENTIFICADOR
+   * ESTAVEL que sobrevive a troca de IP, e e sobre ele que a cota passa a poder
+   * ser contada. Sem isso a unica chave era o IP, que e gratis de trocar.
+   *
+   * O TTL acompanha o do ticket (6h): a sessao precisa durar o tempo de uma
+   * escolha de comida com a aba aberta, e nada alem disso.
+   */
+  issueCartSession(store: Pick<ResolvedStore, 'tenantId' | 'branchId'>) {
+    const body = Buffer.from(
+      JSON.stringify({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        exp: Date.now() + 6 * 3_600_000,
+      }),
+      'utf8',
+    ).toString('base64url');
+    return `${body}.${this.sign(body)}`;
+  }
+
+  /**
+   * `true` se a sessao e desta loja e ainda vale. Nunca explica o motivo, pelo
+   * mesmo raciocinio de `verifyQuoteToken`: distinguir "assinatura invalida" de
+   * "expirada" so ajuda quem esta tentando forjar.
+   */
+  verifyCartSession(
+    session: unknown,
+    store: Pick<ResolvedStore, 'tenantId' | 'branchId'>,
+  ): boolean {
+    if (typeof session !== 'string' || session.length > 4_096) return false;
+    const separator = session.lastIndexOf('.');
+    if (separator <= 0) return false;
+
+    const body = session.slice(0, separator);
+    if (!safeEquals(session.slice(separator + 1), this.sign(body)))
+      return false;
+
+    try {
+      const payload = JSON.parse(
+        Buffer.from(body, 'base64url').toString('utf8'),
+      ) as { tenantId?: string; branchId?: string; exp?: number };
+      return (
+        payload.tenantId === store.tenantId &&
+        payload.branchId === store.branchId &&
+        Number.isFinite(payload.exp) &&
+        (payload.exp as number) > Date.now()
+      );
+    } catch {
+      return false;
+    }
+  }
+
   private sign(body: string) {
     return createHmac('sha256', this.secret).update(body).digest('base64url');
   }

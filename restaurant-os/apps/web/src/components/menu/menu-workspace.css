@@ -152,10 +152,18 @@
 
 /* Tres pesos, tres cores, e a diferenca entre elas e o ponto:
    vermelho nao vende, ambar vende mas incomoda, azul e so organizacao. */
-.mw-health__stat.is-block { color: var(--ros-danger); }
-.mw-health__stat.is-attention { color: var(--ros-warning); }
-.mw-health__stat.is-polish { color: var(--ros-info); }
-.mw-health__stat.is-paused { color: var(--ros-text-soft); }
+.mw-health__stat.is-block {
+  color: var(--ros-danger);
+}
+.mw-health__stat.is-attention {
+  color: var(--ros-warning);
+}
+.mw-health__stat.is-polish {
+  color: var(--ros-info);
+}
+.mw-health__stat.is-paused {
+  color: var(--ros-text-soft);
+}
 
 .mw-health__modes {
   margin-left: auto;
@@ -428,8 +436,12 @@
 .mw-row {
   box-shadow: inset 3px 0 0 transparent;
 }
-.mw-row.is-blocked { box-shadow: inset 3px 0 0 var(--ros-danger); }
-.mw-row.is-paused { box-shadow: inset 3px 0 0 var(--ros-warning); }
+.mw-row.is-blocked {
+  box-shadow: inset 3px 0 0 var(--ros-danger);
+}
+.mw-row.is-paused {
+  box-shadow: inset 3px 0 0 var(--ros-warning);
+}
 
 .mw-row:focus-visible {
   outline: 2px solid var(--ros-focus-color);
@@ -518,9 +530,13 @@
 }
 
 .is-paused .mw-state i,
-.mw-inspector__state.is-paused .mw-state i { background: var(--ros-warning); }
+.mw-inspector__state.is-paused .mw-state i {
+  background: var(--ros-warning);
+}
 .is-blocked .mw-state i,
-.mw-inspector__state.is-blocked .mw-state i { background: var(--ros-danger); }
+.mw-inspector__state.is-blocked .mw-state i {
+  background: var(--ros-danger);
+}
 
 .mw-row__actions {
   display: flex;
@@ -700,9 +716,15 @@
   flex: none;
 }
 
-.mw-issues .is-block i { background: var(--ros-danger); }
-.mw-issues .is-attention i { background: var(--ros-warning); }
-.mw-issues .is-polish i { background: var(--ros-info); }
+.mw-issues .is-block i {
+  background: var(--ros-danger);
+}
+.mw-issues .is-attention i {
+  background: var(--ros-warning);
+}
+.mw-issues .is-polish i {
+  background: var(--ros-info);
+}
 
 .mw-issues span {
   display: flex;
@@ -829,8 +851,12 @@
   box-shadow: inset 3px 0 0 transparent;
 }
 
-.mw-now__row.is-blocked { box-shadow: inset 3px 0 0 var(--ros-danger); }
-.mw-now__row.is-paused { box-shadow: inset 3px 0 0 var(--ros-warning); }
+.mw-now__row.is-blocked {
+  box-shadow: inset 3px 0 0 var(--ros-danger);
+}
+.mw-now__row.is-paused {
+  box-shadow: inset 3px 0 0 var(--ros-warning);
+}
 
 .mw-now__name {
   display: flex;
@@ -1049,11 +1075,15 @@
 }
 
 @keyframes mw-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes mw-shimmer {
-  to { background-position: -200% 0; }
+  to {
+    background-position: -200% 0;
+  }
 }
 
 /* ── Responsivo ──────────────────────────────────────────────────────────── */
@@ -1201,4 +1231,246 @@
   flex: 1;
   font-size: var(--ros-text-xs);
   color: var(--ros-danger);
+}
+
+/* ── Vitrine: a ordem que o cliente ve ───────────────────────────────────── */
+
+/*
+ * Lista, e nao tabela. A pergunta desta superficie e "o que vem primeiro?", e a
+ * resposta se le de cima para baixo: nao ha coluna para comparar.
+ *
+ * Contraste medido pela formula WCAG contra as duas superficies em que estes
+ * itens caem (surface e canvas-soft), nos DOIS temas:
+ *   texto           16,93 claro / 13,57 escuro
+ *   texto-muted      4,78 / 6,74 (sobre surface)  ·  4,65 / 7,19 (canvas-soft)
+ *   danger-strong    7,12 / 6,69 (surface)        ·  6,71 / 7,36 (canvas-soft)
+ *   warning-strong   6,36 / 9,72 (surface)        ·  6,00 / 10,70 (canvas-soft)
+ * O piso e 4,5:1 e o pior caso e 4,65 — o texto-muted sobre canvas-soft.
+ */
+
+.mw-showcase {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mw-showcase__intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  flex: none;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm, 0.75rem);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-soft);
+}
+
+.mw-showcase__intro strong {
+  display: block;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text);
+}
+
+.mw-showcase__intro span {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: var(--ros-text-xs);
+}
+
+.mw-showcase__sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  flex: none;
+}
+
+/* 44px de altura REAL, sem area de toque emprestada: sao os alvos de troca de
+   secao e vivem lado a lado num tablet. */
+.mw-showcase__sections button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mw-showcase__sections button.is-active {
+  border-color: var(--ros-brand-action);
+  color: var(--ros-brand-strong);
+}
+
+.mw-showcase__sections button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mw-showcase__sections button em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--ros-text-muted);
+}
+
+.mw-showcase__warn,
+.mw-showcase__hint,
+.mw-showcase__note {
+  margin: 0;
+  flex: none;
+  font-size: var(--ros-text-xs);
+}
+
+.mw-showcase__warn {
+  color: var(--ros-danger-strong);
+  font-weight: 600;
+}
+
+/* `text-soft` e nao `text-muted`: medido no navegador, o muted sobre a tela
+   clara da 4,54:1 — passa o piso de 4,5 por 0,04. Estas duas frases sao o aviso
+   de que a ordem esta sendo decidida pelo banco e a confirmacao de que ela foi
+   publicada; nao e onde se gasta a margem inteira do contraste. */
+.mw-showcase__hint,
+.mw-showcase__note {
+  color: var(--ros-text-soft);
+}
+
+.mw-showcase__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-height: 0;
+  overflow: auto;
+}
+
+.mw-showcase__item {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.5rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-surface);
+}
+
+/* O que o cliente NAO ve sai da moldura solida: a borda tracejada diz "esta
+   linha existe para voce organizar, nao para ele ler". */
+.mw-showcase__item.is-hidden,
+.mw-showcase__item.is-section-off {
+  border-style: dashed;
+  background: var(--ros-canvas-soft);
+}
+
+.mw-showcase__item.is-dragging {
+  opacity: 0.55;
+}
+
+.mw-showcase__pos {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text-muted);
+  text-align: center;
+}
+
+.mw-showcase__what {
+  min-width: 0;
+}
+
+.mw-showcase__what strong {
+  display: block;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mw-showcase__what small {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--ros-text-xs);
+  color: var(--ros-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mw-showcase__flag {
+  font-weight: 650;
+}
+
+.mw-showcase__item.is-sold-out .mw-showcase__flag {
+  color: var(--ros-warning-strong);
+}
+
+.mw-showcase__item.is-hidden .mw-showcase__flag,
+.mw-showcase__item.is-section-off .mw-showcase__flag {
+  color: var(--ros-danger-strong);
+}
+
+.mw-showcase__grab {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  color: var(--ros-text-muted);
+  cursor: grab;
+}
+
+/* Botao com 44px de verdade, e a area emprestada do `.mw-icon-btn` desligada:
+   dois alvos empilhados com `inset: -6px` teriam 12px de sobreposicao, e um
+   toque na fronteira moveria o item para o lado errado. */
+.mw-showcase__grab .mw-icon-btn {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.mw-showcase__grab .mw-icon-btn::after {
+  inset: 0;
+}
+
+.mw-showcase__grab .mw-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.mw-showcase__save {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-surface-raised);
+}
+
+.mw-showcase__save span {
+  flex: 1;
+  font-size: var(--ros-text-sm);
+  color: var(--ros-text);
+  font-weight: 600;
+}
+
+.mw-showcase__save .mw-btn {
+  min-height: 2.75rem;
+}
+
+@media (max-width: 720px) {
+  .mw-showcase__item {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
 }

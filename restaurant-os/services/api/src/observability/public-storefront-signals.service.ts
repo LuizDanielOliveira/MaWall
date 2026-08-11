@@ -124,6 +124,23 @@ export class PublicStorefrontSignalsService {
     this.handler = handler;
   }
 
+  /**
+   * Cotacao aceita SEM sessao de carrinho.
+   *
+   * So metrica, e de proposito: isto NAO e pressao, e uma tela velha. Fazer
+   * disso alerta acordaria alguem por causa de uma aba que o cliente deixou
+   * aberta desde ontem. O numero existe para uma decisao unica — quando ele
+   * zerar, a sessao pode passar a ser obrigatoria sem derrubar ninguem.
+   *
+   * SEM ESCOPO, como as duas irmas de metrica pura acima. Receber a filial e
+   * ignora-la faria a assinatura prometer um recorte por loja que o `/metrics`
+   * nao pode ter (a serie viraria uma por cliente da plataforma) e que este
+   * metodo nao usa para mais nada.
+   */
+  quoteWithoutCartSession() {
+    this.metrics.observeQuoteWithoutCartSession();
+  }
+
   /** Um pedido do link nasceu. So metrica: nascer nao e pressao. */
   ticketCreated() {
     this.metrics.observePublicOrderTicket('created');

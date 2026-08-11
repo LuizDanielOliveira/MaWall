@@ -124,7 +124,14 @@ export function App() {
    * loja estoura o teto de consultas da hora — ver `createQuoteMemory`.
    */
   const quoteMemoryRef = useRef<QuoteMemory | null>(null);
-  const quoteMemory = (quoteMemoryRef.current ??= createQuoteMemory());
+  const quoteMemory = (quoteMemoryRef.current ??= createQuoteMemory({
+    // Sessao recusada = a tela ficou velha (aba aberta desde ontem, chave
+    // trocada no servidor). O caminho honesto e buscar o cabecalho da loja de
+    // novo e refazer a cotacao UMA vez, sem nada disso aparecer para o cliente
+    // — que nao fez nada errado e nao tem o que consertar.
+    refreshSession: () =>
+      slug ? api.store(slug).then((fresh) => fresh.cartSession) : Promise.resolve(null),
+  }));
 
   const cart = useCart(slug ?? 'none');
 
@@ -212,6 +219,11 @@ export function App() {
         if (cancelled) return;
         setStore(loadedStore);
         setCategories(loadedMenu.categories);
+        // A sessao de carrinho viaja em toda cotacao a partir daqui. Enquanto
+        // o cliente nao a mandar, o contador de "cotacao sem sessao" do
+        // servidor nunca zera — e ele e a condicao para o campo virar
+        // obrigatorio. Nao mandar deixa a defesa teorica para sempre.
+        quoteMemory.adoptSession(loadedStore.cartSession);
         // O padrao e retirada, mas existe loja que SO entrega. O cabecalho e a
         // primeira e unica chance de corrigir isso antes de o cliente montar a
         // sacola inteira e levar uma recusa no envio.
@@ -229,7 +241,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, quoteMemory]);
 
   /**
    * A cor da filial vira o acento da página: o link é da marca do restaurante.

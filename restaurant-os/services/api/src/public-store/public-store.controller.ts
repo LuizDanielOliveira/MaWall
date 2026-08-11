@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -25,6 +26,7 @@ import {
 } from './delivery-quote.service';
 import { CreatePublicOrderDto } from './dto/create-public-order.dto';
 import { PublicQuoteDto } from './dto/public-quote.dto';
+import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import { PublicGeocodingService } from './public-geocoding.service';
 import { PublicMenuService } from './public-menu.service';
 import { PublicOrderService, hashTrackingToken } from './public-order.service';
@@ -64,6 +66,7 @@ export class PublicStoreController {
     private readonly quotes: DeliveryQuoteService,
     private readonly prisma: PrismaService,
     private readonly quota: QuoteQuotaService,
+    private readonly signals: PublicStorefrontSignalsService,
   ) {}
 
   /** Cabeçalho da loja: nome, marca, tempo de preparo, aviso. */
@@ -136,6 +139,14 @@ export class PublicStoreController {
       // entrega vem DESLIGADA por padrao no schema, entao esse beco sem saida
       // era o caminho normal, nao a excecao. Os mesmos dois campos que o
       // `PublicOrderService` usa para recusar o envio.
+      /*
+       * A SESSAO DE CARRINHO nasce aqui, na PRIMEIRA chamada que qualquer
+       * cliente faz — e nao numa rota nova. A superficie anonima tem seis
+       * rotas declaradas nominalmente no contrato de CI, e uma setima exige
+       * justificativa propria; reaproveitar a porta que ja existe custa zero
+       * superficie nova. Ver `issueCartSession`.
+       */
+      cartSession: this.quotes.issueCartSession(store),
       fulfillment: {
         pickup: settings?.publicOrderAcceptsPickup ?? false,
         delivery: settings?.publicOrderAcceptsDelivery ?? false,
@@ -231,6 +242,30 @@ export class PublicStoreController {
 
     if (!settings?.publicOrderAcceptsDelivery) {
       throw new ConflictException('Esta loja nao esta entregando agora');
+    }
+
+    /*
+     * A SESSAO DE CARRINHO, conferida ANTES do geocoder — que e o que custa.
+     *
+     * A assimetria e deliberada e as duas metades tem motivos diferentes:
+     *
+     *  - AUSENTE passa, e e CONTADO. Uma aba ja aberta nao conhece o campo, e
+     *    derrubar a cotacao dela seria quebrar a compra de quem esta escolhendo
+     *    comida agora por uma defesa nossa. O contador e o que transforma o
+     *    "quando podemos exigir?" em medicao em vez de palpite.
+     *  - INVALIDA ou DE OUTRA LOJA e recusada na hora. Nenhum cliente legitimo
+     *    produz isso: ou alguem forjou, ou esta usando a sessao da loja da
+     *    esquina para pagar o geocoder desta. A frase e a mesma de "cote de
+     *    novo" — explicar qual das duas foi so ajuda quem esta tentando.
+     */
+    if (dto.cartSession !== undefined) {
+      if (!this.quotes.verifyCartSession(dto.cartSession, store)) {
+        throw new BadRequestException(
+          'Recarregue a pagina da loja e tente de novo.',
+        );
+      }
+    } else {
+      this.signals.quoteWithoutCartSession();
     }
 
     const complement = sanitizeText(dto.complement, 60) || null;

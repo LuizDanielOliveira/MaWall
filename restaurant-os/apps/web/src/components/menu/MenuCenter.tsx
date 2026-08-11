@@ -26,6 +26,7 @@ import { CategoryRail } from "./CategoryRail";
 import { AvailabilityNow } from "./AvailabilityNow";
 import { BulkBar, type BulkAction, type BulkOutcome } from "./BulkBar";
 import { MenuFiltersPopover } from "./MenuFiltersPopover";
+import { MenuShowcase } from "./MenuShowcase";
 import { ProductForm } from "./ProductForm";
 import { ProductInspector } from "./ProductInspector";
 import { ProductRow } from "./ProductTable";
@@ -35,7 +36,17 @@ import { getMenuErrorMessage } from "./menu.utils";
 import "./menu-workspace.css";
 
 type Tab = "products" | "modifiers" | "production";
-type Mode = "catalog" | "now";
+/**
+ * Tres leituras da MESMA lista, e nao tres telas.
+ *
+ * - `catalog`: o cadastro, ordenado por pendencia (quem abre no meio do servico
+ *   quer ver primeiro o que nao esta vendendo).
+ * - `now`: disponibilidade, o 86 do salao.
+ * - `showcase`: a ordem que o CLIENTE ve no link publico. Ela nasceu junto com
+ *   `Product.sortOrder`: antes dela nenhuma tela do sistema mostrava a vitrine,
+ *   e o dono nao tinha como descobrir que ela era decidida pelo nome.
+ */
+type Mode = "catalog" | "now" | "showcase";
 
 export function MenuCenter({
   token,
@@ -106,9 +117,15 @@ export function MenuCenter({
     enabled: Boolean(token && canView),
   });
 
-  const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
+  const products = useMemo(
+    () => productsQuery.data ?? [],
+    [productsQuery.data],
+  );
   const categories = categoriesQuery.data ?? [];
-  const stations = useMemo(() => stationsQuery.data ?? [], [stationsQuery.data]);
+  const stations = useMemo(
+    () => stationsQuery.data ?? [],
+    [stationsQuery.data],
+  );
 
   const stationById = useMemo(
     () => new Map(stations.map((station) => [station.id, station])),
@@ -327,7 +344,12 @@ export function MenuCenter({
     // "Bife ancho (cópia)" criado sem ninguém ver é lixo no catálogo alheio.
     setPanel({
       mode: "product-form",
-      product: { ...product, id: "", name: `${product.name} (cópia)`, sku: null },
+      product: {
+        ...product,
+        id: "",
+        name: `${product.name} (cópia)`,
+        sku: null,
+      },
     });
   }
 
@@ -346,7 +368,10 @@ export function MenuCenter({
 
   const primaryAction =
     tab === "products"
-      ? { label: t("menu.workspace.create.product"), run: () => setPanel({ mode: "product-form", product: null }) }
+      ? {
+          label: t("menu.workspace.create.product"),
+          run: () => setPanel({ mode: "product-form", product: null }),
+        }
       : tab === "modifiers"
         ? { label: t("menu.workspace.create.group"), run: () => undefined }
         : { label: t("menu.workspace.create.station"), run: () => undefined };
@@ -381,7 +406,11 @@ export function MenuCenter({
             />
           </button>
           {canManage && (
-            <button type="button" className="mw-btn is-primary" onClick={primaryAction.run}>
+            <button
+              type="button"
+              className="mw-btn is-primary"
+              onClick={primaryAction.run}
+            >
               <Plus size={15} />
               {primaryAction.label}
             </button>
@@ -426,8 +455,17 @@ export function MenuCenter({
         <>
           {/* Faixa de saúde: uma linha, três pesos distintos, números que
               filtram. Substitui os cinco KPIs e as seis caixas verdes. */}
-          <div className="mw-health" aria-label={t("menu.workspace.health.aria")}>
-            <span className={health.blocked === 0 ? "mw-health__ok" : "mw-health__ok is-quiet"}>
+          <div
+            className="mw-health"
+            aria-label={t("menu.workspace.health.aria")}
+          >
+            <span
+              className={
+                health.blocked === 0
+                  ? "mw-health__ok"
+                  : "mw-health__ok is-quiet"
+              }
+            >
               {t("menu.workspace.health.ready")}
             </span>
             <button
@@ -440,9 +478,13 @@ export function MenuCenter({
             <button
               type="button"
               className="mw-health__stat is-attention"
-              onClick={() => setFilters((f) => ({ ...f, pending: "ATTENTION" }))}
+              onClick={() =>
+                setFilters((f) => ({ ...f, pending: "ATTENTION" }))
+              }
             >
-              {t("menu.workspace.health.attention", { count: health.attention })}
+              {t("menu.workspace.health.attention", {
+                count: health.attention,
+              })}
             </button>
             <button
               type="button"
@@ -461,8 +503,12 @@ export function MenuCenter({
               {t("menu.workspace.health.paused", { count: health.paused })}
             </button>
 
-            <div className="mw-health__modes" role="tablist" aria-label={t("menu.workspace.modes.aria")}>
-              {(["catalog", "now"] as const).map((value) => (
+            <div
+              className="mw-health__modes"
+              role="tablist"
+              aria-label={t("menu.workspace.modes.aria")}
+            >
+              {(["catalog", "now", "showcase"] as const).map((value) => (
                 <button
                   key={value}
                   type="button"
@@ -477,7 +523,15 @@ export function MenuCenter({
             </div>
           </div>
 
-          {mode === "now" ? (
+          {mode === "showcase" ? (
+            <MenuShowcase
+              token={token}
+              products={products}
+              categories={categories}
+              canManage={canManage}
+              onRefresh={refresh}
+            />
+          ) : mode === "now" ? (
             <AvailabilityNow
               products={products}
               states={states}
@@ -500,12 +554,19 @@ export function MenuCenter({
                 onSelect={(categoryId) =>
                   setFilters((current) => ({ ...current, categoryId }))
                 }
-                onEdit={(category) => setPanel({ mode: "category-form", category })}
-                onCreate={() => setPanel({ mode: "category-form", category: null })}
+                onEdit={(category) =>
+                  setPanel({ mode: "category-form", category })
+                }
+                onCreate={() =>
+                  setPanel({ mode: "category-form", category: null })
+                }
                 onToggleCollapsed={() => setRailCollapsed((value) => !value)}
               />
 
-              <section className="mw-list" aria-label={t("menu.workspace.list.aria")}>
+              <section
+                className="mw-list"
+                aria-label={t("menu.workspace.list.aria")}
+              >
                 {selection.size > 0 ? (
                   <BulkBar
                     selected={products.filter((item) => selection.has(item.id))}
@@ -546,13 +607,19 @@ export function MenuCenter({
                       }))
                     }
                   >
-                    {(["state", "name", "priceDesc", "priceAsc", "marginDesc"] as const).map(
-                      (value) => (
-                        <option key={value} value={value}>
-                          {t(`menu.workspace.list.sort.${value}`)}
-                        </option>
-                      ),
-                    )}
+                    {(
+                      [
+                        "state",
+                        "name",
+                        "priceDesc",
+                        "priceAsc",
+                        "marginDesc",
+                      ] as const
+                    ).map((value) => (
+                      <option key={value} value={value}>
+                        {t(`menu.workspace.list.sort.${value}`)}
+                      </option>
+                    ))}
                   </select>
 
                   <button
@@ -582,7 +649,10 @@ export function MenuCenter({
                         key={chip.key}
                         type="button"
                         onClick={() =>
-                          setFilters((current) => ({ ...current, ...chip.reset }))
+                          setFilters((current) => ({
+                            ...current,
+                            ...chip.reset,
+                          }))
                         }
                         aria-label={t("menu.workspace.list.removeFilter", {
                           label: chip.label,
@@ -664,10 +734,12 @@ export function MenuCenter({
                   canManage={canManage}
                   busy={busyId === selected?.id}
                   onEdit={() =>
-                    selected && setPanel({ mode: "product-form", product: selected })
+                    selected &&
+                    setPanel({ mode: "product-form", product: selected })
                   }
                   onToggleAvailability={() =>
-                    selected && void setAvailability(selected, !selected.isAvailable)
+                    selected &&
+                    void setAvailability(selected, !selected.isAvailable)
                   }
                   onToggleActive={() => selected && void toggleActive(selected)}
                   onDuplicate={() => selected && duplicate(selected)}
@@ -697,12 +769,15 @@ export function MenuCenter({
       {message && (
         <div className="mw-message" role="status">
           <span>{message}</span>
-          <button type="button" onClick={() => setMessage(null)} aria-label={t("menu.center.closeMessage")}>
+          <button
+            type="button"
+            onClick={() => setMessage(null)}
+            aria-label={t("menu.center.closeMessage")}
+          >
             <X size={14} />
           </button>
         </div>
       )}
-
     </section>
   );
 }

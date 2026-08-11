@@ -1,6 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 import { GeocodePrecisionSource } from '@prisma/client';
 import { MetricsService } from '../observability/metrics.service';
+import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 import type { PrismaService } from '../database/prisma.service';
 import type { RoutingProvider } from '../delivery/routing-provider';
 import { DeliveryQuoteService } from './delivery-quote.service';
@@ -133,6 +134,9 @@ describe('teto agregado por filial na cotacao paga', () => {
       quotes,
       prisma,
       quota,
+      // O servico de sinais de verdade, ligado nas MESMAS metricas: e ele que a
+      // rota chama quando a cotacao chega sem sessao de carrinho.
+      new PublicStorefrontSignalsService(metrics),
     );
 
     const response = { setHeader: jest.fn() };

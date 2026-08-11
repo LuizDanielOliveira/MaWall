@@ -12,6 +12,7 @@ import { PublicStoreController } from './public-store.controller';
 import { QuoteQuotaService } from './quote-quota.service';
 import { MemoryQuoteQuotaStore } from './quote-quota.store';
 import { MetricsService } from '../observability/metrics.service';
+import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
 
 /**
  * O `quoteToken` é a peça que permite o storefront público existir sem que o
@@ -315,13 +316,18 @@ describe('cotacao gasta geocoder pago', () => {
       },
     };
 
+    // Metricas e sinais sao os objetos de PRODUCAO, e nao dubles: a rota chama
+    // `signals.quoteWithoutCartSession` no caminho sem sessao, e um duble com
+    // `jest.fn()` faria este teste passar por um caminho mais curto que o real.
+    const metrics = new MetricsService();
     const controller = new PublicStoreController(
       null as never,
       null as never,
       geocoding as never,
       quotes as never,
       prisma as never,
-      new QuoteQuotaService(new MemoryQuoteQuotaStore(), new MetricsService()),
+      new QuoteQuotaService(new MemoryQuoteQuotaStore(), metrics),
+      new PublicStorefrontSignalsService(metrics),
     );
 
     return { controller, geocoding, quotes };

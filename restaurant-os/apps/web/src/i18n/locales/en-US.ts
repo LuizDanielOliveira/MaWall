@@ -4288,7 +4288,40 @@ const enUS: TranslationResource = {
       modes: {
         catalog: "Catalog",
         now: "Availability now",
+        showcase: "Customer storefront",
         aria: "Products workspace mode",
+      },
+      showcase: {
+        aria: "Customer storefront",
+        sectionsAria: "Menu sections",
+        intro: "This is the order customers see on the ordering link.",
+        scope:
+          "Applies to the public ordering link. On iFood and other marketplaces the menu goes out by name: publishing uses a different order on purpose, so a reorder does not republish the whole menu.",
+        untouched:
+          "Nobody has curated this section yet, so the name decides the order — and the database compares names by code, which pushes accented items to the end. Drag an item to take control.",
+        sectionOff:
+          "This category is switched off: none of its items show up on the link, in any order.",
+        lockedTitle: "Publish or discard the order before switching sections",
+        moveUp: "Move {{name}} up",
+        moveDown: "Move {{name}} down",
+        moved: "{{name}} is now item {{position}} of {{total}}",
+        discarded: "Order restored",
+        dirty: "Order changed and not published yet",
+        save: "Publish order",
+        saving: "Publishing...",
+        discard: "Discard",
+        saved: "Order published. The link already shows this sequence.",
+        conflict:
+          "The menu changed while this screen was open: someone created, deleted or moved a product in this section. The list was reloaded — redo the order and publish again.",
+        flag: {
+          soldOut: "Shows as sold out",
+          hidden: "Hidden: product is inactive",
+          sectionOff: "Hidden: category is switched off",
+        },
+        empty: {
+          title: "No products to organize",
+          body: "Create products and they will show up here in the order customers will see them.",
+        },
       },
       create: {
         product: "New product",

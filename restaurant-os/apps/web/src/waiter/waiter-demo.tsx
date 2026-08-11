@@ -363,6 +363,8 @@ function demoOrder(
         preparationTimeMinutes: 18,
         isActive: true,
         isAvailable: true,
+        // Default da coluna: a demo do garcom nao exercita a ordem da vitrine.
+        sortOrder: 0,
         createdAt: order.createdAt,
         updatedAt: order.createdAt,
       },

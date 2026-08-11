@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ShopError, type Coordinate, type Quote } from '../api';
 import { describeWait } from '../format';
-import type { QuoteAsk, QuoteMemory } from '../state/quote-session';
+import {
+  isStaleCartSession,
+  type QuoteAsk,
+  type QuoteMemory,
+} from '../state/quote-session';
 import { money, t } from '../strings';
 import { BlockedArrow } from './CheckoutScreen';
 
@@ -104,6 +108,8 @@ export function AddressStep({
     title: string;
     hint?: string;
     pickup?: boolean;
+    /** A saida e recarregar a loja, e nao insistir nem trocar de modalidade. */
+    reload?: boolean;
   } | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationNote, setLocationNote] = useState<string | null>(null);
@@ -156,7 +162,17 @@ export function AddressStep({
         if (caught instanceof ShopError) {
           // Sem numero a cotacao nao tem como fechar. Isso e um passo que
           // falta, nao um erro — e a frase precisa dizer exatamente isso.
-          if (caught.status === 400 && !current.number.trim()) {
+          if (isStaleCartSession(caught)) {
+            // A memoria ja tentou renovar a sessao e refazer a cotacao uma
+            // vez; chegar aqui significa que aquilo nao bastou. A dica NAO
+            // manda conferir o CEP — o endereco esta certo, quem envelheceu
+            // foi a pagina.
+            setError({
+              title: t.address.staleSession,
+              hint: t.address.staleSessionHint,
+              reload: true,
+            });
+          } else if (caught.status === 400 && !current.number.trim()) {
             setError({ title: t.address.needNumber });
           } else if (caught.status === 404) {
             setError({
@@ -470,6 +486,21 @@ export function AddressStep({
           <div className="shop-error" role="alert">
             <strong>{error.title}</strong>
             {error.hint ? <> {error.hint}</> : null}
+            {error.reload ? (
+              // Recarregar e a unica saida que resolve, e ela e SEGURA: a
+              // sacola vive no aparelho e o endereco tambem, entao o cliente
+              // volta exatamente onde estava.
+              <div>
+                <button
+                  type="button"
+                  className="shop-btn shop-btn--ghost"
+                  style={{ marginTop: '0.75rem' }}
+                  onClick={() => location.reload()}
+                >
+                  {t.address.reload}
+                </button>
+              </div>
+            ) : null}
             {error.pickup ? (
               // O teto de consultas e da LOJA. Sem esta saida, o cliente que
               // ja escolheu a comida perderia o pedido por um limite que nao e

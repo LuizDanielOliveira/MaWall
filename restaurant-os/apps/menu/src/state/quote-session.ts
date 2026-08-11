@@ -1,22 +1,69 @@
 import type { Quote, QuoteRequest } from '../api';
 
-/** Uma cotacao pedida pela tela. O token de reaproveitamento NAO vem daqui. */
-export type QuoteAsk = Omit<QuoteRequest, 'previousQuoteToken'>;
+/**
+ * Uma cotacao pedida pela tela.
+ *
+ * Nem o token de reaproveitamento nem a sessao de carrinho vem daqui: os dois
+ * sao memoria da SESSAO e a tela nao os escreve a mao. Tira-los do tipo e o que
+ * torna isso uma regra do compilador em vez de um comentario.
+ */
+export type QuoteAsk = Omit<QuoteRequest, 'previousQuoteToken' | 'cartSession'>;
 
 /** Quem fala com o servidor. A tela passa `api.quote` amarrado ao slug. */
 export type QuoteCall = (request: QuoteRequest) => Promise<Quote>;
 
+/** Como a memoria pede uma sessao nova. Devolve `null` quando nao ha. */
+export type SessionRefresh = () => Promise<string | null | undefined>;
+
 export type QuoteMemory = {
   /**
-   * Faz UMA cotacao levando junto o token da ultima que deu certo.
+   * Faz UMA cotacao levando junto o token da ultima que deu certo e a sessao
+   * de carrinho da loja.
    *
-   * Repassa o erro do servidor sem tocar em nada: a tela decide a frase, a
-   * memoria nao decide nada quando a chamada falha.
+   * Repassa o erro do servidor sem tocar em nada — a tela decide a frase —,
+   * com UMA excecao nomeada: sessao recusada, que a memoria tenta resolver
+   * sozinha uma unica vez. Ver `quote` na implementacao.
    */
   quote: (call: QuoteCall, ask: QuoteAsk) => Promise<Quote>;
   /** So leitura — o que viajaria agora. Existe para os testes e para depurar. */
   replayToken: () => string | undefined;
+  /** A sessao que o cabecalho da loja emitiu nesta abertura. */
+  cartSession: () => string | undefined;
+  /**
+   * Guarda a sessao que veio no cabecalho da loja.
+   *
+   * `undefined`/`null` (API antiga) e um valor legitimo: a tela deixa de mandar
+   * o campo e o servidor tolera a ausencia, contando-a. Chamar isto com nada
+   * NAO pode ser o mesmo que nunca ter chamado.
+   */
+  adoptSession: (session: string | null | undefined) => void;
 };
+
+/**
+ * O 400 que significa "sua tela esta velha", e nao "seu endereco esta errado".
+ *
+ * O servidor nao emite codigo para este caso — so a frase
+ * `"Recarregue a pagina da loja e tente de novo."` (ver
+ * `public-store.controller.ts`). Casar por mensagem e fragil, entao duas
+ * defesas: a comparacao ignora acento e caixa (para sobreviver ao dia em que
+ * alguem escrever "pagina" com acento), e o chamador so consulta isto quando
+ * ELE mesmo mandou uma sessao — sem sessao enviada, nenhum 400 pode ser deste
+ * motivo.
+ *
+ * Le o status por forma, e nao por `instanceof ShopError`: importar `api.ts`
+ * aqui traria `import.meta.env` para dentro de um modulo que roda no
+ * `node --test`, onde ele nao existe, e a regra ficaria sem teste.
+ */
+export function isStaleCartSession(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const { status, message } = error as { status?: unknown; message?: unknown };
+  if (status !== 400 || typeof message !== 'string') return false;
+  const plain = message
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase();
+  return plain.includes('recarregue');
+}
 
 /**
  * A memoria de cotacao da tela de endereco.
@@ -48,16 +95,54 @@ export type QuoteMemory = {
  * ser lembrada aqui: o servidor confere o endereco antes de reaproveitar, entao
  * lembrar de mais nunca mostra taxa errada — lembrar de menos e que custa um
  * pedido.
+ *
+ * A SESSAO DE CARRINHO mora aqui pelo mesmo motivo que o token, e nao num
+ * modulo novo: o plano manda "amarrar o que existe, nao inventar identidade
+ * nova", e este ja e o lugar onde vive o que a tela de endereco NAO pode
+ * lembrar sozinha. Ela nao e persistida em `localStorage` de proposito — vale
+ * 6 h no servidor e o cabecalho da loja e recarregado a cada abertura, entao
+ * ela se renova sozinha; guardar no aparelho so criaria o caso de mandar uma
+ * sessao vencida sem nunca ter recarregado a loja, que e um 400 garantido em
+ * cima de um cliente que nao fez nada de errado.
  */
-export function createQuoteMemory(): QuoteMemory {
+export function createQuoteMemory(options?: {
+  /**
+   * Como buscar uma sessao nova quando o servidor recusa a atual. Ausente
+   * (testes antigos, telas sem loja resolvida) desliga a retentativa: o erro
+   * sobe igual, sem nenhum comportamento novo.
+   */
+  refreshSession?: SessionRefresh;
+}): QuoteMemory {
   let token: string | undefined;
+  let session: string | undefined;
   let acceptedAt = 0;
   let issued = 0;
 
   return {
     async quote(call, ask) {
       const mine = ++issued;
-      const result = await call({ ...ask, previousQuoteToken: token });
+      // Le `session` na HORA da chamada, e nao uma vez: e o que faz a segunda
+      // tentativa levar a sessao renovada em vez da que acabou de ser recusada.
+      const ask1 = () =>
+        call({ ...ask, previousQuoteToken: token, cartSession: session });
+
+      let result: Quote;
+      try {
+        result = await ask1();
+      } catch (error) {
+        // UMA recarga, e uma so. Sem laco: se a segunda tentativa tambem
+        // falhar, o erro sobe para a tela. Um cliente com o relogio errado, ou
+        // uma chave trocada no servidor, nao pode virar um cliente que dispara
+        // cotacao para sempre — seria transformar a defesa da cota no ataque
+        // que ela existe para impedir.
+        if (!options?.refreshSession || !isStaleCartSession(error)) throw error;
+        session = (await options.refreshSession().catch(() => undefined)) ?? undefined;
+        // Sem sessao nova, a retentativa vai SEM o campo — que e o caminho que
+        // o servidor tolera e conta. Melhor uma cotacao contada que um checkout
+        // morto por uma defesa nossa.
+        result = await ask1();
+      }
+
       if (mine > acceptedAt) {
         acceptedAt = mine;
         // `|| token`: servidor sem token na resposta nao pode APAGAR o que ja
@@ -67,5 +152,9 @@ export function createQuoteMemory(): QuoteMemory {
       return result;
     },
     replayToken: () => token,
+    cartSession: () => session,
+    adoptSession: (next) => {
+      session = next ?? undefined;
+    },
   };
 }

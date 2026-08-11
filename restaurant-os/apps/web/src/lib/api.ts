@@ -2296,6 +2296,17 @@ export type Product = {
   preparationTimeMinutes: number | null;
   isActive: boolean;
   isAvailable: boolean;
+  /**
+   * ORDEM DA VITRINE. O cardapio publico ordena por (sortOrder, nome), entao
+   * este numero e a posicao do item dentro da secao dele — nao um peso, nao uma
+   * prioridade de cozinha.
+   *
+   * Vale `0` para todo produto que nunca foi organizado (o default da coluna).
+   * Uma secao inteira em `0` NAO significa "sem ordem": significa que o
+   * desempate por nome decide, e ai a ordem e a do banco, nao a que o dono
+   * imagina — ver `menu.showcase.js`.
+   */
+  sortOrder: number;
   createdAt: string;
   updatedAt: string;
   category?: Category | null;
@@ -2391,6 +2402,12 @@ export type ProductInput = {
   priceCents: number;
   costCents?: number;
   preparationTimeMinutes?: number | null;
+  /**
+   * Posicao de UM produto. Serve para nascer numa posicao escolhida; para
+   * reordenar a secao inteira existe `api.reorderProducts`, que grava a lista
+   * toda de uma vez.
+   */
+  sortOrder?: number;
   isActive?: boolean;
   isAvailable?: boolean;
 };
@@ -5382,6 +5399,35 @@ export const api = {
       body: {
         isAvailable,
       },
+    });
+  },
+
+  /**
+   * Reordena a vitrine de UMA secao, com a lista inteira numa requisicao.
+   *
+   * Tres regras do servidor que a tela precisa respeitar, e nenhuma delas e
+   * detalhe de implementacao:
+   *
+   * 1. `productIds` tem de conter TODOS os produtos daquela secao, inclusive os
+   *    INATIVOS. O servidor devolve 409 quando o conjunto nao bate — porque
+   *    aplicar so metade deixaria o resto com a posicao antiga, empatando com as
+   *    novas, e a ordem final seria decidida pelo desempate alfabetico em
+   *    pedacos aleatorios da lista.
+   * 2. A POSICAO no array vira o `sortOrder`. Nao se envia numero: um numero
+   *    vindo da tela seria uma segunda fonte de verdade sobre a mesma coisa.
+   * 3. `categoryId: null` e a secao dos produtos sem categoria — ela existe no
+   *    cardapio publico e tambem precisa de ordem.
+   *
+   * Devolve a secao relida do banco, ja na ordem nova.
+   */
+  reorderProducts(
+    token: string,
+    body: { categoryId: string | null; productIds: string[] },
+  ) {
+    return apiFetch<Product[]>("/products/reorder", {
+      method: "PUT",
+      token,
+      body,
     });
   },
 

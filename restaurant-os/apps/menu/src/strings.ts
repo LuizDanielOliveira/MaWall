@@ -233,6 +233,14 @@ export const t = {
       'Este endereço está fora da área de entrega. Toque para ver a saída.',
     postalCodeUnknown: 'Não encontramos esse CEP.',
     postalCodeUnknownHint: 'Confira os oito dígitos com o carteiro do bairro ou tente o CEP da rua.',
+    // A tela ficou velha (aba aberta desde ontem, chave trocada no servidor).
+    // O app já tentou renovar a sessão sozinho e refazer a cotação; se o
+    // cliente está lendo isto, aquilo não bastou. A dica NÃO manda conferir o
+    // CEP: o endereço está certo, quem envelheceu foi a página.
+    staleSession: 'Esta página ficou aberta tempo demais.',
+    staleSessionHint:
+      'Recarregue para atualizar a loja. Sua sacola e seu endereço continuam guardados.',
+    reload: 'Recarregar a loja',
     quoteFailed: 'Não conseguimos calcular a taxa agora.',
     quoteFailedHint: 'Confira o CEP e o número, ou tente de novo em alguns segundos.',
     quoteTooMany: 'Muitas consultas em pouco tempo.',

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Quote, QuoteRequest } from '../api.ts';
-import { createQuoteMemory, type QuoteAsk } from './quote-session.ts';
+import {
+  createQuoteMemory,
+  isStaleCartSession,
+  type QuoteAsk,
+} from './quote-session.ts';
 
 /**
  * O que estes testes protegem: o caminho de volta do cliente quando a loja
@@ -220,6 +224,211 @@ test('resposta sem token nao apaga o que ja funcionava', async () => {
   });
 
   assert.equal(memory.replayToken(), 'tok-bom');
+});
+
+/* ── Sessao de carrinho (AF9b) ─────────────────────────────────────────────
+ *
+ * O que estes testes protegem: o contador do servidor consegue chegar a zero.
+ *
+ * O servidor TOLERA cotacao sem sessao — uma aba ja aberta nao conhece o campo,
+ * e derrubar a compra dela seria quebrar quem esta escolhendo comida agora. So
+ * que a tolerancia so acaba quando `restaurant_os_public_quote_without_cart_
+ * session_total` zerar, e ele so zera se o cliente MANDAR. Uma tela que nao
+ * manda deixa a defesa teorica para sempre, e o teto de cotacao continua
+ * contando so por IP, que e de graca trocar.
+ *
+ * O segundo modo de quebrar e o oposto e mais caro: transformar o 400 de
+ * sessao velha em laco de recarga. Seria a defesa da cota virando o ataque que
+ * ela existe para impedir.
+ */
+
+/** O 400 exato do `public-store.controller.ts`. */
+class SessionRecusada extends Error {
+  readonly status = 400;
+  constructor() {
+    super('Recarregue a pagina da loja e tente de novo.');
+  }
+}
+
+class EnderecoInvalido extends Error {
+  readonly status = 400;
+  constructor() {
+    super('CEP invalido');
+  }
+}
+
+/** Loja que so aceita a sessao que ela mesma emitiu. */
+function lojaComSessao(inicial: string) {
+  const seen = { sessoes: [] as Array<string | undefined>, recargas: 0 };
+  let valida = inicial;
+  return {
+    seen,
+    girarChave(nova: string) {
+      valida = nova;
+    },
+    refresh: () => {
+      seen.recargas += 1;
+      return Promise.resolve(valida);
+    },
+    quote(request: QuoteRequest): Promise<Quote> {
+      seen.sessoes.push(request.cartSession);
+      // Ausente PASSA — e a assimetria deliberada do servidor.
+      if (request.cartSession !== undefined && request.cartSession !== valida) {
+        return Promise.reject(new SessionRecusada());
+      }
+      return Promise.resolve(quoteWithToken(`tok-${seen.sessoes.length}`));
+    },
+  };
+}
+
+test('a sessao adotada viaja em TODA cotacao', () => {
+  const loja = lojaComSessao('sess-1');
+  const memory = createQuoteMemory({ refreshSession: loja.refresh });
+  memory.adoptSession('sess-1');
+
+  return Promise.all([
+    memory.quote(loja.quote, NUMERO_1578),
+    memory.quote(loja.quote, NUMERO_1580),
+  ]).then(() => {
+    assert.deepEqual(loja.seen.sessoes, ['sess-1', 'sess-1']);
+    assert.equal(memory.cartSession(), 'sess-1');
+    assert.equal(loja.seen.recargas, 0, 'sessao boa nao recarrega nada');
+  });
+});
+
+test('sessao recusada recarrega UMA vez, refaz UMA vez, e a tela nem ve', async () => {
+  const loja = lojaComSessao('sess-1');
+  const memory = createQuoteMemory({ refreshSession: loja.refresh });
+  memory.adoptSession('sess-1');
+  // O servidor gira a chave por baixo — aba aberta desde ontem.
+  loja.girarChave('sess-2');
+
+  const quote = await memory.quote(loja.quote, NUMERO_1578);
+
+  assert.ok(quote.quoteToken, 'o cliente recebe a cotacao, e nao um erro');
+  assert.equal(loja.seen.recargas, 1, 'exatamente UMA recarga');
+  assert.deepEqual(
+    loja.seen.sessoes,
+    ['sess-1', 'sess-2'],
+    'a retentativa leva a sessao NOVA, nao a que acabou de ser recusada',
+  );
+  // E a sessao renovada fica: a proxima cotacao ja nasce certa, em vez de
+  // pagar outra recarga por pergunta.
+  await memory.quote(loja.quote, NUMERO_1580);
+  assert.equal(loja.seen.recargas, 1, 'a segunda cotacao nao recarrega de novo');
+  assert.deepEqual(loja.seen.sessoes, ['sess-1', 'sess-2', 'sess-2']);
+});
+
+test('se a segunda tentativa tambem for recusada, o erro SOBE — sem laco', async () => {
+  const loja = lojaComSessao('sess-1');
+  const memory = createQuoteMemory({
+    // Recarga que devolve uma sessao que continua errada: relogio torto,
+    // chave trocada no meio, servidor com duas instancias divergentes.
+    refreshSession: () => {
+      loja.seen.recargas += 1;
+      return Promise.resolve('sess-velha');
+    },
+  });
+  memory.adoptSession('sess-1');
+  loja.girarChave('sess-2');
+
+  await assert.rejects(
+    () => memory.quote(loja.quote, NUMERO_1578),
+    (error: unknown) => error instanceof SessionRecusada,
+  );
+  assert.equal(loja.seen.recargas, 1, 'uma recarga, e uma so');
+  assert.equal(loja.seen.sessoes.length, 2, 'duas tentativas, e so duas');
+});
+
+test('recarga que falha cai para SEM sessao, que o servidor tolera', async () => {
+  const loja = lojaComSessao('sess-1');
+  const memory = createQuoteMemory({
+    refreshSession: () => Promise.reject(new Error('rede')),
+  });
+  memory.adoptSession('sess-1');
+  loja.girarChave('sess-2');
+
+  const quote = await memory.quote(loja.quote, NUMERO_1578);
+
+  // Melhor uma cotacao CONTADA que um checkout morto por uma defesa nossa.
+  assert.ok(quote.quoteToken);
+  assert.deepEqual(loja.seen.sessoes, ['sess-1', undefined]);
+  assert.equal(memory.cartSession(), undefined);
+});
+
+test('400 que NAO e de sessao passa direto, sem recarregar nada', async () => {
+  const loja = lojaComSessao('sess-1');
+  const memory = createQuoteMemory({ refreshSession: loja.refresh });
+  memory.adoptSession('sess-1');
+
+  await assert.rejects(
+    () => memory.quote(() => Promise.reject(new EnderecoInvalido()), NUMERO_1578),
+    (error: unknown) => error instanceof EnderecoInvalido,
+  );
+  assert.equal(loja.seen.recargas, 0, 'CEP errado nao e sessao velha');
+});
+
+test('API sem o campo: nada viaja, nada quebra', async () => {
+  const loja = lojaComSessao('sess-1');
+  const memory = createQuoteMemory({ refreshSession: loja.refresh });
+  // Servidor antigo: o cabecalho da loja nao traz `cartSession`.
+  memory.adoptSession(undefined);
+
+  const quote = await memory.quote(loja.quote, NUMERO_1578);
+
+  assert.ok(quote.quoteToken);
+  assert.equal(memory.cartSession(), undefined);
+  // `undefined` some do corpo no `JSON.stringify`, entao o servidor recebe a
+  // ausencia — o caminho que ele tolera e conta.
+  assert.deepEqual(loja.seen.sessoes, [undefined]);
+  assert.equal(loja.seen.recargas, 0);
+});
+
+test('adotar nulo e diferente de nunca ter adotado? nao: os dois nao mandam nada', () => {
+  const memory = createQuoteMemory();
+  assert.equal(memory.cartSession(), undefined);
+  memory.adoptSession(null);
+  assert.equal(memory.cartSession(), undefined);
+  memory.adoptSession('sess-1');
+  assert.equal(memory.cartSession(), 'sess-1');
+  // E adotar nada DEPOIS de ter sessao apaga: e o servidor que deixou de
+  // emitir, e insistir numa sessao antiga seria garantir o 400.
+  memory.adoptSession(undefined);
+  assert.equal(memory.cartSession(), undefined);
+});
+
+test('sem `refreshSession` o comportamento e o de antes: o erro sobe', async () => {
+  const loja = lojaComSessao('sess-1');
+  const memory = createQuoteMemory();
+  memory.adoptSession('sess-1');
+  loja.girarChave('sess-2');
+
+  await assert.rejects(
+    () => memory.quote(loja.quote, NUMERO_1578),
+    (error: unknown) => error instanceof SessionRecusada,
+  );
+  assert.equal(loja.seen.sessoes.length, 1, 'uma tentativa, sem retentativa');
+});
+
+test('so o 400 com a frase do servidor conta como sessao velha', () => {
+  assert.equal(isStaleCartSession(new SessionRecusada()), true);
+  // Acento e caixa nao podem decidir: a frase do servidor hoje e sem acento, e
+  // o dia em que alguem escrever "página" nao pode desligar a retentativa.
+  assert.equal(
+    isStaleCartSession({ status: 400, message: 'RECARREGUE a página da loja.' }),
+    true,
+  );
+  for (const outro of [
+    new EnderecoInvalido(),
+    { status: 429, message: 'Recarregue a pagina da loja e tente de novo.' },
+    { status: 400 },
+    { status: 400, message: 42 },
+    null,
+    undefined,
+    'recarregue',
+  ]) {
+    assert.equal(isStaleCartSession(outro), false, JSON.stringify(outro) ?? 'nulo');
+  }
 });
 
 function quoteWithToken(quoteToken: string): Quote {

@@ -4321,7 +4321,41 @@ const ptBR = {
       modes: {
         catalog: "Catálogo",
         now: "Disponibilidade agora",
+        showcase: "Vitrine do cliente",
         aria: "Modo do workspace de produtos",
+      },
+      showcase: {
+        aria: "Vitrine do cliente",
+        sectionsAria: "Seções do cardápio",
+        intro:
+          "Esta é a ordem em que o cliente vê os itens no link de pedidos.",
+        scope:
+          "Vale no link público de pedidos. No iFood e nos demais marketplaces o cardápio sai por nome: a publicação usa outra ordem de propósito, para não republicar o cardápio inteiro a cada mudança.",
+        untouched:
+          "Esta seção ainda não foi organizada, então quem decide a ordem é o nome — e o banco compara nome por código, o que joga os itens acentuados para o fim. Arraste um item para assumir o controle.",
+        sectionOff:
+          "Esta categoria está desligada: nenhum item dela aparece no link, em qualquer ordem.",
+        lockedTitle: "Salve ou descarte a ordem antes de trocar de seção",
+        moveUp: "Subir {{name}}",
+        moveDown: "Descer {{name}}",
+        moved: "{{name}} agora é o item {{position}} de {{total}}",
+        discarded: "Ordem restaurada",
+        dirty: "Ordem alterada e ainda não publicada",
+        save: "Publicar ordem",
+        saving: "Publicando...",
+        discard: "Descartar",
+        saved: "Ordem publicada. O link já mostra esta sequência.",
+        conflict:
+          "O cardápio mudou enquanto esta tela estava aberta: alguém criou, apagou ou moveu um produto desta seção. A lista foi recarregada — refaça a ordem e publique de novo.",
+        flag: {
+          soldOut: "Aparece esgotado",
+          hidden: "Não aparece: produto inativo",
+          sectionOff: "Não aparece: categoria desligada",
+        },
+        empty: {
+          title: "Nenhum produto para organizar",
+          body: "Cadastre produtos e eles aparecerão aqui na ordem em que o cliente vai vê-los.",
+        },
       },
       create: {
         product: "Novo produto",

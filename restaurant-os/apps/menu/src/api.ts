@@ -68,6 +68,25 @@ export type Store = {
   maxOrderCents?: number | null;
   maxItems?: number | null;
   /**
+   * A SESSAO DE CARRINHO — um token HMAC assinado, preso a (tenant, filial),
+   * com 6 h de validade.
+   *
+   * Nao e identidade nem prova de que ha uma pessoa do outro lado: e um
+   * identificador ESTAVEL, e a cota de cotacao de entrega passa a poder ser
+   * contada sobre ele. Ate agora a unica chave era o IP, e trocar de IP e de
+   * graca (CGNAT, /64 de IPv6, proxy residencial) — o que fazia o teto por IP
+   * deixar de existir para quem quisesse gastar o geocoder pago da loja.
+   *
+   * Nasce na PRIMEIRA chamada que todo cliente ja fazia, e nao numa rota nova:
+   * a superficie anonima tem seis rotas declaradas nominalmente no contrato de
+   * CI, e uma setima custaria justificativa propria.
+   *
+   * Opcional pelo mesmo motivo dos campos acima: a loja pode estar apontando
+   * para uma API que ainda nao o emite, e nesse mundo a tela nao manda nada —
+   * que e exatamente o que o servidor tolera (e conta).
+   */
+  cartSession?: string | null;
+  /**
    * Modalidades que esta loja aceita agora. A entrega vem desligada por padrao
    * no cadastro, entao oferecer as duas sem perguntar mandaria a maioria dos
    * clientes digitar CEP e conferir pino para receber uma recusa no envio.
@@ -121,6 +140,15 @@ export type QuoteRequest = {
    * escreve a mao.
    */
   previousQuoteToken?: string;
+  /**
+   * A sessao de carrinho emitida pelo cabecalho da loja (ver `Store`).
+   *
+   * Tambem sai de `state/quote-session.ts`, e pelo mesmo motivo do token acima:
+   * a tela de endereco e montada e desmontada varias vezes no mesmo pedido, e
+   * uma sessao nascida la morreria em cada ida ao checkout. Ausente e tolerado
+   * pelo servidor; invalida ou de outra loja e recusada com 400.
+   */
+  cartSession?: string;
 };
 
 export type Quote = {
@@ -342,7 +370,10 @@ export const api = {
     return request<Quote>(`/s/${encodeURIComponent(slug)}/quote`, {
       method: 'POST',
       // O nome muda de proposito na fronteira: para o servidor este e o
-      // `quoteToken` que ele mesmo emitiu, e o DTO publico o chama assim.
+      // `quoteToken` que ele mesmo emitiu, e o DTO publico o chama assim. A
+      // `cartSession` atravessa com o nome que ja tem, e ausente ela some do
+      // corpo (JSON.stringify descarta `undefined`) — que e exatamente o que o
+      // servidor tolera quando a loja roda contra uma API que nao a emite.
       body: JSON.stringify({ ...address, quoteToken: previousQuoteToken }),
     });
   },

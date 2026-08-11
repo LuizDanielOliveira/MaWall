@@ -13,16 +13,15 @@ const js = files.filter((file) => file.name.endsWith(".js"));
 const css = files.filter((file) => file.name.endsWith(".css"));
 const entry = largest(js.filter((file) => /^index-[^.]+\.js$/.test(file.name)), "entry JS");
 const globalCss = largest(css, "global CSS");
-// A Sinapse não carrega mais Three/WebGL: seu grafo operacional DOM/SVG tem
-// uma fronteira lazy pequena e própria. O universo 3D da plataforma continua
-// isolado em outra rota e recebe um orçamento explícito, sem mascarar as rotas
-// operacionais comuns.
-const sinapseLive = largest(
-  js.filter(
-    (file) => file.name.startsWith("CerebroImersivo-"),
-  ),
-  "Sinapse operational graph chunk",
-);
+// O orçamento do "grafo vivo da Sinapse" (chunk `CerebroImersivo-*`) SAIU daqui
+// em 11/08/2026 porque o próprio grafo saiu do produto em 10/08 — o componente,
+// o carregamento sob demanda e as consultas pesadas que só ele consumia foram
+// apagados (ver o comentário no topo de `BrainCenter.tsx`).
+//
+// Enquanto a entrada ficou, `largest()` lançava "Build asset missing" e o gate
+// morria ANTES de imprimir qualquer orçamento: exigir um arquivo que ninguém
+// mais gera não protege nada e cega as cinco medições que continuam valendo.
+// O universo 3D da plataforma é outro, continua existindo, e segue medido.
 const platformUniverse = largest(
   js.filter((file) => file.name.startsWith("PlatformUniverse-")),
   "platform 3D universe chunk",
@@ -32,7 +31,6 @@ const route = largest(
   js.filter(
     (file) =>
       file !== entry &&
-      file !== sinapseLive &&
       file !== platformUniverse &&
       !file.name.startsWith("workbox-"),
   ),
@@ -44,12 +42,6 @@ const budgets = [
   { label: "entry JS", value: entry.gzip, max: 165 * KIB, file: entry.name },
   { label: "global CSS", value: globalCss.gzip, max: 100 * KIB, file: globalCss.name },
   { label: "largest lazy route", value: route.gzip, max: 70 * KIB, file: route.name },
-  {
-    label: "Sinapse live graph",
-    value: sinapseLive.gzip,
-    max: 20 * KIB,
-    file: sinapseLive.name,
-  },
   {
     label: "platform 3D route",
     value: platformUniverse.gzip,

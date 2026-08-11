@@ -40,6 +40,28 @@ export class PublicQuoteGpsDto {
 }
 
 export class PublicQuoteDto {
+  /**
+   * SESSAO DE CARRINHO emitida pelo payload da loja (`GET /s/:slug`).
+   *
+   * `@IsOptional` de proposito, e por DUAS razoes distintas:
+   *
+   *  1. Uma aba ja aberta (ou uma tela em cache) nao conhece o campo. Exigi-lo
+   *     de uma vez quebraria a cotacao de entrega de quem esta escolhendo comida
+   *     agora — o defeito seria nosso, e o cliente veria uma loja que parou de
+   *     entregar sem motivo.
+   *  2. Recusar aqui devolveria 400 nomeando o campo que falta, que e um mapa
+   *     de como passar. Quem decide e o servico, que trata ausencia e forjadura
+   *     de formas diferentes.
+   *
+   * Ausente e tolerado e CONTADO; invalido ou de outra loja e recusado. A
+   * troca para obrigatorio e uma medicao, nao um palpite: quando o contador de
+   * "sem sessao" zerar, o `@IsOptional` sai.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(4096)
+  cartSession?: string;
+
   /** 8 digitos. Com ou sem hifen: `normalizePostalCode` limpa. */
   @IsString()
   @MaxLength(16)

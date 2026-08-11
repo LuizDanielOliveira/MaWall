@@ -319,6 +319,7 @@ export class MetricsService {
     number
   >();
   private rateLimitDegraded = 0;
+  private quotesWithoutCartSession = 0;
   private backgroundJobs: BackgroundJobsMetricSnapshot | null = null;
   private outbox: OutboxMetricSnapshot | null = null;
   private integrations: IntegrationMetricSnapshot | null = null;
@@ -452,6 +453,20 @@ export class MetricsService {
    */
   observeRateLimitDegraded() {
     this.rateLimitDegraded += 1;
+  }
+
+  /**
+   * Cotacao aceita SEM sessao de carrinho — o contador que decide quando a
+   * sessao pode passar a ser obrigatoria.
+   *
+   * A sessao nasceu tolerante de proposito: uma aba ja aberta nao conhece o
+   * campo, e exigi-la de uma vez quebraria a cotacao de quem esta escolhendo
+   * comida agora. Enquanto este numero nao zerar, exigir seria trocar um
+   * abuso possivel por uma venda perdida certa. Quando zerar, o `@IsOptional`
+   * do DTO sai — e a decisao tera sido medida, nao chutada.
+   */
+  observeQuoteWithoutCartSession() {
+    this.quotesWithoutCartSession += 1;
   }
 
   observeInboxDelivery(
@@ -652,6 +667,9 @@ export class MetricsService {
       '# HELP restaurant_os_rate_limit_degraded_total Requisicoes cujo teto por IP foi contado na memoria do processo porque o Redis estava indisponivel; com N instancias o teto efetivo vira N vezes o configurado.',
       '# TYPE restaurant_os_rate_limit_degraded_total counter',
       `restaurant_os_rate_limit_degraded_total ${this.rateLimitDegraded}`,
+      '# HELP restaurant_os_public_quote_without_cart_session_total Cotacoes aceitas sem sessao de carrinho; enquanto for maior que zero, exigir a sessao derrubaria cliente com a aba ja aberta.',
+      '# TYPE restaurant_os_public_quote_without_cart_session_total counter',
+      `restaurant_os_public_quote_without_cart_session_total ${this.quotesWithoutCartSession}`,
     );
   }
 
