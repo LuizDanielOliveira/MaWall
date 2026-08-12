@@ -20,6 +20,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
+import { useEffectiveFeatureFlags } from "../app/feature-flags-context";
 import { BackgroundJobsDeadLetterPanel } from "../components/platform/BackgroundJobsDeadLetterPanel";
 import { StandaloneHelpEntry } from "../components/help/StandaloneHelpEntry";
 import {
@@ -139,6 +140,7 @@ function fmtTime(ts: string): string {
 export function PlatformAccountsPage() {
   const { t } = useTranslation();
   const { token, user } = useAuth();
+  const { releaseCapabilities } = useEffectiveFeatureFlags();
   const queryClient = useQueryClient();
   const [form, setForm] = useState(empty);
   const [error, setError] = useState<string | null>(null);
@@ -1396,26 +1398,28 @@ export function PlatformAccountsPage() {
                                 </span>
                               </div>
                               <div className="pc-user-actions">
-                                <button
-                                  onClick={() => {
-                                    if (
-                                      window.confirm(
-                                        t(
-                                          "platformPage.accounts.drawer.impersonateConfirm",
-                                          { name: u.name, email: u.email },
-                                        ),
-                                      )
-                                    ) {
-                                      impersonate.mutate(u.id);
-                                    }
-                                  }}
-                                  disabled={impersonate.isPending}
-                                >
-                                  <LogIn size={13} />{" "}
-                                  {t(
-                                    "platformPage.accounts.drawer.impersonate",
-                                  )}
-                                </button>
+                                {releaseCapabilities.IMPERSONATION_ENABLED ? (
+                                  <button
+                                    onClick={() => {
+                                      if (
+                                        window.confirm(
+                                          t(
+                                            "platformPage.accounts.drawer.impersonateConfirm",
+                                            { name: u.name, email: u.email },
+                                          ),
+                                        )
+                                      ) {
+                                        impersonate.mutate(u.id);
+                                      }
+                                    }}
+                                    disabled={impersonate.isPending}
+                                  >
+                                    <LogIn size={13} />{" "}
+                                    {t(
+                                      "platformPage.accounts.drawer.impersonate",
+                                    )}
+                                  </button>
+                                ) : null}
                                 <button
                                   onClick={() => {
                                     if (

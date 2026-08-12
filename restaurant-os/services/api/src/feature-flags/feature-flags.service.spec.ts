@@ -132,6 +132,11 @@ describe('FeatureFlagsService', () => {
 
     await expect(harness.service.getEffective('tenant-a')).resolves.toEqual({
       flags: { ...PADRAO, HELP_CENTER_ENABLED: true },
+      releaseCapabilities: expect.objectContaining({
+        AI_MODE: 'read-only',
+        DELIVERY_ENABLED: false,
+        INTEGRATION_WRITES_ENABLED: false,
+      }),
     });
     expect(harness.readLatest).toHaveBeenCalledTimes(5);
     expect(

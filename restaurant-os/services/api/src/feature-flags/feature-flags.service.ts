@@ -14,6 +14,7 @@ import {
 
 export type EffectiveFeatureFlagsResponse = {
   flags: EffectiveFeatureFlags;
+  releaseCapabilities: ReturnType<typeof resolveReleaseCapabilitiesFrom>;
 };
 
 export type FeatureFlagMutationResponse = {
@@ -42,9 +43,7 @@ export class FeatureFlagsService {
   }
 
   private globalmentePermitida(key: TenantFeatureFlagKey): boolean {
-    const release = resolveReleaseCapabilitiesFrom((name) =>
-      this.config.get(name),
-    );
+    const release = this.capacidadesDoRelease();
     switch (key) {
       case 'AI_OPENAI_ENABLED':
         return release.AI_MODE !== 'off';
@@ -56,6 +55,10 @@ export class FeatureFlagsService {
       default:
         return true;
     }
+  }
+
+  private capacidadesDoRelease() {
+    return resolveReleaseCapabilitiesFrom((name) => this.config.get(name));
   }
 
   async isEnabled(
@@ -95,7 +98,7 @@ export class FeatureFlagsService {
     for (const key of TENANT_FEATURE_FLAG_KEYS) {
       flags[key] = this.globalmentePermitida(key) && flags[key];
     }
-    return { flags };
+    return { flags, releaseCapabilities: this.capacidadesDoRelease() };
   }
 
   async recordMutation(input: {

@@ -15,6 +15,7 @@ import {
   type EffectiveFeatureFlagKey,
   type EffectiveFeatureFlags,
   type EffectiveFeatureFlagsStatus,
+  type ReleaseCapabilities,
 } from "../lib/effective-feature-flags";
 
 export type { EffectiveFeatureFlagsStatus };
@@ -22,6 +23,7 @@ export type { EffectiveFeatureFlagsStatus };
 export type EffectiveFeatureFlagsContextValue = Readonly<{
   status: EffectiveFeatureFlagsStatus;
   flags: EffectiveFeatureFlags;
+  releaseCapabilities: ReleaseCapabilities;
   isEnabled: (key: EffectiveFeatureFlagKey) => boolean;
 }>;
 
@@ -51,25 +53,29 @@ export function EffectiveFeatureFlagsProvider({
     queryFn: async () =>
       normalizeEffectiveFeatureFlagsResponse(
         await api.effectiveFeatureFlags(token as string),
-    ),
+      ),
     enabled: authenticated,
     retry: 1,
     staleTime: Infinity,
     refetchOnReconnect: false,
   });
 
-  const { status, flags } = resolveEffectiveFeatureFlagsState({
-    authenticated,
-    queryStatus: query.status,
-    response: query.data,
-  });
+  const { status, flags, releaseCapabilities } = useMemo(
+    () =>
+      resolveEffectiveFeatureFlagsState({
+        authenticated,
+        queryStatus: query.status,
+        response: query.data,
+      }),
+    [authenticated, query.data, query.status],
+  );
   const isEnabled = useCallback(
     (key: EffectiveFeatureFlagKey) => status === "ready" && flags[key] === true,
     [flags, status],
   );
   const value = useMemo<EffectiveFeatureFlagsContextValue>(
-    () => ({ status, flags, isEnabled }),
-    [flags, isEnabled, status],
+    () => ({ status, flags, releaseCapabilities, isEnabled }),
+    [flags, isEnabled, releaseCapabilities, status],
   );
 
   return (

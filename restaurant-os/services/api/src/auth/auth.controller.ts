@@ -5,6 +5,7 @@ import {
   Get,
   Header,
   Ip,
+  NotFoundException,
   Post,
   Req,
   Res,
@@ -12,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import type { CookieOptions, Request, Response } from 'express';
 import { randomBytes } from 'node:crypto';
@@ -303,6 +305,14 @@ export class AuthController {
     @CurrentUser() actor: JwtPayload,
     @Res({ passthrough: true }) res: Response,
   ) {
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.configService.get(key),
+    );
+    if (!release.IMPERSONATION_ENABLED) {
+      // The initial beta must not advertise whether support impersonation is
+      // merely disabled or unavailable. SUP-01 owns the eventual safe model.
+      throw new NotFoundException();
+    }
     const { accessToken, refreshToken, user } =
       await this.authService.impersonate(
         String(body?.userId ?? ''),

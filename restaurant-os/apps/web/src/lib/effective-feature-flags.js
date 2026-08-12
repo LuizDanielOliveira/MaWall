@@ -12,6 +12,20 @@ export const CLOSED_EFFECTIVE_FEATURE_FLAGS = Object.freeze(
 
 export const CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE = Object.freeze({
   flags: CLOSED_EFFECTIVE_FEATURE_FLAGS,
+  releaseCapabilities: Object.freeze({
+    PUBLIC_STOREFRONT: false,
+    PUBLIC_PICKUP: false,
+    PUBLIC_DELIVERY: false,
+    PUBLIC_PIX_ONLINE: false,
+    AI_MODE: "off",
+    IFOOD_ENABLED: false,
+    INTEGRATION_WRITES_ENABLED: false,
+    IMPERSONATION_ENABLED: false,
+    SELF_SERVICE_ONBOARDING: false,
+    DELIVERY_ENABLED: false,
+    PUBLIC_COUPON: false,
+    PUBLIC_ADDRESS_MAP: false,
+  }),
 });
 
 /**
@@ -33,7 +47,38 @@ export function normalizeEffectiveFeatureFlagsResponse(value) {
     ),
   );
 
-  return Object.freeze({ flags });
+  const releaseSource =
+    value !== null &&
+    typeof value === "object" &&
+    value.releaseCapabilities !== null &&
+    typeof value.releaseCapabilities === "object"
+      ? value.releaseCapabilities
+      : {};
+  const booleanReleaseKeys = [
+    "PUBLIC_STOREFRONT",
+    "PUBLIC_PICKUP",
+    "PUBLIC_DELIVERY",
+    "PUBLIC_PIX_ONLINE",
+    "IFOOD_ENABLED",
+    "INTEGRATION_WRITES_ENABLED",
+    "IMPERSONATION_ENABLED",
+    "SELF_SERVICE_ONBOARDING",
+    "DELIVERY_ENABLED",
+    "PUBLIC_COUPON",
+    "PUBLIC_ADDRESS_MAP",
+  ];
+  const releaseCapabilities = Object.freeze({
+    ...Object.fromEntries(
+      booleanReleaseKeys.map((key) => [key, releaseSource[key] === true]),
+    ),
+    AI_MODE: ["shadow", "read-only", "autonomous"].includes(
+      releaseSource.AI_MODE,
+    )
+      ? releaseSource.AI_MODE
+      : "off",
+  });
+
+  return Object.freeze({ flags, releaseCapabilities });
 }
 
 export function effectiveFeatureFlagsQueryKey({
@@ -63,11 +108,37 @@ export function resolveEffectiveFeatureFlagsState({
         ? "ready"
         : "error";
 
+  const normalized =
+    status === "ready"
+      ? normalizeEffectiveFeatureFlagsResponse(response)
+      : CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE;
+
   return Object.freeze({
     status,
-    flags:
-      status === "ready"
-        ? normalizeEffectiveFeatureFlagsResponse(response).flags
-        : CLOSED_EFFECTIVE_FEATURE_FLAGS,
+    flags: normalized.flags,
+    releaseCapabilities: normalized.releaseCapabilities,
   });
+}
+
+/**
+ * Navigation and deep links share this predicate. A capability-disabled route
+ * is therefore redirected before its lazy component or data query can mount.
+ */
+export function releaseCapabilitiesAllowDashboardSection(
+  section,
+  releaseCapabilities,
+) {
+  switch (section) {
+    case "ai":
+      return (
+        releaseCapabilities.AI_MODE === "read-only" ||
+        releaseCapabilities.AI_MODE === "autonomous"
+      );
+    case "delivery":
+      return releaseCapabilities.DELIVERY_ENABLED === true;
+    case "integrations":
+      return releaseCapabilities.INTEGRATION_WRITES_ENABLED === true;
+    default:
+      return true;
+  }
 }

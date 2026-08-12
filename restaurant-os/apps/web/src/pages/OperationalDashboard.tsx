@@ -36,6 +36,7 @@ import {
 } from "../lib/dashboard-route";
 import { enabledHelpFlags } from "../components/help/help-feature";
 import { useEffectiveFeatureFlags } from "../app/feature-flags-context";
+import { releaseCapabilitiesAllowDashboardSection } from "../lib/effective-feature-flags";
 import { FloorSection } from "../features/floor/FloorSection";
 import { TablesSection } from "../features/operations/TablesSection";
 import { OverviewSection } from "../features/overview/OverviewSection";
@@ -279,6 +280,7 @@ export function OperationalDashboard() {
   const integrationHubV2Enabled = effectiveFlags.isEnabled(
     "INTEGRATION_HUB_V2_ENABLED",
   );
+  const releaseCapabilities = effectiveFlags.releaseCapabilities;
   const operationalProfile = useMemo(
     () =>
       getOperationalProfile(
@@ -297,6 +299,11 @@ export function OperationalDashboard() {
   // Visual gating: each section only appears if the user has one of its permissions.
   const visibleSections = useMemo(() => {
     const allowed = operationalProfile.sections.filter((section) => {
+      if (
+        !releaseCapabilitiesAllowDashboardSection(section, releaseCapabilities)
+      ) {
+        return false;
+      }
       const required = sectionPermissions[section];
       if (!required || required.length === 0) return true;
       return required.some((permission) => permissions.includes(permission));
@@ -304,7 +311,12 @@ export function OperationalDashboard() {
     return helpEnabled && !allowed.includes("help")
       ? [...allowed, "help" as const]
       : allowed;
-  }, [helpEnabled, operationalProfile.sections, permissions]);
+  }, [
+    helpEnabled,
+    operationalProfile.sections,
+    permissions,
+    releaseCapabilities,
+  ]);
 
   const fallbackSection = visibleSections.includes(
     operationalProfile.defaultSection,
@@ -509,7 +521,11 @@ export function OperationalDashboard() {
   const deliveryQuery = useQuery({
     queryKey: ["delivery", "overview"],
     queryFn: () => api.deliveryOverview(token as string),
-    enabled: Boolean(token && permissions.includes("delivery.view")),
+    enabled: Boolean(
+      token &&
+      releaseCapabilities.DELIVERY_ENABLED &&
+      permissions.includes("delivery.view"),
+    ),
     refetchInterval: connected ? 30_000 : 20_000,
   });
 

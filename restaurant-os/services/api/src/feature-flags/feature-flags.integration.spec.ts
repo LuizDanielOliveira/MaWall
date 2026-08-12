@@ -79,9 +79,11 @@ describe('tenant feature flag database invariants', () => {
 
     await expect(serviceA.getEffective(tenantA)).resolves.toEqual({
       flags: PADRAO,
+      releaseCapabilities: expect.any(Object),
     });
     await expect(serviceB.getEffective(tenantB)).resolves.toEqual({
       flags: { ...PADRAO, INTEGRATION_HUB_V2_ENABLED: true },
+      releaseCapabilities: expect.any(Object),
     });
   });
 

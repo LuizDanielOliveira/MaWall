@@ -15,6 +15,22 @@ export type EffectiveFeatureFlags = Readonly<
 
 export type EffectiveFeatureFlagsResponse = Readonly<{
   flags: EffectiveFeatureFlags;
+  releaseCapabilities: ReleaseCapabilities;
+}>;
+
+export type ReleaseCapabilities = Readonly<{
+  PUBLIC_STOREFRONT: boolean;
+  PUBLIC_PICKUP: boolean;
+  PUBLIC_DELIVERY: boolean;
+  PUBLIC_PIX_ONLINE: boolean;
+  AI_MODE: "off" | "shadow" | "read-only" | "autonomous";
+  IFOOD_ENABLED: boolean;
+  INTEGRATION_WRITES_ENABLED: boolean;
+  IMPERSONATION_ENABLED: boolean;
+  SELF_SERVICE_ONBOARDING: boolean;
+  DELIVERY_ENABLED: boolean;
+  PUBLIC_COUPON: boolean;
+  PUBLIC_ADDRESS_MAP: boolean;
 }>;
 
 export const CLOSED_EFFECTIVE_FEATURE_FLAGS: EffectiveFeatureFlags;
@@ -32,23 +48,15 @@ export type EffectiveFeatureFlagsIdentity = Readonly<{
 
 export function effectiveFeatureFlagsQueryKey(
   identity: EffectiveFeatureFlagsIdentity,
-): readonly [
-  "feature-flags",
-  "effective",
-  string,
-  string,
-  string,
-];
+): readonly ["feature-flags", "effective", string, string, string];
 
 export type EffectiveFeatureFlagsStatus =
-  | "anonymous"
-  | "pending"
-  | "ready"
-  | "error";
+  "anonymous" | "pending" | "ready" | "error";
 
 export type EffectiveFeatureFlagsState = Readonly<{
   status: EffectiveFeatureFlagsStatus;
   flags: EffectiveFeatureFlags;
+  releaseCapabilities: ReleaseCapabilities;
 }>;
 
 export function resolveEffectiveFeatureFlagsState(input: {
@@ -56,3 +64,8 @@ export function resolveEffectiveFeatureFlagsState(input: {
   queryStatus: "pending" | "error" | "success";
   response?: unknown;
 }): EffectiveFeatureFlagsState;
+
+export function releaseCapabilitiesAllowDashboardSection(
+  section: string,
+  releaseCapabilities: ReleaseCapabilities,
+): boolean;

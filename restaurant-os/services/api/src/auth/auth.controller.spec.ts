@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import type { CookieOptions } from 'express';
 import { AuthController } from './auth.controller';
 
@@ -59,6 +60,7 @@ describe('AuthController', () => {
 
     return {
       authService,
+      configService,
       controller: new AuthController(
         authService as never,
         configService as never,
@@ -206,5 +208,41 @@ describe('AuthController', () => {
     for (const [, , options] of cookieCalls) {
       expect(options).toEqual(expect.objectContaining({ partitioned: true }));
     }
+  });
+
+  it('makes impersonation unavailable while the release capability is off', async () => {
+    const { authService, controller, res } = setup();
+
+    await expect(
+      controller.impersonate(
+        { userId: 'user-1', reason: 'ticket SUP-1' },
+        { sub: 'platform-1', email: 'platform@example.com' } as never,
+        res as never,
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(authService.impersonate).not.toHaveBeenCalled();
+  });
+
+  it('delegates impersonation only when the canonical capability is enabled', async () => {
+    const { authService, controller, res } = setup({
+      IMPERSONATION_ENABLED: 'true',
+    });
+    const actor = {
+      sub: 'platform-1',
+      email: 'platform@example.com',
+    } as never;
+
+    await expect(
+      controller.impersonate(
+        { userId: 'user-1', reason: 'ticket SUP-1' },
+        actor,
+        res as never,
+      ),
+    ).resolves.toEqual(expect.objectContaining({ user, impersonating: true }));
+    expect(authService.impersonate).toHaveBeenCalledWith(
+      'user-1',
+      actor,
+      'ticket SUP-1',
+    );
   });
 });
