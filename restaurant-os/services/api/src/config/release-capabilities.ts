@@ -80,24 +80,47 @@ export function resolveReleaseCapabilities(
   values: Record<string, unknown>,
 ): ReleaseCapabilities {
   const legacyStorefront = strictBoolean(values.PUBLIC_STORE_ENABLED) ?? false;
-  const storefront =
+  const storefrontRequested =
     strictBoolean(values.PUBLIC_STOREFRONT) ?? legacyStorefront;
+  // O preflight nomeia contradicoes para o operador, mas o estado efetivo
+  // tambem falha fechado se um consumidor for iniciado fora daquele caminho.
+  const storefront = storefrontRequested && legacyStorefront;
+  const deliveryEnabled = strictBoolean(values.DELIVERY_ENABLED) ?? false;
+  const publicDelivery =
+    (strictBoolean(values.PUBLIC_DELIVERY) ?? false) &&
+    storefront &&
+    deliveryEnabled;
+  const integrationWrites =
+    (strictBoolean(values.INTEGRATION_WRITES_ENABLED) ?? false) &&
+    values.INTEGRATION_SYNC_ENABLED === 'true';
+  const requestedAiMode = aiMode(values.AI_MODE);
+  const effectiveAiMode =
+    requestedAiMode !== 'off' &&
+    typeof values.AI_PROVIDER === 'string' &&
+    values.AI_PROVIDER !== '' &&
+    values.AI_PROVIDER !== 'deterministic'
+      ? requestedAiMode
+      : 'off';
 
   return {
     PUBLIC_STOREFRONT: storefront,
-    PUBLIC_PICKUP: strictBoolean(values.PUBLIC_PICKUP) ?? legacyStorefront,
-    PUBLIC_DELIVERY: strictBoolean(values.PUBLIC_DELIVERY) ?? false,
-    PUBLIC_PIX_ONLINE: strictBoolean(values.PUBLIC_PIX_ONLINE) ?? false,
-    AI_MODE: aiMode(values.AI_MODE),
-    IFOOD_ENABLED: strictBoolean(values.IFOOD_ENABLED) ?? false,
-    INTEGRATION_WRITES_ENABLED:
-      strictBoolean(values.INTEGRATION_WRITES_ENABLED) ?? false,
+    PUBLIC_PICKUP:
+      (strictBoolean(values.PUBLIC_PICKUP) ?? legacyStorefront) && storefront,
+    PUBLIC_DELIVERY: publicDelivery,
+    PUBLIC_PIX_ONLINE:
+      (strictBoolean(values.PUBLIC_PIX_ONLINE) ?? false) && storefront,
+    AI_MODE: effectiveAiMode,
+    IFOOD_ENABLED:
+      (strictBoolean(values.IFOOD_ENABLED) ?? false) && integrationWrites,
+    INTEGRATION_WRITES_ENABLED: integrationWrites,
     IMPERSONATION_ENABLED: strictBoolean(values.IMPERSONATION_ENABLED) ?? false,
     SELF_SERVICE_ONBOARDING:
-      strictBoolean(values.SELF_SERVICE_ONBOARDING) ?? false,
-    DELIVERY_ENABLED: strictBoolean(values.DELIVERY_ENABLED) ?? false,
-    PUBLIC_COUPON: strictBoolean(values.PUBLIC_COUPON) ?? false,
-    PUBLIC_ADDRESS_MAP: strictBoolean(values.PUBLIC_ADDRESS_MAP) ?? false,
+      (strictBoolean(values.SELF_SERVICE_ONBOARDING) ?? false) &&
+      values.SELF_SIGNUP_ENABLED === 'true',
+    DELIVERY_ENABLED: deliveryEnabled,
+    PUBLIC_COUPON: (strictBoolean(values.PUBLIC_COUPON) ?? false) && storefront,
+    PUBLIC_ADDRESS_MAP:
+      (strictBoolean(values.PUBLIC_ADDRESS_MAP) ?? false) && publicDelivery,
   };
 }
 
@@ -137,7 +160,7 @@ export function releaseCapabilityIssues(
     }
   }
 
-  const flags = resolveReleaseCapabilities(values);
+  const flags = requestedReleaseCapabilities(values);
   if (flags.PUBLIC_STOREFRONT && values.PUBLIC_STORE_ENABLED !== 'true') {
     addIssue(
       issues,
@@ -195,6 +218,29 @@ export function releaseCapabilityIssues(
   return issues.sort((left, right) =>
     `${left.code}:${left.name}`.localeCompare(`${right.code}:${right.name}`),
   );
+}
+
+function requestedReleaseCapabilities(
+  values: Record<string, unknown>,
+): ReleaseCapabilities {
+  const legacyStorefront = strictBoolean(values.PUBLIC_STORE_ENABLED) ?? false;
+  return {
+    PUBLIC_STOREFRONT:
+      strictBoolean(values.PUBLIC_STOREFRONT) ?? legacyStorefront,
+    PUBLIC_PICKUP: strictBoolean(values.PUBLIC_PICKUP) ?? legacyStorefront,
+    PUBLIC_DELIVERY: strictBoolean(values.PUBLIC_DELIVERY) ?? false,
+    PUBLIC_PIX_ONLINE: strictBoolean(values.PUBLIC_PIX_ONLINE) ?? false,
+    AI_MODE: aiMode(values.AI_MODE),
+    IFOOD_ENABLED: strictBoolean(values.IFOOD_ENABLED) ?? false,
+    INTEGRATION_WRITES_ENABLED:
+      strictBoolean(values.INTEGRATION_WRITES_ENABLED) ?? false,
+    IMPERSONATION_ENABLED: strictBoolean(values.IMPERSONATION_ENABLED) ?? false,
+    SELF_SERVICE_ONBOARDING:
+      strictBoolean(values.SELF_SERVICE_ONBOARDING) ?? false,
+    DELIVERY_ENABLED: strictBoolean(values.DELIVERY_ENABLED) ?? false,
+    PUBLIC_COUPON: strictBoolean(values.PUBLIC_COUPON) ?? false,
+    PUBLIC_ADDRESS_MAP: strictBoolean(values.PUBLIC_ADDRESS_MAP) ?? false,
+  };
 }
 
 function strictBoolean(value: unknown): boolean | null {

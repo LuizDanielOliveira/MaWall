@@ -62,4 +62,33 @@ describe('release capabilities', () => {
       ]),
     );
   });
+
+  it('resolve dependencias contraditorias como off mesmo fora do preflight', () => {
+    expect(
+      resolveReleaseCapabilities({
+        ...explicitOff,
+        PUBLIC_STOREFRONT: 'true',
+        PUBLIC_PICKUP: 'true',
+        PUBLIC_DELIVERY: 'true',
+        PUBLIC_PIX_ONLINE: 'true',
+        PUBLIC_COUPON: 'true',
+        PUBLIC_ADDRESS_MAP: 'true',
+        IFOOD_ENABLED: 'true',
+        INTEGRATION_WRITES_ENABLED: 'true',
+        SELF_SERVICE_ONBOARDING: 'true',
+        AI_MODE: 'read-only',
+      }),
+    ).toMatchObject({
+      PUBLIC_STOREFRONT: false,
+      PUBLIC_PICKUP: false,
+      PUBLIC_DELIVERY: false,
+      PUBLIC_PIX_ONLINE: false,
+      PUBLIC_COUPON: false,
+      PUBLIC_ADDRESS_MAP: false,
+      IFOOD_ENABLED: false,
+      INTEGRATION_WRITES_ENABLED: false,
+      SELF_SERVICE_ONBOARDING: false,
+      AI_MODE: 'off',
+    });
+  });
 });
