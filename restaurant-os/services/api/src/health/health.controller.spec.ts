@@ -252,7 +252,7 @@ describe('HealthController', () => {
 
       const result = controller.version(undefined);
 
-      expect(result.commit).toBe('4fdbbbf561cd');
+      expect(result.commit).toBe('4fdbbbf561cd6db5883cace22fc64d494e1df585');
       expect(result.commitSource).toBe('APP_GIT_SHA');
       expect(result.builtAt).toBe('2026-07-28T12:00:00.000Z');
     });
@@ -265,7 +265,7 @@ describe('HealthController', () => {
 
       const result = controller.version(undefined);
 
-      expect(result.commit).toBe('abcdef012345');
+      expect(result.commit).toBe('abcdef0123456789abcdef0123456789abcdef01');
       expect(result.commitSource).toBe('RAILWAY_GIT_COMMIT_SHA');
     });
 
@@ -278,7 +278,7 @@ describe('HealthController', () => {
 
       const result = controller.version(undefined);
 
-      expect(result.commit).toBe('111111111111');
+      expect(result.commit).toBe('1111111111111111111111111111111111111111');
       expect(result.commitSource).toBe('APP_GIT_SHA');
     });
 
@@ -303,7 +303,7 @@ describe('HealthController', () => {
 
       const result = controller.version(undefined);
 
-      expect(result.commit).toBe('fedcba987654');
+      expect(result.commit).toBe('fedcba9876543210fedcba9876543210fedcba98');
       expect(result.commitSource).toBe('RAILWAY_GIT_COMMIT_SHA');
     });
 
@@ -365,6 +365,8 @@ describe('HealthController', () => {
       commitSource: 'RAILWAY_GIT_COMMIT_SHA',
       builtAt: '2026-08-08T22:00:00.000Z',
       configFingerprint: 'abc123def4567890',
+      migrationHead: '20260811180000_desistencia_do_cliente',
+      schemaFingerprint: 'sha256:1234567890abcdef',
       startedAt: '2026-08-08T22:30:00.000Z',
       seenAt: new Date().toISOString(),
     });
@@ -430,12 +432,12 @@ describe('HealthController', () => {
       const resposta = await controller.fleet(undefined);
 
       expect(resposta.ok).toBe(true);
-      expect(resposta.commit).toBe(COMMIT.slice(0, 12));
+      expect(resposta.commit).toBe(COMMIT);
       expect(resposta.problems).toEqual([]);
       expect(resposta.members).toHaveLength(5);
       // Truncado na resposta HTTP: o commit inteiro nao acrescenta nada ao
       // diagnostico e alarga o que viaja por log de terceiro.
-      expect(resposta.members[0].commit).toHaveLength(12);
+      expect(resposta.members[0].commit).toHaveLength(40);
     });
 
     it('ambiente sem registro nao e frota derivada — a distincao e a resposta', async () => {

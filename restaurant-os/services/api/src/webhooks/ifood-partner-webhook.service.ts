@@ -8,6 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import type { AdapterContext } from '../integrations/contracts/integration-adapter';
 import { AdapterRegistryService } from '../integrations/adapter-registry.service';
 import { IntegrationConnectionsService } from '../integrations/integration-connections.service';
@@ -210,7 +211,14 @@ export class IfoodPartnerWebhookService {
   }
 
   private assertEnabled() {
-    if (this.config.get<string>('IFOOD_WEBHOOK_ENABLED', 'false') !== 'true') {
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config.get(key),
+    );
+    if (
+      !release.IFOOD_ENABLED ||
+      !release.INTEGRATION_WRITES_ENABLED ||
+      this.config.get<string>('IFOOD_WEBHOOK_ENABLED', 'false') !== 'true'
+    ) {
       // Flag PROPRIA, separada de `WEBHOOKS_ENABLED`: esta rota so faz sentido
       // depois que existe URL publica HTTPS registrada no Portal do parceiro e
       // allowlist de IP no proxy. Ate la ela fica fechada, e o polling de

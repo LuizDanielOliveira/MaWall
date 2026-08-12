@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import { AdapterRegistryService } from './adapter-registry.service';
@@ -200,7 +201,14 @@ export class IntegrationProductionReadinessService {
   }
 
   private webhookRouteEnabled() {
-    return this.config.get<string>('IFOOD_WEBHOOK_ENABLED', 'false') === 'true';
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config.get(key),
+    );
+    return (
+      release.IFOOD_ENABLED &&
+      release.INTEGRATION_WRITES_ENABLED &&
+      this.config.get<string>('IFOOD_WEBHOOK_ENABLED', 'false') === 'true'
+    );
   }
 
   /**

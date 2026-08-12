@@ -109,6 +109,8 @@ describe('GET /health/version do worker', () => {
       APP_GIT_SHA: sha,
       APP_BUILD_AT: '2026-08-06T12:00:00.000Z',
       BACKGROUND_JOBS_MODE: 'queue',
+      BACKGROUND_JOBS_ROLE: 'worker',
+      BACKGROUND_JOBS_WORKER_LANES: 'critical',
     });
     const response = await fetch(`http://127.0.0.1:${port}/health/version`, {
       headers: { authorization: `Bearer ${token}` },
@@ -118,8 +120,9 @@ describe('GET /health/version do worker', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     const body = (await response.json()) as Record<string, unknown>;
     expect(body.service).toBe('restaurant-os-worker');
-    expect(body.component).toBe('background-worker');
-    expect(body.commit).toBe('4fdbbbf561cd');
+    expect(body.component).toBe('worker-critical');
+    expect(body.processRole).toBe('worker-critical');
+    expect(body.commit).toBe(sha);
     expect(body.commitSource).toBe('APP_GIT_SHA');
     expect(body.builtAt).toBe('2026-08-06T12:00:00.000Z');
     expect(body.configFingerprint).toMatch(/^[0-9a-f]{16}$/);
@@ -128,6 +131,7 @@ describe('GET /health/version do worker', () => {
   it('declara o componente kafka-consumer no profile do consumer', async () => {
     const { port } = await startServer({
       NODE_ENV: 'development',
+      BACKGROUND_JOBS_ROLE: 'worker',
       KAFKA_CONSUMER_ENABLED: 'true',
     });
     const response = await fetch(`http://127.0.0.1:${port}/health/version`);

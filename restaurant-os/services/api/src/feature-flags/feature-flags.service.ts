@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { PrismaService } from '../database/prisma.service';
 import {
   defaultFeatureFlags,
@@ -31,13 +32,30 @@ export class FeatureFlagsService {
   ) {}
 
   /**
-   * O padrao do servidor para quem nunca decidiu. Ver `defaultFeatureFlags`:
-   * chave paga configurada em producao e declaracao de intencao, nao enfeite.
+   * O padrao do servidor para quem nunca decidiu. Provider configurado nunca
+   * equivale a autorizacao de rollout; capacidades condicionais nascem off.
    */
   private padroes(): EffectiveFeatureFlags {
     return defaultFeatureFlags({
       aiProvider: this.config.get<string>('AI_PROVIDER') ?? null,
     });
+  }
+
+  private globalmentePermitida(key: TenantFeatureFlagKey): boolean {
+    const release = resolveReleaseCapabilitiesFrom((name) =>
+      this.config.get(name),
+    );
+    switch (key) {
+      case 'AI_OPENAI_ENABLED':
+        return release.AI_MODE !== 'off';
+      case 'AI_CONVERSATIONS_V2_ENABLED':
+      case 'AI_CONTEXTUAL_DRAWER_ENABLED':
+        return (
+          release.AI_MODE === 'read-only' || release.AI_MODE === 'autonomous'
+        );
+      default:
+        return true;
+    }
   }
 
   async isEnabled(
@@ -55,7 +73,8 @@ export class FeatureFlagsService {
     });
     // A decisao do tenant vence nos DOIS sentidos; o padrao so responde por
     // quem nunca opinou.
-    return latest?.afterEnabled ?? this.padroes()[key];
+    const tenantEnabled = latest?.afterEnabled ?? this.padroes()[key];
+    return this.globalmentePermitida(key) && tenantEnabled;
   }
 
   async getEffective(tenantId: string): Promise<EffectiveFeatureFlagsResponse> {
@@ -73,6 +92,9 @@ export class FeatureFlagsService {
     for (const event of latest) {
       if (event) flags[event.key] = event.afterEnabled;
     }
+    for (const key of TENANT_FEATURE_FLAG_KEYS) {
+      flags[key] = this.globalmentePermitida(key) && flags[key];
+    }
     return { flags };
   }
 
@@ -89,6 +111,11 @@ export class FeatureFlagsService {
       throw new BadRequestException('Feature flag desconhecida');
     }
     const key: TenantFeatureFlagKey = input.key;
+    if (input.enabled && !this.globalmentePermitida(key)) {
+      throw new BadRequestException(
+        'A capacidade global do release esta desabilitada',
+      );
+    }
     const reason = input.reason.trim();
     if (reason.length < 3 || reason.length > 500) {
       throw new BadRequestException(

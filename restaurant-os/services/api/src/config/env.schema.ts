@@ -35,6 +35,17 @@ const optionalHexKey = z.preprocess(
     .optional(),
 );
 
+const optionalCommitSha = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z
+    .string()
+    .regex(
+      /^[0-9a-f]{40}$/,
+      'commit precisa ser um SHA-1 completo em minusculas',
+    )
+    .optional(),
+);
+
 const kafkaTopicPattern = /^[A-Za-z0-9._-]{1,249}$/;
 
 function isValidKafkaBroker(value: string) {
@@ -85,8 +96,8 @@ export const envSchema = z
      * independentes — e foi exatamente essa distância que deixou o frontend
      * servir cabeçalhos de uma versão que o repositório não descreve mais.
      */
-    APP_GIT_SHA: z.string().optional(),
-    RAILWAY_GIT_COMMIT_SHA: z.string().optional(),
+    APP_GIT_SHA: optionalCommitSha,
+    RAILWAY_GIT_COMMIT_SHA: optionalCommitSha,
     /**
      * Instante do BUILD, em ISO-8601. Não confundir com o start do processo:
      * um contêiner reiniciado às 3h não virou um artefato novo, e reportar o
@@ -94,6 +105,30 @@ export const envSchema = z
      * o endpoint devolve `null` em vez de inventar.
      */
     APP_BUILD_AT: z.string().datetime().optional(),
+    APP_SCHEMA_MIGRATION_HEAD: z
+      .string()
+      .regex(/^\d{14}_[a-z0-9_]+$/)
+      .optional(),
+    APP_SCHEMA_FINGERPRINT: z
+      .string()
+      .regex(/^sha256:[0-9a-f]{16}$/)
+      .optional(),
+
+    // Kill switches canonicos do candidato. Permanecem opcionais no schema
+    // para que N-1 ainda inicialize durante rollback; o preflight de producao
+    // exige declaracao explicita de todos eles.
+    PUBLIC_STOREFRONT: z.enum(['true', 'false']).optional(),
+    PUBLIC_PICKUP: z.enum(['true', 'false']).optional(),
+    PUBLIC_DELIVERY: z.enum(['true', 'false']).optional(),
+    PUBLIC_PIX_ONLINE: z.enum(['true', 'false']).optional(),
+    AI_MODE: z.enum(['off', 'shadow', 'read-only', 'autonomous']).optional(),
+    IFOOD_ENABLED: z.enum(['true', 'false']).optional(),
+    INTEGRATION_WRITES_ENABLED: z.enum(['true', 'false']).optional(),
+    IMPERSONATION_ENABLED: z.enum(['true', 'false']).optional(),
+    SELF_SERVICE_ONBOARDING: z.enum(['true', 'false']).optional(),
+    DELIVERY_ENABLED: z.enum(['true', 'false']).optional(),
+    PUBLIC_COUPON: z.enum(['true', 'false']).optional(),
+    PUBLIC_ADDRESS_MAP: z.enum(['true', 'false']).optional(),
 
     LOGIN_LOCKOUT_MAX_ATTEMPTS: z.coerce
       .number()
@@ -564,7 +599,9 @@ export const envSchema = z
       .min(250)
       .max(60_000)
       .default(1_000),
-    INTEGRATION_SYNC_ENABLED: z.enum(['auto', 'true', 'false']).default('auto'),
+    INTEGRATION_SYNC_ENABLED: z
+      .enum(['auto', 'true', 'false'])
+      .default('false'),
     INTEGRATION_SYNC_INTERVAL_MS: z.coerce
       .number()
       .int()
@@ -874,6 +911,9 @@ export const envSchema = z
     // DESLIGADO com erro claro; sandbox é o default e produção exige opt-in.
     PAGSEGURO_TOKEN: z.string().optional(),
     PAGSEGURO_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
+    PIX_CHARGE_RECONCILER_ENABLED: z
+      .enum(['auto', 'true', 'false'])
+      .default('false'),
 
     // Trilhos regulados: o binario nunca confunde "codigo pronto" com
     // homologacao concluida. Escrita nasce desligada e falha fechado ate o

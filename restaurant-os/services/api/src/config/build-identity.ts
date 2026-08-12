@@ -17,17 +17,21 @@ export type BuildIdentitySource =
   'APP_GIT_SHA' | 'RAILWAY_GIT_COMMIT_SHA' | 'build-info.json';
 
 export type BuildIdentity = {
-  /** Commit COMPLETO como declarado; quem responde HTTP encurta para 12. */
+  /** Commit COMPLETO como declarado e publicado pelas sondas. */
   commit: string | null;
   commitSource: BuildIdentitySource | null;
   /** Instante do BUILD em ISO-8601 — nunca derivado do start do processo. */
   builtAt: string | null;
+  migrationHead: string | null;
+  schemaFingerprint: string | null;
 };
 
 export type BuildIdentityEnvironment = {
   APP_GIT_SHA?: unknown;
   RAILWAY_GIT_COMMIT_SHA?: unknown;
   APP_BUILD_AT?: unknown;
+  APP_SCHEMA_MIGRATION_HEAD?: unknown;
+  APP_SCHEMA_FINGERPRINT?: unknown;
 };
 
 /**
@@ -39,8 +43,10 @@ export type BuildIdentityEnvironment = {
  */
 const DEFAULT_BUILD_INFO_PATH = join(__dirname, '..', 'build-info.json');
 
-/** SHA de git (7 a 64 hex). Arquivo corrompido nao vira "procedencia". */
-const COMMIT_PATTERN = /^[0-9a-f]{7,64}$/i;
+/** SHA completo. Prefixo e util para tela, nao para identidade de release. */
+const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
+const MIGRATION_HEAD_PATTERN = /^\d{14}_[a-z0-9_]+$/;
+const SCHEMA_FINGERPRINT_PATTERN = /^sha256:[0-9a-f]{16}$/;
 
 export function resolveBuildIdentity(
   environment: BuildIdentityEnvironment,
@@ -49,13 +55,16 @@ export function resolveBuildIdentity(
   // `APP_GIT_SHA` vence porque e explicito: quem constroi fora da Railway
   // (Docker, CI proprio) precisa conseguir declarar o commit, e a variavel da
   // plataforma pode sobreviver a um ambiente reaproveitado.
-  const explicit = trimmedString(environment.APP_GIT_SHA);
-  const platform = trimmedString(environment.RAILWAY_GIT_COMMIT_SHA);
+  const explicit = validCommit(environment.APP_GIT_SHA);
+  const platform = validCommit(environment.RAILWAY_GIT_COMMIT_SHA);
   const declaredBuiltAt = trimmedString(environment.APP_BUILD_AT);
-  const fromFile =
-    explicit && declaredBuiltAt
-      ? { commit: null, builtAt: null }
-      : readBuildInfoFile(buildInfoPath);
+  const declaredMigrationHead = validMigrationHead(
+    environment.APP_SCHEMA_MIGRATION_HEAD,
+  );
+  const declaredSchemaFingerprint = validSchemaFingerprint(
+    environment.APP_SCHEMA_FINGERPRINT,
+  );
+  const fromFile = readBuildInfoFile(buildInfoPath);
 
   const commit = explicit || platform || fromFile.commit;
   return {
@@ -70,29 +79,38 @@ export function resolveBuildIdentity(
           ? 'build-info.json'
           : null,
     builtAt: declaredBuiltAt || fromFile.builtAt || null,
+    migrationHead: declaredMigrationHead || fromFile.migrationHead || null,
+    schemaFingerprint:
+      declaredSchemaFingerprint || fromFile.schemaFingerprint || null,
   };
 }
 
 function readBuildInfoFile(path: string): {
   commit: string | null;
   builtAt: string | null;
+  migrationHead: string | null;
+  schemaFingerprint: string | null;
 } {
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
     if (!parsed || typeof parsed !== 'object') {
-      return { commit: null, builtAt: null };
+      return emptyBuildInfo();
     }
     const record = parsed as Record<string, unknown>;
     const commit = trimmedString(record.commit);
     const builtAt = trimmedString(record.builtAt);
+    const migrationHead = validMigrationHead(record.migrationHead);
+    const schemaFingerprint = validSchemaFingerprint(record.schemaFingerprint);
     return {
       commit: commit && COMMIT_PATTERN.test(commit) ? commit : null,
       // Um builtAt que nao parseia como data e lixo, nao evidencia.
       builtAt: builtAt && Number.isFinite(Date.parse(builtAt)) ? builtAt : null,
+      migrationHead,
+      schemaFingerprint,
     };
   } catch {
     // Arquivo ausente (build local, testes) ou corrompido: admitir nao saber.
-    return { commit: null, builtAt: null };
+    return emptyBuildInfo();
   }
 }
 
@@ -116,19 +134,26 @@ export const CONFIG_FINGERPRINT_KEYS: readonly string[] = [
   'ANTHROPIC_MODEL',
   'ANTHROPIC_TIMEOUT_MS',
   'AUTOPILOT_ENABLED',
+  'BACKGROUND_JOBS_DISCARD_ENABLED',
   'BACKGROUND_JOBS_CONCURRENCY',
   'BACKGROUND_JOBS_DRAIN_LEGACY',
   'BACKGROUND_JOBS_MODE',
+  'BACKGROUND_JOBS_REDRIVE_ENABLED',
   'BACKGROUND_JOBS_ROLE',
   'BACKGROUND_JOBS_TOPOLOGY',
   'BACKGROUND_JOBS_WORKER_LANES',
   'CONSOLIDATION_MONITOR_ENABLED',
+  'DELIVERY_ENABLED',
   'DEADLINE_MONITOR_ENABLED',
   'EVENT_COGNITION_ENABLED',
   'EVIDENCE_CACHE_TTL_MS',
   'IFOOD_WEBHOOK_ENABLED',
+  'IFOOD_ENABLED',
+  'IMPERSONATION_ENABLED',
   'INITIATIVE_MONITOR_ENABLED',
   'INITIATIVE_ROLLOUT_ENABLED',
+  'INTEGRATION_SYNC_ENABLED',
+  'INTEGRATION_WRITES_ENABLED',
   'KAFKA_CONSUMER_ENABLED',
   'KAFKA_ENABLED',
   'LOAD_MONITOR_ENABLED',
@@ -148,19 +173,34 @@ export const CONFIG_FINGERPRINT_KEYS: readonly string[] = [
   'OPENAI_STORE_RESPONSES',
   'OPENAI_TIMEOUT_MS',
   'OUTBOX_RELAY_ENABLED',
+  'OUTBOX_REDRIVE_ENABLED',
   'OUTCOME_MONITOR_ENABLED',
   'PAGSEGURO_ENV',
   'PARTNER_API_ENABLED',
   'PATTERN_MONITOR_ENABLED',
   'PROJECTIONS_SCHEDULER_ENABLED',
   'PUBLIC_ORDER_EXPIRY_ENABLED',
+  'PUBLIC_ADDRESS_MAP',
+  'PUBLIC_COUPON',
+  'PUBLIC_DELIVERY',
+  'PUBLIC_PICKUP',
+  'PUBLIC_PIX_ONLINE',
+  'PUBLIC_STOREFRONT',
   'PUBLIC_STORE_ENABLED',
   'REALTIME_REDIS_ADAPTER_ENABLED',
   'REALTIME_REDIS_EMITTER_ENABLED',
   'TEF_CERTIFICATION_STATE',
   'TEF_ENABLED',
   'TEF_ENV',
+  'TEF_PROVIDER',
   'TENANT_GUARD_MODE',
+  'SELF_SERVICE_ONBOARDING',
+  'SELF_SIGNUP_ENABLED',
+  'BILLING_CHARGE_PROVIDER',
+  'BILLING_LIFECYCLE_ENABLED',
+  'HTTP_ACCESS_LOG_ENABLED',
+  'AI_MODE',
+  'PIX_CHARGE_RECONCILER_ENABLED',
   'WEBHOOKS_ENABLED',
   'WORKER_HEALTH_ENABLED',
 ];
@@ -233,4 +273,28 @@ function digest(value: string) {
 
 function trimmedString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+function validCommit(value: unknown): string {
+  const candidate = trimmedString(value).toLowerCase();
+  return COMMIT_PATTERN.test(candidate) ? candidate : '';
+}
+
+function validMigrationHead(value: unknown): string | null {
+  const candidate = trimmedString(value);
+  return MIGRATION_HEAD_PATTERN.test(candidate) ? candidate : null;
+}
+
+function validSchemaFingerprint(value: unknown): string | null {
+  const candidate = trimmedString(value);
+  return SCHEMA_FINGERPRINT_PATTERN.test(candidate) ? candidate : null;
+}
+
+function emptyBuildInfo() {
+  return {
+    commit: null,
+    builtAt: null,
+    migrationHead: null,
+    schemaFingerprint: null,
+  };
 }

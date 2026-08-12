@@ -7,6 +7,8 @@ import {
 } from './config/build-identity';
 import { KafkaInboxConsumerService } from './domain-events/kafka-inbox-consumer.service';
 import { RedisRealtimeEffectPublisher } from './domain-events/redis-realtime-effect.publisher';
+import { resolveComponent } from './observability/fleet-registry.service';
+import { resolveReleaseCapabilities } from './config/release-capabilities';
 
 type WorkerContext = {
   get<T>(token: unknown, options?: { strict?: boolean }): T;
@@ -32,6 +34,7 @@ export async function startWorkerHealthServer(
   );
   const port = safePort(environment.PORT);
   const kafkaProfile = environment.KAFKA_CONSUMER_ENABLED === 'true';
+  const processRole = resolveComponent(environment);
 
   const server = createServer((request, response) => {
     if (request.method !== 'GET') {
@@ -63,15 +66,19 @@ export async function startWorkerHealthServer(
       const identity = resolveBuildIdentity(environment);
       json(response, 200, {
         service: 'restaurant-os-worker',
-        component: kafkaProfile ? 'kafka-consumer' : 'background-worker',
-        commit: identity.commit ? identity.commit.slice(0, 12) : null,
+        component: processRole,
+        processRole,
+        commit: identity.commit,
         commitSource: identity.commitSource,
         builtAt: identity.builtAt,
+        migrationHead: identity.migrationHead,
+        schemaFingerprint: identity.schemaFingerprint,
         // Sobre o process.env CRU (o worker nao reexpoe o env validado do
         // Nest aqui): comparavel consigo mesmo entre restarts, que e o que a
         // deteccao de deriva precisa. A allowlist garante que segredo nao
         // entra mesmo passando o env inteiro.
         configFingerprint: computeConfigFingerprint(environment),
+        featureFlags: resolveReleaseCapabilities(environment),
         timestamp: new Date().toISOString(),
       });
       return;
@@ -89,7 +96,7 @@ export async function startWorkerHealthServer(
     });
     json(response, ready ? 200 : 503, {
       status: ready ? 'ready' : 'not-ready',
-      component: kafkaProfile ? 'kafka-consumer' : 'background-worker',
+      component: processRole,
     });
   });
   await listen(server, port);

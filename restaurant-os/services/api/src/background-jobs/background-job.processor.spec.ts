@@ -264,6 +264,7 @@ describe('BackgroundJobProcessor', () => {
 
   it('consome runs de integracao PENDING pela lane outbound', async () => {
     const { processor, integrationSync } = build(true, {
+      INTEGRATION_WRITES_ENABLED: 'true',
       INTEGRATION_SYNC_ENABLED: 'true',
       INTEGRATION_SYNC_BATCH_SIZE: '7',
     });
@@ -290,6 +291,7 @@ describe('BackgroundJobProcessor', () => {
    */
   it('consome a fila mesmo quando o enfileiramento falha', async () => {
     const { processor, integrationSync } = build(true, {
+      INTEGRATION_WRITES_ENABLED: 'true',
       INTEGRATION_SYNC_ENABLED: 'true',
       INTEGRATION_SYNC_BATCH_SIZE: '7',
     });

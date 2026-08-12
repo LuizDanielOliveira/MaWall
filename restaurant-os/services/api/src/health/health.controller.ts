@@ -17,6 +17,8 @@ import { PrismaService } from '../database/prisma.service';
 import { OutboxObservabilityService } from '../domain-events/outbox-observability.service';
 import { FLEET_ROSTER, fleetVerdict } from '../observability/fleet-registry';
 import { FleetRegistryService } from '../observability/fleet-registry.service';
+import { resolveComponent } from '../observability/fleet-registry.service';
+import { resolveReleaseCapabilities } from '../config/release-capabilities';
 import { MetricsService } from '../observability/metrics.service';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
 
@@ -113,6 +115,14 @@ export class HealthController {
         '',
       ),
       APP_BUILD_AT: this.config.get<string>('APP_BUILD_AT', ''),
+      APP_SCHEMA_MIGRATION_HEAD: this.config.get<string>(
+        'APP_SCHEMA_MIGRATION_HEAD',
+        '',
+      ),
+      APP_SCHEMA_FINGERPRINT: this.config.get<string>(
+        'APP_SCHEMA_FINGERPRINT',
+        '',
+      ),
     });
     const configValues: Record<string, unknown> = {};
     for (const key of CONFIG_FINGERPRINT_KEYS) {
@@ -123,17 +133,21 @@ export class HealthController {
       service: 'restaurant-os-api',
       // `null`, e nao `'unknown'`: a sonda precisa distinguir "build sem
       // procedencia" de um commit chamado unknown, e string vazia some no JSON.
-      commit: identity.commit ? identity.commit.slice(0, 12) : null,
+      commit: identity.commit,
       commitSource: identity.commitSource,
       // Instante do BUILD. Nunca derivado do uptime: um contêiner reiniciado
       // as 3h nao virou artefato novo, e reportar isso como data de build
       // fabrica exatamente a evidencia que a rota existe para dar.
       builtAt: identity.builtAt,
+      processRole: resolveComponent(process.env),
+      migrationHead: identity.migrationHead,
+      schemaFingerprint: identity.schemaFingerprint,
       // Hash truncado da configuracao NAO-secreta (allowlist explicita em
       // build-identity.ts; segredo nao entra nem por presenca — o spec prova).
       // Responde "o container mudou de configuracao desde ontem?" sem revelar
       // qual configuracao e.
       configFingerprint: computeConfigFingerprint(configValues),
+      featureFlags: resolveReleaseCapabilities(configValues),
       timestamp: new Date().toISOString(),
     };
   }
@@ -174,16 +188,20 @@ export class HealthController {
       registryConfigured: snapshot.configured,
       registryError: snapshot.error,
       ok: snapshot.configured && snapshot.error === null && verdict.ok,
-      commit: verdict.commit ? verdict.commit.slice(0, 12) : null,
-      commits: verdict.commits.map((commit) => commit.slice(0, 12)),
+      commit: verdict.commit,
+      commits: verdict.commits,
+      migrationHeads: verdict.migrationHeads,
+      schemaFingerprints: verdict.schemaFingerprints,
       expected: FLEET_ROSTER.map((entry) => entry.component),
       members: verdict.members.map((member) => ({
         component: member.component,
         instance: member.instance,
-        commit: member.commit ? member.commit.slice(0, 12) : null,
+        commit: member.commit,
         commitSource: member.commitSource,
         builtAt: member.builtAt,
         configFingerprint: member.configFingerprint,
+        migrationHead: member.migrationHead,
+        schemaFingerprint: member.schemaFingerprint,
         startedAt: member.startedAt,
         seenAt: member.seenAt,
       })),

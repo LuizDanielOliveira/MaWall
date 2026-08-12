@@ -117,11 +117,16 @@ function createdRow(over?: Partial<Record<string, unknown>>) {
 }
 
 describe('SelfSignupGuard — kill switch default-off', () => {
-  function guardWith(flag?: string) {
+  function guardWith(
+    canonical?: string,
+    legacy: string | undefined = canonical,
+  ) {
     const config = {
-      get: jest.fn((key: string, fallback?: unknown) =>
-        key === 'SELF_SIGNUP_ENABLED' ? (flag ?? fallback) : fallback,
-      ),
+      get: jest.fn((key: string, fallback?: unknown) => {
+        if (key === 'SELF_SERVICE_ONBOARDING') return canonical ?? fallback;
+        if (key === 'SELF_SIGNUP_ENABLED') return legacy ?? fallback;
+        return fallback;
+      }),
     } as unknown as ConfigService;
     return new SelfSignupGuard(config);
   }
@@ -129,9 +134,12 @@ describe('SelfSignupGuard — kill switch default-off', () => {
   it('desligado (default) responde 404 — indistinguivel de rota inexistente', () => {
     expect(() => guardWith(undefined).canActivate()).toThrow(NotFoundException);
     expect(() => guardWith('false').canActivate()).toThrow(NotFoundException);
+    expect(() => guardWith(undefined, 'true').canActivate()).toThrow(
+      NotFoundException,
+    );
   });
 
-  it('so libera com opt-in explicito SELF_SIGNUP_ENABLED=true', () => {
+  it('so libera com os gates canonico e legado explicitamente ligados', () => {
     expect(guardWith('true').canActivate()).toBe(true);
   });
 });

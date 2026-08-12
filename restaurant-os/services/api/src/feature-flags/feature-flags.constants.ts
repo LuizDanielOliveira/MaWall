@@ -21,39 +21,20 @@ export function disabledFeatureFlags(): EffectiveFeatureFlags {
 }
 
 /**
- * O padrao de cada recurso QUANDO O TENANT NUNCA DECIDIU — derivado da
- * configuracao do servidor, e nao cravado em `false`.
+ * O padrao de cada recurso QUANDO O TENANT NUNCA DECIDIU.
  *
- * POR QUE ISTO MUDOU (10/08/2026). Todos nasciam desligados, como canario de
- * rollout. Na pratica isso criou uma armadilha silenciosa: a chave paga da
- * OpenAI estava configurada no servidor, o dono acreditava que a IA estava
- * ligada, e a tela dizia "IA textual indisponivel (sem chave de LLM)" — texto
- * que aponta para o lugar errado, porque a chave existia. O recurso ficou morto
- * por meses esperando um clique que ninguem sabia que precisava dar.
- *
- * A REGRA AGORA: se o servidor tem o que o recurso precisa, o recurso vale.
- * Configurar o provedor E a declaracao de intencao — ninguem coloca uma chave
- * paga em producao para deixa-la desligada.
- *
- * O QUE NAO MUDOU, e e o que mantem isto seguro: um evento explicito do tenant
- * continua vencendo nos DOIS sentidos. Desligar pelo painel desliga de verdade,
- * inclusive com o provedor configurado — o padrao so responde por quem nunca
- * opinou.
- *
- * OS TRES QUE SEGUEM FECHADOS sao rollout de verdade: mudam a interface por
- * baixo do usuario, e o dono decide quando. `AI_CONVERSATIONS_V2_ENABLED`
- * tambem depende do primeiro estar ligado, entao abrir sozinho nao faria nada.
+ * Provider configurado e disponibilidade tecnica, nao autorizacao de rollout.
+ * Em especial, uma chave paga presente no ambiente nunca liga IA por efeito
+ * colateral. O kill switch global `AI_MODE` e a decisao explicita do tenant sao
+ * gates adicionais; esta camada nasce fechada.
  */
 export function defaultFeatureFlags(ambiente: {
   aiProvider?: string | null;
 }): EffectiveFeatureFlags {
-  const provedorDeIaConfigurado =
-    typeof ambiente.aiProvider === 'string' &&
-    ambiente.aiProvider !== '' &&
-    ambiente.aiProvider !== 'deterministic';
+  void ambiente;
 
   return {
-    AI_OPENAI_ENABLED: provedorDeIaConfigurado,
+    AI_OPENAI_ENABLED: false,
     AI_CONVERSATIONS_V2_ENABLED: false,
     AI_CONTEXTUAL_DRAWER_ENABLED: false,
     INTEGRATION_HUB_V2_ENABLED: false,

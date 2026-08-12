@@ -6,6 +6,7 @@ import {
 describe('production deploy preflight', () => {
   const base = {
     NODE_ENV: 'production',
+    APP_GIT_SHA: '1'.repeat(40),
     DATABASE_URL: 'postgresql://user@database.internal:5432/app',
     JWT_ACCESS_SECRET: 'a'.repeat(32),
     JWT_REFRESH_SECRET: 'b'.repeat(32),
@@ -25,12 +26,56 @@ describe('production deploy preflight', () => {
     // Sem este segredo a producao nao publica metrica nem versao do release, e
     // falha com 404: para quem coleta, indistinguivel de rota inexistente.
     METRICS_TOKEN: 'm'.repeat(32),
+    PUBLIC_STOREFRONT: 'false',
+    PUBLIC_PICKUP: 'false',
+    PUBLIC_DELIVERY: 'false',
+    PUBLIC_PIX_ONLINE: 'false',
+    AI_MODE: 'off',
+    IFOOD_ENABLED: 'false',
+    INTEGRATION_WRITES_ENABLED: 'false',
+    IMPERSONATION_ENABLED: 'false',
+    SELF_SERVICE_ONBOARDING: 'false',
+    DELIVERY_ENABLED: 'false',
+    PUBLIC_COUPON: 'false',
+    PUBLIC_ADDRESS_MAP: 'false',
   };
 
   it('accepts a complete API production contract', () => {
     expect(checkProductionDeploy(base, 'api')).toEqual({
       ok: true,
       issues: [],
+    });
+  });
+
+  it('recusa candidato sem SHA ou com duas procedencias divergentes', () => {
+    expect(
+      checkProductionDeploy({ ...base, APP_GIT_SHA: undefined }, 'api').issues,
+    ).toContainEqual({ code: 'RELEASE_SHA_REQUIRED', name: 'APP_GIT_SHA' });
+    expect(
+      checkProductionDeploy(
+        {
+          ...base,
+          APP_GIT_SHA: '1'.repeat(40),
+          RAILWAY_GIT_COMMIT_SHA: '2'.repeat(40),
+        },
+        'api',
+      ).issues,
+    ).toContainEqual({ code: 'RELEASE_SHA_CONFLICT', name: 'APP_GIT_SHA' });
+  });
+
+  it('recusa perfil beta implicito e contraditorio', () => {
+    const missing = { ...base } as Record<string, unknown>;
+    delete missing.PUBLIC_DELIVERY;
+    expect(checkProductionDeploy(missing, 'api').issues).toContainEqual({
+      code: 'RELEASE_CAPABILITY_REQUIRED',
+      name: 'PUBLIC_DELIVERY',
+    });
+
+    expect(
+      checkProductionDeploy({ ...base, PUBLIC_DELIVERY: 'true' }, 'api').issues,
+    ).toContainEqual({
+      code: 'PUBLIC_DELIVERY_DEPENDENCY_REQUIRED',
+      name: 'PUBLIC_DELIVERY',
     });
   });
 

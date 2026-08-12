@@ -2,6 +2,7 @@ import {
   computeConfigFingerprint,
   resolveBuildIdentity,
 } from './config/build-identity';
+import { resolveComponent } from './observability/fleet-registry.service';
 import {
   installGracefulShutdown,
   type GracefulShutdownController,
@@ -76,14 +77,13 @@ export async function startWorker(
         console.info(JSON.stringify(payload)));
     logBoot({
       event: 'worker.boot',
-      component:
-        environment.KAFKA_CONSUMER_ENABLED === 'true'
-          ? 'kafka-consumer'
-          : 'background-worker',
+      component: resolveComponent(environment),
       lanes: environment.BACKGROUND_JOBS_WORKER_LANES || null,
-      commit: identity.commit ? identity.commit.slice(0, 12) : null,
+      commit: identity.commit,
       commitSource: identity.commitSource,
       builtAt: identity.builtAt,
+      migrationHead: identity.migrationHead,
+      schemaFingerprint: identity.schemaFingerprint,
       configFingerprint: computeConfigFingerprint(environment),
     });
     const shutdown = installShutdown(managedApplication, telemetry, {

@@ -122,11 +122,13 @@ export type FleetMember = {
   component: string;
   /** Instancia concreta: distingue duas replicas do mesmo componente. */
   instance: string;
-  /** Commit COMPLETO ou truncado, como o processo o conhece. */
+  /** Commit COMPLETO; prefixo curto nao e identidade de release. */
   commit: string | null;
   commitSource: string | null;
   builtAt: string | null;
   configFingerprint: string | null;
+  migrationHead: string | null;
+  schemaFingerprint: string | null;
   /** Quando o processo subiu (ISO-8601). Nao e o instante do build. */
   startedAt: string;
   /** Quando esta declaracao foi escrita (ISO-8601). */
@@ -167,10 +169,12 @@ export function parseFleetMember(raw: string | null): FleetMember | null {
   return {
     component,
     instance,
-    commit: text(record.commit) || null,
+    commit: validCommit(record.commit),
     commitSource: text(record.commitSource) || null,
     builtAt: text(record.builtAt) || null,
     configFingerprint: text(record.configFingerprint) || null,
+    migrationHead: text(record.migrationHead) || null,
+    schemaFingerprint: text(record.schemaFingerprint) || null,
     startedAt: text(record.startedAt) || seenAt,
     seenAt,
   };
@@ -180,7 +184,10 @@ export type FleetProblem =
   | { kind: 'missing'; component: string; detail: string }
   | { kind: 'stale'; component: string; instance: string; detail: string }
   | { kind: 'no-commit'; component: string; instance: string; detail: string }
+  | { kind: 'no-schema'; component: string; instance: string; detail: string }
   | { kind: 'commit-drift'; component: string; detail: string }
+  | { kind: 'schema-drift'; component: string; detail: string }
+  | { kind: 'config-drift'; component: string; detail: string }
   | { kind: 'unexpected'; component: string; detail: string };
 
 export type FleetVerdict = {
@@ -188,6 +195,8 @@ export type FleetVerdict = {
   ok: boolean;
   /** Commits distintos observados, ordenados. Mais de um = deriva. */
   commits: string[];
+  migrationHeads: string[];
+  schemaFingerprints: string[];
   members: FleetMember[];
   problems: FleetProblem[];
   /** Commit unico da frota quando ha exatamente um; `null` caso contrario. */
@@ -271,7 +280,8 @@ export function fleetVerdict(input: {
 
   const commits: string[] = [];
   for (const member of fresh) {
-    if (!member.commit) {
+    const memberCommit = validCommit(member.commit);
+    if (!memberCommit) {
       problems.push({
         kind: 'no-commit',
         component: member.component,
@@ -281,8 +291,8 @@ export function fleetVerdict(input: {
       });
       continue;
     }
-    if (!commits.some((known) => sameCommit(known, member.commit as string))) {
-      commits.push(member.commit);
+    if (!commits.some((known) => sameCommit(known, memberCommit))) {
+      commits.push(memberCommit);
     }
   }
   commits.sort();
@@ -300,27 +310,91 @@ export function fleetVerdict(input: {
     });
   }
 
+  const migrationHeads = distinct(
+    fresh.map((member) => member.migrationHead).filter(isText),
+  );
+  const schemaFingerprints = distinct(
+    fresh.map((member) => member.schemaFingerprint).filter(isText),
+  );
+  for (const member of fresh) {
+    if (
+      !validMigrationHead(member.migrationHead) ||
+      !validSchemaFingerprint(member.schemaFingerprint)
+    ) {
+      problems.push({
+        kind: 'no-schema',
+        component: member.component,
+        instance: member.instance,
+        detail: 'processo vivo sem identidade do corpus de migrations',
+      });
+    }
+  }
+  if (migrationHeads.length > 1 || schemaFingerprints.length > 1) {
+    problems.push({
+      kind: 'schema-drift',
+      component: '*',
+      detail: `a frota diverge em schema: heads=${migrationHeads.join(',') || 'ausente'} fingerprints=${schemaFingerprints.join(',') || 'ausente'}`,
+    });
+  }
+
+  // Roles diferentes possuem configuracoes diferentes por desenho. A deriva
+  // perigosa e entre REPLICAS do mesmo componente, onde uma recebeu painel ou
+  // restart diferente da outra.
+  for (const [component, members] of byComponent) {
+    const fingerprints = distinct(
+      members.map((member) => member.configFingerprint).filter(isText),
+    );
+    if (fingerprints.length > 1) {
+      problems.push({
+        kind: 'config-drift',
+        component,
+        detail: `${members.length} replicas de ${component} publicam ${fingerprints.length} fingerprints`,
+      });
+    }
+  }
+
   return {
     ok: problems.length === 0,
     commits,
+    migrationHeads,
+    schemaFingerprints,
     members: fresh,
     problems,
     commit: commits.length === 1 ? commits[0] : null,
   };
 }
 
+function distinct(values: string[]) {
+  return [...new Set(values)].sort();
+}
+
+function isText(value: string | null): value is string {
+  return typeof value === 'string' && value.length > 0;
+}
+
 /**
- * Igualdade de commit tolerante a truncamento, com piso de 7 hex. Sete e o
- * tamanho curto do proprio git e o piso que `build-identity.ts` ja aceita; abaixo
- * disso duas strings coincidem por acaso com frequencia demais para valer como
- * prova.
+ * Igualdade de identidade de release. Prefixo e adequado para exibicao humana,
+ * nunca para aprovar uma frota: ambos os lados precisam ser SHA completo.
  */
 export function sameCommit(left: string, right: string): boolean {
-  const a = left.toLowerCase();
-  const b = right.toLowerCase();
-  const shortest = Math.min(a.length, b.length);
-  if (shortest < 7) return false;
-  return a.slice(0, shortest) === b.slice(0, shortest);
+  const a = validCommit(left);
+  const b = validCommit(right);
+  return a !== null && b !== null && a === b;
+}
+
+function validCommit(value: unknown): string | null {
+  const candidate = text(value).toLowerCase();
+  return /^[0-9a-f]{40}$/.test(candidate) ? candidate : null;
+}
+
+function validMigrationHead(value: unknown): string | null {
+  const candidate = text(value);
+  return /^\d{14}_[a-z0-9_]+$/.test(candidate) ? candidate : null;
+}
+
+function validSchemaFingerprint(value: unknown): string | null {
+  const candidate = text(value);
+  return /^sha256:[0-9a-f]{16}$/.test(candidate) ? candidate : null;
 }
 
 function text(value: unknown): string {

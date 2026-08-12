@@ -64,10 +64,7 @@ describe('tenant feature flag database invariants', () => {
   });
 
   it('applies the server default to a tenant that never decided, without reading another tenant event', async () => {
-    // Sem esta guarda a asserticao de isolamento seria vazia: se o padrao fosse
-    // tudo-ligado, `getEffective` acertaria o esperado mesmo vazando o evento do
-    // vizinho. Exige-se um padrao MISTO para que a comparacao signifique algo.
-    expect(PADRAO.AI_OPENAI_ENABLED).toBe(true);
+    expect(PADRAO.AI_OPENAI_ENABLED).toBe(false);
     expect(PADRAO.INTEGRATION_HUB_V2_ENABLED).toBe(false);
 
     const tenantA = await createTenant(prismaA, 'flags-a');
@@ -88,35 +85,31 @@ describe('tenant feature flag database invariants', () => {
     });
   });
 
-  it('records turning off a default-on flag as a real change, not a no-op', async () => {
-    // Esta e a regressao que o padrao ligado introduziria se `recordMutation`
-    // continuasse lendo `?? false` como estado anterior: o dono desliga a IA, o
-    // sistema desliga de fato, e a auditoria registra `feature_flag.noop` —
-    // exatamente o evento que alguem procuraria depois para entender o apagao.
+  it('records enabling a default-off flag as a real audited change', async () => {
     const tenantId = await createTenant(prismaA, 'flags-default-off');
-
-    await expect(
-      serviceA.isEnabled(tenantId, 'AI_OPENAI_ENABLED'),
-    ).resolves.toBe(true);
-
-    const resultado = await serviceA.recordMutation({
-      tenantId,
-      actorId: 'actor-a',
-      key: 'AI_OPENAI_ENABLED',
-      enabled: false,
-      reason: 'dono desligou a IA pelo painel',
-    });
-    expect(resultado.changed).toBe(true);
 
     await expect(
       serviceA.isEnabled(tenantId, 'AI_OPENAI_ENABLED'),
     ).resolves.toBe(false);
 
+    const resultado = await serviceA.recordMutation({
+      tenantId,
+      actorId: 'actor-a',
+      key: 'AI_OPENAI_ENABLED',
+      enabled: true,
+      reason: 'canario de IA aprovado pelo dono',
+    });
+    expect(resultado.changed).toBe(true);
+
+    await expect(
+      serviceA.isEnabled(tenantId, 'AI_OPENAI_ENABLED'),
+    ).resolves.toBe(true);
+
     const [evento] = await prismaA.tenantFeatureFlagEvent.findMany({
       where: { tenantId, key: 'AI_OPENAI_ENABLED' },
       select: { beforeEnabled: true, afterEnabled: true },
     });
-    expect(evento).toMatchObject({ beforeEnabled: true, afterEnabled: false });
+    expect(evento).toMatchObject({ beforeEnabled: false, afterEnabled: true });
 
     const [auditoria] = await prismaA.auditLog.findMany({
       where: { tenantId, entity: 'TenantFeatureFlag' },

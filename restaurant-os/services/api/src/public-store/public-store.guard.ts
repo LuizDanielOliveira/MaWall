@@ -9,6 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { TenantContextService } from '../database/tenant-context.service';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import {
   PublicStoreResolverService,
   type ResolvedStore,
@@ -38,7 +39,10 @@ export class PublicStoreGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext) {
-    if (this.config.get<string>('PUBLIC_STORE_ENABLED') !== 'true') {
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config.get(key),
+    );
+    if (!release.PUBLIC_STOREFRONT) {
       // Mesma resposta de slug inexistente: um 503 diria ao mundo que o recurso
       // existe e está desligado.
       throw new NotFoundException('Loja nao encontrada');

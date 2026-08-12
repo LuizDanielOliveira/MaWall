@@ -183,7 +183,7 @@ describe('outbox and Kafka operational validation', () => {
     expect(parsed.KAFKA_CONSUMER_UNKNOWN_FAILURE_LIMIT).toBe(3);
     expect(parsed.KAFKA_CONSUMER_SESSION_TIMEOUT_MS).toBe(30_000);
     expect(parsed.KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS).toBe(3_000);
-    expect(parsed.INTEGRATION_SYNC_ENABLED).toBe('auto');
+    expect(parsed.INTEGRATION_SYNC_ENABLED).toBe('false');
     expect(parsed.INTEGRATION_SYNC_BATCH_SIZE).toBe(10);
   });
 

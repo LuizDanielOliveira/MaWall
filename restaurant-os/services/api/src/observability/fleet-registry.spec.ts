@@ -22,6 +22,8 @@ function membro(overrides: Partial<FleetMember> = {}): FleetMember {
     commitSource: 'RAILWAY_GIT_COMMIT_SHA',
     builtAt: '2026-08-08T22:00:00.000Z',
     configFingerprint: 'abc123def4567890',
+    migrationHead: '20260811180000_desistencia_do_cliente',
+    schemaFingerprint: 'sha256:1234567890abcdef',
     startedAt: '2026-08-08T22:30:00.000Z',
     seenAt: AGORA.toISOString(),
     ...overrides,
@@ -79,7 +81,7 @@ describe('veredito da frota', () => {
     expect(drift?.detail).toContain('api=8dcc130b0f5a');
   });
 
-  it('commit truncado nao e deriva: 12 hex contra 40 do mesmo build', () => {
+  it('commit truncado reprova: prefixo nao e identidade de release', () => {
     const frota = frotaSaudavel();
     // A rota HTTP publica 12 caracteres; a variavel da plataforma traz 40. Dois
     // processos do MESMO build responderiam strings diferentes.
@@ -87,8 +89,11 @@ describe('veredito da frota', () => {
 
     const verdict = fleetVerdict({ members: frota, now: AGORA });
 
-    expect(verdict.ok).toBe(true);
+    expect(verdict.ok).toBe(false);
     expect(verdict.commits).toHaveLength(1);
+    expect(verdict.problems).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: 'no-commit' })]),
+    );
   });
 
   it('declaracao mais velha que o TTL e descartada e vira problema', () => {
@@ -157,6 +162,47 @@ describe('veredito da frota', () => {
     expect(verdict.members).toHaveLength(FLEET_ROSTER.length + 1);
   });
 
+  it('deriva de configuracao entre replicas do mesmo componente reprova', () => {
+    const frota = [
+      ...frotaSaudavel(),
+      membro({
+        component: 'worker-critical',
+        instance: 'i-replica-2',
+        configFingerprint: 'ffffffffffffffff',
+      }),
+    ];
+    const verdict = fleetVerdict({ members: frota, now: AGORA });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.problems).toContainEqual(
+      expect.objectContaining({
+        kind: 'config-drift',
+        component: 'worker-critical',
+      }),
+    );
+  });
+
+  it('processo sem schema ou com schema divergente reprova', () => {
+    const ausente = frotaSaudavel();
+    ausente[0] = {
+      ...ausente[0],
+      migrationHead: null,
+      schemaFingerprint: null,
+    };
+    expect(
+      fleetVerdict({ members: ausente, now: AGORA }).problems,
+    ).toContainEqual(expect.objectContaining({ kind: 'no-schema' }));
+
+    const divergente = frotaSaudavel();
+    divergente[1] = {
+      ...divergente[1],
+      migrationHead: '20260812120000_outro_schema',
+      schemaFingerprint: 'sha256:ffffffffffffffff',
+    };
+    expect(
+      fleetVerdict({ members: divergente, now: AGORA }).problems,
+    ).toContainEqual(expect.objectContaining({ kind: 'schema-drift' }));
+  });
+
   it('frota vazia reprova por elenco inteiro, nao por engano de leitura', () => {
     const verdict = fleetVerdict({ members: [], now: AGORA });
 
@@ -167,11 +213,10 @@ describe('veredito da frota', () => {
 });
 
 describe('igualdade de commit', () => {
-  it('aceita prefixo a partir de 7 hex e recusa abaixo disso', () => {
-    expect(sameCommit(COMMIT, COMMIT.slice(0, 7))).toBe(true);
-    expect(sameCommit(COMMIT, COMMIT.slice(0, 12))).toBe(true);
+  it('aceita somente dois SHAs completos do mesmo commit', () => {
+    expect(sameCommit(COMMIT, COMMIT.slice(0, 7))).toBe(false);
+    expect(sameCommit(COMMIT, COMMIT.slice(0, 12))).toBe(false);
     expect(sameCommit(COMMIT.toUpperCase(), COMMIT)).toBe(true);
-    // Seis caracteres coincidem com frequencia demais para valer como prova.
     expect(sameCommit(COMMIT, COMMIT.slice(0, 6))).toBe(false);
     expect(sameCommit(COMMIT, 'aaaa1111bbbb')).toBe(false);
   });

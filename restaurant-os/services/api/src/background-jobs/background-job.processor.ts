@@ -11,6 +11,7 @@ import {
   shouldScheduleOutboxRelay,
   shouldSchedulePatternMonitor,
 } from '../config/runtime-flags';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { OutcomeEvaluationRunner } from '../core-ai/outcomes/outcome-evaluation.runner';
 import { PatternCycleService } from '../core-ai/patterns/pattern-cycle.service';
 import { ConsolidationCycleService } from '../core-ai/consolidation/consolidation-cycle.service';
@@ -317,8 +318,10 @@ export class BackgroundJobProcessor {
         return this.config.get<string>('WEBHOOKS_ENABLED', 'false') === 'true';
       case BackgroundJobName.IntegrationSync:
         return (
-          this.config.get<string>('INTEGRATION_SYNC_ENABLED', 'auto') !==
-          'false'
+          resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
+            .INTEGRATION_WRITES_ENABLED &&
+          this.config.get<string>('INTEGRATION_SYNC_ENABLED', 'false') ===
+            'true'
         );
       case BackgroundJobName.OperationalLoadCapture:
         return shouldScheduleLoadMonitor(this.config);

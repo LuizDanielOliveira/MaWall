@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 
 import { envSchema, type Env } from './env.schema';
+import { releaseCapabilityIssues } from './release-capabilities';
 
 export type ProductionDeployProfile = 'api' | 'worker' | 'consumer';
 
@@ -142,8 +143,26 @@ export function checkProductionDeploy(
   checkKafkaConsumer(environment, profile, issues);
   checkPausedAutonomy(parsed.data, issues);
   checkSinapseQueueCapacity(parsed.data, issues);
+  checkReleaseIdentity(environment, issues);
+  for (const issue of releaseCapabilityIssues(environment)) {
+    addIssue(issues, issue.code, issue.name);
+  }
 
   return result(issues);
+}
+
+function checkReleaseIdentity(
+  environment: Record<string, unknown>,
+  issues: ProductionDeployIssue[],
+) {
+  const explicit = text(environment.APP_GIT_SHA);
+  const platform = text(environment.RAILWAY_GIT_COMMIT_SHA);
+  if (!explicit && !platform) {
+    addIssue(issues, 'RELEASE_SHA_REQUIRED', 'APP_GIT_SHA');
+  }
+  if (explicit && platform && explicit !== platform) {
+    addIssue(issues, 'RELEASE_SHA_CONFLICT', 'APP_GIT_SHA');
+  }
 }
 
 function checkPausedAutonomy(env: Env, issues: ProductionDeployIssue[]) {
@@ -443,6 +462,10 @@ function hasConfiguredKafkaBroker(value: unknown) {
     typeof value === 'string' &&
     value.split(',').some((broker) => broker.trim().length > 0),
   );
+}
+
+function text(value: unknown) {
+  return typeof value === 'string' ? value.trim() : '';
 }
 
 function isRemoteRedisUrl(value: string) {

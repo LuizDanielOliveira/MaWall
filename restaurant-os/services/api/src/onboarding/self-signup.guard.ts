@@ -1,5 +1,6 @@
 import { CanActivate, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 
 /**
  * ONB-SELF-001 — kill switch do funil publico de signup.
@@ -21,7 +22,10 @@ export class SelfSignupGuard implements CanActivate {
   constructor(private readonly config: ConfigService) {}
 
   canActivate(): boolean {
-    if (this.config.get<string>('SELF_SIGNUP_ENABLED', 'false') !== 'true') {
+    const release = resolveReleaseCapabilitiesFrom((key) =>
+      this.config.get(key),
+    );
+    if (!release.SELF_SERVICE_ONBOARDING) {
       throw new NotFoundException('Nao encontrado');
     }
     return true;

@@ -54,17 +54,17 @@ describe('FeatureFlagsService', () => {
     });
   });
 
-  it('falls back to the server default — not to false — when the tenant has no event', async () => {
+  it('mantem as capacidades condicionais fechadas sem decisao do tenant', async () => {
     const harness = setup();
 
     // Rollout de verdade continua fechado.
     await expect(
       harness.service.isEnabled('tenant-a', 'AI_CONVERSATIONS_V2_ENABLED'),
     ).resolves.toBe(false);
-    // A chave paga configurada no servidor vale sem ninguem clicar em nada.
+    // Provider configurado nao e autorizacao de rollout.
     await expect(
       harness.service.isEnabled('tenant-a', 'AI_OPENAI_ENABLED'),
-    ).resolves.toBe(true);
+    ).resolves.toBe(false);
     expect(harness.readLatest).toHaveBeenCalledTimes(2);
   });
 
@@ -82,7 +82,7 @@ describe('FeatureFlagsService', () => {
     const harness = setup();
     harness.readLatest.mockResolvedValue({ afterEnabled: false });
 
-    // Padrao ligado, evento desligado: o evento vence.
+    // Evento desligado confirma o estado seguro.
     await expect(
       harness.service.isEnabled('tenant-a', 'AI_OPENAI_ENABLED'),
     ).resolves.toBe(false);
@@ -92,6 +92,25 @@ describe('FeatureFlagsService', () => {
     await expect(
       harness.service.isEnabled('tenant-a', 'INTEGRATION_HUB_V2_ENABLED'),
     ).resolves.toBe(true);
+  });
+
+  it('faz o kill switch global de IA vencer um evento positivo do tenant', async () => {
+    const harness = setup({ aiMode: 'off' });
+    harness.readLatest.mockResolvedValue({ afterEnabled: true });
+
+    await expect(
+      harness.service.isEnabled('tenant-a', 'AI_OPENAI_ENABLED'),
+    ).resolves.toBe(false);
+    await expect(
+      harness.service.recordMutation({
+        tenantId: 'tenant-a',
+        actorId: 'actor-a',
+        key: 'AI_OPENAI_ENABLED',
+        enabled: true,
+        reason: 'tentar ligar',
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(harness.transaction).not.toHaveBeenCalled();
   });
 
   it('propagates an isEnabled database failure instead of enabling', async () => {
@@ -253,9 +272,12 @@ describe('FeatureFlagsService', () => {
   });
 });
 
-function setup(ambiente: { aiProvider?: string | null } = {}) {
+function setup(
+  ambiente: { aiProvider?: string | null; aiMode?: string | null } = {},
+) {
   const aiProvider =
     ambiente.aiProvider === undefined ? 'openai' : ambiente.aiProvider;
+  const aiMode = ambiente.aiMode === undefined ? 'read-only' : ambiente.aiMode;
   const readLatest = jest.fn(
     (query: LatestReadQuery): Promise<LatestReadResult> => {
       void query;
@@ -303,7 +325,11 @@ function setup(ambiente: { aiProvider?: string | null } = {}) {
   );
   const audit = { createWithin: auditWithin } as unknown as AuditLogService;
   const config = {
-    get: jest.fn((key: string) => (key === 'AI_PROVIDER' ? aiProvider : null)),
+    get: jest.fn((key: string) => {
+      if (key === 'AI_PROVIDER') return aiProvider;
+      if (key === 'AI_MODE') return aiMode;
+      return null;
+    }),
   } as unknown as ConfigService;
   return {
     service: new FeatureFlagsService(prisma, audit, config),

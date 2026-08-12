@@ -107,6 +107,14 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
         '',
       ),
       APP_BUILD_AT: this.config.get<string>('APP_BUILD_AT', ''),
+      APP_SCHEMA_MIGRATION_HEAD: this.config.get<string>(
+        'APP_SCHEMA_MIGRATION_HEAD',
+        '',
+      ),
+      APP_SCHEMA_FINGERPRINT: this.config.get<string>(
+        'APP_SCHEMA_FINGERPRINT',
+        '',
+      ),
     });
     return {
       component: this.component,
@@ -115,6 +123,8 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
       commitSource: identity.commitSource,
       builtAt: identity.builtAt,
       configFingerprint: computeConfigFingerprint(process.env),
+      migrationHead: identity.migrationHead,
+      schemaFingerprint: identity.schemaFingerprint,
       startedAt: this.startedAt,
       seenAt: new Date().toISOString(),
     };

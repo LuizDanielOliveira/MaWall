@@ -67,6 +67,7 @@ describe('worker entrypoint', () => {
     });
     const environment: NodeJS.ProcessEnv = {
       BACKGROUND_JOBS_MODE: 'queue',
+      BACKGROUND_JOBS_ROLE: 'worker',
       BACKGROUND_JOBS_WORKER_LANES: 'critical',
       APP_GIT_SHA: '4fdbbbf561cd6db5883cace22fc64d494e1df585',
       APP_BUILD_AT: '2026-08-06T12:00:00.000Z',
@@ -91,9 +92,9 @@ describe('worker entrypoint', () => {
     const payload = bootPayloads[0];
     expect(payload).toMatchObject({
       event: 'worker.boot',
-      component: 'background-worker',
+      component: 'worker-critical',
       lanes: 'critical',
-      commit: '4fdbbbf561cd',
+      commit: '4fdbbbf561cd6db5883cace22fc64d494e1df585',
       commitSource: 'APP_GIT_SHA',
       builtAt: '2026-08-06T12:00:00.000Z',
     });

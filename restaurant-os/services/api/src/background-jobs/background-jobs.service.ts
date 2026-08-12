@@ -32,6 +32,7 @@ import {
   shouldScheduleOutcomeMonitor,
   shouldSchedulePatternMonitor,
 } from '../config/runtime-flags';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { safeErrorDescriptor } from '../observability/safe-log';
 import {
   BackgroundDeadLetterResolutionStore,
@@ -2817,6 +2818,13 @@ return 0
         return shouldScheduleOutboxRelay(this.config);
       case BackgroundJobName.WebhookDelivery:
         return this.config.get<string>('WEBHOOKS_ENABLED', 'false') === 'true';
+      case BackgroundJobName.IntegrationSync:
+        return (
+          resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
+            .INTEGRATION_WRITES_ENABLED &&
+          this.config.get<string>('INTEGRATION_SYNC_ENABLED', 'false') ===
+            'true'
+        );
       case BackgroundJobName.OperationalLoadCapture:
         return shouldScheduleLoadMonitor(this.config);
       case BackgroundJobName.OperationalAlertsScan:

@@ -100,6 +100,8 @@ describe('resolveBuildIdentity', () => {
       JSON.stringify({
         commit: 'c'.repeat(40),
         builtAt: '2026-08-01T00:00:00.000Z',
+        migrationHead: '20260811180000_desistencia_do_cliente',
+        schemaFingerprint: 'sha256:1234567890abcdef',
       }),
     );
     const identity = resolveBuildIdentity(
@@ -120,12 +122,18 @@ describe('resolveBuildIdentity', () => {
       JSON.stringify({
         commit: 'abcdef0123456789abcdef0123456789abcdef01',
         builtAt: '2026-08-05T03:00:00.000Z',
+        migrationHead: '20260811180000_desistencia_do_cliente',
+        schemaFingerprint: 'sha256:1234567890abcdef',
       }),
     );
     const identity = resolveBuildIdentity({}, path);
     expect(identity.commit).toBe('abcdef0123456789abcdef0123456789abcdef01');
     expect(identity.commitSource).toBe('build-info.json');
     expect(identity.builtAt).toBe('2026-08-05T03:00:00.000Z');
+    expect(identity.migrationHead).toBe(
+      '20260811180000_desistencia_do_cliente',
+    );
+    expect(identity.schemaFingerprint).toBe('sha256:1234567890abcdef');
   });
 
   it('usa o builtAt do arquivo mesmo quando o commit vem da plataforma', () => {
@@ -152,6 +160,8 @@ describe('resolveBuildIdentity', () => {
       expect(identity.commit).toBeNull();
       expect(identity.commitSource).toBeNull();
       expect(identity.builtAt).toBeNull();
+      expect(identity.migrationHead).toBeNull();
+      expect(identity.schemaFingerprint).toBeNull();
     }
   });
 
@@ -171,6 +181,22 @@ describe('resolveBuildIdentity', () => {
     );
     expect(identity.commit).toBe('a'.repeat(40));
     expect(identity.commitSource).toBe('RAILWAY_GIT_COMMIT_SHA');
+  });
+
+  it('rejeita SHA invalido vindo do ambiente e aceita identidade de schema explicita', () => {
+    const identity = resolveBuildIdentity(
+      {
+        APP_GIT_SHA: 'nao-e-sha',
+        APP_SCHEMA_MIGRATION_HEAD: '20260811180000_desistencia_do_cliente',
+        APP_SCHEMA_FINGERPRINT: 'sha256:abcdef0123456789',
+      },
+      join(directory, 'missing.json'),
+    );
+    expect(identity.commit).toBeNull();
+    expect(identity.migrationHead).toBe(
+      '20260811180000_desistencia_do_cliente',
+    );
+    expect(identity.schemaFingerprint).toBe('sha256:abcdef0123456789');
   });
 });
 
