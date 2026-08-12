@@ -10,6 +10,8 @@ import { kdsQueueApi, kdsQueueKey, kdsQueuePermissions } from "./kds-api";
 import type { KdsKind } from "./kds-model";
 import { KdsBoard } from "./KdsBoard";
 import "./kds.css";
+import { useOnlineStatus } from "../components/remote-data/RemoteDataBoundary";
+import { deriveRemoteDataState } from "../lib/remote-data-state";
 
 /**
  * Rota dedicada /kds — modo cozinha contínuo para monitor/touchscreen.
@@ -27,15 +29,13 @@ export function KdsKioskPage() {
   const { t } = useTranslation();
   const { token, user } = useAuth();
   const { connected } = useRealtime();
+  const online = useOnlineStatus();
   const queryClient = useQueryClient();
   const pendingCount = useRef(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [fsHintDismissed, setFsHintDismissed] = useState(false);
 
-  const params = useMemo(
-    () => new URLSearchParams(window.location.search),
-    [],
-  );
+  const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const kind: KdsKind = params.get("queue") === "bar" ? "bar" : "kitchen";
   const stationParam = params.get("station");
   const demo = params.get("demo") === "1";
@@ -56,6 +56,12 @@ export function KdsKioskPage() {
   });
 
   const tickets = ticketsQuery.data ?? [];
+  const remoteState = deriveRemoteDataState({
+    signals: [ticketsQuery],
+    hasData: ticketsQuery.data !== undefined,
+    isEmpty: ticketsQuery.data !== undefined && tickets.length === 0,
+    online,
+  });
 
   // "pass" não é praça: vira a visão do passe. O board resolve id/nome.
   const pinnedStation =
@@ -74,7 +80,11 @@ export function KdsKioskPage() {
       try {
         const wakeLock = (
           navigator as Navigator & {
-            wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> };
+            wakeLock?: {
+              request: (
+                type: "screen",
+              ) => Promise<{ release: () => Promise<void> }>;
+            };
           }
         ).wakeLock;
         if (!wakeLock) return;
@@ -152,6 +162,7 @@ export function KdsKioskPage() {
         kind={kind}
         tickets={tickets}
         dataUpdatedAt={ticketsQuery.dataUpdatedAt}
+        remoteState={remoteState}
         permissions={permissions}
         mode="kiosk"
         demo={demo}

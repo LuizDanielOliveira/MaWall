@@ -12,6 +12,15 @@ import { BillingToolbar } from "./BillingToolbar";
 import { BillsList } from "./BillsList";
 import type { BillingFilters } from "./billing.types";
 import { getBillErrorMessage, getBillingPeriodRange } from "./billing.utils";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../remote-data/RemoteDataBoundary";
+import {
+  deriveRemoteDataState,
+  isRemoteAuthorityKnown,
+  oldestRemoteUpdate,
+} from "../../lib/remote-data-state";
 
 const initialFilters: BillingFilters = {
   status: "ALL",
@@ -28,6 +37,7 @@ export function BillingCenter({
   realtimeActive,
   onOpenTable,
   onRefreshOperation,
+  onRemoteStateChange,
 }: {
   token: string | null;
   tables: RestaurantTable[];
@@ -35,9 +45,14 @@ export function BillingCenter({
   realtimeActive: boolean;
   onOpenTable: (tableId: string) => void;
   onRefreshOperation: () => Promise<void>;
+  onRemoteStateChange?: (
+    state: ReturnType<typeof deriveRemoteDataState>,
+    updatedAt: number,
+  ) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const online = useOnlineStatus();
   const flags = useOperationalFlags(token);
   const [filters, setFilters] = useState(initialFilters);
   const [page, setPage] = useState(1);
@@ -53,6 +68,15 @@ export function BillingCenter({
   );
   const canView = permissions.includes("bill.view");
   const canViewCash = permissions.includes("cash_register.view");
+  const billingPermissions = {
+    canRequestPayment: permissions.includes("bill.request_payment"),
+    canRegisterPayment: permissions.includes("bill.payment.register"),
+    canSplit: permissions.includes("bill.payment.register"),
+    canApplyDiscount: permissions.includes("bill.discount.apply"),
+    canReversePayment: permissions.includes("bill.payment.reverse"),
+    canCloseBill: permissions.includes("bill.close"),
+    canCloseSession: permissions.includes("table.session.close"),
+  };
 
   const listQueryParams = useMemo<BillsQuery>(
     () => ({
@@ -72,6 +96,7 @@ export function BillingCenter({
     queryFn: () => api.bills(token as string, listQueryParams),
     enabled: Boolean(token && canView),
     refetchInterval: realtimeActive ? false : 5_000,
+    placeholderData: (previous) => previous,
   });
 
   const metricsQuery = useQuery({
@@ -85,6 +110,7 @@ export function BillingCenter({
       }),
     enabled: Boolean(token && canView),
     refetchInterval: realtimeActive ? false : 5_000,
+    placeholderData: (previous) => previous,
   });
 
   const detailQuery = useQuery({
@@ -98,11 +124,43 @@ export function BillingCenter({
     queryFn: () => api.cashRegisterCurrent(token as string),
     enabled: Boolean(token && canViewCash),
     refetchInterval: realtimeActive ? false : 5_000,
+    placeholderData: (previous) => previous,
   });
 
   const bills = listQuery.data?.data ?? [];
   const total = listQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 30));
+  const billingSignals = [
+    listQuery,
+    metricsQuery,
+    ...(canViewCash ? [currentCashQuery] : []),
+  ];
+  const billingHasData =
+    listQuery.data !== undefined &&
+    metricsQuery.data !== undefined &&
+    (!canViewCash || currentCashQuery.dataUpdatedAt > 0);
+  const billingState = deriveRemoteDataState({
+    signals: billingSignals,
+    hasData: billingHasData,
+    isEmpty: billingHasData && total === 0,
+    online,
+  });
+  const detailState = selectedBillId
+    ? deriveRemoteDataState({
+        signals: [detailQuery],
+        hasData: detailQuery.data !== undefined,
+        isEmpty: false,
+        online,
+      })
+    : "ready-empty";
+  const billingAuthorityKnown =
+    isRemoteAuthorityKnown(billingState) &&
+    (!selectedBillId || isRemoteAuthorityKnown(detailState));
+  const billingUpdatedAt = oldestRemoteUpdate(billingSignals);
+
+  useEffect(() => {
+    onRemoteStateChange?.(billingState, billingUpdatedAt);
+  }, [billingState, billingUpdatedAt, onRemoteStateChange]);
 
   useEffect(() => {
     if (!selectedBillId && !detailClosed && bills[0]) {
@@ -154,6 +212,15 @@ export function BillingCenter({
     operation: () => Promise<unknown>,
     successMessage: string,
   ) {
+    if (!billingAuthorityKnown) {
+      setMessage(
+        t("remoteData.authorityRequired", {
+          defaultValue:
+            "Atualize os dados antes de executar um comando financeiro.",
+        }),
+      );
+      return false;
+    }
     setBusyAction(action);
     setMessage(null);
 
@@ -196,183 +263,219 @@ export function BillingCenter({
         </span>
       </header>
 
-      {canViewCash &&
-        !currentCashQuery.isLoading &&
-        currentCashQuery.data === null && (
-          <div className="billing-cash-warning">
-            <span>
-              <ShieldAlert size={17} />
-            </span>
-            <div>
-              <strong>{t("billing.center.cashClosedTitle")}</strong>
-              <small>{t("billing.center.cashClosedBody")}</small>
-            </div>
-            <Landmark size={18} />
-          </div>
-        )}
-
-      <BillingToolbar
-        filters={filters}
-        tables={tables}
-        refreshing={listQuery.isFetching}
-        onChange={(next) => setFilters((current) => ({ ...current, ...next }))}
-        onRefresh={() => void refresh()}
-      />
-
-      <BillingMetrics bills={metricsQuery.data?.data ?? []} />
-
-      <div className="billing-workspace">
-        <div className="billing-list-panel">
-          <div className="billing-list-heading">
-            <strong>{t("billing.center.billsCount", { count: total })}</strong>
-            <span>
-              {t("billing.center.pageOf", { page, total: totalPages })}
-            </span>
-          </div>
-
-          <BillsList
-            bills={bills}
-            selectedBillId={selectedBillId}
-            now={now}
-            loading={listQuery.isLoading}
-            onSelect={(billId) => {
-              setSelectedBillId(billId);
-              setDetailClosed(false);
-            }}
-          />
-
-          {totalPages > 1 && (
-            <div className="billing-pagination">
-              <button
-                disabled={page <= 1}
-                onClick={() => setPage((current) => current - 1)}
-              >
-                {t("billing.center.previous")}
-              </button>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => setPage((current) => current + 1)}
-              >
-                {t("billing.center.next")}
-              </button>
+      <RemoteDataBoundary
+        state={billingState}
+        updatedAt={billingUpdatedAt}
+        surface="billing"
+        onRetry={() =>
+          Promise.all([
+            listQuery.refetch(),
+            metricsQuery.refetch(),
+            ...(canViewCash ? [currentCashQuery.refetch()] : []),
+          ])
+        }
+      >
+        {canViewCash &&
+          currentCashQuery.dataUpdatedAt > 0 &&
+          currentCashQuery.data === null && (
+            <div className="billing-cash-warning">
+              <span>
+                <ShieldAlert size={17} />
+              </span>
+              <div>
+                <strong>{t("billing.center.cashClosedTitle")}</strong>
+                <small>{t("billing.center.cashClosedBody")}</small>
+              </div>
+              <Landmark size={18} />
             </div>
           )}
-        </div>
 
-        <BillDetailPanel
-          bill={detailQuery.data ?? null}
-          loading={detailQuery.isLoading}
-          busyAction={busyAction}
-          permissions={{
-            canRequestPayment: permissions.includes("bill.request_payment"),
-            canRegisterPayment: permissions.includes("bill.payment.register"),
-            canSplit: permissions.includes("bill.payment.register"),
-            canApplyDiscount: permissions.includes("bill.discount.apply"),
-            canReversePayment: permissions.includes("bill.payment.reverse"),
-            canCloseBill: permissions.includes("bill.close"),
-            canCloseSession: permissions.includes("table.session.close"),
-          }}
-          allowCourtesy={flags.allowCourtesy}
-          onCreateSplit={(input) =>
-            runAction(
-              "split-bill",
-              () =>
-                api.splitBill(token as string, selectedBillId as string, input),
-              t("billing.center.splitSuccess"),
-            )
+        <BillingToolbar
+          filters={filters}
+          tables={tables}
+          refreshing={listQuery.isFetching}
+          onChange={(next) =>
+            setFilters((current) => ({ ...current, ...next }))
           }
-          onApplyDiscount={(input) =>
-            runAction(
-              "apply-discount",
-              () =>
-                api.applyBillDiscount(
-                  token as string,
-                  selectedBillId as string,
-                  input,
-                ),
-              t("billing.center.discountSuccess"),
-            )
-          }
-          onReversePayment={(paymentId, input) =>
-            runAction(
-              "reverse-payment",
-              () =>
-                api.reverseBillPayment(
-                  token as string,
-                  selectedBillId as string,
-                  paymentId,
-                  input,
-                ),
-              t("billing.center.reversalSuccess"),
-            )
-          }
-          onRequestPayment={() =>
-            runAction(
-              "request-payment",
-              () =>
-                api.requestBill(token as string, selectedBillId as string, {
-                  note: t("billing.center.requestNote"),
-                }),
-              t("billing.center.requestSuccess"),
-            )
-          }
-          onRegisterPayment={async (payment: {
-            method: PaymentMethod;
-            amountCents: number;
-            note?: string;
-            billSplitId?: string;
-          }) => {
-            let paymentIdempotencyKey: string | null = null;
-            const confirmed = await runAction(
-              "register-payment",
-              async () => {
-                const registration = await api.registerBillPayment(
-                  token as string,
-                  selectedBillId as string,
-                  payment,
-                );
-                paymentIdempotencyKey = registration.idempotencyKey;
-                return registration.bill;
-              },
-              t("billing.center.paymentSuccess"),
-            );
-            if (confirmed && paymentIdempotencyKey) {
-              await api.confirmBillPaymentIntent(
-                selectedBillId as string,
-                payment,
-                paymentIdempotencyKey,
-              );
-            }
-            return confirmed;
-          }}
-          onCloseBill={() =>
-            runAction(
-              "close-bill",
-              () => api.closeBill(token as string, selectedBillId as string),
-              detailQuery.data?.tableSessionId
-                ? t("billing.center.closeBillSuccessSession")
-                : t("billing.center.closeBillSuccessSale"),
-            )
-          }
-          onCloseSession={() =>
-            runAction(
-              "close-session",
-              () =>
-                api.closeTableSession(
-                  token as string,
-                  detailQuery.data?.tableSessionId as string,
-                  { note: t("billing.center.sessionCloseNote") },
-                ),
-              t("billing.center.closeSessionSuccess"),
-            )
-          }
-          onOpenTable={onOpenTable}
-          onClose={() => {
-            setSelectedBillId(null);
-            setDetailClosed(true);
-          }}
+          onRefresh={() => void refresh()}
         />
-      </div>
+
+        <BillingMetrics bills={metricsQuery.data?.data ?? []} />
+
+        <div className="billing-workspace">
+          <div className="billing-list-panel">
+            <div className="billing-list-heading">
+              <strong>
+                {t("billing.center.billsCount", { count: total })}
+              </strong>
+              <span>
+                {t("billing.center.pageOf", { page, total: totalPages })}
+              </span>
+            </div>
+
+            <BillsList
+              bills={bills}
+              selectedBillId={selectedBillId}
+              now={now}
+              loading={listQuery.isLoading}
+              onSelect={(billId) => {
+                setSelectedBillId(billId);
+                setDetailClosed(false);
+              }}
+            />
+
+            {totalPages > 1 && (
+              <div className="billing-pagination">
+                <button
+                  disabled={page <= 1}
+                  onClick={() => setPage((current) => current - 1)}
+                >
+                  {t("billing.center.previous")}
+                </button>
+                <button
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((current) => current + 1)}
+                >
+                  {t("billing.center.next")}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <RemoteDataBoundary
+            state={detailState}
+            updatedAt={detailQuery.dataUpdatedAt}
+            surface="billing-detail"
+            onRetry={selectedBillId ? () => detailQuery.refetch() : undefined}
+          >
+            <BillDetailPanel
+              bill={detailQuery.data ?? null}
+              loading={detailQuery.isLoading}
+              busyAction={busyAction}
+              permissions={{
+                canRequestPayment:
+                  billingAuthorityKnown && billingPermissions.canRequestPayment,
+                canRegisterPayment:
+                  billingAuthorityKnown &&
+                  billingPermissions.canRegisterPayment,
+                canSplit: billingAuthorityKnown && billingPermissions.canSplit,
+                canApplyDiscount:
+                  billingAuthorityKnown && billingPermissions.canApplyDiscount,
+                canReversePayment:
+                  billingAuthorityKnown && billingPermissions.canReversePayment,
+                canCloseBill:
+                  billingAuthorityKnown && billingPermissions.canCloseBill,
+                canCloseSession:
+                  billingAuthorityKnown && billingPermissions.canCloseSession,
+              }}
+              allowCourtesy={flags.allowCourtesy}
+              onCreateSplit={(input) =>
+                runAction(
+                  "split-bill",
+                  () =>
+                    api.splitBill(
+                      token as string,
+                      selectedBillId as string,
+                      input,
+                    ),
+                  t("billing.center.splitSuccess"),
+                )
+              }
+              onApplyDiscount={(input) =>
+                runAction(
+                  "apply-discount",
+                  () =>
+                    api.applyBillDiscount(
+                      token as string,
+                      selectedBillId as string,
+                      input,
+                    ),
+                  t("billing.center.discountSuccess"),
+                )
+              }
+              onReversePayment={(paymentId, input) =>
+                runAction(
+                  "reverse-payment",
+                  () =>
+                    api.reverseBillPayment(
+                      token as string,
+                      selectedBillId as string,
+                      paymentId,
+                      input,
+                    ),
+                  t("billing.center.reversalSuccess"),
+                )
+              }
+              onRequestPayment={() =>
+                runAction(
+                  "request-payment",
+                  () =>
+                    api.requestBill(token as string, selectedBillId as string, {
+                      note: t("billing.center.requestNote"),
+                    }),
+                  t("billing.center.requestSuccess"),
+                )
+              }
+              onRegisterPayment={async (payment: {
+                method: PaymentMethod;
+                amountCents: number;
+                note?: string;
+                billSplitId?: string;
+              }) => {
+                let paymentIdempotencyKey: string | null = null;
+                const confirmed = await runAction(
+                  "register-payment",
+                  async () => {
+                    const registration = await api.registerBillPayment(
+                      token as string,
+                      selectedBillId as string,
+                      payment,
+                    );
+                    paymentIdempotencyKey = registration.idempotencyKey;
+                    return registration.bill;
+                  },
+                  t("billing.center.paymentSuccess"),
+                );
+                if (confirmed && paymentIdempotencyKey) {
+                  await api.confirmBillPaymentIntent(
+                    selectedBillId as string,
+                    payment,
+                    paymentIdempotencyKey,
+                  );
+                }
+                return confirmed;
+              }}
+              onCloseBill={() =>
+                runAction(
+                  "close-bill",
+                  () =>
+                    api.closeBill(token as string, selectedBillId as string),
+                  detailQuery.data?.tableSessionId
+                    ? t("billing.center.closeBillSuccessSession")
+                    : t("billing.center.closeBillSuccessSale"),
+                )
+              }
+              onCloseSession={() =>
+                runAction(
+                  "close-session",
+                  () =>
+                    api.closeTableSession(
+                      token as string,
+                      detailQuery.data?.tableSessionId as string,
+                      { note: t("billing.center.sessionCloseNote") },
+                    ),
+                  t("billing.center.closeSessionSuccess"),
+                )
+              }
+              onOpenTable={onOpenTable}
+              onClose={() => {
+                setSelectedBillId(null);
+                setDetailClosed(true);
+              }}
+            />
+          </RemoteDataBoundary>
+        </div>
+      </RemoteDataBoundary>
 
       {message && (
         <div className="billing-message" role="status">

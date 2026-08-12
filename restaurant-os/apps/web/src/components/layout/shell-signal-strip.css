@@ -1,0 +1,69 @@
+.shell-signal-strip {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0.25rem;
+  min-inline-size: 0;
+}
+
+.shell-signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-inline-size: 0;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--ros-border, rgba(148, 163, 184, 0.25));
+  border-radius: 0.55rem;
+  background: var(--ros-canvas-soft, rgba(15, 23, 42, 0.04));
+}
+
+.shell-signal > span {
+  display: grid;
+  min-inline-size: 0;
+  line-height: 1.05;
+}
+
+.shell-signal small {
+  color: var(--ros-text-muted, #64748b);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.shell-signal b {
+  overflow: hidden;
+  max-inline-size: 7rem;
+  color: var(--ros-text, currentColor);
+  font-size: 0.68rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-signal:is(.is-bad, .is-error, .is-offline, .is-failed, .is-unavailable) {
+  border-color: color-mix(in srgb, #dc2626 40%, transparent);
+}
+
+.shell-signal:is(
+  .is-syncing,
+  .is-degraded,
+  .is-stale-refetch,
+  .is-offline-stale
+) {
+  border-color: color-mix(in srgb, #d97706 45%, transparent);
+}
+
+@media (max-width: 72rem) {
+  .shell-signal small {
+    display: none;
+  }
+
+  .shell-signal b {
+    max-inline-size: 4.5rem;
+  }
+}
+
+@media (max-width: 48rem) {
+  .shell-signal-strip {
+    display: none;
+  }
+}

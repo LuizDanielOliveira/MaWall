@@ -37,6 +37,10 @@ import {
 import { enabledHelpFlags } from "../components/help/help-feature";
 import { useEffectiveFeatureFlags } from "../app/feature-flags-context";
 import { releaseCapabilitiesAllowDashboardSection } from "../lib/effective-feature-flags";
+import {
+  deriveRemoteDataState,
+  type RemoteDataState,
+} from "../lib/remote-data-state";
 import { FloorSection } from "../features/floor/FloorSection";
 import { TablesSection } from "../features/operations/TablesSection";
 import { OverviewSection } from "../features/overview/OverviewSection";
@@ -332,6 +336,43 @@ export function OperationalDashboard() {
       ? initialRoute.section
       : fallbackSection,
   );
+  const [reportedRemoteState, setReportedRemoteState] = useState<{
+    section: AppSection;
+    state: RemoteDataState;
+    updatedAt: number;
+  } | null>(null);
+  const reportRemoteState = useCallback(
+    (section: AppSection, state: RemoteDataState, updatedAt: number) => {
+      setReportedRemoteState((current) =>
+        current?.section === section &&
+        current.state === state &&
+        current.updatedAt === updatedAt
+          ? current
+          : { section, state, updatedAt },
+      );
+    },
+    [],
+  );
+  const reportOrdersRemoteState = useCallback(
+    (state: RemoteDataState, updatedAt: number) =>
+      reportRemoteState("orders", state, updatedAt),
+    [reportRemoteState],
+  );
+  const reportBillingRemoteState = useCallback(
+    (state: RemoteDataState, updatedAt: number) =>
+      reportRemoteState("billing", state, updatedAt),
+    [reportRemoteState],
+  );
+  const reportCashRemoteState = useCallback(
+    (state: RemoteDataState, updatedAt: number) =>
+      reportRemoteState("cash", state, updatedAt),
+    [reportRemoteState],
+  );
+  const reportAlertsRemoteState = useCallback(
+    (state: RemoteDataState, updatedAt: number) =>
+      reportRemoteState("alerts", state, updatedAt),
+    [reportRemoteState],
+  );
   const [integrationRoute, setIntegrationRoute] = useState<{
     id: string;
     tab: IntegrationTab;
@@ -606,6 +647,26 @@ export function OperationalDashboard() {
     [kitchenQuery.data],
   );
   const barTickets = useMemo(() => barQuery.data ?? [], [barQuery.data]);
+  const kitchenRemoteState = deriveRemoteDataState({
+    signals: [kitchenQuery],
+    hasData: kitchenQuery.data !== undefined,
+    isEmpty: kitchenQuery.data !== undefined && kitchenTickets.length === 0,
+    online: browserOnline,
+  });
+  const barRemoteState = deriveRemoteDataState({
+    signals: [barQuery],
+    hasData: barQuery.data !== undefined,
+    isEmpty: barQuery.data !== undefined && barTickets.length === 0,
+    online: browserOnline,
+  });
+  const activeRemoteState =
+    activeSection === "kitchen"
+      ? { state: kitchenRemoteState, updatedAt: kitchenQuery.dataUpdatedAt }
+      : activeSection === "bar"
+        ? { state: barRemoteState, updatedAt: barQuery.dataUpdatedAt }
+        : reportedRemoteState?.section === activeSection
+          ? reportedRemoteState
+          : null;
 
   useEffect(() => {
     const reconciliation = reconcileDashboardTableSelection({
@@ -927,6 +988,7 @@ export function OperationalDashboard() {
             token={token}
             tickets={kitchenTickets}
             dataUpdatedAt={kitchenQuery.dataUpdatedAt}
+            remoteState={kitchenRemoteState}
             permissions={{
               canView: permissions.includes("kitchen.queue.view"),
               canStart: permissions.includes("kitchen.item.start"),
@@ -950,6 +1012,7 @@ export function OperationalDashboard() {
             token={token}
             tickets={barTickets}
             dataUpdatedAt={barQuery.dataUpdatedAt}
+            remoteState={barRemoteState}
             permissions={{
               canView: permissions.includes("bar.queue.view"),
               canStart: permissions.includes("bar.item.start"),
@@ -1000,6 +1063,7 @@ export function OperationalDashboard() {
               onGoToBar={() => setActiveSection("bar")}
               onGoToBilling={() => setActiveSection("billing")}
               onRefreshOperation={refreshOperationalData}
+              onRemoteStateChange={reportOrdersRemoteState}
             />
           </>
         );
@@ -1016,6 +1080,7 @@ export function OperationalDashboard() {
               setActiveSection("floor");
             }}
             onRefreshOperation={refreshOperationalData}
+            onRemoteStateChange={reportBillingRemoteState}
           />
         );
 
@@ -1035,6 +1100,7 @@ export function OperationalDashboard() {
                 ? operationTarget.entityId
                 : null
             }
+            onRemoteStateChange={reportCashRemoteState}
           />
         );
 
@@ -1122,6 +1188,7 @@ export function OperationalDashboard() {
             canManage={permissions.includes("alert.manage")}
             focusedAlertId={focusedAlertId}
             onNavigate={openOperationalTarget}
+            onRemoteStateChange={reportAlertsRemoteState}
           />
         );
 
@@ -1228,6 +1295,9 @@ export function OperationalDashboard() {
         userEmail={user?.email ?? "admin@demo.com"}
         navBadges={navBadges}
         connection={connection}
+        networkOnline={browserOnline}
+        dataState={activeRemoteState?.state}
+        dataUpdatedAt={activeRemoteState?.updatedAt ?? 0}
         realtimeTransport={transport}
         realtimeLastEventAt={lastEventAt}
         realtimeDisconnectReason={lastDisconnectReason}

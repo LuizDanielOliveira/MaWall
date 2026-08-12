@@ -5,6 +5,7 @@ import type { KitchenTicket } from "../lib/api";
 import { trapTabKey } from "../lib/focus-trap";
 import type { KdsKind } from "./kds-model";
 import { KdsBoard, type KdsBoardPermissions } from "./KdsBoard";
+import type { RemoteDataState } from "../lib/remote-data-state";
 
 /**
  * Seção KDS do dashboard (modo integrado) + takeover do modo cozinha.
@@ -21,6 +22,7 @@ export function KdsSection({
   token,
   tickets,
   dataUpdatedAt,
+  remoteState,
   permissions,
   onRefresh,
   focusedTicketId,
@@ -29,6 +31,7 @@ export function KdsSection({
   token: string | null;
   tickets: KitchenTicket[];
   dataUpdatedAt: number;
+  remoteState: RemoteDataState;
   permissions: KdsBoardPermissions;
   onRefresh: () => Promise<void> | void;
   focusedTicketId?: string | null;
@@ -112,6 +115,7 @@ export function KdsSection({
       kind={kind}
       tickets={tickets}
       dataUpdatedAt={dataUpdatedAt}
+      remoteState={remoteState}
       permissions={permissions}
       mode={mode}
       demo={demo}

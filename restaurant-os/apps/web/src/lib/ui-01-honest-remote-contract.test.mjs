@@ -1,0 +1,261 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { deriveRemoteDataState } from "./remote-data-state.ts";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+const boundary = read("../components/remote-data/RemoteDataBoundary.tsx");
+const shell = read("../components/layout/AppShell.tsx");
+const signals = read("../components/layout/ShellSignalStrip.tsx");
+const dashboard = read("../pages/OperationalDashboard.tsx");
+const kdsBoard = read("../kds/KdsBoard.tsx");
+const kdsSection = read("../kds/KdsSection.tsx");
+const kdsKiosk = read("../kds/KdsKioskPage.tsx");
+
+const surfaces = [
+  ["cash", read("../components/cash/CashCenter.tsx")],
+  ["billing", read("../components/billing/BillingCenter.tsx")],
+  ["orders", read("../components/orders/OrdersCenter.tsx")],
+  ["alerts", read("../components/alerts/AlertsCenter.tsx")],
+];
+
+test("every UI-01 batch A data surface is wired to the shared state kernel", () => {
+  for (const [name, source] of surfaces) {
+    assert.match(source, /deriveRemoteDataState\s*\(/, name);
+    assert.match(source, /<RemoteDataBoundary\b/, name);
+    assert.match(source, /onRetry=/, name);
+    assert.match(source, /onRemoteStateChange/, name);
+  }
+
+  assert.match(kdsBoard, /<RemoteDataBoundary\b/);
+  assert.match(kdsBoard, /remoteState === "stale-refetch"/);
+  assert.match(kdsSection, /remoteState=\{remoteState\}/);
+  assert.match(kdsKiosk, /deriveRemoteDataState\s*\(/);
+  assert.match(dashboard, /remoteState=\{kitchenRemoteState\}/);
+  assert.match(dashboard, /remoteState=\{barRemoteState\}/);
+});
+
+test("each surface inherits the mandatory failure matrix from the kernel", () => {
+  const surfaceNames = [
+    "CashCenter",
+    "BillingCenter",
+    "OrdersCenter",
+    "AlertsCenter",
+    "KdsBoard/kitchen",
+    "KdsBoard/bar",
+    "AppShell data signal",
+  ];
+  const matrix = [
+    [
+      "initial loading",
+      {
+        signals: [{ isLoading: true }],
+        hasData: false,
+        isEmpty: false,
+        online: true,
+      },
+      "initial-loading",
+    ],
+    [
+      "2xx empty",
+      {
+        signals: [{ isSuccess: true, dataUpdatedAt: 1 }],
+        hasData: true,
+        isEmpty: true,
+        online: true,
+      },
+      "ready-empty",
+    ],
+    [
+      "403",
+      {
+        signals: [
+          { isError: true, error: { kind: "permission", status: 403 } },
+        ],
+        hasData: false,
+        isEmpty: false,
+        online: true,
+      },
+      "failed",
+    ],
+    [
+      "404 with cached payload",
+      {
+        signals: [
+          {
+            isError: true,
+            dataUpdatedAt: 1,
+            error: { kind: "validation", status: 404 },
+          },
+        ],
+        hasData: true,
+        isEmpty: false,
+        online: true,
+      },
+      "failed",
+    ],
+    [
+      "409 with cached payload",
+      {
+        signals: [
+          {
+            isError: true,
+            dataUpdatedAt: 1,
+            error: { kind: "conflict", status: 409 },
+          },
+        ],
+        hasData: true,
+        isEmpty: false,
+        online: true,
+      },
+      "failed",
+    ],
+    [
+      "validation with cached payload",
+      {
+        signals: [
+          {
+            isError: true,
+            dataUpdatedAt: 1,
+            error: { kind: "validation", status: 400 },
+          },
+        ],
+        hasData: true,
+        isEmpty: false,
+        online: true,
+      },
+      "failed",
+    ],
+    [
+      "500",
+      {
+        signals: [
+          { isError: true, error: { kind: "unavailable", status: 500 } },
+        ],
+        hasData: false,
+        isEmpty: false,
+        online: true,
+      },
+      "unavailable",
+    ],
+    [
+      "timeout",
+      {
+        signals: [{ isError: true, error: { kind: "timeout", status: 0 } }],
+        hasData: false,
+        isEmpty: false,
+        online: true,
+      },
+      "unavailable",
+    ],
+    [
+      "HTML 502",
+      {
+        signals: [{ isError: true, error: { kind: "malformed", status: 502 } }],
+        hasData: false,
+        isEmpty: false,
+        online: true,
+      },
+      "unavailable",
+    ],
+    [
+      "cache stale",
+      {
+        signals: [
+          {
+            isError: true,
+            dataUpdatedAt: 1,
+            error: { kind: "unavailable", status: 500 },
+          },
+        ],
+        hasData: true,
+        isEmpty: false,
+        online: true,
+      },
+      "stale-refetch",
+    ],
+    [
+      "offline cache",
+      {
+        signals: [{ isSuccess: true, dataUpdatedAt: 1 }],
+        hasData: true,
+        isEmpty: false,
+        online: false,
+      },
+      "offline-stale",
+    ],
+  ];
+
+  for (const surface of surfaceNames) {
+    for (const [scenario, input, expected] of matrix) {
+      assert.equal(
+        deriveRemoteDataState(input),
+        expected,
+        `${surface}: ${scenario}`,
+      );
+    }
+  }
+});
+
+test("socket health cannot override REST failure on KDS or alerts", () => {
+  assert.match(
+    kdsBoard,
+    /remoteState === "stale-refetch"[\s\S]*realtime\.connected/,
+  );
+  const alerts = surfaces.find(([name]) => name === "alerts")[1];
+  assert.match(alerts, /connected: connected && alertAuthorityKnown/);
+});
+
+test("financial and destructive authority is fail-closed", () => {
+  const cash = surfaces.find(([name]) => name === "cash")[1];
+  const billing = surfaces.find(([name]) => name === "billing")[1];
+  const orders = surfaces.find(([name]) => name === "orders")[1];
+  const alerts = surfaces.find(([name]) => name === "alerts")[1];
+  assert.match(cash, /requireCashAuthority\(\)/);
+  assert.match(cash, /canManage=\{canManage && cashAuthorityKnown\}/);
+  assert.match(cash, /surface="cash-history-detail"/);
+  const cashSignalsStart = cash.indexOf("const cashSignals = [");
+  const cashSignalsEnd = cash.indexOf("];", cashSignalsStart);
+  assert.ok(cashSignalsStart >= 0 && cashSignalsEnd > cashSignalsStart);
+  assert.doesNotMatch(
+    cash.slice(cashSignalsStart, cashSignalsEnd),
+    /selectedQuery/,
+  );
+  assert.match(billing, /if \(!billingAuthorityKnown\)/);
+  assert.match(billing, /canRegisterPayment:\s+billingAuthorityKnown &&/);
+  assert.match(orders, /canCancel=\{canCancel && orderAuthorityKnown\}/);
+  assert.match(orders, /canReview=\{canReview && orderAuthorityKnown\}/);
+  assert.match(
+    alerts,
+    /canManage=\{\s*canManage && alertAuthorityKnown && contextAuthorityKnown/,
+  );
+  assert.match(alerts, /surface="alert-context"/);
+  assert.match(alerts, /contextAuthorityKnown/);
+  assert.match(kdsBoard, /const mutationPolicy = resolveKdsMutationPolicy\(/);
+  assert.match(kdsBoard, /if \(!ticketCommandsAllowed\)/);
+  assert.match(kdsBoard, /if \(!directCommandsAllowed\)/);
+  assert.match(
+    kdsBoard,
+    /blockInteractionWhenStale=\{!demo && remoteState === "stale-refetch"\}/,
+  );
+});
+
+test("AppShell exposes separate Network, Events and Data signals", () => {
+  assert.match(shell, /<ShellSignalStrip/);
+  for (const signal of ["network", "events", "data"]) {
+    assert.match(signals, new RegExp(`data-signal="${signal}"`));
+  }
+  assert.match(signals, /networkOnline/);
+  assert.match(signals, /eventState/);
+  assert.match(signals, /dataState/);
+});
+
+test("boundary accessibility survives stale banners and terminal failures", () => {
+  assert.match(boundary, /role="status"/);
+  assert.match(boundary, /aria-busy="true"/);
+  assert.match(boundary, /role="alert"/);
+  assert.match(boundary, /type="button"/);
+  assert.match(boundary, /inert=\{stale && blockInteractionWhenStale/);
+  assert.match(boundary, /aria-disabled=/);
+});

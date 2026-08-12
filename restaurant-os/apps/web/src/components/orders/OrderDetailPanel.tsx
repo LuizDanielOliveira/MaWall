@@ -12,12 +12,16 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { api, type ChannelDisputeResponse, type Order } from "../../lib/api";
 import {
-  api,
-  type ChannelDisputeResponse,
-  type Order,
-} from "../../lib/api";
+  deriveRemoteDataState,
+  isRemoteAuthorityKnown,
+} from "../../lib/remote-data-state";
 import { parseMoneyToCents } from "../../ui/formatters";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../remote-data/RemoteDataBoundary";
 import { OrderItemsList } from "./OrderItemsList";
 import { OrderStatusPill } from "./OrderStatusPill";
 import { OrderTimeline } from "./OrderTimeline";
@@ -143,6 +147,7 @@ export function OrderDetailPanel({
   cancelling,
   canReview,
   canSignalReady,
+  remoteAuthorityKnown,
   reviewing,
   onAccept,
   onReject,
@@ -168,6 +173,8 @@ export function OrderDetailPanel({
   canReview: boolean;
   /** `order.notify_ready`: avisar o canal que o pedido esta pronto. */
   canSignalReady: boolean;
+  /** Autoridade da lista + detalhe, comprovada pelo pai via REST. */
+  remoteAuthorityKnown: boolean;
   reviewing: boolean;
   onAccept: () => Promise<boolean>;
   onReject: (reason: string, cancellationCode?: string) => Promise<boolean>;
@@ -180,6 +187,7 @@ export function OrderDetailPanel({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const online = useOnlineStatus();
   const [showCancel, setShowCancel] = useState(false);
   const [reason, setReason] = useState("");
   const [showReject, setShowReject] = useState(false);
@@ -221,15 +229,45 @@ export function OrderDetailPanel({
       api.fetchChannelOrderLogistics(token as string, orderId as string),
     enabled: Boolean(token && orderId) && isChannelOrder,
   });
-  const logistics = logisticsQuery.data ?? null;
+  const logisticsState = isChannelOrder
+    ? deriveRemoteDataState({
+        signals: [logisticsQuery],
+        hasData: logisticsQuery.data != null,
+        isEmpty: logisticsQuery.isSuccess && logisticsQuery.data == null,
+        online,
+      })
+    : "ready-empty";
+  const logisticsAuthorityKnown =
+    !isChannelOrder || isRemoteAuthorityKnown(logisticsState);
+  const channelCommandAuthorityKnown =
+    remoteAuthorityKnown && logisticsAuthorityKnown;
+  // 403/404/409 sao vereditos autoritativos: mesmo que o React Query ainda
+  // retenha um payload anterior, ele nao pode continuar exposto como atual.
+  // Falhas de disponibilidade preservam o snapshot como stale e a boundary
+  // avisa explicitamente que nenhum comando de canal esta autorizado.
+  const logisticsCanBeDisplayed =
+    isRemoteAuthorityKnown(logisticsState) ||
+    logisticsState === "stale-refetch" ||
+    logisticsState === "offline-stale";
+  const logistics = logisticsCanBeDisplayed
+    ? (logisticsQuery.data ?? null)
+    : null;
 
   const pickupCheck = useMutation({
-    mutationFn: (code: string) =>
-      api.validatePickupCode(token as string, orderId as string, code),
+    mutationFn: (code: string) => {
+      if (!channelCommandAuthorityKnown) {
+        throw new Error("REMOTE_AUTHORITY_UNKNOWN");
+      }
+      return api.validatePickupCode(token as string, orderId as string, code);
+    },
   });
   const dropVerify = useMutation({
-    mutationFn: (code: string) =>
-      api.verifyDeliveryCode(token as string, orderId as string, code),
+    mutationFn: (code: string) => {
+      if (!channelCommandAuthorityKnown) {
+        throw new Error("REMOTE_AUTHORITY_UNKNOWN");
+      }
+      return api.verifyDeliveryCode(token as string, orderId as string, code);
+    },
   });
 
   // A lista de motivos vem SEMPRE da API do parceiro — os codigos mudam por
@@ -238,8 +276,15 @@ export function OrderDetailPanel({
   // lista velha (o backend tambem nao cacheia alem de 60s).
   const reasonsQuery = useQuery({
     queryKey: ["channel-orders", "cancellation-reasons", orderId],
-    queryFn: () =>
-      api.fetchChannelCancellationReasons(token as string, orderId as string),
+    queryFn: () => {
+      if (!channelCommandAuthorityKnown) {
+        throw new Error("REMOTE_AUTHORITY_UNKNOWN");
+      }
+      return api.fetchChannelCancellationReasons(
+        token as string,
+        orderId as string,
+      );
+    },
     // `canCancel` no gate: o GET tambem exige `order.item.cancel`, e sem
     // isto a tela pedia a lista, recebia 403 e mostrava "nao foi possivel
     // carregar os motivos" com um "Tentar de novo" que nunca funcionaria.
@@ -257,8 +302,8 @@ export function OrderDetailPanel({
   const isScheduled = schedule?.orderTiming === "SCHEDULED";
   const preparationNotDue = Boolean(
     isScheduled &&
-      schedule?.preparationStartAt &&
-      Date.parse(schedule.preparationStartAt) > nowTs,
+    schedule?.preparationStartAt &&
+    Date.parse(schedule.preparationStartAt) > nowTs,
   );
 
   const dispute = logistics?.dispute ?? null;
@@ -277,7 +322,9 @@ export function OrderDetailPanel({
   const benefits = logistics?.benefits ?? [];
   const customerDocument = logistics?.customerDocument ?? null;
   const hasChannelPayment =
-    paymentMethods.length > 0 || benefits.length > 0 || customerDocument !== null;
+    paymentMethods.length > 0 ||
+    benefits.length > 0 ||
+    customerDocument !== null;
 
   // Relogio de 1s SO enquanto ha prazo correndo (disputa ou agendado) — e o
   // que anima o contador regressivo sem custar um re-render por segundo em
@@ -297,7 +344,12 @@ export function OrderDetailPanel({
     }: {
       disputeId: string;
       response: ChannelDisputeResponse;
-    }) => api.respondChannelDispute(token as string, disputeId, response),
+    }) => {
+      if (!channelCommandAuthorityKnown) {
+        throw new Error("REMOTE_AUTHORITY_UNKNOWN");
+      }
+      return api.respondChannelDispute(token as string, disputeId, response);
+    },
     onSuccess: () => {
       // Pos-resposta o backend grava status/respondedBy — a logistica e a
       // lista de disputas da central precisam refletir na hora.
@@ -312,6 +364,7 @@ export function OrderDetailPanel({
 
   function respondDispute(response: ChannelDisputeResponse) {
     if (!dispute || disputeExpired) return;
+    if (!channelCommandAuthorityKnown) return;
     disputeRespond.mutate({ disputeId: dispute.disputeId, response });
   }
 
@@ -342,8 +395,12 @@ export function OrderDetailPanel({
   );
 
   const readyNotify = useMutation({
-    mutationFn: () =>
-      api.notifyChannelOrderReady(token as string, orderId as string),
+    mutationFn: () => {
+      if (!channelCommandAuthorityKnown) {
+        throw new Error("REMOTE_AUTHORITY_UNKNOWN");
+      }
+      return api.notifyChannelOrderReady(token as string, orderId as string);
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["channel-orders"] });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -357,8 +414,12 @@ export function OrderDetailPanel({
   const trackingAvailable = logistics?.trackingAvailable === true;
   const trackingQuery = useQuery({
     queryKey: ["channel-orders", "tracking", orderId],
-    queryFn: () =>
-      api.fetchChannelOrderTracking(token as string, orderId as string),
+    queryFn: () => {
+      if (!channelCommandAuthorityKnown) {
+        throw new Error("REMOTE_AUTHORITY_UNKNOWN");
+      }
+      return api.fetchChannelOrderTracking(token as string, orderId as string);
+    },
     enabled:
       Boolean(token && orderId && trackingRequested) &&
       logistics?.deliveredBy === "IFOOD" &&
@@ -429,6 +490,7 @@ export function OrderDetailPanel({
   // A decisao so existe enquanto o pedido esta parado esperando: depois de
   // aceito ou recusado, mostrar os botoes convidaria a um segundo efeito.
   const awaitingReview =
+    channelCommandAuthorityKnown &&
     canReview &&
     Boolean(order.origin) &&
     order.origin !== "INTERNAL" &&
@@ -443,6 +505,7 @@ export function OrderDetailPanel({
     // passe e a cozinha, e `order.send_to_kitchen` e a permissao que ACEITA
     // pedido de canal — o papel 'Cozinha' nunca a teve e por isso o sinal
     // obrigatorio de TAKEOUT nao tinha dono nenhum.
+    channelCommandAuthorityKnown &&
     canSignalReady &&
     order.origin === "IFOOD" &&
     order.status !== "DRAFT" &&
@@ -451,6 +514,7 @@ export function OrderDetailPanel({
     !preparationNotDue;
 
   async function confirmRejection() {
+    if (!channelCommandAuthorityKnown) return;
     // Recusa de pedido do iFood EXIGE um codigo da lista dinamica do parceiro
     // (recusar la e requestCancellation); o texto livre e detalhe opcional.
     // Sem vinculo com codigos (link publico), o motivo livre continua bastando.
@@ -460,8 +524,9 @@ export function OrderDetailPanel({
       );
       if (!chosen) return;
       const detail = rejectDetail.trim();
-      const reasonText = (detail.length >= 3 ? detail : chosen.description)
-        .slice(0, 200);
+      const reasonText = (
+        detail.length >= 3 ? detail : chosen.description
+      ).slice(0, 200);
       const done = await onReject(reasonText, chosen.code);
       if (!done) return;
     } else {
@@ -476,6 +541,7 @@ export function OrderDetailPanel({
   }
 
   async function confirmCancellation() {
+    if (!channelCommandAuthorityKnown) return;
     if (reason.trim().length < 3) return;
     const cancelled = await onCancel(reason.trim());
     if (!cancelled) return;
@@ -521,13 +587,15 @@ export function OrderDetailPanel({
               <Handshake size={13} />
               {t("orders.channelDispute.title")}
             </span>
-            {disputeExpiresMs !== null && !disputeExpired && !disputeAnswered && (
-              <strong className="channel-dispute-countdown">
-                {t("orders.channelDispute.deadline", {
-                  time: disputeCountdown(disputeExpiresMs, nowTs),
-                })}
-              </strong>
-            )}
+            {disputeExpiresMs !== null &&
+              !disputeExpired &&
+              !disputeAnswered && (
+                <strong className="channel-dispute-countdown">
+                  {t("orders.channelDispute.deadline", {
+                    time: disputeCountdown(disputeExpiresMs, nowTs),
+                  })}
+                </strong>
+              )}
           </header>
           <p className="channel-dispute-scenario">
             {disputeScenarioLabel(t, dispute.scenario)}
@@ -543,13 +611,20 @@ export function OrderDetailPanel({
           ) : (
             <>
               {!canCancel ? (
+                <p className="channel-review-locked" role="status">
+                  {t("orders.channelDispute.locked")}
+                </p>
+              ) : !channelCommandAuthorityKnown ? (
                 /* Responder disputa mexe em dinheiro no parceiro e exige
                    `order.item.cancel`. Sem a permissao a tela mostra o prazo
                    (a informacao continua sendo dele) e diz QUEM resolve — tres
                    botoes que sempre devolvem 403 com contagem regressiva sao
                    piores que nenhum botao. */
                 <p className="channel-review-locked" role="status">
-                  {t("orders.channelDispute.locked")}
+                  {t("remoteData.authorityRequired", {
+                    defaultValue:
+                      "Atualize os dados antes de responder esta disputa.",
+                  })}
                 </p>
               ) : disputeMode === null ? (
                 <div className="channel-dispute-actions">
@@ -647,7 +722,9 @@ export function OrderDetailPanel({
                     />
                     <button
                       className="ros-button is-primary"
-                      disabled={refundCents === null || disputeRespond.isPending}
+                      disabled={
+                        refundCents === null || disputeRespond.isPending
+                      }
                       onClick={() =>
                         refundCents !== null &&
                         respondDispute({
@@ -903,15 +980,18 @@ export function OrderDetailPanel({
                 <button
                   className="ros-button is-ghost"
                   onClick={() => setShowReject(true)}
-                  disabled={reviewing}
+                  disabled={reviewing || !channelCommandAuthorityKnown}
                 >
                   {t("orders.review.reject")}
                 </button>
               )}
               <button
                 className="ros-button is-primary"
-                onClick={() => void onAccept()}
-                disabled={reviewing}
+                onClick={() => {
+                  if (!channelCommandAuthorityKnown) return;
+                  void onAccept();
+                }}
+                disabled={reviewing || !channelCommandAuthorityKnown}
               >
                 {reviewing
                   ? t("orders.review.accepting")
@@ -1010,7 +1090,10 @@ export function OrderDetailPanel({
             </div>
           ))}
           {benefits.map((benefit, index) => (
-            <div key={`benefit-${index}`} className="channel-payment-row is-benefit">
+            <div
+              key={`benefit-${index}`}
+              className="channel-payment-row is-benefit"
+            >
               <span>
                 {benefit.sponsor === "IFOOD"
                   ? t("orders.channelPayment.benefitIfood")
@@ -1036,343 +1119,386 @@ export function OrderDetailPanel({
       )}
 
       {isChannelOrder && (
-        <section className="order-detail-section channel-logistics">
-          <header>
-            <strong>{t("orders.channelLogistics.title")}</strong>
-          </header>
-          {logisticsQuery.isLoading ? (
-            <p className="channel-logistics-hint">
-              {t("orders.channelLogistics.loading")}
-            </p>
-          ) : logisticsQuery.isError ? (
-            <p className="channel-logistics-hint">
-              {t("orders.channelLogistics.loadError")}
-            </p>
-          ) : logistics ? (
-            <>
-              {/* O codigo NUNCA vira texto corrido de status: fica num <code>
+        <RemoteDataBoundary
+          state={logisticsState}
+          updatedAt={logisticsQuery.dataUpdatedAt}
+          surface="order-logistics"
+          onRetry={() => logisticsQuery.refetch()}
+          blockInteractionWhenStale
+          empty={
+            <section className="order-detail-section channel-logistics">
+              <header>
+                <strong>{t("orders.channelLogistics.title")}</strong>
+              </header>
+              <p className="channel-logistics-hint">
+                {t("orders.channelLogistics.empty", {
+                  defaultValue:
+                    "Nenhum dado logístico foi confirmado para este pedido.",
+                })}
+              </p>
+            </section>
+          }
+        >
+          <section className="order-detail-section channel-logistics">
+            <header>
+              <strong>{t("orders.channelLogistics.title")}</strong>
+            </header>
+            {logistics ? (
+              <>
+                {/* O codigo NUNCA vira texto corrido de status: fica num <code>
                   monospace com user-select:all — quem confere seleciona com um
                   clique e compara digito a digito. Sem assumir comprimento. */}
-              {logistics.pickupCode !== null && (
-                <div className="channel-logistics-code">
-                  <span>{t("orders.channelLogistics.pickupCodeLabel")}</span>
-                  <code className="channel-pickup-code">
-                    {logistics.pickupCode}
-                  </code>
-                  <small>{t("orders.channelLogistics.pickupCodeHint")}</small>
-                </div>
-              )}
-              {logistics.customerPhoneLocalizer !== null && (
-                <div className="channel-logistics-code">
-                  <span>{t("orders.channelLogistics.localizerLabel")}</span>
-                  <code className="channel-pickup-code">
-                    {logistics.customerPhoneLocalizer}
-                  </code>
-                  <small>{t("orders.channelLogistics.localizerHint")}</small>
-                </div>
-              )}
+                {logistics.pickupCode !== null && (
+                  <div className="channel-logistics-code">
+                    <span>{t("orders.channelLogistics.pickupCodeLabel")}</span>
+                    <code className="channel-pickup-code">
+                      {logistics.pickupCode}
+                    </code>
+                    <small>{t("orders.channelLogistics.pickupCodeHint")}</small>
+                  </div>
+                )}
+                {logistics.customerPhoneLocalizer !== null && (
+                  <div className="channel-logistics-code">
+                    <span>{t("orders.channelLogistics.localizerLabel")}</span>
+                    <code className="channel-pickup-code">
+                      {logistics.customerPhoneLocalizer}
+                    </code>
+                    <small>{t("orders.channelLogistics.localizerHint")}</small>
+                  </div>
+                )}
 
-              {logistics.courier && (
-                <div className="channel-courier">
-                  {logistics.courier.photoUrl ? (
-                    <img
-                      className="channel-courier-photo"
-                      src={logistics.courier.photoUrl}
-                      alt=""
-                    />
-                  ) : (
-                    <span className="channel-courier-avatar" aria-hidden="true">
-                      {(logistics.courier.name ?? "")
-                        .trim()
-                        .charAt(0)
-                        .toUpperCase() || "?"}
-                    </span>
-                  )}
-                  <div>
-                    <strong>
-                      {logistics.courier.name ??
-                        t("orders.channelLogistics.courierFallback")}
-                    </strong>
-                    {courierVehicleLabel(t, logistics.courier.vehicleType) && (
-                      <span>
-                        {courierVehicleLabel(t, logistics.courier.vehicleType)}
+                {logistics.courier && (
+                  <div className="channel-courier">
+                    {logistics.courier.photoUrl ? (
+                      <img
+                        className="channel-courier-photo"
+                        src={logistics.courier.photoUrl}
+                        alt=""
+                      />
+                    ) : (
+                      <span
+                        className="channel-courier-avatar"
+                        aria-hidden="true"
+                      >
+                        {(logistics.courier.name ?? "")
+                          .trim()
+                          .charAt(0)
+                          .toUpperCase() || "?"}
                       </span>
                     )}
+                    <div>
+                      <strong>
+                        {logistics.courier.name ??
+                          t("orders.channelLogistics.courierFallback")}
+                      </strong>
+                      {courierVehicleLabel(
+                        t,
+                        logistics.courier.vehicleType,
+                      ) && (
+                        <span>
+                          {courierVehicleLabel(
+                            t,
+                            logistics.courier.vehicleType,
+                          )}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {logistics.timeline.length > 0 && (
-                <ol className="channel-logistics-timeline">
-                  {logistics.timeline.map((event, index) => (
-                    <li key={`${event.fullCode}-${event.at}-${index}`}>
-                      <span>{formatOrderTime(event.at)}</span>
-                      <strong>{logisticsEventLabel(t, event.fullCode)}</strong>
-                    </li>
-                  ))}
-                </ol>
-              )}
+                {logistics.timeline.length > 0 && (
+                  <ol className="channel-logistics-timeline">
+                    {logistics.timeline.map((event, index) => (
+                      <li key={`${event.fullCode}-${event.at}-${index}`}>
+                        <span>{formatOrderTime(event.at)}</span>
+                        <strong>
+                          {logisticsEventLabel(t, event.fullCode)}
+                        </strong>
+                      </li>
+                    ))}
+                  </ol>
+                )}
 
-              {logistics.pickupCode !== null && (
-                <div className="channel-code-check">
-                  {showPickupCheck ? (
-                    <>
-                      <label htmlFor="channel-pickup-check-input">
-                        {t("orders.channelLogistics.pickupCheckLabel")}
-                      </label>
-                      <div className="channel-code-check-row">
-                        {/* Sem assumir formato NEM comprimento: o contrato do
+                {logistics.pickupCode !== null && (
+                  <div className="channel-code-check">
+                    {showPickupCheck ? (
+                      <>
+                        <label htmlFor="channel-pickup-check-input">
+                          {t("orders.channelLogistics.pickupCheckLabel")}
+                        </label>
+                        <div className="channel-code-check-row">
+                          {/* Sem assumir formato NEM comprimento: o contrato do
                             parceiro manda nao assumir tamanho (o DTO aceita
                             1-32), e um codigo com letra ou 7+ digitos precisa
                             ser conferivel — filtrar digitos aqui bloquearia a
                             coleta exatamente no caso que o backend suporta. */}
-                        <input
-                          id="channel-pickup-check-input"
-                          maxLength={32}
-                          value={pickupInput}
-                          autoFocus
-                          onChange={(event) => {
-                            setPickupInput(event.target.value);
-                            resetPickupCheck();
-                          }}
-                        />
-                        <button
-                          className="ros-button is-primary"
-                          disabled={
-                            pickupInput.trim().length === 0 ||
-                            pickupCheck.isPending
-                          }
-                          onClick={() =>
-                            pickupCheck.mutate(pickupInput.trim())
-                          }
-                        >
-                          {pickupCheck.isPending
-                            ? t("orders.channelLogistics.checking")
-                            : t("orders.channelLogistics.checkAction")}
-                        </button>
-                        <button
-                          className="ros-button is-ghost"
-                          onClick={() => {
-                            setShowPickupCheck(false);
-                            setPickupInput("");
-                            resetPickupCheck();
-                          }}
-                        >
-                          {t("common.back")}
-                        </button>
-                      </div>
-                      {pickupCheck.data && (
-                        <p
-                          className={`channel-code-result ${
-                            pickupCheck.data.valid ? "is-valid" : "is-invalid"
-                          }`}
-                          role="status"
-                        >
-                          {pickupCheck.data.valid
-                            ? t("orders.channelLogistics.pickupValid")
-                            : t("orders.channelLogistics.pickupInvalid")}{" "}
-                          {pickupCheck.data.source === "PARTNER"
-                            ? t("orders.channelLogistics.sourcePartner")
-                            : t("orders.channelLogistics.sourceLocal")}
-                        </p>
-                      )}
-                      {pickupCheck.isError && (
-                        <p
-                          className="channel-code-result is-unavailable"
-                          role="status"
-                        >
-                          {t("orders.channelLogistics.checkUnavailable")}
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <button
-                      className="ros-button is-ghost"
-                      onClick={() => setShowPickupCheck(true)}
-                    >
-                      {t("orders.channelLogistics.checkPickup")}
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Confirmacao de entrega e da ENTREGA PROPRIA: com logistica do
-                  iFood quem conclui e o parceiro, e oferecer o botao aqui
-                  concluiria o pedido de outra operacao. */}
-              {logistics.deliveredBy === "MERCHANT" && (
-                <div className="channel-code-check">
-                  {showDropConfirm ? (
-                    <>
-                      <label htmlFor="channel-drop-confirm-input">
-                        {t("orders.channelLogistics.dropConfirmLabel")}
-                      </label>
-                      <div className="channel-code-check-row">
-                        {/* Mesma regra do codigo de coleta: sem assumir
-                            formato nem comprimento (DTO aceita 1-32). */}
-                        <input
-                          id="channel-drop-confirm-input"
-                          maxLength={32}
-                          value={dropInput}
-                          autoFocus
-                          onChange={(event) => {
-                            setDropInput(event.target.value);
-                            resetDropVerify();
-                          }}
-                        />
-                        <button
-                          className="ros-button is-primary"
-                          disabled={
-                            dropInput.trim().length === 0 ||
-                            dropVerify.isPending
-                          }
-                          onClick={() => dropVerify.mutate(dropInput.trim())}
-                        >
-                          {dropVerify.isPending
-                            ? t("orders.channelLogistics.confirming")
-                            : t("orders.channelLogistics.confirmAction")}
-                        </button>
-                        <button
-                          className="ros-button is-ghost"
-                          onClick={() => {
-                            setShowDropConfirm(false);
-                            setDropInput("");
-                            resetDropVerify();
-                          }}
-                        >
-                          {t("common.back")}
-                        </button>
-                      </div>
-                      {dropVerify.data &&
-                        (dropVerify.data.valid ? (
+                          <input
+                            id="channel-pickup-check-input"
+                            maxLength={32}
+                            value={pickupInput}
+                            autoFocus
+                            onChange={(event) => {
+                              setPickupInput(event.target.value);
+                              resetPickupCheck();
+                            }}
+                          />
+                          <button
+                            className="ros-button is-primary"
+                            disabled={
+                              !channelCommandAuthorityKnown ||
+                              pickupInput.trim().length === 0 ||
+                              pickupCheck.isPending
+                            }
+                            onClick={() => {
+                              if (!channelCommandAuthorityKnown) return;
+                              pickupCheck.mutate(pickupInput.trim());
+                            }}
+                          >
+                            {pickupCheck.isPending
+                              ? t("orders.channelLogistics.checking")
+                              : t("orders.channelLogistics.checkAction")}
+                          </button>
+                          <button
+                            className="ros-button is-ghost"
+                            onClick={() => {
+                              setShowPickupCheck(false);
+                              setPickupInput("");
+                              resetPickupCheck();
+                            }}
+                          >
+                            {t("common.back")}
+                          </button>
+                        </div>
+                        {pickupCheck.data && (
                           <p
-                            className="channel-code-result is-valid"
+                            className={`channel-code-result ${
+                              pickupCheck.data.valid ? "is-valid" : "is-invalid"
+                            }`}
                             role="status"
                           >
-                            {t("orders.channelLogistics.dropValid")}
+                            {pickupCheck.data.valid
+                              ? t("orders.channelLogistics.pickupValid")
+                              : t("orders.channelLogistics.pickupInvalid")}{" "}
+                            {pickupCheck.data.source === "PARTNER"
+                              ? t("orders.channelLogistics.sourcePartner")
+                              : t("orders.channelLogistics.sourceLocal")}
                           </p>
-                        ) : dropVerify.data.unavailable ? (
+                        )}
+                        {pickupCheck.isError && (
+                          <p
+                            className="channel-code-result is-unavailable"
+                            role="status"
+                          >
+                            {t("orders.channelLogistics.checkUnavailable")}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <button
+                        className="ros-button is-ghost"
+                        disabled={!channelCommandAuthorityKnown}
+                        onClick={() => setShowPickupCheck(true)}
+                      >
+                        {t("orders.channelLogistics.checkPickup")}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Confirmacao de entrega e da ENTREGA PROPRIA: com logistica do
+                  iFood quem conclui e o parceiro, e oferecer o botao aqui
+                  concluiria o pedido de outra operacao. */}
+                {logistics.deliveredBy === "MERCHANT" && (
+                  <div className="channel-code-check">
+                    {showDropConfirm ? (
+                      <>
+                        <label htmlFor="channel-drop-confirm-input">
+                          {t("orders.channelLogistics.dropConfirmLabel")}
+                        </label>
+                        <div className="channel-code-check-row">
+                          {/* Mesma regra do codigo de coleta: sem assumir
+                            formato nem comprimento (DTO aceita 1-32). */}
+                          <input
+                            id="channel-drop-confirm-input"
+                            maxLength={32}
+                            value={dropInput}
+                            autoFocus
+                            onChange={(event) => {
+                              setDropInput(event.target.value);
+                              resetDropVerify();
+                            }}
+                          />
+                          <button
+                            className="ros-button is-primary"
+                            disabled={
+                              !channelCommandAuthorityKnown ||
+                              dropInput.trim().length === 0 ||
+                              dropVerify.isPending
+                            }
+                            onClick={() => {
+                              if (!channelCommandAuthorityKnown) return;
+                              dropVerify.mutate(dropInput.trim());
+                            }}
+                          >
+                            {dropVerify.isPending
+                              ? t("orders.channelLogistics.confirming")
+                              : t("orders.channelLogistics.confirmAction")}
+                          </button>
+                          <button
+                            className="ros-button is-ghost"
+                            onClick={() => {
+                              setShowDropConfirm(false);
+                              setDropInput("");
+                              resetDropVerify();
+                            }}
+                          >
+                            {t("common.back")}
+                          </button>
+                        </div>
+                        {dropVerify.data &&
+                          (dropVerify.data.valid ? (
+                            <p
+                              className="channel-code-result is-valid"
+                              role="status"
+                            >
+                              {t("orders.channelLogistics.dropValid")}
+                            </p>
+                          ) : dropVerify.data.unavailable ? (
+                            <p
+                              className="channel-code-result is-unavailable"
+                              role="status"
+                            >
+                              {t("orders.channelLogistics.dropUnavailable")}
+                            </p>
+                          ) : (
+                            <p
+                              className="channel-code-result is-invalid"
+                              role="status"
+                            >
+                              {t("orders.channelLogistics.dropInvalid")}
+                            </p>
+                          ))}
+                        {dropVerify.isError && (
                           <p
                             className="channel-code-result is-unavailable"
                             role="status"
                           >
                             {t("orders.channelLogistics.dropUnavailable")}
                           </p>
-                        ) : (
-                          <p
-                            className="channel-code-result is-invalid"
-                            role="status"
-                          >
-                            {t("orders.channelLogistics.dropInvalid")}
-                          </p>
-                        ))}
-                      {dropVerify.isError && (
-                        <p
-                          className="channel-code-result is-unavailable"
-                          role="status"
-                        >
-                          {t("orders.channelLogistics.dropUnavailable")}
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <button
-                      className="ros-button is-ghost"
-                      onClick={() => setShowDropConfirm(true)}
-                    >
-                      {t("orders.channelLogistics.confirmDelivery")}
-                    </button>
-                  )}
-                </div>
-              )}
+                        )}
+                      </>
+                    ) : (
+                      <button
+                        className="ros-button is-ghost"
+                        disabled={!channelCommandAuthorityKnown}
+                        onClick={() => setShowDropConfirm(true)}
+                      >
+                        {t("orders.channelLogistics.confirmDelivery")}
+                      </button>
+                    )}
+                  </div>
+                )}
 
-              {/* So logistica do IFOOD tem tracking — e so DEPOIS da alocacao
+                {/* So logistica do IFOOD tem tracking — e so DEPOIS da alocacao
                   (`trackingAvailable`, calculado pelo backend a partir do
                   ASSIGN_DRIVER na timeline). Antes disso o botao fica
                   desabilitado com o motivo dito: chamar o endpoint sem
                   entregador so queimaria o rate limit para ouvir 404. */}
-              {logistics.deliveredBy === "IFOOD" && (
-                <div className="channel-tracking">
-                  <button
-                    className="ros-button is-ghost"
-                    disabled={trackingQuery.isFetching || !trackingAvailable}
-                    onClick={() => {
-                      if (trackingRequested) void trackingQuery.refetch();
-                      else setTrackingRequested(true);
-                    }}
-                  >
-                    <MapPin size={15} />
-                    {trackingQuery.isFetching
-                      ? t("orders.channelLogistics.trackingLoading")
-                      : t("orders.channelLogistics.trackingButton")}
-                  </button>
-                  {!trackingAvailable && (
-                    <p
-                      className="channel-code-result is-unavailable"
-                      role="status"
+                {logistics.deliveredBy === "IFOOD" && (
+                  <div className="channel-tracking">
+                    <button
+                      className="ros-button is-ghost"
+                      disabled={trackingQuery.isFetching || !trackingAvailable}
+                      onClick={() => {
+                        if (!channelCommandAuthorityKnown) return;
+                        if (trackingRequested) void trackingQuery.refetch();
+                        else setTrackingRequested(true);
+                      }}
                     >
-                      {t("orders.channelLogistics.trackingNotAllocated")}
-                    </p>
-                  )}
-                  {trackingRequested &&
-                    tracking &&
-                    (tracking.unavailable ? (
+                      <MapPin size={15} />
+                      {trackingQuery.isFetching
+                        ? t("orders.channelLogistics.trackingLoading")
+                        : t("orders.channelLogistics.trackingButton")}
+                    </button>
+                    {!trackingAvailable && (
                       <p
                         className="channel-code-result is-unavailable"
                         role="status"
                       >
-                        {tracking.reason === "NOT_ALLOCATED"
-                          ? t("orders.channelLogistics.trackingNotAllocated")
-                          : tracking.reason === "NOT_IFOOD_LOGISTICS"
-                            ? t("orders.channelLogistics.trackingNotIfood")
-                            : t("orders.channelLogistics.trackingError")}
+                        {t("orders.channelLogistics.trackingNotAllocated")}
                       </p>
-                    ) : typeof tracking.latitude === "number" &&
-                      typeof tracking.longitude === "number" ? (
-                      <div className="channel-tracking-position" role="status">
-                        <strong>
-                          {t("orders.channelLogistics.trackingPosition", {
-                            latitude: tracking.latitude.toFixed(5),
-                            longitude: tracking.longitude.toFixed(5),
-                          })}
-                        </strong>
-                        {tracking.expectedDelivery && (
-                          <span>
-                            {t("orders.channelLogistics.trackingEta", {
-                              time: formatOrderTime(tracking.expectedDelivery),
+                    )}
+                    {trackingRequested &&
+                      tracking &&
+                      (tracking.unavailable ? (
+                        <p
+                          className="channel-code-result is-unavailable"
+                          role="status"
+                        >
+                          {tracking.reason === "NOT_ALLOCATED"
+                            ? t("orders.channelLogistics.trackingNotAllocated")
+                            : tracking.reason === "NOT_IFOOD_LOGISTICS"
+                              ? t("orders.channelLogistics.trackingNotIfood")
+                              : t("orders.channelLogistics.trackingError")}
+                        </p>
+                      ) : typeof tracking.latitude === "number" &&
+                        typeof tracking.longitude === "number" ? (
+                        <div
+                          className="channel-tracking-position"
+                          role="status"
+                        >
+                          <strong>
+                            {t("orders.channelLogistics.trackingPosition", {
+                              latitude: tracking.latitude.toFixed(5),
+                              longitude: tracking.longitude.toFixed(5),
                             })}
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      /* 2xx sem coordenada utilizavel (sandbox manda 0,0; o
+                          </strong>
+                          {tracking.expectedDelivery && (
+                            <span>
+                              {t("orders.channelLogistics.trackingEta", {
+                                time: formatOrderTime(
+                                  tracking.expectedDelivery,
+                                ),
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        /* 2xx sem coordenada utilizavel (sandbox manda 0,0; o
                          adapter zera para null): posicao ausente e estado, e
                          null.toFixed derrubaria o painel inteiro. */
-                      <div className="channel-tracking-position" role="status">
-                        <strong>
-                          {t("orders.channelLogistics.trackingNoPosition")}
-                        </strong>
-                        {tracking.expectedDelivery && (
-                          <span>
-                            {t("orders.channelLogistics.trackingEta", {
-                              time: formatOrderTime(tracking.expectedDelivery),
-                            })}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  {trackingRequested && trackingQuery.isError && (
-                    <p
-                      className="channel-code-result is-unavailable"
-                      role="status"
-                    >
-                      {t("orders.channelLogistics.trackingError")}
-                    </p>
-                  )}
-                </div>
-              )}
-            </>
-          ) : null}
-        </section>
+                        <div
+                          className="channel-tracking-position"
+                          role="status"
+                        >
+                          <strong>
+                            {t("orders.channelLogistics.trackingNoPosition")}
+                          </strong>
+                          {tracking.expectedDelivery && (
+                            <span>
+                              {t("orders.channelLogistics.trackingEta", {
+                                time: formatOrderTime(
+                                  tracking.expectedDelivery,
+                                ),
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    {trackingRequested && trackingQuery.isError && (
+                      <p
+                        className="channel-code-result is-unavailable"
+                        role="status"
+                      >
+                        {t("orders.channelLogistics.trackingError")}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : null}
+          </section>
+        </RemoteDataBoundary>
       )}
 
       <section className="order-detail-section">
@@ -1430,7 +1556,10 @@ export function OrderDetailPanel({
           <button
             className="ros-button is-primary"
             disabled={readyNotify.isPending || readyNotify.isSuccess}
-            onClick={() => readyNotify.mutate()}
+            onClick={() => {
+              if (!channelCommandAuthorityKnown) return;
+              readyNotify.mutate();
+            }}
           >
             <BellRing size={15} />
             {readyNotify.isPending
@@ -1472,14 +1601,16 @@ export function OrderDetailPanel({
             {t("orders.detail.viewBill")}
           </button>
         )}
-        {order.status === "DRAFT" && canCancel && (
-          <button
-            className="is-danger"
-            onClick={() => setShowCancel((current) => !current)}
-          >
-            {t("orders.detail.cancelOrder")}
-          </button>
-        )}
+        {order.status === "DRAFT" &&
+          canCancel &&
+          channelCommandAuthorityKnown && (
+            <button
+              className="is-danger"
+              onClick={() => setShowCancel((current) => !current)}
+            >
+              {t("orders.detail.cancelOrder")}
+            </button>
+          )}
       </footer>
 
       {showCancel && (

@@ -20,13 +20,7 @@ import {
   Wifi,
   WifiOff,
 } from "lucide-react";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import {
@@ -58,6 +52,15 @@ import {
 } from "./alerts-control";
 import { moduleLabel, severityLabel } from "./alerts.utils";
 import "./alerts-control.css";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../remote-data/RemoteDataBoundary";
+import {
+  deriveRemoteDataState,
+  isRemoteAuthorityKnown,
+  oldestRemoteUpdate,
+} from "../../lib/remote-data-state";
 
 type Props = {
   token: string | null;
@@ -65,14 +68,14 @@ type Props = {
   canManage: boolean;
   focusedAlertId?: string | null;
   onNavigate: (target: OperationalAlertTarget) => void;
+  onRemoteStateChange?: (
+    state: ReturnType<typeof deriveRemoteDataState>,
+    updatedAt: number,
+  ) => void;
 };
 
 type QueueFilter =
-  | "all"
-  | "assigned_me"
-  | "unacknowledged"
-  | "snoozed"
-  | "resolved_today";
+  "all" | "assigned_me" | "unacknowledged" | "snoozed" | "resolved_today";
 
 const ALL_MODULES: AlertModule[] = [
   "KITCHEN",
@@ -119,10 +122,12 @@ export function AlertsCenter({
   canManage,
   focusedAlertId,
   onNavigate,
+  onRemoteStateChange,
 }: Props) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const { connected } = useRealtime();
+  const online = useOnlineStatus();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -149,6 +154,7 @@ export function AlertsCenter({
     queryFn: () => api.operationalAlerts(token as string, {}),
     enabled: Boolean(token && canView),
     refetchInterval: connected ? false : 20_000,
+    placeholderData: (previous) => previous,
   });
 
   const resolvedQuery = useQuery({
@@ -157,6 +163,7 @@ export function AlertsCenter({
       api.operationalAlerts(token as string, { status: "RESOLVED" }),
     enabled: Boolean(token && canView),
     refetchInterval: connected ? false : 60_000,
+    placeholderData: (previous) => previous,
   });
 
   const shiftQuery = useQuery({
@@ -180,6 +187,23 @@ export function AlertsCenter({
       (resolvedQuery.data ?? []).filter((alert) => isToday(alert.resolvedAt)),
     [resolvedQuery.data],
   );
+  // Turno e lista de responsáveis são contexto auxiliar. Um 403 nesses
+  // endpoints não pode esconder a fila que `alert.view` autorizou.
+  const alertsSignals = [activeQuery, resolvedQuery];
+  const alertsHasData =
+    activeQuery.data !== undefined && resolvedQuery.data !== undefined;
+  const alertsState = deriveRemoteDataState({
+    signals: alertsSignals,
+    hasData: alertsHasData,
+    isEmpty: alertsHasData && active.length === 0 && resolvedToday.length === 0,
+    online,
+  });
+  const alertAuthorityKnown = isRemoteAuthorityKnown(alertsState);
+  const alertsUpdatedAt = oldestRemoteUpdate(alertsSignals);
+
+  useEffect(() => {
+    onRemoteStateChange?.(alertsState, alertsUpdatedAt);
+  }, [alertsState, alertsUpdatedAt, onRemoteStateChange]);
 
   // Sinaliza discretamente a chegada de novo alerta (uma única onda).
   const [flash, setFlash] = useState(false);
@@ -189,7 +213,8 @@ export function AlertsCenter({
       .sort()
       .join(",");
     if (lastEventRef.current && signature !== lastEventRef.current) {
-      const grew = active.length > lastEventRef.current.split(",").filter(Boolean).length;
+      const grew =
+        active.length > lastEventRef.current.split(",").filter(Boolean).length;
       if (grew) {
         setFlash(true);
         const timer = window.setTimeout(() => setFlash(false), 1000);
@@ -202,7 +227,9 @@ export function AlertsCenter({
 
   // ----- Estado geral + resumo -----
   const summary = useMemo(() => {
-    const criticalCount = active.filter((a) => a.severity === "CRITICAL").length;
+    const criticalCount = active.filter(
+      (a) => a.severity === "CRITICAL",
+    ).length;
     const warningCount = active.filter((a) => a.severity === "WARNING").length;
     const actionRequiredCount = active.filter(
       (a) => a.status === "OPEN" && !isSnoozed(a) && a.severity !== "INFO",
@@ -237,7 +264,7 @@ export function AlertsCenter({
         : null;
 
   const operationState: OperationState = computeOperationState({
-    connected,
+    connected: connected && alertAuthorityKnown,
     shiftOpen,
     criticalCount: summary.criticalCount,
     warningCount: summary.warningCount,
@@ -258,7 +285,10 @@ export function AlertsCenter({
       )
       .filter((minutes) => minutes >= 0 && minutes <= 24 * 60);
     if (acked.length === 0) return null;
-    return Math.max(0, Math.round(acked.reduce((s, v) => s + v, 0) / acked.length));
+    return Math.max(
+      0,
+      Math.round(acked.reduce((s, v) => s + v, 0) / acked.length),
+    );
   }, [active]);
 
   // ----- Fila filtrada -----
@@ -323,6 +353,15 @@ export function AlertsCenter({
     queryFn: () => api.alertContext(token as string, selectedId as string),
     enabled: Boolean(token && canView && selectedId),
   });
+  const contextState = selectedId
+    ? deriveRemoteDataState({
+        signals: [contextQuery],
+        hasData: contextQuery.data !== undefined,
+        isEmpty: false,
+        online,
+      })
+    : "ready-empty";
+  const contextAuthorityKnown = isRemoteAuthorityKnown(contextState);
 
   useEffect(() => {
     setNoteEditing(false);
@@ -359,7 +398,11 @@ export function AlertsCenter({
             input.assignedTo ?? null,
           );
         case "snooze":
-          return api.snoozeAlert(token as string, input.id, input.until ?? null);
+          return api.snoozeAlert(
+            token as string,
+            input.id,
+            input.until ?? null,
+          );
         case "note":
           return api.noteAlert(token as string, input.id, input.note ?? "");
       }
@@ -419,259 +462,322 @@ export function AlertsCenter({
   ];
 
   function doSnooze(id: string, minutes: number) {
+    if (!alertAuthorityKnown) return;
     const until = new Date(Date.now() + minutes * 60_000).toISOString();
     mutate.mutate({ id, kind: "snooze", until });
   }
 
   return (
     <div className="alerts-tower" data-state={operationState}>
-      {/* ===== Faixa de estado geral ===== */}
-      <header className={`atw-state tone-${operationState}`}>
-        <span className={`atw-state-icon${flash ? " is-flash" : ""}`}>
-          {stateIcon[operationState]}
-        </span>
-        <div className="atw-state-copy">
-          <strong>{t(`alerts.state.${operationState}.title`)}</strong>
-          <span>{t(`alerts.state.${operationState}.body`)}</span>
-        </div>
-        <div className="atw-state-conn" title={connected ? "" : undefined}>
-          {connected ? <Wifi size={13} /> : <WifiOff size={13} />}
-          {connected
-            ? t("alerts.control.live", "Ao vivo")
-            : t("alerts.control.offline", "Offline")}
-        </div>
-      </header>
-
-      {/* ===== Resumo operacional ===== */}
-      <div className="atw-summary" role="status">
-        <span className="atw-metric is-critical">
-          <b>{summary.criticalCount}</b>
-          {t("alerts.summary.critical", "Críticos")}
-        </span>
-        <span className="atw-metric is-action">
-          <b>{summary.actionRequiredCount}</b>
-          {t("alerts.summary.action", "Ação requerida")}
-        </span>
-        <span className="atw-metric is-following">
-          <b>{summary.followingCount}</b>
-          {t("alerts.summary.following", "Em acompanhamento")}
-        </span>
-        <span className="atw-metric is-resolved">
-          <b>{summary.resolvedTodayCount}</b>
-          {t("alerts.summary.resolvedToday", "Resolvidos hoje")}
-        </span>
-        {avgResponseMin !== null && (
-          <span className="atw-metric atw-metric-avg">
-            <Gauge size={13} />
-            {t("alerts.summary.avgResponse", {
-              minutes: avgResponseMin,
-              defaultValue: "Resposta média: {{minutes}}min",
-            })}
+      <RemoteDataBoundary
+        state={alertsState}
+        updatedAt={alertsUpdatedAt}
+        surface="alerts"
+        onRetry={() =>
+          Promise.all([
+            activeQuery.refetch(),
+            resolvedQuery.refetch(),
+            shiftQuery.refetch(),
+          ])
+        }
+      >
+        {/* ===== Faixa de estado geral ===== */}
+        <header className={`atw-state tone-${operationState}`}>
+          <span className={`atw-state-icon${flash ? " is-flash" : ""}`}>
+            {stateIcon[operationState]}
           </span>
-        )}
-        <button
-          type="button"
-          className="atw-refresh"
-          onClick={refresh}
-          title={t("alerts.control.refresh", "Atualizar")}
-        >
-          <Radio size={14} />
-        </button>
-      </div>
+          <div className="atw-state-copy">
+            <strong>{t(`alerts.state.${operationState}.title`)}</strong>
+            <span>{t(`alerts.state.${operationState}.body`)}</span>
+          </div>
+          <div className="atw-state-conn" title={connected ? "" : undefined}>
+            {connected ? <Wifi size={13} /> : <WifiOff size={13} />}
+            {connected
+              ? t("alerts.control.live", "Ao vivo")
+              : t("alerts.control.offline", "Offline")}
+          </div>
+        </header>
 
-      {/* ===== Workspace 3 colunas ===== */}
-      <div className="atw-grid">
-        {/* Coluna 1 — Filtros */}
-        <aside className="atw-filters" aria-label={t("alerts.filters.aria", "Filtros")}>
-          <FilterGroup label={t("alerts.filters.myQueue", "Minha fila")}>
-            {(
-              [
-                ["all", t("alerts.filters.allOpen", "Todas abertas"), active.length],
-                [
-                  "assigned_me",
-                  t("alerts.filters.assignedMe", "Atribuídas a mim"),
-                  active.filter((a) => a.assignedTo === user?.id).length,
-                ],
-                [
-                  "unacknowledged",
-                  t("alerts.filters.unacknowledged", "Não reconhecidas"),
-                  active.filter((a) => a.status === "OPEN").length,
-                ],
-                [
-                  "snoozed",
-                  t("alerts.filters.snoozed", "Adiadas"),
-                  active.filter((a) => isSnoozed(a)).length,
-                ],
-                [
-                  "resolved_today",
-                  t("alerts.filters.resolvedToday", "Resolvidas hoje"),
-                  resolvedToday.length,
-                ],
-              ] as Array<[QueueFilter, string, number]>
-            ).map(([key, label, count]) => (
-              <button
-                key={key}
-                type="button"
-                className={queueFilter === key ? "atw-filter is-active" : "atw-filter"}
-                onClick={() => setQueueFilter(key)}
-                aria-pressed={queueFilter === key}
-              >
-                <span>{label}</span>
-                {count > 0 && <em>{count}</em>}
-              </button>
-            ))}
-          </FilterGroup>
+        {/* ===== Resumo operacional ===== */}
+        <div className="atw-summary" role="status">
+          <span className="atw-metric is-critical">
+            <b>{summary.criticalCount}</b>
+            {t("alerts.summary.critical", "Críticos")}
+          </span>
+          <span className="atw-metric is-action">
+            <b>{summary.actionRequiredCount}</b>
+            {t("alerts.summary.action", "Ação requerida")}
+          </span>
+          <span className="atw-metric is-following">
+            <b>{summary.followingCount}</b>
+            {t("alerts.summary.following", "Em acompanhamento")}
+          </span>
+          <span className="atw-metric is-resolved">
+            <b>{summary.resolvedTodayCount}</b>
+            {t("alerts.summary.resolvedToday", "Resolvidos hoje")}
+          </span>
+          {avgResponseMin !== null && (
+            <span className="atw-metric atw-metric-avg">
+              <Gauge size={13} />
+              {t("alerts.summary.avgResponse", {
+                minutes: avgResponseMin,
+                defaultValue: "Resposta média: {{minutes}}min",
+              })}
+            </span>
+          )}
+          <button
+            type="button"
+            className="atw-refresh"
+            onClick={refresh}
+            title={t("alerts.control.refresh", "Atualizar")}
+          >
+            <Radio size={14} />
+          </button>
+        </div>
 
-          <FilterGroup label={t("alerts.filters.severity", "Severidade")}>
-            {ALL_SEVERITIES.map((sev) => {
-              const count = active.filter((a) => a.severity === sev).length;
-              const on = severityFilter.has(sev);
-              return (
+        {/* ===== Workspace 3 colunas ===== */}
+        <div className="atw-grid">
+          {/* Coluna 1 — Filtros */}
+          <aside
+            className="atw-filters"
+            aria-label={t("alerts.filters.aria", "Filtros")}
+          >
+            <FilterGroup label={t("alerts.filters.myQueue", "Minha fila")}>
+              {(
+                [
+                  [
+                    "all",
+                    t("alerts.filters.allOpen", "Todas abertas"),
+                    active.length,
+                  ],
+                  [
+                    "assigned_me",
+                    t("alerts.filters.assignedMe", "Atribuídas a mim"),
+                    active.filter((a) => a.assignedTo === user?.id).length,
+                  ],
+                  [
+                    "unacknowledged",
+                    t("alerts.filters.unacknowledged", "Não reconhecidas"),
+                    active.filter((a) => a.status === "OPEN").length,
+                  ],
+                  [
+                    "snoozed",
+                    t("alerts.filters.snoozed", "Adiadas"),
+                    active.filter((a) => isSnoozed(a)).length,
+                  ],
+                  [
+                    "resolved_today",
+                    t("alerts.filters.resolvedToday", "Resolvidas hoje"),
+                    resolvedToday.length,
+                  ],
+                ] as Array<[QueueFilter, string, number]>
+              ).map(([key, label, count]) => (
                 <button
-                  key={sev}
+                  key={key}
                   type="button"
-                  className={`atw-filter tone-${sev.toLowerCase()}${on ? " is-active" : ""}`}
-                  onClick={() =>
-                    setSeverityFilter((prev) => toggle(prev, sev))
+                  className={
+                    queueFilter === key ? "atw-filter is-active" : "atw-filter"
                   }
-                  aria-pressed={on}
+                  onClick={() => setQueueFilter(key)}
+                  aria-pressed={queueFilter === key}
                 >
-                  <span>
-                    {severityIcon[sev]} {severityLabel(t, sev)}
-                  </span>
+                  <span>{label}</span>
                   {count > 0 && <em>{count}</em>}
                 </button>
-              );
-            })}
-          </FilterGroup>
+              ))}
+            </FilterGroup>
 
-          <FilterGroup label={t("alerts.filters.modules", "Módulos")}>
-            {ALL_MODULES.map((mod) => {
-              const count = active.filter((a) => a.module === mod).length;
-              if (count === 0 && !moduleFilter.has(mod)) return null;
-              const on = moduleFilter.has(mod);
-              return (
+            <FilterGroup label={t("alerts.filters.severity", "Severidade")}>
+              {ALL_SEVERITIES.map((sev) => {
+                const count = active.filter((a) => a.severity === sev).length;
+                const on = severityFilter.has(sev);
+                return (
+                  <button
+                    key={sev}
+                    type="button"
+                    className={`atw-filter tone-${sev.toLowerCase()}${on ? " is-active" : ""}`}
+                    onClick={() =>
+                      setSeverityFilter((prev) => toggle(prev, sev))
+                    }
+                    aria-pressed={on}
+                  >
+                    <span>
+                      {severityIcon[sev]} {severityLabel(t, sev)}
+                    </span>
+                    {count > 0 && <em>{count}</em>}
+                  </button>
+                );
+              })}
+            </FilterGroup>
+
+            <FilterGroup label={t("alerts.filters.modules", "Módulos")}>
+              {ALL_MODULES.map((mod) => {
+                const count = active.filter((a) => a.module === mod).length;
+                if (count === 0 && !moduleFilter.has(mod)) return null;
+                const on = moduleFilter.has(mod);
+                return (
+                  <button
+                    key={mod}
+                    type="button"
+                    className={on ? "atw-filter is-active" : "atw-filter"}
+                    onClick={() => setModuleFilter((prev) => toggle(prev, mod))}
+                    aria-pressed={on}
+                  >
+                    <span>{moduleLabel(t, mod)}</span>
+                    {count > 0 && <em>{count}</em>}
+                  </button>
+                );
+              })}
+            </FilterGroup>
+
+            <FilterGroup label={t("alerts.filters.assignee", "Responsável")}>
+              {(
+                [
+                  ["all", t("alerts.filters.anyAssignee", "Qualquer")],
+                  [
+                    "unassigned",
+                    t("alerts.filters.unassigned", "Sem responsável"),
+                  ],
+                  ["me", t("alerts.filters.mine", "Eu")],
+                ] as Array<["all" | "unassigned" | "me", string]>
+              ).map(([key, label]) => (
                 <button
-                  key={mod}
+                  key={key}
                   type="button"
-                  className={on ? "atw-filter is-active" : "atw-filter"}
-                  onClick={() => setModuleFilter((prev) => toggle(prev, mod))}
-                  aria-pressed={on}
+                  className={
+                    assigneeFilter === key
+                      ? "atw-filter is-active"
+                      : "atw-filter"
+                  }
+                  onClick={() => setAssigneeFilter(key)}
+                  aria-pressed={assigneeFilter === key}
                 >
-                  <span>{moduleLabel(t, mod)}</span>
-                  {count > 0 && <em>{count}</em>}
+                  <span>{label}</span>
                 </button>
-              );
-            })}
-          </FilterGroup>
+              ))}
+            </FilterGroup>
+          </aside>
 
-          <FilterGroup label={t("alerts.filters.assignee", "Responsável")}>
-            {(
-              [
-                ["all", t("alerts.filters.anyAssignee", "Qualquer")],
-                ["unassigned", t("alerts.filters.unassigned", "Sem responsável")],
-                ["me", t("alerts.filters.mine", "Eu")],
-              ] as Array<["all" | "unassigned" | "me", string]>
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                className={assigneeFilter === key ? "atw-filter is-active" : "atw-filter"}
-                onClick={() => setAssigneeFilter(key)}
-                aria-pressed={assigneeFilter === key}
-              >
-                <span>{label}</span>
-              </button>
-            ))}
-          </FilterGroup>
-        </aside>
-
-        {/* Coluna 2 — Fila operacional */}
-        <section className="atw-queue" aria-label={t("alerts.queue.aria", "Fila operacional")}>
-          {activeQuery.isLoading ? (
-            <QueueSkeleton />
-          ) : queue.length === 0 ? (
-            <EmptyQueue
-              t={t}
-              hasShift={shiftOpen !== false}
-              lastResolved={resolvedToday[0] ?? null}
-              monitored={ALL_MODULES.length}
-            />
-          ) : (
-            queue.map((entry) => (
-              <QueueCard
-                key={entry.key}
-                entry={entry}
+          {/* Coluna 2 — Fila operacional */}
+          <section
+            className="atw-queue"
+            aria-label={t("alerts.queue.aria", "Fila operacional")}
+          >
+            {queue.length === 0 ? (
+              <EmptyQueue
                 t={t}
-                selectedId={selectedId}
-                expanded={expanded.has(entry.key)}
-                onToggleExpand={() =>
-                  setExpanded((prev) => toggle(prev, entry.key))
-                }
-                onSelect={(id) => setSelectedId(id)}
-                nameOf={nameOf}
+                hasShift={shiftOpen !== false}
+                lastResolved={resolvedToday[0] ?? null}
+                monitored={ALL_MODULES.length}
               />
-            ))
-          )}
-        </section>
+            ) : (
+              queue.map((entry) => (
+                <QueueCard
+                  key={entry.key}
+                  entry={entry}
+                  t={t}
+                  selectedId={selectedId}
+                  expanded={expanded.has(entry.key)}
+                  onToggleExpand={() =>
+                    setExpanded((prev) => toggle(prev, entry.key))
+                  }
+                  onSelect={(id) => setSelectedId(id)}
+                  nameOf={nameOf}
+                />
+              ))
+            )}
+          </section>
 
-        {/* Coluna 3 — Contexto e ação */}
-        <section className="atw-context" aria-label={t("alerts.context.aria", "Contexto e ação")}>
-          {!selected ? (
-            <div className="atw-context-empty">
-              <Layers size={22} />
-              <span>{t("alerts.context.pick", "Selecione uma ocorrência.")}</span>
-            </div>
-          ) : (
-            <ContextPanel
-              alert={selected}
-              priority={priorityOf(selected)}
-              context={contextQuery.data ?? null}
-              contextLoading={contextQuery.isLoading}
-              t={t}
-              canManage={canManage}
-              busy={busy}
-              assignableUsers={assignableUsers}
-              nameOf={nameOf}
-              onNavigate={onNavigate}
-              onAck={() => mutate.mutate({ id: selected.id, kind: "ack" })}
-              onResolve={() => mutate.mutate({ id: selected.id, kind: "resolve" })}
-              onAssign={(userId) =>
-                mutate.mutate({ id: selected.id, kind: "assign", assignedTo: userId })
-              }
-              snoozeOpen={snoozeFor === selected.id}
-              onOpenSnooze={() =>
-                setSnoozeFor((cur) => (cur === selected.id ? null : selected.id))
-              }
-              snoozePresets={snoozePresets}
-              onSnooze={(minutes) => doSnooze(selected.id, minutes)}
-              onUnsnooze={() =>
-                mutate.mutate({ id: selected.id, kind: "snooze", until: null })
-              }
-              noteEditing={noteEditing}
-              noteDraft={noteDraft}
-              onNoteDraft={setNoteDraft}
-              onStartNote={() => setNoteEditing(true)}
-              onSaveNote={() =>
-                mutate.mutate({ id: selected.id, kind: "note", note: noteDraft })
-              }
-              ignoreOpen={ignoreFor === selected.id}
-              ignoreReason={ignoreReason}
-              onOpenIgnore={() =>
-                setIgnoreFor((cur) => (cur === selected.id ? null : selected.id))
-              }
-              onIgnoreReason={setIgnoreReason}
-              onConfirmIgnore={() =>
-                mutate.mutate({
-                  id: selected.id,
-                  kind: "dismiss",
-                  reason: ignoreReason.trim() || undefined,
-                })
-              }
-            />
-          )}
-        </section>
-      </div>
+          {/* Coluna 3 — Contexto e ação */}
+          <section
+            className="atw-context"
+            aria-label={t("alerts.context.aria", "Contexto e ação")}
+          >
+            {!selected ? (
+              <div className="atw-context-empty">
+                <Layers size={22} />
+                <span>
+                  {t("alerts.context.pick", "Selecione uma ocorrência.")}
+                </span>
+              </div>
+            ) : (
+              <RemoteDataBoundary
+                state={contextState}
+                updatedAt={contextQuery.dataUpdatedAt}
+                surface="alert-context"
+                onRetry={() => contextQuery.refetch()}
+              >
+                <ContextPanel
+                  alert={selected}
+                  priority={priorityOf(selected)}
+                  context={contextQuery.data ?? null}
+                  contextLoading={contextQuery.isLoading}
+                  t={t}
+                  canManage={
+                    canManage && alertAuthorityKnown && contextAuthorityKnown
+                  }
+                  busy={busy}
+                  assignableUsers={assignableUsers}
+                  nameOf={nameOf}
+                  onNavigate={onNavigate}
+                  onAck={() => mutate.mutate({ id: selected.id, kind: "ack" })}
+                  onResolve={() =>
+                    mutate.mutate({ id: selected.id, kind: "resolve" })
+                  }
+                  onAssign={(userId) =>
+                    mutate.mutate({
+                      id: selected.id,
+                      kind: "assign",
+                      assignedTo: userId,
+                    })
+                  }
+                  snoozeOpen={snoozeFor === selected.id}
+                  onOpenSnooze={() =>
+                    setSnoozeFor((cur) =>
+                      cur === selected.id ? null : selected.id,
+                    )
+                  }
+                  snoozePresets={snoozePresets}
+                  onSnooze={(minutes) => doSnooze(selected.id, minutes)}
+                  onUnsnooze={() =>
+                    mutate.mutate({
+                      id: selected.id,
+                      kind: "snooze",
+                      until: null,
+                    })
+                  }
+                  noteEditing={noteEditing}
+                  noteDraft={noteDraft}
+                  onNoteDraft={setNoteDraft}
+                  onStartNote={() => setNoteEditing(true)}
+                  onSaveNote={() =>
+                    mutate.mutate({
+                      id: selected.id,
+                      kind: "note",
+                      note: noteDraft,
+                    })
+                  }
+                  ignoreOpen={ignoreFor === selected.id}
+                  ignoreReason={ignoreReason}
+                  onOpenIgnore={() =>
+                    setIgnoreFor((cur) =>
+                      cur === selected.id ? null : selected.id,
+                    )
+                  }
+                  onIgnoreReason={setIgnoreReason}
+                  onConfirmIgnore={() =>
+                    mutate.mutate({
+                      id: selected.id,
+                      kind: "dismiss",
+                      reason: ignoreReason.trim() || undefined,
+                    })
+                  }
+                />
+              </RemoteDataBoundary>
+            )}
+          </section>
+        </div>
+      </RemoteDataBoundary>
     </div>
   );
 }
@@ -722,7 +828,11 @@ function QueueCard({
   if (entry.isGroup) {
     return (
       <div className={`atw-card is-group tone-${entry.severity.toLowerCase()}`}>
-        <button type="button" className="atw-card-head" onClick={onToggleExpand}>
+        <button
+          type="button"
+          className="atw-card-head"
+          onClick={onToggleExpand}
+        >
           <span className="atw-card-tags">
             <em className={`atw-tag mod`}>{moduleLabel(t, entry.module)}</em>
             <em className={`atw-tag prio prio-${bucket}`}>
@@ -749,7 +859,11 @@ function QueueCard({
               <button
                 key={a.id}
                 type="button"
-                className={a.id === selectedId ? "atw-group-item is-active" : "atw-group-item"}
+                className={
+                  a.id === selectedId
+                    ? "atw-group-item is-active"
+                    : "atw-group-item"
+                }
                 onClick={() => onSelect(a.id)}
               >
                 <span>{a.message}</span>
@@ -773,7 +887,9 @@ function QueueCard({
     >
       <span className="atw-card-tags">
         <em className="atw-tag mod">{moduleLabel(t, rep.module)}</em>
-        <em className={`atw-tag prio prio-${bucket}`}>{t(bucketLabelKey(bucket))}</em>
+        <em className={`atw-tag prio prio-${bucket}`}>
+          {t(bucketLabelKey(bucket))}
+        </em>
         <em className="atw-card-age">{formatAge(rep.createdAt)}</em>
       </span>
       <strong className="atw-card-title">{rep.title}</strong>
@@ -781,7 +897,10 @@ function QueueCard({
       <span className="atw-card-foot">
         <span>
           {assignee
-            ? t("alerts.card.assignedTo", { name: assignee, defaultValue: "Resp.: {{name}}" })
+            ? t("alerts.card.assignedTo", {
+                name: assignee,
+                defaultValue: "Resp.: {{name}}",
+              })
             : t("alerts.card.unassigned", "Sem responsável")}
         </span>
         {snoozed && (
@@ -847,13 +966,22 @@ function ContextPanel(props: {
   const snoozed = isSnoozed(alert);
   const resolved = alert.status === "RESOLVED" || alert.status === "DISMISSED";
 
-  const history: Array<{ key: string; at: string | null; by?: string | null }> = [
-    { key: "detected", at: alert.createdAt },
-    { key: "acknowledged", at: alert.acknowledgedAt, by: props.nameOf(alert.acknowledgedBy) },
-    { key: "assigned", at: alert.assignedAt, by: props.nameOf(alert.assignedTo) },
-    { key: "snoozed", at: snoozed ? alert.snoozedUntil : null },
-    { key: "resolved", at: alert.resolvedAt },
-  ];
+  const history: Array<{ key: string; at: string | null; by?: string | null }> =
+    [
+      { key: "detected", at: alert.createdAt },
+      {
+        key: "acknowledged",
+        at: alert.acknowledgedAt,
+        by: props.nameOf(alert.acknowledgedBy),
+      },
+      {
+        key: "assigned",
+        at: alert.assignedAt,
+        by: props.nameOf(alert.assignedTo),
+      },
+      { key: "snoozed", at: snoozed ? alert.snoozedUntil : null },
+      { key: "resolved", at: alert.resolvedAt },
+    ];
 
   return (
     <div className="atw-ctx">
@@ -905,7 +1033,9 @@ function ContextPanel(props: {
         <div className="atw-ctx-auto">
           <CheckCircle2 size={15} />
           <div>
-            <strong>{t("alerts.control.autoResolved", "Resolvida automaticamente")}</strong>
+            <strong>
+              {t("alerts.control.autoResolved", "Resolvida automaticamente")}
+            </strong>
             {alert.resolvedReason && <span>{alert.resolvedReason}</span>}
           </div>
         </div>
@@ -925,7 +1055,12 @@ function ContextPanel(props: {
 
       {/* IMPACTO */}
       <Section title={t("alerts.ctx.impact", "Impacto possível")}>
-        <p>{t(`alerts.impact.${alert.module}`, t("alerts.impact.SYSTEM", "Operação"))}</p>
+        <p>
+          {t(
+            `alerts.impact.${alert.module}`,
+            t("alerts.impact.SYSTEM", "Operação"),
+          )}
+        </p>
       </Section>
 
       {/* EVIDÊNCIAS */}
@@ -953,7 +1088,10 @@ function ContextPanel(props: {
             <span>{context?.message ?? target.label}</span>
             <em>
               {t("alerts.confidence.label", "Confiança")}:{" "}
-              {t(`alerts.confidence.${priority.confidence}`, priority.confidence)}
+              {t(
+                `alerts.confidence.${priority.confidence}`,
+                priority.confidence,
+              )}
             </em>
           </div>
         </div>
@@ -968,7 +1106,10 @@ function ContextPanel(props: {
               rows={2}
               maxLength={500}
               onChange={(e) => props.onNoteDraft(e.target.value)}
-              placeholder={t("alerts.ctx.notePlaceholder", "Adicione uma observação…")}
+              placeholder={t(
+                "alerts.ctx.notePlaceholder",
+                "Adicione uma observação…",
+              )}
             />
             <button
               type="button"
@@ -981,12 +1122,19 @@ function ContextPanel(props: {
             </button>
           </div>
         ) : alert.note ? (
-          <p className="atw-note" onClick={canManage ? props.onStartNote : undefined}>
+          <p
+            className="atw-note"
+            onClick={canManage ? props.onStartNote : undefined}
+          >
             {alert.note}
           </p>
         ) : (
           canManage && (
-            <button type="button" className="atw-note-add" onClick={props.onStartNote}>
+            <button
+              type="button"
+              className="atw-note-add"
+              onClick={props.onStartNote}
+            >
               <MessageSquarePlus size={14} />
               {t("alerts.ctx.addNote", "Adicionar observação")}
             </button>
@@ -1035,7 +1183,9 @@ function ContextPanel(props: {
               onChange={(e) => props.onAssign(e.target.value || null)}
               aria-label={t("alerts.actions.assign", "Atribuir")}
             >
-              <option value="">{t("alerts.filters.unassigned", "Sem responsável")}</option>
+              <option value="">
+                {t("alerts.filters.unassigned", "Sem responsável")}
+              </option>
               {props.assignableUsers.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.name}
@@ -1108,7 +1258,10 @@ function ContextPanel(props: {
                   value={props.ignoreReason}
                   rows={2}
                   maxLength={300}
-                  placeholder={t("alerts.actions.ignoreReason", "Motivo (obrigatório para críticos)…")}
+                  placeholder={t(
+                    "alerts.actions.ignoreReason",
+                    "Motivo (obrigatório para críticos)…",
+                  )}
                   onChange={(e) => props.onIgnoreReason(e.target.value)}
                 />
                 <button
@@ -1116,7 +1269,8 @@ function ContextPanel(props: {
                   className="ds-btn ds-btn-danger ds-btn-sm"
                   disabled={
                     busy ||
-                    (alert.severity === "CRITICAL" && !props.ignoreReason.trim())
+                    (alert.severity === "CRITICAL" &&
+                      !props.ignoreReason.trim())
                   }
                   onClick={props.onConfirmIgnore}
                 >
@@ -1179,7 +1333,9 @@ function EmptyQueue({
     <div className="atw-empty">
       <ShieldCheck size={26} />
       <strong>{t("alerts.empty.clearTitle", "Operação sem pendências")}</strong>
-      <span>{t("alerts.empty.clearBody", "Nenhuma situação exige ação agora.")}</span>
+      <span>
+        {t("alerts.empty.clearBody", "Nenhuma situação exige ação agora.")}
+      </span>
       <div className="atw-empty-meta">
         {lastResolved && (
           <span>

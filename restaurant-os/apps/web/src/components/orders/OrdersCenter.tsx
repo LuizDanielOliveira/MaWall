@@ -40,6 +40,15 @@ import {
   pruneAutoPrintDone,
   type ChannelAutoPrintJob,
 } from "../../lib/channel-auto-print";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../remote-data/RemoteDataBoundary";
+import {
+  deriveRemoteDataState,
+  isRemoteAuthorityKnown,
+  oldestRemoteUpdate,
+} from "../../lib/remote-data-state";
 
 const initialFilters: OrdersFilters = {
   status: "ALL",
@@ -244,6 +253,7 @@ export function OrdersCenter({
   onGoToBar,
   onGoToBilling,
   onRefreshOperation,
+  onRemoteStateChange,
 }: {
   token: string | null;
   tables: RestaurantTable[];
@@ -266,9 +276,14 @@ export function OrdersCenter({
   onGoToBar: () => void;
   onGoToBilling: () => void;
   onRefreshOperation: () => Promise<void>;
+  onRemoteStateChange?: (
+    state: ReturnType<typeof deriveRemoteDataState>,
+    updatedAt: number,
+  ) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const online = useOnlineStatus();
   const { can } = usePermissions();
   const canPrintKitchen = can("document.print_kitchen");
   const canPrintBar = can("document.print_bar");
@@ -328,6 +343,7 @@ export function OrdersCenter({
     queryFn: () => api.orders(token as string, listQueryParams),
     enabled: Boolean(token && canView),
     refetchInterval: realtimeActive ? false : 5_000,
+    placeholderData: (previous) => previous,
   });
 
   const summaryQuery = useQuery({
@@ -337,6 +353,7 @@ export function OrdersCenter({
     // `lateCount` changes when the wall clock crosses the SLA even when no
     // order event is emitted. Realtime alone therefore cannot keep it fresh.
     refetchInterval: 30_000,
+    placeholderData: (previous) => previous,
   });
 
   // Auto-print is ticket-root and cursor-drained. Pages remain bounded at 100
@@ -462,6 +479,31 @@ export function OrdersCenter({
   const orders = listQuery.data?.data ?? [];
   const total = listQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 30));
+  const ordersSignals = [listQuery, summaryQuery];
+  const ordersHasData =
+    listQuery.data !== undefined && summaryQuery.data !== undefined;
+  const ordersState = deriveRemoteDataState({
+    signals: ordersSignals,
+    hasData: ordersHasData,
+    isEmpty: ordersHasData && total === 0,
+    online,
+  });
+  const detailState = selectedOrderId
+    ? deriveRemoteDataState({
+        signals: [detailQuery],
+        hasData: detailQuery.data !== undefined,
+        isEmpty: false,
+        online,
+      })
+    : "ready-empty";
+  const orderAuthorityKnown =
+    isRemoteAuthorityKnown(ordersState) &&
+    (!selectedOrderId || isRemoteAuthorityKnown(detailState));
+  const ordersUpdatedAt = oldestRemoteUpdate(ordersSignals);
+
+  useEffect(() => {
+    onRemoteStateChange?.(ordersState, ordersUpdatedAt);
+  }, [ordersState, ordersUpdatedAt, onRemoteStateChange]);
 
   // Uma previa por vez: `documents.print.css` isola UMA `.print-area` por
   // impressao. Duas abertas juntas sairiam sobrepostas no mesmo papel.
@@ -602,6 +644,14 @@ export function OrdersCenter({
 
   async function acceptChannelOrder() {
     if (!token || !selectedOrderId) return false;
+    if (!orderAuthorityKnown) {
+      setMessage(
+        t("remoteData.authorityRequired", {
+          defaultValue: "Atualize os dados antes de alterar este pedido.",
+        }),
+      );
+      return false;
+    }
     setReviewing(true);
     setMessage(null);
     try {
@@ -619,6 +669,14 @@ export function OrdersCenter({
 
   async function rejectChannelOrder(reason: string, cancellationCode?: string) {
     if (!token || !selectedOrderId) return false;
+    if (!orderAuthorityKnown) {
+      setMessage(
+        t("remoteData.authorityRequired", {
+          defaultValue: "Atualize os dados antes de alterar este pedido.",
+        }),
+      );
+      return false;
+    }
     setReviewing(true);
     setMessage(null);
     try {
@@ -639,6 +697,14 @@ export function OrdersCenter({
 
   async function cancelOrder(reason: string) {
     if (!token || !selectedOrderId) return false;
+    if (!orderAuthorityKnown) {
+      setMessage(
+        t("remoteData.authorityRequired", {
+          defaultValue: "Atualize os dados antes de alterar este pedido.",
+        }),
+      );
+      return false;
+    }
 
     setCancelling(true);
     setMessage(null);
@@ -744,6 +810,7 @@ export function OrdersCenter({
           {canCreate && (
             <button
               className="orders-new-delivery"
+              disabled={!isRemoteAuthorityKnown(ordersState)}
               onClick={() => setNewOrderStep("intake")}
             >
               <Plus size={16} /> {t("orders.center.newOrder")}
@@ -862,77 +929,98 @@ export function OrdersCenter({
         />
       )}
 
-      <OrdersToolbar
-        filters={filters}
-        tables={tables}
-        refreshing={listQuery.isFetching}
-        onChange={(next) => setFilters((current) => ({ ...current, ...next }))}
-        onRefresh={() => void refresh()}
-      />
+      <RemoteDataBoundary
+        state={ordersState}
+        updatedAt={ordersUpdatedAt}
+        surface="orders"
+        onRetry={() =>
+          Promise.all([listQuery.refetch(), summaryQuery.refetch()])
+        }
+      >
+        <OrdersToolbar
+          filters={filters}
+          tables={tables}
+          refreshing={listQuery.isFetching}
+          onChange={(next) =>
+            setFilters((current) => ({ ...current, ...next }))
+          }
+          onRefresh={() => void refresh()}
+        />
 
-      <OrdersMetrics summary={summaryQuery.data} now={now} />
+        <OrdersMetrics summary={summaryQuery.data} now={now} />
 
-      <div className="orders-workspace">
-        <div className="orders-list-panel">
-          <div className="orders-list-heading">
-            <strong>{t("orders.center.ordersCount", { count: total })}</strong>
-            <span>
-              {t("orders.center.pageOf", { page, total: totalPages })}
-            </span>
+        <div className="orders-workspace">
+          <div className="orders-list-panel">
+            <div className="orders-list-heading">
+              <strong>
+                {t("orders.center.ordersCount", { count: total })}
+              </strong>
+              <span>
+                {t("orders.center.pageOf", { page, total: totalPages })}
+              </span>
+            </div>
+
+            <OrdersList
+              orders={orders}
+              selectedOrderId={selectedOrderId}
+              now={now}
+              loading={listQuery.isLoading}
+              scheduledByOrderId={scheduledByOrderId}
+              onSelect={(orderId) => {
+                setSelectedOrderId(orderId);
+                setDetailClosed(false);
+              }}
+            />
+
+            {totalPages > 1 && (
+              <div className="orders-pagination">
+                <button
+                  disabled={page <= 1}
+                  onClick={() => setPage((current) => current - 1)}
+                >
+                  {t("orders.center.previous")}
+                </button>
+                <button
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((current) => current + 1)}
+                >
+                  {t("orders.center.next")}
+                </button>
+              </div>
+            )}
           </div>
 
-          <OrdersList
-            orders={orders}
-            selectedOrderId={selectedOrderId}
-            now={now}
-            loading={listQuery.isLoading}
-            scheduledByOrderId={scheduledByOrderId}
-            onSelect={(orderId) => {
-              setSelectedOrderId(orderId);
-              setDetailClosed(false);
-            }}
-          />
-
-          {totalPages > 1 && (
-            <div className="orders-pagination">
-              <button
-                disabled={page <= 1}
-                onClick={() => setPage((current) => current - 1)}
-              >
-                {t("orders.center.previous")}
-              </button>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => setPage((current) => current + 1)}
-              >
-                {t("orders.center.next")}
-              </button>
-            </div>
-          )}
+          <RemoteDataBoundary
+            state={detailState}
+            updatedAt={detailQuery.dataUpdatedAt}
+            surface="order-detail"
+            onRetry={selectedOrderId ? () => detailQuery.refetch() : undefined}
+          >
+            <OrderDetailPanel
+              token={token}
+              order={(detailQuery.data as Order | undefined) ?? null}
+              loading={detailQuery.isLoading}
+              canCancel={canCancel && orderAuthorityKnown}
+              cancelling={cancelling}
+              canReview={canReview && orderAuthorityKnown}
+              canSignalReady={canSignalReady && orderAuthorityKnown}
+              remoteAuthorityKnown={orderAuthorityKnown}
+              reviewing={reviewing}
+              onAccept={acceptChannelOrder}
+              onReject={rejectChannelOrder}
+              onCancel={cancelOrder}
+              onOpenTable={onOpenTable}
+              onGoToKitchen={onGoToKitchen}
+              onGoToBar={onGoToBar}
+              onGoToBilling={onGoToBilling}
+              onClose={() => {
+                setSelectedOrderId(null);
+                setDetailClosed(true);
+              }}
+            />
+          </RemoteDataBoundary>
         </div>
-
-        <OrderDetailPanel
-          token={token}
-          order={(detailQuery.data as Order | undefined) ?? null}
-          loading={detailQuery.isLoading}
-          canCancel={canCancel}
-          cancelling={cancelling}
-          canReview={canReview}
-          canSignalReady={canSignalReady}
-          reviewing={reviewing}
-          onAccept={acceptChannelOrder}
-          onReject={rejectChannelOrder}
-          onCancel={cancelOrder}
-          onOpenTable={onOpenTable}
-          onGoToKitchen={onGoToKitchen}
-          onGoToBar={onGoToBar}
-          onGoToBilling={onGoToBilling}
-          onClose={() => {
-            setSelectedOrderId(null);
-            setDetailClosed(true);
-          }}
-        />
-      </div>
+      </RemoteDataBoundary>
 
       {message && (
         <div className="orders-message" role="status">

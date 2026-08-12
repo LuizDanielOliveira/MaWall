@@ -56,6 +56,15 @@ import {
   paymentMethodLabel,
   type Translator,
 } from "./cash.utils";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../remote-data/RemoteDataBoundary";
+import {
+  deriveRemoteDataState,
+  isRemoteAuthorityKnown,
+  oldestRemoteUpdate,
+} from "../../lib/remote-data-state";
 
 type CashTab = "current" | "history" | "shifts";
 type DialogState =
@@ -84,6 +93,7 @@ export function CashCenter({
   canManageShifts,
   realtimeActive,
   focusedCashRegisterId,
+  onRemoteStateChange,
 }: {
   token: string | null;
   canView: boolean;
@@ -103,9 +113,14 @@ export function CashCenter({
   canManageShifts: boolean;
   realtimeActive: boolean;
   focusedCashRegisterId?: string | null;
+  onRemoteStateChange?: (
+    state: ReturnType<typeof deriveRemoteDataState>,
+    updatedAt: number,
+  ) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const online = useOnlineStatus();
   const [tab, setTab] = useState<CashTab>("current");
   const [selectedCashId, setSelectedCashId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -119,30 +134,35 @@ export function CashCenter({
     queryFn: () => api.cashRegisterCurrent(token as string),
     enabled: Boolean(token && canView),
     refetchInterval: realtimeActive ? false : 5_000,
+    placeholderData: (previous) => previous,
   });
   const historyQuery = useQuery({
     queryKey: ["cash-registers", "history"],
     queryFn: () => api.cashRegisters(token as string, { page: 1, limit: 20 }),
     enabled: Boolean(token && canView),
     refetchInterval: realtimeActive ? false : 10_000,
+    placeholderData: (previous) => previous,
   });
   const unlinkedPaymentsQuery = useQuery({
     queryKey: ["cash-register-unlinked-payments"],
     queryFn: () => api.cashRegisterUnlinkedPayments(token as string),
     enabled: Boolean(token && canView),
     refetchInterval: realtimeActive ? false : 5_000,
+    placeholderData: (previous) => previous,
   });
   const pendingBillsQuery = useQuery({
     queryKey: ["cash-register-pending-bills"],
     queryFn: () => api.cashRegisterPendingBills(token as string),
     enabled: Boolean(token && canView),
     refetchInterval: realtimeActive ? false : 5_000,
+    placeholderData: (previous) => previous,
   });
   const walletQuery = useQuery({
     queryKey: ["cash-wallet"],
     queryFn: () => api.cashWallet(token as string),
     enabled: Boolean(token && canView),
     refetchInterval: realtimeActive ? false : 5_000,
+    placeholderData: (previous) => previous,
   });
   const selectedQuery = useQuery({
     queryKey: ["cash-register-summary", selectedCashId],
@@ -156,18 +176,71 @@ export function CashCenter({
     queryFn: () => api.shiftCurrent(token as string),
     enabled: Boolean(token && canViewShifts),
     refetchInterval: realtimeActive ? false : 5_000,
+    placeholderData: (previous) => previous,
   });
   const shiftsQuery = useQuery({
     queryKey: ["shifts"],
     queryFn: () => api.shifts(token as string),
     enabled: Boolean(token && canViewShifts),
     refetchInterval: realtimeActive ? false : 10_000,
+    placeholderData: (previous) => previous,
   });
 
   const current = currentQuery.data ?? null;
   const history = historyQuery.data?.data ?? [];
   const currentShift = currentShiftQuery.data ?? null;
   const shifts = shiftsQuery.data ?? [];
+  const cashSignals = [
+    currentQuery,
+    historyQuery,
+    unlinkedPaymentsQuery,
+    pendingBillsQuery,
+    walletQuery,
+    ...(canViewShifts ? [currentShiftQuery, shiftsQuery] : []),
+  ];
+  const cashHasData =
+    currentQuery.dataUpdatedAt > 0 &&
+    historyQuery.data !== undefined &&
+    unlinkedPaymentsQuery.data !== undefined &&
+    pendingBillsQuery.data !== undefined &&
+    walletQuery.data !== undefined &&
+    (!canViewShifts ||
+      (currentShiftQuery.dataUpdatedAt > 0 && shiftsQuery.data !== undefined));
+  const cashState = deriveRemoteDataState({
+    signals: cashSignals,
+    hasData: cashHasData,
+    isEmpty:
+      cashHasData &&
+      current === null &&
+      history.length === 0 &&
+      shifts.length === 0,
+    online,
+  });
+  const cashAuthorityKnown = isRemoteAuthorityKnown(cashState);
+  const cashUpdatedAt = oldestRemoteUpdate(cashSignals);
+  const selectedCashState = selectedCashId
+    ? deriveRemoteDataState({
+        signals: [selectedQuery],
+        hasData: selectedQuery.data !== undefined,
+        isEmpty: false,
+        online,
+      })
+    : "ready-empty";
+
+  useEffect(() => {
+    onRemoteStateChange?.(cashState, cashUpdatedAt);
+  }, [cashState, cashUpdatedAt, onRemoteStateChange]);
+
+  function requireCashAuthority(): boolean {
+    if (cashAuthorityKnown) return true;
+    setMessage(
+      t("remoteData.authorityRequired", {
+        defaultValue:
+          "Atualize os dados antes de executar um comando financeiro.",
+      }),
+    );
+    return false;
+  }
 
   // Caixas disponiveis para vincular pagamentos orfaos (aberto primeiro).
   const registerOptions = useMemo(() => {
@@ -227,7 +300,7 @@ export function CashCenter({
   }
 
   async function linkPayments(cashRegisterId: string, paymentIds: string[]) {
-    if (!token) return;
+    if (!token || !requireCashAuthority()) return;
     setLinkingBusy(true);
     try {
       const result = await api.linkCashRegisterPayments(
@@ -246,7 +319,7 @@ export function CashCenter({
   }
 
   async function reviewOutside(paymentIds: string[]) {
-    if (!token) return;
+    if (!token || !requireCashAuthority()) return;
     setLinkingBusy(true);
     try {
       const result = await api.markPaymentsReviewedOutside(token, paymentIds);
@@ -261,7 +334,7 @@ export function CashCenter({
   }
 
   async function ignorePayments(paymentIds: string[], note: string) {
-    if (!token) return;
+    if (!token || !requireCashAuthority()) return;
     setLinkingBusy(true);
     try {
       const result = await api.ignorePayments(token, paymentIds, note);
@@ -287,7 +360,7 @@ export function CashCenter({
    * pagamento passou.
    */
   async function settlePendingBill(billId: string, method: PaymentMethod) {
-    if (!token) return;
+    if (!token || !requireCashAuthority()) return;
     const bill = pendingBillsQuery.data?.bills.find(
       (candidate) => candidate.id === billId,
     );
@@ -323,7 +396,7 @@ export function CashCenter({
   /* ----------------------------------------------------------- carteira */
 
   async function holdInWallet(paymentIds: string[], reason: string) {
-    if (!token) return;
+    if (!token || !requireCashAuthority()) return;
     setLinkingBusy(true);
     try {
       const result = await api.cashWalletHold(token, paymentIds, reason);
@@ -344,7 +417,7 @@ export function CashCenter({
 
   /** Varre a carteira para o caixa ABERTO — o gesto de abrir o dia seguinte. */
   async function settleWallet() {
-    if (!token || !current) return;
+    if (!token || !current || !requireCashAuthority()) return;
     setLinkingBusy(true);
     try {
       const result = await api.cashWalletSettle(
@@ -367,7 +440,7 @@ export function CashCenter({
   }
 
   async function withdrawWallet(entryIds: string[], note: string) {
-    if (!token) return;
+    if (!token || !requireCashAuthority()) return;
     setLinkingBusy(true);
     try {
       const result = await api.cashWalletWithdraw(token, entryIds, note);
@@ -389,7 +462,7 @@ export function CashCenter({
     openingAmountCents: number;
     note?: string;
   }) {
-    if (!token) return false;
+    if (!token || !requireCashAuthority()) return false;
     setSaving(true);
     try {
       await api.openCashRegister(token, input);
@@ -413,7 +486,7 @@ export function CashCenter({
     reason?: string;
     note?: string;
   }) {
-    if (!token || !current) return false;
+    if (!token || !current || !requireCashAuthority()) return false;
     setSaving(true);
     try {
       await api.createCashMovement(token, current.cashRegister.id, input);
@@ -437,7 +510,7 @@ export function CashCenter({
       confirmedAmountCents: number;
     }>;
   }) {
-    if (!token || !current) return false;
+    if (!token || !current || !requireCashAuthority()) return false;
     setSaving(true);
     try {
       const result = await api.closeCashRegister(
@@ -460,7 +533,7 @@ export function CashCenter({
   }
 
   async function openShift(input: { name?: string; note?: string }) {
-    if (!token) return false;
+    if (!token || !requireCashAuthority()) return false;
     setSaving(true);
     try {
       await api.openShift(token, input);
@@ -476,7 +549,7 @@ export function CashCenter({
   }
 
   async function closeShift() {
-    if (!token || !currentShift) return;
+    if (!token || !currentShift || !requireCashAuthority()) return;
     setSaving(true);
     try {
       await api.closeShift(token, currentShift.shift.id);
@@ -560,158 +633,176 @@ export function CashCenter({
         )}
       </nav>
 
-      {(unlinkedPaymentsQuery.data?.count ?? 0) > 0 && (
-        <div className="cash-unlinked-warning">
-          <Link2Off size={17} />
-          <div>
-            <strong>
-              {t("cash.center.unlinkedWarningTitle", {
-                count: unlinkedPaymentsQuery.data?.count ?? 0,
-              })}
-            </strong>
-            <span>
-              {t("cash.center.unlinkedWarningBody", {
-                amount: formatCashMoney(
-                  unlinkedPaymentsQuery.data?.amountCents ?? 0,
-                ),
-              })}
-            </span>
+      <RemoteDataBoundary
+        state={cashState}
+        updatedAt={cashUpdatedAt}
+        surface="cash"
+        onRetry={refresh}
+      >
+        {(unlinkedPaymentsQuery.data?.count ?? 0) > 0 && (
+          <div className="cash-unlinked-warning">
+            <Link2Off size={17} />
+            <div>
+              <strong>
+                {t("cash.center.unlinkedWarningTitle", {
+                  count: unlinkedPaymentsQuery.data?.count ?? 0,
+                })}
+              </strong>
+              <span>
+                {t("cash.center.unlinkedWarningBody", {
+                  amount: formatCashMoney(
+                    unlinkedPaymentsQuery.data?.amountCents ?? 0,
+                  ),
+                })}
+              </span>
+            </div>
+            {canManage && cashAuthorityKnown && (
+              <button
+                type="button"
+                className="cash-unlinked-review-btn"
+                onClick={() => setReviewOpen(true)}
+              >
+                {t("cash.center.review")}
+              </button>
+            )}
           </div>
-          {canManage && (
-            <button
-              type="button"
-              className="cash-unlinked-review-btn"
-              onClick={() => setReviewOpen(true)}
-            >
-              {t("cash.center.review")}
-            </button>
-          )}
-        </div>
-      )}
+        )}
 
-      {reviewOpen && (
-        <UnlinkedPaymentsDialog
-          records={unlinkedPaymentsQuery.data?.records ?? []}
-          registers={registerOptions}
-          busy={linkingBusy}
-          onLink={(cashRegisterId, paymentIds) =>
-            void linkPayments(cashRegisterId, paymentIds)
-          }
-          onReviewOutside={(paymentIds) => void reviewOutside(paymentIds)}
-          onHoldInWallet={(paymentIds, reason) =>
-            void holdInWallet(paymentIds, reason)
-          }
-          onIgnore={(paymentIds, note) => void ignorePayments(paymentIds, note)}
-          onClose={() => setReviewOpen(false)}
-        />
-      )}
-
-      {/* As contas que travam o fechamento, com o caminho para resolver cada
-          uma. Substitui o aviso que dizia "resolva" sem dizer o que. */}
-      {pendingBillsQuery.data && pendingBillsQuery.data.count > 0 && (
-        <PendingBillsPanel
-          bills={pendingBillsQuery.data.bills}
-          remainingCents={pendingBillsQuery.data.remainingCents}
-          busy={linkingBusy}
-          canManage={canManage}
-          onSettle={(billId, method) => void settlePendingBill(billId, method)}
-          onOpenBill={(bill) => {
-            // Mesa aberta vai para o mapa do salao, onde a conta tem contexto
-            // (itens, divisao, desconto). Sem mesa, o pedido vive em Pedidos.
-            window.location.assign(
-              bill.tableId
-                ? dashboardTablePath("floor", bill.tableId)
-                : dashboardSectionPath("orders"),
-            );
-          }}
-        />
-      )}
-
-      {walletQuery.data && (
-        <CashWalletPanel
-          wallet={walletQuery.data}
-          busy={linkingBusy}
-          canManage={canManage}
-          canRemoveCash={canWithdraw}
-          hasOpenRegister={current !== null}
-          onSettle={() => void settleWallet()}
-          onWithdraw={(entryIds, note) => void withdrawWallet(entryIds, note)}
-        />
-      )}
-
-      {tab === "current" &&
-        (currentQuery.isLoading ? (
-          <CashEmpty
-            icon={<RefreshCcw size={22} />}
-            title={t("cash.center.loadingTitle")}
-            description={t("cash.center.loadingBody")}
-          />
-        ) : current ? (
-          <CurrentCashView
-            summary={current}
-            currentShift={currentShift}
-            canManage={canManage}
-            canWithdraw={canWithdraw}
-            canAdjust={canAdjust}
-            onMovement={(movementType) =>
-              setDialog({ type: "movement", movementType })
+        {reviewOpen && (
+          <UnlinkedPaymentsDialog
+            records={unlinkedPaymentsQuery.data?.records ?? []}
+            registers={registerOptions}
+            busy={linkingBusy}
+            onLink={(cashRegisterId, paymentIds) =>
+              void linkPayments(cashRegisterId, paymentIds)
             }
-            onClose={() => setDialog({ type: "close" })}
+            onReviewOutside={(paymentIds) => void reviewOutside(paymentIds)}
+            onHoldInWallet={(paymentIds, reason) =>
+              void holdInWallet(paymentIds, reason)
+            }
+            onIgnore={(paymentIds, note) =>
+              void ignorePayments(paymentIds, note)
+            }
+            onClose={() => setReviewOpen(false)}
           />
-        ) : (
-          <NoOpenCash
-            currentShift={currentShift}
-            lastCash={history[0] ?? null}
-            canManage={canManage}
-            onOpen={() => setDialog({ type: "open" })}
+        )}
+
+        {/* As contas que travam o fechamento, com o caminho para resolver cada
+          uma. Substitui o aviso que dizia "resolva" sem dizer o que. */}
+        {pendingBillsQuery.data && pendingBillsQuery.data.count > 0 && (
+          <PendingBillsPanel
+            bills={pendingBillsQuery.data.bills}
+            remainingCents={pendingBillsQuery.data.remainingCents}
+            busy={linkingBusy}
+            canManage={canManage && cashAuthorityKnown}
+            onSettle={(billId, method) =>
+              void settlePendingBill(billId, method)
+            }
+            onOpenBill={(bill) => {
+              // Mesa aberta vai para o mapa do salao, onde a conta tem contexto
+              // (itens, divisao, desconto). Sem mesa, o pedido vive em Pedidos.
+              window.location.assign(
+                bill.tableId
+                  ? dashboardTablePath("floor", bill.tableId)
+                  : dashboardSectionPath("orders"),
+              );
+            }}
           />
-        ))}
+        )}
 
-      {tab === "history" && (
-        <CashHistory
-          history={history}
-          selected={selectedQuery.data ?? history[0] ?? null}
-          selectedId={selectedCashId}
-          loading={historyQuery.isLoading}
-          onSelect={setSelectedCashId}
-        />
-      )}
+        {walletQuery.data && (
+          <CashWalletPanel
+            wallet={walletQuery.data}
+            busy={linkingBusy}
+            canManage={canManage && cashAuthorityKnown}
+            canRemoveCash={canWithdraw && cashAuthorityKnown}
+            hasOpenRegister={current !== null}
+            onSettle={() => void settleWallet()}
+            onWithdraw={(entryIds, note) => void withdrawWallet(entryIds, note)}
+          />
+        )}
 
-      {tab === "shifts" && canViewShifts && (
-        <ShiftView
-          current={currentShift}
-          shifts={shifts}
-          cashOpen={Boolean(current)}
-          canManage={canManageShifts}
-          saving={saving}
-          onOpen={openShift}
-          onClose={() => void closeShift()}
-        />
-      )}
+        {tab === "current" &&
+          (currentQuery.isLoading ? (
+            <CashEmpty
+              icon={<RefreshCcw size={22} />}
+              title={t("cash.center.loadingTitle")}
+              description={t("cash.center.loadingBody")}
+            />
+          ) : current ? (
+            <CurrentCashView
+              summary={current}
+              currentShift={currentShift}
+              canManage={canManage && cashAuthorityKnown}
+              canWithdraw={canWithdraw && cashAuthorityKnown}
+              canAdjust={canAdjust && cashAuthorityKnown}
+              onMovement={(movementType) =>
+                setDialog({ type: "movement", movementType })
+              }
+              onClose={() => setDialog({ type: "close" })}
+            />
+          ) : (
+            <NoOpenCash
+              currentShift={currentShift}
+              lastCash={history[0] ?? null}
+              canManage={canManage && cashAuthorityKnown}
+              onOpen={() => setDialog({ type: "open" })}
+            />
+          ))}
 
-      {dialog?.type === "open" && (
-        <OpenCashDialog
-          saving={saving}
-          onSave={openCash}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.type === "movement" && (
-        <CashMovementDialog
-          initialType={dialog.movementType}
-          saving={saving}
-          onSave={createMovement}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.type === "close" && current && (
-        <CloseCashDialog
-          summary={current}
-          saving={saving}
-          onSave={closeCash}
-          onClose={() => setDialog(null)}
-        />
-      )}
+        {tab === "history" && (
+          <CashHistory
+            history={history}
+            selected={
+              selectedCashId
+                ? (selectedQuery.data ?? null)
+                : (history[0] ?? null)
+            }
+            selectedId={selectedCashId}
+            loading={historyQuery.isLoading}
+            detailState={selectedCashState}
+            detailUpdatedAt={selectedQuery.dataUpdatedAt}
+            onRetryDetail={() => selectedQuery.refetch()}
+            onSelect={setSelectedCashId}
+          />
+        )}
+
+        {tab === "shifts" && canViewShifts && (
+          <ShiftView
+            current={currentShift}
+            shifts={shifts}
+            cashOpen={Boolean(current)}
+            canManage={canManageShifts && cashAuthorityKnown}
+            saving={saving}
+            onOpen={openShift}
+            onClose={() => void closeShift()}
+          />
+        )}
+
+        {dialog?.type === "open" && (
+          <OpenCashDialog
+            saving={saving}
+            onSave={openCash}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog?.type === "movement" && (
+          <CashMovementDialog
+            initialType={dialog.movementType}
+            saving={saving}
+            onSave={createMovement}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog?.type === "close" && current && (
+          <CloseCashDialog
+            summary={current}
+            saving={saving}
+            onSave={closeCash}
+            onClose={() => setDialog(null)}
+          />
+        )}
+      </RemoteDataBoundary>
 
       {message && (
         <div className="cash-message" role="status">
@@ -998,12 +1089,18 @@ function CashHistory({
   selected,
   selectedId,
   loading,
+  detailState,
+  detailUpdatedAt,
+  onRetryDetail,
   onSelect,
 }: {
   history: CashRegisterSummary[];
   selected: CashRegisterSummary | null;
   selectedId: string | null;
   loading: boolean;
+  detailState: ReturnType<typeof deriveRemoteDataState>;
+  detailUpdatedAt: number;
+  onRetryDetail: () => Promise<unknown>;
   onSelect: (id: string) => void;
 }) {
   const { t } = useTranslation();
@@ -1070,7 +1167,14 @@ function CashHistory({
           );
         })}
       </section>
-      {selected && <ClosedCashReport summary={selected} />}
+      <RemoteDataBoundary
+        state={detailState}
+        updatedAt={detailUpdatedAt}
+        surface="cash-history-detail"
+        onRetry={onRetryDetail}
+      >
+        {selected && <ClosedCashReport summary={selected} />}
+      </RemoteDataBoundary>
     </div>
   );
 }

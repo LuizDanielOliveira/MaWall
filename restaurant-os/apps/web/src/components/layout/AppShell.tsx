@@ -67,6 +67,8 @@ import { acquireBodyScrollLock } from "../../ui/dialog-lifecycle";
 import { trapTabKey } from "../../lib/focus-trap";
 import { LiveShiftChip, type LiveConnectionState } from "./LiveShiftChip";
 import { HelpButton } from "../help/HelpButton";
+import { ShellSignalStrip } from "./ShellSignalStrip";
+import type { RemoteDataState } from "../../lib/remote-data-state";
 
 const loadCommandPalette = () =>
   import("./CommandPalette").then(({ CommandPalette }) => ({
@@ -101,6 +103,9 @@ type AppShellProps = {
   /** Badges operacionais reais por seção — nunca renderizados com count 0. */
   navBadges?: Partial<Record<AppSection, NavBadge>>;
   connection?: LiveConnectionState;
+  networkOnline?: boolean;
+  dataState?: RemoteDataState;
+  dataUpdatedAt?: number;
   realtimeLastEventAt?: string | null;
   realtimeTransport?: string | null;
   realtimeDisconnectReason?: string | null;
@@ -274,6 +279,9 @@ export function AppShell({
   userEmail = "admin@demo.com",
   navBadges,
   connection = "syncing",
+  networkOnline = connection !== "offline",
+  dataState,
+  dataUpdatedAt = 0,
   realtimeLastEventAt,
   realtimeTransport,
   realtimeDisconnectReason,
@@ -1770,6 +1778,12 @@ export function AppShell({
           </div>
 
           <div className="app-topbar-actions">
+            <ShellSignalStrip
+              networkOnline={networkOnline}
+              eventState={connection}
+              dataState={dataState}
+              dataUpdatedAt={dataUpdatedAt}
+            />
             {helpEnabled && onOpenHelp ? (
               <HelpButton compact onClick={onOpenHelp} />
             ) : null}
