@@ -13,6 +13,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import {
   ProvisionTenantDto,
   RollbackProvisionDto,
@@ -20,6 +22,7 @@ import {
 import { TenantsService } from './tenants.service';
 
 /** Área da plataforma: só super-admins (SUPER_ADMIN_EMAILS) criam/listam contas. */
+@RequireTransactionalMutations('platform')
 @UseGuards(JwtAuthGuard, SuperAdminGuard)
 @Controller('platform')
 export class PlatformController {
@@ -44,6 +47,11 @@ export class PlatformController {
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
+  @SkipHttpIdempotency({
+    reason: 'ONE_TIME_SECRET',
+    justification:
+      'O provisionamento possui journal proprio e retorna link de ativacao one-time que nao pode ir ao receipt comum.',
+  })
   @Post('tenants')
   provision(@Body() dto: ProvisionTenantDto, @CurrentUser() user: JwtPayload) {
     return this.tenantsService.provision(dto, user.email);
@@ -74,6 +82,11 @@ export class PlatformController {
   /** Redefine a senha de um usuário de qualquer cliente. Auditado. */
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
+  @SkipHttpIdempotency({
+    reason: 'ONE_TIME_SECRET',
+    justification:
+      'A resposta contem link com token de redefinicao one-time e exige replay especializado sem persistir o token.',
+  })
   @Post('users/:id/password-reset-link')
   resetPasswordLink(@Param('id') id: string, @CurrentUser() user: JwtPayload) {
     return this.tenantsService.platformResetPasswordLink(user.email, id);

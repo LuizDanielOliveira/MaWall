@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
-import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -19,6 +19,7 @@ import { TicketQueryDto } from './dto/ticket-query.dto';
 import { KitchenService } from './kitchen.service';
 import { KitchenRankingService } from './kitchen-ranking.service';
 
+@RequireTransactionalMutations('kitchen-ticket')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('kitchen')
 export class KitchenController {
@@ -51,7 +52,6 @@ export class KitchenController {
   }
 
   @RequirePermissions('kitchen.item.start')
-  @SkipHttpIdempotency()
   @Patch('tickets/:id/start')
   start(
     @CurrentUser() user: JwtPayload,
@@ -72,7 +72,6 @@ export class KitchenController {
   }
 
   @RequirePermissions('kitchen.item.ready')
-  @SkipHttpIdempotency()
   @Patch('tickets/:id/ready')
   ready(
     @CurrentUser() user: JwtPayload,
@@ -83,7 +82,6 @@ export class KitchenController {
   }
 
   @RequirePermissions('kitchen.item.ready')
-  @SkipHttpIdempotency()
   @Patch('tickets/:id/items/:itemId/ready')
   readyItem(
     @CurrentUser() user: JwtPayload,
@@ -94,7 +92,6 @@ export class KitchenController {
   }
 
   @RequirePermissions('kitchen.item.ready')
-  @SkipHttpIdempotency()
   @Patch('tickets/:id/deliver')
   deliver(
     @CurrentUser() user: JwtPayload,

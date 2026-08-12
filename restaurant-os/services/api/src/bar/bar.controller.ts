@@ -8,7 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
-import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -17,6 +17,7 @@ import { TicketActionDto } from '../kitchen/dto/ticket-action.dto';
 import { TicketQueryDto } from '../kitchen/dto/ticket-query.dto';
 import { KitchenService } from '../kitchen/kitchen.service';
 
+@RequireTransactionalMutations('bar-ticket')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('bar')
 export class BarController {
@@ -35,7 +36,6 @@ export class BarController {
   }
 
   @RequirePermissions('bar.item.start')
-  @SkipHttpIdempotency()
   @Patch('tickets/:id/start')
   start(
     @CurrentUser() user: JwtPayload,
@@ -56,7 +56,6 @@ export class BarController {
   }
 
   @RequirePermissions('bar.item.ready')
-  @SkipHttpIdempotency()
   @Patch('tickets/:id/ready')
   ready(
     @CurrentUser() user: JwtPayload,
@@ -67,7 +66,6 @@ export class BarController {
   }
 
   @RequirePermissions('bar.item.ready')
-  @SkipHttpIdempotency()
   @Patch('tickets/:id/items/:itemId/ready')
   readyItem(
     @CurrentUser() user: JwtPayload,
@@ -78,7 +76,6 @@ export class BarController {
   }
 
   @RequirePermissions('bar.item.ready')
-  @SkipHttpIdempotency()
   @Patch('tickets/:id/deliver')
   deliver(
     @CurrentUser() user: JwtPayload,

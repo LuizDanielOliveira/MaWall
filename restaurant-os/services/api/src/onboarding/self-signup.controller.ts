@@ -43,7 +43,12 @@ export class SelfSignupController {
    * pessoa real corrigindo o proprio formulario.
    */
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'SELF_SIGNUP_ENABLED',
+    justification:
+      'SELF_SIGNUP_ENABLED permanece fail-closed e o servico deduplica o fluxo pelo clientRequestId do cliente.',
+  })
   @Header('Cache-Control', 'no-store')
   @HttpCode(202)
   @Post('signup')

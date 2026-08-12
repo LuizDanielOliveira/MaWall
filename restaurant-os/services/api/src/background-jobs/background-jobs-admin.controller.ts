@@ -13,6 +13,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { BackgroundJobsService } from './background-jobs.service';
 import type {
   BackgroundJobName,
@@ -45,6 +46,12 @@ export class BackgroundJobsAdminController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
   @Post('dead-letter/:id/redrive')
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'BACKGROUND_JOBS_REDRIVE_ENABLED',
+    justification:
+      'Redrive permanece fechado ate possuir receipt transacional no comando administrativo.',
+  })
   redrive(
     @Param('id') id: string,
     @Body() dto: RedriveDeadLetterDto,
@@ -70,6 +77,12 @@ export class BackgroundJobsAdminController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
   @Post('dead-letter/redrive-batch')
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'BACKGROUND_JOBS_REDRIVE_ENABLED',
+    justification:
+      'Redrive em lote permanece fechado ate possuir receipt transacional administrativo.',
+  })
   redriveBatch(
     @Body() dto: RedriveDeadLetterBatchDto,
     @CurrentUser() user: JwtPayload,
@@ -93,6 +106,12 @@ export class BackgroundJobsAdminController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
   @Post('dead-letter/discard-batch')
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'BACKGROUND_JOBS_DISCARD_ENABLED',
+    justification:
+      'Descarte em lote permanece fechado ate possuir receipt transacional administrativo.',
+  })
   discardBatch(
     @Body() dto: DiscardDeadLetterBatchDto,
     @CurrentUser() user: JwtPayload,
@@ -117,6 +136,12 @@ export class BackgroundJobsAdminController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
   @Post('dead-letter/:id/discard')
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'BACKGROUND_JOBS_DISCARD_ENABLED',
+    justification:
+      'Descarte permanece fechado ate possuir receipt transacional no comando administrativo.',
+  })
   discard(
     @Param('id') id: string,
     @Body() dto: DiscardDeadLetterDto,

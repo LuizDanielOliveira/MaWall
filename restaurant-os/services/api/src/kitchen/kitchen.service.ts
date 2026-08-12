@@ -1059,9 +1059,10 @@ export class KitchenService {
    * quando NAO houve resposta do servidor. O caso classico e o pior: a
    * requisicao chegou, o servidor gravou, e a resposta se perdeu no caminho de
    * volta. No reenvio, a guarda de estado estrita respondia 4xx — e como as
-   * rotas do passe rodam com `@SkipHttpIdempotency`, nao ha camada HTTP para
+   * antes da migracao IDEM-02 as rotas do passe nao tinham receipt HTTP para
    * devolver o resultado guardado. O item virava carta morta e a tela mandava o
-   * cozinheiro REFAZER um trabalho que ja estava feito.
+   * cozinheiro REFAZER um trabalho que ja estava feito. A convergencia continua
+   * sendo defesa de dominio mesmo com o receipt transacional atual.
    *
    * Entao a transicao converge em vez de recusar: pedir o que ja aconteceu e
    * sucesso sem efeito nenhum — sem escrita, sem evento, sem trilha. Recusa

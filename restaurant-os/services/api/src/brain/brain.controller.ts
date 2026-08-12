@@ -12,6 +12,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { BrainService } from './brain.service';
 import { PatternService } from '../core-ai/patterns/pattern.service';
 import { ForecastService } from '../core-ai/patterns/forecast.service';
@@ -33,6 +34,7 @@ import { EconomicsService } from '../core-ai/economics/economics.service';
 import { AutonomyService } from '../core-ai/autonomy/autonomy.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireTransactionalMutations('brain')
 @Controller('brain')
 export class BrainController {
   constructor(

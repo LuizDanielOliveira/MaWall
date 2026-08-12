@@ -14,9 +14,11 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { CommercialAdminService } from './commercial-admin.service';
 import { EntitlementsService } from './entitlements.service';
 
+@RequireTransactionalMutations('commercial-platform')
 @UseGuards(JwtAuthGuard, SuperAdminGuard)
 @Controller('platform/tenants/:tenantId/commercial')
 export class CommercialPlatformController {

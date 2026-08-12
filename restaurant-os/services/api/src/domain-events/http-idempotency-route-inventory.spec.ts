@@ -12,10 +12,104 @@ import {
  */
 const EXPECTED_UNSAFE_INVENTORY = {
   total: 229,
-  required: 19,
-  explicitSkip: 26,
-  legacy: 184,
-  sha256: 'b2cdaf9b645a413306fba20ccec8dbf8b5790a1213c4a2ed886c0fe94e92b2da',
+  required: 182,
+  explicitSkip: 47,
+  legacy: 0,
+  sha256: 'a16ac4766738dda893fd88e81ba80c3f3995e92d911cf3cd7899458d9b696d1c',
+} as const;
+
+const APPROVED_EXPLICIT_SKIPS = {
+  'DELETE /auth/mfa': 'AUTH_PROTOCOL',
+  'DELETE /channel-shipping/requests/:id': 'CANONICAL_DEFAULT_OFF',
+  'DELETE /integrations/connections/:publicId/merchant/interruptions/:interruptionId':
+    'CANONICAL_DEFAULT_OFF',
+  'POST /auth/account-action/complete': 'AUTH_PROTOCOL',
+  'POST /auth/impersonate': 'AUTH_PROTOCOL',
+  'POST /auth/login': 'AUTH_PROTOCOL',
+  'POST /auth/logout': 'AUTH_PROTOCOL',
+  'POST /auth/mfa/enrollment': 'ONE_TIME_SECRET',
+  'POST /auth/mfa/enrollment/confirm': 'AUTH_PROTOCOL',
+  'POST /auth/mfa/login/complete': 'AUTH_PROTOCOL',
+  'POST /auth/mfa/recovery-codes/regenerate': 'ONE_TIME_SECRET',
+  'POST /auth/mfa/step-up': 'AUTH_PROTOCOL',
+  'POST /auth/password-reset/request': 'AUTH_PROTOCOL',
+  'POST /auth/refresh': 'AUTH_PROTOCOL',
+  'POST /catalog-publication/connections/:publicId/publish':
+    'CANONICAL_DEFAULT_OFF',
+  'POST /channel-orders/:id/validate-pickup-code': 'CANONICAL_DEFAULT_OFF',
+  'POST /channel-orders/:id/verify-delivery-code': 'CANONICAL_DEFAULT_OFF',
+  'POST /channel-orders/disputes/:disputeId/respond': 'CANONICAL_DEFAULT_OFF',
+  'POST /channel-shipping/requests': 'CANONICAL_DEFAULT_OFF',
+  'POST /delivery/:id/route-options': 'READ_ONLY_POST',
+  'POST /delivery/address/search': 'READ_ONLY_POST',
+  'POST /delivery/quote': 'READ_ONLY_POST',
+  'POST /idempotency/commands/:id/reconcile': 'IDEMPOTENCY_PROTOCOL',
+  'POST /integrations/connections/:publicId/merchant/interruptions':
+    'CANONICAL_DEFAULT_OFF',
+  'POST /integrations/connections/:publicId/webhook-secret/rotate':
+    'ONE_TIME_SECRET',
+  'POST /integrations/v1/providers/:provider/connections/:publicId/events':
+    'SIGNED_CALLBACK',
+  'POST /partner-applications': 'ONE_TIME_SECRET',
+  'POST /partner-applications/:applicationId/credentials': 'ONE_TIME_SECRET',
+  'POST /payments/bills/:billId/pix-charges': 'CANONICAL_DEFAULT_OFF',
+  'POST /payments/charges/:id/refresh': 'CANONICAL_DEFAULT_OFF',
+  'POST /payments/charges/:id/refund': 'CANONICAL_DEFAULT_OFF',
+  'POST /payments/charges/reconcile': 'CANONICAL_DEFAULT_OFF',
+  'POST /payments/webhooks/pagseguro': 'SIGNED_CALLBACK',
+  'POST /platform/background-jobs/dead-letter/:id/discard':
+    'CANONICAL_DEFAULT_OFF',
+  'POST /platform/background-jobs/dead-letter/:id/redrive':
+    'CANONICAL_DEFAULT_OFF',
+  'POST /platform/background-jobs/dead-letter/discard-batch':
+    'CANONICAL_DEFAULT_OFF',
+  'POST /platform/background-jobs/dead-letter/redrive-batch':
+    'CANONICAL_DEFAULT_OFF',
+  'POST /platform/outbox/dead-letter/:id/redrive': 'CANONICAL_DEFAULT_OFF',
+  'POST /platform/tenants': 'ONE_TIME_SECRET',
+  'POST /platform/users/:id/password-reset-link': 'ONE_TIME_SECRET',
+  'POST /public/v1/s/:storeSlug/quote': 'READ_ONLY_POST',
+  'POST /public/v1/signup': 'CANONICAL_DEFAULT_OFF',
+  'POST /simulator/what-if': 'READ_ONLY_POST',
+  'POST /webhook-endpoints': 'ONE_TIME_SECRET',
+  'POST /webhook-endpoints/:id/signing-secret/rotate': 'ONE_TIME_SECRET',
+  'POST /webhooks/providers/ifood/:publicId': 'SIGNED_CALLBACK',
+  'PUT /integrations/connections/:publicId/merchant/opening-hours':
+    'CANONICAL_DEFAULT_OFF',
+} as const;
+
+const APPROVED_DEFAULT_OFF_CAPABILITIES = {
+  'DELETE /channel-shipping/requests/:id': 'INTEGRATION_WRITES_ENABLED:TRUE',
+  'DELETE /integrations/connections/:publicId/merchant/interruptions/:interruptionId':
+    'INTEGRATION_WRITES_ENABLED:TRUE',
+  'POST /catalog-publication/connections/:publicId/publish':
+    'INTEGRATION_WRITES_ENABLED:TRUE',
+  'POST /channel-orders/:id/validate-pickup-code':
+    'INTEGRATION_WRITES_ENABLED:TRUE',
+  'POST /channel-orders/:id/verify-delivery-code':
+    'INTEGRATION_WRITES_ENABLED:TRUE',
+  'POST /channel-orders/disputes/:disputeId/respond':
+    'INTEGRATION_WRITES_ENABLED:TRUE',
+  'POST /channel-shipping/requests': 'INTEGRATION_WRITES_ENABLED:TRUE',
+  'POST /integrations/connections/:publicId/merchant/interruptions':
+    'INTEGRATION_WRITES_ENABLED:TRUE',
+  'POST /payments/bills/:billId/pix-charges': 'PAGSEGURO_TOKEN:PRESENT',
+  'POST /payments/charges/:id/refresh': 'PAGSEGURO_TOKEN:PRESENT',
+  'POST /payments/charges/:id/refund': 'PAGSEGURO_TOKEN:PRESENT',
+  'POST /payments/charges/reconcile': 'PAGSEGURO_TOKEN:PRESENT',
+  'POST /platform/background-jobs/dead-letter/:id/discard':
+    'BACKGROUND_JOBS_DISCARD_ENABLED:TRUE',
+  'POST /platform/background-jobs/dead-letter/:id/redrive':
+    'BACKGROUND_JOBS_REDRIVE_ENABLED:TRUE',
+  'POST /platform/background-jobs/dead-letter/discard-batch':
+    'BACKGROUND_JOBS_DISCARD_ENABLED:TRUE',
+  'POST /platform/background-jobs/dead-letter/redrive-batch':
+    'BACKGROUND_JOBS_REDRIVE_ENABLED:TRUE',
+  'POST /platform/outbox/dead-letter/:id/redrive':
+    'OUTBOX_REDRIVE_ENABLED:TRUE',
+  'POST /public/v1/signup': 'SELF_SIGNUP_ENABLED:TRUE',
+  'PUT /integrations/connections/:publicId/merchant/opening-hours':
+    'INTEGRATION_WRITES_ENABLED:TRUE',
 } as const;
 
 const CRITICAL_COMMAND_ROUTES = {
@@ -40,6 +134,17 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /stock-movements/waste': 'stock.waste',
 } as const;
 
+const MANDATED_OPERATIONAL_CONTROLLERS = new Set([
+  'BarController',
+  'BillsController',
+  'CashRegistersController',
+  'KitchenController',
+  'PublicOrderInboxController',
+  'PurchaseOrdersController',
+  'ShiftsController',
+  'TableSessionsController',
+]);
+
 describe('HTTP idempotency route inventory', () => {
   const allRoutes = collectIdempotencyRoutes(AppModule);
   const unsafe = allRoutes.filter((route) =>
@@ -59,13 +164,56 @@ describe('HTTP idempotency route inventory', () => {
     expect(conflicts).toEqual([]);
   });
 
+  it('rejects every unsafe route without an explicit policy', () => {
+    const legacy = unsafe
+      .filter((route) => !route.required && !route.skip)
+      .map((route) => `${route.route} (${route.controller}.${route.handler})`);
+
+    expect(legacy).toEqual([]);
+  });
+
+  it('keeps exceptional skips explicit and reviewable', () => {
+    const skips = Object.fromEntries(
+      unsafe
+        .filter((route) => route.skip)
+        .map((route) => [route.route, route.skip?.reason]),
+    );
+
+    expect(skips).toEqual(APPROVED_EXPLICIT_SKIPS);
+    expect(
+      Object.fromEntries(
+        unsafe
+          .filter((route) => route.skip?.reason === 'CANONICAL_DEFAULT_OFF')
+          .map((route) => [
+            route.route,
+            route.skip!.reason === 'CANONICAL_DEFAULT_OFF'
+              ? `${route.skip!.capability}:${route.skip!.activation ?? 'TRUE'}`
+              : null,
+          ]),
+      ),
+    ).toEqual(APPROVED_DEFAULT_OFF_CAPABILITIES);
+    expect(
+      unsafe
+        .filter((route) => route.skip)
+        .every(
+          (route) =>
+            route.skip!.justification.trim().length >= 24 &&
+            !route.skip!.justification.includes('Compatibilidade legada'),
+        ),
+    ).toBe(true);
+  });
+
   it('pins every unsafe route and policy so new mutations require review', () => {
     const signatures = unsafe.map((route) =>
       [
         route.route,
         route.controller,
         route.handler,
-        route.required ? 'REQUIRED' : route.skip ? 'EXPLICIT_SKIP' : 'LEGACY',
+        route.required
+          ? `REQUIRED:${route.required.scope}:v${route.required.receiptVersion}:${route.required.execution ?? 'domain'}`
+          : route.skip
+            ? `EXPLICIT_SKIP:${route.skip.reason}`
+            : 'LEGACY',
       ].join('|'),
     );
     const actual = {
@@ -92,6 +240,27 @@ describe('HTTP idempotency route inventory', () => {
     );
 
     expect(duplicates).toEqual([]);
+  });
+
+  it('requires identity for every command in the mandated operational families', () => {
+    const violations = unsafe
+      .filter((route) => MANDATED_OPERATIONAL_CONTROLLERS.has(route.controller))
+      .filter((route) => !route.required)
+      .map((route) => `${route.route} (${route.controller}.${route.handler})`);
+
+    expect(violations).toEqual([]);
+  });
+
+  it('lets only the explicit domain-owned core bypass the HTTP transaction wrapper', () => {
+    const domainOwned = Object.fromEntries(
+      unsafe
+        .filter(
+          (route) => route.required && route.required.execution !== 'http',
+        )
+        .map((route) => [route.route, route.required!.scope]),
+    );
+
+    expect(domainOwned).toEqual(CRITICAL_COMMAND_ROUTES);
   });
 
   it('fails if any enabled critical command loses its required policy', () => {

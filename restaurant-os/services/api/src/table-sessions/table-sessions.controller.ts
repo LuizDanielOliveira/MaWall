@@ -12,6 +12,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { KitchenService } from '../kitchen/kitchen.service';
 import { TicketActionDto } from '../kitchen/dto/ticket-action.dto';
 import { CancelTableSessionDto } from './dto/cancel-table-session.dto';
@@ -23,6 +24,7 @@ import { SetSessionCustomerDto } from './dto/set-session-customer.dto';
 import { TransferTableSessionDto } from './dto/transfer-table-session.dto';
 import { TableSessionsService } from './table-sessions.service';
 
+@RequireTransactionalMutations('table-session')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('table-sessions')
 export class TableSessionsController {

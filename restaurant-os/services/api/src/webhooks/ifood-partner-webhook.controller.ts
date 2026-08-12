@@ -44,7 +44,11 @@ export class IfoodPartnerWebhookController {
    * depois, pelo caminho unico de sempre.
    */
   @Throttle({ default: { limit: 600, ttl: 60_000 } })
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'SIGNED_CALLBACK',
+    justification:
+      'Callback iFood autentica o corpo cru por HMAC e o pipeline de ingestao deduplica o evento do parceiro.',
+  })
   @HttpCode(202)
   @Post('ifood/:publicId')
   receive(

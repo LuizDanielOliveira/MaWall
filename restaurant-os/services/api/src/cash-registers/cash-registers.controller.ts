@@ -17,6 +17,7 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { runCriticalBranchCommand } from '../domain-events/critical-command';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { CashMovementAuthorityGuard } from './cash-movement-authority.guard';
 import { CashRegistersService } from './cash-registers.service';
 import { CashWalletService } from './cash-wallet.service';
@@ -48,6 +49,7 @@ const CASH_IDEMPOTENCY = {
  * (`cash_register.adjust`) são chaves próprias — o modelo inteiro, e o motivo,
  * estão em `./cash-authority.ts` e em `src/auth/rbac-catalog.ts`.
  */
+@RequireTransactionalMutations('cash-register')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('cash-registers')
 export class CashRegistersController {

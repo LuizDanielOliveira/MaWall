@@ -16,6 +16,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { ChannelShippingService } from './channel-shipping.service';
 
 export class CreateShippingQuoteDto {
@@ -106,6 +108,7 @@ export class SaveShippingExternalOrderDto {
  * LEITURA e `delivery.view`: quem acompanha a Central de Rotas precisa ver o
  * estado do entregador do parceiro sem poder contratar outro.
  */
+@RequireTransactionalMutations('channel-shipping')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('channel-shipping')
 export class ChannelShippingController {
@@ -122,6 +125,12 @@ export class ChannelShippingController {
   /** Chama o entregador com a cotacao gravada. 202 do parceiro => REQUESTED. */
   @Post('requests')
   @HttpCode(200)
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'INTEGRATION_WRITES_ENABLED',
+    justification:
+      'Contratacao chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  })
   @RequirePermissions('delivery.manage')
   request(
     @CurrentUser() user: JwtPayload,
@@ -136,6 +145,12 @@ export class ChannelShippingController {
   /** Cancela SO o entregador; a entrega continua na Central de Rotas. */
   @Delete('requests/:id')
   @HttpCode(200)
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'INTEGRATION_WRITES_ENABLED',
+    justification:
+      'Cancelamento chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  })
   @RequirePermissions('delivery.manage')
   cancel(
     @CurrentUser() user: JwtPayload,

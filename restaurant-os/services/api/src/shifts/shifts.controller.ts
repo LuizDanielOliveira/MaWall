@@ -4,9 +4,11 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { CloseShiftDto, OpenShiftDto } from './dto/shift.dto';
 import { ShiftsService } from './shifts.service';
 
+@RequireTransactionalMutations('shift')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('shifts')
 export class ShiftsController {

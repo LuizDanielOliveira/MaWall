@@ -32,6 +32,11 @@ export class IntegrationProviderWebhookController {
   constructor(private readonly webhooks: IntegrationProviderWebhookService) {}
 
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @SkipHttpIdempotency({
+    reason: 'SIGNED_CALLBACK',
+    justification:
+      'Callback externo autentica corpo cru por HMAC, limita timestamp e deduplica pelo x-provider-event-id.',
+  })
   @Post(':provider/connections/:publicId/events')
   receive(
     @Param('provider') provider: string,
@@ -77,7 +82,11 @@ export class IntegrationWebhookManagementController {
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'ONE_TIME_SECRET',
+    justification:
+      'A rotacao retorna segredo HMAC exibido uma unica vez e requer armazenamento cifrado especializado.',
+  })
   @Header('Cache-Control', 'no-store')
   @Header('Pragma', 'no-cache')
   @Post(':publicId/webhook-secret/rotate')

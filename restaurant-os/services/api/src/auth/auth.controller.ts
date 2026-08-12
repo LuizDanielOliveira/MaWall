@@ -46,6 +46,11 @@ const CSRF_COOKIE = 'csrf_token';
 const REFRESH_PATH = '/api/auth';
 const DEFAULT_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
+@SkipHttpIdempotency({
+  reason: 'AUTH_PROTOCOL',
+  justification:
+    'Rotas de sessao alteram cookies ou consomem tokens de identidade; o receipt de corpo nao reproduz Set-Cookie com seguranca.',
+})
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -226,7 +231,11 @@ export class AuthController {
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
   @UseGuards(JwtAuthGuard)
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'ONE_TIME_SECRET',
+    justification:
+      'O inicio do cadastro MFA retorna segredo TOTP one-time que nao pode ser armazenado no receipt generico.',
+  })
   @Post('mfa/enrollment')
   startMfaEnrollment(
     @CurrentUser() user: JwtPayload,
@@ -238,7 +247,11 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
   @UseGuards(JwtAuthGuard)
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'AUTH_PROTOCOL',
+    justification:
+      'A confirmacao MFA consome fator e limpa cookies; replay apenas do corpo nao reproduziria os cabecalhos de sessao.',
+  })
   @Post('mfa/enrollment/confirm')
   async confirmMfaEnrollment(
     @CurrentUser() user: JwtPayload,
@@ -275,7 +288,11 @@ export class AuthController {
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @Header('Cache-Control', 'no-store')
   @UseGuards(JwtAuthGuard, StepUpGuard)
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'ONE_TIME_SECRET',
+    justification:
+      'A regeneracao devolve codigos de recuperacao exibidos uma unica vez e nao pode persistir esses segredos no receipt.',
+  })
   @Post('mfa/recovery-codes/regenerate')
   regenerateRecoveryCodes(@CurrentUser() user: JwtPayload) {
     return this.mfaService.regenerateRecoveryCodes(user);

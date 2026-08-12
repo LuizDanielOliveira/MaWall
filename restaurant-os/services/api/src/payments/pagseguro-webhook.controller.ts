@@ -22,7 +22,11 @@ export class PagSeguroWebhookController {
   constructor(private readonly charges: PaymentChargesService) {}
 
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'SIGNED_CALLBACK',
+    justification:
+      'Callback nao confia no payload: reconsulta o provedor autenticado e o settlement possui claim e deduplicacao.',
+  })
   @HttpCode(200)
   @Post('pagseguro')
   async receive(@Body() body: unknown): Promise<{ ok: true }> {

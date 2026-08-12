@@ -20,6 +20,7 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import {
   isCursorRequest,
@@ -32,6 +33,7 @@ import {
 } from './dto/webhook-endpoint.dto';
 import { WebhookDeliveryService } from './webhook-delivery.service';
 
+@RequireTransactionalMutations('webhook-endpoint')
 @ApiExcludeController()
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @RequirePermissions('settings.manage')
@@ -49,7 +51,11 @@ export class WebhookEndpointsController {
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'ONE_TIME_SECRET',
+    justification:
+      'A resposta revela o segredo de assinatura uma unica vez e nao pode ser persistida em receipt comum.',
+  })
   @Header('Cache-Control', 'no-store')
   @Header('Pragma', 'no-cache')
   @Post()
@@ -102,7 +108,11 @@ export class WebhookEndpointsController {
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'ONE_TIME_SECRET',
+    justification:
+      'A rotacao devolve novo segredo de assinatura one-time e exige receipt cifrado especializado.',
+  })
   @Header('Cache-Control', 'no-store')
   @Header('Pragma', 'no-cache')
   @Post(':id/signing-secret/rotate')

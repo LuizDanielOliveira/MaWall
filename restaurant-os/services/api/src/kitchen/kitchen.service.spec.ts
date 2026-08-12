@@ -295,7 +295,7 @@ describe('KitchenService: trava e guarda do passe', () => {
    *
    * Antes, pedir o que ja aconteceu era 4xx. Isso quebrava o reenvio no caso
    * que a fila mais produz: a requisicao chegou, o servidor gravou, e a
-   * RESPOSTA se perdeu. Como as rotas do passe rodam com `@SkipHttpIdempotency`,
+   * RESPOSTA se perdeu. Antes de IDEM-02 nao havia receipt HTTP para este retry,
    * nao havia camada HTTP para devolver o resultado guardado — o item da fila
    * virava carta morta e a tela mandava o cozinheiro refazer trabalho feito.
    */

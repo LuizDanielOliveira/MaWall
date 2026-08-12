@@ -13,6 +13,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import {
   CreateWaitlistDto,
   SeatWaitlistDto,
@@ -21,6 +22,7 @@ import {
 } from './dto/waitlist.dto';
 import { WaitlistService } from './waitlist.service';
 
+@RequireTransactionalMutations('waitlist')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('waitlist')
 export class WaitlistController {

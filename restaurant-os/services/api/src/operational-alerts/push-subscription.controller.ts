@@ -13,6 +13,7 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { PrismaService } from '../database/prisma.service';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { WebPushTransport } from './alert-push.transport';
 
 /**
@@ -59,6 +60,7 @@ class DescadastrarAparelhoDto {
 }
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireTransactionalMutations('push-subscription')
 @Controller('alerts/push')
 export class PushSubscriptionController {
   constructor(

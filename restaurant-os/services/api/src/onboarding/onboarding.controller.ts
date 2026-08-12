@@ -14,10 +14,12 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { OnboardingService } from './onboarding.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @RequirePermissions('settings.manage')
+@RequireTransactionalMutations('onboarding')
 @Controller('onboarding')
 export class OnboardingController {
   constructor(private readonly onboarding: OnboardingService) {}

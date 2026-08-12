@@ -265,7 +265,11 @@ export class PublicStoreController {
       '(publicQuoteHourlyCap), porque cada cotacao consome geocoder e roteador pagos.',
   )
   @Throttle({ default: { limit: 20, ttl: 600_000 } })
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'READ_ONLY_POST',
+    justification:
+      'A cotacao somente consulta geocoder e roteador e devolve token HMAC sem persistir pedido ou estado de dominio.',
+  })
   @Header('Cache-Control', 'no-store')
   @HttpCode(200)
   @Post('s/:storeSlug/quote')

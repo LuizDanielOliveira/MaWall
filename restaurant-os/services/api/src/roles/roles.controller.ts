@@ -13,6 +13,7 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import type { JwtPayload } from '../auth/auth.types';
 import {
   CreateRoleDto,
@@ -21,6 +22,7 @@ import {
 } from './dto/role.dto';
 import { RolesService } from './roles.service';
 
+@RequireTransactionalMutations('role')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('roles')
 export class RolesController {

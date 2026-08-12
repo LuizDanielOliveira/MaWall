@@ -12,6 +12,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { ReportQueryDto } from '../reports/dto/report-query.dto';
 import { renderEnvelopeToEscPos } from '../printing/escpos-documents';
 import { DocumentsService } from './documents.service';
@@ -19,6 +20,7 @@ import type { DocumentEnvelope } from './documents.types';
 import { PrintLogDto } from './dto/print-log.dto';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireTransactionalMutations('document')
 @Controller('documents')
 export class DocumentsController {
   constructor(private readonly documentsService: DocumentsService) {}

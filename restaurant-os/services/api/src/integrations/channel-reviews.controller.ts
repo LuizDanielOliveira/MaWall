@@ -24,6 +24,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import {
   ChannelReviewsService,
   REVIEW_ANSWER_MAX_LENGTH,
@@ -95,6 +96,7 @@ export class AnswerChannelReviewDto {
  */
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('channel-reviews')
+@RequireTransactionalMutations('channel-review')
 export class ChannelReviewsController {
   constructor(private readonly reviews: ChannelReviewsService) {}
 

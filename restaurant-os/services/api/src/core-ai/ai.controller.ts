@@ -16,6 +16,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { AssistantService } from './reasoning/assistant.service';
 import { FeedbackService } from './feedback/feedback.service';
 import { LearningService } from './learning/learning.service';
@@ -28,6 +29,7 @@ import { AiFeedbackDto } from './dto/ai-feedback.dto';
 import { AutopilotToggleDto } from './dto/autopilot-toggle.dto';
 import { AssistantChatDto } from './dto/assistant-chat.dto';
 
+@RequireTransactionalMutations('assistant')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('assistant')
 export class AiController {

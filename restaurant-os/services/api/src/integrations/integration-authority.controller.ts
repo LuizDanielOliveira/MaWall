@@ -22,6 +22,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import {
   AUTHORITY_MODES,
   IntegrationAuthorityPolicyService,
@@ -93,6 +94,7 @@ export class SaveIntegrationAuthorityDto {
  */
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('integrations')
+@RequireTransactionalMutations('integration-authority')
 export class IntegrationAuthorityController {
   constructor(private readonly policies: IntegrationAuthorityPolicyService) {}
 

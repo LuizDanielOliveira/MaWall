@@ -12,10 +12,12 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { CreatePurchaseOrderDto } from './dto/purchase-order.dto';
 import { CreateSupplierDto, UpdateSupplierDto } from './dto/supplier.dto';
 import { ProcurementService } from './procurement.service';
 
+@RequireTransactionalMutations('supplier')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('suppliers')
 export class SuppliersController {
@@ -44,6 +46,7 @@ export class SuppliersController {
   }
 }
 
+@RequireTransactionalMutations('purchase-order')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('purchase-orders')
 export class PurchaseOrdersController {

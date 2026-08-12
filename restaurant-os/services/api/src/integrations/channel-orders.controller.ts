@@ -24,6 +24,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import {
   isCursorRequest,
   OpaqueCursorCodec,
@@ -83,6 +85,7 @@ export class ChannelOrderCodeDto {
  * pedido e quem opera o salao, e exigir permissao de configuracao deixaria o
  * pedido do iFood parado esperando um administrador.
  */
+@RequireTransactionalMutations('channel-order')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('channel-orders')
 export class ChannelOrdersController {
@@ -190,6 +193,12 @@ export class ChannelOrdersController {
    */
   @Post('disputes/:disputeId/respond')
   @HttpCode(200)
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'INTEGRATION_WRITES_ENABLED',
+    justification:
+      'Disputa chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  })
   @RequirePermissions('order.item.cancel')
   respondDispute(
     @CurrentUser() user: JwtPayload,
@@ -256,6 +265,12 @@ export class ChannelOrdersController {
   /** Confere o codigo que o entregador informa na COLETA. */
   @Post(':id/validate-pickup-code')
   @HttpCode(200)
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'INTEGRATION_WRITES_ENABLED',
+    justification:
+      'Validacao pode chamar o provedor diretamente e exige intent duravel antes da ativacao.',
+  })
   @RequirePermissions('order.view')
   validatePickupCode(
     @CurrentUser() user: JwtPayload,
@@ -276,6 +291,12 @@ export class ChannelOrdersController {
    */
   @Post(':id/verify-delivery-code')
   @HttpCode(200)
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'INTEGRATION_WRITES_ENABLED',
+    justification:
+      'Confirmacao chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  })
   @RequirePermissions('delivery.deliver')
   verifyDeliveryCode(
     @CurrentUser() user: JwtPayload,

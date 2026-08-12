@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -39,6 +40,7 @@ import {
  * filial via JWT e protegido por permissões específicas de delivery. Nenhuma
  * ação administrativa herda implicitamente o poder genérico de criar pedidos.
  */
+@RequireTransactionalMutations('delivery')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('delivery')
 export class DeliveryController {
@@ -148,6 +150,11 @@ export class DeliveryController {
    * cliente, e a busca gasta cota paga de geocoder.
    */
   @RequirePermissions('delivery.create')
+  @SkipHttpIdempotency({
+    reason: 'READ_ONLY_POST',
+    justification:
+      'Consulta privada ao geocoder sem qualquer escrita persistente no dominio.',
+  })
   @Post('address/search')
   searchAddress(
     @CurrentUser() user: JwtPayload,
@@ -162,6 +169,11 @@ export class DeliveryController {
 
   // Cotação ao vivo de um endereço (distância + taxa) — para o modal de pedido.
   @RequirePermissions('delivery.create')
+  @SkipHttpIdempotency({
+    reason: 'READ_ONLY_POST',
+    justification:
+      'Calcula distancia e tarifa sem criar entrega nem persistir qualquer estado.',
+  })
   @Post('quote')
   quote(@CurrentUser() user: JwtPayload, @Body() body: DeliveryAddressDto) {
     const point =
@@ -192,6 +204,11 @@ export class DeliveryController {
   }
 
   @RequirePermissions('delivery.dispatch')
+  @SkipHttpIdempotency({
+    reason: 'READ_ONLY_POST',
+    justification:
+      'Calcula alternativas de rota sem alterar a entrega ou o entregador.',
+  })
   @Post(':id/route-options')
   routeOptions(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.delivery.routeOptions(user.tenantId, this.branch(user), id);
@@ -274,7 +291,6 @@ export class DeliveryController {
    * sem efeito vinculado.
    */
   @RequirePermissions('delivery.deliver')
-  @SkipHttpIdempotency()
   @Post(':id/deliver')
   deliver(
     @CurrentUser() user: JwtPayload,

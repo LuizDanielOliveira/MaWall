@@ -30,6 +30,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { ChannelMerchantService, WEEK_DAYS } from './channel-merchant.service';
 
 export class CreateMerchantInterruptionDto {
@@ -100,6 +102,7 @@ export class SaveOpeningHoursDto {
  */
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('integrations')
+@RequireTransactionalMutations('channel-merchant')
 export class ChannelMerchantController {
   constructor(private readonly merchant: ChannelMerchantService) {}
 
@@ -135,6 +138,12 @@ export class ChannelMerchantController {
   /** Pausar a loja AGORA por N minutos; devolve o {id} da pausa criada. */
   @Post('connections/:publicId/merchant/interruptions')
   @HttpCode(201)
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'INTEGRATION_WRITES_ENABLED',
+    justification:
+      'Pausa chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  })
   @RequirePermissions('settings.manage')
   createInterruption(
     @CurrentUser() user: JwtPayload,
@@ -150,6 +159,12 @@ export class ChannelMerchantController {
   /** "Reabrir agora": o DELETE no parceiro reabre a loja na hora. */
   @Delete('connections/:publicId/merchant/interruptions/:interruptionId')
   @HttpCode(200)
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'INTEGRATION_WRITES_ENABLED',
+    justification:
+      'Reabertura chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  })
   @RequirePermissions('settings.manage')
   deleteInterruption(
     @CurrentUser() user: JwtPayload,
@@ -171,6 +186,12 @@ export class ChannelMerchantController {
   /** Substitui a SEMANA INTEIRA de horarios no parceiro (valida antes). */
   @Put('connections/:publicId/merchant/opening-hours')
   @HttpCode(200)
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'INTEGRATION_WRITES_ENABLED',
+    justification:
+      'Horario chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  })
   @RequirePermissions('settings.manage')
   saveOpeningHours(
     @CurrentUser() user: JwtPayload,

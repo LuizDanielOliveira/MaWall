@@ -8,7 +8,10 @@ import {
   REQUIRE_IDEMPOTENCY,
   type RequiredIdempotencyPolicy,
 } from './require-idempotency.decorator';
-import { SKIP_HTTP_IDEMPOTENCY } from './skip-http-idempotency.decorator';
+import {
+  SKIP_HTTP_IDEMPOTENCY,
+  type SkipIdempotencyPolicy,
+} from './skip-http-idempotency.decorator';
 
 export const IDEMPOTENCY_UNSAFE_METHODS = new Set([
   'POST',
@@ -23,7 +26,7 @@ export type IdempotencyRouteInventoryEntry = {
   controller: string;
   handler: string;
   required: RequiredIdempotencyPolicy | null;
-  skip: boolean;
+  skip: SkipIdempotencyPolicy | null;
 };
 
 /** Percorre exatamente os controllers alcançaveis pelos imports do Nest. */
@@ -60,7 +63,7 @@ export function collectIdempotencyRoutes(
         handler: name,
         // Metadado de metodo vence classe, como Reflector#getAllAndOverride.
         required: readRequired(handler) ?? classRequired,
-        skip: readSkip(handler) ?? classSkip ?? false,
+        skip: readSkip(handler) ?? classSkip,
       });
     }
   }
@@ -109,9 +112,10 @@ function readRequired(target: object): RequiredIdempotencyPolicy | null {
   return value as RequiredIdempotencyPolicy;
 }
 
-function readSkip(target: object): boolean | null {
+function readSkip(target: object): SkipIdempotencyPolicy | null {
   const value = Reflect.getMetadata(SKIP_HTTP_IDEMPOTENCY, target) as unknown;
-  return typeof value === 'boolean' ? value : null;
+  if (!value || typeof value !== 'object' || !('reason' in value)) return null;
+  return value as SkipIdempotencyPolicy;
 }
 
 function normalize(value: unknown) {

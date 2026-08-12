@@ -16,6 +16,7 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import type { JwtPayload } from '../auth/auth.types';
 import {
   CreateUserDto,
@@ -25,6 +26,7 @@ import {
 } from './dto/user.dto';
 import { UsersService } from './users.service';
 
+@RequireTransactionalMutations('user')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('users')
 export class UsersController {

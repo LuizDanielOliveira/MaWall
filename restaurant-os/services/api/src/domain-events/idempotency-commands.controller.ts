@@ -40,7 +40,11 @@ export class IdempotencyCommandsController {
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'IDEMPOTENCY_PROTOCOL',
+    justification:
+      'A reconciliacao opera sobre o proprio journal e nao pode criar recursivamente outro comando no mesmo journal.',
+  })
   @Post(':id/reconcile')
   reconcile(
     @CurrentUser() user: JwtPayload,

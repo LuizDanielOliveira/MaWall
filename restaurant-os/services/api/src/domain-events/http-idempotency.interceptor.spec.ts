@@ -40,12 +40,8 @@ describe('HttpIdempotencyInterceptor', () => {
     };
   }
 
-  it('wraps authenticated unsafe requests that provide Idempotency-Key', async () => {
-    const idempotencyService = {
-      run: jest.fn(({ handler }: { handler: () => Promise<unknown> }) =>
-        handler(),
-      ),
-    };
+  it('fails closed for an unsafe route missing an explicit policy', () => {
+    const idempotencyService = { runTransactional: jest.fn() };
     const interceptor = new HttpIdempotencyInterceptor(
       idempotencyService as never,
       reflector() as never,
@@ -54,34 +50,26 @@ describe('HttpIdempotencyInterceptor', () => {
       handle: jest.fn().mockReturnValue(of({ ok: true })),
     };
 
-    const result = await firstValueFrom(
+    expect(() =>
       interceptor.intercept(createContext({}), next as never),
-    );
-
-    expect(result).toEqual({ ok: true });
-    expect(idempotencyService.run).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tenantId: 'tenant-1',
-        branchId: 'branch-1',
-        scope: 'http:user-1:POST:/api/orders/:id/items',
-        key: '11111111-2222-4333-8444-555555555555',
-        request: {
-          params: { id: 'order-1' },
-          query: {},
-          body: { productId: 'product-1', quantity: 1 },
-        },
-      }),
-    );
-    expect(next.handle).toHaveBeenCalledTimes(1);
+    ).toThrow('Mutacao sem policy idempotente explicita.');
+    expect(idempotencyService.runTransactional).not.toHaveBeenCalled();
+    expect(next.handle).not.toHaveBeenCalled();
   });
 
-  it('skips requests without an authenticated user', async () => {
+  it('passes an explicitly exempt request without an authenticated user', async () => {
     const idempotencyService = {
       run: jest.fn(),
     };
     const interceptor = new HttpIdempotencyInterceptor(
       idempotencyService as never,
-      reflector() as never,
+      reflector({
+        [SKIP_HTTP_IDEMPOTENCY]: {
+          reason: 'SIGNED_CALLBACK',
+          justification:
+            'Callback assinado e deduplicado por identificador do provedor.',
+        },
+      }) as never,
     );
     const next = {
       handle: jest.fn().mockReturnValue(of({ ok: true })),
@@ -101,7 +89,13 @@ describe('HttpIdempotencyInterceptor', () => {
     };
     const interceptor = new HttpIdempotencyInterceptor(
       idempotencyService as never,
-      reflector() as never,
+      reflector({
+        [REQUIRE_IDEMPOTENCY]: {
+          scope: 'proof.malformed',
+          receiptVersion: 1,
+          execution: 'http',
+        },
+      }) as never,
     );
     const next = {
       handle: jest.fn().mockReturnValue(of({ ok: true })),
@@ -120,7 +114,13 @@ describe('HttpIdempotencyInterceptor', () => {
     const idempotencyService = { run: jest.fn() };
     const interceptor = new HttpIdempotencyInterceptor(
       idempotencyService as never,
-      reflector({ [SKIP_HTTP_IDEMPOTENCY]: true }) as never,
+      reflector({
+        [SKIP_HTTP_IDEMPOTENCY]: {
+          reason: 'ONE_TIME_SECRET',
+          justification:
+            'Resposta de teste contem material one-time e nao pode ir ao receipt.',
+        },
+      }) as never,
     );
     const secret = 'one-time-secret-sentinel';
     const next = {
@@ -133,6 +133,77 @@ describe('HttpIdempotencyInterceptor', () => {
 
     expect(result).toEqual({ secret });
     expect(idempotencyService.run).not.toHaveBeenCalled();
+  });
+
+  it('fails closed if a capability still marked default-off is enabled', () => {
+    const interceptor = new HttpIdempotencyInterceptor(
+      { runTransactional: jest.fn() } as never,
+      reflector({
+        [SKIP_HTTP_IDEMPOTENCY]: {
+          reason: 'CANONICAL_DEFAULT_OFF',
+          capability: 'PROOF_ENABLED',
+          justification:
+            'Capability de prova exige policy transacional antes de ser habilitada.',
+        },
+      }) as never,
+      { get: jest.fn().mockReturnValue('true') } as never,
+    );
+    const next = { handle: jest.fn().mockReturnValue(of({ ok: true })) };
+
+    expect(() =>
+      interceptor.intercept(createContext({}), next as never),
+    ).toThrow('Capability habilitada sem policy transacional.');
+    expect(next.handle).not.toHaveBeenCalled();
+  });
+
+  it('returns a stable unavailable response while a default-off capability is disabled', () => {
+    const interceptor = new HttpIdempotencyInterceptor(
+      { runTransactional: jest.fn() } as never,
+      reflector({
+        [SKIP_HTTP_IDEMPOTENCY]: {
+          reason: 'CANONICAL_DEFAULT_OFF',
+          capability: 'PROOF_ENABLED',
+          justification:
+            'Capability de prova exige policy transacional antes de ser habilitada.',
+        },
+      }) as never,
+      { get: jest.fn().mockReturnValue('false') } as never,
+    );
+    const next = { handle: jest.fn().mockReturnValue(of({ ok: true })) };
+
+    try {
+      interceptor.intercept(createContext({}), next as never);
+      throw new Error('expected default-off route to fail closed');
+    } catch (error) {
+      expect(error).toMatchObject({ status: 503 });
+      expect((error as { getResponse(): unknown }).getResponse()).toEqual({
+        code: 'IDEMPOTENCY_DEFAULT_OFF_CAPABILITY_DISABLED',
+        message: 'Capability indisponivel neste perfil de release.',
+      });
+    }
+    expect(next.handle).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when an opt-in credential is present', () => {
+    const interceptor = new HttpIdempotencyInterceptor(
+      { runTransactional: jest.fn() } as never,
+      reflector({
+        [SKIP_HTTP_IDEMPOTENCY]: {
+          reason: 'CANONICAL_DEFAULT_OFF',
+          capability: 'PROVIDER_TOKEN',
+          activation: 'PRESENT',
+          justification:
+            'Credencial de prova exige intent externo duravel antes de habilitar a rota.',
+        },
+      }) as never,
+      { get: jest.fn().mockReturnValue('secret-configured') } as never,
+    );
+    const next = { handle: jest.fn().mockReturnValue(of({ ok: true })) };
+
+    expect(() =>
+      interceptor.intercept(createContext({}), next as never),
+    ).toThrow('Capability habilitada sem policy transacional.');
+    expect(next.handle).not.toHaveBeenCalled();
   });
 
   it('returns 400 when @RequireIdempotency has no key', () => {
@@ -173,6 +244,65 @@ describe('HttpIdempotencyInterceptor', () => {
     expect(idempotencyService.run).not.toHaveBeenCalled();
   });
 
+  it('opens the transactional kernel for an HTTP-owned command', async () => {
+    const idempotencyService = {
+      run: jest.fn(),
+      runTransactional: jest.fn(
+        ({ handler }: { handler: () => Promise<unknown> }) => handler(),
+      ),
+    };
+    const interceptor = new HttpIdempotencyInterceptor(
+      idempotencyService as never,
+      reflector({
+        [REQUIRE_IDEMPOTENCY]: {
+          scope: 'bill.discount.apply',
+          receiptVersion: 1,
+          execution: 'http',
+        },
+      }) as never,
+    );
+    const next = { handle: jest.fn().mockReturnValue(of({ ok: true })) };
+
+    await expect(
+      firstValueFrom(interceptor.intercept(createContext({}), next as never)),
+    ).resolves.toEqual({ ok: true });
+    expect(idempotencyService.runTransactional).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        actorId: 'user-1',
+        scope: 'bill.discount.apply',
+        request: {
+          params: { id: 'order-1' },
+          query: {},
+          body: { productId: 'product-1', quantity: 1 },
+        },
+      }),
+    );
+    expect(next.handle).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed when an HTTP-owned policy has no authenticated tenant context', () => {
+    const idempotencyService = { runTransactional: jest.fn() };
+    const interceptor = new HttpIdempotencyInterceptor(
+      idempotencyService as never,
+      reflector({
+        [REQUIRE_IDEMPOTENCY]: {
+          scope: 'bill.discount.apply',
+          receiptVersion: 1,
+          execution: 'http',
+        },
+      }) as never,
+    );
+    const next = { handle: jest.fn().mockReturnValue(of({ ok: true })) };
+
+    expect(() =>
+      interceptor.intercept(createContext({ user: undefined }), next as never),
+    ).toThrow('Comando transacional sem identidade autenticada.');
+    expect(idempotencyService.runTransactional).not.toHaveBeenCalled();
+    expect(next.handle).not.toHaveBeenCalled();
+  });
+
   it('lets an anonymous required command reach its public resolver when the key is present', async () => {
     const idempotencyService = { run: jest.fn() };
     const interceptor = new HttpIdempotencyInterceptor(
@@ -200,7 +330,11 @@ describe('HttpIdempotencyInterceptor', () => {
       { run: jest.fn() } as never,
       reflector({
         [REQUIRE_IDEMPOTENCY]: { scope: 'order.create', receiptVersion: 1 },
-        [SKIP_HTTP_IDEMPOTENCY]: true,
+        [SKIP_HTTP_IDEMPOTENCY]: {
+          reason: 'SIGNED_CALLBACK',
+          justification:
+            'Callback de conflito possui policy explicita apenas para provar a recusa.',
+        },
       }) as never,
     );
     const next = { handle: jest.fn().mockReturnValue(of({ ok: true })) };

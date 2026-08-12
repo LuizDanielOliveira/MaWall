@@ -10,6 +10,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { SimulatorService } from './simulator.service';
 
 interface WhatIfBody {
@@ -25,6 +26,11 @@ export class SimulatorController {
   // Digital twin: replay até T + contrafactual + diff. Off-critical-path,
   // não altera nada — só lê o event store e devolve métricas comparativas.
   @RequirePermissions('report.view')
+  @SkipHttpIdempotency({
+    reason: 'READ_ONLY_POST',
+    justification:
+      'Executa replay contrafactual somente em memoria e nao persiste efeitos.',
+  })
   @Post('what-if')
   whatIf(@CurrentUser() user: JwtPayload, @Body() body: WhatIfBody) {
     if (!user.branchId) {

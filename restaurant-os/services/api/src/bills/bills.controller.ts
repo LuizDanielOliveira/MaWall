@@ -19,6 +19,7 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { runCriticalBranchCommand } from '../domain-events/critical-command';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
@@ -33,6 +34,7 @@ const PAYMENT_IDEMPOTENCY = {
   reverse: { scope: 'bill.payment.reverse' },
 } as const;
 
+@RequireTransactionalMutations('bill')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('bills')
 export class BillsController {

@@ -15,6 +15,7 @@ import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { RedriveOutboxDeadLetterDto } from './dto/redrive-outbox-dead-letter.dto';
 import { OutboxService } from './outbox.service';
+import { SkipHttpIdempotency } from './skip-http-idempotency.decorator';
 
 @UseGuards(JwtAuthGuard, SuperAdminGuard)
 @Controller('platform/outbox')
@@ -30,6 +31,12 @@ export class OutboxAdminController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
   @Post('dead-letter/:id/redrive')
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'OUTBOX_REDRIVE_ENABLED',
+    justification:
+      'Redrive do outbox permanece fechado ate possuir receipt transacional administrativo.',
+  })
   redrive(
     @Param('id') id: string,
     @Body() dto: RedriveOutboxDeadLetterDto,

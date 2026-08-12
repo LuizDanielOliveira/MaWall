@@ -17,6 +17,7 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import {
   CreatePartnerApplicationDto,
@@ -24,6 +25,7 @@ import {
 } from './dto/partner-application.dto';
 import { PartnerApplicationsService } from './partner-applications.service';
 
+@RequireTransactionalMutations('partner-application')
 @ApiExcludeController()
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @RequirePermissions('settings.manage')
@@ -38,7 +40,11 @@ export class PartnerApplicationsController {
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'ONE_TIME_SECRET',
+    justification:
+      'A criacao retorna uma chave de parceiro exibida uma unica vez e requer receipt cifrado especializado.',
+  })
   @Header('Cache-Control', 'no-store')
   @Header('Pragma', 'no-cache')
   @Post()
@@ -51,7 +57,11 @@ export class PartnerApplicationsController {
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseGuards(StepUpGuard)
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'ONE_TIME_SECRET',
+    justification:
+      'A credencial criada retorna segredo exibido uma unica vez e nao pode entrar no receipt comum.',
+  })
   @Header('Cache-Control', 'no-store')
   @Header('Pragma', 'no-cache')
   @Post(':applicationId/credentials')

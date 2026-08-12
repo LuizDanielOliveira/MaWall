@@ -13,6 +13,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import {
   OpeningExceptionDto,
   PauseStorefrontDto,
@@ -30,6 +31,7 @@ import { StorefrontAdminService } from './storefront-admin.service';
  * semear uma permissão nova em todos os tenants.
  */
 @UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireTransactionalMutations('storefront-admin')
 @Controller('v1/storefront/config')
 export class StorefrontAdminController {
   constructor(private readonly storefront: StorefrontAdminService) {}

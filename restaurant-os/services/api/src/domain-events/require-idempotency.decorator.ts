@@ -8,6 +8,12 @@ export type RequiredIdempotencyPolicy = CommandFingerprintOptions & {
   scope: string;
   /** Versao do schema do recibo persistido e devolvido em replay. */
   receiptVersion?: number;
+  /**
+   * `domain` = o controller chama explicitamente o kernel e pode enriquecer o
+   * contexto. `http` = o interceptor abre a mesma unidade de trabalho antes
+   * de executar o handler; serviços legados são roteados ao tx ambiente.
+   */
+  execution?: 'domain' | 'http';
 };
 
 /**
@@ -33,6 +39,7 @@ export function RequireIdempotency(
     ...policy,
     scope,
     receiptVersion,
+    execution: policy.execution ?? 'domain',
     unorderedArrayPaths: policy.unorderedArrayPaths
       ? [...policy.unorderedArrayPaths]
       : undefined,

@@ -14,6 +14,8 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { CatalogPublicationService } from './catalog-publication.service';
 
 export class PublishCatalogDto {
@@ -48,6 +50,7 @@ export class PublishCatalogDto {
  * DISPONIBILIDADE que o cliente ve. Isso e autoridade de cardapio; a conexao e
  * so o cano.
  */
+@RequireTransactionalMutations('catalog-publication')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('catalog-publication')
 export class CatalogPublicationController {
@@ -77,6 +80,12 @@ export class CatalogPublicationController {
    */
   @Post('connections/:publicId/publish')
   @HttpCode(200)
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'INTEGRATION_WRITES_ENABLED',
+    justification:
+      'Publicacao chama o provedor diretamente e exige intent duravel antes da ativacao.',
+  })
   @RequirePermissions('menu.manage', 'product.view')
   @UseGuards(StepUpGuard)
   publish(

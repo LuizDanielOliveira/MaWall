@@ -12,6 +12,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { AlertQueryDto } from './dto/alert-query.dto';
 import { AssignAlertDto } from './dto/assign-alert.dto';
 import { DismissAlertDto } from './dto/dismiss-alert.dto';
@@ -20,6 +21,7 @@ import { SnoozeAlertDto } from './dto/snooze-alert.dto';
 import { OperationalAlertsService } from './operational-alerts.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireTransactionalMutations('operational-alert')
 @Controller('operational-alerts')
 export class OperationalAlertsController {
   constructor(private readonly alertsService: OperationalAlertsService) {}

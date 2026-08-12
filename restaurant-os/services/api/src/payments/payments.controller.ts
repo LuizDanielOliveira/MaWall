@@ -46,7 +46,13 @@ export class PaymentsController {
   constructor(private readonly charges: PaymentChargesService) {}
 
   @RequirePermissions('bill.payment.register')
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'PAGSEGURO_TOKEN',
+    activation: 'PRESENT',
+    justification:
+      'PagSeguro permanece desligado sem token; a emissao externa exige intent duravel antes do receipt transacional.',
+  })
   @Post('bills/:billId/pix-charges')
   create(
     @CurrentUser() user: JwtPayload,
@@ -63,7 +69,13 @@ export class PaymentsController {
   }
 
   @RequirePermissions('bill.payment.register')
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'PAGSEGURO_TOKEN',
+    activation: 'PRESENT',
+    justification:
+      'PagSeguro permanece desligado sem token; refresh externo usa claim proprio e nao pode ser envolvido em tx longa.',
+  })
   @Post('charges/:id/refresh')
   refresh(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.charges.refreshAndSettle(user, id);
@@ -71,7 +83,13 @@ export class PaymentsController {
 
   /** Estorno integrado — mesma permissao do estorno manual de pagamento. */
   @RequirePermissions('bill.payment.reverse')
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'PAGSEGURO_TOKEN',
+    activation: 'PRESENT',
+    justification:
+      'PagSeguro permanece desligado sem token; refund requer identidade do provedor e receipt especializado.',
+  })
   @Post('charges/:id/refund')
   refund(
     @CurrentUser() user: JwtPayload,
@@ -83,7 +101,13 @@ export class PaymentsController {
 
   /** Varredura de stuck-paid confinada ao tenant/filial do operador. */
   @RequirePermissions('bill.payment.register')
-  @SkipHttpIdempotency()
+  @SkipHttpIdempotency({
+    reason: 'CANONICAL_DEFAULT_OFF',
+    capability: 'PAGSEGURO_TOKEN',
+    activation: 'PRESENT',
+    justification:
+      'Reconciler PagSeguro e default-off e possui claims proprios; ativacao exige policy transacional especializada.',
+  })
   @Post('charges/reconcile')
   reconcile(@CurrentUser() user: JwtPayload) {
     return this.charges.reconcileForUser(user);

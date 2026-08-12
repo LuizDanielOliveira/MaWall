@@ -13,12 +13,14 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { CreateFloorMapDto } from './dto/create-floor-map.dto';
 import { SaveFloorMapLayoutDto } from './dto/save-floor-map-layout.dto';
 import { UpdateFloorMapDto } from './dto/update-floor-map.dto';
 import { FloorMapsService } from './floor-maps.service';
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
+@RequireTransactionalMutations('floor-map')
 @Controller('floor-maps')
 export class FloorMapsController {
   constructor(private readonly floorMapsService: FloorMapsService) {}

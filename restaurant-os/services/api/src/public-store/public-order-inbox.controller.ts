@@ -13,6 +13,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { PublicOrderInboxService } from './public-order-inbox.service';
 
 /**
@@ -22,6 +23,7 @@ import { PublicOrderInboxService } from './public-order-inbox.service';
  * decide se o pedido vira comida, e a decisão fica auditada com o nome de quem
  * a tomou.
  */
+@RequireTransactionalMutations('public-order-inbox')
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('v1/storefront/orders')
 export class PublicOrderInboxController {
