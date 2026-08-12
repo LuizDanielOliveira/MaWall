@@ -1,16 +1,23 @@
+import { Prisma } from '@prisma/client';
 import { TenantContextService } from './tenant-context.service';
 import {
   collectExplicitTenantIds,
   createTenantGuardHook,
   findForeignTenantId,
+  loadInheritedTenantScopes,
   loadTenantScopedModels,
-  readTenantGuardPassthroughs,
+  resolveTenantRawSqlIntent,
   readTenantGuardViolations,
-  resetTenantGuardPassthroughs,
   resetTenantGuardViolations,
   resolveTenantGuardMode,
+  InvalidTenantGuardModeError,
+  InheritedTenantScopeError,
+  RawSqlTenantScopeError,
   TenantIsolationViolationError,
+  TenantScopeRequiredError,
+  withTenantScopedUniqueWhere,
   withTenantScopedWhere,
+  type InheritedTenantScopes,
   type TenantGuardProbes,
 } from './tenant-guard.extension';
 
@@ -19,12 +26,14 @@ const silentLogger = { error: jest.fn(), warn: jest.fn() };
 function hook(
   mode: 'off' | 'log' | 'enforce' = 'enforce',
   probes?: TenantGuardProbes,
+  inheritedScopes?: InheritedTenantScopes,
 ) {
   const tenantContext = new TenantContextService();
   const guard = createTenantGuardHook({
     tenantContext,
     mode,
     scopedModels: new Set(['User', 'Order']),
+    inheritedScopes,
     logger: silentLogger,
     probes,
   });
@@ -53,7 +62,10 @@ describe('tenant-guard', () => {
       );
 
       expect(resultado).toBe(linha);
-      expect(query).toHaveBeenCalledWith(args);
+      expect(query).toHaveBeenCalledWith({
+        ...args,
+        where: { id: 'o1', tenantId: 'tenant-a' },
+      });
       expect(readTenantGuardViolations()).toEqual([
         { model: 'Order', operation: 'findUnique', kind: 'result', count: 1 },
       ]);
@@ -121,15 +133,32 @@ describe('tenant-guard', () => {
   });
 
   describe('resolveTenantGuardMode', () => {
-    it('respeita configuração explícita', () => {
-      expect(resolveTenantGuardMode('off', 'production')).toBe('off');
+    it('produção aceita somente enforce', () => {
       expect(resolveTenantGuardMode('enforce', 'production')).toBe('enforce');
+      for (const mode of [undefined, 'log', 'off']) {
+        expect(() => resolveTenantGuardMode(mode, 'production')).toThrow(
+          InvalidTenantGuardModeError,
+        );
+      }
     });
 
-    it('padrão: log em produção, enforce fora dela', () => {
-      expect(resolveTenantGuardMode(undefined, 'production')).toBe('log');
+    it('fora de produção preserva modos explícitos e usa enforce por padrão', () => {
+      expect(resolveTenantGuardMode('off', 'development')).toBe('off');
+      expect(resolveTenantGuardMode('log', 'test')).toBe('log');
       expect(resolveTenantGuardMode(undefined, 'development')).toBe('enforce');
       expect(resolveTenantGuardMode(undefined, 'test')).toBe('enforce');
+    });
+
+    it('modo off fora de produção é passthrough real, inclusive sem escopo', async () => {
+      const { guard } = hook('off');
+      const args = { where: { tenantId: 'tenant-b' } };
+      const query = jest.fn().mockResolvedValue([{ tenantId: 'tenant-b' }]);
+
+      await expect(
+        guard({ model: 'User', operation: 'findMany', args, query }),
+      ).resolves.toEqual([{ tenantId: 'tenant-b' }]);
+      expect(query).toHaveBeenCalledWith(args);
+      expect(readTenantGuardViolations()).toEqual([]);
     });
   });
 
@@ -238,12 +267,12 @@ describe('tenant-guard', () => {
       });
     });
 
-    it('estrito não afrouxa o bypass legítimo de plataforma', async () => {
+    it('estrito não afrouxa o SystemScope explícito de plataforma', async () => {
       const { guard, tenantContext } = hook('log');
       const query = jest.fn().mockResolvedValue([alheia]);
 
       await tenantContext.runWithTenant('meu-tenant', async () => {
-        tenantContext.elevateToPlatform();
+        tenantContext.elevateToPlatform('TestController.crossTenant');
         tenantContext.enforceStrictIsolation();
         await expect(
           guard({ model: 'User', operation: 'findMany', args: {}, query }),
@@ -255,12 +284,13 @@ describe('tenant-guard', () => {
   describe('hook', () => {
     const row = (tenantId: string) => ({ id: 'x', tenantId });
 
-    it('sem contexto de tenant, é transparente (worker/boot/seed)', async () => {
+    it('worker sem contexto é bloqueado antes de tocar o banco', async () => {
       const { guard } = hook();
       const query = jest.fn().mockResolvedValue([row('other')]);
       await expect(
         guard({ model: 'User', operation: 'findMany', args: {}, query }),
-      ).resolves.toEqual([row('other')]);
+      ).rejects.toBeInstanceOf(TenantScopeRequiredError);
+      expect(query).not.toHaveBeenCalled();
     });
 
     it('modelo fora do contrato passa direto', async () => {
@@ -334,11 +364,11 @@ describe('tenant-guard', () => {
       });
     });
 
-    it('bypass de plataforma (super-admin) desativa a validação', async () => {
+    it('SystemScope de plataforma (super-admin) autoriza acesso global', async () => {
       const { guard, tenantContext } = hook();
       const query = jest.fn().mockResolvedValue([row('other')]);
       await tenantContext.runWithTenant('mine', async () => {
-        tenantContext.elevateToPlatform();
+        tenantContext.elevateToPlatform('TestController.crossTenant');
         await expect(
           guard({ model: 'User', operation: 'findMany', args: {}, query }),
         ).resolves.toEqual([row('other')]);
@@ -384,7 +414,8 @@ describe('tenant-guard', () => {
     const probes = (owner: string | null, foreign: boolean) => {
       const readRowTenant = jest.fn().mockResolvedValue(owner);
       const hasForeignRows = jest.fn().mockResolvedValue(foreign);
-      return { readRowTenant, hasForeignRows };
+      const inheritedParentsBelongToTenant = jest.fn().mockResolvedValue(true);
+      return { readRowTenant, hasForeignRows, inheritedParentsBelongToTenant };
     };
 
     it('enforce: updateMany cujo alcance cruza tenant lança ANTES do efeito', async () => {
@@ -427,7 +458,7 @@ describe('tenant-guard', () => {
       });
     });
 
-    it('log: entrega o efeito com os args ORIGINAIS e conta a violação uma vez', async () => {
+    it('log: observa a violação, mas ainda reescopa o efeito', async () => {
       const sondas = probes(null, true);
       const { guard, tenantContext } = hook('log', sondas);
       const query = jest.fn().mockResolvedValue({ count: 1 });
@@ -440,14 +471,16 @@ describe('tenant-guard', () => {
         expect(tenantContext.isolationViolations()).toBe(1);
       });
 
-      // Observar sem alterar: nada de where reescopado em modo log.
-      expect(query).toHaveBeenCalledWith(args);
+      expect(query).toHaveBeenCalledWith({
+        where: { AND: [{ id: 'alheio' }, { tenantId: 'mine' }] },
+        data: { name: 'x' },
+      });
       expect(readTenantGuardViolations()).toEqual([
         { model: 'User', operation: 'updateMany', kind: 'write', count: 1 },
       ]);
     });
 
-    it('where já escopado no topo (tenantId próprio) não paga sonda nem reescopo', async () => {
+    it('where já escopado não paga sonda, mas mantém o reescopo estrutural', async () => {
       const sondas = probes(null, true);
       const { guard, tenantContext } = hook('enforce', sondas);
       const args = { where: { tenantId: 'mine', status: 'OPEN' } };
@@ -460,7 +493,11 @@ describe('tenant-guard', () => {
       });
 
       expect(sondas.hasForeignRows).not.toHaveBeenCalled();
-      expect(query).toHaveBeenCalledWith(args);
+      expect(query).toHaveBeenCalledWith({
+        where: {
+          AND: [{ tenantId: 'mine', status: 'OPEN' }, { tenantId: 'mine' }],
+        },
+      });
     });
 
     it('enforce: update de linha única de outro tenant lança ANTES do efeito', async () => {
@@ -509,6 +546,10 @@ describe('tenant-guard', () => {
       expect(readTenantGuardViolations()).toEqual([
         { model: 'User', operation: 'update', kind: 'write', count: 1 },
       ]);
+      expect(query).toHaveBeenCalledWith({
+        where: { id: 'u1', tenantId: 'mine' },
+        data: { name: 'x' },
+      });
     });
 
     it('sonda indisponível: a checagem de resultado continua como rede (update)', async () => {
@@ -582,7 +623,7 @@ describe('tenant-guard', () => {
       });
     });
 
-    it('sem include/select não há varredura: leitura chata de modelo global é grátis', async () => {
+    it('modelo global sem include continua exigindo TenantScope', async () => {
       const { guard, tenantContext } = hook('enforce');
       const query = jest.fn().mockResolvedValue({ id: 'tenant-b' });
 
@@ -598,7 +639,22 @@ describe('tenant-guard', () => {
       });
     });
 
-    it('bypass de plataforma atravessa também o modelo global', async () => {
+    it('modelo global sem contexto falha fechado mesmo sem include/select', async () => {
+      const { guard } = hook('enforce');
+      const query = jest.fn().mockResolvedValue({ id: 'tenant-a' });
+
+      await expect(
+        guard({
+          model: 'Tenant',
+          operation: 'findUnique',
+          args: { where: { id: 'tenant-a' } },
+          query,
+        }),
+      ).rejects.toBeInstanceOf(TenantScopeRequiredError);
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    it('SystemScope de plataforma atravessa também o modelo global', async () => {
       const { guard, tenantContext } = hook('enforce');
       const query = jest.fn().mockResolvedValue({
         id: 'tenant-b',
@@ -606,7 +662,7 @@ describe('tenant-guard', () => {
       });
 
       await tenantContext.runWithTenant('tenant-a', async () => {
-        tenantContext.elevateToPlatform();
+        tenantContext.elevateToPlatform('TestController.crossTenant');
         await expect(
           guard({
             model: 'Tenant',
@@ -619,39 +675,206 @@ describe('tenant-guard', () => {
     });
   });
 
-  describe('contagem de passthrough sem contexto', () => {
-    beforeEach(() => resetTenantGuardPassthroughs());
-
-    it('conta modelo × operação quando não há contexto ALS', async () => {
+  describe('ausência de passthrough e SystemScope explícito', () => {
+    it('nega toda operação tenant-scoped sem contexto', async () => {
       const { guard } = hook();
       const query = jest.fn().mockResolvedValue([]);
 
-      await guard({ model: 'User', operation: 'findMany', args: {}, query });
-      await guard({ model: 'User', operation: 'findMany', args: {}, query });
-      await guard({ model: 'Order', operation: 'deleteMany', args: {}, query });
-
-      expect(readTenantGuardPassthroughs()).toEqual([
-        { model: 'Order', operation: 'deleteMany', count: 1 },
-        { model: 'User', operation: 'findMany', count: 2 },
+      await expect(
+        guard({ model: 'User', operation: 'findMany', args: {}, query }),
+      ).rejects.toBeInstanceOf(TenantScopeRequiredError);
+      expect(query).not.toHaveBeenCalled();
+      expect(readTenantGuardViolations()).toEqual([
+        { model: 'User', operation: 'findMany', kind: 'scope', count: 1 },
       ]);
     });
 
-    it('não conta requisição com tenant nem bypass de plataforma', async () => {
+    it('SystemScope allowlisted permite job global deliberado', async () => {
       const { guard, tenantContext } = hook();
       const query = jest.fn().mockResolvedValue([]);
 
-      await tenantContext.runWithTenant('mine', async () => {
-        await guard({
-          model: 'User',
-          operation: 'findMany',
-          args: { where: { tenantId: 'mine' } },
-          query,
-        });
-        tenantContext.elevateToPlatform();
-        await guard({ model: 'User', operation: 'findMany', args: {}, query });
-      });
+      await tenantContext.runWithSystemScope(
+        {
+          name: 'test-fixture',
+          owner: 'TenantIsolationTestHarness',
+          reason: 'Preparar e limpar tenants A e B no banco descartável',
+        },
+        async () => {
+          await guard({
+            model: 'User',
+            operation: 'findMany',
+            args: {},
+            query,
+          });
+        },
+      );
 
-      expect(readTenantGuardPassthroughs()).toEqual([]);
+      expect(query).toHaveBeenCalledWith({});
+      expect(readTenantGuardViolations()).toEqual([]);
+    });
+  });
+
+  describe('modelos com escopo herdado', () => {
+    const inheritedScopes: InheritedTenantScopes = new Map([
+      [
+        'RefreshToken',
+        [{ relation: 'user', foreignKey: 'userId', target: 'User' }],
+      ],
+    ]);
+
+    function inheritedHook(parentBelongs = true) {
+      const probes: TenantGuardProbes = {
+        readRowTenant: jest.fn().mockResolvedValue(null),
+        hasForeignRows: jest.fn().mockResolvedValue(false),
+        inheritedParentsBelongToTenant: jest
+          .fn()
+          .mockResolvedValue(parentBelongs),
+      };
+      return { ...hook('enforce', probes, inheritedScopes), probes };
+    }
+
+    it('não possui passthrough sem escopo e reescopa leitura por relação pai', async () => {
+      const { guard, tenantContext } = inheritedHook();
+      const query = jest.fn().mockResolvedValue(null);
+      await expect(
+        guard({
+          model: 'RefreshToken',
+          operation: 'findFirst',
+          args: { where: { tokenHash: 'hash-b' } },
+          query,
+        }),
+      ).rejects.toBeInstanceOf(TenantScopeRequiredError);
+
+      await tenantContext.runWithTenant('tenant-a', () =>
+        guard({
+          model: 'RefreshToken',
+          operation: 'findUnique',
+          args: { where: { tokenHash: 'hash-b' } },
+          query,
+        }),
+      );
+      expect(query).toHaveBeenCalledWith({
+        where: {
+          tokenHash: 'hash-b',
+          AND: [{ user: { tenantId: 'tenant-a' } }],
+        },
+      });
+    });
+
+    it('recusa create ligado a pai real de outro tenant', async () => {
+      const { guard, tenantContext, probes } = inheritedHook(false);
+      const query = jest.fn();
+      await expect(
+        tenantContext.runWithTenant('tenant-a', () =>
+          guard({
+            model: 'RefreshToken',
+            operation: 'create',
+            args: { data: { userId: 'user-b', tokenHash: 'hash-b' } },
+            query,
+          }),
+        ),
+      ).rejects.toBeInstanceOf(InheritedTenantScopeError);
+      expect(query).not.toHaveBeenCalled();
+      expect(probes.inheritedParentsBelongToTenant).toHaveBeenCalledWith(
+        inheritedScopes.get('RefreshToken'),
+        { userId: 'user-b', tokenHash: 'hash-b' },
+        'tenant-a',
+        true,
+      );
+    });
+
+    it('contrato cobre exatamente toda a classe inherited', () => {
+      expect([...loadInheritedTenantScopes().keys()].sort()).toEqual([
+        'AccountActionToken',
+        'BillSplitItem',
+        'KitchenTicketItem',
+        'MenuVersionProduct',
+        'MfaEnrollment',
+        'MfaLoginChallenge',
+        'MfaRecoveryCode',
+        'MultiFactorCredential',
+        'ProductComponent',
+        'PurchaseOrderItem',
+        'RefreshToken',
+        'RolePermission',
+      ]);
+    });
+  });
+
+  describe('SQL cru com escopo obrigatório', () => {
+    it('bloqueia raw SQL sem contexto', async () => {
+      const { guard } = hook();
+      const query = jest.fn();
+      await expect(
+        guard({
+          operation: '$queryRaw',
+          args: [['SELECT 1']],
+          query,
+        }),
+      ).rejects.toBeInstanceOf(RawSqlTenantScopeError);
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    it('TenantScope exige tenantId como parâmetro, não texto interpolado', async () => {
+      const { guard, tenantContext } = hook();
+      const query = jest.fn().mockResolvedValue([]);
+
+      await tenantContext.runWithTenant('tenant-a', async () => {
+        await expect(
+          guard({
+            operation: '$queryRawUnsafe',
+            args: ['SELECT * FROM "Order" WHERE "tenantId" = tenant-a'],
+            query,
+          }),
+        ).rejects.toBeInstanceOf(RawSqlTenantScopeError);
+
+        await expect(
+          guard({
+            operation: '$queryRawUnsafe',
+            args: ['SELECT * FROM "Order" WHERE "tenantId" = $1', 'tenant-a'],
+            query,
+          }),
+        ).resolves.toEqual([]);
+
+        await expect(
+          guard({
+            operation: '$queryRawUnsafe',
+            args: [
+              'SELECT * FROM "Order" WHERE "id" = $1 AND $2 = $2',
+              'real-de-b',
+              'tenant-a',
+            ],
+            query,
+          }),
+        ).rejects.toBeInstanceOf(RawSqlTenantScopeError);
+
+        await expect(
+          guard({
+            operation: '$queryRawUnsafe',
+            args: [
+              'SELECT pg_advisory_xact_lock(hashtextextended($1, 0)) IS NULL AS "locked"',
+              'lock:tenant-a:pedido',
+            ],
+            query,
+          }),
+        ).resolves.toEqual([]);
+      });
+    });
+
+    it('SystemScope allowlisted autoriza sonda global e deixa auditoria no contexto', async () => {
+      const { guard, tenantContext } = hook();
+      const query = jest.fn().mockResolvedValue([{ ok: 1 }]);
+      await tenantContext.runWithSystemScope(
+        {
+          name: 'test-fixture',
+          owner: 'TenantIsolationTestHarness',
+          reason: 'Validar SQL global em harness descartável de isolamento',
+        },
+        () =>
+          expect(
+            guard({ operation: '$queryRaw', args: [['SELECT 1']], query }),
+          ).resolves.toEqual([{ ok: 1 }]),
+      );
     });
   });
 
@@ -666,6 +889,92 @@ describe('tenant-guard', () => {
       expect(withTenantScopedWhere({}, 't1')).toEqual({
         where: { AND: [{}, { tenantId: 't1' }] },
       });
+    });
+
+    it('withTenantScopedUniqueWhere preserva chave única no topo', () => {
+      expect(
+        withTenantScopedUniqueWhere(
+          { where: { id: 'real-de-b' }, data: { name: 'x' } },
+          'tenant-a',
+        ),
+      ).toEqual({
+        where: { id: 'real-de-b', tenantId: 'tenant-a' },
+        data: { name: 'x' },
+      });
+    });
+
+    it('SQL cru aceita somente predicado de tenant ou advisory lock puro', () => {
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          ['SELECT tenant-a', 'outro'],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          ['SELECT * FROM "Order" WHERE "tenantId" = $1', 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBe('tenant-predicate');
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          ['SELECT * FROM "Order" WHERE "tenantId" = $1 OR TRUE', 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [
+            'SELECT * FROM "Order" WHERE "tenantId" = $1 UNION SELECT * FROM "Order"',
+            'tenant-a',
+          ],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          ['SELECT * FROM "Order" WHERE "tenantId" = $1; SELECT 1', 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          ['SELECT $1 WHERE $2 = $2', 'tenant-b', 'tenant-a'],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          [
+            'SELECT pg_advisory_xact_lock(hashtextextended($1, 0)) IS NULL AS "locked"',
+            'lock:tenant-a:resource',
+          ],
+          'tenant-a',
+        ),
+      ).toBe('advisory-lock');
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRaw',
+          [
+            Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`idempotency-admission:tenant-a`}, 0)) IS NULL AS "locked"`,
+          ],
+          'tenant-a',
+        ),
+      ).toBe('advisory-lock');
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRawUnsafe',
+          ['SELECT pg_advisory_xact_lock((SELECT count(*) FROM "User"))'],
+          'tenant-a',
+        ),
+      ).toBeNull();
     });
 
     it('findForeignTenantId acha tenant alheio em qualquer profundidade e ignora o próprio', () => {

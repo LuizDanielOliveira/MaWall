@@ -11,6 +11,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { SignOptions } from 'jsonwebtoken';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { UsersService } from '../users/users.service';
 import type { JwtPayload } from './auth.types';
 import type { VerifyMfaFactorDto } from './dto/mfa.dto';
@@ -61,6 +62,7 @@ export class AuthService {
     private readonly auditLogService: AuditLogService,
     private readonly prisma: PrismaService,
     private readonly mfaService: MfaService,
+    private readonly tenantContext: TenantContextService = new TenantContextService(),
   ) {}
 
   /**
@@ -204,6 +206,10 @@ export class AuthService {
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
+    // A busca global por e-mail termina aqui. Toda leitura/escrita seguinte já
+    // pertence inequivocamente ao tenant da identidade resolvida.
+    this.tenantContext.bindTenant(user.tenantId);
+
     // Lockout por conta: checado ANTES de verificar a senha para que, durante
     // a janela de bloqueio, o atacante não receba feedback de acerto/erro.
     if (user.loginLockedUntil && user.loginLockedUntil.getTime() > Date.now()) {
@@ -294,10 +300,15 @@ export class AuthService {
   }
 
   async completeMfaLogin(challengeToken: string, factor: VerifyMfaFactorDto) {
-    const completed = await this.mfaService.completeLoginChallenge(
-      challengeToken,
-      factor,
+    const completed = await this.tenantContext.runWithSystemScope(
+      {
+        name: 'identity-resolution',
+        owner: 'AuthService.resolveIdentity',
+        reason: 'Consumir desafio MFA global antes de conhecer o tenant',
+      },
+      () => this.mfaService.completeLoginChallenge(challengeToken, factor),
     );
+    this.tenantContext.bindTenant(completed.user.tenantId);
     const accessToken = await this.signAccessToken(completed.user, {
       verifiedAt: completed.verifiedAt,
     });
@@ -425,9 +436,18 @@ export class AuthService {
     const tokenHash = this.hashRefreshToken(rawRefreshToken);
     // Busca SEM filtrar por revogado: um token já rotacionado sendo reapresentado
     // é a única evidência de roubo que este fluxo produz, e o filtro a descartava.
-    const stored = await this.prisma.refreshToken.findFirst({
-      where: { tokenHash },
-    });
+    const stored = await this.tenantContext.runWithSystemScope(
+      {
+        name: 'identity-resolution',
+        owner: 'AuthService.resolveIdentity',
+        reason: 'Resolver o refresh token global antes de conhecer seu tenant',
+      },
+      () =>
+        this.prisma.refreshToken.findFirst({
+          where: { tokenHash },
+          include: { user: { select: { tenantId: true } } },
+        }),
+    );
 
     if (!stored) {
       throw new UnauthorizedException('Sessão expirada');
@@ -448,12 +468,18 @@ export class AuthService {
       throw new UnauthorizedException('Sessão expirada');
     }
 
+    // O refresh token herdou seu tenant da relação obrigatória com User.
+    // A partir daqui, inclusive no caminho de limpeza de usuário inativo,
+    // toda mutação volta ao TenantScope normal.
+    this.tenantContext.bindTenant(stored.user.tenantId);
+
     // findAuthUserById devolve null se o usuário foi desativado/bloqueado.
     const authUser = await this.usersService.findAuthUserById(stored.userId);
     if (!authUser) {
       await this.prisma.refreshToken.deleteMany({ where: { tokenHash } });
       throw new UnauthorizedException('Sessão expirada');
     }
+    this.tenantContext.bindTenant(authUser.tenantId);
 
     // Rotaciona com compare-and-SET: continua atômico (refresh concorrente vira
     // 401, não 500), mas MARCA em vez de apagar — é a marca que permite detectar
@@ -513,6 +539,20 @@ export class AuthService {
    * credencial roubada.
    */
   private async revokeAllSessions(userId: string, auditAction?: string) {
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'identity-resolution',
+        owner: 'AuthService.resolveIdentity',
+        reason: 'Revogar globalmente todas as sessões de uma identidade',
+      },
+      () => this.revokeAllSessionsWithinSystemScope(userId, auditAction),
+    );
+  }
+
+  private async revokeAllSessionsWithinSystemScope(
+    userId: string,
+    auditAction?: string,
+  ) {
     await this.prisma.$transaction([
       this.prisma.refreshToken.deleteMany({ where: { userId } }),
       this.prisma.user.update({
@@ -552,10 +592,18 @@ export class AuthService {
   async logout(rawRefreshToken: string | undefined) {
     if (rawRefreshToken) {
       const tokenHash = this.hashRefreshToken(rawRefreshToken);
-      const stored = await this.prisma.refreshToken.findFirst({
-        where: { tokenHash },
-        select: { userId: true },
-      });
+      const stored = await this.tenantContext.runWithSystemScope(
+        {
+          name: 'identity-resolution',
+          owner: 'AuthService.resolveIdentity',
+          reason: 'Resolver o refresh token global apresentado no logout',
+        },
+        () =>
+          this.prisma.refreshToken.findFirst({
+            where: { tokenHash },
+            select: { userId: true },
+          }),
+      );
 
       if (stored) {
         // Logout é global e deliberadamente invalida JWTs e refresh tokens de

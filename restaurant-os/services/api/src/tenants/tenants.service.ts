@@ -18,6 +18,7 @@ import { commercialOperationFingerprint } from '../commercial/commercial-idempot
 import { CommercialProvisioningService } from '../commercial/commercial-provisioning.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { seedDefaultFloorMap } from '../floor-maps/default-floor-map';
 import { cloneTemplateRoles } from './clone-template-roles';
 
@@ -135,6 +136,7 @@ export class TenantsService {
     private readonly commercialProvisioning: CommercialProvisioningService,
     private readonly capacity: ResourceCapacityService,
     private readonly identityActions: IdentityActionService,
+    private readonly tenantContext: TenantContextService = new TenantContextService(),
   ) {}
 
   async findCurrent(tenantId: string) {
@@ -318,6 +320,20 @@ export class TenantsService {
    * do run com timestamp e ator.
    */
   async provision(input: ProvisionTenantInput, actorEmail: string) {
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'tenant-provisioning',
+        owner: 'TenantsService.provision',
+        reason: 'Provisionar atomicamente um novo tenant e sua identidade dona',
+      },
+      () => this.provisionWithinSystemScope(input, actorEmail),
+    );
+  }
+
+  private async provisionWithinSystemScope(
+    input: ProvisionTenantInput,
+    actorEmail: string,
+  ) {
     const email = input.ownerEmail.trim().toLowerCase();
     const name = input.name.trim();
     if (name.length < 2) {
@@ -762,175 +778,187 @@ export class TenantsService {
         'O motivo do rollback excede o limite de 500 caracteres.',
       );
     }
-    return this.prisma.$transaction(
-      async (tx) => {
-        await lockProvisionRun(tx, onboardingRunId);
-        const attempt = await tx.provisionAttempt.findUnique({
-          where: { onboardingRunId },
-          select: { ...PROVISION_ATTEMPT_SELECT, tenantId: true },
-        });
-        if (!attempt) {
-          throw new NotFoundException('Run de provisionamento nao encontrado.');
-        }
-        if (attempt.status === ProvisionAttemptStatus.ROLLED_BACK) {
-          return {
-            onboardingRunId,
-            tenantId: attempt.tenantId,
-            status: attempt.status,
-            rolledBackAt: attempt.rolledBackAt,
-            alreadyRolledBack: true as const,
-            deleted: null,
-          };
-        }
-        const now = new Date();
-        const tenant = await tx.tenant.findUnique({
-          where: { id: attempt.tenantId },
-          select: { id: true },
-        });
-        if (!tenant) {
-          // Reconciliacao: o tenant desapareceu por outro caminho. O registro
-          // do run e fechado sem apagar nada.
-          const reconciled = await tx.provisionAttempt.update({
-            where: { onboardingRunId, tenantId: attempt.tenantId },
-            data: {
-              status: ProvisionAttemptStatus.ROLLED_BACK,
-              rolledBackAt: now,
-              rolledBackBy: actorEmail,
-              rollbackReason: trimmedReason,
-              journal: appendJournal(attempt.journal, [
-                journalEntry(actorEmail, 'rollback.reconciled', {
-                  reason: trimmedReason,
-                }),
-              ]),
-            },
-          });
-          return {
-            onboardingRunId,
-            tenantId: attempt.tenantId,
-            status: reconciled.status,
-            rolledBackAt: reconciled.rolledBackAt,
-            alreadyRolledBack: false as const,
-            deleted: null,
-          };
-        }
-
-        const [activatedUsers, completedRuns, orders, bills] =
-          await Promise.all([
-            tx.user.count({
-              where: {
-                tenantId: attempt.tenantId,
-                passwordConfiguredAt: { not: null },
-              },
-            }),
-            tx.onboardingRun.count({
-              where: {
-                tenantId: attempt.tenantId,
-                status: OnboardingRunStatus.COMPLETED,
-              },
-            }),
-            tx.order.count({ where: { tenantId: attempt.tenantId } }),
-            tx.bill.count({ where: { tenantId: attempt.tenantId } }),
-          ]);
-        if (activatedUsers > 0) {
-          throw new ConflictException(
-            'Rollback recusado: o titular ja ativou a conta.',
-          );
-        }
-        if (completedRuns > 0) {
-          throw new ConflictException(
-            'Rollback recusado: existe onboarding concluido para este tenant.',
-          );
-        }
-        if (orders > 0 || bills > 0) {
-          throw new ConflictException(
-            'Rollback recusado: o tenant possui dados operacionais.',
-          );
-        }
-
-        const branches = await tx.branch.count({
-          where: { tenantId: attempt.tenantId },
-        });
-        // O invariante real (a checagem acima e so mensagem amigavel): apenas
-        // usuarios NUNCA ativados sao removiveis. Se alguem ativou entre a
-        // checagem e o delete, a linha sobrevive e o rollback aborta aqui.
-        const deletedUsers = await tx.user.deleteMany({
-          where: { tenantId: attempt.tenantId, passwordConfiguredAt: null },
-        });
-        const survivors = await tx.user.count({
-          where: { tenantId: attempt.tenantId },
-        });
-        if (survivors > 0) {
-          throw new ConflictException(
-            'Rollback recusado: o titular ja ativou a conta.',
-          );
-        }
-        const deletedRuns = await tx.onboardingRun.deleteMany({
-          where: { tenantId: attempt.tenantId },
-        });
-        const deletedSubscriptions = await tx.tenantSubscription.deleteMany({
-          where: { tenantId: attempt.tenantId },
-        });
-        try {
-          await tx.tenant.delete({ where: { id: attempt.tenantId } });
-        } catch (error) {
-          if (
-            error instanceof Prisma.PrismaClientKnownRequestError &&
-            error.code === 'P2003'
-          ) {
-            throw new ConflictException(
-              'Rollback recusado: o tenant possui registros que impedem a remocao.',
-            );
-          }
-          throw error;
-        }
-
-        const deleted = {
-          users: deletedUsers.count,
-          onboardingRuns: deletedRuns.count,
-          subscriptions: deletedSubscriptions.count,
-          branches,
-        };
-        const updated = await tx.provisionAttempt.update({
-          where: { onboardingRunId, tenantId: attempt.tenantId },
-          data: {
-            status: ProvisionAttemptStatus.ROLLED_BACK,
-            rolledBackAt: now,
-            rolledBackBy: actorEmail,
-            rollbackReason: trimmedReason,
-            journal: appendJournal(attempt.journal, [
-              journalEntry(actorEmail, 'rollback.requested', {
-                reason: trimmedReason,
-              }),
-              journalEntry(actorEmail, 'rollback.completed', { deleted }),
-            ]),
-          },
-        });
-        // AuditLog nao tem FK para Tenant: a trilha sobrevive a remocao.
-        await this.auditLogService.createWithin(tx, {
-          tenantId: attempt.tenantId,
-          branchId: null,
-          userId: null,
-          action: 'platform.tenant_provision_rolled_back',
-          entity: 'Tenant',
-          entityId: attempt.tenantId,
-          metadata: {
-            by: actorEmail,
-            onboardingRunId,
-            reason: trimmedReason,
-            ownerEmail: attempt.ownerEmail,
-            deleted,
-          },
-        });
-        return {
-          onboardingRunId,
-          tenantId: attempt.tenantId,
-          status: updated.status,
-          rolledBackAt: updated.rolledBackAt,
-          alreadyRolledBack: false as const,
-          deleted,
-        };
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'tenant-provisioning',
+        owner: 'TenantsService.rollbackProvision',
+        reason: 'Reverter com segurança um tenant ainda não ativado',
       },
-      { maxWait: 10_000, timeout: 20_000 },
+      () =>
+        this.prisma.$transaction(
+          async (tx) => {
+            await lockProvisionRun(tx, onboardingRunId);
+            const attempt = await tx.provisionAttempt.findUnique({
+              where: { onboardingRunId },
+              select: { ...PROVISION_ATTEMPT_SELECT, tenantId: true },
+            });
+            if (!attempt) {
+              throw new NotFoundException(
+                'Run de provisionamento nao encontrado.',
+              );
+            }
+            if (attempt.status === ProvisionAttemptStatus.ROLLED_BACK) {
+              return {
+                onboardingRunId,
+                tenantId: attempt.tenantId,
+                status: attempt.status,
+                rolledBackAt: attempt.rolledBackAt,
+                alreadyRolledBack: true as const,
+                deleted: null,
+              };
+            }
+            const now = new Date();
+            const tenant = await tx.tenant.findUnique({
+              where: { id: attempt.tenantId },
+              select: { id: true },
+            });
+            if (!tenant) {
+              // Reconciliacao: o tenant desapareceu por outro caminho. O registro
+              // do run e fechado sem apagar nada.
+              const reconciled = await tx.provisionAttempt.update({
+                where: { onboardingRunId, tenantId: attempt.tenantId },
+                data: {
+                  status: ProvisionAttemptStatus.ROLLED_BACK,
+                  rolledBackAt: now,
+                  rolledBackBy: actorEmail,
+                  rollbackReason: trimmedReason,
+                  journal: appendJournal(attempt.journal, [
+                    journalEntry(actorEmail, 'rollback.reconciled', {
+                      reason: trimmedReason,
+                    }),
+                  ]),
+                },
+              });
+              return {
+                onboardingRunId,
+                tenantId: attempt.tenantId,
+                status: reconciled.status,
+                rolledBackAt: reconciled.rolledBackAt,
+                alreadyRolledBack: false as const,
+                deleted: null,
+              };
+            }
+
+            const [activatedUsers, completedRuns, orders, bills] =
+              await Promise.all([
+                tx.user.count({
+                  where: {
+                    tenantId: attempt.tenantId,
+                    passwordConfiguredAt: { not: null },
+                  },
+                }),
+                tx.onboardingRun.count({
+                  where: {
+                    tenantId: attempt.tenantId,
+                    status: OnboardingRunStatus.COMPLETED,
+                  },
+                }),
+                tx.order.count({ where: { tenantId: attempt.tenantId } }),
+                tx.bill.count({ where: { tenantId: attempt.tenantId } }),
+              ]);
+            if (activatedUsers > 0) {
+              throw new ConflictException(
+                'Rollback recusado: o titular ja ativou a conta.',
+              );
+            }
+            if (completedRuns > 0) {
+              throw new ConflictException(
+                'Rollback recusado: existe onboarding concluido para este tenant.',
+              );
+            }
+            if (orders > 0 || bills > 0) {
+              throw new ConflictException(
+                'Rollback recusado: o tenant possui dados operacionais.',
+              );
+            }
+
+            const branches = await tx.branch.count({
+              where: { tenantId: attempt.tenantId },
+            });
+            // O invariante real (a checagem acima e so mensagem amigavel): apenas
+            // usuarios NUNCA ativados sao removiveis. Se alguem ativou entre a
+            // checagem e o delete, a linha sobrevive e o rollback aborta aqui.
+            const deletedUsers = await tx.user.deleteMany({
+              where: { tenantId: attempt.tenantId, passwordConfiguredAt: null },
+            });
+            const survivors = await tx.user.count({
+              where: { tenantId: attempt.tenantId },
+            });
+            if (survivors > 0) {
+              throw new ConflictException(
+                'Rollback recusado: o titular ja ativou a conta.',
+              );
+            }
+            const deletedRuns = await tx.onboardingRun.deleteMany({
+              where: { tenantId: attempt.tenantId },
+            });
+            const deletedSubscriptions = await tx.tenantSubscription.deleteMany(
+              {
+                where: { tenantId: attempt.tenantId },
+              },
+            );
+            try {
+              await tx.tenant.delete({ where: { id: attempt.tenantId } });
+            } catch (error) {
+              if (
+                error instanceof Prisma.PrismaClientKnownRequestError &&
+                error.code === 'P2003'
+              ) {
+                throw new ConflictException(
+                  'Rollback recusado: o tenant possui registros que impedem a remocao.',
+                );
+              }
+              throw error;
+            }
+
+            const deleted = {
+              users: deletedUsers.count,
+              onboardingRuns: deletedRuns.count,
+              subscriptions: deletedSubscriptions.count,
+              branches,
+            };
+            const updated = await tx.provisionAttempt.update({
+              where: { onboardingRunId, tenantId: attempt.tenantId },
+              data: {
+                status: ProvisionAttemptStatus.ROLLED_BACK,
+                rolledBackAt: now,
+                rolledBackBy: actorEmail,
+                rollbackReason: trimmedReason,
+                journal: appendJournal(attempt.journal, [
+                  journalEntry(actorEmail, 'rollback.requested', {
+                    reason: trimmedReason,
+                  }),
+                  journalEntry(actorEmail, 'rollback.completed', { deleted }),
+                ]),
+              },
+            });
+            // AuditLog nao tem FK para Tenant: a trilha sobrevive a remocao.
+            await this.auditLogService.createWithin(tx, {
+              tenantId: attempt.tenantId,
+              branchId: null,
+              userId: null,
+              action: 'platform.tenant_provision_rolled_back',
+              entity: 'Tenant',
+              entityId: attempt.tenantId,
+              metadata: {
+                by: actorEmail,
+                onboardingRunId,
+                reason: trimmedReason,
+                ownerEmail: attempt.ownerEmail,
+                deleted,
+              },
+            });
+            return {
+              onboardingRunId,
+              tenantId: attempt.tenantId,
+              status: updated.status,
+              rolledBackAt: updated.rolledBackAt,
+              alreadyRolledBack: false as const,
+              deleted,
+            };
+          },
+          { maxWait: 10_000, timeout: 20_000 },
+        ),
     );
   }
 

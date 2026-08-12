@@ -10,6 +10,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 
 /** Forma crua devolvida pela query de identidade (ver `findAuthUserById`). */
 type AuthUserRow = {
@@ -96,27 +97,36 @@ export class UsersService {
     private readonly realtimeService: RealtimeService,
     private readonly authorization: UserAuthorizationService,
     private readonly capacity: ResourceCapacityService,
+    private readonly tenantContext: TenantContextService = new TenantContextService(),
   ) {}
 
   async findByEmail(email: string) {
-    return this.prisma.user.findUnique({
-      where: { email },
-      include: {
-        roles: {
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'identity-resolution',
+        owner: 'UsersService.resolveIdentity',
+        reason: 'Resolver email global no início do fluxo de autenticação',
+      },
+      () =>
+        this.prisma.user.findUnique({
+          where: { email },
           include: {
-            role: {
+            roles: {
               include: {
-                permissions: {
+                role: {
                   include: {
-                    permission: true,
+                    permissions: {
+                      include: {
+                        permission: true,
+                      },
+                    },
                   },
                 },
               },
             },
           },
-        },
-      },
-    });
+        }),
+    );
   }
 
   /**
@@ -139,6 +149,18 @@ export class UsersService {
    * comparação do guard passaria. O banco precisa continuar sendo a autoridade.
    */
   async findAuthUserById(userId: string) {
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'identity-resolution',
+        owner: 'UsersService.resolveIdentity',
+        reason:
+          'Revalidar identidade global antes de vincular o tenant da sessão',
+      },
+      () => this.findAuthUserByIdWithinSystemScope(userId),
+    );
+  }
+
+  private async findAuthUserByIdWithinSystemScope(userId: string) {
     const rows = await this.prisma.$queryRaw<AuthUserRow[]>(Prisma.sql`
       SELECT
         u."id",

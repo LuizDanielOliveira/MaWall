@@ -1,6 +1,7 @@
 import {
   Injectable,
   Logger,
+  Optional,
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
@@ -12,6 +13,7 @@ import {
 } from '@prisma/client';
 import { resolveBackgroundJobsRuntime } from '../config/runtime-flags';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import {
   MetricsService,
   type IntegrationMetricSnapshot,
@@ -84,6 +86,8 @@ export class IntegrationObservabilityService
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly metrics: MetricsService,
+    @Optional()
+    private readonly tenantContext: TenantContextService = new TenantContextService(),
   ) {}
 
   onModuleInit() {
@@ -123,6 +127,18 @@ export class IntegrationObservabilityService
   }
 
   private async refresh() {
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'integration-observability',
+        owner: 'IntegrationObservabilityService.refresh',
+        reason:
+          'Agregar saúde das integrações de todos os tenants para métricas',
+      },
+      () => this.refreshWithinSystemScope(),
+    );
+  }
+
+  private async refreshWithinSystemScope() {
     if (!this.enabled) return;
     try {
       const [connectionRows, [syncRow], commandRows] = await Promise.all([

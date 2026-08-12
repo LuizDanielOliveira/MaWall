@@ -19,7 +19,7 @@ export function requireIdempotencyKey(value: unknown): string {
   const normalized = normalizeIdempotencyKey(value);
   if (!normalized) {
     throw new BadRequestException(
-      'Idempotency-Key é obrigatório para registrar pagamentos.',
+      'Idempotency-Key e obrigatorio para este comando.',
     );
   }
   return normalized;

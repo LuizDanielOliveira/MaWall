@@ -245,12 +245,9 @@ export function productionDeployPreflightCli(
  * plataforma inteira, e a auditoria grava o balanceador no lugar do cliente.
  * Todas as defesas por IP (lockout, throttle, enumeracao) ficam sobre chao falso.
  *
- * TENANT_GUARD_MODE — ausente, `resolveTenantGuardMode` escolhe 'log' em
- * producao: o guard de isolamento entre clientes REGISTRA a violacao e ENTREGA
- * a resposta. Aqui exigimos DECLARACAO EXPLICITA, nao um valor especifico:
- * passar para 'enforce' e uma decisao operacional que precisa de janela de
- * observacao da metrica antes (um dos 369 acessos sem escopo pode passar a
- * lancar em producao). O que o preflight impede e o default silencioso.
+ * TENANT_GUARD_MODE — produção aceita somente `enforce`. `log` entrega a
+ * resposta após observar a violação e `off` remove o guard; ambos são estados
+ * incompatíveis com um candidato público.
  */
 function checkProxyAndIsolation(
   environment: Record<string, unknown>,
@@ -275,8 +272,8 @@ function checkProxyAndIsolation(
     typeof environment.TENANT_GUARD_MODE === 'string'
       ? environment.TENANT_GUARD_MODE.trim()
       : '';
-  if (!guardMode) {
-    addIssue(issues, 'TENANT_GUARD_MODE_REQUIRED', 'TENANT_GUARD_MODE');
+  if (guardMode !== 'enforce') {
+    addIssue(issues, 'TENANT_GUARD_MODE_ENFORCE_REQUIRED', 'TENANT_GUARD_MODE');
   }
 }
 

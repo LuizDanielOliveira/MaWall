@@ -3,10 +3,11 @@ import type { ConfigService } from '@nestjs/config';
 import { PrismaService } from './prisma.service';
 import { TenantContextService } from './tenant-context.service';
 import {
+  InheritedTenantScopeError,
+  RawSqlTenantScopeError,
   TenantIsolationViolationError,
-  readTenantGuardPassthroughs,
+  TenantScopeRequiredError,
   readTenantGuardViolations,
-  resetTenantGuardPassthroughs,
   resetTenantGuardViolations,
 } from './tenant-guard.extension';
 
@@ -16,8 +17,8 @@ jest.setTimeout(60_000);
  * S1 fase 2 — prova de isolamento RUNTIME: o mesmo PrismaService usado pela
  * aplicação, com contexto de tenant ativo, não deixa uma linha de outro tenant
  * sair do data layer — nem por findUnique(id vazado), nem por findMany sem
- * escopo, nem dentro de $transaction. Super-admin (bypass) e código sem
- * contexto (worker/seed) permanecem transparentes.
+ * escopo, nem dentro de $transaction. Super-admin continua explícito e worker
+ * global só opera dentro de SystemScope allowlisted/auditado.
  *
  * TEN-GUARD-001 — matriz NEGATIVA. Além dos casos felizes acima, este arquivo
  * fixa em código as fronteiras reais do guard. Dois tipos de teste convivem
@@ -62,30 +63,62 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
     prisma = new PrismaService(configService(databaseUrl), tenantContext);
     await prisma.onModuleInit();
 
-    tenantA = await seedTenantWithUser(prisma, 'guard-a');
-    tenantB = await seedTenantWithUser(prisma, 'guard-b');
+    tenantA = await seedTenantWithUser(prisma, tenantContext, 'guard-a');
+    tenantB = await seedTenantWithUser(prisma, tenantContext, 'guard-b');
     tenantIds.add(tenantA.tenantId);
     tenantIds.add(tenantB.tenantId);
 
-    branchA1 = await seedBranch(prisma, tenantA.tenantId, 'a1');
-    branchA2 = await seedBranch(prisma, tenantA.tenantId, 'a2');
-    branchB = await seedBranch(prisma, tenantB.tenantId, 'b1');
-    categoryA1 = await seedCategory(prisma, tenantA.tenantId, branchA1, 'A1');
-    categoryA2 = await seedCategory(prisma, tenantA.tenantId, branchA2, 'A2');
-    categoryB = await seedCategory(prisma, tenantB.tenantId, branchB, 'B1');
+    branchA1 = await seedBranch(prisma, tenantContext, tenantA.tenantId, 'a1');
+    branchA2 = await seedBranch(prisma, tenantContext, tenantA.tenantId, 'a2');
+    branchB = await seedBranch(prisma, tenantContext, tenantB.tenantId, 'b1');
+    categoryA1 = await seedCategory(
+      prisma,
+      tenantContext,
+      tenantA.tenantId,
+      branchA1,
+      'A1',
+    );
+    categoryA2 = await seedCategory(
+      prisma,
+      tenantContext,
+      tenantA.tenantId,
+      branchA2,
+      'A2',
+    );
+    categoryB = await seedCategory(
+      prisma,
+      tenantContext,
+      tenantB.tenantId,
+      branchB,
+      'B1',
+    );
   });
 
   afterAll(async () => {
     if (tenantIds.size > 0) {
-      await prisma.tenant.deleteMany({ where: { id: { in: [...tenantIds] } } });
+      await withTestSystemScope(tenantContext, () =>
+        prisma.tenant.deleteMany({ where: { id: { in: [...tenantIds] } } }),
+      );
     }
     await prisma.onModuleDestroy();
   });
 
-  it('sem contexto (worker/seed), leituras cross-tenant seguem possíveis', async () => {
+  it('worker sem contexto falha e SystemScope explícito permite varredura global', async () => {
     await expect(
       prisma.user.findUnique({ where: { id: tenantB.userId } }),
+    ).rejects.toBeInstanceOf(TenantScopeRequiredError);
+
+    await expect(
+      withTestSystemScope(tenantContext, () =>
+        prisma.user.findUnique({ where: { id: tenantB.userId } }),
+      ),
     ).resolves.toMatchObject({ id: tenantB.userId });
+  });
+
+  it('modelo global também falha sem TenantScope/SystemScope', async () => {
+    await expect(
+      prisma.tenant.findUnique({ where: { id: tenantB.tenantId } }),
+    ).rejects.toBeInstanceOf(TenantScopeRequiredError);
   });
 
   it('bloqueia findUnique de um id de outro tenant (vazamento por id)', async () => {
@@ -96,13 +129,12 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
     });
   });
 
-  it('bloqueia findMany sem escopo que retornaria linhas de outro tenant', async () => {
+  it('reescope findMany estruturalmente e nunca entrega a linha de outro tenant', async () => {
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
-      await expect(
-        prisma.user.findMany({
-          where: { id: { in: [tenantA.userId, tenantB.userId] } },
-        }),
-      ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+      const rows = await prisma.user.findMany({
+        where: { id: { in: [tenantA.userId, tenantB.userId] } },
+      });
+      expect(rows.map((row) => row.id)).toEqual([tenantA.userId]);
     });
   });
 
@@ -116,10 +148,12 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
       ).rejects.toBeInstanceOf(TenantIsolationViolationError);
     });
     await expect(
-      prisma.user.findUnique({
-        where: { id: tenantB.userId },
-        select: { name: true },
-      }),
+      withTestSystemScope(tenantContext, () =>
+        prisma.user.findUnique({
+          where: { id: tenantB.userId },
+          select: { name: true },
+        }),
+      ),
     ).resolves.not.toEqual({ name: 'hacked' });
   });
 
@@ -147,9 +181,9 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
     });
   });
 
-  it('bypass de plataforma (super-admin) atravessa tenants legitimamente', async () => {
+  it('SystemScope auditado de plataforma atravessa tenants legitimamente', async () => {
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
-      tenantContext.elevateToPlatform();
+      tenantContext.elevateToPlatform('TenantGuardHarness.crossTenant');
       await expect(
         prisma.user.findUnique({ where: { id: tenantB.userId } }),
       ).resolves.toMatchObject({ id: tenantB.userId });
@@ -188,14 +222,14 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
     });
   });
 
-  it('bloqueia findMany projetado que traria linha de outro tenant', async () => {
+  it('reescope findMany projetado sem depender de tenantId no resultado', async () => {
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
       await expect(
         prisma.user.findMany({
           where: { id: { in: [tenantA.userId, tenantB.userId] } },
           select: { name: true },
         }),
-      ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+      ).resolves.toEqual([{ name: tenantA.name }]);
     });
   });
 
@@ -222,17 +256,17 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
    * 2. RELAÇÃO ANINHADA.
    * ------------------------------------------------------------------
    */
-  it('bloqueia filtro por relação aninhada que aponta para outro tenant (where.tenant.id)', async () => {
-    // `tenantId` não aparece como chave: o vínculo é `tenant.id`. A checagem de
-    // ARGS não vê nada; quem segura é a checagem de RESULTADO — e ela só existe
-    // porque a projeção `select` foi reprojetada para trazer tenantId de volta.
+  it('reescope filtro por relação aninhada que aponta para outro tenant', async () => {
+    // `tenantId` não aparece como chave: o vínculo é `tenant.id`. Ainda assim,
+    // o AND estrutural com o TenantScope torna a interseção vazia antes que B
+    // possa sair do banco.
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
       await expect(
         prisma.branch.findMany({
           where: { tenant: { id: tenantB.tenantId } },
           select: { id: true, name: true },
         }),
-      ).rejects.toBeInstanceOf(TenantIsolationViolationError);
+      ).resolves.toEqual([]);
     });
   });
 
@@ -323,7 +357,12 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
    * ------------------------------------------------------------------
    */
   it('PROTEÇÃO: update cruzando tenant é bloqueado ANTES de persistir, mesmo fora de transação', async () => {
-    const victim = await seedUser(prisma, tenantB.tenantId, 'update-victim');
+    const victim = await seedUser(
+      prisma,
+      tenantContext,
+      tenantB.tenantId,
+      'update-victim',
+    );
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
       await expect(
         prisma.user.update({
@@ -332,17 +371,23 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
         }),
       ).rejects.toBeInstanceOf(TenantIsolationViolationError);
     });
-    // Sem contexto (passthrough): fotografia honesta do que ficou no banco.
     await expect(
-      prisma.user.findUnique({
-        where: { id: victim.userId },
-        select: { name: true },
-      }),
+      withTestSystemScope(tenantContext, () =>
+        prisma.user.findUnique({
+          where: { id: victim.userId },
+          select: { name: true },
+        }),
+      ),
     ).resolves.toEqual({ name: victim.name });
   });
 
   it('dentro de $transaction a mesma escrita cruzando tenant também é bloqueada sem efeito', async () => {
-    const victim = await seedUser(prisma, tenantB.tenantId, 'tx-victim');
+    const victim = await seedUser(
+      prisma,
+      tenantContext,
+      tenantB.tenantId,
+      'tx-victim',
+    );
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
       await expect(
         prisma.$transaction((tx) =>
@@ -354,27 +399,41 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
       ).rejects.toBeInstanceOf(TenantIsolationViolationError);
     });
     await expect(
-      prisma.user.findUnique({
-        where: { id: victim.userId },
-        select: { name: true },
-      }),
+      withTestSystemScope(tenantContext, () =>
+        prisma.user.findUnique({
+          where: { id: victim.userId },
+          select: { name: true },
+        }),
+      ),
     ).resolves.toEqual({ name: victim.name });
   });
 
   it('PROTEÇÃO: delete cruzando tenant é bloqueado ANTES do efeito — a linha continua no banco', async () => {
-    const victim = await seedUser(prisma, tenantB.tenantId, 'delete-victim');
+    const victim = await seedUser(
+      prisma,
+      tenantContext,
+      tenantB.tenantId,
+      'delete-victim',
+    );
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
       await expect(
         prisma.user.delete({ where: { id: victim.userId } }),
       ).rejects.toBeInstanceOf(TenantIsolationViolationError);
     });
     await expect(
-      prisma.user.findUnique({ where: { id: victim.userId } }),
+      withTestSystemScope(tenantContext, () =>
+        prisma.user.findUnique({ where: { id: victim.userId } }),
+      ),
     ).resolves.toMatchObject({ id: victim.userId, name: victim.name });
   });
 
   it('bloqueia upsert que cairia no caminho de update de outro tenant', async () => {
-    const victim = await seedUser(prisma, tenantB.tenantId, 'upsert-victim');
+    const victim = await seedUser(
+      prisma,
+      tenantContext,
+      tenantB.tenantId,
+      'upsert-victim',
+    );
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
       await expect(
         prisma.user.upsert({
@@ -397,7 +456,12 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
     // e o `where` por id não contradiz nada. Hoje um pre-flight pergunta se o
     // alcance do `where` inclui linha de outro tenant e, em enforce, lança
     // ANTES do efeito; o where ainda é reescopado por construção como rede.
-    const victim = await seedUser(prisma, tenantB.tenantId, 'mass-victim');
+    const victim = await seedUser(
+      prisma,
+      tenantContext,
+      tenantB.tenantId,
+      'mass-victim',
+    );
     resetTenantGuardViolations();
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
       await expect(
@@ -416,10 +480,12 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
       { model: 'User', operation: 'updateMany', kind: 'write', count: 1 },
     ]);
     await expect(
-      prisma.user.findUnique({
-        where: { id: victim.userId },
-        select: { name: true },
-      }),
+      withTestSystemScope(tenantContext, () =>
+        prisma.user.findUnique({
+          where: { id: victim.userId },
+          select: { name: true },
+        }),
+      ),
     ).resolves.toEqual({ name: victim.name });
   });
 
@@ -427,7 +493,12 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
     // O padrão real dos serviços (kitchen/products/delivery): updateMany por id
     // + condição, tratando `count === 1` como vitória da corrida. A injeção de
     // escopo não pode mudar essa semântica dentro do próprio tenant.
-    const mine = await seedUser(prisma, tenantA.tenantId, 'claim-own');
+    const mine = await seedUser(
+      prisma,
+      tenantContext,
+      tenantA.tenantId,
+      'claim-own',
+    );
     resetTenantGuardViolations();
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
       await expect(
@@ -487,55 +558,148 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
    * 6. JOB DE BACKGROUND — sem contexto de requisição.
    * ------------------------------------------------------------------
    */
-  it('PROTEÇÃO (observabilidade): job sem contexto ALS passa, mas a passagem é CONTABILIZADA', async () => {
-    // Worker, seed e boot instanciam o PrismaService fora do escopo HTTP e
-    // DEVEM continuar passando — bloquear aqui derrubaria projeções e workers
-    // legítimos. O fechamento é de observação: cada consulta a modelo
-    // tenant-scoped sem contexto vira contagem (modelo × operação), o insumo
-    // que a decisão de `enforce` precisa para dimensionar essa superfície.
+  it('PROTEÇÃO: job sem contexto ALS falha fechado; SystemScope é a única saída', async () => {
     expect(tenantContext.current()).toBeUndefined();
     resetTenantGuardViolations();
-    resetTenantGuardPassthroughs();
     await expect(
       prisma.user.findMany({
         where: { id: { in: [tenantA.userId, tenantB.userId] } },
       }),
-    ).resolves.toHaveLength(2);
-    expect(readTenantGuardViolations()).toEqual([]);
+    ).rejects.toBeInstanceOf(TenantScopeRequiredError);
+    expect(readTenantGuardViolations()).toEqual([
+      { model: 'User', operation: 'findMany', kind: 'scope', count: 1 },
+    ]);
     expect(tenantContext.isolationViolations()).toBe(0);
-    expect(readTenantGuardPassthroughs()).toEqual([
-      { model: 'User', operation: 'findMany', count: 1 },
+
+    await expect(
+      withTestSystemScope(tenantContext, () =>
+        prisma.user.findMany({
+          where: { id: { in: [tenantA.userId, tenantB.userId] } },
+        }),
+      ),
+    ).resolves.toHaveLength(2);
+  });
+
+  it('PROTEÇÃO: modelo herdado filtra A/B e recusa pai pertencente a B', async () => {
+    const expiresAt = new Date(Date.now() + 60_000);
+    const [tokenA, tokenB] = await withTestSystemScope(tenantContext, () =>
+      prisma.$transaction([
+        prisma.refreshToken.create({
+          data: {
+            userId: tenantA.userId,
+            tokenHash: `tenant-guard-a-${randomUUID()}`,
+            expiresAt,
+          },
+        }),
+        prisma.refreshToken.create({
+          data: {
+            userId: tenantB.userId,
+            tokenHash: `tenant-guard-b-${randomUUID()}`,
+            expiresAt,
+          },
+        }),
+      ]),
+    );
+
+    await tenantContext.runWithTenant(tenantA.tenantId, async () => {
+      await expect(
+        prisma.refreshToken.findUnique({ where: { id: tokenB.id } }),
+      ).resolves.toBeNull();
+
+      await expect(
+        prisma.refreshToken.findMany({
+          where: { id: { in: [tokenA.id, tokenB.id] } },
+          select: { id: true },
+        }),
+      ).resolves.toEqual([{ id: tokenA.id }]);
+
+      await expect(
+        prisma.refreshToken.updateMany({
+          where: { id: tokenB.id },
+          data: { revokedAt: new Date() },
+        }),
+      ).resolves.toEqual({ count: 0 });
+
+      await expect(
+        prisma.refreshToken.create({
+          data: {
+            userId: tenantB.userId,
+            tokenHash: `tenant-guard-cross-${randomUUID()}`,
+            expiresAt,
+          },
+        }),
+      ).rejects.toBeInstanceOf(InheritedTenantScopeError);
+
+      await expect(
+        prisma.refreshToken.create({
+          data: {
+            userId: tenantA.userId,
+            tokenHash: `tenant-guard-own-${randomUUID()}`,
+            expiresAt,
+          },
+          select: { userId: true },
+        }),
+      ).resolves.toEqual({ userId: tenantA.userId });
+    });
+
+    await expect(
+      withTestSystemScope(tenantContext, () =>
+        prisma.refreshToken.findUnique({
+          where: { id: tokenB.id },
+          select: { revokedAt: true },
+        }),
+      ),
+    ).resolves.toEqual({ revokedAt: null });
+  });
+
+  it('PROTEÇÃO: SQL bruto exige tenantId parametrizado e não lê B por id real', async () => {
+    resetTenantGuardViolations();
+    await tenantContext.runWithTenant(tenantA.tenantId, async () => {
+      await expect(
+        prisma.$queryRaw<
+          Array<{ id: string; tenantId: string }>
+        >`SELECT "id", "tenantId" FROM "User" WHERE "id" = ${tenantB.userId}`,
+      ).rejects.toBeInstanceOf(RawSqlTenantScopeError);
+
+      const rows = await prisma.$queryRaw<
+        Array<{ id: string; tenantId: string }>
+      >`SELECT "id", "tenantId" FROM "User" WHERE "id" = ${tenantB.userId} AND "tenantId" = ${tenantA.tenantId}`;
+      expect(rows).toEqual([]);
+      expect(tenantContext.isolationViolations()).toBe(1);
+    });
+    expect(readTenantGuardViolations()).toEqual([
+      { model: '$raw', operation: '$queryRaw', kind: 'raw', count: 1 },
     ]);
   });
 
-  it('LIMITAÇÃO: SQL bruto ($queryRaw) não atravessa o guard', async () => {
-    // A extensão está registrada em `query.$allModels`. `$queryRaw`,
-    // `$executeRaw` e `$queryRawUnsafe` não são operações de modelo: saem por
-    // fora, mesmo com contexto de tenant aberto e mesmo em `enforce`.
+  it('PROTEÇÃO: parâmetro decorativo falha e advisory lock estrito segue operacional', async () => {
     resetTenantGuardViolations();
     await tenantContext.runWithTenant(tenantA.tenantId, async () => {
-      const rows = await prisma.$queryRaw<
-        Array<{ id: string; tenantId: string }>
-      >`SELECT "id", "tenantId" FROM "User" WHERE "id" = ${tenantB.userId}`;
-      expect(rows).toEqual([
-        { id: tenantB.userId, tenantId: tenantB.tenantId },
-      ]);
-      expect(tenantContext.isolationViolations()).toBe(0);
+      await expect(
+        prisma.$queryRaw<
+          Array<{ id: string }>
+        >`SELECT "id" FROM "User" WHERE "id" = ${tenantB.userId} AND ${tenantA.tenantId} = ${tenantA.tenantId}`,
+      ).rejects.toBeInstanceOf(RawSqlTenantScopeError);
+
+      await expect(
+        prisma.$queryRaw<
+          Array<{ locked: boolean }>
+        >`SELECT pg_advisory_xact_lock(hashtextextended(${`tenant-guard:${tenantA.tenantId}`}, 0)) IS NULL AS "locked"`,
+      ).resolves.toHaveLength(1);
     });
-    expect(readTenantGuardViolations()).toEqual([]);
+
+    expect(readTenantGuardViolations()).toEqual([
+      { model: '$raw', operation: '$queryRaw', kind: 'raw', count: 1 },
+    ]);
   });
 
   /**
    * ------------------------------------------------------------------
-   * 7. MODO `log` NÃO É PROTEÇÃO.
-   *
-   * Produção roda em `log` (resolveTenantGuardMode → 'log' quando
-   * NODE_ENV=production). Este bloco existe para que ninguém leia "o guard está
-   * ligado em produção" como "produção está isolada": em `log` a violação é
-   * contabilizada e o dado é ENTREGUE. Virar `enforce` é decisão humana.
+   * 7. MODO `log` local continua observável, mas a rede estrutural não afrouxa.
+   * Produção rejeita este modo no boot e no preflight.
    * ------------------------------------------------------------------
    */
-  describe('modo `log`: registra a violação e entrega o dado assim mesmo', () => {
+  describe('modo `log`: registra, mas mantém filtros estruturais', () => {
     let logPrisma: PrismaService;
 
     beforeAll(async () => {
@@ -553,15 +717,12 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
       await logPrisma.onModuleDestroy();
     });
 
-    it('entrega a linha de outro tenant e apenas contabiliza a violação', async () => {
+    it('ID real de B vira null e a tentativa é contabilizada', async () => {
       resetTenantGuardViolations();
       await tenantContext.runWithTenant(tenantA.tenantId, async () => {
         await expect(
           logPrisma.user.findUnique({ where: { id: tenantB.userId } }),
-        ).resolves.toMatchObject({
-          id: tenantB.userId,
-          tenantId: tenantB.tenantId,
-        });
+        ).resolves.toBeNull();
         expect(tenantContext.isolationViolations()).toBe(1);
       });
       expect(readTenantGuardViolations()).toEqual([
@@ -569,26 +730,27 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
       ]);
     });
 
-    it('entrega o dado mesmo com tenantId explícito contraditório nos args', async () => {
+    it('filtro contraditório retorna vazio, sem entregar B', async () => {
       resetTenantGuardViolations();
       await tenantContext.runWithTenant(tenantA.tenantId, async () => {
         await expect(
           logPrisma.user.findMany({
             where: { tenantId: tenantB.tenantId, id: tenantB.userId },
           }),
-        ).resolves.toHaveLength(1);
+        ).resolves.toHaveLength(0);
       });
       expect(readTenantGuardViolations()).toEqual([
         { model: 'User', operation: 'findMany', kind: 'args', count: 1 },
-        { model: 'User', operation: 'findMany', kind: 'result', count: 1 },
       ]);
     });
 
-    it('modo log: updateMany cruzando tenant ENTREGA o efeito, mas a violação é contada', async () => {
-      // O contrato do modo `log` vale também para o pre-flight de escrita em
-      // massa: observar, nunca bloquear. A série `write` é a evidência que a
-      // decisão humana de `enforce` vai consumir.
-      const victim = await seedUser(prisma, tenantB.tenantId, 'log-mass');
+    it('modo log: updateMany cruzando tenant conta, mas efeito é zero', async () => {
+      const victim = await seedUser(
+        prisma,
+        tenantContext,
+        tenantB.tenantId,
+        'log-mass',
+      );
       resetTenantGuardViolations();
       await tenantContext.runWithTenant(tenantA.tenantId, async () => {
         await expect(
@@ -596,18 +758,20 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
             where: { id: victim.userId },
             data: { name: 'observado' },
           }),
-        ).resolves.toEqual({ count: 1 });
+        ).resolves.toEqual({ count: 0 });
         expect(tenantContext.isolationViolations()).toBe(1);
       });
       expect(readTenantGuardViolations()).toEqual([
         { model: 'User', operation: 'updateMany', kind: 'write', count: 1 },
       ]);
       await expect(
-        prisma.user.findUnique({
-          where: { id: victim.userId },
-          select: { name: true },
-        }),
-      ).resolves.toEqual({ name: 'observado' });
+        withTestSystemScope(tenantContext, () =>
+          prisma.user.findUnique({
+            where: { id: victim.userId },
+            select: { name: true },
+          }),
+        ),
+      ).resolves.toEqual({ name: victim.name });
     });
 
     it('strictIsolation na requisição derruba a tolerância do modo `log`', async () => {
@@ -621,67 +785,106 @@ describe('tenant-guard runtime isolation (Prisma $extends + ALS)', () => {
   });
 });
 
-async function seedTenantWithUser(prisma: PrismaService, suffix: string) {
-  const tenantId = randomUUID();
-  await prisma.tenant.create({
-    data: {
-      id: tenantId,
-      name: `Tenant guard ${suffix}`,
-      slug: `tenant-guard-${suffix}-${randomUUID()}`,
-    },
+async function seedTenantWithUser(
+  prisma: PrismaService,
+  tenantContext: TenantContextService,
+  suffix: string,
+) {
+  return withTestSystemScope(tenantContext, async () => {
+    const tenantId = randomUUID();
+    await prisma.tenant.create({
+      data: {
+        id: tenantId,
+        name: `Tenant guard ${suffix}`,
+        slug: `tenant-guard-${suffix}-${randomUUID()}`,
+      },
+    });
+    const { userId, name } = await seedUser(
+      prisma,
+      tenantContext,
+      tenantId,
+      suffix,
+    );
+    return { tenantId, userId, name };
   });
-  const { userId, name } = await seedUser(prisma, tenantId, suffix);
-  return { tenantId, userId, name };
 }
 
 /** Usuário descartável: os casos destrutivos não podem corroer o seed base. */
 async function seedUser(
   prisma: PrismaService,
+  tenantContext: TenantContextService,
   tenantId: string,
   suffix: string,
 ) {
-  const userId = randomUUID();
-  const name = `Guard ${suffix}`;
-  await prisma.user.create({
-    data: {
-      id: userId,
-      tenantId,
-      name,
-      email: `tenant-guard-${randomUUID()}@mawall.invalid`,
-      passwordHash: 'integration-test-password-hash',
-    },
+  return withTestSystemScope(tenantContext, async () => {
+    const userId = randomUUID();
+    const name = `Guard ${suffix}`;
+    await prisma.user.create({
+      data: {
+        id: userId,
+        tenantId,
+        name,
+        email: `tenant-guard-${randomUUID()}@mawall.invalid`,
+        passwordHash: 'integration-test-password-hash',
+      },
+    });
+    return { userId, name };
   });
-  return { userId, name };
 }
 
 async function seedBranch(
   prisma: PrismaService,
+  tenantContext: TenantContextService,
   tenantId: string,
   suffix: string,
 ) {
-  const branchId = randomUUID();
-  await prisma.branch.create({
-    data: {
-      id: branchId,
-      tenantId,
-      name: `Filial ${suffix}`,
-      slug: `filial-${suffix}-${randomUUID()}`,
-    },
+  return withTestSystemScope(tenantContext, async () => {
+    const branchId = randomUUID();
+    await prisma.branch.create({
+      data: {
+        id: branchId,
+        tenantId,
+        name: `Filial ${suffix}`,
+        slug: `filial-${suffix}-${randomUUID()}`,
+      },
+    });
+    return branchId;
   });
-  return branchId;
 }
 
 async function seedCategory(
   prisma: PrismaService,
+  tenantContext: TenantContextService,
   tenantId: string,
   branchId: string,
   suffix: string,
 ) {
-  const categoryId = randomUUID();
-  await prisma.category.create({
-    data: { id: categoryId, tenantId, branchId, name: `Categoria ${suffix}` },
+  return withTestSystemScope(tenantContext, async () => {
+    const categoryId = randomUUID();
+    await prisma.category.create({
+      data: {
+        id: categoryId,
+        tenantId,
+        branchId,
+        name: `Categoria ${suffix}`,
+      },
+    });
+    return categoryId;
   });
-  return categoryId;
+}
+
+function withTestSystemScope<T>(
+  tenantContext: TenantContextService,
+  callback: () => T,
+): T {
+  return tenantContext.runWithSystemScope(
+    {
+      name: 'test-fixture',
+      owner: 'TenantIsolationTestHarness',
+      reason: 'Preparar ou inspecionar tenants A e B no banco descartável',
+    },
+    callback,
+  );
 }
 
 function configService(

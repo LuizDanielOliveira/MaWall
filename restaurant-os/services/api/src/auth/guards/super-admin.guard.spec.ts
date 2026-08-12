@@ -10,20 +10,28 @@ describe('SuperAdminGuard', () => {
   function context(request: Record<string, unknown>) {
     return {
       switchToHttp: () => ({ getRequest: () => request }),
+      getClass: () => ({ name: 'PlatformController' }),
+      getHandler: () => ({ name: 'listAll' }),
     };
   }
 
   it('authorizes the current database identity, not a stale JWT email', () => {
-    const guard = new SuperAdminGuard(
-      configService as never,
-      new TenantContextService(),
-    );
+    const tenantContext = new TenantContextService();
+    const guard = new SuperAdminGuard(configService as never, tenantContext);
     const request = {
       user: { email: 'old@example.com' },
       authUser: { email: 'platform@example.com' },
     };
 
-    expect(guard.canActivate(context(request) as never)).toBe(true);
+    tenantContext.open(() => {
+      tenantContext.bindTenant('tenant-a');
+      expect(guard.canActivate(context(request) as never)).toBe(true);
+      expect(tenantContext.current()?.scope).toMatchObject({
+        kind: 'system',
+        name: 'platform-administration',
+        subject: 'PlatformController.listAll',
+      });
+    });
   });
 
   it('blocks a stale allowlisted email when the current account is not allowlisted', () => {

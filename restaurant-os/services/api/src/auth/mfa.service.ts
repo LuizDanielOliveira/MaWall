@@ -138,7 +138,7 @@ export class MfaService {
     );
 
     await this.prisma.$transaction(async (tx) => {
-      await this.lockUser(tx, user.id);
+      await this.lockUser(tx, user.tenantId, user.id);
       const activeCredential = await tx.multiFactorCredential.findUnique({
         where: { userId: user.id },
         select: { userId: true },
@@ -210,7 +210,7 @@ export class MfaService {
 
     try {
       await this.prisma.$transaction(async (tx) => {
-        await this.lockUser(tx, userId);
+        await this.lockUser(tx, enrollment.user.tenantId, userId);
         const lockedUser = await tx.user.findUnique({
           where: { id: userId },
           select: { status: true },
@@ -335,7 +335,7 @@ export class MfaService {
     );
 
     await this.prisma.$transaction(async (tx) => {
-      await this.lockUser(tx, user.id);
+      await this.lockUser(tx, user.tenantId, user.id);
       // Só o challenge de login mais recente permanece utilizável.
       await tx.mfaLoginChallenge.deleteMany({ where: { userId: user.id } });
       await tx.mfaLoginChallenge.create({
@@ -611,11 +611,16 @@ export class MfaService {
     });
   }
 
-  private async lockUser(tx: Prisma.TransactionClient, userId: string) {
+  private async lockUser(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    userId: string,
+  ) {
     const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
       SELECT "id"
       FROM "User"
       WHERE "id" = ${userId}
+        AND "tenantId" = ${tenantId}
       FOR UPDATE
     `);
     if (rows.length !== 1) {

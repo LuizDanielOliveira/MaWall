@@ -3,6 +3,7 @@ import type { ConfigService } from '@nestjs/config';
 import { Prisma, SignupAttemptStatus } from '@prisma/client';
 import { commercialOperationFingerprint } from '../commercial/commercial-idempotency';
 import type { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import type { MailService } from '../mail/mail.service';
 import type { TenantsService } from '../tenants/tenants.service';
 import { SelfSignupGuard } from './self-signup.guard';
@@ -96,6 +97,7 @@ function buildService(overrides?: {
     prisma as unknown as PrismaService,
     { provision } as unknown as TenantsService,
     { send: mailSend } as unknown as MailService,
+    new TenantContextService(),
   );
   return { service, prisma, provision, mailSend };
 }

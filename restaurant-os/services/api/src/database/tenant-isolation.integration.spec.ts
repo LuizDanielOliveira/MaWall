@@ -126,6 +126,136 @@ describe('tenant isolation database boundary', () => {
     }
   });
 
+  it('rejects linking a real coupon from tenant B to a ticket from tenant A', async () => {
+    const tenantA = randomUUID();
+    const tenantB = randomUUID();
+    const branchA = randomUUID();
+    const branchB = randomUUID();
+    const ticketA = randomUUID();
+    const couponB = randomUUID();
+
+    await client.query('BEGIN');
+    try {
+      await insertTenant(tenantA, 'coupon-a');
+      await insertTenant(tenantB, 'coupon-b');
+      await client.query(
+        `INSERT INTO "Branch"
+          ("id", "tenantId", "name", "slug", "updatedAt")
+         VALUES
+          ($1, $2, 'Tenant A branch', $3, NOW()),
+          ($4, $5, 'Tenant B branch', $6, NOW())`,
+        [
+          branchA,
+          tenantA,
+          `branch-a-${randomUUID()}`,
+          branchB,
+          tenantB,
+          `branch-b-${randomUUID()}`,
+        ],
+      );
+      await client.query(
+        `INSERT INTO "Coupon"
+          ("id", "tenantId", "branchId", "code", "type", "amountOffCents", "updatedAt")
+         VALUES ($1, $2, $3, 'TENANTB', 'FIXED', 100, NOW())`,
+        [couponB, tenantB, branchB],
+      );
+      await client.query(
+        `INSERT INTO "PublicOrderTicket"
+          ("id", "tenantId", "branchId", "clientRequestId",
+           "trackingTokenHash", "channel", "customerName", "customerPhone",
+           "paymentIntent", "itemsSnapshot", "subtotalCents", "totalCents",
+           "menuEtag", "expiresAt", "sourceIpHash", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, 'TAKEAWAY', 'Cliente A', '5511999999999',
+                 'CARD_ON_DELIVERY', '[]'::jsonb, 1000, 1000, 'test-etag',
+                 NOW() + INTERVAL '1 hour', $6, NOW())`,
+        [
+          ticketA,
+          tenantA,
+          branchA,
+          randomUUID(),
+          randomUUID().replaceAll('-', '').padEnd(64, 'a').slice(0, 64),
+          randomUUID(),
+        ],
+      );
+
+      await expect(
+        client.query(
+          `INSERT INTO "CouponRedemption"
+            ("id", "tenantId", "branchId", "couponId", "ticketId", "customerPhone")
+           VALUES ($1, $2, $3, $4, $5, '5511999999999')`,
+          [randomUUID(), tenantA, branchA, couponB, ticketA],
+        ),
+      ).rejects.toMatchObject({
+        code: '23503',
+        constraint: 'CouponRedemption_coupon_scope_fkey',
+      });
+    } finally {
+      await client.query('ROLLBACK');
+    }
+  });
+
+  it('rejects storing a real coupon from tenant B directly on a tenant A ticket', async () => {
+    const tenantA = randomUUID();
+    const tenantB = randomUUID();
+    const branchA = randomUUID();
+    const branchB = randomUUID();
+    const couponB = randomUUID();
+
+    await client.query('BEGIN');
+    try {
+      await insertTenant(tenantA, 'ticket-coupon-a');
+      await insertTenant(tenantB, 'ticket-coupon-b');
+      await client.query(
+        `INSERT INTO "Branch"
+          ("id", "tenantId", "name", "slug", "updatedAt")
+         VALUES
+          ($1, $2, 'Tenant A branch', $3, NOW()),
+          ($4, $5, 'Tenant B branch', $6, NOW())`,
+        [
+          branchA,
+          tenantA,
+          `ticket-coupon-a-${randomUUID()}`,
+          branchB,
+          tenantB,
+          `ticket-coupon-b-${randomUUID()}`,
+        ],
+      );
+      await client.query(
+        `INSERT INTO "Coupon"
+          ("id", "tenantId", "branchId", "code", "type", "amountOffCents", "updatedAt")
+         VALUES ($1, $2, $3, 'TENANTB', 'FIXED', 100, NOW())`,
+        [couponB, tenantB, branchB],
+      );
+
+      await expect(
+        client.query(
+          `INSERT INTO "PublicOrderTicket"
+            ("id", "tenantId", "branchId", "clientRequestId",
+             "trackingTokenHash", "channel", "customerName", "customerPhone",
+             "paymentIntent", "itemsSnapshot", "subtotalCents", "totalCents",
+             "couponId", "menuEtag", "expiresAt", "sourceIpHash", "updatedAt")
+           VALUES ($1, $2, $3, $4, $5, 'TAKEAWAY', 'Cliente A', '5511999999999',
+                   'CARD_ON_DELIVERY', '[]'::jsonb, 1000, 1000, $6, 'test-etag',
+                   NOW() + INTERVAL '1 hour', $7, NOW())`,
+          [
+            randomUUID(),
+            tenantA,
+            branchA,
+            randomUUID(),
+            randomUUID().replaceAll('-', '').padEnd(64, 'a').slice(0, 64),
+            couponB,
+            randomUUID(),
+          ],
+        ),
+      ).rejects.toMatchObject({
+        code: '23503',
+        constraint: 'PublicOrderTicket_coupon_scope_fkey',
+      });
+    } finally {
+      await client.query('ROLLBACK');
+    }
+  });
+
   it.each([
     {
       table: 'DataRetentionHold',

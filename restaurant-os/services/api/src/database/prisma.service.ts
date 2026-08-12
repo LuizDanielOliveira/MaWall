@@ -73,7 +73,9 @@ const SERVICE_OWN_PROPS = new Set<string | symbol>([
   'constructor',
   'onModuleInit',
   'onModuleDestroy',
+  'probeReadiness',
   'pgPool',
+  'tenantContext',
 ]);
 
 @Injectable()
@@ -82,6 +84,7 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   private readonly pgPool: Pool;
+  private readonly tenantContext: TenantContextService;
 
   constructor(
     configService: ConfigService,
@@ -137,6 +140,7 @@ export class PrismaService
     });
 
     this.pgPool = pool;
+    this.tenantContext = tenantContext;
 
     // $extends devolve um client NOVO — não dá para aplicar in-place. O Proxy
     // preserva o tipo/DI do PrismaService e redireciona o acesso a dados para
@@ -173,10 +177,30 @@ export class PrismaService
   }
 
   async onModuleInit() {
-    await waitForDatabaseReadiness(async () => {
-      await this.$connect();
-      await this.$queryRaw`SELECT 1`;
-    }, DATABASE_READINESS_POLICY);
+    await this.tenantContext.runWithSystemScope(
+      {
+        name: 'database-bootstrap',
+        owner: 'PrismaService.onModuleInit',
+        reason: 'Validar conexão PostgreSQL antes de aceitar tráfego',
+      },
+      () =>
+        waitForDatabaseReadiness(async () => {
+          await this.$connect();
+          await this.$queryRaw`SELECT 1`;
+        }, DATABASE_READINESS_POLICY),
+    );
+  }
+
+  /** Readiness global explícita; não expõe `$queryRaw` sem escopo ao caller. */
+  async probeReadiness() {
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'health-readiness',
+        owner: 'PrismaService.probeReadiness',
+        reason: 'Confirmar disponibilidade do banco no healthcheck interno',
+      },
+      () => this.$queryRaw`SELECT 1`,
+    );
   }
 
   async onModuleDestroy() {

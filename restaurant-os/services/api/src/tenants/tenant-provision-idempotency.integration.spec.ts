@@ -7,6 +7,7 @@ import { IdentityActionService } from '../auth/identity-action.service';
 import { CommercialProvisioningService } from '../commercial/commercial-provisioning.service';
 import type { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { TenantsService } from './tenants.service';
 
 jest.setTimeout(60_000);
@@ -56,6 +57,8 @@ const EXPECTED_JOURNAL_STEPS = [
 describe('provisionamento assistido — idempotencia, journal e rollback', () => {
   let prismaA: PrismaService;
   let prismaB: PrismaService;
+  let guardedPrismaA: PrismaService;
+  let guardedPrismaB: PrismaService;
   let config: ConfigService;
   let templateTenantId: string;
   const tenantIds = new Set<string>();
@@ -71,10 +74,15 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
       throw new Error('Disposable test database context is required');
     }
     config = configService(databaseUrl);
-    prismaA = new PrismaService(config);
-    prismaB = new PrismaService(config);
+    const fixtureConfig = configService(databaseUrl, 'off');
+    prismaA = new PrismaService(fixtureConfig);
+    prismaB = new PrismaService(fixtureConfig);
+    guardedPrismaA = new PrismaService(config);
+    guardedPrismaB = new PrismaService(config);
     await prismaA.onModuleInit();
     await prismaB.onModuleInit();
+    await guardedPrismaA.onModuleInit();
+    await guardedPrismaB.onModuleInit();
     templateTenantId = await seedTemplateTenant(prismaA);
   });
 
@@ -100,11 +108,13 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
     await prismaA.tenant.deleteMany({ where: { id: templateTenantId } });
     await prismaA.onModuleDestroy();
     await prismaB.onModuleDestroy();
+    await guardedPrismaA.onModuleDestroy();
+    await guardedPrismaB.onModuleDestroy();
   });
 
   it('corrida: duas conexoes com a mesma chave convergem para UM tenant, sem orfaos', async () => {
-    const serviceA = tenantsService(prismaA, config);
-    const serviceB = tenantsService(prismaB, config);
+    const serviceA = tenantsService(guardedPrismaA, config);
+    const serviceB = tenantsService(guardedPrismaB, config);
     const onboardingRunId = `run-${randomUUID()}`;
     const input = provisionInput(onboardingRunId);
 
@@ -143,7 +153,7 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
   });
 
   it('replay apos o commit devolve o tenant original e reemite o convite mantendo UM token valido', async () => {
-    const service = tenantsService(prismaA, config);
+    const service = tenantsService(guardedPrismaA, config);
     const onboardingRunId = `run-${randomUUID()}`;
     const input = provisionInput(onboardingRunId);
 
@@ -203,7 +213,7 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
   });
 
   it('replay aborta a reemissao se o titular ativa a conta durante a transacao (TOCTOU)', async () => {
-    const { service, identity } = tenantsServiceParts(prismaA, config);
+    const { service, identity } = tenantsServiceParts(guardedPrismaA, config);
     const onboardingRunId = `run-${randomUUID()}`;
     const input = provisionInput(onboardingRunId);
 
@@ -254,7 +264,7 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
   });
 
   it('replay que perde a corrida para um rollback concorrente recebe 409 mapeado, nao erro cru', async () => {
-    const service = tenantsService(prismaA, config);
+    const service = tenantsService(guardedPrismaA, config);
     const onboardingRunId = `run-${randomUUID()}`;
     const input = provisionInput(onboardingRunId);
 
@@ -318,7 +328,7 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
   });
 
   it('a mesma chave com payload divergente e recusada sem criar nada', async () => {
-    const service = tenantsService(prismaA, config);
+    const service = tenantsService(guardedPrismaA, config);
     const onboardingRunId = `run-${randomUUID()}`;
     const input = provisionInput(onboardingRunId);
 
@@ -355,7 +365,7 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
    * vermelho.
    */
   it('conta nova nasce segregada: o Caixa clonado perde o ajuste, mantendo conferir e sangrar', async () => {
-    const service = tenantsService(prismaA, config);
+    const service = tenantsService(guardedPrismaA, config);
     const onboardingRunId = `run-${randomUUID()}`;
 
     const created = await service.provision(
@@ -417,7 +427,7 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
   });
 
   it('rollback remove o provisionamento nunca ativado, registra o journal e e idempotente', async () => {
-    const service = tenantsService(prismaA, config);
+    const service = tenantsService(guardedPrismaA, config);
     const onboardingRunId = `run-${randomUUID()}`;
     const input = provisionInput(onboardingRunId);
 
@@ -497,7 +507,7 @@ describe('provisionamento assistido — idempotencia, journal e rollback', () =>
   });
 
   it('rollback recusa conta ja ativada pelo titular, sem apagar nada', async () => {
-    const service = tenantsService(prismaA, config);
+    const service = tenantsService(guardedPrismaA, config);
     const onboardingRunId = `run-${randomUUID()}`;
     const input = provisionInput(onboardingRunId);
 
@@ -615,16 +625,21 @@ function tenantsServiceParts(prisma: PrismaService, config: ConfigService) {
     new CommercialProvisioningService(),
     capacity,
     identity,
+    new TenantContextService(),
   );
   return { service, identity };
 }
 
-function configService(databaseUrl: string): ConfigService {
+function configService(
+  databaseUrl: string,
+  tenantGuardMode: 'off' | 'enforce' = 'enforce',
+): ConfigService {
   return {
     get: jest.fn((key: string, fallback?: unknown) => {
       if (key === 'DATABASE_URL') return databaseUrl;
       if (key === 'DATABASE_POOL_SIZE') return 2;
       if (key === 'NODE_ENV') return 'test';
+      if (key === 'TENANT_GUARD_MODE') return tenantGuardMode;
       if (key === 'FRONTEND_URL') return 'http://localhost:5173';
       return fallback;
     }),

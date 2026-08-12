@@ -19,12 +19,10 @@ import type { TenantContextService } from './tenant-context.service';
  *   escritas de conjunto ainda é reescopado por construção, como rede.
  * - MODELO GLOBAL no topo com include/select tem o RESULTADO varrido: filho
  *   tenant-scoped de outro tenant é violação de resultado.
- * - AUSÊNCIA (query sem tenantId — a dívida baseline do gate) é apenas logada;
- *   quem trava a ausência é a catraca AST no CI.
- * Sem contexto (worker, boot, seeds) → transparente, mas CONTADO
- * (`readTenantGuardPassthroughs`). Bypass (super-admin) → transparente.
- * $queryRaw/$executeRaw seguem FORA do guard (limitação documentada no spec de
- * integração; o cinto é o gate AST sobre SQL bruto).
+ * - AUSÊNCIA de contexto em modelo tenant-scoped é bloqueada. Jobs globais
+ *   precisam entrar por `SystemScope` allowlisted; não existe passthrough.
+ * - SQL bruto também é interceptado: `TenantScope` precisa aparecer como valor
+ *   parametrizado e trabalho global precisa de `SystemScope` auditado.
  */
 
 export type TenantGuardMode = 'off' | 'log' | 'enforce';
@@ -36,7 +34,8 @@ export type TenantGuardMode = 'off' | 'log' | 'enforce';
  *   — detectado ANTES do efeito, nos dois modos, para a série não mudar de
  *   significado quando o modo mudar.
  */
-export type TenantGuardViolationKind = 'args' | 'result' | 'write';
+export type TenantGuardViolationKind =
+  'args' | 'result' | 'write' | 'scope' | 'raw';
 
 /**
  * Contadores em NIVEL DE MODULO, pela mesma razao do AsyncLocalStorage do
@@ -45,10 +44,9 @@ export type TenantGuardViolationKind = 'args' | 'result' | 'write';
  * MetricsService aqui acoplaria a camada de dados a de observabilidade e
  * quebraria esses caminhos. O MetricsService LE daqui no render.
  *
- * Por que isto importa: em producao o guard roda em modo `log` por padrao — ele
- * REGISTRA a violacao de isolamento e ENTREGA a resposta. Sem metrica, esse
- * registro morre num logger que ninguem le. Este contador e o que torna a
- * decisao de migrar para `enforce` uma decisao com evidencia.
+ * Em produção o boot aceita somente `enforce`. O contador permanece necessário
+ * para alertar cada bloqueio e, em staging/local `log`, medir violações antes
+ * de habilitar o modo estrito sem depender de alguém ler logs avulsos.
  */
 const violationCounters = new Map<string, number>();
 
@@ -150,10 +148,62 @@ export class TenantIsolationViolationError extends Error {
   }
 }
 
+export class TenantScopeRequiredError extends Error {
+  constructor(
+    readonly model: string,
+    readonly operation: string,
+  ) {
+    super(
+      `TENANT_SCOPE_REQUIRED ${model}.${operation}: use TenantScope ou ` +
+        'SystemScope allowlisted antes de acessar dados tenant-scoped.',
+    );
+    this.name = 'TenantScopeRequiredError';
+  }
+}
+
+export class RawSqlTenantScopeError extends Error {
+  constructor(
+    readonly operation: string,
+    readonly reason: string,
+  ) {
+    super(`RAW_SQL_TENANT_SCOPE_REQUIRED ${operation}: ${reason}`);
+    this.name = 'RawSqlTenantScopeError';
+  }
+}
+
+export class InheritedTenantScopeError extends Error {
+  constructor(
+    readonly model: string,
+    readonly operation: string,
+  ) {
+    super(
+      `INHERITED_TENANT_SCOPE_VIOLATION ${model}.${operation}: ` +
+        'a relação pai não pertence integralmente ao TenantScope ativo.',
+    );
+    this.name = 'InheritedTenantScopeError';
+  }
+}
+
+export class InvalidTenantGuardModeError extends Error {
+  constructor(readonly configured: string | undefined) {
+    super(
+      'TENANT_GUARD_MODE_INVALID_FOR_PRODUCTION: producao exige ' +
+        'TENANT_GUARD_MODE=enforce.',
+    );
+    this.name = 'InvalidTenantGuardModeError';
+  }
+}
+
 export function resolveTenantGuardMode(
   configured: string | undefined,
   nodeEnvironment: string | undefined,
 ): TenantGuardMode {
+  if (nodeEnvironment === 'production') {
+    if (configured !== 'enforce') {
+      throw new InvalidTenantGuardModeError(configured);
+    }
+    return 'enforce';
+  }
   if (
     configured === 'off' ||
     configured === 'log' ||
@@ -161,9 +211,7 @@ export function resolveTenantGuardMode(
   ) {
     return configured;
   }
-  // Rollout seguro: detecta (log) em produção até a dívida baseline zerar;
-  // bloqueia (enforce) em dev/test para pegar regressão na origem.
-  return nodeEnvironment === 'production' ? 'log' : 'enforce';
+  return 'enforce';
 }
 
 /** Modelos tenant-scoped, da mesma fonte de verdade do gate AST. */
@@ -187,6 +235,70 @@ export function loadTenantScopedModels(): Set<string> {
   }
   throw new Error(
     'tenant-isolation.contract.json não encontrado — o guard de tenant não pode subir cego.',
+  );
+}
+
+export type InheritedTenantScopeEdge = {
+  relation: string;
+  foreignKey: string;
+  target: string;
+};
+
+export type InheritedTenantScopes = Map<
+  string,
+  readonly InheritedTenantScopeEdge[]
+>;
+
+/**
+ * Modelos de join/filhos sem `tenantId` próprio herdam o dono por relações
+ * obrigatórias. O mapa é parte do contrato: deixar um modelo `inherited` sem
+ * caminho seria apenas renomear o antigo passthrough.
+ */
+export function loadInheritedTenantScopes(): InheritedTenantScopes {
+  const candidates = [
+    join(__dirname, '..', '..', 'prisma', 'tenant-isolation.contract.json'),
+    join(process.cwd(), 'prisma', 'tenant-isolation.contract.json'),
+  ];
+  for (const path of candidates) {
+    if (!existsSync(path)) continue;
+    const contract = JSON.parse(readFileSync(path, 'utf8')) as {
+      scopeClasses?: { inherited?: string[] };
+      inheritedScopes?: Record<string, InheritedTenantScopeEdge[]>;
+    };
+    const inherited = contract.scopeClasses?.inherited ?? [];
+    const configured = contract.inheritedScopes ?? {};
+    const missing = inherited.filter(
+      (model) =>
+        !Array.isArray(configured[model]) || configured[model].length < 1,
+    );
+    const extra = Object.keys(configured).filter(
+      (model) => !inherited.includes(model),
+    );
+    if (missing.length > 0 || extra.length > 0) {
+      throw new Error(
+        `TENANT_INHERITED_SCOPE_CONTRACT_INVALID missing=${missing.join(',')} extra=${extra.join(',')}`,
+      );
+    }
+    const scopes: InheritedTenantScopes = new Map();
+    for (const model of inherited) {
+      const edges = configured[model];
+      if (
+        edges.some(
+          (edge) =>
+            !edge ||
+            !edge.relation?.trim() ||
+            !edge.foreignKey?.trim() ||
+            !edge.target?.trim(),
+        )
+      ) {
+        throw new Error(`TENANT_INHERITED_SCOPE_EDGE_INVALID model=${model}`);
+      }
+      scopes.set(model, edges);
+    }
+    return scopes;
+  }
+  throw new Error(
+    'tenant-isolation.contract.json não encontrado — escopos herdados não podem subir cegos.',
   );
 }
 
@@ -314,6 +426,30 @@ const SET_WRITE_OPERATIONS = new Set([
  */
 const UNIQUE_WRITE_OPERATIONS = new Set(['update', 'delete', 'upsert']);
 
+const UNIQUE_READ_OPERATIONS = new Set(['findUnique', 'findUniqueOrThrow']);
+
+const FILTERED_OPERATIONS = new Set([
+  'findFirst',
+  'findFirstOrThrow',
+  'findMany',
+  'count',
+  'aggregate',
+  'groupBy',
+]);
+
+const CREATE_OPERATIONS = new Set([
+  'create',
+  'createMany',
+  'createManyAndReturn',
+]);
+
+const RAW_SQL_OPERATIONS = new Set([
+  '$queryRaw',
+  '$queryRawUnsafe',
+  '$executeRaw',
+  '$executeRawUnsafe',
+]);
+
 /**
  * Sondas pré-efeito, executadas no client BASE (sem o guard — não recursam).
  * Falha de sonda NUNCA derruba a query: devolve "não sei" e o guard cai no
@@ -328,12 +464,20 @@ export type TenantGuardProbes = {
     where: unknown,
     tenantId: string,
   ) => Promise<boolean>;
+  /** Confirma que cada FK explícita de um filho herdado pertence ao tenant. */
+  inheritedParentsBelongToTenant: (
+    edges: readonly InheritedTenantScopeEdge[],
+    data: unknown,
+    tenantId: string,
+    requireEveryEdge: boolean,
+  ) => Promise<boolean>;
 };
 
 /** Hooks standalone (unit specs) rodam sem client: sondas inertes. */
 const INERT_PROBES: TenantGuardProbes = {
   readRowTenant: () => Promise.resolve(null),
   hasForeignRows: () => Promise.resolve(false),
+  inheritedParentsBelongToTenant: () => Promise.resolve(true),
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -384,7 +528,53 @@ export function createPrismaClientProbes(client: unknown): TenantGuardProbes {
         return false;
       }
     },
+    async inheritedParentsBelongToTenant(
+      edges,
+      data,
+      tenantId,
+      requireEveryEdge,
+    ) {
+      if (!isPlainObject(data)) return !requireEveryEdge;
+      for (const edge of edges) {
+        const foreignId = inheritedForeignId(data, edge);
+        if (!foreignId) {
+          if (requireEveryEdge) return false;
+          continue;
+        }
+        const delegate = delegateFor(edge.target);
+        if (typeof delegate?.findFirst !== 'function') return false;
+        try {
+          const parent = await delegate.findFirst({
+            where: { id: foreignId, tenantId },
+            select: { id: true },
+          });
+          if (!parent) return false;
+        } catch {
+          return false;
+        }
+      }
+      return true;
+    },
   };
+}
+
+function inheritedForeignId(
+  data: Record<string, unknown>,
+  edge: InheritedTenantScopeEdge,
+): string | null {
+  const scalar = data[edge.foreignKey];
+  if (typeof scalar === 'string' && scalar.trim()) return scalar.trim();
+  const relation = data[edge.relation];
+  if (!isPlainObject(relation) || !isPlainObject(relation.connect)) return null;
+  const connect = relation.connect;
+  if (typeof connect.id === 'string' && connect.id.trim()) {
+    return connect.id.trim();
+  }
+  for (const value of Object.values(connect)) {
+    if (!isPlainObject(value)) continue;
+    if (typeof value.id === 'string' && value.id.trim()) return value.id.trim();
+  }
+  return null;
 }
 
 /**
@@ -399,6 +589,192 @@ export function withTenantScopedWhere(
   const record = isPlainObject(args) ? { ...args } : {};
   const where = isPlainObject(record.where) ? record.where : {};
   return { ...record, where: { AND: [where, { tenantId }] } };
+}
+
+/**
+ * `findUnique`/`update`/`delete` exigem que ao menos uma chave única permaneça
+ * no topo do `where`. Mesclar `tenantId` (em vez de embrulhar tudo em `AND`)
+ * preserva essa forma e transforma id real de B em "não encontrado"/P2025,
+ * nunca em leitura ou efeito cross-tenant.
+ */
+export function withTenantScopedUniqueWhere(
+  args: unknown,
+  tenantId: string,
+): unknown {
+  const record = isPlainObject(args) ? { ...args } : {};
+  const where = isPlainObject(record.where) ? record.where : {};
+  return { ...record, where: { ...where, tenantId } };
+}
+
+function inheritedRelationFilters(
+  edges: readonly InheritedTenantScopeEdge[],
+  tenantId: string,
+) {
+  return edges.map((edge) => ({
+    [edge.relation]: { tenantId },
+  }));
+}
+
+export function withInheritedTenantScopedWhere(
+  args: unknown,
+  edges: readonly InheritedTenantScopeEdge[],
+  tenantId: string,
+): unknown {
+  const record = isPlainObject(args) ? { ...args } : {};
+  const where = isPlainObject(record.where) ? record.where : {};
+  return {
+    ...record,
+    where: { AND: [where, ...inheritedRelationFilters(edges, tenantId)] },
+  };
+}
+
+export function withInheritedTenantScopedUniqueWhere(
+  args: unknown,
+  edges: readonly InheritedTenantScopeEdge[],
+  tenantId: string,
+): unknown {
+  const record = isPlainObject(args) ? { ...args } : {};
+  const where = isPlainObject(record.where) ? record.where : {};
+  const existingAnd = Array.isArray(where.AND)
+    ? where.AND
+    : where.AND === undefined
+      ? []
+      : [where.AND];
+  return {
+    ...record,
+    where: {
+      ...where,
+      AND: [...existingAnd, ...inheritedRelationFilters(edges, tenantId)],
+    },
+  };
+}
+
+type RawSqlStatement = { text: string; values: unknown[] };
+
+export type TenantRawSqlIntent = 'advisory-lock' | 'tenant-predicate';
+
+function rawSqlStatement(
+  operation: string,
+  args: unknown,
+): RawSqlStatement | null {
+  if (operation.endsWith('Unsafe')) {
+    if (!Array.isArray(args) || typeof args[0] !== 'string') return null;
+    const values = args.slice(1);
+    return {
+      text: args[0].replace(/\$(\d+)/g, (_match, ordinal: string) => {
+        const index = Number(ordinal) - 1;
+        return index >= 0 && index < values.length
+          ? rawMarker(index)
+          : '__INVALID_PARAM__';
+      }),
+      values,
+    };
+  }
+
+  const candidate = Array.isArray(args) && args.length === 1 ? args[0] : args;
+  if (isPlainObject(candidate)) {
+    const strings = candidate.strings;
+    const values = candidate.values;
+    if (Array.isArray(strings) && Array.isArray(values)) {
+      return interleaveRawSql(strings, values);
+    }
+  }
+  if (Array.isArray(args) && Array.isArray(args[0])) {
+    return interleaveRawSql(args[0], args.slice(1));
+  }
+  return null;
+}
+
+function interleaveRawSql(
+  strings: readonly unknown[],
+  values: readonly unknown[],
+): RawSqlStatement | null {
+  if (
+    strings.length !== values.length + 1 ||
+    strings.some((entry) => typeof entry !== 'string')
+  ) {
+    return null;
+  }
+  let text = '';
+  for (let index = 0; index < strings.length; index += 1) {
+    text += strings[index] as string;
+    if (index < values.length) text += rawMarker(index);
+  }
+  return { text, values: [...values] };
+}
+
+function rawMarker(index: number) {
+  return `__TENANT_RAW_PARAM_${index}__`;
+}
+
+function normalizeRawSql(text: string) {
+  return text.trim().replace(/\s+/g, ' ');
+}
+
+function isAdvisoryLockOnly(text: string): boolean {
+  const normalized = normalizeRawSql(text);
+  if (normalized.includes(';')) return false;
+  const parameter = '__TENANT_RAW_PARAM_\\d+__(?:::[A-Za-z0-9_]+)?';
+  const hashed = `hashtextextended\\(\\s*${parameter}\\s*,\\s*0\\s*\\)`;
+  const key = `(?:${hashed}|${parameter})`;
+  return (
+    new RegExp(
+      `^SELECT pg_(?:try_)?advisory_(?:xact_)?lock\\s*\\(\\s*${key}\\s*\\)` +
+        `(?: IS NULL)?(?: AS (?:"?locked"?|"?acquired"?))?$`,
+      'i',
+    ).test(normalized) ||
+    new RegExp(
+      `^SELECT TRUE AS "?locked"? FROM pg_advisory_xact_lock\\s*\\(\\s*${key}\\s*\\)$`,
+      'i',
+    ).test(normalized)
+  );
+}
+
+function hasTenantPredicate(statement: RawSqlStatement, tenantId: string) {
+  const normalized = normalizeRawSql(statement.text);
+  // Um classificador textual não deve fingir que entende álgebra SQL arbitrária.
+  // Múltiplas instruções, comentários e operadores de conjunto são recusados.
+  // `OR` também é fail-closed: mesmo com `tenantId = scope`, ele poderia abrir
+  // um segundo ramo sem tenant (`tenantId = $1 OR TRUE`). Call sites que
+  // precisam de disjunção devem mantê-la dentro do ORM ou de SystemScope.
+  if (
+    /;|--|\/\*|\*\//.test(normalized) ||
+    /\b(?:OR|UNION|INTERSECT|EXCEPT)\b/i.test(normalized)
+  ) {
+    return false;
+  }
+  for (let index = 0; index < statement.values.length; index += 1) {
+    if (statement.values[index] !== tenantId) continue;
+    const marker = rawMarker(index);
+    const escaped = marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const column = '(?:(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_]*)\\.)?"tenantId"';
+    if (
+      new RegExp(`${column}\\s*=\\s*${escaped}`, 'i').test(statement.text) ||
+      new RegExp(`${escaped}\\s*=\\s*${column}`, 'i').test(statement.text)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Contrato explícito do SQL cru. Locks consultivos são aceitos somente quando
+ * o statement inteiro é a chamada de lock; SQL de dados precisa provar um
+ * predicado `tenantId = <parâmetro exatamente igual ao TenantScope>`.
+ * Um parâmetro decorativo ou um predicado anulável por OR/UNION nunca constitui
+ * prova; composições que o classificador não demonstra seguras falham fechadas.
+ */
+export function resolveTenantRawSqlIntent(
+  operation: string,
+  args: unknown,
+  tenantId: string,
+): TenantRawSqlIntent | null {
+  const statement = rawSqlStatement(operation, args);
+  if (!statement) return null;
+  if (isAdvisoryLockOnly(statement.text)) return 'advisory-lock';
+  if (hasTenantPredicate(statement, tenantId)) return 'tenant-predicate';
+  return null;
 }
 
 /**
@@ -439,6 +815,7 @@ export type TenantGuardOptions = {
   tenantContext: TenantContextService;
   mode: TenantGuardMode;
   scopedModels: Set<string>;
+  inheritedScopes?: InheritedTenantScopes;
   logger?: Pick<Logger, 'error' | 'warn'>;
   /** Sondas pré-efeito; a extensão real injeta as do client base. */
   probes?: TenantGuardProbes;
@@ -447,6 +824,9 @@ export type TenantGuardOptions = {
 /** Exportado para os specs exercitarem o hook sem um PrismaClient real. */
 export function createTenantGuardHook(options: TenantGuardOptions) {
   const { tenantContext, mode, scopedModels } = options;
+  const inheritedScopes: InheritedTenantScopes =
+    options.inheritedScopes ??
+    new Map<string, readonly InheritedTenantScopeEdge[]>();
   const logger = options.logger ?? new Logger('TenantGuard');
 
   const violation = (
@@ -486,15 +866,161 @@ export function createTenantGuardHook(options: TenantGuardOptions) {
   const probes = options.probes ?? INERT_PROBES;
 
   const guard = async ({ model, operation, args, query }: QueryHookArgs) => {
-    if (!model) return query(args);
+    // Fora de produção, `off` é um desligamento real e explícito. Produção
+    // nunca alcança este ramo: `resolveTenantGuardMode` rejeita qualquer valor
+    // diferente de `enforce` durante o boot.
+    if (mode === 'off') return query(args);
+
     const context = tenantContext.current();
+
+    if (!model) {
+      if (!RAW_SQL_OPERATIONS.has(operation)) return query(args);
+      if (context?.scope?.kind === 'system') {
+        return query(args);
+      }
+      const tenantId =
+        context?.scope?.kind === 'tenant' ? context.scope.tenantId : null;
+      if (!tenantId) {
+        recordTenantGuardViolation('$raw', operation, 'scope');
+        tenantContext.recordIsolationViolation();
+        throw new RawSqlTenantScopeError(
+          operation,
+          'nenhum TenantScope ou SystemScope está ativo',
+        );
+      }
+      if (!resolveTenantRawSqlIntent(operation, args, tenantId)) {
+        recordTenantGuardViolation('$raw', operation, 'raw');
+        tenantContext.recordIsolationViolation();
+        throw new RawSqlTenantScopeError(
+          operation,
+          'o statement não declarou um intent raw seguro para o TenantScope ativo',
+        );
+      }
+      return query(args);
+    }
+
+    const inheritedEdges = inheritedScopes.get(model);
+    if (inheritedEdges) {
+      if (context?.scope?.kind === 'system') {
+        return query(args);
+      }
+      if (!context?.tenantId || context.scope?.kind !== 'tenant') {
+        recordTenantGuardViolation(model, operation, 'scope');
+        tenantContext.recordIsolationViolation();
+        throw new TenantScopeRequiredError(model, operation);
+      }
+
+      let effectiveArgs = args;
+      if (CREATE_OPERATIONS.has(operation)) {
+        const record = isPlainObject(args) ? args : {};
+        const entries =
+          operation === 'create'
+            ? [record.data]
+            : Array.isArray(record.data)
+              ? record.data
+              : [record.data];
+        for (const entry of entries) {
+          if (
+            !(await probes.inheritedParentsBelongToTenant(
+              inheritedEdges,
+              entry,
+              context.tenantId,
+              true,
+            ))
+          ) {
+            recordTenantGuardViolation(model, operation, 'args');
+            tenantContext.recordIsolationViolation();
+            throw new InheritedTenantScopeError(model, operation);
+          }
+        }
+      } else if (SET_WRITE_OPERATIONS.has(operation)) {
+        effectiveArgs = withInheritedTenantScopedWhere(
+          args,
+          inheritedEdges,
+          context.tenantId,
+        );
+        const data = isPlainObject(args) ? args.data : undefined;
+        if (
+          isPlainObject(data) &&
+          inheritedEdges.some(
+            (edge) => edge.foreignKey in data || edge.relation in data,
+          ) &&
+          !(await probes.inheritedParentsBelongToTenant(
+            inheritedEdges,
+            data,
+            context.tenantId,
+            false,
+          ))
+        ) {
+          recordTenantGuardViolation(model, operation, 'args');
+          tenantContext.recordIsolationViolation();
+          throw new InheritedTenantScopeError(model, operation);
+        }
+      } else if (
+        UNIQUE_WRITE_OPERATIONS.has(operation) ||
+        UNIQUE_READ_OPERATIONS.has(operation)
+      ) {
+        effectiveArgs = withInheritedTenantScopedUniqueWhere(
+          args,
+          inheritedEdges,
+          context.tenantId,
+        );
+        const record = isPlainObject(args) ? args : {};
+        if (
+          operation === 'upsert' &&
+          !(await probes.inheritedParentsBelongToTenant(
+            inheritedEdges,
+            record.create,
+            context.tenantId,
+            true,
+          ))
+        ) {
+          recordTenantGuardViolation(model, operation, 'args');
+          tenantContext.recordIsolationViolation();
+          throw new InheritedTenantScopeError(model, operation);
+        }
+        const data = operation === 'upsert' ? record.update : record.data;
+        if (
+          isPlainObject(data) &&
+          inheritedEdges.some(
+            (edge) => edge.foreignKey in data || edge.relation in data,
+          ) &&
+          !(await probes.inheritedParentsBelongToTenant(
+            inheritedEdges,
+            data,
+            context.tenantId,
+            false,
+          ))
+        ) {
+          recordTenantGuardViolation(model, operation, 'args');
+          tenantContext.recordIsolationViolation();
+          throw new InheritedTenantScopeError(model, operation);
+        }
+      } else if (FILTERED_OPERATIONS.has(operation)) {
+        effectiveArgs = withInheritedTenantScopedWhere(
+          args,
+          inheritedEdges,
+          context.tenantId,
+        );
+      } else {
+        recordTenantGuardViolation(model, operation, 'scope');
+        tenantContext.recordIsolationViolation();
+        throw new TenantScopeRequiredError(model, operation);
+      }
+      return query(effectiveArgs);
+    }
 
     if (!scopedModels.has(model)) {
       // Modelo global/herdado no TOPO da query: a linha dele não tem tenantId,
       // mas um include/select pode carregar filhos tenant-scoped de outro
       // tenant (Tenant.findUnique({ include: { users } })). Sem projeção de
       // relação não há o que vazar; com ela, o resultado é varrido.
-      if (!context?.tenantId || context.bypass) return query(args);
+      if (context?.scope?.kind === 'system') return query(args);
+      if (!context?.tenantId || context.scope?.kind !== 'tenant') {
+        recordTenantGuardViolation(model, operation, 'scope');
+        tenantContext.recordIsolationViolation();
+        throw new TenantScopeRequiredError(model, operation);
+      }
       if (
         !isPlainObject(args) ||
         (args.include === undefined && args.select === undefined)
@@ -508,22 +1034,20 @@ export function createTenantGuardHook(options: TenantGuardOptions) {
       return result;
     }
 
-    if (!context?.tenantId || context.bypass) {
-      // Worker/seed/boot passam DE PROPÓSITO — bloquear aqui derrubaria
-      // projeções e jobs legítimos. Mas a passagem é contada: é a superfície
-      // que a decisão de `enforce` precisa enxergar dimensionada. Bypass de
-      // plataforma fica fora da série para não poluir a leitura.
-      if (!context?.tenantId && !context?.bypass) {
-        recordTenantGuardPassthrough(model, operation);
-      }
+    if (context?.scope?.kind === 'system') {
       return query(args);
+    }
+
+    if (!context?.tenantId || context.scope?.kind !== 'tenant') {
+      recordTenantGuardViolation(model, operation, 'scope');
+      tenantContext.recordIsolationViolation();
+      throw new TenantScopeRequiredError(model, operation);
     }
 
     for (const explicit of collectExplicitTenantIds(args)) {
       if (explicit !== context.tenantId) violation(model, operation, 'args');
     }
 
-    const strict = mode === 'enforce' || context.strictIsolation;
     const where = isPlainObject(args) ? args.where : undefined;
     // `where.tenantId` no topo é ANDed pelo Prisma: já escopado por construção,
     // a sonda seria custo puro. (A contradição explícita já passou acima.)
@@ -535,27 +1059,39 @@ export function createTenantGuardHook(options: TenantGuardOptions) {
     // executou (modo log entrega) não deve contar de novo no resultado.
     let flaggedBeforeEffect = false;
 
-    if (SET_WRITE_OPERATIONS.has(operation) && !alreadyScoped) {
+    if (SET_WRITE_OPERATIONS.has(operation)) {
       // Pre-flight do CONJUNTO: o alcance do where inclui linha de outro
       // tenant? Em enforce/strict a violação lança AQUI — efeito zero, mesmo
       // fora de $transaction.
-      if (await probes.hasForeignRows(model, where, context.tenantId)) {
+      if (
+        !alreadyScoped &&
+        (await probes.hasForeignRows(model, where, context.tenantId))
+      ) {
         flaggedBeforeEffect = true;
         violation(model, operation, 'write');
       }
-      if (strict) {
-        // Rede estrutural para corrida/sonda indisponível: o where reescopado
-        // torna o efeito cross-tenant impossível por construção. Só em modo
-        // estrito — em `log` o contrato é observar e ENTREGAR.
-        effectiveArgs = withTenantScopedWhere(args, context.tenantId);
+      // Sempre, inclusive em `log`: observar não autoriza efeito cross-tenant.
+      effectiveArgs = withTenantScopedWhere(args, context.tenantId);
+    } else if (
+      UNIQUE_WRITE_OPERATIONS.has(operation) ||
+      UNIQUE_READ_OPERATIONS.has(operation)
+    ) {
+      if (!alreadyScoped) {
+        // Pre-flight da linha ÚNICA: identifica uso de um ID real de B antes da
+        // consulta/efeito; o filtro estrutural abaixo fecha corrida e sonda cega.
+        const owner = await probes.readRowTenant(model, where);
+        if (typeof owner === 'string' && owner !== context.tenantId) {
+          flaggedBeforeEffect = true;
+          violation(
+            model,
+            operation,
+            UNIQUE_WRITE_OPERATIONS.has(operation) ? 'write' : 'result',
+          );
+        }
       }
-    } else if (UNIQUE_WRITE_OPERATIONS.has(operation) && !alreadyScoped) {
-      // Pre-flight da linha ÚNICA: lê o tenant dono do alvo ANTES do efeito.
-      const owner = await probes.readRowTenant(model, where);
-      if (typeof owner === 'string' && owner !== context.tenantId) {
-        flaggedBeforeEffect = true;
-        violation(model, operation, 'write');
-      }
+      effectiveArgs = withTenantScopedUniqueWhere(args, context.tenantId);
+    } else if (FILTERED_OPERATIONS.has(operation)) {
+      effectiveArgs = withTenantScopedWhere(args, context.tenantId);
     }
 
     // A projeção do chamador não pode decidir se o guard enxerga ou não.
@@ -595,11 +1131,16 @@ export function createTenantGuardExtension(options: TenantGuardOptions) {
   return Prisma.defineExtension((client) => {
     const guard = createTenantGuardHook({
       ...options,
+      inheritedScopes: options.inheritedScopes ?? loadInheritedTenantScopes(),
       probes: options.probes ?? createPrismaClientProbes(client),
     });
     return client.$extends({
       name: 'tenant-guard',
       query: {
+        $queryRaw: guard,
+        $queryRawUnsafe: guard,
+        $executeRaw: guard,
+        $executeRawUnsafe: guard,
         $allModels: {
           $allOperations: guard,
         },

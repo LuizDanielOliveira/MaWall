@@ -54,7 +54,7 @@ describe('HealthController', () => {
 
   it('registra disponibilidade e latência do banco no readiness', async () => {
     const prisma = {
-      $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+      probeReadiness: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
     } as unknown as PrismaService;
     const metrics = new MetricsService();
     const outbox = outboxFixture();
@@ -81,7 +81,7 @@ describe('HealthController', () => {
 
   it('publica o último estado indisponível e responde 503', async () => {
     const prisma = {
-      $queryRaw: jest.fn().mockRejectedValue(new Error('offline')),
+      probeReadiness: jest.fn().mockRejectedValue(new Error('offline')),
     } as unknown as PrismaService;
     const metrics = new MetricsService();
     const outbox = outboxFixture();
@@ -105,7 +105,7 @@ describe('HealthController', () => {
 
   it('responde 503 enquanto existir publisher em quarentena distribuida', async () => {
     const prisma = {
-      $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+      probeReadiness: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
     } as unknown as PrismaService;
     const metrics = new MetricsService();
     const outbox = outboxFixture({
@@ -149,7 +149,7 @@ describe('HealthController', () => {
   describe('autorizacao da rota operacional de outbox', () => {
     function controllerWith(environment: Record<string, string>) {
       const prisma = {
-        $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+        probeReadiness: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
       } as unknown as PrismaService;
       const outbox = outboxFixture();
       const scopedConfig = {
@@ -380,7 +380,7 @@ describe('HealthController', () => {
       },
     ) {
       const prisma = {
-        $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+        probeReadiness: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
       } as unknown as PrismaService;
       const scopedConfig = {
         get: (key: string, fallback: unknown) => environment[key] ?? fallback,

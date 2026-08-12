@@ -16,6 +16,7 @@ import { OutcomeEvaluationRunner } from '../core-ai/outcomes/outcome-evaluation.
 import { PatternCycleService } from '../core-ai/patterns/pattern-cycle.service';
 import { ConsolidationCycleService } from '../core-ai/consolidation/consolidation-cycle.service';
 import { DeadlineService } from '../deadlines/deadline.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { OutboxService } from '../domain-events/outbox.service';
 import { RedisRealtimeEffectPublisher } from '../domain-events/redis-realtime-effect.publisher';
 import { AlertsEngineService } from '../operational-alerts/alerts-engine.service';
@@ -65,15 +66,34 @@ export class BackgroundJobProcessor {
     private readonly integrationSync?: IntegrationSyncService,
     @Optional()
     private readonly publicOrderExpiry?: PublicOrderExpiryService,
+    @Optional()
+    private readonly tenantContext: TenantContextService = new TenantContextService(),
   ) {}
 
   async process(
     job: Job<BackgroundJobData, BackgroundJobResult>,
   ): Promise<BackgroundJobResult> {
-    const jobName = job.name;
-    if (!this.isKnownJob(jobName)) {
+    if (!this.isKnownJob(job.name)) {
       throw new Error('Unknown background job');
     }
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'background-job-execution',
+        owner: 'BackgroundJobProcessor.process',
+        reason: `Executar job global allowlisted ${job.name}`,
+        subject: job.name,
+      },
+      () => this.processWithinSystemScope(job),
+    );
+  }
+
+  private async processWithinSystemScope(
+    job: Job<BackgroundJobData, BackgroundJobResult>,
+  ): Promise<BackgroundJobResult> {
+    const jobName = job.name;
+    // `process` valida antes de abrir SystemScope; este cast estreita a chave
+    // no restante do pipeline sem permitir job desconhecido dentro do bypass.
+    if (!this.isKnownJob(jobName)) throw new Error('Unknown background job');
 
     return this.tracer.startActiveSpan(
       `background.${jobName}`,

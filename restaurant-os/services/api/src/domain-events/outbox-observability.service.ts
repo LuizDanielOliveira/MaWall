@@ -1,6 +1,7 @@
 import {
   Injectable,
   Logger,
+  Optional,
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
@@ -11,6 +12,7 @@ import {
   shouldUseKafka,
 } from '../config/runtime-flags';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import {
   evaluateOutboxReadiness,
   MetricsService,
@@ -50,6 +52,8 @@ export class OutboxObservabilityService
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly metrics: MetricsService,
+    @Optional()
+    private readonly tenantContext: TenantContextService = new TenantContextService(),
   ) {}
 
   onModuleInit() {
@@ -102,6 +106,17 @@ export class OutboxObservabilityService
   }
 
   private async refresh() {
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'outbox-observability',
+        owner: 'OutboxObservabilityService.refresh',
+        reason: 'Agregar saúde do outbox de todos os tenants para métricas',
+      },
+      () => this.refreshWithinSystemScope(),
+    );
+  }
+
+  private async refreshWithinSystemScope() {
     if (!this.enabled) return;
     const lockTimeoutMs = this.config.get<number>(
       'OUTBOX_LOCK_TIMEOUT_MS',

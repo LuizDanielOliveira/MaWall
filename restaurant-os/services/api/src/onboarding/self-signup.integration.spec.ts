@@ -7,6 +7,7 @@ import { IdentityActionService } from '../auth/identity-action.service';
 import { CommercialProvisioningService } from '../commercial/commercial-provisioning.service';
 import type { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { FakeMailerAdapter } from '../mail/fake.mailer';
 import { MailSuppressionService } from '../mail/mail-suppression.service';
 import { MailService } from '../mail/mail.service';
@@ -47,6 +48,7 @@ jest.setTimeout(60_000);
 describe('self-signup — funil publico idempotente (ONB-SELF-001)', () => {
   let prismaA: PrismaService;
   let prismaB: PrismaService;
+  let guardedPrismaA: PrismaService;
   let configOn: ConfigService;
   let configOff: ConfigService;
   let transport: FakeMailerAdapter;
@@ -69,20 +71,25 @@ describe('self-signup — funil publico idempotente (ONB-SELF-001)', () => {
     }
     configOn = configService(databaseUrl, true);
     configOff = configService(databaseUrl, false);
-    prismaA = new PrismaService(configOn);
+    // Fixture/asserção usa um client local explicitamente sem guard. Os
+    // serviços sob prova recebem clients `enforce`, portanto qualquer scope
+    // ausente no fluxo real continua falhando.
+    prismaA = new PrismaService(configService(databaseUrl, true, 'off'));
     prismaB = new PrismaService(configOn);
+    guardedPrismaA = new PrismaService(configOn);
     await prismaA.onModuleInit();
     await prismaB.onModuleInit();
+    await guardedPrismaA.onModuleInit();
     templateTenantId = await seedTemplateTenant(prismaA);
 
     transport = new FakeMailerAdapter();
-    serviceOn = buildStack(prismaA, configOn, transport);
+    serviceOn = buildStack(guardedPrismaA, configOn, transport);
     serviceOnB = buildStack(prismaB, configOn, transport);
-    serviceOff = buildStack(prismaA, configOff, transport);
+    serviceOff = buildStack(guardedPrismaA, configOff, transport);
   });
 
   afterEach(async () => {
-    transport.reset();
+    transport?.reset();
     if (clientRequestIds.size > 0) {
       await prismaA.signupAttempt.deleteMany({
         where: { clientRequestId: { in: [...clientRequestIds] } },
@@ -112,6 +119,7 @@ describe('self-signup — funil publico idempotente (ONB-SELF-001)', () => {
     await prismaA.tenant.deleteMany({ where: { id: templateTenantId } });
     await prismaA.onModuleDestroy();
     await prismaB.onModuleDestroy();
+    await guardedPrismaA.onModuleDestroy();
   });
 
   async function trackTenant(clientRequestId: string): Promise<string | null> {
@@ -419,6 +427,7 @@ function buildStack(
     new CommercialProvisioningService(),
     capacity,
     identity,
+    new TenantContextService(),
   );
   const mail = new MailService(
     prisma,
@@ -426,7 +435,12 @@ function buildStack(
     transport,
     new MailSuppressionService(prisma),
   );
-  return new SelfSignupService(prisma, tenants, mail);
+  return new SelfSignupService(
+    prisma,
+    tenants,
+    mail,
+    new TenantContextService(),
+  );
 }
 
 async function seedTemplateTenant(prisma: PrismaService) {
@@ -476,12 +490,14 @@ async function seedTemplateTenant(prisma: PrismaService) {
 function configService(
   databaseUrl: string,
   mailEnabled: boolean,
+  tenantGuardMode: 'off' | 'enforce' = 'enforce',
 ): ConfigService {
   return {
     get: jest.fn((key: string, fallback?: unknown) => {
       if (key === 'DATABASE_URL') return databaseUrl;
       if (key === 'DATABASE_POOL_SIZE') return 2;
       if (key === 'NODE_ENV') return 'test';
+      if (key === 'TENANT_GUARD_MODE') return tenantGuardMode;
       if (key === 'FRONTEND_URL') return 'http://localhost:5173';
       if (key === 'MAIL_ENABLED') return mailEnabled ? 'true' : 'false';
       if (key === 'MAIL_FROM_ADDRESS') return 'convite@mawall.invalid';

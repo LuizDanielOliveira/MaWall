@@ -56,7 +56,7 @@ export class HealthController {
       2_000,
     );
     try {
-      await this.withTimeout(this.prisma.$queryRaw`SELECT 1`, timeoutMs);
+      await this.withTimeout(this.prisma.probeReadiness(), timeoutMs);
     } catch {
       this.metrics.observeDependency(
         'database',

@@ -38,6 +38,7 @@ describe('AuthService MFA token semantics', () => {
         findFirst: jest.fn().mockResolvedValue({
           id: 'refresh-1',
           userId: authUser.id,
+          user: { tenantId: authUser.tenantId },
           // A rotacao passou a exigir estes campos: ela MARCA `revokedAt` em vez
           // de apagar, para que reapresentar um token ja trocado seja detectavel
           // como reuso (auditoria A13).

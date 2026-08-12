@@ -315,6 +315,7 @@ enum IdempotencyKeyStatus {
   IN_PROGRESS
   COMPLETED
   FAILED
+  FAILED_RETRYABLE
 }
 
 enum TenantFeatureFlagKey {
@@ -934,9 +935,10 @@ model PublicOrderTicket {
   /// devolve a linha existente. Sem lock, sem cota, sem coleta patologica.
   /// Cobrancas Pix criadas ANTES do aceite (pre-pagamento do link). Ver o
   /// comentario de `PaymentCharge`: no aceite elas migram para a `Bill`.
-  paymentCharges PaymentCharge[]
+  paymentCharges    PaymentCharge[]
+  couponRedemptions CouponRedemption[]
 
-  coupon Coupon? @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  coupon Coupon? @relation(fields: [tenantId, branchId, couponId], references: [tenantId, branchId, id], onDelete: NoAction, map: "PublicOrderTicket_coupon_scope_fkey")
 
   @@unique([tenantId, branchId, clientRequestId])
   @@unique([tenantId, branchId, id])
@@ -1009,6 +1011,7 @@ model Coupon {
   redemptions CouponRedemption[]
 
   @@unique([tenantId, branchId, code])
+  @@unique([tenantId, branchId, id], map: "Coupon_tenantId_branchId_id_key")
   @@index([tenantId, branchId, active])
 }
 
@@ -1035,7 +1038,8 @@ model CouponRedemption {
   customerPhone String
   createdAt     DateTime @default(now())
 
-  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  coupon Coupon            @relation(fields: [tenantId, branchId, couponId], references: [tenantId, branchId, id], onDelete: Cascade, map: "CouponRedemption_coupon_scope_fkey")
+  ticket PublicOrderTicket @relation(fields: [tenantId, branchId, ticketId], references: [tenantId, branchId, id], onDelete: Cascade, map: "CouponRedemption_ticket_scope_fkey")
 
   @@unique([couponId, ticketId])
   @@index([couponId, customerPhone])
@@ -3817,21 +3821,28 @@ model KafkaInboxAttempt {
 }
 
 model IdempotencyKey {
-  id             String               @id @default(uuid())
-  tenantId       String
-  branchId       String?
-  scope          String
-  key            String
-  requestHash    String?
-  status         IdempotencyKeyStatus @default(IN_PROGRESS)
-  response       Json?
-  resourceType   String?
-  resourceId     String?
-  expiresAt      DateTime
-  leaseExpiresAt DateTime?
-  lockedAt       DateTime             @default(now())
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
+  id                 String               @id @default(uuid())
+  tenantId           String
+  branchId           String?
+  scope              String
+  key                String
+  requestHash        String?
+  fingerprintVersion Int?
+  receiptVersion     Int?
+  status             IdempotencyKeyStatus @default(IN_PROGRESS)
+  response           Json?
+  resourceType       String?
+  resourceId         String?
+  expiresAt          DateTime
+  leaseOwner         String?
+  leaseExpiresAt     DateTime?
+  attemptCount       Int                  @default(0)
+  completedAt        DateTime?
+  failedAt           DateTime?
+  lastFailureCode    String?
+  lockedAt           DateTime             @default(now())
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
 
   tenant                Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch                Branch?                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
@@ -3841,6 +3852,7 @@ model IdempotencyKey {
   @@unique([tenantId, branchId, id], map: "IdempotencyKey_tenant_branch_id_key")
   @@index([tenantId, branchId])
   @@index([status, expiresAt])
+  @@index([tenantId, status, leaseExpiresAt], map: "IdempotencyKey_tenant_status_lease_idx")
   @@index([tenantId, resourceType, resourceId])
 }
 

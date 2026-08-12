@@ -8,12 +8,30 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { IdempotencyKeyStatus, Prisma } from '@prisma/client';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import {
+  createCommandFingerprint,
+  type CommandFingerprintOptions,
+} from './canonical-command-fingerprint';
+import {
+  decodeIdempotencyCommandReceipt,
+  encodeIdempotencyCommandReceipt,
+} from './idempotency-command-receipt';
+import {
+  decideKernelJournal,
+  type KernelJournalStatus,
+} from './idempotency-kernel-state';
+import { requireIdempotencyKey } from './idempotency-key';
 
 const MAX_AMBIGUOUS_KEYS_PER_TENANT = 10_000;
 const DEFAULT_COMMAND_LEASE_MS = 15 * 60_000;
+const DEFAULT_KERNEL_LEASE_MS = 30_000;
+const DEFAULT_KERNEL_WAIT_MS = 5_000;
+const DEFAULT_KERNEL_POLL_MS = 25;
+const DEFAULT_KERNEL_TRANSACTION_TIMEOUT_MS = 30_000;
 const PERMANENT_IDEMPOTENCY_EXPIRY = new Date('9999-12-31T23:59:59.999Z');
+const FAILED_RETRYABLE = 'FAILED_RETRYABLE' as const;
 const RECONCILED_OUTCOME = 'RECONCILED_NO_REEXECUTE';
 const RECONCILED_RESPONSE = {
   _idempotencyOutcome: RECONCILED_OUTCOME,
@@ -36,6 +54,87 @@ type IdempotencyRunOptions<TResult> = {
     command: IdempotencyCommandContext,
   ) => Promise<{ result: TResult } | null>;
   handler: (command: IdempotencyCommandContext) => Promise<TResult>;
+};
+
+export type TransactionalIdempotencyCommandContext = {
+  id: string;
+  attempt: number;
+  leaseOwner: string;
+  tx: Prisma.TransactionClient;
+};
+
+export type TransactionalIdempotencyRunOptions<TResult> =
+  CommandFingerprintOptions & {
+    tenantId: string;
+    branchId?: string | null;
+    actorId?: string | null;
+    scope: string;
+    key: string;
+    request: unknown;
+    receiptVersion?: number;
+    expiresAt?: Date;
+    leaseMs?: number;
+    waitTimeoutMs?: number;
+    pollIntervalMs?: number;
+    transactionTimeoutMs?: number;
+    resourceType?: string;
+    resourceId?: string;
+    handler: (
+      command: TransactionalIdempotencyCommandContext,
+    ) => Promise<TResult>;
+  };
+
+type KernelJournalRow = {
+  id: string;
+  tenantId: string;
+  branchId: string | null;
+  scope: string;
+  key: string;
+  requestHash: string | null;
+  fingerprintVersion: number | null;
+  receiptVersion: number | null;
+  status: KernelJournalStatus;
+  response: unknown;
+  leaseOwner: string | null;
+  leaseExpiresAt: Date | null;
+  attemptCount: number;
+};
+
+type KernelJournalDelegate = {
+  findFirst(args: unknown): Promise<KernelJournalRow | null>;
+  create(args: unknown): Promise<KernelJournalRow>;
+  updateMany(args: unknown): Promise<{ count: number }>;
+};
+
+type KernelAttemptResult<TResult> =
+  | { outcome: 'RESULT'; result: TResult }
+  | { outcome: 'WAIT'; leaseExpiresAt: Date | null };
+
+type KernelFailureMarker = {
+  commandId: string;
+  leaseOwner: string;
+  attempt: number;
+};
+
+type NormalizedTransactionalOptions<TResult> = {
+  tenantId: string;
+  branchId: string | null;
+  actorId: string | null;
+  scope: string;
+  key: string;
+  request: unknown;
+  unorderedArrayPaths?: readonly string[];
+  receiptVersion: number;
+  expiresAt: Date;
+  leaseMs: number;
+  waitTimeoutMs: number;
+  pollIntervalMs: number;
+  transactionTimeoutMs: number;
+  resourceType: string | null;
+  resourceId: string | null;
+  handler: (
+    command: TransactionalIdempotencyCommandContext,
+  ) => Promise<TResult>;
 };
 
 export type IdempotencyCommandContext = { id: string };
@@ -174,6 +273,462 @@ export class IdempotencyService {
 
       await this.finalizeNew(options, commandId, result);
       return result;
+    }
+  }
+
+  /**
+   * Kernel transacional para comandos criticos.
+   *
+   * O advisory lock compartilha a identidade entre replicas. Dentro da mesma
+   * transacao, a linha e bloqueada, o handler recebe o `tx`, o efeito e criado,
+   * e o recibo passa a COMPLETED. Se qualquer passo falhar, efeito e conclusao
+   * sofrem rollback juntos; apenas o estado FAILED_RETRYABLE e gravado depois.
+   */
+  async runTransactional<TResult>(
+    options: TransactionalIdempotencyRunOptions<TResult>,
+  ): Promise<TResult> {
+    const normalized = this.normalizeKernelOptions(options);
+    const fingerprint = createCommandFingerprint(
+      {
+        tenantId: normalized.tenantId,
+        branchId: normalized.branchId,
+        scope: normalized.scope,
+        actorId: normalized.actorId,
+        payload: normalized.request,
+      },
+      { unorderedArrayPaths: normalized.unorderedArrayPaths },
+    );
+    const journalScope = partitionKernelScope(
+      normalized.scope,
+      normalized.branchId,
+    );
+    const waitDeadline = Date.now() + normalized.waitTimeoutMs;
+
+    while (true) {
+      let execution: KernelFailureMarker | null = null;
+      try {
+        const attempt = await this.prisma.$transaction(
+          async (tx): Promise<KernelAttemptResult<TResult>> => {
+            await this.lockKernelIdentity(
+              tx,
+              normalized.tenantId,
+              journalScope,
+              normalized.key,
+            );
+            await this.lockKernelJournalRow(
+              tx,
+              normalized.tenantId,
+              normalized.branchId,
+              journalScope,
+              normalized.key,
+            );
+
+            const journal = await kernelJournalDelegate(tx).findFirst({
+              where: {
+                tenantId: normalized.tenantId,
+                branchId: normalized.branchId,
+                scope: journalScope,
+                key: normalized.key,
+              },
+            });
+            const now = new Date();
+            const decision = decideKernelJournal(
+              journal,
+              {
+                requestHash: fingerprint.digest,
+                fingerprintVersion: fingerprint.version,
+              },
+              now,
+            );
+
+            if (decision.action === 'CONFLICT_FINGERPRINT') {
+              throw new ConflictException({
+                code: 'IDEMPOTENCY_FINGERPRINT_MISMATCH',
+                message:
+                  'A chave de idempotencia ja identifica outro comando nesta conta e filial.',
+              });
+            }
+            if (decision.action === 'OUTCOME_UNKNOWN') {
+              throw new ConflictException({
+                code: 'IDEMPOTENCY_OUTCOME_UNKNOWN',
+                message:
+                  'Este journal legado tem resultado ambiguo e nao pode ser reexecutado automaticamente.',
+              });
+            }
+            if (decision.action === 'REPLAY') {
+              try {
+                return {
+                  outcome: 'RESULT',
+                  result: decodeIdempotencyCommandReceipt(journal?.response, {
+                    commandId: journal?.id ?? '',
+                    version: normalized.receiptVersion,
+                  }) as TResult,
+                };
+              } catch {
+                throw new ServiceUnavailableException({
+                  code: 'IDEMPOTENCY_RECEIPT_INVALID',
+                  message:
+                    'O recibo persistido nao corresponde ao comando solicitado.',
+                });
+              }
+            }
+            if (decision.action === 'WAIT') {
+              return {
+                outcome: 'WAIT',
+                leaseExpiresAt: journal?.leaseExpiresAt ?? null,
+              };
+            }
+
+            const commandId = journal?.id ?? randomUUID();
+            const leaseOwner = randomUUID();
+            const attemptNumber = (journal?.attemptCount ?? 0) + 1;
+            const leaseExpiresAt = new Date(
+              Math.min(
+                normalized.expiresAt.getTime(),
+                now.getTime() + normalized.leaseMs,
+              ),
+            );
+
+            if (decision.action === 'EXECUTE_NEW') {
+              await kernelJournalDelegate(tx).create({
+                data: {
+                  id: commandId,
+                  tenantId: normalized.tenantId,
+                  branchId: normalized.branchId,
+                  scope: journalScope,
+                  key: normalized.key,
+                  requestHash: fingerprint.digest,
+                  fingerprintVersion: fingerprint.version,
+                  receiptVersion: normalized.receiptVersion,
+                  status: IdempotencyKeyStatus.IN_PROGRESS,
+                  resourceType: normalized.resourceType,
+                  resourceId: normalized.resourceId,
+                  expiresAt: normalized.expiresAt,
+                  leaseOwner,
+                  leaseExpiresAt,
+                  lockedAt: now,
+                  attemptCount: attemptNumber,
+                  completedAt: null,
+                  failedAt: null,
+                  lastFailureCode: null,
+                },
+              });
+            } else {
+              const claimed = await kernelJournalDelegate(tx).updateMany({
+                where: {
+                  id: commandId,
+                  tenantId: normalized.tenantId,
+                  branchId: normalized.branchId,
+                  scope: journalScope,
+                  key: normalized.key,
+                  requestHash: fingerprint.digest,
+                  fingerprintVersion: fingerprint.version,
+                  status: journal?.status,
+                },
+                data: {
+                  status: IdempotencyKeyStatus.IN_PROGRESS,
+                  leaseOwner,
+                  leaseExpiresAt,
+                  lockedAt: now,
+                  attemptCount: { increment: 1 },
+                  failedAt: null,
+                  lastFailureCode: null,
+                },
+              });
+              if (claimed.count !== 1)
+                throw new Error('IDEMPOTENCY_CLAIM_LOST');
+            }
+
+            execution = {
+              commandId,
+              leaseOwner,
+              attempt: attemptNumber,
+            };
+            const result = await normalized.handler({
+              id: commandId,
+              attempt: attemptNumber,
+              leaseOwner,
+              tx,
+            });
+            const receipt = encodeIdempotencyCommandReceipt(
+              commandId,
+              normalized.receiptVersion,
+              result,
+            );
+            const completed = await kernelJournalDelegate(tx).updateMany({
+              where: {
+                id: commandId,
+                tenantId: normalized.tenantId,
+                branchId: normalized.branchId,
+                scope: journalScope,
+                key: normalized.key,
+                requestHash: fingerprint.digest,
+                fingerprintVersion: fingerprint.version,
+                status: IdempotencyKeyStatus.IN_PROGRESS,
+                leaseOwner,
+              },
+              data: {
+                status: IdempotencyKeyStatus.COMPLETED,
+                response: receipt,
+                receiptVersion: normalized.receiptVersion,
+                resourceType: normalized.resourceType,
+                resourceId: normalized.resourceId,
+                completedAt: new Date(),
+                failedAt: null,
+                lastFailureCode: null,
+                leaseOwner: null,
+                leaseExpiresAt: null,
+              },
+            });
+            if (completed.count !== 1) {
+              throw new Error('IDEMPOTENCY_FENCE_LOST');
+            }
+
+            return {
+              outcome: 'RESULT',
+              // O primeiro caller recebe o MESMO JSON que os replays, nunca um
+              // objeto rico diferente do que foi persistido.
+              result: decodeIdempotencyCommandReceipt(receipt, {
+                commandId,
+                version: normalized.receiptVersion,
+              }) as TResult,
+            };
+          },
+          {
+            maxWait: Math.min(5_000, normalized.transactionTimeoutMs),
+            timeout: normalized.transactionTimeoutMs,
+          },
+        );
+        execution = null;
+
+        if (attempt.outcome === 'RESULT') return attempt.result;
+        if (Date.now() >= waitDeadline) {
+          throw new ConflictException({
+            code: 'IDEMPOTENCY_COMMAND_PENDING',
+            message:
+              'O comando esta em processamento. Repita com a mesma chave.',
+            leaseExpiresAt: attempt.leaseExpiresAt,
+          });
+        }
+        await delay(
+          Math.min(
+            normalized.pollIntervalMs,
+            Math.max(1, waitDeadline - Date.now()),
+          ),
+        );
+      } catch (error) {
+        if (execution) {
+          await this.markKernelFailure(
+            normalized,
+            journalScope,
+            fingerprint,
+            execution,
+            error,
+          );
+        }
+        throw error;
+      }
+    }
+  }
+
+  private normalizeKernelOptions<TResult>(
+    options: TransactionalIdempotencyRunOptions<TResult>,
+  ): NormalizedTransactionalOptions<TResult> {
+    const tenantId = requiredKernelIdentity(options.tenantId, 'tenantId');
+    const branchId = optionalKernelIdentity(options.branchId, 'branchId');
+    const actorId = optionalKernelIdentity(options.actorId, 'actorId');
+    const scope = requiredKernelIdentity(options.scope, 'scope');
+    if (!/^[a-z][a-z0-9.-]{2,119}$/.test(scope)) {
+      throw new BadRequestException(
+        'Escopo idempotente deve ser estavel, minusculo e ter 3 a 120 caracteres.',
+      );
+    }
+    const key = requireIdempotencyKey(options.key);
+    const receiptVersion = options.receiptVersion ?? 1;
+    if (!Number.isSafeInteger(receiptVersion) || receiptVersion < 1) {
+      throw new BadRequestException('Versao de recibo idempotente invalida.');
+    }
+    const expiresAt = options.expiresAt
+      ? new Date(options.expiresAt)
+      : new Date(PERMANENT_IDEMPOTENCY_EXPIRY);
+    if (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date()) {
+      throw new BadRequestException('Expiracao de idempotencia invalida.');
+    }
+    const leaseMs = boundedInteger(
+      options.leaseMs ?? DEFAULT_KERNEL_LEASE_MS,
+      1_000,
+      15 * 60_000,
+      'Lease de idempotencia invalido.',
+    );
+    const waitTimeoutMs = boundedInteger(
+      options.waitTimeoutMs ?? DEFAULT_KERNEL_WAIT_MS,
+      0,
+      30_000,
+      'Espera de idempotencia invalida.',
+    );
+    const pollIntervalMs = boundedInteger(
+      options.pollIntervalMs ?? DEFAULT_KERNEL_POLL_MS,
+      1,
+      1_000,
+      'Intervalo de idempotencia invalido.',
+    );
+    const transactionTimeoutMs = boundedInteger(
+      options.transactionTimeoutMs ?? DEFAULT_KERNEL_TRANSACTION_TIMEOUT_MS,
+      1_000,
+      120_000,
+      'Timeout transacional de idempotencia invalido.',
+    );
+
+    return {
+      tenantId,
+      branchId,
+      actorId,
+      scope,
+      key,
+      request: options.request,
+      unorderedArrayPaths: options.unorderedArrayPaths,
+      receiptVersion,
+      expiresAt,
+      leaseMs,
+      waitTimeoutMs,
+      pollIntervalMs,
+      transactionTimeoutMs,
+      resourceType: optionalKernelIdentity(
+        options.resourceType,
+        'resourceType',
+      ),
+      resourceId: optionalKernelIdentity(options.resourceId, 'resourceId'),
+      handler: options.handler,
+    };
+  }
+
+  private async lockKernelIdentity(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    scope: string,
+    key: string,
+  ) {
+    // O statement inteiro e somente um advisory lock parametrizado. O
+    // tenant-guard o classifica como `advisory-lock`; nenhum dado tenant-scoped
+    // e lido por este SELECT.
+    await tx.$queryRaw(
+      Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`idempotency-kernel:${tenantId}:${scope}:${key}`}, 0)) IS NULL AS "locked"`,
+    );
+  }
+
+  private async lockKernelJournalRow(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string | null,
+    scope: string,
+    key: string,
+  ) {
+    await tx.$queryRaw<Array<{ id: string }>>(
+      Prisma.sql`SELECT "id"
+        FROM "IdempotencyKey"
+        WHERE "tenantId" = ${tenantId}
+          AND "branchId" IS NOT DISTINCT FROM ${branchId}
+          AND "scope" = ${scope}
+          AND "key" = ${key}
+        FOR UPDATE`,
+    );
+  }
+
+  private async markKernelFailure<TResult>(
+    options: NormalizedTransactionalOptions<TResult>,
+    journalScope: string,
+    fingerprint: { version: number; digest: string },
+    execution: KernelFailureMarker,
+    error: unknown,
+  ) {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await this.lockKernelIdentity(
+          tx,
+          options.tenantId,
+          journalScope,
+          options.key,
+        );
+        await this.lockKernelJournalRow(
+          tx,
+          options.tenantId,
+          options.branchId,
+          journalScope,
+          options.key,
+        );
+        const delegate = kernelJournalDelegate(tx);
+        const existing = await delegate.findFirst({
+          where: {
+            tenantId: options.tenantId,
+            branchId: options.branchId,
+            scope: journalScope,
+            key: options.key,
+          },
+        });
+
+        if (
+          existing?.status === 'COMPLETED' ||
+          (existing &&
+            (existing.requestHash !== fingerprint.digest ||
+              existing.fingerprintVersion !== fingerprint.version))
+        ) {
+          return;
+        }
+
+        const failedAt = new Date();
+        const lastFailureCode = kernelFailureCode(error);
+        if (!existing) {
+          await delegate.create({
+            data: {
+              id: execution.commandId,
+              tenantId: options.tenantId,
+              branchId: options.branchId,
+              scope: journalScope,
+              key: options.key,
+              requestHash: fingerprint.digest,
+              fingerprintVersion: fingerprint.version,
+              receiptVersion: options.receiptVersion,
+              status: FAILED_RETRYABLE,
+              resourceType: options.resourceType,
+              resourceId: options.resourceId,
+              expiresAt: options.expiresAt,
+              leaseOwner: null,
+              leaseExpiresAt: null,
+              lockedAt: failedAt,
+              attemptCount: execution.attempt,
+              completedAt: null,
+              failedAt,
+              lastFailureCode,
+            },
+          });
+          return;
+        }
+
+        await delegate.updateMany({
+          where: {
+            id: existing.id,
+            tenantId: options.tenantId,
+            branchId: options.branchId,
+            scope: journalScope,
+            key: options.key,
+            requestHash: fingerprint.digest,
+            fingerprintVersion: fingerprint.version,
+            status: { in: ['IN_PROGRESS', FAILED_RETRYABLE] },
+          },
+          data: {
+            status: FAILED_RETRYABLE,
+            receiptVersion: options.receiptVersion,
+            leaseOwner: null,
+            leaseExpiresAt: null,
+            attemptCount: execution.attempt,
+            failedAt,
+            lastFailureCode,
+          },
+        });
+      });
+    } catch {
+      // O erro original do comando e a informacao mais util ao caller. A falta
+      // do marcador nao permite commit parcial: a transacao do efeito ja caiu.
     }
   }
 
@@ -622,6 +1177,66 @@ export function reconciliationConfirmation(
     keyFingerprint,
     requestHash ?? 'NO_REQUEST_HASH',
   ].join('|');
+}
+
+function kernelJournalDelegate(
+  client: Prisma.TransactionClient,
+): KernelJournalDelegate {
+  return client.idempotencyKey as unknown as KernelJournalDelegate;
+}
+
+function partitionKernelScope(scope: string, branchId: string | null) {
+  return branchId ? `branch:${branchId}:${scope}` : `tenant:${scope}`;
+}
+
+function requiredKernelIdentity(value: string, field: string) {
+  const normalized = value.trim();
+  if (!normalized) {
+    throw new BadRequestException(`${field} vazio no comando idempotente.`);
+  }
+  return normalized;
+}
+
+function optionalKernelIdentity(
+  value: string | null | undefined,
+  field: string,
+): string | null {
+  if (value === null || value === undefined) return null;
+  const normalized = value.trim();
+  if (!normalized) {
+    throw new BadRequestException(`${field} vazio no comando idempotente.`);
+  }
+  return normalized;
+}
+
+function boundedInteger(
+  value: number,
+  minimum: number,
+  maximum: number,
+  message: string,
+) {
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+    throw new BadRequestException(message);
+  }
+  return value;
+}
+
+function kernelFailureCode(error: unknown) {
+  if (error instanceof HttpException) return `HTTP_${error.getStatus()}`;
+  if (
+    error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    /^[A-Z0-9_]{2,48}$/.test(error.code)
+  ) {
+    return error.code;
+  }
+  return 'COMMAND_FAILED';
+}
+
+function delay(durationMs: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, durationMs));
 }
 
 function isReconciledResponse(value: unknown): boolean {

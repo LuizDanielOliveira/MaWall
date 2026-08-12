@@ -9,6 +9,7 @@ import * as argon2 from 'argon2';
 import { createHash, randomBytes } from 'node:crypto';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import {
   isPrivilegedRoleKey,
   privilegedPasswordIssue,
@@ -31,6 +32,7 @@ export class IdentityActionService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly audit: AuditLogService,
+    private readonly tenantContext: TenantContextService = new TenantContextService(),
   ) {}
 
   /**
@@ -164,6 +166,20 @@ export class IdentityActionService {
       this.config.get<string>('AUTH_ACTION_LINK_DEV_EXPOSE') === 'true';
     if (!exposePreview) return GENERIC_ACCEPTED;
 
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'identity-action',
+        owner: 'IdentityActionService.requestPasswordReset',
+        reason: 'Resolver identidade global para recuperação pública de senha',
+      },
+      () => this.requestPasswordResetWithinSystemScope(email, requestedIp),
+    );
+  }
+
+  private async requestPasswordResetWithinSystemScope(
+    email: string,
+    requestedIp?: string,
+  ) {
     const normalized = email.trim().toLowerCase();
     // O e-mail e globalmente unico, mas User continua sendo tenant-scoped.
     // Descubra a raiz global e confirme a identidade dentro desse tenant.
@@ -223,6 +239,17 @@ export class IdentityActionService {
     }
     const tokenHash = hashToken(normalizedToken);
 
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'identity-action',
+        owner: 'IdentityActionService.complete',
+        reason: 'Consumir token global de ativação ou recuperação de conta',
+      },
+      () => this.completeWithinSystemScope(tokenHash, password),
+    );
+  }
+
+  private async completeWithinSystemScope(tokenHash: string, password: string) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw(
         Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`identity-action:${tokenHash}`}, 0)) IS NULL AS "locked"`,

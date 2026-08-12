@@ -42,9 +42,11 @@ export class SuperAdminGuard implements CanActivate {
       );
     }
 
-    // Rotas de plataforma operam cross-tenant por definição (e são auditadas);
-    // sem isto o tenant-guard do Prisma bloquearia o próprio super-admin.
-    this.tenantContext.elevateToPlatform();
+    const controller = context.getClass?.()?.name ?? 'UnknownController';
+    const handler = context.getHandler?.()?.name ?? 'unknownHandler';
+    // Rotas de plataforma operam cross-tenant por definição. A elevação vira
+    // um SystemScope allowlisted e auditado; não existe passe booleano oculto.
+    this.tenantContext.elevateToPlatform(`${controller}.${handler}`);
 
     return true;
   }

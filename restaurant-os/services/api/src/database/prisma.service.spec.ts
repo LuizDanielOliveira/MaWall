@@ -3,6 +3,7 @@ import {
   PrismaService,
   waitForDatabaseReadiness,
 } from './prisma.service';
+import { TenantContextService } from './tenant-context.service';
 
 describe('waitForDatabaseReadiness', () => {
   it('repete com backoff limitado ate a consulta funcionar', async () => {
@@ -72,6 +73,7 @@ describe('PrismaService bootstrap', () => {
     const prisma = {
       $connect: connect,
       $queryRaw: query,
+      tenantContext: new TenantContextService(),
     } as unknown as PrismaService;
 
     await PrismaService.prototype.onModuleInit.call(prisma);

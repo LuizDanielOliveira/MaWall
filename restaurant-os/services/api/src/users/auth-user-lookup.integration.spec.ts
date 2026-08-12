@@ -21,6 +21,7 @@ jest.setTimeout(30_000);
  */
 describe('findAuthUserById', () => {
   let prisma: PrismaService;
+  let guardedPrisma: PrismaService;
   let service: UsersService;
   const tenantIds = new Set<string>();
 
@@ -34,9 +35,11 @@ describe('findAuthUserById', () => {
     ) {
       throw new Error('Disposable test database context is required');
     }
-    prisma = new PrismaService(configService(databaseUrl));
+    prisma = new PrismaService(configService(databaseUrl, 'off'));
+    guardedPrisma = new PrismaService(configService(databaseUrl));
     await prisma.onModuleInit();
-    service = usersService(prisma);
+    await guardedPrisma.onModuleInit();
+    service = usersService(guardedPrisma);
   });
 
   afterEach(async () => {
@@ -48,6 +51,7 @@ describe('findAuthUserById', () => {
 
   afterAll(async () => {
     await prisma.onModuleDestroy();
+    await guardedPrisma.onModuleDestroy();
   });
 
   it('devolve identidade, cargos e permissões deduplicadas', async () => {
@@ -124,7 +128,7 @@ describe('findAuthUserById', () => {
     const fixture = await seed(prisma);
     tenantIds.add(fixture.tenantId);
 
-    const { client, counter } = countingClient(prisma);
+    const { client, counter } = countingClient(guardedPrisma);
     const authUser = await usersService(client).findAuthUserById(
       fixture.userId,
     );
@@ -278,12 +282,16 @@ function usersService(prisma: PrismaService) {
   );
 }
 
-function configService(databaseUrl: string): ConfigService {
+function configService(
+  databaseUrl: string,
+  tenantGuardMode: 'off' | 'enforce' = 'enforce',
+): ConfigService {
   return {
     get: jest.fn((key: string, fallback?: unknown) => {
       if (key === 'DATABASE_URL') return databaseUrl;
       if (key === 'DATABASE_POOL_SIZE') return 2;
       if (key === 'NODE_ENV') return 'test';
+      if (key === 'TENANT_GUARD_MODE') return tenantGuardMode;
       return fallback;
     }),
     getOrThrow: jest.fn((key: string) => {

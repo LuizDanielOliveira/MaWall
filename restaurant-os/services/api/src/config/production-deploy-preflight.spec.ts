@@ -170,31 +170,33 @@ describe('production deploy preflight', () => {
   });
 
   it('refuses any profile that leaves TENANT_GUARD_MODE implicit', () => {
-    // O default silencioso e 'log': o guard REGISTRA a violacao de isolamento e
-    // ENTREGA a resposta. Exigimos declaracao explicita — nao um valor — porque
-    // migrar para 'enforce' precisa de janela de observacao da metrica antes.
     const environment: Record<string, unknown> = { ...base };
     delete environment.TENANT_GUARD_MODE;
 
     const result = checkProductionDeploy(environment, 'api');
     expect(result.ok).toBe(false);
     expect(result.issues).toContainEqual({
-      code: 'TENANT_GUARD_MODE_REQUIRED',
+      code: 'TENANT_GUARD_MODE_ENFORCE_REQUIRED',
       name: 'TENANT_GUARD_MODE',
     });
   });
 
-  it('accepts log while the enforce rollout is observed', () => {
-    for (const mode of ['log', 'enforce']) {
+  it('accepts only enforce and refuses log/off in every production profile', () => {
+    for (const mode of ['log', 'off']) {
       const result = checkProductionDeploy(
         { ...base, TENANT_GUARD_MODE: mode },
         'api',
       );
-      expect(result.issues).not.toContainEqual({
-        code: 'TENANT_GUARD_MODE_REQUIRED',
+      expect(result.issues).toContainEqual({
+        code: 'TENANT_GUARD_MODE_ENFORCE_REQUIRED',
         name: 'TENANT_GUARD_MODE',
       });
     }
+
+    expect(checkProductionDeploy(base, 'api').issues).not.toContainEqual({
+      code: 'TENANT_GUARD_MODE_ENFORCE_REQUIRED',
+      name: 'TENANT_GUARD_MODE',
+    });
   });
 
   it('recusa uma API de producao sem METRICS_TOKEN', () => {

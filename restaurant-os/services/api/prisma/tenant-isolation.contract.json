@@ -1,5 +1,5 @@
 {
-  "version": 9,
+  "version": 10,
   "scopeClasses": {
     "global": [
       "Tenant",
@@ -155,6 +155,81 @@
       "PurchaseOrderItem"
     ]
   },
+  "inheritedScopes": {
+    "RolePermission": [
+      { "relation": "role", "foreignKey": "roleId", "target": "Role" }
+    ],
+    "RefreshToken": [
+      { "relation": "user", "foreignKey": "userId", "target": "User" }
+    ],
+    "MultiFactorCredential": [
+      { "relation": "user", "foreignKey": "userId", "target": "User" }
+    ],
+    "MfaEnrollment": [
+      { "relation": "user", "foreignKey": "userId", "target": "User" }
+    ],
+    "MfaRecoveryCode": [
+      { "relation": "user", "foreignKey": "userId", "target": "User" }
+    ],
+    "MfaLoginChallenge": [
+      { "relation": "user", "foreignKey": "userId", "target": "User" }
+    ],
+    "AccountActionToken": [
+      { "relation": "user", "foreignKey": "userId", "target": "User" }
+    ],
+    "ProductComponent": [
+      {
+        "relation": "parentProduct",
+        "foreignKey": "parentProductId",
+        "target": "Product"
+      },
+      {
+        "relation": "childProduct",
+        "foreignKey": "childProductId",
+        "target": "Product"
+      }
+    ],
+    "MenuVersionProduct": [
+      {
+        "relation": "menuVersion",
+        "foreignKey": "menuVersionId",
+        "target": "MenuVersion"
+      },
+      { "relation": "product", "foreignKey": "productId", "target": "Product" }
+    ],
+    "KitchenTicketItem": [
+      {
+        "relation": "kitchenTicket",
+        "foreignKey": "kitchenTicketId",
+        "target": "KitchenTicket"
+      },
+      {
+        "relation": "orderItem",
+        "foreignKey": "orderItemId",
+        "target": "OrderItem"
+      }
+    ],
+    "BillSplitItem": [
+      {
+        "relation": "split",
+        "foreignKey": "billSplitId",
+        "target": "BillSplit"
+      },
+      { "relation": "item", "foreignKey": "billItemId", "target": "BillItem" }
+    ],
+    "PurchaseOrderItem": [
+      {
+        "relation": "purchaseOrder",
+        "foreignKey": "purchaseOrderId",
+        "target": "PurchaseOrder"
+      },
+      {
+        "relation": "ingredient",
+        "foreignKey": "ingredientId",
+        "target": "Ingredient"
+      }
+    ]
+  },
   "criticalRelations": [
     {
       "model": "OperationalMetricSnapshot",
@@ -195,6 +270,30 @@
       "fields": ["tenantId", "branchId"],
       "references": ["tenantId", "id"],
       "constraint": "Coupon_tenantId_branchId_fkey"
+    },
+    {
+      "model": "PublicOrderTicket",
+      "field": "coupon",
+      "target": "Coupon",
+      "fields": ["tenantId", "branchId", "couponId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "PublicOrderTicket_coupon_scope_fkey"
+    },
+    {
+      "model": "CouponRedemption",
+      "field": "coupon",
+      "target": "Coupon",
+      "fields": ["tenantId", "branchId", "couponId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "CouponRedemption_coupon_scope_fkey"
+    },
+    {
+      "model": "CouponRedemption",
+      "field": "ticket",
+      "target": "PublicOrderTicket",
+      "fields": ["tenantId", "branchId", "ticketId"],
+      "references": ["tenantId", "branchId", "id"],
+      "constraint": "CouponRedemption_ticket_scope_fkey"
     },
     {
       "model": "UserRole",
@@ -554,6 +653,9 @@
     "BranchOpeningHours_tenantId_branchId_fkey",
     "BranchOpeningException_tenantId_branchId_fkey",
     "Coupon_tenantId_branchId_fkey",
+    "PublicOrderTicket_coupon_scope_fkey",
+    "CouponRedemption_coupon_scope_fkey",
+    "CouponRedemption_ticket_scope_fkey",
     "UserRole_tenantId_userId_fkey",
     "UserRole_tenantId_roleId_fkey",
     "KitchenStation_tenantId_branchId_fkey",
@@ -629,10 +731,6 @@
     {
       "edge": "delivery optional edges",
       "reason": "courierId/orderId use SET NULL and need targeted-column composite actions"
-    },
-    {
-      "edge": "inherited join models",
-      "reason": "join rows without tenantId need staged backfill before composite ownership keys"
     },
     {
       "edge": "non-critical domain relations",

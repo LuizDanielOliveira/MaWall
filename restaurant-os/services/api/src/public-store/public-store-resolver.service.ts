@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { StorefrontSlugStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 
 export type ResolvedStore = {
   tenantId: string;
@@ -47,9 +48,25 @@ export type SlugResolution =
  */
 @Injectable()
 export class PublicStoreResolverService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tenantContext: TenantContextService = new TenantContextService(),
+  ) {}
 
   async resolve(rawSlug: string): Promise<SlugResolution> {
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'tenant-discovery',
+        owner: 'PublicStoreResolverService.resolve',
+        reason: 'Resolver slug público global antes de conhecer o tenant',
+      },
+      () => this.resolveWithinSystemScope(rawSlug),
+    );
+  }
+
+  private async resolveWithinSystemScope(
+    rawSlug: string,
+  ): Promise<SlugResolution> {
     const slug = normalizeSlug(rawSlug);
     if (!slug) throw this.notFound();
 
@@ -140,10 +157,18 @@ export class PublicStoreResolverService {
    * de concorrentes.
    */
   async ownerOf(slug: string) {
-    return this.prisma.branchStorefrontSlug.findUnique({
-      where: { slug },
-      select: { tenantId: true, branchId: true, status: true },
-    });
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'tenant-discovery',
+        owner: 'PublicStoreResolverService.resolve',
+        reason: 'Validar dono global de slug antes de reservar namespace',
+      },
+      () =>
+        this.prisma.branchStorefrontSlug.findUnique({
+          where: { slug },
+          select: { tenantId: true, branchId: true, status: true },
+        }),
+    );
   }
 
   /**

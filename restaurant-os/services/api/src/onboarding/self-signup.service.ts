@@ -3,6 +3,7 @@ import { Prisma, SignupAttemptStatus } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { commercialOperationFingerprint } from '../commercial/commercial-idempotency';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { MailService } from '../mail/mail.service';
 import { TenantsService } from '../tenants/tenants.service';
 
@@ -135,6 +136,7 @@ export class SelfSignupService {
     private readonly prisma: PrismaService,
     private readonly tenants: TenantsService,
     private readonly mail: MailService,
+    private readonly tenantContext: TenantContextService = new TenantContextService(),
   ) {}
 
   async signup(
@@ -160,34 +162,44 @@ export class SelfSignupService {
       ownerName,
     });
 
-    const { row, created } = await this.claimAttempt({
-      clientRequestId,
-      fingerprint,
-      email,
-      restaurantName,
-      ownerName,
-      requestIp,
-    });
-
-    if (!created) {
-      if (row.operationFingerprint !== fingerprint) {
-        // Chave do PROPRIO cliente reutilizada com payload divergente: bug do
-        // integrador, nao enumeracao — 409 explicito, espelhando o codigo do
-        // ProvisionAttempt.
-        throw new ConflictException({
-          code: 'SIGNUP_IDEMPOTENCY_KEY_REUSED',
-          message: 'A chave de signup ja foi usada com outro payload.',
+    return this.tenantContext.runWithSystemScope(
+      {
+        name: 'tenant-provisioning',
+        owner: 'SelfSignupService.signup',
+        reason: 'Registrar e concluir solicitação pública de nova conta',
+        subject: clientRequestId,
+      },
+      async () => {
+        const { row, created } = await this.claimAttempt({
+          clientRequestId,
+          fingerprint,
+          email,
+          restaurantName,
+          ownerName,
+          requestIp,
         });
-      }
-      if (row.status === SignupAttemptStatus.REJECTED) {
-        // Desfecho terminal ja registrado; replay devolve o mesmo recibo.
-        return receipt(clientRequestId);
-      }
-    }
 
-    // RECEIVED (fresh ou resume apos falha no meio) e PROVISIONED (replay)
-    // seguem o MESMO caminho: o handoff e idempotente por onboardingRunId.
-    return this.handoff(row);
+        if (!created) {
+          if (row.operationFingerprint !== fingerprint) {
+            // Chave do PROPRIO cliente reutilizada com payload divergente: bug do
+            // integrador, nao enumeracao — 409 explicito, espelhando o codigo do
+            // ProvisionAttempt.
+            throw new ConflictException({
+              code: 'SIGNUP_IDEMPOTENCY_KEY_REUSED',
+              message: 'A chave de signup ja foi usada com outro payload.',
+            });
+          }
+          if (row.status === SignupAttemptStatus.REJECTED) {
+            // Desfecho terminal ja registrado; replay devolve o mesmo recibo.
+            return receipt(clientRequestId);
+          }
+        }
+
+        // RECEIVED (fresh ou resume apos falha no meio) e PROVISIONED (replay)
+        // seguem o MESMO caminho: o handoff e idempotente por onboardingRunId.
+        return this.handoff(row);
+      },
+    );
   }
 
   /**
@@ -289,23 +301,28 @@ export class SelfSignupService {
     ];
 
     if (provisioned.activation) {
+      const activation = provisioned.activation;
       // Verificacao de e-mail: o convite de titular via MailService. O
       // referenceId inclui o vencimento do token para que cada REEMISSAO de
       // convite gere uma chave nova de envio, enquanto retry do mesmo convite
       // continua deduplicado pelo journal de e-mail. O actionUrl NAO entra em
       // journal nenhum (segredo de uso unico).
-      const mailOutcome = await this.mail.send({
-        tenantId: provisioned.id,
-        recipient: row.email,
-        referenceId: `self-signup:${row.clientRequestId}:${provisioned.activation.expiresAt.getTime()}`,
-        template: 'owner-invite',
-        data: {
-          tenantName: provisioned.name,
-          recipientName: row.ownerName,
-          actionUrl: provisioned.activation.actionUrl,
-          expiresAt: provisioned.activation.expiresAt,
-        },
-      });
+      const mailOutcome = await this.tenantContext.runWithTenant(
+        provisioned.id,
+        () =>
+          this.mail.send({
+            tenantId: provisioned.id,
+            recipient: row.email,
+            referenceId: `self-signup:${row.clientRequestId}:${activation.expiresAt.getTime()}`,
+            template: 'owner-invite',
+            data: {
+              tenantName: provisioned.name,
+              recipientName: row.ownerName,
+              actionUrl: activation.actionUrl,
+              expiresAt: activation.expiresAt,
+            },
+          }),
+      );
       entries.push(
         journalEntry('verification_mail.recorded', {
           outcome: mailOutcome.status,

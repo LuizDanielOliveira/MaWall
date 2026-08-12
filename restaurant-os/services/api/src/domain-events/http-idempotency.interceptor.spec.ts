@@ -1,6 +1,8 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { firstValueFrom, of } from 'rxjs';
 import { HttpIdempotencyInterceptor } from './http-idempotency.interceptor';
+import { REQUIRE_IDEMPOTENCY } from './require-idempotency.decorator';
+import { SKIP_HTTP_IDEMPOTENCY } from './skip-http-idempotency.decorator';
 
 describe('HttpIdempotencyInterceptor', () => {
   function createContext(request: Record<string, unknown>) {
@@ -32,6 +34,12 @@ describe('HttpIdempotencyInterceptor', () => {
     } as unknown as ExecutionContext;
   }
 
+  function reflector(metadata: Record<string, unknown> = {}) {
+    return {
+      getAllAndOverride: jest.fn((key: string) => metadata[key]),
+    };
+  }
+
   it('wraps authenticated unsafe requests that provide Idempotency-Key', async () => {
     const idempotencyService = {
       run: jest.fn(({ handler }: { handler: () => Promise<unknown> }) =>
@@ -40,7 +48,7 @@ describe('HttpIdempotencyInterceptor', () => {
     };
     const interceptor = new HttpIdempotencyInterceptor(
       idempotencyService as never,
-      { getAllAndOverride: jest.fn().mockReturnValue(false) } as never,
+      reflector() as never,
     );
     const next = {
       handle: jest.fn().mockReturnValue(of({ ok: true })),
@@ -73,7 +81,7 @@ describe('HttpIdempotencyInterceptor', () => {
     };
     const interceptor = new HttpIdempotencyInterceptor(
       idempotencyService as never,
-      { getAllAndOverride: jest.fn().mockReturnValue(false) } as never,
+      reflector() as never,
     );
     const next = {
       handle: jest.fn().mockReturnValue(of({ ok: true })),
@@ -93,7 +101,7 @@ describe('HttpIdempotencyInterceptor', () => {
     };
     const interceptor = new HttpIdempotencyInterceptor(
       idempotencyService as never,
-      { getAllAndOverride: jest.fn().mockReturnValue(false) } as never,
+      reflector() as never,
     );
     const next = {
       handle: jest.fn().mockReturnValue(of({ ok: true })),
@@ -112,7 +120,7 @@ describe('HttpIdempotencyInterceptor', () => {
     const idempotencyService = { run: jest.fn() };
     const interceptor = new HttpIdempotencyInterceptor(
       idempotencyService as never,
-      { getAllAndOverride: jest.fn().mockReturnValue(true) } as never,
+      reflector({ [SKIP_HTTP_IDEMPOTENCY]: true }) as never,
     );
     const secret = 'one-time-secret-sentinel';
     const next = {
@@ -125,5 +133,81 @@ describe('HttpIdempotencyInterceptor', () => {
 
     expect(result).toEqual({ secret });
     expect(idempotencyService.run).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when @RequireIdempotency has no key', () => {
+    const idempotencyService = { run: jest.fn() };
+    const interceptor = new HttpIdempotencyInterceptor(
+      idempotencyService as never,
+      reflector({
+        [REQUIRE_IDEMPOTENCY]: { scope: 'order.create', receiptVersion: 1 },
+      }) as never,
+    );
+    const context = createContext({
+      user: undefined,
+      header: jest.fn(() => undefined),
+    });
+    const next = { handle: jest.fn().mockReturnValue(of({ ok: true })) };
+
+    expect(() => interceptor.intercept(context, next as never)).toThrow(
+      'Idempotency-Key e obrigatorio para este comando.',
+    );
+    expect(next.handle).not.toHaveBeenCalled();
+    expect(idempotencyService.run).not.toHaveBeenCalled();
+  });
+
+  it('lets the transactional domain kernel own a required command', async () => {
+    const idempotencyService = { run: jest.fn() };
+    const interceptor = new HttpIdempotencyInterceptor(
+      idempotencyService as never,
+      reflector({
+        [REQUIRE_IDEMPOTENCY]: { scope: 'order.create', receiptVersion: 1 },
+      }) as never,
+    );
+    const next = { handle: jest.fn().mockReturnValue(of({ ok: true })) };
+
+    await expect(
+      firstValueFrom(interceptor.intercept(createContext({}), next as never)),
+    ).resolves.toEqual({ ok: true });
+    expect(next.handle).toHaveBeenCalledTimes(1);
+    expect(idempotencyService.run).not.toHaveBeenCalled();
+  });
+
+  it('lets an anonymous required command reach its public resolver when the key is present', async () => {
+    const idempotencyService = { run: jest.fn() };
+    const interceptor = new HttpIdempotencyInterceptor(
+      idempotencyService as never,
+      reflector({
+        [REQUIRE_IDEMPOTENCY]: { scope: 'order.create', receiptVersion: 1 },
+      }) as never,
+    );
+    const next = { handle: jest.fn().mockReturnValue(of({ ok: true })) };
+
+    await expect(
+      firstValueFrom(
+        interceptor.intercept(
+          createContext({ user: undefined }),
+          next as never,
+        ),
+      ),
+    ).resolves.toEqual({ ok: true });
+    expect(next.handle).toHaveBeenCalledTimes(1);
+    expect(idempotencyService.run).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when a route combines required and skip metadata', () => {
+    const interceptor = new HttpIdempotencyInterceptor(
+      { run: jest.fn() } as never,
+      reflector({
+        [REQUIRE_IDEMPOTENCY]: { scope: 'order.create', receiptVersion: 1 },
+        [SKIP_HTTP_IDEMPOTENCY]: true,
+      }) as never,
+    );
+    const next = { handle: jest.fn().mockReturnValue(of({ ok: true })) };
+
+    expect(() =>
+      interceptor.intercept(createContext({}), next as never),
+    ).toThrow('politicas idempotentes incompativeis');
+    expect(next.handle).not.toHaveBeenCalled();
   });
 });
