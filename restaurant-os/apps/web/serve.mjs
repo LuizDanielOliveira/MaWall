@@ -23,11 +23,26 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
+import {
+  brotliCompressSync,
+  constants as zlibConstants,
+  gzipSync,
+} from 'node:zlib';
 
 const DIST = resolve(process.cwd(), process.env.SPA_DIR ?? 'dist');
 const PORT = Number(process.env.PORT ?? 8080);
 const HOST = process.env.HOST ?? '0.0.0.0';
+const VERSION_MANIFEST_PATH = '/version.json';
+const VERSION_ALIAS_PATH = '/version';
+const EXPECTED_SERVICE = 'restaurant-os-web';
+const VERSION_MANIFEST_KEYS = [
+  'builtAt',
+  'commit',
+  'configFingerprint',
+  'service',
+];
+const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
+const FINGERPRINT_PATTERN = /^sha256:[0-9a-f]{16}$/;
 
 const CONTENT_TYPES = new Map([
   ['.css', 'text/css; charset=utf-8'],
@@ -45,7 +60,15 @@ const CONTENT_TYPES = new Map([
   ['.woff2', 'font/woff2'],
 ]);
 
-const COMPRESSIBLE = new Set(['.css', '.html', '.js', '.json', '.svg', '.txt', '.webmanifest']);
+const COMPRESSIBLE = new Set([
+  '.css',
+  '.html',
+  '.js',
+  '.json',
+  '.svg',
+  '.txt',
+  '.webmanifest',
+]);
 
 /**
  * Cabeçalhos de segurança da ORIGEM. A CSP continua vindo do `<meta>` do build
@@ -63,7 +86,8 @@ export const SECURITY_HEADERS = Object.freeze({
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   // A API já declara HSTS; a origem do frontend não declarava nenhuma.
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
-  'Permissions-Policy': 'camera=(), microphone=(), payment=(), usb=(), geolocation=(self)',
+  'Permissions-Policy':
+    'camera=(), microphone=(), payment=(), usb=(), geolocation=(self)',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Resource-Policy': 'same-origin',
 });
@@ -82,7 +106,8 @@ export function resolveRequestPath(pathname, distribution = DIST) {
   }
   if (decoded.includes('\0')) return null;
 
-  const requestPath = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
+  const requestPath =
+    decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
   const file = resolve(distribution, requestPath);
   const fromDistribution = relative(distribution, file);
   if (
@@ -102,8 +127,60 @@ export function cacheControlFor(extension, pathname) {
   // O carimbo de release (emitido pelo vite.config.ts a cada build) NAO tem
   // hash no nome: cacheado como imutavel, ele responderia o commit antigo para
   // sempre. Mesma politica declarada no Caddyfile, que e quem serve em producao.
-  if (pathname === '/version.json') return 'no-store';
+  if (pathname === VERSION_MANIFEST_PATH || pathname === VERSION_ALIAS_PATH)
+    return 'no-store';
   return 'public, max-age=31536000, immutable';
+}
+
+async function readVersionManifest(distribution) {
+  const raw = await readFile(resolve(distribution, 'version.json'), 'utf8');
+  const manifest = JSON.parse(raw);
+  if (!isReadableVersionManifest(manifest)) {
+    throw new Error('version manifest is malformed');
+  }
+  return manifest;
+}
+
+function isReadableVersionManifest(manifest) {
+  if (
+    manifest === null ||
+    typeof manifest !== 'object' ||
+    Array.isArray(manifest)
+  )
+    return false;
+  if (
+    Object.keys(manifest).sort().join(',') !== VERSION_MANIFEST_KEYS.join(',')
+  )
+    return false;
+  if (manifest.service !== EXPECTED_SERVICE) return false;
+  if (
+    typeof manifest.commit !== 'string' ||
+    !COMMIT_PATTERN.test(manifest.commit)
+  )
+    return false;
+  if (
+    typeof manifest.builtAt !== 'string' ||
+    Number.isNaN(Date.parse(manifest.builtAt)) ||
+    new Date(manifest.builtAt).toISOString() !== manifest.builtAt
+  ) {
+    return false;
+  }
+  return (
+    typeof manifest.configFingerprint === 'string' &&
+    FINGERPRINT_PATTERN.test(manifest.configFingerprint)
+  );
+}
+
+function respondJson(request, response, statusCode, payload) {
+  const body = Buffer.from(`${JSON.stringify(payload)}\n`, 'utf8');
+  response.writeHead(statusCode, {
+    ...SECURITY_HEADERS,
+    'Cache-Control': 'no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': body.byteLength,
+  });
+  if (request.method === 'HEAD') response.end();
+  else response.end(body);
 }
 
 function encodeBody(raw, extension, acceptEncoding = '') {
@@ -127,12 +204,40 @@ function encodeBody(raw, extension, acceptEncoding = '') {
 export function createSpaServer(distribution = DIST) {
   return createServer(async (request, response) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
-      response.writeHead(405, { Allow: 'GET, HEAD', ...SECURITY_HEADERS }).end();
+      response
+        .writeHead(405, { Allow: 'GET, HEAD', ...SECURITY_HEADERS })
+        .end();
       return;
     }
 
     const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
-    const requested = resolveRequestPath(pathname, distribution);
+
+    // Readiness do PROPRIO frontend. O antigo healthcheck do web atravessava o
+    // proxy e aprovava/reprovava o container estatico pelo estado da API. Aqui o
+    // artefato so fica pronto quando o carimbo que identifica ESTE build existe
+    // e cumpre o mesmo contrato estrito usado pela sonda de release.
+    if (pathname === '/healthz') {
+      try {
+        respondJson(
+          request,
+          response,
+          200,
+          await readVersionManifest(distribution),
+        );
+      } catch {
+        respondJson(request, response, 503, {
+          status: 'unavailable',
+          reason: 'version_manifest_unreadable',
+        });
+      }
+      return;
+    }
+
+    // Alias sem redirect: sondas antigas continuam em /version.json e as novas
+    // podem usar /version, recebendo os mesmos bytes do mesmo artefato.
+    const servedPathname =
+      pathname === VERSION_ALIAS_PATH ? VERSION_MANIFEST_PATH : pathname;
+    const requested = resolveRequestPath(servedPathname, distribution);
     if (!requested) {
       response.writeHead(400, SECURITY_HEADERS).end();
       return;
@@ -145,7 +250,7 @@ export function createSpaServer(distribution = DIST) {
       // roteamento no cliente. Assets ausentes NÃO caem aqui — devolver HTML
       // com content-type de JS quebraria o carregamento de chunk em silêncio.
       if (!metadata?.isFile()) {
-        if (extname(pathname)) {
+        if (extname(servedPathname)) {
           response.writeHead(404, SECURITY_HEADERS).end();
           return;
         }
@@ -163,7 +268,8 @@ export function createSpaServer(distribution = DIST) {
       response.writeHead(200, {
         ...SECURITY_HEADERS,
         'Cache-Control': cacheControlFor(extension, pathname),
-        'Content-Type': CONTENT_TYPES.get(extension) ?? 'application/octet-stream',
+        'Content-Type':
+          CONTENT_TYPES.get(extension) ?? 'application/octet-stream',
         'Content-Length': body.byteLength,
         Vary: 'Accept-Encoding',
         ...(encoding ? { 'Content-Encoding': encoding } : {}),
@@ -173,20 +279,30 @@ export function createSpaServer(distribution = DIST) {
     } catch {
       // Nunca serializa caminho nem stack para o cliente.
       response
-        .writeHead(500, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' })
+        .writeHead(500, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'text/plain; charset=utf-8',
+        })
         .end('internal error');
     }
   });
 }
 
 const isEntrypoint =
-  process.argv[1] && import.meta.url === new URL(`file://${process.argv[1].replace(/\\/g, '/')}`).href;
+  process.argv[1] &&
+  import.meta.url ===
+    new URL(`file://${process.argv[1].replace(/\\/g, '/')}`).href;
 
 if (isEntrypoint) {
   const server = createSpaServer();
   server.listen(PORT, HOST, () => {
     console.info(
-      JSON.stringify({ event: 'spa.listening', port: PORT, host: HOST, dir: DIST }),
+      JSON.stringify({
+        event: 'spa.listening',
+        port: PORT,
+        host: HOST,
+        dir: DIST,
+      }),
     );
   });
   for (const signal of ['SIGTERM', 'SIGINT']) {

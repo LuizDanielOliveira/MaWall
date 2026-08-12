@@ -108,10 +108,25 @@ function buildIdentityStamp(configFingerprint: string): {
   builtAt: string;
   configFingerprint: string;
 } {
-  const commit =
-    (process.env.APP_GIT_SHA ?? '').trim() ||
-    (process.env.RAILWAY_GIT_COMMIT_SHA ?? '').trim() ||
-    null;
+  const explicit = (process.env.APP_GIT_SHA ?? '').trim().toLowerCase();
+  const platform = (process.env.RAILWAY_GIT_COMMIT_SHA ?? '')
+    .trim()
+    .toLowerCase();
+  const fullSha = /^[0-9a-f]{40}$/;
+  for (const [name, value] of [
+    ['APP_GIT_SHA', explicit],
+    ['RAILWAY_GIT_COMMIT_SHA', platform],
+  ] as const) {
+    if (value && !fullSha.test(value))
+      throw new Error(`${name} deve ser SHA completo`);
+  }
+  if (explicit && platform && explicit !== platform) {
+    throw new Error('APP_GIT_SHA diverge de RAILWAY_GIT_COMMIT_SHA');
+  }
+  const commit = explicit || platform || null;
+  if (!commit && process.env.RELEASE_CANDIDATE === 'true') {
+    throw new Error('release candidate sem procedencia de commit');
+  }
   return { commit, builtAt: new Date().toISOString(), configFingerprint };
 }
 

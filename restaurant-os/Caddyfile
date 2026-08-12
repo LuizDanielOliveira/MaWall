@@ -85,6 +85,7 @@
 	# intermediario poderia congelar o commit antigo — a sonda de deploy passaria
 	# a aprovar promocoes com base num stamp que nao descreve mais o que esta no ar.
 	header /version.json Cache-Control "no-store"
+	header /version Cache-Control "no-store"
 	header /assets/* Cache-Control "public, max-age=31536000, immutable"
 
 	encode {
@@ -96,6 +97,67 @@
 	# sao reordenadas pelo Caddy e o fallback do SPA poderia capturar /health.
 	handle /health {
 		respond 200
+	}
+
+	# Readiness do PROPRIO web-admin. O healthcheck anterior atravessava o proxy
+	# ate /api/health/ready, portanto uma API indisponivel derrubava a promocao de
+	# um frontend saudavel e um Caddy sem artefato podia ficar invisivel. Aqui o
+	# template le e decodifica o version.json e valida as quatro coordenadas do
+	# carimbo. Ausencia, JSON invalido, chaves extras ou valor ilegivel falham
+	# fechado com 503; nenhum desses casos pode cair no index do SPA.
+	handle /healthz {
+		root * apps/web/dist
+		@healthz_not_read not method GET HEAD
+		handle @healthz_not_read {
+			header Cache-Control "no-store"
+			header Allow "GET, HEAD"
+			respond 405
+		}
+		@version_manifest file /version.json
+		handle @version_manifest {
+			header Cache-Control "no-store"
+			header Content-Type "application/json; charset=utf-8"
+			templates {
+				mime application/json
+				root apps/web/dist
+			}
+			respond <<HEALTH
+				{{- $manifest := fromJson (readFile "version.json") -}}
+				{{- if not (kindIs "map" $manifest) -}}{{- httpError 503 -}}{{- end -}}
+				{{- if ne (len $manifest) 4 -}}{{- httpError 503 -}}{{- end -}}
+				{{- if ne (get $manifest "service") "restaurant-os-web" -}}{{- httpError 503 -}}{{- end -}}
+				{{- $commit := get $manifest "commit" -}}
+				{{- if not (and (kindIs "string" $commit) (regexMatch "^[0-9a-f]{40}$" $commit)) -}}{{- httpError 503 -}}{{- end -}}
+				{{- if not (and (kindIs "string" (get $manifest "builtAt")) (regexMatch "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$" (get $manifest "builtAt"))) -}}{{- httpError 503 -}}{{- end -}}
+				{{- $parsedBuiltAt := mustToDate "2006-01-02T15:04:05.000Z" (get $manifest "builtAt") -}}
+				{{- if not (and (kindIs "string" (get $manifest "configFingerprint")) (regexMatch "^sha256:[0-9a-f]{16}$" (get $manifest "configFingerprint"))) -}}{{- httpError 503 -}}{{- end -}}
+				{{- toJson $manifest -}}
+				HEALTH 200
+		}
+		handle {
+			header Cache-Control "no-store"
+			header Content-Type "application/json; charset=utf-8"
+			respond `{"status":"unavailable","reason":"version_manifest_unreadable"}` 503
+		}
+	}
+
+	# Alias sem redirect: preserva /version.json e oferece /version com os mesmos
+	# bytes, sem permitir que a rota sem extensao seja capturada pelo index do SPA.
+	handle /version {
+		route {
+			header Cache-Control "no-store"
+			header Content-Type "application/json; charset=utf-8"
+			root * apps/web/dist
+			rewrite * /version.json
+			file_server
+		}
+	}
+
+	# A rota antiga tambem e reservada: se o arquivo sumir, file_server responde
+	# 404; nunca entrega index.html com content-type de HTML no lugar do manifesto.
+	handle /version.json {
+		root * apps/web/dist
+		file_server
 	}
 
 	# A autenticacao precisa ser first-party. `up.railway.app` e um sufixo
@@ -130,5 +192,28 @@
 			hide .git
 			hide .env*
 		}
+	}
+
+	# `httpError 503` do template acima chega aqui. O matcher preserva a resposta
+	# JSON do contrato; qualquer outro 503 interno conserva o fallback sanitizado.
+	handle_errors 503 {
+		header {
+			X-Frame-Options "DENY"
+			Content-Security-Policy "frame-ancestors 'none'"
+			X-Content-Type-Options "nosniff"
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			Permissions-Policy "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)"
+			Cross-Origin-Opener-Policy "same-origin"
+			Cross-Origin-Resource-Policy "same-origin"
+			-Server
+		}
+		@healthz_failure path /healthz
+		handle @healthz_failure {
+			header Cache-Control "no-store"
+			header Content-Type "application/json; charset=utf-8"
+			respond `{"status":"unavailable","reason":"version_manifest_unreadable"}` 503
+		}
+		respond "{err.status_code} {err.status_text}"
 	}
 }

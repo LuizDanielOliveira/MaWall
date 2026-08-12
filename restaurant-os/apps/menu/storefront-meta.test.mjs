@@ -232,3 +232,135 @@ test('recarregar o link com token devolve o app, e nao 404', async () => {
     await rm(dist, { recursive: true, force: true });
   }
 });
+
+const VERSION_MANIFEST = Object.freeze({
+  service: 'restaurant-os-menu',
+  commit: '0123456789abcdef0123456789abcdef01234567',
+  builtAt: '2026-08-12T00:00:00.000Z',
+  configFingerprint: 'sha256:fedcba9876543210',
+});
+
+async function withHealthServer(run) {
+  const { createSpaServer } = await import('./serve.mjs');
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dist = await mkdtemp(join(tmpdir(), 'storefront-health-'));
+  await writeFile(
+    join(dist, 'index.html'),
+    '<!doctype html><title>SPA fallback</title>',
+    'utf8',
+  );
+  const server = createSpaServer(dist);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    return await run({ base, dist, writeFile });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dist, { recursive: true, force: true });
+  }
+}
+
+test('healthz do storefront prova o manifesto local em GET e HEAD', async () => {
+  await withHealthServer(async ({ base, dist, writeFile }) => {
+    const { join } = await import('node:path');
+    await writeFile(
+      join(dist, 'version.json'),
+      JSON.stringify(VERSION_MANIFEST),
+      'utf8',
+    );
+
+    const health = await fetch(`${base}/healthz`);
+    assert.equal(health.status, 200);
+    assert.match(
+      health.headers.get('content-type') ?? '',
+      /^application\/json\b/,
+    );
+    assert.equal(health.headers.get('cache-control'), 'no-store');
+    assert.equal(health.headers.get('x-frame-options'), 'DENY');
+    assert.deepEqual(await health.json(), VERSION_MANIFEST);
+
+    const head = await fetch(`${base}/healthz`, { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get('cache-control'), 'no-store');
+    assert.equal(await head.text(), '');
+  });
+});
+
+test('healthz do storefront responde 503 sem manifesto legivel', async () => {
+  await withHealthServer(async ({ base, dist, writeFile }) => {
+    const { join } = await import('node:path');
+    const missing = await fetch(`${base}/healthz`);
+    assert.equal(missing.status, 503);
+    assert.deepEqual(await missing.json(), {
+      status: 'unavailable',
+      reason: 'version_manifest_unreadable',
+    });
+
+    for (const invalid of [
+      '<html>erro</html>',
+      JSON.stringify({}),
+      JSON.stringify({ ...VERSION_MANIFEST, service: 'restaurant-os-web' }),
+      JSON.stringify({ ...VERSION_MANIFEST, commit: null }),
+      JSON.stringify({ ...VERSION_MANIFEST, commit: '01234567' }),
+      JSON.stringify({
+        ...VERSION_MANIFEST,
+        commit: [VERSION_MANIFEST.commit],
+      }),
+      JSON.stringify({
+        ...VERSION_MANIFEST,
+        builtAt: '2026-99-99T00:00:00.000Z',
+      }),
+      JSON.stringify({
+        ...VERSION_MANIFEST,
+        configFingerprint: 'sha256:curto',
+      }),
+      JSON.stringify({
+        ...VERSION_MANIFEST,
+        configFingerprint: [VERSION_MANIFEST.configFingerprint],
+      }),
+      JSON.stringify({
+        ...VERSION_MANIFEST,
+        secret: 'nao pode ampliar o contrato',
+      }),
+    ]) {
+      await writeFile(join(dist, 'version.json'), invalid, 'utf8');
+      const response = await fetch(`${base}/healthz`);
+      assert.equal(response.status, 503, invalid);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(await response.json(), {
+        status: 'unavailable',
+        reason: 'version_manifest_unreadable',
+      });
+    }
+  });
+});
+
+test('version preserva version.json e oferece alias no-store', async () => {
+  await withHealthServer(async ({ base, dist, writeFile }) => {
+    const { join } = await import('node:path');
+    await writeFile(
+      join(dist, 'version.json'),
+      JSON.stringify(VERSION_MANIFEST),
+      'utf8',
+    );
+
+    for (const pathname of ['/version', '/version.json']) {
+      const response = await fetch(`${base}${pathname}`);
+      assert.equal(response.status, 200, pathname);
+      assert.match(
+        response.headers.get('content-type') ?? '',
+        /^application\/json\b/,
+      );
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(await response.json(), VERSION_MANIFEST);
+    }
+
+    const head = await fetch(`${base}/version`, { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get('cache-control'), 'no-store');
+    assert.equal(await head.text(), '');
+  });
+});

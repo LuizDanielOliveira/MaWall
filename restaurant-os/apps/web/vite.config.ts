@@ -89,8 +89,8 @@ function cspPlugin(csp: string): Plugin {
  *
  * O commit vem do ambiente do BUILD: a Railway injeta RAILWAY_GIT_COMMIT_SHA
  * tambem na fase de build, e APP_GIT_SHA cobre builds fora dela (precedencia
- * explicita, como na API). Ausente, o stamp declara null — a sonda distingue
- * "sem procedencia" de commit real, igual ao /health/version da API.
+ * explicita, como na API). Build local nao candidato pode declarar null para
+ * desenvolvimento; RELEASE_CANDIDATE=true exige SHA completo e inequívoco.
  *
  * O COMMIT SOZINHO NAO BASTA, e foi o achado de 07/08/2026: este app nao le
  * configuracao em runtime. `VITE_API_URL`, `VITE_REALTIME_URL` e a CSP derivada
@@ -108,10 +108,25 @@ function buildIdentityStamp(configFingerprint: string): {
   builtAt: string;
   configFingerprint: string;
 } {
-  const commit =
-    (process.env.APP_GIT_SHA ?? '').trim() ||
-    (process.env.RAILWAY_GIT_COMMIT_SHA ?? '').trim() ||
-    null;
+  const explicit = (process.env.APP_GIT_SHA ?? '').trim().toLowerCase();
+  const platform = (process.env.RAILWAY_GIT_COMMIT_SHA ?? '')
+    .trim()
+    .toLowerCase();
+  const fullSha = /^[0-9a-f]{40}$/;
+  for (const [name, value] of [
+    ['APP_GIT_SHA', explicit],
+    ['RAILWAY_GIT_COMMIT_SHA', platform],
+  ] as const) {
+    if (value && !fullSha.test(value))
+      throw new Error(`${name} deve ser SHA completo`);
+  }
+  if (explicit && platform && explicit !== platform) {
+    throw new Error('APP_GIT_SHA diverge de RAILWAY_GIT_COMMIT_SHA');
+  }
+  const commit = explicit || platform || null;
+  if (!commit && process.env.RELEASE_CANDIDATE === 'true') {
+    throw new Error('release candidate sem procedencia de commit');
+  }
   return { commit, builtAt: new Date().toISOString(), configFingerprint };
 }
 
@@ -201,9 +216,10 @@ function criticalOfflineManifest(manifest: WorkboxManifestEntry[]) {
       /(?:\bfrom\s*|\bimport\s*)["'](\.[^"']+)["']/g,
     );
     for (const match of imports) {
-      const dependency = new URL(match[1], `https://pwa.local/${url}`).pathname.slice(
-        1,
-      );
+      const dependency = new URL(
+        match[1],
+        `https://pwa.local/${url}`,
+      ).pathname.slice(1);
       if (entries.has(dependency) && !selected.has(dependency)) {
         pending.push(dependency);
       }
@@ -224,7 +240,9 @@ export default defineConfig(({ mode }) => {
   // para tornar perguntável.
   const csp = buildCsp(env);
   const stamp = buildIdentityStamp(
-    publicConfigFingerprint(publicConfigInputs(env, WEB_PUBLIC_CONFIG_KEYS, csp)),
+    publicConfigFingerprint(
+      publicConfigInputs(env, WEB_PUBLIC_CONFIG_KEYS, csp),
+    ),
   );
   return {
     // Exposto ao codigo da aplicacao sem tocar em process.env no navegador;
@@ -255,8 +273,18 @@ export default defineConfig(({ mode }) => {
           theme_color: '#211b1c',
           background_color: '#171719',
           icons: [
-            { src: '/icons/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
-            { src: '/icons/maskable.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
+            {
+              src: '/icons/icon.svg',
+              sizes: 'any',
+              type: 'image/svg+xml',
+              purpose: 'any',
+            },
+            {
+              src: '/icons/maskable.svg',
+              sizes: 'any',
+              type: 'image/svg+xml',
+              purpose: 'maskable',
+            },
           ],
         },
         workbox: {
