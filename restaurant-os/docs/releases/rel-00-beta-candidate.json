@@ -37,6 +37,22 @@
         "deploymentIdState": "EXTERNAL_INVENTORY_PENDING"
       }
     },
+    "db-backup": {
+      "platform": "railway",
+      "rollbackTarget": {
+        "gitSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+        "deploymentId": null,
+        "deploymentIdState": "EXTERNAL_INVENTORY_PENDING"
+      }
+    },
+    "db-backup-watchdog": {
+      "platform": "railway",
+      "rollbackTarget": {
+        "gitSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+        "deploymentId": null,
+        "deploymentIdState": "EXTERNAL_INVENTORY_PENDING"
+      }
+    },
     "kafka-consumer": {
       "platform": "railway",
       "rollbackTarget": {

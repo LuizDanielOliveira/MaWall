@@ -113,6 +113,10 @@ export const FLEET_ROSTER: readonly FleetRosterEntry[] = [
  * esta lista, a unica forma de o gate passar seria afrouxar a regra.
  */
 export const FLEET_ROSTER_EXEMPT: Readonly<Record<string, string>> = {
+  'db-backup':
+    'Cron finito e independente; a prova vive no manifest R2 verificado e no watchdog de idade.',
+  'db-backup-watchdog':
+    'Cron finito de continuidade; prova o ultimo ciphertext no R2 e termina a cada verificacao.',
   web: 'Contêiner que serve estatico; a prova dele e /version.json, lido pela sonda.',
   menu: 'Contêiner que serve estatico; a prova dele e /version.json, lido pela sonda.',
   redpanda: 'Broker de terceiros; nao roda codigo deste repositorio.',

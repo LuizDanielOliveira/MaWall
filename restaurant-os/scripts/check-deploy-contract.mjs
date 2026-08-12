@@ -33,6 +33,8 @@ const PANEL_CONFIG_TABLE_HEADING = "## Configuracao dos servicos";
 // REALMENTE exista la — apagar a linha no runbook do broker tambem reprova, e
 // e por isso que isto e um mapa de destino e nao uma lista de dispensa.
 const PANEL_CONFIG_RUNBOOK_OVERRIDES = new Map([
+  ["db-backup", "docs/runbooks/backup-r2.md"],
+  ["db-backup-watchdog", "docs/runbooks/backup-r2.md"],
   ["redpanda", "docs/onda3-kafka-broker-railway.md"],
 ]);
 
@@ -44,6 +46,12 @@ const [
   analyticsWorkerManifest,
   kafkaConsumerManifest,
   menuManifest,
+  dbBackupManifest,
+  dbBackupDockerfile,
+  dbBackupDockerignore,
+  dbBackupWatchdogManifest,
+  dbBackupWatchdogDockerfile,
+  dbBackupWatchdogDockerignore,
   redpandaManifest,
   redpandaDockerfile,
   redpandaEntrypoint,
@@ -63,6 +71,12 @@ const [
   readJson("deploy/railway/worker-analytics/railway.json"),
   readJson("deploy/railway/kafka-consumer/railway.json"),
   readJson("deploy/railway/menu/railway.json"),
+  readJson("deploy/railway/db-backup/railway.json"),
+  readText("deploy/railway/db-backup/Dockerfile"),
+  readText("deploy/railway/db-backup/Dockerfile.dockerignore"),
+  readJson("deploy/railway/db-backup-watchdog/railway.json"),
+  readText("deploy/railway/db-backup-watchdog/Dockerfile"),
+  readText("deploy/railway/db-backup-watchdog/Dockerfile.dockerignore"),
   readJson("deploy/railway/redpanda/railway.json"),
   readText("deploy/railway/redpanda/Dockerfile"),
   readText("deploy/railway/redpanda/broker-entrypoint.sh"),
@@ -97,6 +111,26 @@ const releaseRoster = await validateReleaseTriggerRoster(
 await validatePanelConfigRoster(releaseRoster);
 validateWebManifest(webManifest, rootManifest);
 validateMenuManifest(menuManifest);
+validateBackupCronManifest({
+  service: "db-backup",
+  manifest: dbBackupManifest,
+  dockerfile: dbBackupDockerfile,
+  dockerignore: dbBackupDockerignore,
+  cronSchedule: "15 6 * * *",
+  command: "backup",
+  uid: 10001,
+  requiresRestoreTools: true,
+});
+validateBackupCronManifest({
+  service: "db-backup-watchdog",
+  manifest: dbBackupWatchdogManifest,
+  dockerfile: dbBackupWatchdogDockerfile,
+  dockerignore: dbBackupWatchdogDockerignore,
+  cronSchedule: "45 * * * *",
+  command: "watchdog",
+  uid: 10002,
+  requiresRestoreTools: false,
+});
 
 for (const [name, manifest, sourcePattern] of [
   ["api", apiManifest, "/restaurant-os/services/api/**"],
@@ -298,7 +332,7 @@ for (const workflow of workflows) {
 }
 
 console.log(
-  "Railway deploy contract passed: release-trigger roster, web/menu/API manifests, migration owner, lane workers, TLS/SASL Kafka broker, consumer and readiness gates",
+  "Railway deploy contract passed: release-trigger roster, web/menu/API manifests, backup/watchdog crons, migration owner, lane workers, TLS/SASL Kafka broker, consumer and readiness gates",
 );
 
 function validateWebManifest(manifest, rootManifest) {
@@ -336,7 +370,8 @@ function validateWebManifest(manifest, rootManifest) {
     "WEB_STATIC_IMAGE_MUST_NOT_START_NODE",
   );
   invariant(
-    deploy.healthcheckPath === "/api/health/ready" &&
+    // Readiness local: nunca volta a acoplar a promocao do web ao estado da API.
+    deploy.healthcheckPath === "/healthz" &&
       deploy.healthcheckTimeout === 180 &&
       deploy.restartPolicyType === "ON_FAILURE" &&
       deploy.restartPolicyMaxRetries === 3 &&
@@ -444,13 +479,101 @@ function validateMenuManifest(manifest) {
     "MENU_STATIC_SERVER_CONTRACT_INVALID",
   );
   invariant(
-    deploy.healthcheckPath === "/" &&
+    // A home e fallback de SPA e aprova ate artefato sem identidade; /healthz
+    // exige que o proprio servidor leia o version.json deste build.
+    deploy.healthcheckPath === "/healthz" &&
       deploy.healthcheckTimeout === 120 &&
       deploy.restartPolicyType === "ON_FAILURE" &&
       deploy.restartPolicyMaxRetries === 3 &&
       deploy.overlapSeconds === 30 &&
       deploy.drainingSeconds === 30,
     "MENU_LIFECYCLE_CONTRACT_INVALID",
+  );
+}
+
+/**
+ * Backups nao sao processos HTTP: cada cron nasce, prova uma operacao e sai.
+ * O contrato afirma a imagem e o lifecycle completos para impedir que o painel
+ * transforme silenciosamente um job finito em servico publico ou reiniciavel.
+ */
+function validateBackupCronManifest({
+  service,
+  manifest,
+  dockerfile,
+  dockerignore,
+  cronSchedule,
+  command,
+  uid,
+  requiresRestoreTools,
+}) {
+  const prefix = service.toUpperCase().replaceAll("-", "_");
+  const expectedPatterns = [
+    "/restaurant-os/services/db-backup/src/**",
+    `/restaurant-os/deploy/railway/${service}/**`,
+  ];
+  invariant(
+    manifest.build?.builder === "DOCKERFILE" &&
+      manifest.build?.dockerfilePath ===
+        `deploy/railway/${service}/Dockerfile` &&
+      JSON.stringify(manifest.build?.watchPatterns) ===
+        JSON.stringify(expectedPatterns),
+    `${prefix}_BUILD_CONTRACT_INVALID`,
+  );
+
+  const deploy = manifest.deploy ?? {};
+  invariant(
+    deploy.cronSchedule === cronSchedule &&
+      deploy.restartPolicyType === "NEVER" &&
+      deploy.restartPolicyMaxRetries === 0 &&
+      deploy.numReplicas === 1 &&
+      deploy.startCommand === undefined &&
+      deploy.healthcheckPath === undefined &&
+      deploy.healthcheckTimeout === undefined &&
+      deploy.domain === undefined,
+    `${prefix}_LIFECYCLE_CONTRACT_INVALID`,
+  );
+  invariant(
+    Object.keys(deploy).sort().join(",") ===
+      [
+        "cronSchedule",
+        "numReplicas",
+        "restartPolicyMaxRetries",
+        "restartPolicyType",
+      ]
+        .sort()
+        .join(","),
+    `${prefix}_UNREVIEWED_DEPLOY_SETTING`,
+  );
+
+  invariant(
+    /node:22\.23\.1-bookworm-slim@sha256:[a-f0-9]{64}/u.test(dockerfile) &&
+      dockerfile.includes(`USER ${uid}:${uid}`) &&
+      dockerfile.includes("HEALTHCHECK NONE") &&
+      dockerfile.includes("STOPSIGNAL SIGTERM") &&
+      dockerfile.includes(
+        'ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/node", "/opt/mawall-backup/src/cli.mjs"]',
+      ) &&
+      dockerfile.includes(`CMD ["${command}"]`) &&
+      !/\bUSER\s+(?:root|0)(?::0)?\s*$/mu.test(dockerfile),
+    `${prefix}_IMAGE_RUNTIME_CONTRACT_INVALID`,
+  );
+  invariant(
+    requiresRestoreTools
+      ? /postgres:16-bookworm@sha256:[a-f0-9]{64}/u.test(dockerfile) &&
+          /\bage\b/u.test(dockerfile) &&
+          /\bawscli\b/u.test(dockerfile)
+      : !dockerfile.includes("postgres:16") &&
+          !/\bage\b/u.test(dockerfile) &&
+          /\bawscli\b/u.test(dockerfile),
+    `${prefix}_TOOLING_CONTRACT_INVALID`,
+  );
+  invariant(
+    dockerignore.startsWith("**") &&
+      dockerignore.includes("!services/db-backup/src/*.mjs") &&
+      dockerignore.includes(`!deploy/railway/${service}/Dockerfile`) &&
+      !dockerignore.includes("!.env") &&
+      !dockerignore.includes("!node_modules"),
+    `${prefix}_DOCKER_CONTEXT_NOT_ALLOWLISTED`,
   );
 }
 
@@ -599,6 +722,14 @@ async function validatePanelConfigRoster(roster) {
     );
   }
   for (const service of services) {
+    const override = PANEL_CONFIG_RUNBOOK_OVERRIDES.get(service);
+    if (override) {
+      invariant(
+        parseManifestPaths(await runbook(override)).includes(service),
+        `RUNBOOK_MANIFEST_PATH_MISSING:${service}:${override}`,
+      );
+      continue;
+    }
     invariant(
       citedServices.includes(service),
       `RUNBOOK_MANIFEST_PATH_MISSING:${service}`,

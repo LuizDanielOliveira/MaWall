@@ -107,6 +107,9 @@ const evidence = {
       "strict Prisma schema identity",
       "canonical backend release-capability keys",
       "Program Truth gate",
+      "hermetic encrypted-backup and restore contracts",
+      "versioned Railway deployment contract",
+      "backup and watchdog production image builds",
       "candidate migration destructive-policy scan",
       "candidate-stamped admin/storefront builds",
       "strict non-null artifact identity",
@@ -234,6 +237,31 @@ try {
 
   await commandPhase("program-truth", process.execPath, [
     "scripts/check-program-truth.mjs",
+  ]);
+  await commandPhase("backup-contract", process.execPath, [
+    "--test",
+    "services/db-backup/test/backup-restore.test.mjs",
+    "services/db-backup/test/deployment-contract.test.mjs",
+    "services/db-backup/test/watchdog-config.test.mjs",
+  ]);
+  await commandPhase("deploy-contract", process.execPath, [
+    "scripts/check-deploy-contract.mjs",
+  ]);
+  await commandPhase("build-backup-image", "docker", [
+    "build",
+    "--file",
+    "deploy/railway/db-backup/Dockerfile",
+    "--tag",
+    `restaurant-os-db-backup:release-${candidateSha}`,
+    ".",
+  ]);
+  await commandPhase("build-backup-watchdog-image", "docker", [
+    "build",
+    "--file",
+    "deploy/railway/db-backup-watchdog/Dockerfile",
+    "--tag",
+    `restaurant-os-db-backup-watchdog:release-${candidateSha}`,
+    ".",
   ]);
 
   await phase("candidate-migration-policy", async () => {

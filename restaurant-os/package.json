@@ -9,6 +9,12 @@
   "scripts": {
     "gate:local": "node ./scripts/gate-local.mjs",
     "release:verify": "node ./scripts/release-verify.mjs",
+    "test:db-backup": "node --test services/db-backup/test/backup-restore.test.mjs services/db-backup/test/deployment-contract.test.mjs services/db-backup/test/watchdog-config.test.mjs",
+    "test:db-backup:postgres": "node --test services/db-backup/test/integration/postgres-snapshot.integration.test.mjs",
+    "test:db-backup:full": "node --test services/db-backup/test/integration/full-backup-minio.integration.test.mjs",
+    "db:backup:r2": "node ./services/db-backup/src/cli.mjs backup",
+    "db:backup:r2:watchdog": "node ./services/db-backup/src/cli.mjs watchdog",
+    "db:restore:r2": "node ./services/db-backup/src/cli.mjs restore",
     "dev": "pnpm dev:bootstrap && turbo dev",
     "dev:apps": "turbo dev",
     "dev:bootstrap": "node ./scripts/dev-bootstrap.mjs",

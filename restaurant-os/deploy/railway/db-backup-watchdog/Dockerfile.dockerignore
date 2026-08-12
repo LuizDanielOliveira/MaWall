@@ -1,0 +1,9 @@
+**
+!services/
+!services/db-backup/
+!services/db-backup/src/
+!services/db-backup/src/*.mjs
+!deploy/
+!deploy/railway/
+!deploy/railway/db-backup-watchdog/
+!deploy/railway/db-backup-watchdog/Dockerfile

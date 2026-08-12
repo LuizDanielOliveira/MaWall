@@ -30,6 +30,16 @@ the API on 2026-08-07.
 
 ### Excluded
 
+- `db-backup` — cron de continuidade independente do rollout da aplicacao. A
+  imagem observa somente `services/db-backup/src/**` e sua configuracao propria;
+  um release comum nao deve iniciar um dump extraordinario nem reiniciar o job.
+  Ele ships somente quando `services/db-backup/src/**` ou
+  `deploy/railway/db-backup/**` muda.
+- `db-backup-watchdog` — verificador horario independente. Ele compartilha o
+  motor versionado de continuidade, mas observa somente esse motor e seu
+  Dockerfile; um release comum nao deve fabricar uma nova prova de backup. Ele
+  ships somente quando `services/db-backup/src/**` ou
+  `deploy/railway/db-backup-watchdog/**` muda.
 - `redpanda` — single-replica broker on a persistent volume. Its artifact does
   not change with an application release, and restarting it drags the event
   transport down for a rollout that would not touch a single byte of the broker

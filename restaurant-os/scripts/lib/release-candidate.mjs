@@ -37,6 +37,8 @@ export const BETA_BRANCH_CAPABILITIES = Object.freeze({
 
 export const RELEASE_SERVICES = Object.freeze([
   "api",
+  "db-backup",
+  "db-backup-watchdog",
   "kafka-consumer",
   "menu",
   "redpanda",
