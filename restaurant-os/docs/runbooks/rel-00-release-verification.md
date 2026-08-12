@@ -1,0 +1,114 @@
+# REL-00 — verificação local do release candidate
+
+Este runbook cobre a fundação local e **fail-closed** de REL-00. Ele não faz
+deploy, não lê contas externas e não transforma um PASS local em autorização de
+produção. A promoção, o inventário de deployment IDs, backup/restore, smoke de
+staging e o ensaio completo de rollback continuam como gates externos de
+REL-01.
+
+## Contrato do candidato
+
+O snapshot versionado
+[`docs/releases/rel-00-beta-candidate.json`](../releases/rel-00-beta-candidate.json)
+congela quatro coisas:
+
+1. a branch autorizada para o candidato;
+2. o SHA-base real e existente, anterior ao pacote REL-00;
+3. a identidade do schema Prisma (head, quantidade e fingerprint do corpus);
+4. o perfil funcional da primeira beta, com as mesmas chaves canônicas do
+   backend e capacidades condicionais em estado seguro;
+5. um alvo de rollback Git por serviço.
+
+Os campos `deploymentId` são deliberadamente `null` e o estado é
+`EXTERNAL_INVENTORY_PENDING`. Um ID fabricado seria pior que um campo vazio:
+daria ao operador uma falsa ação de rollback. Os IDs reais só podem ser
+preenchidos depois de conferência autenticada no Railway, no gate externo.
+
+O SHA final do candidato não fica escrito no próprio arquivo versionado. Isso
+criaria uma referência impossível: editar o manifesto para inserir o SHA muda o
+SHA do commit. A ligação inequívoca acontece no comando, que exige o SHA
+completo, compara-o ao `HEAD`, injeta-o nos builds e grava-o no evidence.
+
+## Uso
+
+Na raiz `restaurant-os/`, com Node `22.23.1` e pnpm `11.9.0`:
+
+```powershell
+$candidateSha = git rev-parse HEAD
+$candidateBranch = git branch --show-current
+pnpm.cmd release:verify --candidate-sha=$candidateSha --candidate-branch=$candidateBranch
+```
+
+Não use SHA curto. Não use o nome esperado da branch sem antes lê-lo do
+checkout. O comando deve receber exatamente o que será julgado.
+
+## Ordem dos gates
+
+1. branch e SHA informados devem coincidir exatamente com o checkout;
+2. Node e pnpm devem coincidir exatamente com `package.json`;
+3. a worktree deve estar limpa, salvo o arquivo local não versionado
+   `restaurant-os/.claude/settings.local.json`;
+4. o snapshot deve estar versionado no próprio candidato, ter o perfil beta
+   exato, identidade do schema atual e apontar somente para commits reais
+   ancestrais;
+5. `check:program-truth` deve passar;
+6. as flags do snapshot devem corresponder exatamente ao catálogo canônico
+   `RELEASE_CAPABILITY_DEFINITIONS` do backend;
+7. todas as migrations adicionadas ou alteradas desde `candidate.baseSha` são
+   analisadas pelo mesmo parser do rollback drill; drop, delete/truncate,
+   alteração incompatível e SQL procedural não demonstravelmente aditivo
+   bloqueiam o candidato;
+8. admin e storefront são reconstruídos com `APP_GIT_SHA=<candidateSha>`;
+9. os dois `version.json` e as meta tags passam no contrato existente, e o modo
+   strict exige SHA não nulo e igual ao candidato;
+10. os scans existentes de credenciais de fixture e de segredos nos bundles
+    devem passar.
+
+O primeiro erro encerra o gate com código diferente de zero. Isso é intencional:
+nenhuma etapa posterior pode transformar um preflight inválido em PASS.
+
+## Evidência
+
+Cada execução que recebe um SHA sintaticamente válido grava, por substituição
+atômica:
+
+```text
+artifacts/release/<candidateSha>/evidence.json
+```
+
+O arquivo contém somente branch/SHA, versões de ferramentas, timestamps,
+status, fingerprints públicas e resumos curados. Ele não contém stdout,
+variáveis de ambiente, `DATABASE_URL`, tokens, conteúdo de cliente nem SQL cru.
+Mensagens de erro passam por redação adicional antes de serem persistidas.
+
+`artifacts/release/` é local e ignorado pelo Git. Depois do PASS, registre o hash
+do evidence no manifesto operacional externo de REL-01; não versione o evidence
+e não o trate como prova de deploy.
+
+## Interpretação
+
+- `PASS` significa que a fundação local listada acima passou para aquele SHA.
+- `NO_GO` significa que o candidato não pode ser promovido; consulte
+  `failedPhase` e a fase com `status: "FAIL"`.
+- ausência de evidence não é PASS. Em particular, argumento de SHA ausente ou
+  malformado termina antes da criação do diretório porque não existe identidade
+  confiável para nomeá-lo.
+- PASS local não cobre credenciais, estado da nuvem, deployment IDs, backup,
+  restore, PostgreSQL de produção, browser real de staging ou observação após
+  deploy.
+
+## Rollback
+
+O snapshot aponta cada serviço para o commit-base
+`1dcb53badf370fe3274e380974d97daae2b584f4`. Antes de qualquer promoção externa,
+substitua o `deploymentId: null` apenas com o ID verificado do deployment que
+realmente serve esse alvo. Depois execute o planejamento já existente:
+
+```powershell
+pnpm.cmd rollback:deploy:plan --current=<sha-publicado> --target=<sha-alvo>
+```
+
+Se houver migration na janela, rollback apenas de artefato é proibido. O
+planejador direcionará para correção forward, rollback de migration ensaiado ou
+restore do backup imediatamente anterior. Nenhuma dessas ações é executada por
+`release:verify`.

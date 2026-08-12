@@ -44,5 +44,9 @@ restaurant-os/artifacts/backups/
 # docs/recuperacao-rpo-rto.md.
 restaurant-os/artifacts/rollback/
 
+# Evidencia local do gate de release. Contem apenas metadados sanitizados, mas
+# e um resultado derivado por SHA e nao deve sujar a worktree seguinte.
+restaurant-os/artifacts/release/
+
 .DS_Store
 Thumbs.db

@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "rel-00-beta-foundation",
+  "candidate": {
+    "branch": "codex/rel-00-20260811",
+    "baseSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+    "shaBinding": "operator-supplied-full-sha"
+  },
+  "schema": {
+    "migrationHead": "20260811180000_desistencia_do_cliente",
+    "schemaFingerprint": "sha256:33b62f19a4c7e8ca",
+    "migrationCount": 188
+  },
+  "betaProfile": {
+    "PUBLIC_STOREFRONT": "true",
+    "PUBLIC_PICKUP": "true",
+    "PUBLIC_DELIVERY": "false",
+    "PUBLIC_PIX_ONLINE": "false",
+    "AI_MODE": "off",
+    "IFOOD_ENABLED": "false",
+    "INTEGRATION_WRITES_ENABLED": "false",
+    "IMPERSONATION_ENABLED": "false",
+    "SELF_SERVICE_ONBOARDING": "false",
+    "DELIVERY_ENABLED": "false",
+    "PUBLIC_COUPON": "false",
+    "PUBLIC_ADDRESS_MAP": "false"
+  },
+  "branchCapabilities": {
+    "CASH_CARD_ON_DELIVERY": "per-branch"
+  },
+  "services": {
+    "api": {
+      "platform": "railway",
+      "rollbackTarget": {
+        "gitSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+        "deploymentId": null,
+        "deploymentIdState": "EXTERNAL_INVENTORY_PENDING"
+      }
+    },
+    "kafka-consumer": {
+      "platform": "railway",
+      "rollbackTarget": {
+        "gitSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+        "deploymentId": null,
+        "deploymentIdState": "EXTERNAL_INVENTORY_PENDING"
+      }
+    },
+    "menu": {
+      "platform": "railway",
+      "rollbackTarget": {
+        "gitSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+        "deploymentId": null,
+        "deploymentIdState": "EXTERNAL_INVENTORY_PENDING"
+      }
+    },
+    "redpanda": {
+      "platform": "railway",
+      "rollbackTarget": {
+        "gitSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+        "deploymentId": null,
+        "deploymentIdState": "EXTERNAL_INVENTORY_PENDING"
+      }
+    },
+    "web": {
+      "platform": "railway",
+      "rollbackTarget": {
+        "gitSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+        "deploymentId": null,
+        "deploymentIdState": "EXTERNAL_INVENTORY_PENDING"
+      }
+    },
+    "worker": {
+      "platform": "railway",
+      "rollbackTarget": {
+        "gitSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+        "deploymentId": null,
+        "deploymentIdState": "EXTERNAL_INVENTORY_PENDING"
+      }
+    },
+    "worker-analytics": {
+      "platform": "railway",
+      "rollbackTarget": {
+        "gitSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+        "deploymentId": null,
+        "deploymentIdState": "EXTERNAL_INVENTORY_PENDING"
+      }
+    },
+    "worker-outbound": {
+      "platform": "railway",
+      "rollbackTarget": {
+        "gitSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+        "deploymentId": null,
+        "deploymentIdState": "EXTERNAL_INVENTORY_PENDING"
+      }
+    }
+  }
+}
