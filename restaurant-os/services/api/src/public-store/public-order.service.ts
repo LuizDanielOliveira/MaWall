@@ -22,9 +22,14 @@ import {
   randomUUID,
   timingSafeEqual,
 } from 'node:crypto';
+import { AuditLogService } from '../audit/audit.service';
 import { totalWithCoupon } from '../coupons/coupon-rules';
 import { CouponsService } from '../coupons/coupons.service';
 import { PrismaService } from '../database/prisma.service';
+import {
+  DomainEventsService,
+  NOOP_DOMAIN_EVENTS,
+} from '../domain-events/domain-events.service';
 import { PaymentChargesService } from '../payments/payment-charges.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
@@ -98,6 +103,10 @@ const SCHEDULE_MAX_LEAD_DAYS = 7;
  * expirar.
  */
 const SCHEDULED_TTL_AFTER_WINDOW_HOURS = 2;
+
+const NOOP_AUDIT_LOG = {
+  create: () => Promise.resolve(null),
+} as unknown as AuditLogService;
 
 /**
  * A LOJA ESTA CHEIA, e a tela precisa saber DISSO — nao de um 503 qualquer.
@@ -227,6 +236,8 @@ export class PublicOrderService {
      * este servico a mao exercita esse caminho.
      */
     private readonly coupons: CouponsService,
+    private readonly events: DomainEventsService = NOOP_DOMAIN_EVENTS,
+    private readonly audit: AuditLogService = NOOP_AUDIT_LOG,
   ) {}
 
   async create(
@@ -594,15 +605,44 @@ export class PublicOrderService {
         sourceIpHash,
       });
 
-      // A caixa de entrada precisa acender NA HORA. Um pedido que fica
-      // esperando alguém apertar F5 é um cliente esperando sem saber.
-      this.signals.ticketCreated();
-      this.realtime.emitToBranch(
-        store.tenantId,
-        store.branchId,
-        'public_order.received',
-        { ticketId: ticket.id, totalCents: ticket.totalCents },
-      );
+      await this.audit.create({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        userId: null,
+        action: 'public_order.created',
+        entity: 'PublicOrderTicket',
+        entityId: ticket.id,
+        metadata: {
+          fulfillment: dto.fulfillment,
+          totalCents: ticket.totalCents,
+        },
+      });
+      await this.events.append({
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        aggregateType: 'PublicOrderTicket',
+        aggregateId: ticket.id,
+        eventType: 'public_order.created',
+        payload: {
+          ticketId: ticket.id,
+          fulfillment: dto.fulfillment,
+          totalCents: ticket.totalCents,
+          scheduledFor: scheduledFor?.toISOString() ?? null,
+        },
+        metadata: { source: 'PublicOrderService.create' },
+      });
+
+      // O aviso só pode escapar depois do COMMIT. Em rollback ele seria uma
+      // mensagem fantasma; em replay, um segundo aviso do mesmo pedido.
+      const notifyCreated = () => {
+        this.signals.ticketCreated();
+        this.realtime.emitToBranch(
+          store.tenantId,
+          store.branchId,
+          'public_order.received',
+          { ticketId: ticket.id, totalCents: ticket.totalCents },
+        );
+      };
 
       /*
        * ACEITE AUTOMÁTICO, quando a loja pediu por ele.
@@ -625,10 +665,24 @@ export class PublicOrderService {
        * escreve por extenso. Ele entra pela aba de agendados e e promovido
        * perto da hora.
        */
+      const scheduleAfterCommit = (operation: () => void | Promise<void>) => {
+        if (typeof this.prisma.deferAfterCommit === 'function') {
+          this.prisma.deferAfterCommit(operation);
+        } else {
+          // Compatibilidade para adapters de teste/legados. O PrismaService de
+          // produção sempre agenda pelo contexto transacional acima.
+          void Promise.resolve()
+            .then(operation)
+            .catch(() => undefined);
+        }
+      };
+      scheduleAfterCommit(notifyCreated);
       if (!scheduledFor) {
-        void this.inbox
-          .aceitarAutomaticamente(store.tenantId, store.branchId, ticket.id)
-          .catch(() => undefined);
+        const autoAccept = () =>
+          this.inbox
+            .aceitarAutomaticamente(store.tenantId, store.branchId, ticket.id)
+            .then(() => undefined);
+        scheduleAfterCommit(autoAccept);
       }
 
       return {

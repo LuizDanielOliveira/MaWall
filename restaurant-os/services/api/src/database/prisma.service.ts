@@ -1,7 +1,8 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool } from 'pg';
 import { assertIsolatedTestDatabase } from './test-database.guard';
 import { TenantContextService } from './tenant-context.service';
@@ -22,6 +23,11 @@ type DatabaseReadinessOptions = {
   initialDelayMs: number;
   maxDelayMs: number;
   sleep?: (delayMs: number) => Promise<void>;
+};
+
+type AmbientTransaction = {
+  tx: Prisma.TransactionClient;
+  afterCommit: Array<() => void | Promise<void>>;
 };
 
 export class DatabaseStartupUnavailableError extends Error {
@@ -76,6 +82,10 @@ const SERVICE_OWN_PROPS = new Set<string | symbol>([
   'probeReadiness',
   'pgPool',
   'tenantContext',
+  'transactionContext',
+  'runWithTransaction',
+  'deferAfterCommit',
+  'deferAfterCommitIfActive',
 ]);
 
 @Injectable()
@@ -85,6 +95,14 @@ export class PrismaService
 {
   private readonly pgPool: Pool;
   private readonly tenantContext: TenantContextService;
+  /**
+   * Unidade de trabalho ambiente usada exclusivamente por comandos críticos.
+   * Serviços legados ainda abrem `$transaction` e acessam `PrismaService`
+   * diretamente; dentro do kernel, ambos precisam apontar para o MESMO tx que
+   * contém journal, efeito, audit e outbox.
+   */
+  private readonly transactionContext =
+    new AsyncLocalStorage<AmbientTransaction>();
 
   constructor(
     configService: ConfigService,
@@ -150,22 +168,49 @@ export class PrismaService
       configService.get<string>('TENANT_GUARD_MODE'),
       nodeEnvironment,
     );
-    if (mode === 'off') return;
-
-    const extended = this.$extends(
-      createTenantGuardExtension({
-        tenantContext,
-        mode,
-        scopedModels: loadTenantScopedModels(),
-      }),
-    ) as unknown as Record<string | symbol, unknown>;
+    const extended = (mode === 'off'
+      ? this
+      : this.$extends(
+          createTenantGuardExtension({
+            tenantContext,
+            mode,
+            scopedModels: loadTenantScopedModels(),
+          }),
+        )) as unknown as Record<string | symbol, unknown>;
 
     return new Proxy(this, {
       get(target, prop, receiver) {
-        if (
-          SERVICE_OWN_PROPS.has(prop) ||
-          typeof extended[prop] === 'undefined'
-        ) {
+        if (SERVICE_OWN_PROPS.has(prop)) {
+          return Reflect.get(target, prop, receiver);
+        }
+
+        const ambient = target.transactionContext.getStore();
+        if (ambient) {
+          if (prop === '$transaction') {
+            return (operation: unknown) => {
+              if (typeof operation !== 'function') {
+                throw new Error(
+                  'IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK',
+                );
+              }
+              return (operation as (tx: Prisma.TransactionClient) => unknown)(
+                ambient.tx,
+              );
+            };
+          }
+          const transactionValue = (
+            ambient.tx as unknown as Record<string | symbol, unknown>
+          )[prop];
+          if (typeof transactionValue !== 'undefined') {
+            return typeof transactionValue === 'function'
+              ? (transactionValue as (...args: unknown[]) => unknown).bind(
+                  ambient.tx,
+                )
+              : transactionValue;
+          }
+        }
+
+        if (typeof extended[prop] === 'undefined') {
           return Reflect.get(target, prop, receiver);
         }
         const value = extended[prop];
@@ -174,6 +219,37 @@ export class PrismaService
           : value;
       },
     });
+  }
+
+  runWithTransaction<TResult>(
+    tx: Prisma.TransactionClient,
+    operation: () => Promise<TResult>,
+    afterCommit: Array<() => void | Promise<void>> = [],
+  ): Promise<TResult> {
+    return this.transactionContext.run({ tx, afterCommit }, operation);
+  }
+
+  /** Agenda notificações/processos que só podem começar depois do COMMIT. */
+  deferAfterCommit(operation: () => void | Promise<void>): void {
+    const ambient = this.transactionContext.getStore();
+    if (ambient) {
+      ambient.afterCommit.push(operation);
+      return;
+    }
+    void Promise.resolve()
+      .then(operation)
+      .catch(() => undefined);
+  }
+
+  /**
+   * Permite que portas não persistentes adiem o efeito sem alterar seu
+   * comportamento quando não existe uma unidade de trabalho ambiente.
+   */
+  deferAfterCommitIfActive(operation: () => void | Promise<void>): boolean {
+    const ambient = this.transactionContext.getStore();
+    if (!ambient) return false;
+    ambient.afterCommit.push(operation);
+    return true;
   }
 
   async onModuleInit() {

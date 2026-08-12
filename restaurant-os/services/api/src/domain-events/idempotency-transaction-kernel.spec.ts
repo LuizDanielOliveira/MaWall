@@ -55,6 +55,40 @@ describe('IdempotencyService transactional kernel', () => {
     });
   });
 
+  it('runs deferred effects only after the first successful commit', async () => {
+    const database = fakeDatabase();
+    const service = new IdempotencyService(database.prisma as never);
+    const afterCommit = jest.fn();
+    const handler = jest.fn(async () => {
+      database.prisma.deferAfterCommit(afterCommit);
+      return { orderId: 'order-1' };
+    });
+
+    await service.runTransactional({ ...base, handler });
+    await service.runTransactional({ ...base, handler });
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(afterCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops deferred effects when the transaction rolls back', async () => {
+    const database = fakeDatabase();
+    const service = new IdempotencyService(database.prisma as never);
+    const afterCommit = jest.fn();
+
+    await expect(
+      service.runTransactional({
+        ...base,
+        handler: async () => {
+          database.prisma.deferAfterCommit(afterCommit);
+          throw new Error('rollback');
+        },
+      }),
+    ).rejects.toThrow('rollback');
+
+    expect(afterCommit).not.toHaveBeenCalled();
+  });
+
   it('returns 409 for the same key with a different semantic payload', async () => {
     const database = fakeDatabase();
     const service = new IdempotencyService(database.prisma as never);
@@ -163,6 +197,7 @@ describe('IdempotencyService transactional kernel', () => {
 function fakeDatabase() {
   let committedRows: Row[] = [];
   let queue = Promise.resolve();
+  let deferredContext: Array<() => void | Promise<void>> | null = null;
 
   const prisma = {
     $transaction: jest.fn(
@@ -182,6 +217,25 @@ function fakeDatabase() {
         return pending;
       },
     ),
+    runWithTransaction: jest.fn(
+      async <T>(
+        _tx: Prisma.TransactionClient,
+        operation: () => Promise<T>,
+        afterCommit: Array<() => void | Promise<void>> = [],
+      ) => {
+        const previous = deferredContext;
+        deferredContext = afterCommit;
+        try {
+          return await operation();
+        } finally {
+          deferredContext = previous;
+        }
+      },
+    ),
+    deferAfterCommit: jest.fn((operation: () => void | Promise<void>) => {
+      if (!deferredContext) throw new Error('missing transaction context');
+      deferredContext.push(operation);
+    }),
   };
 
   return { prisma, rows: () => committedRows };
@@ -189,7 +243,7 @@ function fakeDatabase() {
 
 function transactionClient(rows: Row[]) {
   return {
-    $queryRaw: jest.fn().mockResolvedValue([]),
+    $queryRaw: jest.fn().mockResolvedValue([{ acquired: true }]),
     idempotencyKey: {
       findFirst: jest.fn(
         async ({ where }: { where: Record<string, unknown> }) =>

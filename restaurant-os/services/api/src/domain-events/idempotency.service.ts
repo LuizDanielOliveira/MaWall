@@ -107,7 +107,11 @@ type KernelJournalDelegate = {
 };
 
 type KernelAttemptResult<TResult> =
-  | { outcome: 'RESULT'; result: TResult }
+  | {
+      outcome: 'RESULT';
+      result: TResult;
+      afterCommit: Array<() => void | Promise<void>>;
+    }
   | { outcome: 'WAIT'; leaseExpiresAt: Date | null };
 
 type KernelFailureMarker = {
@@ -309,12 +313,15 @@ export class IdempotencyService {
       try {
         const attempt = await this.prisma.$transaction(
           async (tx): Promise<KernelAttemptResult<TResult>> => {
-            await this.lockKernelIdentity(
+            const acquired = await this.tryLockKernelIdentity(
               tx,
               normalized.tenantId,
               journalScope,
               normalized.key,
             );
+            if (!acquired) {
+              return { outcome: 'WAIT', leaseExpiresAt: null };
+            }
             await this.lockKernelJournalRow(
               tx,
               normalized.tenantId,
@@ -363,6 +370,7 @@ export class IdempotencyService {
                     commandId: journal?.id ?? '',
                     version: normalized.receiptVersion,
                   }) as TResult,
+                  afterCommit: [],
                 };
               } catch {
                 throw new ServiceUnavailableException({
@@ -444,12 +452,18 @@ export class IdempotencyService {
               leaseOwner,
               attempt: attemptNumber,
             };
-            const result = await normalized.handler({
-              id: commandId,
-              attempt: attemptNumber,
-              leaseOwner,
+            const afterCommit: Array<() => void | Promise<void>> = [];
+            const result = await this.prisma.runWithTransaction(
               tx,
-            });
+              () =>
+                normalized.handler({
+                  id: commandId,
+                  attempt: attemptNumber,
+                  leaseOwner,
+                  tx,
+                }),
+              afterCommit,
+            );
             const receipt = encodeIdempotencyCommandReceipt(
               commandId,
               normalized.receiptVersion,
@@ -492,6 +506,7 @@ export class IdempotencyService {
                 commandId,
                 version: normalized.receiptVersion,
               }) as TResult,
+              afterCommit,
             };
           },
           {
@@ -501,7 +516,12 @@ export class IdempotencyService {
         );
         execution = null;
 
-        if (attempt.outcome === 'RESULT') return attempt.result;
+        if (attempt.outcome === 'RESULT') {
+          await Promise.allSettled(
+            attempt.afterCommit.map((operation) => operation()),
+          );
+          return attempt.result;
+        }
         if (Date.now() >= waitDeadline) {
           throw new ConflictException({
             code: 'IDEMPOTENCY_COMMAND_PENDING',
@@ -614,6 +634,21 @@ export class IdempotencyService {
     await tx.$queryRaw(
       Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`idempotency-kernel:${tenantId}:${scope}:${key}`}, 0)) IS NULL AS "locked"`,
     );
+  }
+
+  private async tryLockKernelIdentity(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    scope: string,
+    key: string,
+  ) {
+    // Followers não ocupam o pool esperando o vencedor terminar um efeito
+    // longo. Eles encerram a transação curta, aguardam o poll e então leem o
+    // receipt persistido. Isso evita lock convoy sob 50 retries simultâneos.
+    const rows = await tx.$queryRaw<Array<{ acquired: boolean }>>(
+      Prisma.sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${`idempotency-kernel:${tenantId}:${scope}:${key}`}, 0)) AS "acquired"`,
+    );
+    return rows[0]?.acquired === true;
   }
 
   private async lockKernelJournalRow(

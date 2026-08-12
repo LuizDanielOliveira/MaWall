@@ -22,6 +22,10 @@ import {
   type FrozenCogsSource,
 } from '../costing/cogs';
 import { PrismaService } from '../database/prisma.service';
+import {
+  DomainEventsService,
+  NOOP_DOMAIN_EVENTS,
+} from '../domain-events/domain-events.service';
 import { lockIngredientForUpdate } from '../database/transaction-locks';
 import { ChannelAvailabilityService } from '../integrations/channel-availability.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -74,6 +78,7 @@ export class StockService {
     // baixa de estoque.
     @Optional()
     private readonly channelAvailability?: ChannelAvailabilityService,
+    private readonly domainEventsService: DomainEventsService = NOOP_DOMAIN_EVENTS,
   ) {}
 
   /** Bloqueia baixa que deixaria o saldo negativo, se a filial não permitir. */
@@ -898,6 +903,20 @@ export class StockService {
       entity: 'StockMovement',
       entityId: result.movement.id,
       after: this.toJson(result),
+    });
+    await this.domainEventsService.append({
+      tenantId: user.tenantId,
+      branchId,
+      aggregateType: 'Ingredient',
+      aggregateId: result.ingredient.id,
+      eventType: action,
+      payload: this.toJson({
+        ingredientId: result.ingredient.id,
+        movementId: result.movement.id,
+        action,
+      }),
+      metadata: this.toJson({ source: 'StockService.auditAndEmit' }),
+      createdBy: user.sub,
     });
     this.realtimeService.emitToBranch(
       user.tenantId,

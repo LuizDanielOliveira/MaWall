@@ -1153,6 +1153,23 @@ export class OrdersService {
         },
       });
 
+      await this.domainEventsService.appendWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        aggregateType: 'Order',
+        aggregateId: orderId,
+        correlationId: order.tableSessionId,
+        eventType: 'order.item_updated',
+        payload: this.toJson({
+          orderId,
+          orderItemId: itemId,
+          quantity: updated.quantity,
+          notes: updated.notes,
+        }),
+        metadata: this.toJson({ source: 'OrdersService.updateItem' }),
+        createdBy: user.sub,
+      });
+
       return { before: currentItemBefore, updated };
     });
     const updated = result.updated;

@@ -16,6 +16,10 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import {
+  DomainEventsService,
+  NOOP_DOMAIN_EVENTS,
+} from '../domain-events/domain-events.service';
 /*
  * A FORMULA DA PROMESSA E DO MEDIDOR SAO IMPORTADAS, NUNCA REESCRITAS (A3/F5).
  *
@@ -150,6 +154,7 @@ export class PublicOrderInboxService {
      * cotacao ja usa.
      */
     private readonly routing: RoutingProvider,
+    private readonly events: DomainEventsService = NOOP_DOMAIN_EVENTS,
   ) {}
 
   /**
@@ -1365,6 +1370,19 @@ export class PublicOrderInboxService {
       action: 'public_order.cancelled_by_customer',
       entity: 'PublicOrderTicket',
       entityId: ticket.id,
+    });
+    await this.events.append({
+      tenantId: store.tenantId,
+      branchId: store.branchId,
+      aggregateType: 'PublicOrderTicket',
+      aggregateId: ticket.id,
+      eventType: 'public_order.cancelled_by_customer',
+      payload: {
+        ticketId: ticket.id,
+        status: PublicOrderTicketStatus.CANCELLED_BY_CUSTOMER,
+      },
+      metadata: { source: 'PublicOrderInboxService.cancelarPeloCliente' },
+      createdBy: CANCELADO_PELO_CLIENTE,
     });
 
     /*

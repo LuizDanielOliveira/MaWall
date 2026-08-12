@@ -12,10 +12,32 @@ import {
  */
 const EXPECTED_UNSAFE_INVENTORY = {
   total: 229,
-  required: 0,
-  explicitSkip: 30,
-  legacy: 199,
-  sha256: '5d3c4dcfcc38a34ac190c74e536f2602d16e1ab7f1ae9e4e2c0fd4f2135ceafd',
+  required: 19,
+  explicitSkip: 26,
+  legacy: 184,
+  sha256: 'b2cdaf9b645a413306fba20ccec8dbf8b5790a1213c4a2ed886c0fe94e92b2da',
+} as const;
+
+const CRITICAL_COMMAND_ROUTES = {
+  'PATCH /orders/:id/cancel': 'order.cancel',
+  'PATCH /orders/:id/items/:itemId': 'order.item.update',
+  'PATCH /orders/:id/items/:itemId/cancel': 'order.item.cancel',
+  'PATCH /orders/:id/send': 'order.send',
+  'POST /bills/:id/payments': 'bill.payment.register',
+  'POST /bills/:id/payments/:paymentId/reversals': 'bill.payment.reverse',
+  'POST /cash-registers/:id/close': 'cash-register.close',
+  'POST /cash-registers/:id/movements': 'cash-register.movement.create',
+  'POST /cash-registers/:id/reopen': 'cash-register.reopen',
+  'POST /cash-registers/open': 'cash-register.open',
+  'POST /orders': 'order.create',
+  'POST /orders/:id/items': 'order.item.add',
+  'POST /orders/direct': 'order.direct.create',
+  'POST /public/v1/s/:storeSlug/orders': 'public-order.create',
+  'POST /public/v1/s/:storeSlug/t/:trackingToken/cancel': 'public-order.cancel',
+  'POST /stock-movements/adjustment': 'stock.adjustment',
+  'POST /stock-movements/manual-in': 'stock.manual-in',
+  'POST /stock-movements/manual-out': 'stock.manual-out',
+  'POST /stock-movements/waste': 'stock.waste',
 } as const;
 
 describe('HTTP idempotency route inventory', () => {
@@ -70,5 +92,15 @@ describe('HTTP idempotency route inventory', () => {
     );
 
     expect(duplicates).toEqual([]);
+  });
+
+  it('fails if any enabled critical command loses its required policy', () => {
+    const actual = Object.fromEntries(
+      unsafe
+        .filter((route) => route.route in CRITICAL_COMMAND_ROUTES)
+        .map((route) => [route.route, route.required?.scope ?? null]),
+    );
+
+    expect(actual).toEqual(CRITICAL_COMMAND_ROUTES);
   });
 });

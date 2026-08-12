@@ -77,4 +77,33 @@ describe('RealtimeService', () => {
       }),
     );
   });
+
+  it('defers an emission owned by an idempotent transaction until commit', () => {
+    const emit = jest.fn();
+    const to = jest.fn().mockReturnValue({ emit });
+    let afterCommit: (() => void | Promise<void>) | undefined;
+    const prisma = {
+      deferAfterCommitIfActive: jest.fn(
+        (operation: () => void | Promise<void>) => {
+          afterCommit = operation;
+          return true;
+        },
+      ),
+    };
+    const service = new RealtimeService(prisma as never);
+    service.bindNamespace({
+      to,
+      adapter: { rooms: new Map() },
+      server: { engine: { clientsCount: 0 } },
+    } as never);
+
+    service.emitToBranch('tenant-1', 'branch-1', 'order.sent', {
+      orderId: 'order-1',
+    });
+    expect(emit).not.toHaveBeenCalled();
+
+    if (!afterCommit) throw new Error('missing deferred emission');
+    void afterCommit();
+    expect(emit).toHaveBeenCalledTimes(1);
+  });
 });

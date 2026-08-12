@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Headers,
+  Optional,
   Param,
   Patch,
   Post,
@@ -15,7 +16,9 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
-import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { runCriticalBranchCommand } from '../domain-events/critical-command';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
 import { BillQueryDto } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
@@ -25,10 +28,18 @@ import { RequestPaymentDto } from './dto/request-payment.dto';
 import { SplitBillDto } from './dto/split-bill.dto';
 import { BillsService } from './bills.service';
 
+const PAYMENT_IDEMPOTENCY = {
+  register: { scope: 'bill.payment.register' },
+  reverse: { scope: 'bill.payment.reverse' },
+} as const;
+
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('bills')
 export class BillsController {
-  constructor(private readonly billsService: BillsService) {}
+  constructor(
+    private readonly billsService: BillsService,
+    @Optional() private readonly idempotency?: IdempotencyService,
+  ) {}
 
   @RequirePermissions('bill.view')
   @Get()
@@ -97,7 +108,7 @@ export class BillsController {
   }
 
   @RequirePermissions('bill.payment.register')
-  @SkipHttpIdempotency()
+  @RequireIdempotency(PAYMENT_IDEMPOTENCY.register)
   @Post(':id/payments')
   registerPayment(
     @CurrentUser() user: JwtPayload,
@@ -105,11 +116,25 @@ export class BillsController {
     @Body() dto: RegisterPaymentDto,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.billsService.registerPayment(user, id, dto, idempotencyKey);
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...PAYMENT_IDEMPOTENCY.register,
+      key: idempotencyKey,
+      request: { billId: id, ...dto },
+      resourceType: 'Bill',
+      resourceId: id,
+      handler: ({ id: commandId }) =>
+        this.billsService.registerPaymentWithinCommand(
+          user,
+          id,
+          dto,
+          commandId,
+          idempotencyKey,
+        ),
+    });
   }
 
   @RequirePermissions('bill.payment.reverse')
-  @SkipHttpIdempotency()
+  @RequireIdempotency(PAYMENT_IDEMPOTENCY.reverse)
   @Post(':id/payments/:paymentId/reversals')
   reversePayment(
     @CurrentUser() user: JwtPayload,
@@ -118,13 +143,21 @@ export class BillsController {
     @Body() dto: ReversePaymentDto,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.billsService.reversePayment(
-      user,
-      id,
-      paymentId,
-      dto,
-      idempotencyKey,
-    );
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...PAYMENT_IDEMPOTENCY.reverse,
+      key: idempotencyKey,
+      request: { billId: id, paymentId, ...dto },
+      resourceType: 'Bill',
+      resourceId: id,
+      handler: () =>
+        this.billsService.reversePayment(
+          user,
+          id,
+          paymentId,
+          dto,
+          idempotencyKey,
+        ),
+    });
   }
 
   @RequirePermissions('bill.close')

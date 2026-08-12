@@ -1,9 +1,14 @@
 import type { ConfigService } from '@nestjs/config';
-import { IdempotencyKeyStatus } from '@prisma/client';
+import { IdempotencyKeyStatus, UnitOfMeasure } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import type { JwtPayload } from '../auth/auth.types';
+import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
+import { StockService } from '../inventory/stock.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { createCommandFingerprint } from './canonical-command-fingerprint';
+import { DomainEventsService } from './domain-events.service';
 import { IdempotencyService } from './idempotency.service';
 
 jest.setTimeout(60_000);
@@ -53,6 +58,9 @@ describe('transactional idempotency kernel database contract', () => {
         prismaControl.outboxEvent.deleteMany({ where: { tenantId } }),
       );
       await controlWithin(tenantId, () =>
+        prismaControl.eventStoreEntry.deleteMany({ where: { tenantId } }),
+      );
+      await controlWithin(tenantId, () =>
         prismaControl.auditLog.deleteMany({
           where: { tenantId, entity: 'IdempotencyKernelProof' },
         }),
@@ -60,7 +68,20 @@ describe('transactional idempotency kernel database contract', () => {
       await controlWithin(tenantId, () =>
         prismaControl.idempotencyKey.deleteMany({ where: { tenantId } }),
       );
-      await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
+      await controlWithin(tenantId, () =>
+        prismaControl.stockMovement.deleteMany({ where: { tenantId } }),
+      );
+      await controlWithin(tenantId, () =>
+        prismaControl.ingredient.deleteMany({ where: { tenantId } }),
+      );
+      await contextControl.runWithSystemScope(
+        {
+          name: 'test-fixture',
+          owner: 'TenantIsolationTestHarness',
+          reason: 'Remover tenant do banco descartável IDEM-02',
+        },
+        () => prismaControl.tenant.deleteMany({ where: { id: tenantId } }),
+      );
     }
     tenantIds.clear();
   });
@@ -74,7 +95,7 @@ describe('transactional idempotency kernel database contract', () => {
   });
 
   it('commits exactly one effect/audit/outbox for 50 requests across two replicas', async () => {
-    const fixture = await seedTenant(prismaControl, 'fifty');
+    const fixture = await seedTenant(prismaControl, contextControl, 'fifty');
     tenantIds.add(fixture.tenantId);
     const key = `kernel-${randomUUID()}`;
     let handlerInvocations = 0;
@@ -196,8 +217,201 @@ describe('transactional idempotency kernel database contract', () => {
     ]);
   });
 
+  it('routes a real nested stock service into the journal transaction across two replicas', async () => {
+    const fixture = await seedTenant(
+      prismaControl,
+      contextControl,
+      'ambient-stock',
+    );
+    tenantIds.add(fixture.tenantId);
+    const ingredient = await controlWithin(fixture.tenantId, () =>
+      prismaControl.ingredient.create({
+        data: {
+          tenantId: fixture.tenantId,
+          branchId: fixture.branchId,
+          name: 'Farinha',
+          unit: UnitOfMeasure.KG,
+          currentStock: 0,
+          minimumStock: 0,
+          averageCostCents: 700,
+        },
+      }),
+    );
+    const user: JwtPayload = {
+      sub: 'stock-operator',
+      tenantId: fixture.tenantId,
+      branchId: fixture.branchId,
+      email: 'stock@mawall.invalid',
+    };
+    const stockA = buildStockService(prismaA);
+    const stockB = buildStockService(prismaB);
+    const key = `stock-${randomUUID()}`;
+    let handlerInvocations = 0;
+    const invoke = (replica: 'A' | 'B') => {
+      const context = replica === 'A' ? contextA : contextB;
+      const kernel = replica === 'A' ? serviceA : serviceB;
+      const stock = replica === 'A' ? stockA : stockB;
+      return context.runWithTenant(fixture.tenantId, () =>
+        kernel.runTransactional({
+          tenantId: fixture.tenantId,
+          branchId: fixture.branchId,
+          actorId: user.sub,
+          scope: 'stock.manual-in',
+          key,
+          request: {
+            ingredientId: ingredient.id,
+            quantity: 5,
+            unitCostCents: 700,
+            reason: 'Reposição',
+          },
+          handler: async () => {
+            handlerInvocations += 1;
+            return stock.manualIn(user, {
+              ingredientId: ingredient.id,
+              quantity: 5,
+              unitCostCents: 700,
+              reason: 'Reposição',
+            });
+          },
+        }),
+      );
+    };
+
+    const settled = await Promise.allSettled(
+      Array.from({ length: 50 }, (_, index) =>
+        invoke(index % 2 === 0 ? 'A' : 'B'),
+      ),
+    );
+    const failures = settled.filter(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    expect(failures).toEqual([]);
+    const results = settled
+      .filter(
+        (
+          result,
+        ): result is PromiseFulfilledResult<
+          Awaited<ReturnType<typeof invoke>>
+        > => result.status === 'fulfilled',
+      )
+      .map((result) => result.value);
+
+    expect(handlerInvocations).toBe(1);
+    expect(new Set(results.map((result) => result.id)).size).toBe(1);
+    expect(
+      Number(
+        (
+          await controlWithin(fixture.tenantId, () =>
+            prismaControl.ingredient.findUniqueOrThrow({
+              where: { id: ingredient.id },
+              select: { currentStock: true },
+            }),
+          )
+        ).currentStock,
+      ),
+    ).toBe(5);
+    await expect(
+      controlWithin(fixture.tenantId, () =>
+        prismaControl.stockMovement.count({
+          where: { tenantId: fixture.tenantId, ingredientId: ingredient.id },
+        }),
+      ),
+    ).resolves.toBe(1);
+    await expect(
+      controlWithin(fixture.tenantId, () =>
+        prismaControl.auditLog.count({
+          where: { tenantId: fixture.tenantId, action: 'stock.manual_in' },
+        }),
+      ),
+    ).resolves.toBe(1);
+    await expect(
+      controlWithin(fixture.tenantId, () =>
+        prismaControl.outboxEvent.count({
+          where: { tenantId: fixture.tenantId, eventType: 'stock.manual_in' },
+        }),
+      ),
+    ).resolves.toBe(1);
+  });
+
+  it('rolls back a nested stock effect, audit and outbox before retrying once', async () => {
+    const fixture = await seedTenant(
+      prismaControl,
+      contextControl,
+      'ambient-rollback',
+    );
+    tenantIds.add(fixture.tenantId);
+    const ingredient = await controlWithin(fixture.tenantId, () =>
+      prismaControl.ingredient.create({
+        data: {
+          tenantId: fixture.tenantId,
+          branchId: fixture.branchId,
+          name: 'Açúcar',
+          unit: UnitOfMeasure.KG,
+          currentStock: 0,
+          minimumStock: 0,
+        },
+      }),
+    );
+    const user: JwtPayload = {
+      sub: 'stock-operator',
+      tenantId: fixture.tenantId,
+      branchId: fixture.branchId,
+      email: 'stock@mawall.invalid',
+    };
+    const stock = buildStockService(prismaA);
+    const key = `stock-${randomUUID()}`;
+    const options = {
+      tenantId: fixture.tenantId,
+      branchId: fixture.branchId,
+      actorId: user.sub,
+      scope: 'stock.manual-in',
+      key,
+      request: { ingredientId: ingredient.id, quantity: 2 },
+    };
+
+    await expect(
+      contextA.runWithTenant(fixture.tenantId, () =>
+        serviceA.runTransactional({
+          ...options,
+          handler: async () => {
+            await stock.manualIn(user, {
+              ingredientId: ingredient.id,
+              quantity: 2,
+            });
+            throw new Error('simulated response construction failure');
+          },
+        }),
+      ),
+    ).rejects.toThrow('simulated response construction failure');
+    await expect(
+      controlWithin(fixture.tenantId, () =>
+        stockProof(prismaControl, fixture, ingredient.id),
+      ),
+    ).resolves.toEqual({ stock: 0, movements: 0, audits: 0, outbox: 0 });
+
+    await contextA.runWithTenant(fixture.tenantId, () =>
+      serviceA.runTransactional({
+        ...options,
+        handler: () =>
+          stock.manualIn(user, {
+            ingredientId: ingredient.id,
+            quantity: 2,
+          }),
+      }),
+    );
+    await expect(
+      controlWithin(fixture.tenantId, () =>
+        stockProof(prismaControl, fixture, ingredient.id),
+      ),
+    ).resolves.toEqual({ stock: 2, movements: 1, audits: 1, outbox: 1 });
+  });
+
   it('replays the committed receipt when the first caller loses the response', async () => {
-    const fixture = await seedTenant(prismaControl, 'lost-response');
+    const fixture = await seedTenant(
+      prismaControl,
+      contextControl,
+      'lost-response',
+    );
     tenantIds.add(fixture.tenantId);
     const key = `kernel-${randomUUID()}`;
     let handlerInvocations = 0;
@@ -261,7 +475,11 @@ describe('transactional idempotency kernel database contract', () => {
   });
 
   it('returns 409 for different items with the same total and creates no second effect', async () => {
-    const fixture = await seedTenant(prismaControl, 'fingerprint');
+    const fixture = await seedTenant(
+      prismaControl,
+      contextControl,
+      'fingerprint',
+    );
     tenantIds.add(fixture.tenantId);
     const key = `kernel-${randomUUID()}`;
     const execute = (request: unknown) =>
@@ -314,7 +532,7 @@ describe('transactional idempotency kernel database contract', () => {
   });
 
   it('rolls back effect and outbox, persists FAILED_RETRYABLE, then completes attempt 2', async () => {
-    const fixture = await seedTenant(prismaControl, 'rollback');
+    const fixture = await seedTenant(prismaControl, contextControl, 'rollback');
     tenantIds.add(fixture.tenantId);
     const key = `kernel-${randomUUID()}`;
     const request = { operation: 'rollback-proof' };
@@ -412,7 +630,7 @@ describe('transactional idempotency kernel database contract', () => {
   });
 
   it('reclaims an expired IN_PROGRESS journal with a new fencing owner', async () => {
-    const fixture = await seedTenant(prismaControl, 'expired');
+    const fixture = await seedTenant(prismaControl, contextControl, 'expired');
     tenantIds.add(fixture.tenantId);
     const key = `kernel-${randomUUID()}`;
     const scope = 'proof.expired';
@@ -520,23 +738,74 @@ async function createProofEffects(
   });
 }
 
-async function seedTenant(prisma: PrismaService, slug: string) {
+function buildStockService(prisma: PrismaService) {
+  const config = configService(process.env.DATABASE_URL ?? '');
+  return new StockService(
+    prisma,
+    new AuditLogService(prisma),
+    new RealtimeService(prisma),
+    {
+      ensureBranchSettings: jest.fn().mockResolvedValue({
+        allowNegativeStock: false,
+      }),
+    } as never,
+    undefined,
+    new DomainEventsService(prisma, config),
+  );
+}
+
+async function stockProof(
+  prisma: PrismaService,
+  fixture: { tenantId: string; branchId: string },
+  ingredientId: string,
+) {
+  const [ingredient, movements, audits, outbox] = await Promise.all([
+    prisma.ingredient.findUniqueOrThrow({
+      where: { id: ingredientId },
+      select: { currentStock: true },
+    }),
+    prisma.stockMovement.count({
+      where: { tenantId: fixture.tenantId, ingredientId },
+    }),
+    prisma.auditLog.count({
+      where: { tenantId: fixture.tenantId, action: 'stock.manual_in' },
+    }),
+    prisma.outboxEvent.count({
+      where: { tenantId: fixture.tenantId, eventType: 'stock.manual_in' },
+    }),
+  ]);
+  return { stock: Number(ingredient.currentStock), movements, audits, outbox };
+}
+
+async function seedTenant(
+  prisma: PrismaService,
+  context: TenantContextService,
+  slug: string,
+) {
   const tenantId = randomUUID();
   const branchId = randomUUID();
-  await prisma.tenant.create({
-    data: {
-      id: tenantId,
-      name: `Idempotency kernel ${slug}`,
-      slug: `idempotency-${slug}-${randomUUID()}`,
-      branches: {
-        create: {
-          id: branchId,
-          name: 'Principal',
-          slug: `idempotency-branch-${randomUUID()}`,
-        },
-      },
+  await context.runWithSystemScope(
+    {
+      name: 'test-fixture',
+      owner: 'TenantIsolationTestHarness',
+      reason: 'Criar tenant no banco descartável IDEM-02',
     },
-  });
+    () =>
+      prisma.tenant.create({
+        data: {
+          id: tenantId,
+          name: `Idempotency kernel ${slug}`,
+          slug: `idempotency-${slug}-${randomUUID()}`,
+          branches: {
+            create: {
+              id: branchId,
+              name: 'Principal',
+              slug: `idempotency-branch-${randomUUID()}`,
+            },
+          },
+        },
+      }),
+  );
   return { tenantId, branchId };
 }
 

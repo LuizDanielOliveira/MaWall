@@ -1164,6 +1164,30 @@ export class BillsService {
     );
   }
 
+  /**
+   * Entrada usada pelo kernel IDEM-02. O `commandId` já é a linha versionada do
+   * journal criada e bloqueada na transação ambiente; o pagamento mantém seu
+   * FK histórico para que conciliação e investigação apontem ao mesmo comando.
+   */
+  async registerPaymentWithinCommand(
+    user: JwtPayload,
+    billId: string,
+    dto: RegisterPaymentDto,
+    commandId: string,
+    idempotencyKey: unknown,
+  ) {
+    const branchId = this.getBranchId(user);
+    const key = requireIdempotencyKey(idempotencyKey);
+    return this.registerPaymentInternal(
+      user,
+      billId,
+      dto,
+      branchId,
+      commandId,
+      key,
+    );
+  }
+
   private async recoverRegisteredPayment(
     user: JwtPayload,
     billId: string,

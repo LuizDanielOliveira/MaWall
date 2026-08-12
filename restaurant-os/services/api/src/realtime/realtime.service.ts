@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { Namespace } from 'socket.io';
+import { PrismaService } from '../database/prisma.service';
 
 type RealtimeContext = {
   tenantId?: string;
@@ -17,6 +18,8 @@ export class RealtimeService {
     'bar.ticket.ready',
   ]);
   private namespace: Namespace | null = null;
+
+  constructor(@Optional() private readonly prisma?: PrismaService) {}
 
   bindNamespace(namespace: Namespace) {
     this.namespace = namespace;
@@ -196,10 +199,19 @@ export class RealtimeService {
     event: string,
     data: unknown,
     context: RealtimeContext = {},
+    afterCommit = false,
   ) {
     if (!this.namespace) return;
     const targetRooms = [...new Set(rooms)].filter(Boolean);
     if (targetRooms.length === 0) return;
+    if (
+      !afterCommit &&
+      this.prisma?.deferAfterCommitIfActive(() =>
+        this.emitToRooms(targetRooms, event, data, context, true),
+      )
+    ) {
+      return;
+    }
 
     this.namespace
       .to(targetRooms)

@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
+  Optional,
   Param,
   Post,
   Query,
@@ -12,6 +14,9 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { runCriticalBranchCommand } from '../domain-events/critical-command';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { CashMovementAuthorityGuard } from './cash-movement-authority.guard';
 import { CashRegistersService } from './cash-registers.service';
 import { CashWalletService } from './cash-wallet.service';
@@ -26,6 +31,13 @@ import { CreateCashMovementDto } from './dto/create-cash-movement.dto';
 import { IgnorePaymentsDto } from './dto/ignore-payments.dto';
 import { LinkPaymentsDto } from './dto/link-payments.dto';
 import { OpenCashRegisterDto } from './dto/open-cash-register.dto';
+
+const CASH_IDEMPOTENCY = {
+  open: { scope: 'cash-register.open' },
+  movement: { scope: 'cash-register.movement.create' },
+  close: { scope: 'cash-register.close' },
+  reopen: { scope: 'cash-register.reopen' },
+} as const;
 
 /**
  * SEGREGAÇÃO DE FUNÇÃO NA GAVETA (P0-06, item 10).
@@ -42,6 +54,7 @@ export class CashRegistersController {
   constructor(
     private readonly cashRegistersService: CashRegistersService,
     private readonly cashWalletService: CashWalletService,
+    @Optional() private readonly idempotency?: IdempotencyService,
   ) {}
 
   @RequirePermissions('cash_register.view')
@@ -124,9 +137,20 @@ export class CashRegistersController {
   }
 
   @RequirePermissions('cash_register.manage')
+  @RequireIdempotency(CASH_IDEMPOTENCY.open)
   @Post('open')
-  open(@CurrentUser() user: JwtPayload, @Body() dto: OpenCashRegisterDto) {
-    return this.cashRegistersService.open(user, dto);
+  open(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: OpenCashRegisterDto,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...CASH_IDEMPOTENCY.open,
+      key,
+      request: dto,
+      resourceType: 'CashRegister',
+      handler: () => this.cashRegistersService.open(user, dto),
+    });
   }
 
   @RequirePermissions('cash_register.manage')
@@ -174,28 +198,58 @@ export class CashRegistersController {
    */
   @RequirePermissions('cash_register.view')
   @UseGuards(CashMovementAuthorityGuard)
+  @RequireIdempotency(CASH_IDEMPOTENCY.movement)
   @Post(':id/movements')
   createMovement(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: CreateCashMovementDto,
+    @Headers('idempotency-key') key?: string,
   ) {
-    return this.cashRegistersService.createMovement(user, id, dto);
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...CASH_IDEMPOTENCY.movement,
+      key,
+      request: { cashRegisterId: id, ...dto },
+      resourceType: 'CashRegister',
+      resourceId: id,
+      handler: () => this.cashRegistersService.createMovement(user, id, dto),
+    });
   }
 
   @RequirePermissions('cash_register.manage')
+  @RequireIdempotency(CASH_IDEMPOTENCY.close)
   @Post(':id/close')
   close(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: CloseCashRegisterDto,
+    @Headers('idempotency-key') key?: string,
   ) {
-    return this.cashRegistersService.close(user, id, dto);
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...CASH_IDEMPOTENCY.close,
+      key,
+      request: { cashRegisterId: id, ...dto },
+      resourceType: 'CashRegister',
+      resourceId: id,
+      handler: () => this.cashRegistersService.close(user, id, dto),
+    });
   }
 
   @RequirePermissions('cash_register.manage')
+  @RequireIdempotency(CASH_IDEMPOTENCY.reopen)
   @Post(':id/reopen')
-  reopen(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.cashRegistersService.reopen(user, id);
+  reopen(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...CASH_IDEMPOTENCY.reopen,
+      key,
+      request: { cashRegisterId: id },
+      resourceType: 'CashRegister',
+      resourceId: id,
+      handler: () => this.cashRegistersService.reopen(user, id),
+    });
   }
 }

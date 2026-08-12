@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Optional,
   Param,
   Patch,
@@ -16,6 +17,9 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { runCriticalBranchCommand } from '../domain-events/critical-command';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import {
   isCursorRequest,
   OpaqueCursorCodec,
@@ -34,6 +38,25 @@ import { OrderStateQueryService } from './order-state.query';
 import { DirectOrderService } from './direct-order.service';
 import { OrderChannel } from '@prisma/client';
 
+const ORDER_IDEMPOTENCY = {
+  createDirect: {
+    scope: 'order.direct.create',
+    unorderedArrayPaths: ['/items'],
+  },
+  create: { scope: 'order.create' },
+  addItem: {
+    scope: 'order.item.add',
+    unorderedArrayPaths: ['/modifiers'],
+  },
+  updateItem: {
+    scope: 'order.item.update',
+    unorderedArrayPaths: ['/modifiers'],
+  },
+  cancelItem: { scope: 'order.item.cancel' },
+  send: { scope: 'order.send' },
+  cancel: { scope: 'order.cancel' },
+} as const;
+
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('orders')
 export class OrdersController {
@@ -42,6 +65,7 @@ export class OrdersController {
     private readonly orderStateQuery: OrderStateQueryService,
     private readonly directOrders: DirectOrderService,
     @Optional() private readonly cursors?: OpaqueCursorCodec,
+    @Optional() private readonly idempotency?: IdempotencyService,
   ) {}
 
   // Diagnóstico do spine: consistência do read model (OrderStateView) vs a
@@ -190,10 +214,12 @@ export class OrdersController {
   }
 
   @RequirePermissions('order.create')
+  @RequireIdempotency(ORDER_IDEMPOTENCY.createDirect)
   @Post('direct')
   createDirect(
     @CurrentUser() user: JwtPayload,
     @Body() dto: CreateDirectOrderDto,
+    @Headers('idempotency-key') key?: string,
   ) {
     if (
       dto.channel !== OrderChannel.COUNTER &&
@@ -203,71 +229,135 @@ export class OrdersController {
         'Use mesa para consumo local ou o fluxo de delivery para entrega.',
       );
     }
-    return this.directOrders.create(user, {
-      channel: dto.channel,
-      customerName: dto.customerName,
-      customerPhone: dto.customerPhone,
-      fulfillmentNote: dto.fulfillmentNote,
-      items: dto.items,
+    const channel = dto.channel;
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...ORDER_IDEMPOTENCY.createDirect,
+      key,
+      request: dto,
+      resourceType: 'Order',
+      handler: () =>
+        this.directOrders.create(user, {
+          channel,
+          customerName: dto.customerName,
+          customerPhone: dto.customerPhone,
+          fulfillmentNote: dto.fulfillmentNote,
+          items: dto.items,
+        }),
     });
   }
 
   @RequirePermissions('order.create')
+  @RequireIdempotency(ORDER_IDEMPOTENCY.create)
   @Post()
-  create(@CurrentUser() user: JwtPayload, @Body() dto: CreateOrderDto) {
-    return this.ordersService.create(user, dto);
+  create(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: CreateOrderDto,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...ORDER_IDEMPOTENCY.create,
+      key,
+      request: dto,
+      resourceType: 'Order',
+      handler: () => this.ordersService.create(user, dto),
+    });
   }
 
   @RequirePermissions('order.item.add')
+  @RequireIdempotency(ORDER_IDEMPOTENCY.addItem)
   @Post(':id/items')
   addItem(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: AddOrderItemDto,
+    @Headers('idempotency-key') key?: string,
   ) {
-    return this.ordersService.addItem(user, id, dto);
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...ORDER_IDEMPOTENCY.addItem,
+      key,
+      request: { orderId: id, ...dto },
+      resourceType: 'Order',
+      resourceId: id,
+      handler: () => this.ordersService.addItem(user, id, dto),
+    });
   }
 
   @RequirePermissions('order.item.add')
+  @RequireIdempotency(ORDER_IDEMPOTENCY.updateItem)
   @Patch(':id/items/:itemId')
   updateItem(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Param('itemId') itemId: string,
     @Body() dto: UpdateOrderItemDto,
+    @Headers('idempotency-key') key?: string,
   ) {
-    return this.ordersService.updateItem(user, id, itemId, dto);
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...ORDER_IDEMPOTENCY.updateItem,
+      key,
+      request: { orderId: id, itemId, ...dto },
+      resourceType: 'Order',
+      resourceId: id,
+      handler: () => this.ordersService.updateItem(user, id, itemId, dto),
+    });
   }
 
   @RequirePermissions('order.item.cancel')
+  @RequireIdempotency(ORDER_IDEMPOTENCY.cancelItem)
   @Patch(':id/items/:itemId/cancel')
   cancelItem(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Param('itemId') itemId: string,
     @Body() dto: CancelOrderItemDto,
+    @Headers('idempotency-key') key?: string,
   ) {
-    return this.ordersService.cancelItem(user, id, itemId, dto);
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...ORDER_IDEMPOTENCY.cancelItem,
+      key,
+      request: { orderId: id, itemId, ...dto },
+      resourceType: 'Order',
+      resourceId: id,
+      handler: () => this.ordersService.cancelItem(user, id, itemId, dto),
+    });
   }
 
   @RequirePermissions('order.send_to_kitchen')
+  @RequireIdempotency(ORDER_IDEMPOTENCY.send)
   @Patch(':id/send')
   send(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: SendOrderDto,
+    @Headers('idempotency-key') key?: string,
   ) {
-    return this.ordersService.send(user, id, dto);
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...ORDER_IDEMPOTENCY.send,
+      key,
+      request: { orderId: id, ...dto },
+      resourceType: 'Order',
+      resourceId: id,
+      handler: () => this.ordersService.send(user, id, dto),
+    });
   }
 
   @RequirePermissions('order.item.cancel')
+  @RequireIdempotency(ORDER_IDEMPOTENCY.cancel)
   @Patch(':id/cancel')
   cancel(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: CancelOrderDto,
+    @Headers('idempotency-key') key?: string,
   ) {
-    return this.ordersService.cancel(user, id, dto);
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...ORDER_IDEMPOTENCY.cancel,
+      key,
+      request: { orderId: id, ...dto },
+      resourceType: 'Order',
+      resourceId: id,
+      handler: () => this.ordersService.cancel(user, id, dto),
+    });
   }
 
   private cursorCodec() {

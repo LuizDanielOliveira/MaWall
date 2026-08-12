@@ -5,9 +5,11 @@ import {
   Controller,
   Get,
   Header,
+  Headers,
   HttpCode,
   Ip,
   NotFoundException,
+  Optional,
   Param,
   Post,
   Res,
@@ -23,6 +25,9 @@ import {
 import type { Response } from 'express';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
 import { PrismaService } from '../database/prisma.service';
+import { runCriticalPublicCommand } from '../domain-events/critical-command';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { CurrentStore } from './decorators/current-store.decorator';
 import {
@@ -44,6 +49,14 @@ import {
   QuoteQuotaService,
 } from './quote-quota.service';
 import { ITEM_NOTE_MAX, sanitizeText } from './sanitize';
+
+const PUBLIC_ORDER_IDEMPOTENCY = {
+  create: {
+    scope: 'public-order.create',
+    unorderedArrayPaths: ['/items', '/items/*/modifiers'],
+  },
+  cancel: { scope: 'public-order.cancel' },
+} as const;
 
 /**
  * A fronteira externa do storefront. Sete rotas, todas declaradas em
@@ -82,6 +95,7 @@ export class PublicStoreController {
      * so.
      */
     private readonly inbox: PublicOrderInboxService,
+    @Optional() private readonly idempotency?: IdempotencyService,
   ) {}
 
   /** Cabeçalho da loja: nome, marca, tempo de preparo, aviso. */
@@ -415,7 +429,7 @@ export class PublicStoreController {
    * porque CGNAT compartilha endereço e um /64 IPv6 se troca à vontade.
    */
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
-  @SkipHttpIdempotency()
+  @RequireIdempotency(PUBLIC_ORDER_IDEMPOTENCY.create)
   @Header('Cache-Control', 'no-store')
   @HttpCode(202)
   @Post('s/:storeSlug/orders')
@@ -423,8 +437,15 @@ export class PublicStoreController {
     @CurrentStore() store: ResolvedStore,
     @Body() dto: CreatePublicOrderDto,
     @Ip() ip: string,
+    @Headers('idempotency-key') key?: string,
   ) {
-    return this.orders.create(store, dto, ip);
+    return runCriticalPublicCommand(this.idempotency, store, {
+      ...PUBLIC_ORDER_IDEMPOTENCY.create,
+      key,
+      request: dto,
+      resourceType: 'PublicOrderTicket',
+      handler: () => this.orders.create(store, dto, ip),
+    });
   }
 
   /**
@@ -633,20 +654,25 @@ export class PublicStoreController {
       'pelo teto agregado por filial publicOrderHourlyCap. Devolve so o status.',
   )
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
-  @SkipHttpIdempotency()
+  @RequireIdempotency(PUBLIC_ORDER_IDEMPOTENCY.cancel)
   @Header('Cache-Control', 'no-store')
   @HttpCode(200)
   @Post('s/:storeSlug/t/:trackingToken/cancel')
   cancel(
     @CurrentStore() store: ResolvedStore,
     @Param('trackingToken') trackingToken: string,
+    @Headers('idempotency-key') key?: string,
   ) {
     // O hash é feito AQUI e o serviço recebe só ele: importar
     // `hashTrackingToken` lá dentro fecharia um ciclo de módulos
     // (`public-order.service` → inbox → `public-order.service`).
-    return this.inbox.cancelarPeloCliente(
-      store,
-      hashTrackingToken(trackingToken),
-    );
+    const trackingTokenHash = hashTrackingToken(trackingToken);
+    return runCriticalPublicCommand(this.idempotency, store, {
+      ...PUBLIC_ORDER_IDEMPOTENCY.cancel,
+      key,
+      request: { trackingTokenHash },
+      resourceType: 'PublicOrderTicket',
+      handler: () => this.inbox.cancelarPeloCliente(store, trackingTokenHash),
+    });
   }
 }
