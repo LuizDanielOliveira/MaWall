@@ -36,13 +36,19 @@ const REDIS_LOCAL_HOSTS = new Set([
   '[::1]',
   'redis',
 ]);
-const PHASE_TIMEOUT_MS = 20_000;
-const COMMAND_TIMEOUT_MS = 45_000;
+// Production rejects sub-30s public-order scans. Keep the proof on the real
+// production cadence and give one full scan plus process startup enough time.
+const PHASE_TIMEOUT_MS = 45_000;
+const COMMAND_TIMEOUT_MS = 90_000;
 const PROCESS_LOG_LIMIT = 64 * 1024;
 
 const runId = randomUUID().replaceAll('-', '');
-const schema = `mawall_test_jobs_${runId.slice(0, 20)}`;
+const disposableDatabase = `mawall_test_jobs_${runId.slice(0, 20)}`;
+const databaseSchema = 'public';
 const queuePrefix = `mawall-process-proof-${runId.slice(0, 20)}`;
+const canaryTenantId = `job01-tenant-${runId}`;
+const canaryBranchId = `job01-branch-${runId}`;
+const canaryTicketId = `job01-ticket-${runId}`;
 const baseDatabaseUrl = requiredUrl('TEST_DATABASE_URL', [
   'postgres:',
   'postgresql:',
@@ -56,11 +62,13 @@ const adminDatabaseUrl = new URL(baseDatabaseUrl);
 adminDatabaseUrl.searchParams.delete('schema');
 adminDatabaseUrl.searchParams.delete('options');
 const isolatedDatabaseUrl = new URL(adminDatabaseUrl);
-isolatedDatabaseUrl.searchParams.set('schema', schema);
+isolatedDatabaseUrl.pathname = `/${disposableDatabase}`;
+isolatedDatabaseUrl.searchParams.set('schema', databaseSchema);
 const redisConnection = bullMqConnection(redisUrl);
 
-let schemaCreated = false;
+let databaseCreated = false;
 let adminClient;
+let testClient;
 let redisClient;
 const queues = new Map();
 const queueEvents = new Map();
@@ -76,11 +84,11 @@ try {
     'PostgreSQL connection',
   );
   await withTimeout(
-    adminClient.query(`CREATE SCHEMA "${schema}"`),
+    adminClient.query(`CREATE DATABASE "${disposableDatabase}"`),
     PHASE_TIMEOUT_MS,
-    'temporary schema creation',
+    'temporary database creation',
   );
-  schemaCreated = true;
+  databaseCreated = true;
 
   redisClient = new Redis(redisUrl.toString(), {
     connectTimeout: 2_000,
@@ -107,6 +115,18 @@ try {
     childEnvironment,
     COMMAND_TIMEOUT_MS,
   );
+  testClient = new Client({ connectionString: isolatedDatabaseUrl.toString() });
+  await withTimeout(
+    testClient.connect(),
+    PHASE_TIMEOUT_MS,
+    'temporary database connection',
+  );
+  await seedExpiredPublicOrderCanary(testClient, databaseSchema, {
+    tenantId: canaryTenantId,
+    branchId: canaryBranchId,
+    ticketId: canaryTicketId,
+    runId,
+  });
 
   for (const [lane, queueName] of Object.entries(LANE_QUEUE_NAMES)) {
     queues.set(
@@ -192,6 +212,11 @@ try {
     PHASE_TIMEOUT_MS,
   );
   const producerStatus = await waitForProducer(apiPort, apiProcess);
+  const expiredTicket = await waitForExpiredPublicOrderCanary(
+    testClient,
+    databaseSchema,
+    canaryTicketId,
+  );
   const completed = await withTimeout(
     completedJob,
     PHASE_TIMEOUT_MS,
@@ -250,7 +275,12 @@ try {
   }
 
   const sinapseSlotBase = Date.now() + 60_000;
-  await seedPhantomLease(adminClient, schema, 'sinapse.pattern.refresh', 3_000);
+  await seedPhantomLease(
+    testClient,
+    databaseSchema,
+    'sinapse.pattern.refresh',
+    3_000,
+  );
   const pattern = await enqueueRecoveredManualCycle(
     analyticsQueue,
     analyticsEvents,
@@ -311,7 +341,7 @@ try {
     );
   }
 
-  const watermarks = await readCompletedWatermarks(adminClient, schema, [
+  const watermarks = await readCompletedWatermarks(testClient, databaseSchema, [
     ['sinapse.pattern.refresh', pattern.scheduledAt],
     ['sinapse.outcome.evaluate', outcome.scheduledAt],
     ['sinapse.consolidation.run', consolidation.scheduledAt],
@@ -351,6 +381,11 @@ try {
         lane: 'outbound',
         job: outbound.name,
         result: outbound.returnvalue,
+      },
+      functionalCanary: {
+        publicOrderTicketId: canaryTicketId,
+        publicOrderTicketStatus: expiredTicket.status,
+        publicOrderReviewedAt: expiredTicket.reviewedAt,
       },
     }),
   );
@@ -412,18 +447,38 @@ try {
     }
   }
 
-  if (schemaCreated && adminClient) {
+  if (testClient) {
     try {
       await withTimeout(
-        adminClient.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`),
-        PHASE_TIMEOUT_MS,
-        'temporary schema cleanup',
+        testClient.end(),
+        5_000,
+        'temporary database client cleanup',
       );
     } catch (error) {
       proofSucceeded = false;
       process.exitCode = 1;
       console.error(
-        `[background-jobs-proof] Schema cleanup failed: ${error instanceof Error ? error.message : String(error)}`,
+        `[background-jobs-proof] Temporary database client cleanup failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  if (databaseCreated && adminClient) {
+    try {
+      if (!/^mawall_test_jobs_[a-f0-9]{20}$/.test(disposableDatabase)) {
+        throw new Error('Unsafe temporary database name');
+      }
+      await withTimeout(
+        adminClient.query(
+          `DROP DATABASE IF EXISTS "${disposableDatabase}" WITH (FORCE)`,
+        ),
+        PHASE_TIMEOUT_MS,
+        'temporary database cleanup',
+      );
+    } catch (error) {
+      proofSucceeded = false;
+      process.exitCode = 1;
+      console.error(
+        `[background-jobs-proof] Database cleanup failed: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
@@ -493,15 +548,91 @@ function assertBuildExists() {
   }
 }
 
+async function seedExpiredPublicOrderCanary(
+  client,
+  databaseSchema,
+  { tenantId, branchId, ticketId, runId: seedRunId },
+) {
+  await client.query(
+    `INSERT INTO "${databaseSchema}"."Tenant"
+      ("id", "name", "slug", "updatedAt")
+     VALUES ($1, 'JOB-01 canary', $2, CURRENT_TIMESTAMP)`,
+    [tenantId, `job01-${seedRunId}`],
+  );
+  await client.query(
+    `INSERT INTO "${databaseSchema}"."Branch"
+      ("id", "tenantId", "name", "slug", "updatedAt")
+     VALUES ($1, $2, 'JOB-01 canary', 'job01', CURRENT_TIMESTAMP)`,
+    [branchId, tenantId],
+  );
+  await client.query(
+    `INSERT INTO "${databaseSchema}"."PublicOrderTicket" (
+      "id", "tenantId", "branchId", "clientRequestId",
+      "trackingTokenHash", "status", "channel", "customerName",
+      "customerPhone", "paymentIntent", "itemsSnapshot", "subtotalCents",
+      "totalCents", "menuEtag", "expiresAt", "sourceIpHash", "updatedAt"
+    ) VALUES (
+      $1, $2, $3, $4, $5, 'PENDING_REVIEW', 'TAKEAWAY', 'Canary JOB-01',
+      '5511999999999', 'CASH_ON_DELIVERY', '[]'::jsonb, 100, 100,
+      'job01-etag', CURRENT_TIMESTAMP - INTERVAL '1 minute', $6,
+      CURRENT_TIMESTAMP
+    )`,
+    [
+      ticketId,
+      tenantId,
+      branchId,
+      `job01-request-${seedRunId}`,
+      seedRunId.repeat(2),
+      seedRunId.repeat(2),
+    ],
+  );
+}
+
+async function waitForExpiredPublicOrderCanary(
+  client,
+  databaseSchema,
+  ticketId,
+) {
+  return withTimeout(
+    (async () => {
+      for (;;) {
+        const result = await client.query(
+          `SELECT "status", "reviewedAt"
+             FROM "${databaseSchema}"."PublicOrderTicket"
+            WHERE "id" = $1`,
+          [ticketId],
+        );
+        const ticket = result.rows[0];
+        if (ticket?.status === 'EXPIRED' && ticket.reviewedAt) {
+          return {
+            status: ticket.status,
+            reviewedAt: new Date(ticket.reviewedAt).toISOString(),
+          };
+        }
+        await delay(100);
+      }
+    })(),
+    PHASE_TIMEOUT_MS,
+    'public-order expiration functional canary',
+  );
+}
+
 function processEnvironment(databaseUrl, redis) {
-  return {
+  const environment = {
     ...process.env,
     NODE_ENV: 'production',
+    TENANT_GUARD_MODE: 'enforce',
     DATABASE_URL: databaseUrl.toString(),
     DATABASE_POOL_SIZE: '8',
     REDIS_URL: redis.toString(),
+    // ConfigModule also loads services/api/.env. Explicit matching legacy
+    // coordinates keep that file from reintroducing a different endpoint into
+    // this isolated proof while exercising the URL + host/port parity path.
+    REDIS_HOST: redis.hostname,
+    REDIS_PORT: redis.port || '6379',
     BACKGROUND_JOBS_MODE: 'queue',
     BACKGROUND_JOBS_ROLE: 'api',
+    FLEET_PROCESS_ROLE: 'api',
     BACKGROUND_JOBS_TOPOLOGY: 'lanes',
     BACKGROUND_JOBS_WORKER_LANES: '',
     BACKGROUND_JOBS_DRAIN_LEGACY: 'false',
@@ -519,6 +650,8 @@ function processEnvironment(databaseUrl, redis) {
     PROJECTIONS_SCHEDULER_ENABLED: 'false',
     DEADLINE_MONITOR_ENABLED: 'true',
     DEADLINE_MONITOR_INTERVAL_MS: '500',
+    PUBLIC_ORDER_EXPIRY_ENABLED: 'true',
+    PUBLIC_ORDER_EXPIRY_INTERVAL_MS: '30000',
     REALTIME_REDIS_ADAPTER_ENABLED: 'true',
     REALTIME_REDIS_EMITTER_ENABLED: 'true',
     OUTBOX_RELAY_ENABLED: 'false',
@@ -545,6 +678,7 @@ function processEnvironment(databaseUrl, redis) {
     MAPBOX_TOKEN: '',
     SUPER_ADMIN_EMAILS: '',
   };
+  return environment;
 }
 
 function bullMqConnection(url) {
@@ -712,11 +846,14 @@ async function waitForWorkerReady(port, state, profile) {
           if (
             response.ok &&
             status.status === 'ready' &&
-            status.component === 'background-worker'
+            status.component === `worker-${profile}` &&
+            status.role === profile
           ) {
             return {
               port,
               status: status.status,
+              component: status.component,
+              role: status.role,
               queue: LANE_QUEUE_NAMES[profile],
             };
           }

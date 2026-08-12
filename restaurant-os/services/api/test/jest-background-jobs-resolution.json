@@ -3,7 +3,8 @@
   "rootDir": "../src",
   "testEnvironment": "node",
   "testMatch": [
-    "<rootDir>/background-jobs/background-dead-letter-resolution.redis.integration.spec.ts"
+    "<rootDir>/background-jobs/background-dead-letter-resolution.redis.integration.spec.ts",
+    "<rootDir>/rate-limit/redis-throttler.redis.integration.spec.ts"
   ],
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"

@@ -58,6 +58,8 @@ describe('background jobs operational validation', () => {
     expect(parsed.BACKGROUND_JOBS_REDRIVE_ENABLED).toBe('false');
     expect(parsed.BACKGROUND_JOBS_DISCARD_ENABLED).toBe('false');
     expect(parsed.BACKGROUND_JOBS_CONCURRENCY).toBe(3);
+    expect(parsed.FLEET_PROCESS_ROLE).toBeUndefined();
+    expect(parsed.BACKGROUND_JOBS_STARTUP_TIMEOUT_MS).toBe(10_000);
     expect(parsed.BACKGROUND_JOBS_TOPOLOGY).toBe('legacy');
     expect(parsed.BACKGROUND_JOBS_WORKER_LANES).toBe('');
     expect(parsed.WORKER_HEALTH_ENABLED).toBe('false');
@@ -70,6 +72,49 @@ describe('background jobs operational validation', () => {
     expect(parsed.INITIATIVE_MONITOR_ENABLED).toBe('auto');
     expect(parsed.INITIATIVE_ROLLOUT_ENABLED).toBe('false');
     expect(parsed.CONSOLIDATION_MONITOR_ENABLED).toBe('auto');
+  });
+
+  it('preserva somente roles canonicas da frota', () => {
+    expect(
+      validateEnv({ ...base, FLEET_PROCESS_ROLE: 'critical' }),
+    ).toMatchObject({ FLEET_PROCESS_ROLE: 'critical' });
+    expect(() =>
+      validateEnv({ ...base, FLEET_PROCESS_ROLE: 'worker-critical' }),
+    ).toThrow('FLEET_PROCESS_ROLE');
+  });
+
+  it('exige timeout de startup positivo e valida o par host/port do Redis', () => {
+    expect(() =>
+      validateEnv({ ...base, BACKGROUND_JOBS_STARTUP_TIMEOUT_MS: 0 }),
+    ).toThrow('BACKGROUND_JOBS_STARTUP_TIMEOUT_MS');
+    expect(() =>
+      validateEnv({ ...base, REDIS_HOST: 'redis.internal' }),
+    ).toThrow('REDIS_HOST e REDIS_PORT');
+
+    const parsed = validateEnv({
+      ...base,
+      REDIS_HOST: 'redis.internal',
+      REDIS_PORT: 6380,
+    });
+    expect(parsed.REDIS_HOST).toBe('redis.internal');
+    expect(parsed.REDIS_PORT).toBe(6380);
+
+    expect(
+      validateEnv({
+        ...base,
+        REDIS_URL: 'redis://redis.internal:6380',
+        REDIS_HOST: 'REDIS.internal',
+        REDIS_PORT: 6380,
+      }).REDIS_URL,
+    ).toBe('redis://redis.internal:6380');
+    expect(() =>
+      validateEnv({
+        ...base,
+        REDIS_URL: 'redis://redis-a.internal:6380',
+        REDIS_HOST: 'redis-b.internal',
+        REDIS_PORT: 6380,
+      }),
+    ).toThrow('divergem');
   });
 
   it('exige TTL de heartbeat maior que o intervalo', () => {

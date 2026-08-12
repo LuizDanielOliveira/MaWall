@@ -1,6 +1,10 @@
 import { isIP } from 'node:net';
 
 import { envSchema, type Env } from './env.schema';
+import {
+  RedisConfigurationError,
+  resolveRedisConnection,
+} from './redis-connection';
 import { releaseCapabilityIssues } from './release-capabilities';
 
 export type ProductionDeployProfile = 'api' | 'worker' | 'consumer';
@@ -113,6 +117,18 @@ export function checkProductionDeploy(
         );
         continue;
       }
+      if (
+        name === 'REDIS_URL' ||
+        name === 'REDIS_HOST' ||
+        name === 'REDIS_PORT'
+      ) {
+        addIssue(issues, 'REDIS_ENDPOINT_INVALID', name);
+        continue;
+      }
+      if (name === 'FLEET_PROCESS_ROLE') {
+        addIssue(issues, 'FLEET_PROCESS_ROLE_INVALID', 'FLEET_PROCESS_ROLE');
+        continue;
+      }
       const aiIssueCode = AI_SCHEMA_ISSUE_CODES[name];
       if (aiIssueCode) {
         addIssue(issues, aiIssueCode, name);
@@ -141,6 +157,8 @@ export function checkProductionDeploy(
   checkObservability(parsed.data, profile, issues);
   checkKafkaAndOutbox(parsed.data, issues);
   checkKafkaConsumer(environment, profile, issues);
+  checkPagSeguroIdempotency(environment, issues);
+  checkProviderIdempotency(environment, issues);
   checkPausedAutonomy(parsed.data, issues);
   checkSinapseQueueCapacity(parsed.data, issues);
   checkReleaseIdentity(environment, issues);
@@ -171,6 +189,35 @@ function checkPausedAutonomy(env: Env, issues: ProductionDeployIssue[]) {
   }
   if (env.INITIATIVE_ROLLOUT_ENABLED === 'true') {
     addIssue(issues, 'INITIATIVE_ROLLOUT_PAUSED', 'INITIATIVE_ROLLOUT_ENABLED');
+  }
+}
+
+/**
+ * Os quatro comandos PagSeguro continuam CANONICAL_DEFAULT_OFF: o receipt HTTP
+ * generico nao pode envolver chamada externa e compensacao. Enquanto nao
+ * existir intent/receipt especializado, fornecer a credencial seria ativar uma
+ * capacidade que o contrato de idempotencia deliberadamente recusa.
+ */
+function checkPagSeguroIdempotency(
+  environment: Record<string, unknown>,
+  issues: ProductionDeployIssue[],
+) {
+  if (text(environment.PAGSEGURO_TOKEN)) {
+    addIssue(issues, 'PAGSEGURO_IDEMPOTENCY_REQUIRED', 'PAGSEGURO_TOKEN');
+  }
+}
+
+/** Escritas diretas em providers tambem aguardam journal/receipt duravel. */
+function checkProviderIdempotency(
+  environment: Record<string, unknown>,
+  issues: ProductionDeployIssue[],
+) {
+  if (environment.INTEGRATION_WRITES_ENABLED === 'true') {
+    addIssue(
+      issues,
+      'PROVIDER_IDEMPOTENCY_REQUIRED',
+      'INTEGRATION_WRITES_ENABLED',
+    );
   }
 }
 
@@ -283,6 +330,7 @@ function checkProfile(
   issues: ProductionDeployIssue[],
 ) {
   if (profile === 'api') {
+    checkFleetProcessRole(env, 'api', issues);
     if (env.BACKGROUND_JOBS_ROLE !== 'api') {
       addIssue(issues, 'DEPLOY_PROFILE_ROLE_INVALID', 'BACKGROUND_JOBS_ROLE');
     }
@@ -302,6 +350,9 @@ function checkProfile(
   if (env.WORKER_HEALTH_ENABLED !== 'true') {
     addIssue(issues, 'WORKER_HEALTH_REQUIRED', 'WORKER_HEALTH_ENABLED');
   }
+  if (profile === 'consumer') {
+    checkFleetProcessRole(env, 'kafka', issues);
+  }
   if (profile === 'worker') {
     if (env.BACKGROUND_JOBS_TOPOLOGY !== 'lanes') {
       addIssue(
@@ -314,6 +365,16 @@ function checkProfile(
       .map((lane) => lane.trim())
       .filter(Boolean);
     if (
+      lanes.length === 1 &&
+      ['critical', 'outbound', 'analytics'].includes(lanes[0] ?? '')
+    ) {
+      checkFleetProcessRole(
+        env,
+        lanes[0] as 'critical' | 'outbound' | 'analytics',
+        issues,
+      );
+    }
+    if (
       lanes.length !== 1 ||
       !['critical', 'outbound', 'analytics'].includes(lanes[0] ?? '')
     ) {
@@ -323,6 +384,16 @@ function checkProfile(
         'BACKGROUND_JOBS_WORKER_LANES',
       );
     }
+  }
+}
+
+function checkFleetProcessRole(
+  env: Env,
+  expected: NonNullable<Env['FLEET_PROCESS_ROLE']>,
+  issues: ProductionDeployIssue[],
+) {
+  if (env.FLEET_PROCESS_ROLE !== expected) {
+    addIssue(issues, 'FLEET_PROCESS_ROLE_INVALID', 'FLEET_PROCESS_ROLE');
   }
 }
 
@@ -397,13 +468,29 @@ function checkKafkaConsumer(
 }
 
 function checkRedis(env: Env, issues: ProductionDeployIssue[]) {
-  const redisUrl = env.REDIS_URL?.trim() ?? '';
-  if (!redisUrl) {
-    addIssue(issues, 'REDIS_URL_REQUIRED', 'REDIS_URL');
+  let endpoint: ReturnType<typeof resolveRedisConnection>;
+  try {
+    endpoint = resolveRedisConnection({
+      get: <T = unknown>(key: string) => env[key as keyof Env] as T | undefined,
+    });
+  } catch (error) {
+    const name =
+      error instanceof RedisConfigurationError
+        ? redisIssueName(error.code)
+        : 'REDIS_URL';
+    addIssue(issues, 'REDIS_ENDPOINT_INVALID', name);
     return;
   }
-  if (!isRemoteRedisUrl(redisUrl)) {
-    addIssue(issues, 'REDIS_URL_NOT_REMOTE', 'REDIS_URL');
+  if (!endpoint) {
+    addIssue(issues, 'REDIS_ENDPOINT_REQUIRED', 'REDIS_URL');
+    return;
+  }
+  if (!isRemoteRedisHost(endpoint.host)) {
+    addIssue(
+      issues,
+      'REDIS_ENDPOINT_NOT_REMOTE',
+      endpoint.source === 'url' ? 'REDIS_URL' : 'REDIS_HOST',
+    );
   }
 }
 
@@ -465,22 +552,7 @@ function text(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function isRemoteRedisUrl(value: string) {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-
-  if ((url.protocol !== 'redis:' && url.protocol !== 'rediss:') || !url.host) {
-    return false;
-  }
-
-  const hostname = url.hostname
-    .toLowerCase()
-    .replace(/^\[|\]$/g, '')
-    .replace(/\.$/, '');
+function isRemoteRedisHost(hostname: string) {
   if (LOCAL_HOSTNAMES.has(hostname) || hostname.endsWith('.localhost')) {
     return false;
   }
@@ -490,6 +562,17 @@ function isRemoteRedisUrl(value: string) {
   }
 
   return true;
+}
+
+function redisIssueName(code: RedisConfigurationError['code']) {
+  switch (code) {
+    case 'REDIS_URL_INVALID':
+      return 'REDIS_URL';
+    case 'REDIS_PORT_INVALID':
+      return 'REDIS_PORT';
+    default:
+      return 'REDIS_HOST';
+  }
 }
 
 function addIssue(issues: ProductionDeployIssue[], code: string, name: string) {

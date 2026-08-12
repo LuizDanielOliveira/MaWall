@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import {
+  RedisConfigurationError,
+  resolveRedisConnection,
+} from './redis-connection';
+import {
   DEFAULT_OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS,
   MAX_OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS,
   MIN_OUTBOX_DATABASE_STATEMENT_TIMEOUT_MS,
@@ -281,15 +285,18 @@ export const envSchema = z
 
     DATABASE_URL: z.string().min(1, 'DATABASE_URL é obrigatória'),
 
-    REDIS_URL: z.string().optional(),
-    REDIS_HOST: z.string().default('localhost'),
-    REDIS_PORT: z.coerce.number().default(6379),
+    REDIS_URL: z.string().trim().optional(),
+    REDIS_HOST: z.string().trim().min(1).optional(),
+    REDIS_PORT: z.coerce.number().int().min(1).max(65_535).optional(),
     BACKGROUND_JOBS_MODE: z
       .enum(['auto', 'queue', 'inline', 'off'])
       .default('auto'),
     BACKGROUND_JOBS_ROLE: z
       .enum(['auto', 'api', 'worker', 'all'])
       .default('auto'),
+    FLEET_PROCESS_ROLE: z
+      .enum(['api', 'critical', 'outbound', 'analytics', 'kafka'])
+      .optional(),
     BACKGROUND_JOBS_TOPOLOGY: z.enum(['legacy', 'lanes']).default('legacy'),
     BACKGROUND_JOBS_WORKER_LANES: z
       .string()
@@ -335,6 +342,12 @@ export const envSchema = z
       .min(30_000)
       .max(15 * 60_000)
       .default(120_000),
+    BACKGROUND_JOBS_STARTUP_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(60_000)
+      .default(10_000),
     BACKGROUND_JOBS_LEASE_TIMEOUT_MS: z.coerce
       .number()
       .int()
@@ -933,6 +946,22 @@ export const envSchema = z
       .default('UNVERIFIED'),
   })
   .superRefine((env, ctx) => {
+    try {
+      resolveRedisConnection({
+        get: <T = unknown>(key: string) =>
+          env[key as keyof typeof env] as T | undefined,
+      });
+    } catch (error) {
+      if (error instanceof RedisConfigurationError) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [redisIssuePath(error.code)],
+          message: error.message,
+        });
+      } else {
+        throw error;
+      }
+    }
     if (
       env.AI_PROVIDER !== 'deterministic' &&
       env.AI_DAILY_COST_CAP_CENTS <= 0
@@ -1538,6 +1567,17 @@ export const envSchema = z
   });
 
 export type Env = z.infer<typeof envSchema>;
+
+function redisIssuePath(code: RedisConfigurationError['code']) {
+  switch (code) {
+    case 'REDIS_URL_INVALID':
+      return 'REDIS_URL';
+    case 'REDIS_PORT_INVALID':
+      return 'REDIS_PORT';
+    default:
+      return 'REDIS_HOST';
+  }
+}
 
 export function validateEnv(config: Record<string, unknown>) {
   const parsed = envSchema.safeParse(config);

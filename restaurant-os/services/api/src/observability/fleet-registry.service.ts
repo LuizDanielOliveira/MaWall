@@ -5,21 +5,42 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import Redis from 'ioredis';
+import type Redis from 'ioredis';
 import { randomUUID } from 'node:crypto';
 import {
   computeConfigFingerprint,
   resolveBuildIdentity,
 } from '../config/build-identity';
+import { RedisConnectionFactory } from '../config/redis-connection';
+import { safeErrorDescriptor, type SafeErrorDescriptor } from './safe-log';
 import {
   FLEET_KEY_PATTERN,
+  FLEET_PROCESS_ROLES,
   type FleetMember,
+  type FleetProcessRole,
   HEARTBEAT_INTERVAL_MS,
   MEMBER_TTL_SECONDS,
   fleetMemberKey,
   parseFleetMember,
   serializeFleetMember,
 } from './fleet-registry';
+
+const FLEET_OPERATION_TIMEOUT_MS = 2_000;
+
+class FleetRegistryTimeoutError extends Error {
+  readonly code = 'FLEET_REGISTRY_TIMEOUT';
+
+  constructor() {
+    super('Fleet registry operation timed out.');
+    this.name = 'FleetRegistryTimeoutError';
+  }
+}
+
+export type FleetRegistrySnapshot = {
+  configured: boolean;
+  members: FleetMember[];
+  error: SafeErrorDescriptor | null;
+};
 
 /**
  * O lado com efeito colateral do registro de frota: cada processo escreve quem
@@ -51,23 +72,22 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
   private connecting: Promise<void> | null = null;
 
   constructor(private readonly config: ConfigService) {
-    const redisUrl = this.config.get<string>('REDIS_URL', '');
     this.component = resolveComponent(process.env);
     // Uma instancia por PROCESSO, nao por deploy: duas replicas do mesmo worker
     // precisam aparecer como duas linhas, senao a segunda sobrescreveria a
     // primeira e a frota pareceria menor do que e.
     this.instance =
       process.env.RAILWAY_REPLICA_ID?.trim() || randomUUID().slice(0, 8);
-    this.redis = redisUrl
-      ? new Redis(redisUrl, {
-          lazyConnect: true,
-          maxRetriesPerRequest: 1,
-          // Sem fila offline: uma batida atrasada nao vale nada, e enfileirar
-          // batidas faria o processo acumular escrita morta enquanto o Redis
-          // esta fora.
-          enableOfflineQueue: false,
-        })
-      : null;
+    this.redis = new RedisConnectionFactory(this.config).createClient({
+      lazyConnect: true,
+      connectTimeout: FLEET_OPERATION_TIMEOUT_MS,
+      commandTimeout: FLEET_OPERATION_TIMEOUT_MS,
+      maxRetriesPerRequest: 1,
+      // Sem fila offline: uma batida atrasada nao vale nada, e enfileirar
+      // batidas faria o processo acumular escrita morta enquanto o Redis
+      // esta fora.
+      enableOfflineQueue: false,
+    });
   }
 
   async onModuleInit() {
@@ -87,12 +107,14 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
     try {
       // Saida limpa apaga a propria linha: esperar o TTL faria a frota parecer
       // ter um membro a mais durante ate 90s depois de um shutdown ordenado.
-      await this.redis.del(fleetMemberKey(this.component, this.instance));
+      await this.withOperationDeadline(() =>
+        this.redis!.del(fleetMemberKey(this.component, this.instance)),
+      );
     } catch {
       // O TTL resolve. Falhar aqui atrasaria o shutdown por nada.
     }
     try {
-      await this.redis.quit();
+      await this.withOperationDeadline(() => this.redis!.quit());
     } catch {
       this.redis.disconnect();
     }
@@ -118,6 +140,7 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
     });
     return {
       component: this.component,
+      role: resolveFleetRole(process.env),
       instance: this.instance,
       commit: identity.commit,
       commitSource: identity.commitSource,
@@ -137,37 +160,35 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
    * sonda usa essa diferenca para nao acusar frota vazia num ambiente que nunca
    * teve Redis.
    */
-  async readFleet(): Promise<{
-    configured: boolean;
-    members: FleetMember[];
-    error: string | null;
-  }> {
+  async readFleet(): Promise<FleetRegistrySnapshot> {
     if (!this.redis) {
       return { configured: false, members: [], error: null };
     }
     try {
-      await this.connected();
-      const keys = await this.scanKeys();
-      if (keys.length === 0) {
-        return { configured: true, members: [], error: null };
-      }
-      const raw = await this.redis.mget(keys);
-      const members: FleetMember[] = [];
-      for (const value of raw) {
-        const member = parseFleetMember(value);
-        if (member) members.push(member);
-      }
-      members.sort((left, right) =>
-        `${left.component}:${left.instance}`.localeCompare(
-          `${right.component}:${right.instance}`,
-        ),
-      );
-      return { configured: true, members, error: null };
+      return await this.withOperationDeadline(async () => {
+        await this.connected();
+        const keys = await this.scanKeys();
+        if (keys.length === 0) {
+          return { configured: true, members: [], error: null };
+        }
+        const raw = await this.redis!.mget(keys);
+        const members: FleetMember[] = [];
+        for (const value of raw) {
+          const member = parseFleetMember(value);
+          if (member) members.push(member);
+        }
+        members.sort((left, right) =>
+          `${left.component}:${left.instance}`.localeCompare(
+            `${right.component}:${right.instance}`,
+          ),
+        );
+        return { configured: true, members, error: null };
+      });
     } catch (error) {
       return {
         configured: true,
         members: [],
-        error: error instanceof Error ? error.message : String(error),
+        error: safeErrorDescriptor(error),
       };
     }
   }
@@ -175,19 +196,24 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
   private async announce() {
     if (!this.redis) return;
     try {
-      await this.connected();
-      await this.redis.set(
-        fleetMemberKey(this.component, this.instance),
-        serializeFleetMember(this.describeSelf()),
-        'EX',
-        MEMBER_TTL_SECONDS,
-      );
+      await this.withOperationDeadline(async () => {
+        await this.connected();
+        await this.redis!.set(
+          fleetMemberKey(this.component, this.instance),
+          serializeFleetMember(this.describeSelf()),
+          'EX',
+          MEMBER_TTL_SECONDS,
+        );
+      });
     } catch (error) {
       // Nivel debug: um Redis piscando nao pode encher o log de um worker cujo
       // trabalho real nao depende disto. A ausencia ja aparece, alto, no lugar
       // certo — no veredito da sonda.
       this.logger.debug(
-        `Registro de frota nao escrito: ${error instanceof Error ? error.message : String(error)}`,
+        JSON.stringify({
+          event: 'fleet_registry_heartbeat_failed',
+          ...safeErrorDescriptor(error),
+        }),
       );
     }
   }
@@ -224,11 +250,69 @@ export class FleetRegistryService implements OnModuleInit, OnModuleDestroy {
     // Mesma forma do `quote-quota.store.ts`: uma unica conexao para todos os
     // chamadores, e a falha limpa a promessa para que a proxima tentativa
     // reconecte em vez de herdar o erro para sempre.
-    this.connecting ??= this.redis.connect().catch((error: unknown) => {
+    this.connecting ??= this.openConnection().finally(() => {
       this.connecting = null;
-      throw error;
     });
     await this.connecting;
+  }
+
+  private async openConnection(): Promise<void> {
+    if (!this.redis || this.redis.status === 'ready') return;
+    if (this.redis.status === 'wait' || this.redis.status === 'end') {
+      await this.redis.connect();
+      return;
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      const redis = this.redis!;
+      let timer: NodeJS.Timeout | undefined;
+      const cleanup = () => {
+        if (timer) clearTimeout(timer);
+        redis.off('ready', onReady);
+        redis.off('error', onError);
+        redis.off('end', onEnd);
+      };
+      const onReady = () => {
+        cleanup();
+        resolve();
+      };
+      const onError = (error: unknown) => {
+        cleanup();
+        reject(error);
+      };
+      const onEnd = () => {
+        cleanup();
+        reject(new Error('Fleet registry Redis connection ended.'));
+      };
+      redis.once('ready', onReady);
+      redis.once('error', onError);
+      redis.once('end', onEnd);
+      timer = setTimeout(() => {
+        cleanup();
+        reject(new FleetRegistryTimeoutError());
+      }, FLEET_OPERATION_TIMEOUT_MS);
+      timer.unref?.();
+    });
+  }
+
+  private async withOperationDeadline<T>(
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([
+        operation(),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(
+            () => reject(new FleetRegistryTimeoutError()),
+            FLEET_OPERATION_TIMEOUT_MS,
+          );
+          timer.unref?.();
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 }
 
@@ -261,4 +345,32 @@ export function resolveComponent(environment: NodeJS.ProcessEnv): string {
   // vez de "worker-") deixa o problema visivel no elenco em vez de produzir um
   // componente com nome quebrado.
   return lanes ? `worker-${lanes}` : 'worker';
+}
+
+/** Papel operacional pequeno e estavel usado por health, fleet e alertas. */
+export function resolveFleetRole(
+  environment: NodeJS.ProcessEnv,
+): FleetProcessRole {
+  const declared = environment.FLEET_PROCESS_ROLE?.trim();
+  if (declared) {
+    if (FLEET_PROCESS_ROLES.includes(declared as FleetProcessRole)) {
+      return declared as FleetProcessRole;
+    }
+    throw new Error(
+      `FLEET_PROCESS_ROLE invalido: esperado ${FLEET_PROCESS_ROLES.join(', ')}`,
+    );
+  }
+  const component = resolveComponent(environment);
+  switch (component) {
+    case 'worker-critical':
+      return 'critical';
+    case 'worker-outbound':
+      return 'outbound';
+    case 'worker-analytics':
+      return 'analytics';
+    case 'kafka-consumer':
+      return 'kafka';
+    default:
+      return 'api';
+  }
 }

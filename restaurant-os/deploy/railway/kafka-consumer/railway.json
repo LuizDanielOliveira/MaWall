@@ -18,9 +18,9 @@
   },
   "deploy": {
     "preDeployCommand": [
-      "corepack enable && BACKGROUND_JOBS_ROLE=worker BACKGROUND_JOBS_MODE=off KAFKA_CONSUMER_ENABLED=true REALTIME_REDIS_EMITTER_ENABLED=true WORKER_HEALTH_ENABLED=true pnpm --filter api deploy:preflight:consumer && pnpm --filter api db:preflight:onda2c:wait && pnpm --filter api db:preflight:onda3:wait"
+      "corepack enable && export FLEET_PROCESS_ROLE=kafka BACKGROUND_JOBS_ROLE=worker BACKGROUND_JOBS_MODE=off KAFKA_CONSUMER_ENABLED=true REALTIME_REDIS_EMITTER_ENABLED=true WORKER_HEALTH_ENABLED=true && pnpm --filter api deploy:preflight:consumer && pnpm --filter api db:preflight:onda2c:wait && pnpm --filter api db:preflight:onda3:wait"
     ],
-    "startCommand": "corepack enable && BACKGROUND_JOBS_ROLE=worker BACKGROUND_JOBS_MODE=off KAFKA_CONSUMER_ENABLED=true REALTIME_REDIS_EMITTER_ENABLED=true WORKER_HEALTH_ENABLED=true pnpm --filter api deploy:preflight:consumer && pnpm --filter api db:preflight:onda2c:strict && pnpm --filter api db:preflight:onda3:strict && pnpm --filter api start:worker:kafka-consumer",
+    "startCommand": "corepack enable && export FLEET_PROCESS_ROLE=kafka BACKGROUND_JOBS_ROLE=worker BACKGROUND_JOBS_MODE=off KAFKA_CONSUMER_ENABLED=true REALTIME_REDIS_EMITTER_ENABLED=true WORKER_HEALTH_ENABLED=true && pnpm --filter api deploy:preflight:consumer && pnpm --filter api db:preflight:onda2c:strict && pnpm --filter api db:preflight:onda3:strict && pnpm --filter api start:worker:kafka-consumer",
     "healthcheckPath": "/health/ready",
     "healthcheckTimeout": 180,
     "restartPolicyType": "ON_FAILURE",

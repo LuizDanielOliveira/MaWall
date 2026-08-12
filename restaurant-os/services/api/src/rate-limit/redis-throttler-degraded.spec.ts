@@ -26,7 +26,9 @@ describe('degradacao do throttler por IP vira metrica', () => {
   function build() {
     const metrics = new MetricsService();
     const config = {
-      get: jest.fn().mockReturnValue('redis://127.0.0.1:6379'),
+      get: jest.fn((key: string) =>
+        key === 'REDIS_URL' ? 'redis://127.0.0.1:6379' : undefined,
+      ),
     } as unknown as ConfigService;
     const storage = new RedisThrottlerStorage(config, metrics);
 
@@ -109,6 +111,35 @@ describe('degradacao do throttler por IP vira metrica', () => {
       'restaurant_os_rate_limit_degraded_total 3',
     );
 
+    await storage.close();
+  });
+
+  it('nunca ecoa endpoint ou credencial recebidos no erro do Redis', async () => {
+    const sentinel = 'redis://user:DO_NOT_LOG@redis.internal:6379';
+    const warn = jest.spyOn(Logger.prototype, 'warn');
+    const { storage } = build();
+    (
+      storage as unknown as {
+        redis: {
+          status: string;
+          connect(): Promise<void>;
+          quit(): Promise<void>;
+          disconnect(): void;
+        };
+      }
+    ).redis = {
+      status: 'wait',
+      connect: () => Promise.reject(new Error(`ECONNREFUSED ${sentinel}`)),
+      quit: () => Promise.resolve(),
+      disconnect: () => undefined,
+    };
+
+    await storage.increment('8.8.8.8', 600_000, 5, 0, 'default');
+
+    const serialized = JSON.stringify(warn.mock.calls);
+    expect(serialized).toContain('errorFingerprint');
+    expect(serialized).not.toContain(sentinel);
+    expect(serialized).not.toContain('DO_NOT_LOG');
     await storage.close();
   });
 });

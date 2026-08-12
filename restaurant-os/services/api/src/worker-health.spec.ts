@@ -1,6 +1,7 @@
 import { BackgroundJobsService } from './background-jobs/background-jobs.service';
 import { KafkaInboxConsumerService } from './domain-events/kafka-inbox-consumer.service';
 import { RedisRealtimeEffectPublisher } from './domain-events/redis-realtime-effect.publisher';
+import { PrismaService } from './database/prisma.service';
 import {
   startWorkerHealthServer,
   workerReadiness,
@@ -16,7 +17,7 @@ describe('workerReadiness', () => {
         realtimeReady: true,
         backgroundReady: false,
       }),
-    ).toBe(true);
+    ).toMatchObject({ ready: true });
     expect(
       workerReadiness({
         kafkaProfile: true,
@@ -24,7 +25,7 @@ describe('workerReadiness', () => {
         realtimeReady: false,
         backgroundReady: true,
       }),
-    ).toBe(false);
+    ).toMatchObject({ ready: false });
     expect(
       workerReadiness({
         kafkaProfile: true,
@@ -32,7 +33,7 @@ describe('workerReadiness', () => {
         realtimeReady: true,
         backgroundReady: true,
       }),
-    ).toBe(false);
+    ).toMatchObject({ ready: false });
   });
 
   it('uses BullMQ readiness for lane workers', () => {
@@ -43,7 +44,38 @@ describe('workerReadiness', () => {
         realtimeReady: false,
         backgroundReady: true,
       }),
-    ).toBe(true);
+    ).toMatchObject({ ready: true });
+  });
+
+  it('devolve checks causais para o profile Kafka', () => {
+    expect(
+      workerReadiness({
+        kafkaProfile: true,
+        kafkaState: 'up',
+        realtimeReady: false,
+        backgroundReady: false,
+      }),
+    ).toEqual({
+      ready: false,
+      checks: {
+        kafka: 'up',
+        redisRealtime: 'down',
+      },
+    });
+  });
+
+  it('devolve o check BullMQ causal para cada worker de lane', () => {
+    expect(
+      workerReadiness({
+        kafkaProfile: false,
+        kafkaState: 'disabled',
+        realtimeReady: false,
+        backgroundReady: false,
+      }),
+    ).toEqual({
+      ready: false,
+      checks: { backgroundJobs: 'down' },
+    });
   });
 });
 
@@ -62,11 +94,36 @@ describe('GET /health/version do worker', () => {
     handle = null;
   });
 
-  function fakeApplication() {
+  function fakeApplication(
+    options: {
+      backgroundReady?: boolean;
+      kafkaState?: 'disabled' | 'connecting' | 'up' | 'down' | 'closing';
+      realtimeReady?: boolean;
+      databaseReady?: boolean;
+    } = {},
+  ) {
     const services = new Map<unknown, unknown>([
-      [BackgroundJobsService, { status: () => ({ ready: true }) }],
-      [KafkaInboxConsumerService, { status: () => ({ state: 'disabled' }) }],
-      [RedisRealtimeEffectPublisher, { isReady: () => false }],
+      [
+        BackgroundJobsService,
+        { status: () => ({ ready: options.backgroundReady ?? true }) },
+      ],
+      [
+        KafkaInboxConsumerService,
+        { status: () => ({ state: options.kafkaState ?? 'disabled' }) },
+      ],
+      [
+        RedisRealtimeEffectPublisher,
+        { isReady: () => options.realtimeReady ?? false },
+      ],
+      [
+        PrismaService,
+        {
+          probeReadiness: () =>
+            options.databaseReady === false
+              ? Promise.reject(new Error('database down'))
+              : Promise.resolve([{ '?column?': 1 }]),
+        },
+      ],
     ]);
     return {
       get<T>(serviceToken: unknown): T {
@@ -75,8 +132,11 @@ describe('GET /health/version do worker', () => {
     };
   }
 
-  async function startServer(environment: NodeJS.ProcessEnv) {
-    handle = await startWorkerHealthServer(fakeApplication(), {
+  async function startServer(
+    environment: NodeJS.ProcessEnv,
+    options: Parameters<typeof fakeApplication>[0] = {},
+  ) {
+    handle = await startWorkerHealthServer(fakeApplication(options), {
       PORT: '0',
       ...environment,
     });
@@ -122,6 +182,7 @@ describe('GET /health/version do worker', () => {
     expect(body.service).toBe('restaurant-os-worker');
     expect(body.component).toBe('worker-critical');
     expect(body.processRole).toBe('worker-critical');
+    expect(body.role).toBe('critical');
     expect(body.commit).toBe(sha);
     expect(body.commitSource).toBe('APP_GIT_SHA');
     expect(body.builtAt).toBe('2026-08-06T12:00:00.000Z');
@@ -141,7 +202,59 @@ describe('GET /health/version do worker', () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as Record<string, unknown>;
     expect(body.component).toBe('kafka-consumer');
+    expect(body.role).toBe('kafka');
     expect(body.commit).toBeNull();
     expect(body.commitSource).toBeNull();
+  });
+
+  it('mantem live process-only, mas devolve 503 causal quando o worker morreu', async () => {
+    const { port } = await startServer(
+      {
+        NODE_ENV: 'production',
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_MODE: 'queue',
+        BACKGROUND_JOBS_WORKER_LANES: 'critical',
+        FLEET_PROCESS_ROLE: 'critical',
+      },
+      { backgroundReady: false },
+    );
+
+    const live = await fetch(`http://127.0.0.1:${port}/health/live`);
+    const ready = await fetch(`http://127.0.0.1:${port}/health/ready`);
+
+    expect(live.status).toBe(200);
+    expect(await live.json()).toEqual({ status: 'live' });
+    expect(ready.status).toBe(503);
+    expect(await ready.json()).toEqual({
+      status: 'not-ready',
+      component: 'worker-critical',
+      role: 'critical',
+      checks: { database: 'up', backgroundJobs: 'down' },
+    });
+  });
+
+  it('mantem live verde e reprova ready quando o DB obrigatorio cai', async () => {
+    const { port } = await startServer(
+      {
+        NODE_ENV: 'production',
+        BACKGROUND_JOBS_ROLE: 'worker',
+        BACKGROUND_JOBS_MODE: 'queue',
+        BACKGROUND_JOBS_WORKER_LANES: 'outbound',
+        FLEET_PROCESS_ROLE: 'outbound',
+      },
+      { backgroundReady: true, databaseReady: false },
+    );
+
+    const live = await fetch(`http://127.0.0.1:${port}/health/live`);
+    const ready = await fetch(`http://127.0.0.1:${port}/health/ready`);
+
+    expect(live.status).toBe(200);
+    expect(ready.status).toBe(503);
+    expect(await ready.json()).toEqual({
+      status: 'not-ready',
+      component: 'worker-outbound',
+      role: 'outbound',
+      checks: { database: 'down', backgroundJobs: 'up' },
+    });
   });
 });

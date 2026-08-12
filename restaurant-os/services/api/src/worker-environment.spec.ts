@@ -22,6 +22,7 @@ describe('worker environment profiles', () => {
         BACKGROUND_JOBS_MODE: 'queue',
         BACKGROUND_JOBS_TOPOLOGY: 'lanes',
         BACKGROUND_JOBS_WORKER_LANES: profile,
+        FLEET_PROCESS_ROLE: profile,
       });
       expect(environment.BACKGROUND_JOBS_CONCURRENCY).toBe(
         profile === 'critical' ? '4' : profile === 'outbound' ? '2' : '1',
@@ -45,6 +46,7 @@ describe('worker environment profiles', () => {
       BACKGROUND_JOBS_MODE: 'off',
       KAFKA_CONSUMER_ENABLED: 'true',
       REALTIME_REDIS_EMITTER_ENABLED: 'true',
+      FLEET_PROCESS_ROLE: 'kafka',
     });
   });
 

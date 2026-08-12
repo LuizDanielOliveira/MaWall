@@ -1,9 +1,18 @@
 import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
+import type { Response } from 'express';
+import type { BackgroundJobsService } from '../background-jobs/background-jobs.service';
 import type { PrismaService } from '../database/prisma.service';
 import type { OutboxObservabilityService } from '../domain-events/outbox-observability.service';
-import type { FleetMember } from '../observability/fleet-registry';
-import type { FleetRegistryService } from '../observability/fleet-registry.service';
+import {
+  FLEET_ROSTER,
+  type FleetMember,
+  type FleetProcessRole,
+} from '../observability/fleet-registry';
+import type {
+  FleetRegistryService,
+  FleetRegistrySnapshot,
+} from '../observability/fleet-registry.service';
 import {
   MetricsService,
   type OutboxReadinessStatus,
@@ -24,12 +33,82 @@ describe('HealthController', () => {
     snapshot: {
       configured: boolean;
       members: FleetMember[];
-      error: string | null;
+      error: FleetRegistrySnapshot['error'];
     } = { configured: false, members: [], error: null },
   ) {
     return {
       readFleet: jest.fn(() => Promise.resolve(snapshot)),
     } as unknown as FleetRegistryService;
+  }
+
+  function backgroundJobsFixture(
+    overrides: Record<string, unknown> = {},
+  ): BackgroundJobsService {
+    const status = {
+      ready: true,
+      mode: 'queue',
+      role: 'api',
+      topology: 'lanes',
+      reason: 'queue-configured',
+      producer: {
+        enabled: true,
+        state: 'up',
+        schedulersSyncedAt: new Date().toISOString(),
+        queues: ['background-critical-v1'],
+      },
+      worker: {
+        enabled: false,
+        state: 'not-applicable',
+        ownedLanes: [],
+        queues: [],
+      },
+      operational: {
+        state: 'up',
+        ready: true,
+        heartbeatAgeSeconds: 2,
+        oldestPendingAgeSeconds: 7,
+        schedulerLagSeconds: {
+          'public-order.expire': 0,
+          'outbox.relay': 3,
+        },
+      },
+      ...overrides,
+    };
+    return {
+      status: jest.fn(() => status),
+    } as unknown as BackgroundJobsService;
+  }
+
+  function responseFixture() {
+    const status = jest.fn();
+    return {
+      response: { status } as unknown as Response,
+      status,
+    };
+  }
+
+  const ROLE_BY_COMPONENT: Record<string, FleetProcessRole> = {
+    api: 'api',
+    'worker-critical': 'critical',
+    'worker-outbound': 'outbound',
+    'worker-analytics': 'analytics',
+    'kafka-consumer': 'kafka',
+  };
+
+  function healthyFleetMembers(now = new Date()): FleetMember[] {
+    return FLEET_ROSTER.map((entry, index) => ({
+      component: entry.component,
+      role: ROLE_BY_COMPONENT[entry.component],
+      instance: `healthy-${index}`,
+      commit: '8dcc130b0f5a4c1e7d2b9a6e3f8c4d1b2a7e5c90',
+      commitSource: 'RAILWAY_GIT_COMMIT_SHA',
+      builtAt: '2026-08-08T22:00:00.000Z',
+      configFingerprint: 'abc123def4567890',
+      migrationHead: '20260811180000_desistencia_do_cliente',
+      schemaFingerprint: 'sha256:1234567890abcdef',
+      startedAt: '2026-08-08T22:30:00.000Z',
+      seenAt: now.toISOString(),
+    }));
   }
 
   function outboxFixture(
@@ -63,8 +142,8 @@ describe('HealthController', () => {
       metrics,
       config,
       outbox.service,
-
       fleetFixture(),
+      backgroundJobsFixture(),
     );
 
     const result = await controller.ready();
@@ -90,8 +169,8 @@ describe('HealthController', () => {
       metrics,
       config,
       outbox.service,
-
       fleetFixture(),
+      backgroundJobsFixture(),
     );
 
     await expect(controller.ready()).rejects.toBeInstanceOf(
@@ -101,6 +180,216 @@ describe('HealthController', () => {
       'restaurant_os_dependency_ready{dependency="database"} 0',
     );
     expect(outbox.refreshNow).not.toHaveBeenCalled();
+  });
+
+  it('mantem a API viva com worker morto: /health e /health/live nao tocam dependencias', () => {
+    const prisma = {
+      probeReadiness: jest.fn(() => {
+        throw new Error('liveness nao pode tocar o banco');
+      }),
+    } as unknown as PrismaService;
+    const fleet = fleetFixture();
+    const jobs = backgroundJobsFixture();
+    const controller = new HealthController(
+      prisma,
+      new MetricsService(),
+      config,
+      outboxFixture().service,
+      fleet,
+      jobs,
+    );
+
+    expect(controller.check()).toMatchObject({ status: 'ok' });
+    expect(controller.live()).toMatchObject({ status: 'ok' });
+    expect(prisma.probeReadiness).not.toHaveBeenCalled();
+    expect(fleet.readFleet).not.toHaveBeenCalled();
+    expect(jobs.status).not.toHaveBeenCalled();
+  });
+
+  it('reprova readiness da API quando o producer de jobs nao esta pronto', async () => {
+    const prisma = {
+      probeReadiness: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+    } as unknown as PrismaService;
+    const metrics = new MetricsService();
+    const scopedConfig = {
+      get: (key: string, fallback: unknown) =>
+        key === 'NODE_ENV' ? 'production' : fallback,
+    } as unknown as ConfigService;
+    const controller = new HealthController(
+      prisma,
+      metrics,
+      scopedConfig,
+      outboxFixture().service,
+      fleetFixture({
+        configured: true,
+        members: healthyFleetMembers(),
+        error: null,
+      }),
+      backgroundJobsFixture({
+        ready: false,
+        producer: { enabled: true, state: 'down' },
+      }),
+    );
+
+    await expect(controller.ready()).rejects.toMatchObject({
+      response: expect.objectContaining({
+        checks: expect.objectContaining({
+          backgroundJobs: expect.objectContaining({ status: 'down' }),
+        }),
+      }),
+    });
+    expect(metrics.renderPrometheus()).toContain(
+      'restaurant_os_dependency_ready{dependency="background_jobs"} 0',
+    );
+  });
+
+  it('reprova readiness e fleet quando jobs estao mode=off', async () => {
+    const prisma = {
+      probeReadiness: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+    } as unknown as PrismaService;
+    const scopedConfig = {
+      get: (key: string, fallback: unknown) =>
+        key === 'NODE_ENV'
+          ? 'production'
+          : key === 'METRICS_TOKEN'
+            ? 'certo'
+            : fallback,
+    } as unknown as ConfigService;
+    const controller = new HealthController(
+      prisma,
+      new MetricsService(),
+      scopedConfig,
+      outboxFixture().service,
+      fleetFixture({
+        configured: true,
+        members: healthyFleetMembers(),
+        error: null,
+      }),
+      backgroundJobsFixture({
+        ready: false,
+        mode: 'off',
+        reason: 'explicitly-disabled',
+        producer: { enabled: false, state: 'not-applicable' },
+      }),
+    );
+    const http = responseFixture();
+
+    await expect(controller.ready()).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    await expect(
+      controller.fleet('Bearer certo', http.response),
+    ).resolves.toMatchObject({
+      ok: false,
+      problems: expect.arrayContaining([
+        expect.objectContaining({ kind: 'jobs-unready' }),
+      ]),
+    });
+    expect(http.status).toHaveBeenCalledWith(503);
+  });
+
+  it('reprova readiness da API quando a frota obrigatoria esta incompleta', async () => {
+    const prisma = {
+      probeReadiness: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+    } as unknown as PrismaService;
+    const metrics = new MetricsService();
+    const scopedConfig = {
+      get: (key: string, fallback: unknown) =>
+        key === 'NODE_ENV' ? 'production' : fallback,
+    } as unknown as ConfigService;
+    const incomplete = healthyFleetMembers().filter(
+      (member) => member.role !== 'critical',
+    );
+    const controller = new HealthController(
+      prisma,
+      metrics,
+      scopedConfig,
+      outboxFixture().service,
+      fleetFixture({ configured: true, members: incomplete, error: null }),
+      backgroundJobsFixture(),
+    );
+
+    await expect(controller.ready()).rejects.toMatchObject({
+      response: expect.objectContaining({
+        checks: expect.objectContaining({
+          fleet: expect.objectContaining({ status: 'down' }),
+        }),
+      }),
+    });
+    expect(metrics.renderPrometheus()).toContain(
+      'restaurant_os_dependency_ready{dependency="fleet"} 0',
+    );
+  });
+
+  it('reprova readiness quando o heartbeat do worker-critical expirou', async () => {
+    const prisma = {
+      probeReadiness: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+    } as unknown as PrismaService;
+    const scopedConfig = {
+      get: (key: string, fallback: unknown) =>
+        key === 'NODE_ENV' ? 'production' : fallback,
+    } as unknown as ConfigService;
+    const stale = healthyFleetMembers();
+    stale[1] = {
+      ...stale[1],
+      seenAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+    };
+    const controller = new HealthController(
+      prisma,
+      new MetricsService(),
+      scopedConfig,
+      outboxFixture().service,
+      fleetFixture({ configured: true, members: stale, error: null }),
+      backgroundJobsFixture(),
+    );
+
+    await expect(controller.ready()).rejects.toMatchObject({
+      response: expect.objectContaining({
+        checks: expect.objectContaining({
+          fleet: expect.objectContaining({
+            status: 'down',
+            problems: expect.arrayContaining([
+              expect.objectContaining({
+                kind: 'stale',
+                component: 'worker-critical',
+              }),
+            ]),
+          }),
+        }),
+      }),
+    });
+  });
+
+  it('aprova readiness de producao somente com DB, jobs e frota saudaveis', async () => {
+    const prisma = {
+      probeReadiness: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
+    } as unknown as PrismaService;
+    const metrics = new MetricsService();
+    const scopedConfig = {
+      get: (key: string, fallback: unknown) =>
+        key === 'NODE_ENV' ? 'production' : fallback,
+    } as unknown as ConfigService;
+    const controller = new HealthController(
+      prisma,
+      metrics,
+      scopedConfig,
+      outboxFixture().service,
+      fleetFixture({
+        configured: true,
+        members: healthyFleetMembers(),
+        error: null,
+      }),
+      backgroundJobsFixture(),
+    );
+
+    await expect(controller.ready()).resolves.toMatchObject({
+      status: 'ok',
+      checks: {
+        database: { status: 'up' },
+        backgroundJobs: { status: 'up' },
+        fleet: { status: 'up' },
+      },
+    });
   });
 
   it('responde 503 enquanto existir publisher em quarentena distribuida', async () => {
@@ -119,8 +408,8 @@ describe('HealthController', () => {
       metrics,
       config,
       outbox.service,
-
       fleetFixture(),
+      backgroundJobsFixture(),
     );
 
     let failure: unknown;
@@ -162,6 +451,7 @@ describe('HealthController', () => {
           scopedConfig,
           outbox.service,
           fleetFixture(),
+          backgroundJobsFixture(),
         ),
         outbox,
       };
@@ -224,6 +514,8 @@ describe('HealthController', () => {
         new MetricsService(),
         scopedConfig,
         outboxFixture().service,
+        fleetFixture(),
+        backgroundJobsFixture(),
       );
     }
 
@@ -360,6 +652,7 @@ describe('HealthController', () => {
 
     const membro = (component: string, commit: string): FleetMember => ({
       component,
+      role: ROLE_BY_COMPONENT[component],
       instance: `i-${component}`,
       commit,
       commitSource: 'RAILWAY_GIT_COMMIT_SHA',
@@ -378,6 +671,7 @@ describe('HealthController', () => {
         members: FleetMember[];
         error: string | null;
       },
+      jobs: BackgroundJobsService = backgroundJobsFixture(),
     ) {
       const prisma = {
         probeReadiness: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
@@ -391,12 +685,13 @@ describe('HealthController', () => {
         scopedConfig,
         outboxFixture().service,
         fleetFixture(snapshot),
+        jobs,
       );
     }
 
     it('em producao sem METRICS_TOKEN a rota SOME, como /health/version', async () => {
       const controller = controllerComFrota(
-        { NODE_ENV: 'production' },
+        { NODE_ENV: 'production', METRICS_TOKEN: 'certo' },
         { configured: true, members: [], error: null },
       );
 
@@ -419,7 +714,7 @@ describe('HealthController', () => {
       });
     });
 
-    it('frota completa no mesmo commit responde ok com o commit truncado', async () => {
+    it('frota completa responde 200 com SHA completo, role, heartbeat, oldest pending e lag', async () => {
       const controller = controllerComFrota(
         { NODE_ENV: 'development' },
         {
@@ -427,17 +722,25 @@ describe('HealthController', () => {
           members: TODOS.map((component) => membro(component, COMMIT)),
           error: null,
         },
+        backgroundJobsFixture(),
       );
+      const http = responseFixture();
 
-      const resposta = await controller.fleet(undefined);
+      const resposta = await controller.fleet('Bearer certo', http.response);
 
+      expect(http.status).toHaveBeenCalledWith(200);
       expect(resposta.ok).toBe(true);
       expect(resposta.commit).toBe(COMMIT);
       expect(resposta.problems).toEqual([]);
       expect(resposta.members).toHaveLength(5);
-      // Truncado na resposta HTTP: o commit inteiro nao acrescenta nada ao
-      // diagnostico e alarga o que viaja por log de terceiro.
       expect(resposta.members[0].commit).toHaveLength(40);
+      expect(resposta.members[0].role).toBe('api');
+      expect(resposta.members[0].heartbeatAgeSeconds).toBeGreaterThanOrEqual(0);
+      expect(resposta.oldestPendingAgeSeconds).toBe(7);
+      expect(resposta.schedulerLagSeconds).toEqual({
+        'public-order.expire': 0,
+        'outbox.relay': 3,
+      });
     });
 
     it('ambiente sem registro nao e frota derivada — a distincao e a resposta', async () => {
@@ -459,13 +762,51 @@ describe('HealthController', () => {
     it('registro ilegivel nunca vira frota vazia silenciosa', async () => {
       const controller = controllerComFrota(
         { NODE_ENV: 'development' },
-        { configured: true, members: [], error: 'ECONNREFUSED 10.0.0.2:6379' },
+        {
+          configured: true,
+          members: [],
+          error: {
+            errorType: 'Error',
+            errorCode: 'ECONNREFUSED',
+            errorFingerprint: 'f'.repeat(64),
+          },
+        },
       );
 
       const resposta = await controller.fleet(undefined);
 
       expect(resposta.ok).toBe(false);
-      expect(resposta.registryError).toContain('ECONNREFUSED');
+      expect(resposta.registryError).toEqual({
+        errorType: 'Error',
+        errorCode: 'ECONNREFUSED',
+        errorFingerprint: 'f'.repeat(64),
+      });
+      expect(JSON.stringify(resposta)).not.toContain('10.0.0.2');
+    });
+
+    it('responde HTTP 503 preservando o diagnostico quando a frota e invalida', async () => {
+      const controller = controllerComFrota(
+        { NODE_ENV: 'development' },
+        {
+          configured: true,
+          members: TODOS.filter(
+            (component) => component !== 'worker-critical',
+          ).map((component) => membro(component, COMMIT)),
+          error: null,
+        },
+      );
+      const http = responseFixture();
+
+      const resposta = await controller.fleet(undefined, http.response);
+
+      expect(http.status).toHaveBeenCalledWith(503);
+      expect(resposta.ok).toBe(false);
+      expect(resposta.problems).toContainEqual(
+        expect.objectContaining({
+          kind: 'missing',
+          component: 'worker-critical',
+        }),
+      );
     });
 
     it('deriva entre processos aparece como problema nomeado', async () => {
@@ -486,6 +827,34 @@ describe('HealthController', () => {
       expect(resposta.ok).toBe(false);
       expect(resposta.commit).toBeNull();
       expect(resposta.commits).toHaveLength(2);
+      expect(resposta.problems).toContainEqual(
+        expect.objectContaining({ kind: 'commit-drift' }),
+      );
+    });
+
+    it('mantem readiness durante rollout, mas fleet 503 ate os SHAs convergirem', async () => {
+      const outro = 'aaaa1111bbbb2222cccc3333dddd4444eeee5555';
+      const controller = controllerComFrota(
+        { NODE_ENV: 'production', METRICS_TOKEN: 'certo' },
+        {
+          configured: true,
+          members: [
+            ...TODOS.map((component) => membro(component, COMMIT)),
+            { ...membro('worker-critical', outro), instance: 'replica-nova' },
+          ],
+          error: null,
+        },
+      );
+      const http = responseFixture();
+
+      await expect(controller.ready()).resolves.toMatchObject({
+        status: 'ok',
+        checks: { fleet: { status: 'up' } },
+      });
+      const resposta = await controller.fleet('Bearer certo', http.response);
+
+      expect(http.status).toHaveBeenCalledWith(503);
+      expect(resposta.ok).toBe(false);
       expect(resposta.problems).toContainEqual(
         expect.objectContaining({ kind: 'commit-drift' }),
       );

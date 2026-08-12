@@ -3,10 +3,13 @@ import {
   Get,
   Headers,
   NotFoundException,
+  Res,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Response } from 'express';
 import { performance } from 'node:perf_hooks';
+import { BackgroundJobsService } from '../background-jobs/background-jobs.service';
 import {
   CONFIG_FINGERPRINT_KEYS,
   computeConfigFingerprint,
@@ -15,8 +18,15 @@ import {
 } from '../config/build-identity';
 import { PrismaService } from '../database/prisma.service';
 import { OutboxObservabilityService } from '../domain-events/outbox-observability.service';
-import { FLEET_ROSTER, fleetVerdict } from '../observability/fleet-registry';
-import { FleetRegistryService } from '../observability/fleet-registry.service';
+import {
+  FLEET_ROSTER,
+  type FleetProblem,
+  fleetVerdict,
+} from '../observability/fleet-registry';
+import {
+  FleetRegistryService,
+  type FleetRegistrySnapshot,
+} from '../observability/fleet-registry.service';
 import { resolveComponent } from '../observability/fleet-registry.service';
 import { resolveReleaseCapabilities } from '../config/release-capabilities';
 import { MetricsService } from '../observability/metrics.service';
@@ -35,6 +45,7 @@ export class HealthController {
     private readonly config: ConfigService,
     private readonly outboxObservability: OutboxObservabilityService,
     private readonly fleetRegistry: FleetRegistryService,
+    private readonly backgroundJobs: BackgroundJobsService,
   ) {}
 
   /** Liveness: responde sem tocar no banco (barato, para load balancers). */
@@ -45,6 +56,12 @@ export class HealthController {
       service: 'restaurant-os-api',
       timestamp: new Date().toISOString(),
     };
+  }
+
+  /** Alias explicito: liveness nunca consulta DB, Redis, filas ou frota. */
+  @Get('live')
+  live() {
+    return this.check();
   }
 
   /** Readiness: confirma a conexão com o banco. */
@@ -72,16 +89,75 @@ export class HealthController {
     const durationMs = performance.now() - startedAt;
     this.metrics.observeDependency('database', true, durationMs / 1000);
 
+    const jobs = this.backgroundJobs.status();
+    const production =
+      this.config.get<string>('NODE_ENV', 'development') === 'production';
+    const backgroundJobsReady = production
+      ? this.apiJobsReady(jobs)
+      : jobs.ready;
+    this.metrics.observeDependency('background_jobs', backgroundJobsReady, 0);
+
+    let fleetCheck: {
+      status: 'up' | 'down' | 'not-required';
+      registryConfigured: boolean;
+      registryError: FleetRegistrySnapshot['error'];
+      problems: FleetProblem[];
+    } = {
+      status: 'not-required',
+      registryConfigured: false,
+      registryError: null,
+      problems: [],
+    };
+    if (production) {
+      const snapshot = await this.fleetRegistry.readFleet();
+      const verdict = fleetVerdict({
+        members: snapshot.members,
+        now: new Date(),
+      });
+      const operationalProblems = verdict.problems.filter((problem) =>
+        this.isOperationalFleetProblem(problem),
+      );
+      const fleetReady =
+        snapshot.configured &&
+        snapshot.error === null &&
+        operationalProblems.length === 0;
+      fleetCheck = {
+        status: fleetReady ? 'up' : 'down',
+        registryConfigured: snapshot.configured,
+        registryError: snapshot.error,
+        problems: operationalProblems,
+      };
+      this.metrics.observeDependency('fleet', fleetReady, 0);
+    }
+
+    const checks = {
+      database: {
+        status: 'up' as const,
+        durationMs: Number(durationMs.toFixed(2)),
+      },
+      backgroundJobs: {
+        status: backgroundJobsReady ? ('up' as const) : ('down' as const),
+        mode: jobs.mode,
+        role: jobs.role,
+        producerState: jobs.producer.state,
+        reason: jobs.reason,
+      },
+      fleet: fleetCheck,
+    };
+
+    if (!backgroundJobsReady || fleetCheck.status === 'down') {
+      throw new ServiceUnavailableException({
+        status: 'error',
+        service: 'restaurant-os-api',
+        checks,
+      });
+    }
+
     return {
       status: 'ok',
       service: 'restaurant-os-api',
       database: 'connected',
-      checks: {
-        database: {
-          status: 'up',
-          durationMs: Number(durationMs.toFixed(2)),
-        },
-      },
+      checks,
       timestamp: new Date().toISOString(),
     };
   }
@@ -173,13 +249,32 @@ export class HealthController {
    * forca ainda: uma unica resposta descreve a topologia inteira do parque.
    */
   @Get('fleet')
-  async fleet(@Headers('authorization') authorization: string | undefined) {
+  async fleet(
+    @Headers('authorization') authorization: string | undefined,
+    @Res({ passthrough: true }) response?: Response,
+  ) {
     this.assertObservabilityAuthorized(authorization);
+    const now = new Date();
     const snapshot = await this.fleetRegistry.readFleet();
     const verdict = fleetVerdict({
       members: snapshot.members,
-      now: new Date(),
+      now,
     });
+    const jobs = this.backgroundJobs.status();
+    const jobsReady = this.apiJobsReady(jobs);
+    const operationalProblems: FleetProblem[] = jobsReady
+      ? []
+      : [
+          {
+            kind: 'jobs-unready',
+            component: 'background-jobs',
+            detail: `pipeline de jobs nao esta pronto: mode=${jobs.mode} reason=${jobs.reason}`,
+          },
+        ];
+    const problems = [...verdict.problems, ...operationalProblems];
+    const ok =
+      snapshot.configured && snapshot.error === null && verdict.ok && jobsReady;
+    response?.status(ok ? 200 : 503);
     return {
       service: 'restaurant-os-api',
       // `registryConfigured: false` nao e falha: e "este ambiente nao tem
@@ -187,7 +282,7 @@ export class HealthController {
       // frota vazia como frota derivada, que e o oposto do diagnostico.
       registryConfigured: snapshot.configured,
       registryError: snapshot.error,
-      ok: snapshot.configured && snapshot.error === null && verdict.ok,
+      ok,
       commit: verdict.commit,
       commits: verdict.commits,
       migrationHeads: verdict.migrationHeads,
@@ -195,6 +290,7 @@ export class HealthController {
       expected: FLEET_ROSTER.map((entry) => entry.component),
       members: verdict.members.map((member) => ({
         component: member.component,
+        role: member.role,
         instance: member.instance,
         commit: member.commit,
         commitSource: member.commitSource,
@@ -204,8 +300,11 @@ export class HealthController {
         schemaFingerprint: member.schemaFingerprint,
         startedAt: member.startedAt,
         seenAt: member.seenAt,
+        heartbeatAgeSeconds: this.heartbeatAgeSeconds(member.seenAt, now),
       })),
-      problems: verdict.problems,
+      oldestPendingAgeSeconds: jobs.operational.oldestPendingAgeSeconds,
+      schedulerLagSeconds: jobs.operational.schedulerLagSeconds,
+      problems,
       timestamp: new Date().toISOString(),
     };
   }
@@ -297,6 +396,32 @@ export class HealthController {
     if (!granted) {
       throw new NotFoundException();
     }
+  }
+
+  private heartbeatAgeSeconds(seenAt: string, now: Date): number | null {
+    const seenAtMs = Date.parse(seenAt);
+    if (!Number.isFinite(seenAtMs)) return null;
+    return Number(Math.max(0, (now.getTime() - seenAtMs) / 1000).toFixed(3));
+  }
+
+  private apiJobsReady(
+    jobs: ReturnType<BackgroundJobsService['status']>,
+  ): boolean {
+    return (
+      jobs.mode === 'queue' &&
+      jobs.role === 'api' &&
+      jobs.producer.enabled &&
+      jobs.producer.state === 'up' &&
+      jobs.ready
+    );
+  }
+
+  private isOperationalFleetProblem(problem: FleetProblem): boolean {
+    return (
+      problem.kind === 'missing' ||
+      problem.kind === 'stale' ||
+      problem.kind === 'role-mismatch'
+    );
   }
 
   private async withTimeout<T>(operation: Promise<T>, timeoutMs: number) {

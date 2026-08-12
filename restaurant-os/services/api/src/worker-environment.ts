@@ -35,12 +35,14 @@ export function configureWorkerProfileFromArguments(
   environment.WORKER_HEALTH_ENABLED ||= 'true';
   environment.OTEL_SERVICE_NAME ||= `restaurant-os-${profile}`;
   if (profile === 'kafka-consumer') {
+    environment.FLEET_PROCESS_ROLE = 'kafka';
     environment.BACKGROUND_JOBS_MODE = 'off';
     environment.KAFKA_CONSUMER_ENABLED = 'true';
     environment.REALTIME_REDIS_EMITTER_ENABLED ||= 'true';
     return profile;
   }
 
+  environment.FLEET_PROCESS_ROLE = profile;
   environment.BACKGROUND_JOBS_MODE = 'queue';
   environment.BACKGROUND_JOBS_TOPOLOGY = 'lanes';
   environment.BACKGROUND_JOBS_WORKER_LANES = profile;

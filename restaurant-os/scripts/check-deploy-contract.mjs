@@ -155,6 +155,16 @@ invariant(
   "API_PREFLIGHT_MISSING",
 );
 invariant(
+  [apiPreDeploy, apiStart].every(
+    (commandText) =>
+      commandText.includes("FLEET_PROCESS_ROLE=api") &&
+      commandText.includes("BACKGROUND_JOBS_ROLE=api") &&
+      commandText.includes("BACKGROUND_JOBS_MODE=queue") &&
+      commandText.includes("BACKGROUND_JOBS_TOPOLOGY=lanes"),
+  ),
+  "API_PROCESS_ROLE_INVALID",
+);
+invariant(
   apiPreDeploy.includes("db:migrate:deploy"),
   "API_MIGRATION_OWNER_MISSING",
 );
@@ -1016,7 +1026,9 @@ function validateWorkerManifest({
     `${prefix}_MUST_NOT_RUN_MIGRATIONS`,
   );
   invariant(
-    preDeploy.includes("BACKGROUND_JOBS_ROLE=worker") &&
+    preDeploy.includes(`FLEET_PROCESS_ROLE=${name}`) &&
+      start.includes(`FLEET_PROCESS_ROLE=${name}`) &&
+      preDeploy.includes("BACKGROUND_JOBS_ROLE=worker") &&
       preDeploy.includes("BACKGROUND_JOBS_MODE=queue") &&
       preDeploy.includes("BACKGROUND_JOBS_TOPOLOGY=lanes") &&
       preDeploy.includes(`BACKGROUND_JOBS_WORKER_LANES=${lane}`) &&
@@ -1071,7 +1083,9 @@ function validateKafkaConsumerManifest(manifest) {
     "CONSUMER_MUST_NOT_RUN_MIGRATIONS",
   );
   invariant(
-    preDeploy.includes("BACKGROUND_JOBS_ROLE=worker") &&
+    preDeploy.includes("FLEET_PROCESS_ROLE=kafka") &&
+      start.includes("FLEET_PROCESS_ROLE=kafka") &&
+      preDeploy.includes("BACKGROUND_JOBS_ROLE=worker") &&
       preDeploy.includes("BACKGROUND_JOBS_MODE=off") &&
       preDeploy.includes("KAFKA_CONSUMER_ENABLED=true") &&
       preDeploy.includes("REALTIME_REDIS_EMITTER_ENABLED=true") &&

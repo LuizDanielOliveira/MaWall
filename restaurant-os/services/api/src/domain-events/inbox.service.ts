@@ -135,6 +135,7 @@ export class InboxService {
             UPDATE "InboxMessage"
             SET "processedAt" = clock_timestamp()
             WHERE "id" = ${receipt.id}
+              AND "tenantId" = ${delivery.event.tenantId}
             RETURNING "processedAt"
           `);
           if (!(completion?.processedAt instanceof Date)) {

@@ -1,3 +1,4 @@
+import { TenantContextService } from '../database/tenant-context.service';
 import {
   assertKafkaRouting,
   buildKafkaValidationDeadLetter,
@@ -190,11 +191,14 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
           : undefined,
       ),
     };
+    const tenantContext = new TenantContextService();
+    const runWithTenant = jest.spyOn(tenantContext, 'runWithTenant');
     const service = new KafkaInboxConsumerService(
       config as never,
       inbox as never,
       attempts as never,
       realtime as never,
+      tenantContext,
     );
     const internals = service as unknown as {
       consumer: { commitOffsets: typeof commitOffsets };
@@ -220,6 +224,8 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
       attempts,
       quarantinePersisted,
       realtime,
+      runWithTenant,
+      tenantContext,
     };
   }
 
@@ -249,8 +255,15 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
   });
 
   it('publica envelope invalido e avanca offset somente depois do DLQ ack', async () => {
-    const { internals, commitOffsets, send, inbox, attempts, realtime } =
-      fixture();
+    const {
+      internals,
+      commitOffsets,
+      send,
+      inbox,
+      attempts,
+      realtime,
+      runWithTenant,
+    } = fixture();
 
     await internals.consume(
       'restaurant.orders.v1',
@@ -276,6 +289,34 @@ describe('KafkaInboxConsumer poison-pill handling', () => {
     expect(inbox.process).not.toHaveBeenCalled();
     expect(attempts.recordFailure).not.toHaveBeenCalled();
     expect(realtime.publishIntegrationInvalidation).not.toHaveBeenCalled();
+    expect(runWithTenant).not.toHaveBeenCalled();
+  });
+
+  it('abre TenantScope somente depois de validar envelope e roteamento', async () => {
+    const { internals, inbox, runWithTenant, tenantContext, commitOffsets } =
+      fixture();
+    inbox.process.mockImplementationOnce(async () => {
+      expect(tenantContext.current()?.scope).toEqual({
+        kind: 'tenant',
+        tenantId: envelope.tenantId,
+      });
+      return { outcome: 'processed' };
+    });
+
+    await internals.consume(
+      'orders.v1',
+      0,
+      validMessage('9'),
+      jest.fn().mockResolvedValue(undefined),
+    );
+
+    expect(runWithTenant).toHaveBeenCalledWith(
+      envelope.tenantId,
+      expect.any(Function),
+    );
+    expect(commitOffsets).toHaveBeenCalledWith([
+      { topic: 'orders.v1', partition: 0, offset: '10' },
+    ]);
   });
 
   it('nunca envia indisponibilidade PostgreSQL ao DLQ nem ao contador', async () => {
@@ -721,6 +762,7 @@ describe('KafkaInboxConsumer lifecycle ordering', () => {
       {} as never,
       {} as never,
       {} as never,
+      new TenantContextService(),
     );
 
     expect(

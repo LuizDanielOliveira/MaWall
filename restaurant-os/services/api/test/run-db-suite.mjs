@@ -123,6 +123,12 @@ const childEnvironment = {
   PATTERN_MONITOR_ENABLED: 'false',
   AUTOPILOT_ENABLED: 'false',
 };
+// O runner escolhe uma unica fonte Redis descartavel. Nao herda o par
+// host/port da maquina do operador: a factory central rejeita, corretamente,
+// fontes divergentes, e um teste hermetico nao pode depender dessa preferencia
+// local.
+delete childEnvironment.REDIS_HOST;
+delete childEnvironment.REDIS_PORT;
 
 let databaseCreated = false;
 let suiteExitCode = 1;
@@ -164,12 +170,12 @@ try {
             `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
             [disposableDatabase],
           );
-          await client.query(
-            `DROP DATABASE IF EXISTS "${disposableDatabase}"`,
-          );
+          await client.query(`DROP DATABASE IF EXISTS "${disposableDatabase}"`);
         }
       });
-      console.log(`[db-test] Dropped disposable database ${disposableDatabase}.`);
+      console.log(
+        `[db-test] Dropped disposable database ${disposableDatabase}.`,
+      );
     } catch (error) {
       suiteExitCode = 1;
       console.error(

@@ -32,6 +32,7 @@ import {
   shouldScheduleOutcomeMonitor,
   shouldSchedulePatternMonitor,
 } from '../config/runtime-flags';
+import { RedisConnectionFactory } from '../config/redis-connection';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { safeErrorDescriptor } from '../observability/safe-log';
 import {
@@ -296,8 +297,11 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     this.ownedLanes = resolveOwnedBackgroundJobLanes(config);
   }
 
-  onModuleInit(): void {
+  async onModuleInit(): Promise<void> {
     if (this.runtime.mode === 'inline') {
+      if (this.productionBackgroundJobsRequired()) {
+        throw new Error('BACKGROUND_JOBS_REDIS_REQUIRED');
+      }
       this.observability.markNotApplicable();
       // A mensagem diz explicitamente que NADA roda. O nome do modo sugere
       // "executa dentro da API", mas este `return` nao agenda produtor nem
@@ -314,6 +318,9 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     }
 
     if (this.runtime.mode === 'off') {
+      if (this.productionBackgroundJobsRequired()) {
+        throw new Error('BACKGROUND_JOBS_REDIS_REQUIRED');
+      }
       this.observability.markNotApplicable();
       this.logger.warn(
         `Background jobs desabilitados reason=${this.runtime.reason}; API permanece disponivel, mas projeções e deadlines nao serao agendados.`,
@@ -321,8 +328,15 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    if (this.runtime.producer) this.startProducer();
-    if (this.runtime.consumer) this.startWorker();
+    try {
+      if (this.runtime.producer) await this.startProducer();
+      if (this.runtime.consumer) await this.startWorker();
+    } catch (error) {
+      if (this.runtime.producer) this.producerState = 'down';
+      if (this.runtime.consumer) this.workerState = 'down';
+      this.reportInfrastructureError('startup', error);
+      throw new Error('BACKGROUND_JOBS_STARTUP_FAILED');
+    }
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -396,7 +410,48 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  private startProducer(): void {
+  /**
+   * Única porta pública para trabalho crítico ad-hoc. O chamador nunca recebe
+   * sucesso se o producer já estiver degradado ou se o Redis cair durante o
+   * `add`: ambos viram o mesmo erro estável e sanitizado.
+   */
+  async enqueueCritical(
+    name: BackgroundJobName,
+    data: BackgroundJobData,
+    options: JobsOptions = {},
+  ): Promise<Job<BackgroundJobData, BackgroundJobResult>> {
+    const definition = BACKGROUND_JOB_DEFINITIONS.find(
+      (candidate) => candidate.name === name,
+    );
+    if (!definition || definition.lane !== BackgroundJobLane.Critical) {
+      throw new ConflictException('Job nao pertence a lane critica');
+    }
+    if (
+      this.runtime.mode !== 'queue' ||
+      !this.runtime.producer ||
+      this.producerState !== 'up' ||
+      !this.criticalProcessingGuaranteed()
+    ) {
+      throw this.enqueueUnavailable(name);
+    }
+    const queueName = queueNameForJob(name, this.topology);
+    const queue = this.producerQueues.get(queueName);
+    if (!queue) {
+      throw this.enqueueUnavailable(name);
+    }
+    try {
+      return await queue.add(name, data, {
+        ...this.jobOptions(definition.priority),
+        ...options,
+      });
+    } catch (error) {
+      this.producerState = 'down';
+      this.reportInfrastructureError(`critical-enqueue:${name}`, error);
+      throw this.enqueueUnavailable(name);
+    }
+  }
+
+  private async startProducer(): Promise<void> {
     this.producerState = 'connecting';
     const queueNames: readonly BackgroundSourceQueueName[] =
       this.topology === 'legacy'
@@ -420,36 +475,31 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
       () => this.schedulersSyncedAt,
     );
 
+    const startups: Promise<unknown>[] = [deadLetterQueue.waitUntilReady()];
     for (const [queueName, producer] of this.producerQueues) {
       producer.on('error', (error) => {
         this.producerState = 'down';
         this.reportInfrastructureError(`producer-queue:${queueName}`, error);
       });
-      void producer.client
-        .then((client) => {
+      startups.push(
+        producer.client.then((client) => {
           client.on('ready', () => this.requestSchedulerSync());
           client.on('close', () => {
             if (!this.closing) this.producerState = 'down';
           });
-        })
-        .catch((error: unknown) =>
-          this.reportInfrastructureError(`producer-client:${queueName}`, error),
-        );
-      void producer
-        .waitUntilReady()
-        .then(() => this.requestSchedulerSync())
-        .catch((error: unknown) =>
-          this.reportInfrastructureError(
-            `producer-startup:${queueName}`,
-            error,
-          ),
-        );
+        }),
+      );
+      startups.push(producer.waitUntilReady());
     }
+    await this.withStartupTimeout(Promise.all(startups), 'producer-connect');
+    await this.withStartupTimeout(this.syncSchedulers(), 'scheduler-sync');
   }
 
-  private startWorker(): void {
+  private async startWorker(): Promise<void> {
     this.workerState = 'connecting';
-    this.ensureDeadLetterQueue();
+    const startupReadiness: Array<Promise<unknown>> = [
+      this.ensureDeadLetterQueue().waitUntilReady(),
+    ];
     const queueNames: BackgroundSourceQueueName[] = [];
     if (this.topology === 'legacy') {
       queueNames.push(BACKGROUND_QUEUE_NAME);
@@ -469,7 +519,9 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     }
 
     for (const queueName of queueNames) {
-      this.ensureFailedJobsQueue(queueName);
+      startupReadiness.push(
+        this.ensureFailedJobsQueue(queueName).waitUntilReady(),
+      );
       const worker = this.createWorker(queueName);
       this.workers.set(queueName, worker);
       this.worker ??= worker;
@@ -508,6 +560,16 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
         this.onJobFailed(job, error, queueName);
       });
     }
+    await this.withStartupTimeout(
+      Promise.all([
+        ...startupReadiness,
+        ...[...this.workers.values()].map((worker) => worker.waitUntilReady()),
+      ]),
+      'worker-connect',
+    );
+    for (const queueName of queueNames) this.readyWorkers.add(queueName);
+    this.workerState = 'up';
+    this.startFailedJobReconciliation();
   }
 
   async listDeadLetters(limit = 50) {
@@ -2299,9 +2361,11 @@ return 0
 
   private requestSchedulerSync(): void {
     if (this.closing || !this.producerQueue || this.schedulerSync) return;
-    this.schedulerSync = this.syncSchedulers().finally(() => {
-      this.schedulerSync = null;
-    });
+    this.schedulerSync = this.syncSchedulers()
+      .catch(() => undefined)
+      .finally(() => {
+        this.schedulerSync = null;
+      });
   }
 
   private async syncSchedulers(): Promise<void> {
@@ -2349,6 +2413,7 @@ return 0
     } catch (error) {
       this.producerState = 'down';
       this.reportInfrastructureError('scheduler-sync', error);
+      throw error;
     }
   }
 
@@ -2775,6 +2840,67 @@ return 0
     }
   }
 
+  private enqueueUnavailable(name: BackgroundJobName) {
+    return new ServiceUnavailableException({
+      status: 'error',
+      code: 'BACKGROUND_JOBS_ENQUEUE_UNAVAILABLE',
+      job: name,
+    });
+  }
+
+  /**
+   * Redis aceitar um `add` prova somente persistencia na fila. Para responder
+   * sucesso tambem precisamos de uma fotografia fresca e saudavel do pipeline
+   * e de ao menos um worker vivo na lane que realmente recebera o job.
+   */
+  private criticalProcessingGuaranteed(): boolean {
+    const operational = this.observability.status();
+    const lane =
+      operational.workerLanes[
+        this.topology === 'legacy' ? 'legacy' : BackgroundJobLane.Critical
+      ];
+    return (
+      operational.ready &&
+      operational.state === 'up' &&
+      lane.required &&
+      lane.activeWorkers > 0
+    );
+  }
+
+  private productionBackgroundJobsRequired(): boolean {
+    return (
+      this.rawConfig('NODE_ENV', 'development') === 'production' &&
+      (this.runtime.reason === 'production-missing-redis' ||
+        this.runtime.reason === 'production-inline-blocked')
+    );
+  }
+
+  private async withStartupTimeout<T>(
+    operation: Promise<T>,
+    phase: string,
+  ): Promise<T> {
+    const configured = Number(
+      this.config.get<number>('BACKGROUND_JOBS_STARTUP_TIMEOUT_MS', 10_000),
+    );
+    const timeoutMs =
+      Number.isFinite(configured) && configured > 0 ? configured : 10_000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        operation,
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`BACKGROUND_JOBS_STARTUP_TIMEOUT:${phase}`)),
+            timeoutMs,
+          );
+          timer.unref?.();
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   private isDeadLetterData(value: unknown): value is DeadLetterJobData {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
       return false;
@@ -2883,35 +3009,11 @@ return 0
   }
 
   private connectionOptions(kind: 'producer' | 'worker'): ConnectionOptions {
-    const redisUrl = this.config.get<string>('REDIS_URL', '').trim();
-    const base = {
+    return new RedisConnectionFactory(this.config).requireConnectionOptions({
       connectTimeout: 2_000,
       maxRetriesPerRequest: kind === 'worker' ? null : 1,
       enableOfflineQueue: kind === 'worker',
-    };
-    if (!redisUrl) {
-      return {
-        ...base,
-        host: this.config.get<string>('REDIS_HOST', 'localhost'),
-        port: this.config.get<number>('REDIS_PORT', 6379),
-      };
-    }
-
-    const parsed = new URL(redisUrl);
-    const database = parsed.pathname.replace(/^\//, '');
-    return {
-      ...base,
-      host: parsed.hostname,
-      port: parsed.port ? Number(parsed.port) : 6379,
-      ...(parsed.username
-        ? { username: decodeURIComponent(parsed.username) }
-        : {}),
-      ...(parsed.password
-        ? { password: decodeURIComponent(parsed.password) }
-        : {}),
-      ...(database ? { db: Number(database) } : {}),
-      ...(parsed.protocol === 'rediss:' ? { tls: {} } : {}),
-    };
+    }) as ConnectionOptions;
   }
 
   private queuePrefix(): string {

@@ -2,7 +2,10 @@ import {
   computeConfigFingerprint,
   resolveBuildIdentity,
 } from './config/build-identity';
-import { resolveComponent } from './observability/fleet-registry.service';
+import {
+  resolveComponent,
+  resolveFleetRole,
+} from './observability/fleet-registry.service';
 import {
   installGracefulShutdown,
   type GracefulShutdownController,
@@ -78,6 +81,7 @@ export async function startWorker(
     logBoot({
       event: 'worker.boot',
       component: resolveComponent(environment),
+      role: resolveFleetRole(environment),
       lanes: environment.BACKGROUND_JOBS_WORKER_LANES || null,
       commit: identity.commit,
       commitSource: identity.commitSource,

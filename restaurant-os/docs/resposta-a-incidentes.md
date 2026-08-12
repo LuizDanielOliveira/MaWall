@@ -276,6 +276,16 @@ Mesmo procedimento de `MaWallApiReadinessFailed`. Confirme que o probe externo
 está alcançando `/api/health/ready`; o gauge interno sozinho não comprova
 disponibilidade contínua.
 
+### MaWallFleetUnhealthy
+
+Trate como SEV1. Consulte `/api/health/fleet` com `METRICS_TOKEN` e preserve o
+diagnóstico antes de reiniciar serviços. `missing`, `stale` e `role-mismatch`
+indicam indisponibilidade operacional; restaure o processo e confirme dois
+heartbeats. Deriva de SHA, schema ou configuração bloqueia promoção, mas não
+autoriza editar o registro Redis nem enfraquecer readiness. Durante rolling
+deploy, aguarde a retirada graciosa ou o TTL de 90 segundos e confirme que todas
+as réplicas convergiram ao SHA completo aprovado.
+
 ### MaWallJobsReadinessFailed
 
 Trate como SEV1 quando fila é obrigatória. Verifique producer, Redis, heartbeat,
@@ -301,11 +311,36 @@ depois de dois ciclos de coleta com
 `restaurant_os_background_jobs_worker_lane_active{lane="<lane>"} >= 1`,
 readiness verde, lag convergente e nenhuma nova DLQ.
 
+### MaWallWorkerCriticalMissing
+
+Trate como SEV1 imediato. A lane `critical` executa deadlines, expirações e jobs
+que não podem migrar silenciosamente para a API. Preserve os logs das tentativas
+de restart, confirme role `critical`, Redis e o heartbeat da instância. Corrija a
+causa e faça um redeploy controlado; nunca habilite fallback inline nem declare
+`mode=off` como saudável. Encerre somente com dois heartbeats válidos, fleet
+verde, oldest pending em queda e canário funcional reconciliado.
+
 ### MaWallJobsSnapshotStale
 
 Trate inicialmente como SEV1, pois o estado distribuído ficou desconhecido.
 Verifique event loop da API, polling BullMQ e Redis. Um snapshot antigo nunca é
 aceito como saudável.
+
+### MaWallJobsOldestPendingHigh
+
+Trate como SEV2 e eleve para SEV1 se a lane crítica estiver ausente ou o backlog
+continuar crescendo. Identifique estado e lane do job mais antigo, confirme
+heartbeats e capacidade antes de escalar réplicas. Não apague jobs no Redis e não
+faça redrive sem provar idempotência. Encerre quando a idade convergir por duas
+coletas e o efeito de negócio correspondente estiver reconciliado.
+
+### MaWallSchedulerLagHigh
+
+Trate como SEV2. Use o label `job` para localizar scheduler, lane e intervalo
+esperado; compare o watermark durável e a conclusão retida no BullMQ. Verifique
+event loop, Redis, leases e worker responsável. Reiniciar sem preservar a
+baseline pode mascarar o atraso; encerre apenas após duas execuções dentro do
+intervalo e sem nova DLQ.
 
 ### MaWallDeadLetterPresent
 

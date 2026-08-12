@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FLEET_ROSTER, FLEET_ROSTER_EXEMPT } from './fleet-registry';
-import { resolveComponent } from './fleet-registry.service';
+import { resolveComponent, resolveFleetRole } from './fleet-registry.service';
 
 /**
  * CONTRATO DO ELENCO — o gate que impede um processo novo de nascer invisivel
@@ -87,7 +87,7 @@ describe('contrato do elenco da frota', () => {
 
       const environment: NodeJS.ProcessEnv = {};
       for (const [, key, value] of (start ?? '').matchAll(
-        /\b(BACKGROUND_JOBS_ROLE|BACKGROUND_JOBS_WORKER_LANES|KAFKA_CONSUMER_ENABLED)=([^\s]+)/g,
+        /\b(FLEET_PROCESS_ROLE|BACKGROUND_JOBS_ROLE|BACKGROUND_JOBS_WORKER_LANES|KAFKA_CONSUMER_ENABLED)=([^\s]+)/g,
       )) {
         environment[key] = value;
       }
@@ -95,9 +95,11 @@ describe('contrato do elenco da frota', () => {
       expect({
         service: entry.railwayService,
         component: resolveComponent(environment),
+        role: resolveFleetRole(environment),
       }).toEqual({
         service: entry.railwayService,
         component: entry.component,
+        role: entry.role,
       });
     }
   });

@@ -18,9 +18,9 @@
   },
   "deploy": {
     "preDeployCommand": [
-      "corepack enable && BACKGROUND_JOBS_ROLE=worker BACKGROUND_JOBS_MODE=queue BACKGROUND_JOBS_TOPOLOGY=lanes BACKGROUND_JOBS_WORKER_LANES=analytics WORKER_HEALTH_ENABLED=true pnpm --filter api deploy:preflight:worker && pnpm --filter api db:preflight:onda2c:wait && pnpm --filter api db:preflight:onda3:wait"
+      "corepack enable && export FLEET_PROCESS_ROLE=analytics BACKGROUND_JOBS_ROLE=worker BACKGROUND_JOBS_MODE=queue BACKGROUND_JOBS_TOPOLOGY=lanes BACKGROUND_JOBS_WORKER_LANES=analytics WORKER_HEALTH_ENABLED=true && pnpm --filter api deploy:preflight:worker && pnpm --filter api db:preflight:onda2c:wait && pnpm --filter api db:preflight:onda3:wait"
     ],
-    "startCommand": "corepack enable && BACKGROUND_JOBS_ROLE=worker BACKGROUND_JOBS_MODE=queue BACKGROUND_JOBS_TOPOLOGY=lanes BACKGROUND_JOBS_WORKER_LANES=analytics WORKER_HEALTH_ENABLED=true pnpm --filter api deploy:preflight:worker && pnpm --filter api db:preflight:onda2c:strict && pnpm --filter api db:preflight:onda3:strict && pnpm --filter api start:worker:analytics",
+    "startCommand": "corepack enable && export FLEET_PROCESS_ROLE=analytics BACKGROUND_JOBS_ROLE=worker BACKGROUND_JOBS_MODE=queue BACKGROUND_JOBS_TOPOLOGY=lanes BACKGROUND_JOBS_WORKER_LANES=analytics WORKER_HEALTH_ENABLED=true && pnpm --filter api deploy:preflight:worker && pnpm --filter api db:preflight:onda2c:strict && pnpm --filter api db:preflight:onda3:strict && pnpm --filter api start:worker:analytics",
     "healthcheckPath": "/health/ready",
     "healthcheckTimeout": 180,
     "restartPolicyType": "ON_FAILURE",

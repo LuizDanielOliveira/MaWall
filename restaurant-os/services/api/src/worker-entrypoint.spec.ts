@@ -93,6 +93,7 @@ describe('worker entrypoint', () => {
     expect(payload).toMatchObject({
       event: 'worker.boot',
       component: 'worker-critical',
+      role: 'critical',
       lanes: 'critical',
       commit: '4fdbbbf561cd6db5883cace22fc64d494e1df585',
       commitSource: 'APP_GIT_SHA',

@@ -7,7 +7,11 @@ import {
 } from './config/build-identity';
 import { KafkaInboxConsumerService } from './domain-events/kafka-inbox-consumer.service';
 import { RedisRealtimeEffectPublisher } from './domain-events/redis-realtime-effect.publisher';
-import { resolveComponent } from './observability/fleet-registry.service';
+import { PrismaService } from './database/prisma.service';
+import {
+  resolveComponent,
+  resolveFleetRole,
+} from './observability/fleet-registry.service';
 import { resolveReleaseCapabilities } from './config/release-capabilities';
 
 type WorkerContext = {
@@ -32,11 +36,16 @@ export async function startWorkerHealthServer(
     RedisRealtimeEffectPublisher,
     { strict: false },
   );
+  const prisma = application.get<PrismaService>(PrismaService, {
+    strict: false,
+  });
   const port = safePort(environment.PORT);
+  const databaseTimeoutMs = safeTimeout(environment.HEALTH_DATABASE_TIMEOUT_MS);
   const kafkaProfile = environment.KAFKA_CONSUMER_ENABLED === 'true';
   const processRole = resolveComponent(environment);
+  const role = resolveFleetRole(environment);
 
-  const server = createServer((request, response) => {
+  const server = createServer(async (request, response) => {
     if (request.method !== 'GET') {
       response.writeHead(405).end();
       return;
@@ -68,6 +77,7 @@ export async function startWorkerHealthServer(
         service: 'restaurant-os-worker',
         component: processRole,
         processRole,
+        role,
         commit: identity.commit,
         commitSource: identity.commitSource,
         builtAt: identity.builtAt,
@@ -88,15 +98,22 @@ export async function startWorkerHealthServer(
       return;
     }
 
-    const ready = workerReadiness({
+    const processReadiness = workerReadiness({
       kafkaProfile,
       kafkaState: kafkaConsumer.status().state,
       realtimeReady: realtime.isReady(),
       backgroundReady: background.status().ready,
     });
+    const databaseReady = await probeDatabase(prisma, databaseTimeoutMs);
+    const ready = databaseReady && processReadiness.ready;
     json(response, ready ? 200 : 503, {
       status: ready ? 'ready' : 'not-ready',
       component: processRole,
+      role,
+      checks: {
+        database: databaseReady ? 'up' : 'down',
+        ...processReadiness.checks,
+      },
     });
   });
   await listen(server, port);
@@ -115,9 +132,25 @@ export function workerReadiness(input: {
   realtimeReady: boolean;
   backgroundReady: boolean;
 }) {
-  return input.kafkaProfile
-    ? input.kafkaState === 'up' && input.realtimeReady
-    : input.backgroundReady;
+  if (input.kafkaProfile) {
+    return {
+      ready: input.kafkaState === 'up' && input.realtimeReady,
+      checks: {
+        kafka: input.kafkaState === 'up' ? ('up' as const) : ('down' as const),
+        redisRealtime: input.realtimeReady
+          ? ('up' as const)
+          : ('down' as const),
+      },
+    };
+  }
+  return {
+    ready: input.backgroundReady,
+    checks: {
+      backgroundJobs: input.backgroundReady
+        ? ('up' as const)
+        : ('down' as const),
+    },
+  };
 }
 
 function safePort(value: string | undefined): number {
@@ -127,6 +160,39 @@ function safePort(value: string | undefined): number {
   return Number.isSafeInteger(port) && port >= 0 && port <= 65_535
     ? port
     : 3000;
+}
+
+function safeTimeout(value: string | undefined): number {
+  const timeoutMs = Number(value ?? 2_000);
+  return Number.isSafeInteger(timeoutMs) &&
+    timeoutMs >= 100 &&
+    timeoutMs <= 10_000
+    ? timeoutMs
+    : 2_000;
+}
+
+async function probeDatabase(
+  prisma: PrismaService,
+  timeoutMs: number,
+): Promise<boolean> {
+  let timeout: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      prisma.probeReadiness(),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(
+          () => reject(new Error('worker database readiness timeout')),
+          timeoutMs,
+        );
+        timeout.unref?.();
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
 }
 
 function json(

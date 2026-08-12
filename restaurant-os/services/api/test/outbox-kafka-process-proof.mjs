@@ -13,6 +13,7 @@ const API_DIRECTORY = fileURLToPath(new URL('../', import.meta.url));
 const DIST_DIRECTORY = fileURLToPath(new URL('../dist/', import.meta.url));
 const REQUIRED_BUILD_FILES = [
   'database/prisma.service.js',
+  'database/tenant-context.service.js',
   'domain-events/domain-events.service.js',
   'domain-events/inbox.service.js',
   'domain-events/kafka-integration-event-publisher.js',
@@ -49,7 +50,8 @@ class ProofError extends Error {
 }
 
 const runId = randomUUID().replaceAll('-', '').slice(0, 24);
-const schema = `mawall_test_outbox_kafka_${runId}`;
+const disposableDatabase = `mawall_test_outbox_kafka_${runId}`;
+const databaseSchema = 'public';
 const topic = 'realtime.v1';
 const deadLetterTopic = `mawall.inbox.dlq.${runId}`;
 const consumerGroup = `mawall-outbox-proof-${runId}`;
@@ -86,7 +88,9 @@ let proofResult = null;
 let adminDatabaseUrl;
 let isolatedDatabaseUrl;
 let adminClient;
+let testClient;
 let prisma;
+let tenantContext;
 let publisher;
 let relay;
 let relayOperation = null;
@@ -106,7 +110,7 @@ let inboxConsumerGroupJoined = false;
 let activeInboxWorker;
 const inboxWorkers = [];
 let inboxTableRenamed = false;
-let schemaCreated = false;
+let databaseCreated = false;
 let negativeTimerWarnings = 0;
 
 process.on('warning', recordRuntimeWarning);
@@ -122,7 +126,8 @@ try {
   adminDatabaseUrl.searchParams.delete('schema');
   adminDatabaseUrl.searchParams.delete('options');
   isolatedDatabaseUrl = new URL(adminDatabaseUrl);
-  isolatedDatabaseUrl.searchParams.set('schema', schema);
+  isolatedDatabaseUrl.pathname = `/${disposableDatabase}`;
+  isolatedDatabaseUrl.searchParams.set('schema', databaseSchema);
 
   stage = 'runtime-imports';
   const dependencies = loadDependencies();
@@ -135,12 +140,13 @@ try {
     OutboxService,
     PrismaService,
     Redis,
+    TenantContextService,
     TraceFlags,
     kafkaLogLevel,
     otelTrace,
   } = dependencies;
 
-  stage = 'database-schema';
+  stage = 'database-create';
   adminClient = new Client({ connectionString: adminDatabaseUrl.toString() });
   await withTimeout(
     adminClient.connect(),
@@ -148,24 +154,33 @@ try {
     'DATABASE_CONNECT_TIMEOUT',
   );
   await withTimeout(
-    adminClient.query(`CREATE SCHEMA "${schema}"`),
+    adminClient.query(`CREATE DATABASE "${disposableDatabase}"`),
     PHASE_TIMEOUT_MS,
-    'DATABASE_SCHEMA_CREATE_TIMEOUT',
+    'DATABASE_CREATE_TIMEOUT',
   );
-  schemaCreated = true;
+  databaseCreated = true;
 
   stage = 'database-migrations';
   await runPrismaMigrate(
     {
       ...process.env,
       NODE_ENV: 'test',
+      TENANT_GUARD_MODE: 'enforce',
       DATABASE_URL: isolatedDatabaseUrl.toString(),
     },
     MIGRATION_TIMEOUT_MS,
   );
 
+  testClient = new Client({ connectionString: isolatedDatabaseUrl.toString() });
+  await withTimeout(
+    testClient.connect(),
+    PHASE_TIMEOUT_MS,
+    'DATABASE_TEST_CLIENT_CONNECT_TIMEOUT',
+  );
+
   const runtimeConfig = new ConfigService({
     NODE_ENV: 'test',
+    TENANT_GUARD_MODE: 'enforce',
     DATABASE_URL: isolatedDatabaseUrl.toString(),
     DATABASE_POOL_SIZE: 2,
     BACKGROUND_JOBS_MODE: 'queue',
@@ -181,7 +196,8 @@ try {
   runtimeConfig.skipProcessEnv = true;
 
   stage = 'database-client';
-  prisma = new PrismaService(runtimeConfig);
+  tenantContext = new TenantContextService();
+  prisma = new PrismaService(runtimeConfig, tenantContext);
   await withTimeout(
     prisma.onModuleInit(),
     PHASE_TIMEOUT_MS,
@@ -189,12 +205,15 @@ try {
   );
 
   stage = 'database-scope';
-  const [databaseScope] = await prisma.$queryRaw`
-    SELECT current_schema() AS "schema"
-  `;
+  const [databaseScope] = await withFixtureSystemScope(
+    () => prisma.$queryRaw`
+    SELECT current_database() AS "database", current_schema() AS "schema"
+  `,
+  );
   invariant(
-    databaseScope?.schema === schema,
-    'DATABASE_SEARCH_PATH_NOT_ISOLATED',
+    databaseScope?.database === disposableDatabase &&
+      databaseScope?.schema === databaseSchema,
+    'DATABASE_TARGET_NOT_ISOLATED',
   );
 
   stage = 'kafka-admin';
@@ -338,19 +357,23 @@ try {
   );
 
   stage = 'domain-event';
-  const tenant = await prisma.tenant.create({
-    data: {
-      name: 'Outbox Kafka process proof',
-      slug: `outbox-kafka-proof-${runId}`,
-    },
-  });
-  const branch = await prisma.branch.create({
-    data: {
-      tenantId: tenant.id,
-      name: 'Outbox Kafka proof branch',
-      slug: `outbox-kafka-proof-${runId}`,
-    },
-  });
+  const tenant = await withFixtureSystemScope(() =>
+    prisma.tenant.create({
+      data: {
+        name: 'Outbox Kafka process proof',
+        slug: `outbox-kafka-proof-${runId}`,
+      },
+    }),
+  );
+  const branch = await withTenantScope(tenant.id, () =>
+    prisma.branch.create({
+      data: {
+        tenantId: tenant.id,
+        name: 'Outbox Kafka proof branch',
+        slug: `outbox-kafka-proof-${runId}`,
+      },
+    }),
+  );
   const aggregateId = `outbox-proof-${runId}`;
   const partitionKey = eventPartitionKey({
     tenantId: tenant.id,
@@ -359,36 +382,38 @@ try {
     aggregateId,
   });
   const domainEvents = new DomainEventsService(prisma, runtimeConfig);
-  const recorded = await withSyntheticActiveSpan(
-    otelTrace,
-    {
-      traceId,
-      spanId,
-      traceFlags: TraceFlags.SAMPLED,
-      isRemote: false,
-    },
-    () =>
-      domainEvents.append({
-        tenantId: tenant.id,
-        branchId: branch.id,
-        aggregateType: 'OutboxProof',
-        aggregateId,
-        aggregateVersion: 1,
-        eventType: 'proof.outbox.created',
-        eventVersion: 1,
-        topic,
-        partitionKey,
-        payload: {
-          opaque: payloadSentinel,
-          proofVersion: 1,
-        },
-        metadata: {
-          // DomainEventsService must replace this untrusted value with the
-          // synthetic server span above before the relay sees the envelope.
-          traceparent: `${traceparent}\r\nx-forged: rejected`,
-          source: 'outbox-kafka-process-proof',
-        },
-      }),
+  const recorded = await withTenantScope(tenant.id, () =>
+    withSyntheticActiveSpan(
+      otelTrace,
+      {
+        traceId,
+        spanId,
+        traceFlags: TraceFlags.SAMPLED,
+        isRemote: false,
+      },
+      () =>
+        domainEvents.append({
+          tenantId: tenant.id,
+          branchId: branch.id,
+          aggregateType: 'OutboxProof',
+          aggregateId,
+          aggregateVersion: 1,
+          eventType: 'proof.outbox.created',
+          eventVersion: 1,
+          topic,
+          partitionKey,
+          payload: {
+            opaque: payloadSentinel,
+            proofVersion: 1,
+          },
+          metadata: {
+            // DomainEventsService must replace this untrusted value with the
+            // synthetic server span above before the relay sees the envelope.
+            traceparent: `${traceparent}\r\nx-forged: rejected`,
+            source: 'outbox-kafka-process-proof',
+          },
+        }),
+    ),
   );
   invariant(recorded, 'DOMAIN_EVENT_WAS_NOT_RECORDED');
   expectedEventId = recorded.eventStoreEntry.id;
@@ -430,17 +455,19 @@ try {
     !capturedFailure.output.includes(payloadSentinel),
     'OUTBOX_PAYLOAD_LEAKED_TO_LOG',
   );
-  const failed = await prisma.outboxEvent.findUnique({
-    where: { id: expectedDeliveryId },
-    select: {
-      status: true,
-      attempts: true,
-      lastError: true,
-      lockedAt: true,
-      lockedBy: true,
-      publishedAt: true,
-    },
-  });
+  const failed = await withTenantScope(tenant.id, () =>
+    prisma.outboxEvent.findUnique({
+      where: { id: expectedDeliveryId },
+      select: {
+        status: true,
+        attempts: true,
+        lastError: true,
+        lockedAt: true,
+        lockedBy: true,
+        publishedAt: true,
+      },
+    }),
+  );
   invariant(failed?.status === 'FAILED', 'OUTBOX_NOT_MARKED_FAILED');
   invariant(failed.attempts === 1, 'OUTBOX_FAILURE_ATTEMPT_COUNT_INVALID');
   invariant(
@@ -455,10 +482,12 @@ try {
 
   // Avoid sleeping for the production backoff. This test owns the disposable
   // row and makes only that row immediately eligible for the recovery claim.
-  await prisma.outboxEvent.update({
-    where: { id: expectedDeliveryId },
-    data: { availableAt: new Date(0) },
-  });
+  await withTenantScope(tenant.id, () =>
+    prisma.outboxEvent.update({
+      where: { id: expectedDeliveryId },
+      data: { availableAt: new Date(0) },
+    }),
+  );
 
   stage = 'inbox-production-consumer-start';
   activeInboxWorker = await startKafkaInboxWorker({
@@ -524,7 +553,9 @@ try {
   );
   const normalOffset = addOffset(sourceStartOffset, 1);
   await Promise.all([
-    waitForInboxReceipt(prisma, inboxConsumerGroup, expectedEventId),
+    withTenantScope(tenant.id, () =>
+      waitForInboxReceipt(prisma, inboxConsumerGroup, expectedEventId),
+    ),
     normalRealtime.promise,
     waitForConsumerOffset(kafkaAdmin, inboxConsumerGroup, topic, normalOffset),
   ]);
@@ -552,7 +583,9 @@ try {
       PHASE_TIMEOUT_MS,
       'REDIS_PUBLISH_BLOCK_NOT_REACHED',
     ),
-    waitForInboxReceipt(prisma, inboxConsumerGroup, crashEvent.id),
+    withTenantScope(tenant.id, () =>
+      waitForInboxReceipt(prisma, inboxConsumerGroup, crashEvent.id),
+    ),
   ]);
   invariant(
     (await fetchConsumerOffset(kafkaAdmin, inboxConsumerGroup, topic)) ===
@@ -563,15 +596,17 @@ try {
     !crashRealtime.observed,
     'INBOX_DB_COMMIT_CRASH_REALTIME_WAS_PUBLISHED',
   );
-  const crashReceipt = await prisma.inboxMessage.findUnique({
-    where: {
-      consumer_eventId: {
-        consumer: inboxConsumerGroup,
-        eventId: crashEvent.id,
+  const crashReceipt = await withTenantScope(tenant.id, () =>
+    prisma.inboxMessage.findUnique({
+      where: {
+        consumer_eventId: {
+          consumer: inboxConsumerGroup,
+          eventId: crashEvent.id,
+        },
       },
-    },
-    select: { id: true, processedAt: true },
-  });
+      select: { id: true, processedAt: true },
+    }),
+  );
   invariant(
     crashReceipt?.processedAt instanceof Date,
     'INBOX_DB_COMMIT_CRASH_RECEIPT_NOT_COMPLETED',
@@ -601,15 +636,17 @@ try {
       recoveredOffset,
     ),
   ]);
-  const recoveredCrashReceipt = await prisma.inboxMessage.findUnique({
-    where: {
-      consumer_eventId: {
-        consumer: inboxConsumerGroup,
-        eventId: crashEvent.id,
+  const recoveredCrashReceipt = await withTenantScope(tenant.id, () =>
+    prisma.inboxMessage.findUnique({
+      where: {
+        consumer_eventId: {
+          consumer: inboxConsumerGroup,
+          eventId: crashEvent.id,
+        },
       },
-    },
-    select: { id: true, processedAt: true },
-  });
+      select: { id: true, processedAt: true },
+    }),
+  );
   invariant(
     recoveredCrashReceipt?.id === crashReceipt.id &&
       recoveredCrashReceipt.processedAt?.getTime() ===
@@ -658,8 +695,8 @@ try {
     transientEvent.id,
     [transientPayloadSentinel],
   );
-  await adminClient.query(
-    `ALTER TABLE "${schema}"."InboxMessage" RENAME TO "InboxMessage_process_proof_unavailable"`,
+  await testClient.query(
+    `ALTER TABLE "${databaseSchema}"."InboxMessage" RENAME TO "InboxMessage_process_proof_unavailable"`,
   );
   inboxTableRenamed = true;
   await produceIntegrationEvent(directProducer, partitionKey, transientEvent);
@@ -692,7 +729,7 @@ try {
     poisonKeySentinel,
     transientPayloadSentinel,
   ]);
-  await restoreInboxTable(adminClient);
+  await restoreInboxTable(testClient);
 
   stage = 'inbox-transient-database-recovery';
   activeInboxWorker = await startKafkaInboxWorker({
@@ -705,30 +742,36 @@ try {
   const finalOffset = addOffset(sourceStartOffset, 4);
   await Promise.all([
     transientRealtime.promise,
-    waitForInboxReceipt(prisma, inboxConsumerGroup, transientEvent.id),
+    withTenantScope(tenant.id, () =>
+      waitForInboxReceipt(prisma, inboxConsumerGroup, transientEvent.id),
+    ),
     waitForConsumerOffset(kafkaAdmin, inboxConsumerGroup, topic, finalOffset),
   ]);
-  const inboxReceipts = await prisma.inboxMessage.count({
-    where: {
-      consumer: inboxConsumerGroup,
-      eventId: {
-        in: [expectedEventId, crashEvent.id, transientEvent.id],
+  const inboxReceipts = await withTenantScope(tenant.id, () =>
+    prisma.inboxMessage.count({
+      where: {
+        consumer: inboxConsumerGroup,
+        eventId: {
+          in: [expectedEventId, crashEvent.id, transientEvent.id],
+        },
       },
-    },
-  });
+    }),
+  );
   invariant(inboxReceipts === 3, 'INBOX_RECEIPT_COUNT_INVALID');
 
-  const published = await prisma.outboxEvent.findUnique({
-    where: { id: expectedDeliveryId },
-    select: {
-      status: true,
-      attempts: true,
-      lastError: true,
-      lockedAt: true,
-      lockedBy: true,
-      publishedAt: true,
-    },
-  });
+  const published = await withTenantScope(tenant.id, () =>
+    prisma.outboxEvent.findUnique({
+      where: { id: expectedDeliveryId },
+      select: {
+        status: true,
+        attempts: true,
+        lastError: true,
+        lockedAt: true,
+        lockedBy: true,
+        publishedAt: true,
+      },
+    }),
+  );
   invariant(published?.status === 'PUBLISHED', 'OUTBOX_NOT_MARKED_PUBLISHED');
   invariant(published.attempts === 2, 'OUTBOX_RECOVERY_ATTEMPT_COUNT_INVALID');
   invariant(
@@ -763,6 +806,7 @@ try {
     payloadAbsentFromFailureOutput: true,
   };
 } catch (error) {
+  if (activeInboxWorker) emitWorkerDebug(activeInboxWorker);
   failure = safeFailure(stage, error);
 } finally {
   cleanupFailures = await cleanup();
@@ -809,6 +853,9 @@ function loadDependencies() {
   const { Client } = require('pg');
   const { PrismaService } = require('../dist/database/prisma.service.js');
   const {
+    TenantContextService,
+  } = require('../dist/database/tenant-context.service.js');
+  const {
     DomainEventsService,
   } = require('../dist/domain-events/domain-events.service.js');
   const {
@@ -825,6 +872,7 @@ function loadDependencies() {
     OutboxService,
     PrismaService,
     Redis,
+    TenantContextService,
     TraceFlags,
     kafkaLogLevel,
     otelTrace,
@@ -1008,13 +1056,43 @@ function capturedWrite(chunks) {
 
 async function flushRelay(limit) {
   invariant(relay, 'OUTBOX_RELAY_NOT_INITIALIZED');
-  const operation = relay.flushPending(limit);
+  const operation = withOutboxSystemScope(() => relay.flushPending(limit));
   relayOperation = operation;
   try {
     return await operation;
   } finally {
     if (relayOperation === operation) relayOperation = null;
   }
+}
+
+function withTenantScope(tenantId, operation) {
+  invariant(tenantContext, 'TENANT_CONTEXT_NOT_INITIALIZED');
+  return tenantContext.runWithTenant(tenantId, operation);
+}
+
+function withFixtureSystemScope(operation) {
+  invariant(tenantContext, 'TENANT_CONTEXT_NOT_INITIALIZED');
+  return tenantContext.runWithSystemScope(
+    {
+      name: 'test-fixture',
+      owner: 'TenantIsolationTestHarness',
+      reason: 'Preparar e verificar canario Kafka isolado',
+    },
+    operation,
+  );
+}
+
+function withOutboxSystemScope(operation) {
+  invariant(tenantContext, 'TENANT_CONTEXT_NOT_INITIALIZED');
+  return tenantContext.runWithSystemScope(
+    {
+      name: 'background-job-execution',
+      owner: 'BackgroundJobProcessor.process',
+      reason: 'Executar relay global do outbox no canario',
+      subject: 'outbox.relay',
+    },
+    operation,
+  );
 }
 
 async function startKafkaInboxWorker({
@@ -1028,7 +1106,10 @@ async function startKafkaInboxWorker({
     process.execPath,
     [join(DIST_DIRECTORY, 'worker.js'), '--profile=kafka-consumer'],
     {
-      cwd: API_DIRECTORY,
+      // O runtime compilado nao depende do cwd, e o diretorio dist nao possui
+      // `.env`. Assim o filho usa somente a allowlist abaixo, sem herdar
+      // REDIS_HOST/PORT ou credenciais locais do checkout.
+      cwd: DIST_DIRECTORY,
       env: kafkaInboxWorkerEnvironment({
         brokers,
         databaseUrl,
@@ -1101,7 +1182,7 @@ function redactWorkerDebugOutput(value) {
     .replaceAll(poisonKeySentinel, '[payload]')
     .replaceAll(transientPayloadSentinel, '[payload]')
     .replaceAll(runId, '[run]')
-    .replaceAll(schema, '[schema]')
+    .replaceAll(disposableDatabase, '[database]')
     .replace(/(postgres(?:ql)?:\/\/)[^@\s]+@/gi, '$1[credentials]@')
     .replace(/(redis(?:s)?:\/\/)[^@\s]+@/gi, '$1[credentials]@')
     .replace(/[A-Fa-f0-9]{32,}/g, '[token]')
@@ -1134,10 +1215,7 @@ function workerStartupDiagnostic(state) {
 }
 
 function emitWorkerDebug(state) {
-  if (
-    process.env.PROCESS_PROOF_DEBUG_WORKER !== 'true' ||
-    state.debugEmitted
-  ) {
+  if (process.env.PROCESS_PROOF_DEBUG_WORKER !== 'true' || state.debugEmitted) {
     return;
   }
   state.debugEmitted = true;
@@ -1167,6 +1245,7 @@ function kafkaInboxWorkerEnvironment({
   return {
     ...environment,
     NODE_ENV: 'test',
+    TENANT_GUARD_MODE: 'enforce',
     DATABASE_URL: databaseUrl,
     DATABASE_POOL_SIZE: '4',
     REDIS_URL: redisUrl,
@@ -1561,7 +1640,7 @@ function assertSanitizedDeadLetter(record, expected) {
 async function restoreInboxTable(client) {
   if (!inboxTableRenamed) return;
   await client.query(
-    `ALTER TABLE "${schema}"."InboxMessage_process_proof_unavailable" RENAME TO "InboxMessage"`,
+    `ALTER TABLE "${databaseSchema}"."InboxMessage_process_proof_unavailable" RENAME TO "InboxMessage"`,
   );
   inboxTableRenamed = false;
 }
@@ -1886,7 +1965,7 @@ async function cleanup() {
     for (const worker of inboxWorkers) await terminateInboxWorker(worker);
   });
   await cleanupStep(failures, 'inbox-table-restore', async () => {
-    if (adminClient) await restoreInboxTable(adminClient);
+    if (testClient) await restoreInboxTable(testClient);
   });
   await cleanupStep(failures, 'redis-publish-gate-stop', async () => {
     if (redisPublishGate) await redisPublishGate.close();
@@ -2000,22 +2079,46 @@ async function cleanup() {
       );
     }
   });
-  await cleanupStep(failures, 'schema-drop', async () => {
-    if (adminClient && schemaCreated) {
+  await cleanupStep(failures, 'test-database-disconnect', async () => {
+    if (testClient) {
       await withTimeout(
-        adminClient.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`),
-        15_000,
-        'DATABASE_SCHEMA_DROP_TIMEOUT',
+        testClient.end(),
+        10_000,
+        'DATABASE_TEST_CLIENT_DISCONNECT_TIMEOUT',
       );
-      schemaCreated = false;
     }
   });
-  await cleanupStep(failures, 'database-disconnect', async () => {
+  await cleanupStep(failures, 'database-drop', async () => {
+    if (adminClient && databaseCreated) {
+      invariant(
+        /^mawall_test_outbox_kafka_[a-f0-9]{24}$/.test(disposableDatabase),
+        'UNSAFE_DISPOSABLE_DATABASE_NAME',
+      );
+      await withTimeout(
+        adminClient.query(
+          `DROP DATABASE IF EXISTS "${disposableDatabase}" WITH (FORCE)`,
+        ),
+        15_000,
+        'DATABASE_DROP_TIMEOUT',
+      );
+      const remaining = await withTimeout(
+        adminClient.query(
+          'SELECT datname FROM pg_database WHERE datname = $1',
+          [disposableDatabase],
+        ),
+        5_000,
+        'DATABASE_DROP_VERIFY_TIMEOUT',
+      );
+      invariant(remaining.rowCount === 0, 'DATABASE_DROP_INCOMPLETE');
+      databaseCreated = false;
+    }
+  });
+  await cleanupStep(failures, 'admin-database-disconnect', async () => {
     if (adminClient) {
       await withTimeout(
         adminClient.end(),
         10_000,
-        'DATABASE_DISCONNECT_TIMEOUT',
+        'DATABASE_ADMIN_DISCONNECT_TIMEOUT',
       );
     }
   });

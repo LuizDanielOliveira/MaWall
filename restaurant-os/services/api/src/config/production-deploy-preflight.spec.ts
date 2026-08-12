@@ -14,6 +14,7 @@ describe('production deploy preflight', () => {
     MFA_ENCRYPTION_KEY_VERSION: '1',
     BACKGROUND_JOBS_MODE: 'queue',
     BACKGROUND_JOBS_ROLE: 'api',
+    FLEET_PROCESS_ROLE: 'api',
     REALTIME_REDIS_ADAPTER_ENABLED: 'true',
     REDIS_URL: 'rediss://user:secret@redis.internal:6379',
     KAFKA_ENABLED: 'false',
@@ -45,6 +46,55 @@ describe('production deploy preflight', () => {
       ok: true,
       issues: [],
     });
+  });
+
+  it.each(['sandbox-token-secret', 'production-token-secret'])(
+    'recusa PAGSEGURO_TOKEN enquanto comandos externos continuam default off',
+    (token) => {
+      const result = checkProductionDeploy(
+        { ...base, PAGSEGURO_TOKEN: token },
+        'api',
+      );
+
+      expect(result.issues).toContainEqual({
+        code: 'PAGSEGURO_IDEMPOTENCY_REQUIRED',
+        name: 'PAGSEGURO_TOKEN',
+      });
+      expect(JSON.stringify(result)).not.toContain(token);
+    },
+  );
+
+  it('CLI do gate PagSeguro imprime somente codigo e nome estaveis', () => {
+    const token = 'PAGSEGURO_SECRET_MUST_NOT_LEAK';
+    const lines: string[] = [];
+
+    expect(
+      productionDeployPreflightCli(
+        ['api'],
+        { ...base, PAGSEGURO_TOKEN: token },
+        (line) => lines.push(line),
+      ),
+    ).toBe(1);
+    expect(lines).toEqual([
+      JSON.stringify({
+        code: 'PAGSEGURO_IDEMPOTENCY_REQUIRED',
+        name: 'PAGSEGURO_TOKEN',
+      }),
+    ]);
+    expect(lines.join('')).not.toContain(token);
+  });
+
+  it('recusa escritas em provider sem journal idempotente duravel', () => {
+    const result = checkProductionDeploy(
+      { ...base, INTEGRATION_WRITES_ENABLED: 'true' },
+      'api',
+    );
+
+    expect(result.issues).toContainEqual({
+      code: 'PROVIDER_IDEMPOTENCY_REQUIRED',
+      name: 'INTEGRATION_WRITES_ENABLED',
+    });
+    expect(JSON.stringify(result)).not.toContain('catalog publish');
   });
 
   it('recusa candidato sem SHA ou com duas procedencias divergentes', () => {
@@ -300,6 +350,7 @@ describe('production deploy preflight', () => {
           ...base,
           BACKGROUND_JOBS_ROLE: 'worker',
           BACKGROUND_JOBS_MODE: 'off',
+          FLEET_PROCESS_ROLE: 'kafka',
           KAFKA_ENABLED: 'true',
           KAFKA_BROKERS: 'kafka.internal:9092',
           KAFKA_SSL: 'true',
@@ -315,6 +366,36 @@ describe('production deploy preflight', () => {
         'consumer',
       ),
     ).toEqual({ ok: true, issues: [] });
+  });
+
+  it('rejeita role de frota ausente ou divergente do profile', () => {
+    for (const environment of [
+      { ...base, FLEET_PROCESS_ROLE: undefined },
+      { ...base, FLEET_PROCESS_ROLE: 'critical' },
+      { ...base, FLEET_PROCESS_ROLE: 'worker-critical' },
+    ]) {
+      expect(checkProductionDeploy(environment, 'api').issues).toContainEqual({
+        code: 'FLEET_PROCESS_ROLE_INVALID',
+        name: 'FLEET_PROCESS_ROLE',
+      });
+    }
+
+    expect(
+      checkProductionDeploy(
+        {
+          ...base,
+          FLEET_PROCESS_ROLE: 'outbound',
+          BACKGROUND_JOBS_ROLE: 'worker',
+          BACKGROUND_JOBS_TOPOLOGY: 'lanes',
+          BACKGROUND_JOBS_WORKER_LANES: 'critical',
+          WORKER_HEALTH_ENABLED: 'true',
+        },
+        'worker',
+      ).issues,
+    ).toContainEqual({
+      code: 'FLEET_PROCESS_ROLE_INVALID',
+      name: 'FLEET_PROCESS_ROLE',
+    });
   });
 
   it('falha fechado quando o consumer nao possui allowlist de topics', () => {
@@ -483,20 +564,111 @@ describe('production deploy preflight', () => {
     'redis://localhost:6379',
     'redis://127.0.0.1:6379',
     'redis://[::1]:6379',
-    'not-a-redis-url',
-  ])('rejects a local or invalid Redis endpoint without echoing it', (url) => {
+  ])('rejects a local Redis URL without echoing it', (url) => {
     const result = checkProductionDeploy({ ...base, REDIS_URL: url }, 'api');
 
     expect(result.issues).toContainEqual({
-      code: 'REDIS_URL_NOT_REMOTE',
+      code: 'REDIS_ENDPOINT_NOT_REMOTE',
       name: 'REDIS_URL',
     });
     expect(JSON.stringify(result)).not.toContain(url);
   });
 
-  it('requires a remote REDIS_URL for both production processes', () => {
+  it('accepts a remote REDIS_HOST/REDIS_PORT pair', () => {
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        REDIS_URL: undefined,
+        REDIS_HOST: 'redis.internal',
+        REDIS_PORT: 6380,
+      },
+      'api',
+    );
+
+    expect(result.issues).not.toContainEqual(
+      expect.objectContaining({ code: expect.stringMatching(/^REDIS_/) }),
+    );
+  });
+
+  it('accepts URL and host/port together only when equivalent', () => {
+    const equivalent = checkProductionDeploy(
+      {
+        ...base,
+        REDIS_HOST: 'REDIS.internal',
+        REDIS_PORT: 6379,
+      },
+      'api',
+    );
+    const conflict = checkProductionDeploy(
+      {
+        ...base,
+        REDIS_HOST: 'other.internal',
+        REDIS_PORT: 6379,
+      },
+      'api',
+    );
+
+    expect(equivalent.issues).not.toContainEqual(
+      expect.objectContaining({ code: expect.stringMatching(/^REDIS_/) }),
+    );
+    expect(conflict.issues).toContainEqual({
+      code: 'REDIS_ENDPOINT_INVALID',
+      name: 'REDIS_HOST',
+    });
+  });
+
+  it.each([
+    {
+      values: { REDIS_URL: 'not-a-redis-url' },
+      name: 'REDIS_URL',
+    },
+    {
+      values: { REDIS_URL: undefined, REDIS_HOST: 'redis.internal' },
+      name: 'REDIS_HOST',
+    },
+    {
+      values: {
+        REDIS_URL: undefined,
+        REDIS_HOST: 'redis.internal',
+        REDIS_PORT: 0,
+      },
+      name: 'REDIS_PORT',
+    },
+  ])('rejects invalid Redis configuration without echoing it %#', (input) => {
+    const result = checkProductionDeploy({ ...base, ...input.values }, 'api');
+
+    expect(result.issues).toContainEqual({
+      code: 'REDIS_ENDPOINT_INVALID',
+      name: input.name,
+    });
+    expect(JSON.stringify(result)).not.toContain('not-a-redis-url');
+  });
+
+  it('rejects a local host/port pair', () => {
+    const result = checkProductionDeploy(
+      {
+        ...base,
+        REDIS_URL: undefined,
+        REDIS_HOST: '127.0.0.1',
+        REDIS_PORT: 6379,
+      },
+      'api',
+    );
+
+    expect(result.issues).toContainEqual({
+      code: 'REDIS_ENDPOINT_NOT_REMOTE',
+      name: 'REDIS_HOST',
+    });
+  });
+
+  it('requires a Redis endpoint for both production processes', () => {
     const queue = checkProductionDeploy(
-      { ...base, REDIS_URL: undefined },
+      {
+        ...base,
+        REDIS_URL: undefined,
+        REDIS_HOST: undefined,
+        REDIS_PORT: undefined,
+      },
       'api',
     );
     const disabledApi = checkProductionDeploy(
@@ -504,6 +676,8 @@ describe('production deploy preflight', () => {
         ...base,
         BACKGROUND_JOBS_MODE: 'off',
         REDIS_URL: undefined,
+        REDIS_HOST: undefined,
+        REDIS_PORT: undefined,
       },
       'api',
     );
@@ -515,13 +689,15 @@ describe('production deploy preflight', () => {
         BACKGROUND_JOBS_WORKER_LANES: 'critical',
         WORKER_HEALTH_ENABLED: 'true',
         REDIS_URL: undefined,
+        REDIS_HOST: undefined,
+        REDIS_PORT: undefined,
       },
       'worker',
     );
 
     for (const result of [queue, disabledApi, worker]) {
       expect(result.issues).toContainEqual({
-        code: 'REDIS_URL_REQUIRED',
+        code: 'REDIS_ENDPOINT_REQUIRED',
         name: 'REDIS_URL',
       });
     }
@@ -661,7 +837,10 @@ describe('production deploy preflight', () => {
 
     expect(failed).toBe(1);
     expect(lines).toEqual([
-      JSON.stringify({ code: 'REDIS_URL_NOT_REMOTE', name: 'REDIS_URL' }),
+      JSON.stringify({
+        code: 'REDIS_ENDPOINT_NOT_REMOTE',
+        name: 'REDIS_URL',
+      }),
     ]);
     expect(lines.join('')).not.toContain('localhost');
 

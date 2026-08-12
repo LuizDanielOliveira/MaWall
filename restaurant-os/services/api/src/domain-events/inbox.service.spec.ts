@@ -100,6 +100,12 @@ describe('InboxService', () => {
       processedAt,
       result: { applied: true },
     });
+    const completionSql = tx.$queryRaw.mock.calls[1]?.[0] as {
+      strings?: readonly string[];
+      values?: readonly unknown[];
+    };
+    expect(completionSql.strings?.join('?')).toContain('"tenantId" = ?');
+    expect(completionSql.values).toEqual(['receipt-01', 'tenant-01']);
     expect(metrics.renderPrometheus()).toContain(
       'restaurant_os_inbox_deliveries_total{consumer="orders.projection-v1",outcome="processed"} 1',
     );

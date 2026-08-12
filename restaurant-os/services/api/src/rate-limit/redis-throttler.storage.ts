@@ -7,7 +7,9 @@ import {
   type ThrottlerStorage,
 } from '@nestjs/throttler';
 import Redis from 'ioredis';
+import { RedisConnectionFactory } from '../config/redis-connection';
 import { MetricsService } from '../observability/metrics.service';
+import { safeErrorDescriptor } from '../observability/safe-log';
 
 type ThrottlerStorageRecord = Awaited<
   ReturnType<ThrottlerStorageService['increment']>
@@ -38,15 +40,12 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
     configService: ConfigService,
     private readonly metrics?: MetricsService,
   ) {
-    const redisUrl = configService.get<string>('REDIS_URL', '');
-
-    this.redis = redisUrl
-      ? new Redis(redisUrl, {
-          lazyConnect: true,
-          maxRetriesPerRequest: 1,
-          enableOfflineQueue: false,
-        })
-      : null;
+    this.redis = new RedisConnectionFactory(configService).createClient({
+      lazyConnect: true,
+      connectTimeout: 2_000,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+    });
   }
 
   async close() {
@@ -164,9 +163,12 @@ return { hits, expiresIn, 0, 0 }
     const now = Date.now();
     if (now - this.lastWarnAtMs < DEGRADED_WARN_INTERVAL_MS) return;
     this.lastWarnAtMs = now;
-    const message = error instanceof Error ? error.message : String(error);
     this.logger.warn(
-      `Redis throttler unavailable, falling back to memory: ${message}`,
+      JSON.stringify({
+        event: 'redis_throttler_degraded',
+        fallback: 'process-memory',
+        ...safeErrorDescriptor(error),
+      }),
     );
   }
 

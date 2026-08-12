@@ -7,6 +7,7 @@ import { Queue, QueueEvents, Worker } from 'bullmq';
 import { createHash, randomUUID } from 'node:crypto';
 import Redis from 'ioredis';
 import { AuditLogService } from '../audit/audit.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import { PrismaService } from '../database/prisma.service';
 import { BackgroundDeadLetterResolutionStore } from './background-dead-letter-resolution.store';
 import { BackgroundJobsService } from './background-jobs.service';
@@ -30,12 +31,30 @@ describe('dead-letter resolution with real Redis, BullMQ and PostgreSQL', () => 
     branchId: null,
     userId: randomUUID(),
   };
+  let tenantContext: TenantContextService;
   let prisma: PrismaService;
   let redis: Redis;
   let producerQueue: Queue<BackgroundJobData>;
   let deadLetterQueue: Queue<DeadLetterJobData>;
   let queueEvents: QueueEvents;
   let failingWorker: Worker | null = null;
+
+  function platformIt(
+    name: string,
+    callback: () => void | Promise<void>,
+  ): void {
+    it(name, () =>
+      tenantContext.runWithSystemScope(
+        {
+          name: 'platform-administration',
+          owner: 'SuperAdminGuard.canActivate',
+          reason: 'Provar resolucao administrativa de dead-letter em producao',
+          subject: 'BackgroundJobsAdminController.integration',
+        },
+        callback,
+      ),
+    );
+  }
 
   function buildService(options?: {
     redriveEnabled?: boolean;
@@ -64,10 +83,12 @@ describe('dead-letter resolution with real Redis, BullMQ and PostgreSQL', () => 
     const internals = service as unknown as {
       producerState: string;
       producerQueue: Queue<BackgroundJobData>;
+      producerQueues: Map<string, Queue<BackgroundJobData>>;
       deadLetterQueue: Queue<DeadLetterJobData>;
     };
     internals.producerState = 'up';
     internals.producerQueue = producerQueue;
+    internals.producerQueues.set(BACKGROUND_QUEUE_NAME, producerQueue);
     internals.deadLetterQueue = deadLetterQueue;
     return { service, store, observability };
   }
@@ -149,7 +170,8 @@ describe('dead-letter resolution with real Redis, BullMQ and PostgreSQL', () => 
     }
 
     const config = testConfig(databaseUrl, redisUrl, queuePrefix);
-    prisma = new PrismaService(config);
+    tenantContext = new TenantContextService();
+    prisma = new PrismaService(config, tenantContext);
     await prisma.onModuleInit();
     redis = new Redis(redisUrl, {
       lazyConnect: true,
@@ -192,600 +214,669 @@ describe('dead-letter resolution with real Redis, BullMQ and PostgreSQL', () => 
     if (prisma) await prisma.onModuleDestroy();
   });
 
-  it('descarta o grupo, repete sem efeitos e repara rollback do Redis', async () => {
-    const sourceJobId = `resolution-source-${runId}`;
-    const scheduledAt = new Date('2026-07-14T09:30:00.000Z').toISOString();
-    const failedJobPromise = waitForFailedJob(queueEvents, sourceJobId);
-    failingWorker = new Worker(
-      BACKGROUND_QUEUE_NAME,
-      () => {
-        throw new Error('Expected version-skew failure');
-      },
-      {
-        connection: bullMqConnection(new URL(redisUrl)),
-        prefix: queuePrefix,
-      },
-    );
-    await failingWorker.waitUntilReady();
-    await producerQueue.add(
-      BackgroundJobName.OperationalLoadCapture,
-      {
-        schemaVersion: 2,
-        source: 'manual-redrive',
-        scheduledAt,
-      } satisfies BackgroundJobData,
-      {
-        jobId: sourceJobId,
-        attempts: 1,
-        removeOnFail: false,
-        removeOnComplete: false,
-      },
-    );
-    await failedJobPromise;
-    await failingWorker.close();
-    failingWorker = null;
-
-    const sourceJob = await producerQueue.getJob(sourceJobId);
-    if (!sourceJob) throw new Error('Expected retained failed source job');
-    const v2 = deadLetterDataFromFailedJob(sourceJob);
-    const v2Id = deadLetterJobId(v2);
-    const v1: DeadLetterJobData = {
-      schemaVersion: 1,
-      sourceQueue: v2.sourceQueue,
-      sourceJobName: 'unknown',
-      sourceJobRef: v2.sourceJobRef,
-      attempts: v2.attempts,
-      failedAt: v2.failedAt,
-      errorType: v2.errorType,
-      errorFingerprint: v2.errorFingerprint,
-    };
-    const v1Id = deadLetterJobId(v1);
-    await Promise.all([
-      deadLetterQueue.add('dead-letter', v1, retainedJob(v1Id)),
-      deadLetterQueue.add('dead-letter', v2, retainedJob(v2Id)),
-    ]);
-
-    const observability = {
-      status: jest.fn().mockReturnValue({ ready: false }),
-      refreshNow: jest.fn().mockResolvedValue(undefined),
-    };
-    const store = new BackgroundDeadLetterResolutionStore(
-      prisma,
-      new AuditLogService(prisma),
-    );
-    const service = new BackgroundJobsService(
-      testConfig(databaseUrl, redisUrl, queuePrefix),
-      {} as never,
-      observability as never,
-      store,
-    );
-    const internals = service as unknown as {
-      producerState: string;
-      producerQueue: Queue<BackgroundJobData>;
-      deadLetterQueue: Queue<DeadLetterJobData>;
-    };
-    internals.producerState = 'up';
-    internals.producerQueue = producerQueue;
-    internals.deadLetterQueue = deadLetterQueue;
-
-    const preview = await service.previewDeadLetterResolution(v2Id);
-    expect(preview).toMatchObject({
-      deadLetterCount: 2,
-      sourceFailureCount: 1,
-      discardEnabled: true,
-    });
-    expect(preview.envelopes.map((item) => item.schemaVersion).sort()).toEqual([
-      1, 2,
-    ]);
-    const request = {
-      deadLetterJobId: v2Id,
-      confirmation: preview.confirmation,
-      expectedGroupKey: preview.groupKey,
-      expectedScopeRevision: preview.scopeRevision,
-      reason: 'Incompatibilidade de versao comprovada no rollout controlado',
-      category: DeadLetterDiscardCategory.DeploymentVersionSkew,
-      actor,
-    };
-
-    const first = await service.discardDeadLetter(request);
-    expect(first).toMatchObject({
-      discarded: true,
-      alreadyResolved: false,
-      resolvedEnvelopeCount: 2,
-      removedDeadLetterCount: 2,
-      removedSourceCount: 1,
-    });
-    await expect(producerQueue.getJob(sourceJobId)).resolves.toBeUndefined();
-    await expect(deadLetterQueue.getJob(v1Id)).resolves.toBeUndefined();
-    await expect(deadLetterQueue.getJob(v2Id)).resolves.toBeUndefined();
-
-    const journal =
-      await prisma.backgroundDeadLetterResolution.findUniqueOrThrow({
-        where: { groupKey: preview.groupKey },
-        include: { items: true },
-      });
-    expect(journal).toMatchObject({
-      status: 'COMPLETED',
-      scopeRevision: preview.scopeRevision,
-      observedSourceCount: 1,
-      removedDeadLetterCount: 2,
-      removedSourceCount: 1,
-    });
-    expect(journal.items.filter((item) => item.observed)).toHaveLength(2);
-    await expect(
-      prisma.auditLog.count({
-        where: {
-          entityId: v2Id,
-          action: {
-            in: [
-              'background_job.discard_requested',
-              'background_job.discard_completed',
-            ],
-          },
+  platformIt(
+    'descarta o grupo, repete sem efeitos e repara rollback do Redis',
+    async () => {
+      const sourceJobId = `resolution-source-${runId}`;
+      const scheduledAt = new Date('2026-07-14T09:30:00.000Z').toISOString();
+      const failedJobPromise = waitForFailedJob(queueEvents, sourceJobId);
+      failingWorker = new Worker(
+        BACKGROUND_QUEUE_NAME,
+        () => {
+          throw new Error('Expected version-skew failure');
         },
-      }),
-    ).resolves.toBe(2);
-
-    const marker = `discard:${journal.id}`;
-    for (const id of [v1Id, v2Id]) {
-      const terminalKey = tombstoneKey(queuePrefix, 'terminal', id);
-      const legacyKey = tombstoneKey(queuePrefix, 'legacy', id);
-      await expect(redis.get(terminalKey)).resolves.toBe(marker);
-      await expect(redis.get(legacyKey)).resolves.toBe(marker);
-      await expect(redis.pttl(terminalKey)).resolves.toBeGreaterThan(
-        29 * 24 * 60 * 60 * 1_000,
+        {
+          connection: bullMqConnection(new URL(redisUrl)),
+          prefix: queuePrefix,
+        },
       );
-    }
+      await failingWorker.waitUntilReady();
+      await producerQueue.add(
+        BackgroundJobName.OperationalLoadCapture,
+        {
+          schemaVersion: 2,
+          source: 'manual-redrive',
+          scheduledAt,
+        } satisfies BackgroundJobData,
+        {
+          jobId: sourceJobId,
+          attempts: 1,
+          removeOnFail: false,
+          removeOnComplete: false,
+        },
+      );
+      await failedJobPromise;
+      await failingWorker.close();
+      failingWorker = null;
 
-    const retry = await service.discardDeadLetter(request);
-    expect(retry).toMatchObject({ discarded: true, alreadyResolved: true });
-    await expect(
-      prisma.auditLog.count({
-        where: { action: 'background_job.resolution_repaired' },
-      }),
-    ).resolves.toBe(0);
+      const sourceJob = await producerQueue.getJob(sourceJobId);
+      if (!sourceJob) throw new Error('Expected retained failed source job');
+      const v2 = deadLetterDataFromFailedJob(sourceJob);
+      const v2Id = deadLetterJobId(v2);
+      const v1: DeadLetterJobData = {
+        schemaVersion: 1,
+        sourceQueue: v2.sourceQueue,
+        sourceJobName: 'unknown',
+        sourceJobRef: v2.sourceJobRef,
+        attempts: v2.attempts,
+        failedAt: v2.failedAt,
+        errorType: v2.errorType,
+        errorFingerprint: v2.errorFingerprint,
+      };
+      const v1Id = deadLetterJobId(v1);
+      await Promise.all([
+        deadLetterQueue.add('dead-letter', v1, retainedJob(v1Id)),
+        deadLetterQueue.add('dead-letter', v2, retainedJob(v2Id)),
+      ]);
 
-    await redis.del(
-      tombstoneKey(queuePrefix, 'terminal', v2Id),
-      tombstoneKey(queuePrefix, 'legacy', v2Id),
-    );
-    await deadLetterQueue.add('dead-letter', v2, retainedJob(v2Id));
-    const repaired = await service.discardDeadLetter(request);
-    expect(repaired).toMatchObject({ discarded: true, alreadyResolved: true });
-    await expect(deadLetterQueue.getJob(v2Id)).resolves.toBeUndefined();
-    await expect(
-      prisma.auditLog.count({
-        where: { action: 'background_job.resolution_repaired' },
-      }),
-    ).resolves.toBe(1);
-    await expect(
-      redis.get(tombstoneKey(queuePrefix, 'terminal', v2Id)),
-    ).resolves.toBe(marker);
+      const observability = {
+        status: jest.fn().mockReturnValue({ ready: false }),
+        refreshNow: jest.fn().mockResolvedValue(undefined),
+      };
+      const store = new BackgroundDeadLetterResolutionStore(
+        prisma,
+        new AuditLogService(prisma),
+      );
+      const service = new BackgroundJobsService(
+        testConfig(databaseUrl, redisUrl, queuePrefix),
+        {} as never,
+        observability as never,
+        store,
+      );
+      const internals = service as unknown as {
+        producerState: string;
+        producerQueue: Queue<BackgroundJobData>;
+        deadLetterQueue: Queue<DeadLetterJobData>;
+      };
+      internals.producerState = 'up';
+      internals.producerQueue = producerQueue;
+      internals.deadLetterQueue = deadLetterQueue;
 
-    await service.discardDeadLetter(request);
-    await expect(
-      prisma.auditLog.count({
-        where: { action: 'background_job.resolution_repaired' },
-      }),
-    ).resolves.toBe(1);
-    expect(observability.refreshNow).toHaveBeenCalledTimes(4);
-  });
-
-  it('faz redrive real, remove a falha fonte e repete sem duplicar o job', async () => {
-    const sourceJobId = `redrive-source-${runId}`;
-    const scheduledAt = '2026-07-14T11:00:00.000Z';
-    const failedJobPromise = waitForFailedJob(queueEvents, sourceJobId);
-    failingWorker = new Worker(
-      BACKGROUND_QUEUE_NAME,
-      () => {
-        throw new Error('Expected redrive integration failure');
-      },
-      {
-        connection: bullMqConnection(new URL(redisUrl)),
-        prefix: queuePrefix,
-      },
-    );
-    await failingWorker.waitUntilReady();
-    await producerQueue.add(
-      BackgroundJobName.OperationalLoadCapture,
-      {
-        schemaVersion: 2,
-        source: 'manual-redrive',
-        scheduledAt,
-      } satisfies BackgroundJobData,
-      {
-        jobId: sourceJobId,
-        attempts: 1,
-        removeOnFail: false,
-        removeOnComplete: false,
-      },
-    );
-    await failedJobPromise;
-    await failingWorker.close();
-    failingWorker = null;
-
-    const sourceJob = await producerQueue.getJob(sourceJobId);
-    if (!sourceJob) throw new Error('Expected retained failed source job');
-    const envelope = deadLetterDataFromFailedJob(sourceJob);
-    const deadLetterId = deadLetterJobId(envelope);
-    await deadLetterQueue.add(
-      'dead-letter',
-      envelope,
-      retainedJob(deadLetterId),
-    );
-    const { service } = buildService();
-    const request = {
-      deadLetterJobId: deadLetterId,
-      confirmation: `REDRIVE:${deadLetterId}`,
-      reason: 'Falha corrigida e validada antes da retomada manual',
-      actor,
-    };
-
-    const result = await service.redriveDeadLetter(request);
-    expect(result).toMatchObject({
-      redriven: true,
-      alreadyResolved: false,
-      sourceJobName: BackgroundJobName.OperationalLoadCapture,
-      resolvedEnvelopeCount: 1,
-    });
-    if (!result.redriveJobId) throw new Error('Missing redrive job id');
-    await expect(producerQueue.getJob(sourceJobId)).resolves.toBeUndefined();
-    await expect(deadLetterQueue.getJob(deadLetterId)).resolves.toBeUndefined();
-
-    const redriveJob = await producerQueue.getJob(result.redriveJobId);
-    expect(redriveJob).toMatchObject({
-      id: result.redriveJobId,
-      name: BackgroundJobName.OperationalLoadCapture,
-      data: {
-        schemaVersion: 2,
-        source: 'manual-redrive',
-        scheduledAt,
-      },
-    });
-    expect(await redriveJob?.getState()).toBe('prioritized');
-    await expect(
-      countQueueJobId(producerQueue, result.redriveJobId),
-    ).resolves.toBe(1);
-
-    const journal =
-      await prisma.backgroundDeadLetterResolution.findUniqueOrThrow({
-        where: { id: result.resolutionId },
-        include: { items: true },
+      const preview = await service.previewDeadLetterResolution(v2Id);
+      expect(preview).toMatchObject({
+        deadLetterCount: 2,
+        sourceFailureCount: 1,
+        discardEnabled: true,
       });
-    expect(journal).toMatchObject({
-      status: BackgroundDeadLetterResolutionStatus.COMPLETED,
-      outcome: BackgroundDeadLetterResolutionOutcome.REDRIVE,
-      observedSourceCount: 1,
-      removedDeadLetterCount: 1,
-      removedSourceCount: 1,
-    });
-    const marker = `redrive:${journal.id}`;
-    for (const item of journal.items) {
+      expect(
+        preview.envelopes.map((item) => item.schemaVersion).sort(),
+      ).toEqual([1, 2]);
+      const request = {
+        deadLetterJobId: v2Id,
+        confirmation: preview.confirmation,
+        expectedGroupKey: preview.groupKey,
+        expectedScopeRevision: preview.scopeRevision,
+        reason: 'Incompatibilidade de versao comprovada no rollout controlado',
+        category: DeadLetterDiscardCategory.DeploymentVersionSkew,
+        actor,
+      };
+
+      const first = await service.discardDeadLetter(request);
+      expect(first).toMatchObject({
+        discarded: true,
+        alreadyResolved: false,
+        resolvedEnvelopeCount: 2,
+        removedDeadLetterCount: 2,
+        removedSourceCount: 1,
+      });
+      await expect(producerQueue.getJob(sourceJobId)).resolves.toBeUndefined();
+      await expect(deadLetterQueue.getJob(v1Id)).resolves.toBeUndefined();
+      await expect(deadLetterQueue.getJob(v2Id)).resolves.toBeUndefined();
+
+      const journal =
+        await prisma.backgroundDeadLetterResolution.findUniqueOrThrow({
+          where: { groupKey: preview.groupKey },
+          include: { items: true },
+        });
+      expect(journal).toMatchObject({
+        status: 'COMPLETED',
+        scopeRevision: preview.scopeRevision,
+        observedSourceCount: 1,
+        removedDeadLetterCount: 2,
+        removedSourceCount: 1,
+      });
+      expect(journal.items.filter((item) => item.observed)).toHaveLength(2);
       await expect(
-        redis.get(tombstoneKey(queuePrefix, 'terminal', item.deadLetterId)),
-      ).resolves.toBe(marker);
-      await expect(
-        redis.get(tombstoneKey(queuePrefix, 'legacy', item.deadLetterId)),
-      ).resolves.toBe(marker);
-    }
-    await expect(
-      prisma.auditLog.count({
-        where: {
-          entityId: deadLetterId,
-          action: {
-            in: [
-              'background_job.redrive_requested',
-              'background_job.redrive_queued',
-            ],
+        prisma.auditLog.count({
+          where: {
+            entityId: v2Id,
+            action: {
+              in: [
+                'background_job.discard_requested',
+                'background_job.discard_completed',
+              ],
+            },
           },
-        },
-      }),
-    ).resolves.toBe(2);
+        }),
+      ).resolves.toBe(2);
 
-    await expect(service.redriveDeadLetter(request)).resolves.toMatchObject({
-      redriven: true,
-      alreadyResolved: true,
-      resolutionId: journal.id,
-      redriveJobId: result.redriveJobId,
-    });
-    await expect(
-      countQueueJobId(producerQueue, result.redriveJobId),
-    ).resolves.toBe(1);
-    await expect(
-      prisma.auditLog.count({
-        where: {
-          entityId: deadLetterId,
-          action: 'background_job.redrive_queued',
-        },
-      }),
-    ).resolves.toBe(1);
-  });
+      const marker = `discard:${journal.id}`;
+      for (const id of [v1Id, v2Id]) {
+        const terminalKey = tombstoneKey(queuePrefix, 'terminal', id);
+        const legacyKey = tombstoneKey(queuePrefix, 'legacy', id);
+        await expect(redis.get(terminalKey)).resolves.toBe(marker);
+        await expect(redis.get(legacyKey)).resolves.toBe(marker);
+        await expect(redis.pttl(terminalKey)).resolves.toBeGreaterThan(
+          29 * 24 * 60 * 60 * 1_000,
+        );
+      }
 
-  it('serializa a corrida REDRIVE x DISCARD no lock real e fixa um unico outcome', async () => {
-    const fixture = await addKnownEnvelope('redrive-discard-race');
-    const storeA = new BackgroundDeadLetterResolutionStore(
-      prisma,
-      new AuditLogService(prisma),
-    );
-    const storeB = new BackgroundDeadLetterResolutionStore(
-      prisma,
-      new AuditLogService(prisma),
-    );
-    const { service: redriveService } = buildService({ store: storeA });
-    const { service: discardService } = buildService({ store: storeB });
-    const preview = await redriveService.previewDeadLetterResolution(
-      fixture.id,
-    );
-    const beginEntered = deferred();
-    const allowBegin = deferred();
-    const originalBegin = storeA.begin.bind(storeA);
-    const beginSpy = jest
-      .spyOn(storeA, 'begin')
-      .mockImplementationOnce(async (input) => {
-        beginEntered.resolve();
-        await allowBegin.promise;
-        return originalBegin(input);
+      const retry = await service.discardDeadLetter(request);
+      expect(retry).toMatchObject({ discarded: true, alreadyResolved: true });
+      await expect(
+        prisma.auditLog.count({
+          where: { action: 'background_job.resolution_repaired' },
+        }),
+      ).resolves.toBe(0);
+
+      await redis.del(
+        tombstoneKey(queuePrefix, 'terminal', v2Id),
+        tombstoneKey(queuePrefix, 'legacy', v2Id),
+      );
+      await deadLetterQueue.add('dead-letter', v2, retainedJob(v2Id));
+      const repaired = await service.discardDeadLetter(request);
+      expect(repaired).toMatchObject({
+        discarded: true,
+        alreadyResolved: true,
       });
-    const redriveRequest = {
-      deadLetterJobId: fixture.id,
-      confirmation: `REDRIVE:${fixture.id}`,
-      reason: 'Corrida controlada depois da correcao operacional',
-      actor,
-    };
-    const redrivePromise = redriveService.redriveDeadLetter(redriveRequest);
-    await withTimeout(
-      beginEntered.promise,
-      5_000,
-      'Redrive did not reach the durable journal',
-    );
+      await expect(deadLetterQueue.getJob(v2Id)).resolves.toBeUndefined();
+      await expect(
+        prisma.auditLog.count({
+          where: { action: 'background_job.resolution_repaired' },
+        }),
+      ).resolves.toBe(1);
+      await expect(
+        redis.get(tombstoneKey(queuePrefix, 'terminal', v2Id)),
+      ).resolves.toBe(marker);
 
-    let discardAssertionError: unknown;
-    try {
+      await service.discardDeadLetter(request);
+      await expect(
+        prisma.auditLog.count({
+          where: { action: 'background_job.resolution_repaired' },
+        }),
+      ).resolves.toBe(1);
+      expect(observability.refreshNow).toHaveBeenCalledTimes(4);
+    },
+  );
+
+  platformIt(
+    'faz redrive real, remove a falha fonte e repete sem duplicar o job',
+    async () => {
+      const sourceJobId = `redrive-source-${runId}`;
+      const scheduledAt = '2026-07-14T11:00:00.000Z';
+      const failedJobPromise = waitForFailedJob(queueEvents, sourceJobId);
+      failingWorker = new Worker(
+        BACKGROUND_QUEUE_NAME,
+        () => {
+          throw new Error('Expected redrive integration failure');
+        },
+        {
+          connection: bullMqConnection(new URL(redisUrl)),
+          prefix: queuePrefix,
+        },
+      );
+      await failingWorker.waitUntilReady();
+      await producerQueue.add(
+        BackgroundJobName.OperationalLoadCapture,
+        {
+          schemaVersion: 2,
+          source: 'manual-redrive',
+          scheduledAt,
+        } satisfies BackgroundJobData,
+        {
+          jobId: sourceJobId,
+          attempts: 1,
+          removeOnFail: false,
+          removeOnComplete: false,
+        },
+      );
+      await failedJobPromise;
+      await failingWorker.close();
+      failingWorker = null;
+
+      const sourceJob = await producerQueue.getJob(sourceJobId);
+      if (!sourceJob) throw new Error('Expected retained failed source job');
+      const envelope = deadLetterDataFromFailedJob(sourceJob);
+      const deadLetterId = deadLetterJobId(envelope);
+      await deadLetterQueue.add(
+        'dead-letter',
+        envelope,
+        retainedJob(deadLetterId),
+      );
+      const { service } = buildService();
+      const request = {
+        deadLetterJobId: deadLetterId,
+        confirmation: `REDRIVE:${deadLetterId}`,
+        reason: 'Falha corrigida e validada antes da retomada manual',
+        actor,
+      };
+
+      const result = await service.redriveDeadLetter(request);
+      expect(result).toMatchObject({
+        redriven: true,
+        alreadyResolved: false,
+        sourceJobName: BackgroundJobName.OperationalLoadCapture,
+        resolvedEnvelopeCount: 1,
+      });
+      if (!result.redriveJobId) throw new Error('Missing redrive job id');
+      await expect(producerQueue.getJob(sourceJobId)).resolves.toBeUndefined();
+      await expect(
+        deadLetterQueue.getJob(deadLetterId),
+      ).resolves.toBeUndefined();
+
+      const redriveJob = await producerQueue.getJob(result.redriveJobId);
+      expect(redriveJob).toMatchObject({
+        id: result.redriveJobId,
+        name: BackgroundJobName.OperationalLoadCapture,
+        data: {
+          schemaVersion: 2,
+          source: 'manual-redrive',
+          scheduledAt,
+        },
+      });
+      expect(await redriveJob?.getState()).toBe('prioritized');
+      await expect(
+        countQueueJobId(producerQueue, result.redriveJobId),
+      ).resolves.toBe(1);
+
+      const journal =
+        await prisma.backgroundDeadLetterResolution.findUniqueOrThrow({
+          where: { id: result.resolutionId },
+          include: { items: true },
+        });
+      expect(journal).toMatchObject({
+        status: BackgroundDeadLetterResolutionStatus.COMPLETED,
+        outcome: BackgroundDeadLetterResolutionOutcome.REDRIVE,
+        observedSourceCount: 1,
+        removedDeadLetterCount: 1,
+        removedSourceCount: 1,
+      });
+      const marker = `redrive:${journal.id}`;
+      for (const item of journal.items) {
+        await expect(
+          redis.get(tombstoneKey(queuePrefix, 'terminal', item.deadLetterId)),
+        ).resolves.toBe(marker);
+        await expect(
+          redis.get(tombstoneKey(queuePrefix, 'legacy', item.deadLetterId)),
+        ).resolves.toBe(marker);
+      }
+      await expect(
+        prisma.auditLog.count({
+          where: {
+            entityId: deadLetterId,
+            action: {
+              in: [
+                'background_job.redrive_requested',
+                'background_job.redrive_queued',
+              ],
+            },
+          },
+        }),
+      ).resolves.toBe(2);
+
+      await expect(service.redriveDeadLetter(request)).resolves.toMatchObject({
+        redriven: true,
+        alreadyResolved: true,
+        resolutionId: journal.id,
+        redriveJobId: result.redriveJobId,
+      });
+      await expect(
+        countQueueJobId(producerQueue, result.redriveJobId),
+      ).resolves.toBe(1);
+      await expect(
+        prisma.auditLog.count({
+          where: {
+            entityId: deadLetterId,
+            action: 'background_job.redrive_queued',
+          },
+        }),
+      ).resolves.toBe(1);
+    },
+  );
+
+  platformIt(
+    'serializa a corrida REDRIVE x DISCARD no lock real e fixa um unico outcome',
+    async () => {
+      const fixture = await addKnownEnvelope('redrive-discard-race');
+      const storeA = new BackgroundDeadLetterResolutionStore(
+        prisma,
+        new AuditLogService(prisma),
+      );
+      const storeB = new BackgroundDeadLetterResolutionStore(
+        prisma,
+        new AuditLogService(prisma),
+      );
+      const { service: redriveService } = buildService({ store: storeA });
+      const { service: discardService } = buildService({ store: storeB });
+      const preview = await redriveService.previewDeadLetterResolution(
+        fixture.id,
+      );
+      const beginEntered = deferred();
+      const allowBegin = deferred();
+      const originalBegin = storeA.begin.bind(storeA);
+      const beginSpy = jest
+        .spyOn(storeA, 'begin')
+        .mockImplementationOnce(async (input) => {
+          beginEntered.resolve();
+          await allowBegin.promise;
+          return originalBegin(input);
+        });
+      const redriveRequest = {
+        deadLetterJobId: fixture.id,
+        confirmation: `REDRIVE:${fixture.id}`,
+        reason: 'Corrida controlada depois da correcao operacional',
+        actor,
+      };
+      const redrivePromise = redriveService.redriveDeadLetter(redriveRequest);
+      await withTimeout(
+        beginEntered.promise,
+        5_000,
+        'Redrive did not reach the durable journal',
+      );
+
+      let discardAssertionError: unknown;
+      try {
+        await expect(
+          discardService.discardDeadLetter({
+            deadLetterJobId: fixture.id,
+            confirmation: `DISCARD:${fixture.id}`,
+            expectedGroupKey: preview.groupKey,
+            expectedScopeRevision: preview.scopeRevision,
+            reason: 'Descarte concorrente para provar exclusao terminal',
+            category: DeadLetterDiscardCategory.OperatorConfirmedNoReplay,
+            actor,
+          }),
+        ).rejects.toThrow('Resolucao da DLQ ja esta em andamento');
+      } catch (error) {
+        discardAssertionError = error;
+      } finally {
+        allowBegin.resolve();
+      }
+      const redriveResult = await redrivePromise;
+      beginSpy.mockRestore();
+      if (discardAssertionError) {
+        if (discardAssertionError instanceof Error) {
+          throw discardAssertionError;
+        }
+        throw new Error('Unexpected non-error discard assertion failure');
+      }
+
+      expect(redriveResult).toMatchObject({
+        redriven: true,
+        alreadyResolved: false,
+      });
+      const journal =
+        await prisma.backgroundDeadLetterResolution.findUniqueOrThrow({
+          where: { groupKey: preview.groupKey },
+        });
+      expect(journal).toMatchObject({
+        outcome: BackgroundDeadLetterResolutionOutcome.REDRIVE,
+        status: BackgroundDeadLetterResolutionStatus.COMPLETED,
+      });
+      await expect(
+        prisma.backgroundDeadLetterResolution.count({
+          where: { groupKey: preview.groupKey },
+        }),
+      ).resolves.toBe(1);
+      await expect(
+        prisma.auditLog.count({
+          where: {
+            entityId: fixture.id,
+            action: 'background_job.discard_requested',
+          },
+        }),
+      ).resolves.toBe(0);
+      if (!journal.redriveJobId) throw new Error('Missing race redrive job id');
+      await expect(
+        countQueueJobId(producerQueue, journal.redriveJobId),
+      ).resolves.toBe(1);
+      await expect(
+        redis.get(`${queuePrefix}:ops:resolution:lock-v1:${preview.groupKey}`),
+      ).resolves.toBeNull();
       await expect(
         discardService.discardDeadLetter({
           deadLetterJobId: fixture.id,
           confirmation: `DISCARD:${fixture.id}`,
           expectedGroupKey: preview.groupKey,
           expectedScopeRevision: preview.scopeRevision,
-          reason: 'Descarte concorrente para provar exclusao terminal',
+          reason: 'Nova tentativa depois da decisao terminal persistida',
           category: DeadLetterDiscardCategory.OperatorConfirmedNoReplay,
           actor,
         }),
-      ).rejects.toThrow('Resolucao da DLQ ja esta em andamento');
-    } catch (error) {
-      discardAssertionError = error;
-    } finally {
-      allowBegin.resolve();
-    }
-    const redriveResult = await redrivePromise;
-    beginSpy.mockRestore();
-    if (discardAssertionError) {
-      if (discardAssertionError instanceof Error) {
-        throw discardAssertionError;
-      }
-      throw new Error('Unexpected non-error discard assertion failure');
-    }
+      ).rejects.toThrow('O grupo da DLQ ja possui outra decisao terminal');
+    },
+  );
 
-    expect(redriveResult).toMatchObject({
-      redriven: true,
-      alreadyResolved: false,
-    });
-    const journal =
-      await prisma.backgroundDeadLetterResolution.findUniqueOrThrow({
-        where: { groupKey: preview.groupKey },
-      });
-    expect(journal).toMatchObject({
-      outcome: BackgroundDeadLetterResolutionOutcome.REDRIVE,
-      status: BackgroundDeadLetterResolutionStatus.COMPLETED,
-    });
-    await expect(
-      prisma.backgroundDeadLetterResolution.count({
-        where: { groupKey: preview.groupKey },
-      }),
-    ).resolves.toBe(1);
-    await expect(
-      prisma.auditLog.count({
-        where: {
-          entityId: fixture.id,
-          action: 'background_job.discard_requested',
-        },
-      }),
-    ).resolves.toBe(0);
-    if (!journal.redriveJobId) throw new Error('Missing race redrive job id');
-    await expect(
-      countQueueJobId(producerQueue, journal.redriveJobId),
-    ).resolves.toBe(1);
-    await expect(
-      redis.get(`${queuePrefix}:ops:resolution:lock-v1:${preview.groupKey}`),
-    ).resolves.toBeNull();
-    await expect(
-      discardService.discardDeadLetter({
-        deadLetterJobId: fixture.id,
-        confirmation: `DISCARD:${fixture.id}`,
-        expectedGroupKey: preview.groupKey,
-        expectedScopeRevision: preview.scopeRevision,
-        reason: 'Nova tentativa depois da decisao terminal persistida',
-        category: DeadLetterDiscardCategory.OperatorConfirmedNoReplay,
-        actor,
-      }),
-    ).rejects.toThrow('O grupo da DLQ ja possui outra decisao terminal');
-  });
+  platformIt(
+    'trata tombstone legado v1 como prova terminal e falha antes do journal',
+    async () => {
+      const fixture = await addKnownEnvelope('legacy-v1-tombstone');
+      const { service } = buildService();
+      const preview = await service.previewDeadLetterResolution(fixture.id);
+      const legacyKey = tombstoneKey(queuePrefix, 'legacy', fixture.id);
+      await redis.set(legacyKey, 'v1', 'PX', 30 * 24 * 60 * 60 * 1_000);
 
-  it('trata tombstone legado v1 como prova terminal e falha antes do journal', async () => {
-    const fixture = await addKnownEnvelope('legacy-v1-tombstone');
-    const { service } = buildService();
-    const preview = await service.previewDeadLetterResolution(fixture.id);
-    const legacyKey = tombstoneKey(queuePrefix, 'legacy', fixture.id);
-    await redis.set(legacyKey, 'v1', 'PX', 30 * 24 * 60 * 60 * 1_000);
+      await expect(
+        service.redriveDeadLetter({
+          deadLetterJobId: fixture.id,
+          confirmation: `REDRIVE:${fixture.id}`,
+          reason: 'Tentativa bloqueada pelo redrive realizado antes do journal',
+          actor,
+        }),
+      ).rejects.toThrow('LEGACY_RESOLUTION_CONFLICT');
 
-    await expect(
-      service.redriveDeadLetter({
+      await expect(
+        prisma.backgroundDeadLetterResolution.count({
+          where: { groupKey: preview.groupKey },
+        }),
+      ).resolves.toBe(0);
+      await expect(deadLetterQueue.getJob(fixture.id)).resolves.toBeDefined();
+      await expect(
+        producerQueue.getJob(deterministicRedriveJobId(preview.groupKey)),
+      ).resolves.toBeUndefined();
+      await expect(
+        redis.get(tombstoneKey(queuePrefix, 'terminal', fixture.id)),
+      ).resolves.toBeNull();
+      await expect(redis.get(legacyKey)).resolves.toBe('v1');
+      await expect(
+        redis.get(`${queuePrefix}:ops:resolution:lock-v1:${preview.groupKey}`),
+      ).resolves.toBeNull();
+    },
+  );
+
+  platformIt(
+    'retoma REQUESTED, cerca no Redis e conclui exatamente um redrive',
+    async () => {
+      const fixture = await addKnownEnvelope('resume-requested');
+      const { service, store } = buildService();
+      const preview = await service.previewDeadLetterResolution(fixture.id);
+      const requested = await seedRequestedRedrive(store, fixture, preview);
+      expect(requested.status).toBe(
+        BackgroundDeadLetterResolutionStatus.REQUESTED,
+      );
+      await expect(
+        redis.get(tombstoneKey(queuePrefix, 'terminal', fixture.id)),
+      ).resolves.toBeNull();
+
+      const result = await service.redriveDeadLetter({
         deadLetterJobId: fixture.id,
         confirmation: `REDRIVE:${fixture.id}`,
-        reason: 'Tentativa bloqueada pelo redrive realizado antes do journal',
+        reason: 'Retomada controlada depois de crash comprovado',
         actor,
-      }),
-    ).rejects.toThrow('LEGACY_RESOLUTION_CONFLICT');
-
-    await expect(
-      prisma.backgroundDeadLetterResolution.count({
-        where: { groupKey: preview.groupKey },
-      }),
-    ).resolves.toBe(0);
-    await expect(deadLetterQueue.getJob(fixture.id)).resolves.toBeDefined();
-    await expect(
-      producerQueue.getJob(deterministicRedriveJobId(preview.groupKey)),
-    ).resolves.toBeUndefined();
-    await expect(
-      redis.get(tombstoneKey(queuePrefix, 'terminal', fixture.id)),
-    ).resolves.toBeNull();
-    await expect(redis.get(legacyKey)).resolves.toBe('v1');
-    await expect(
-      redis.get(`${queuePrefix}:ops:resolution:lock-v1:${preview.groupKey}`),
-    ).resolves.toBeNull();
-  });
-
-  it('retoma REQUESTED, cerca no Redis e conclui exatamente um redrive', async () => {
-    const fixture = await addKnownEnvelope('resume-requested');
-    const { service, store } = buildService();
-    const preview = await service.previewDeadLetterResolution(fixture.id);
-    const requested = await seedRequestedRedrive(store, fixture, preview);
-    expect(requested.status).toBe(
-      BackgroundDeadLetterResolutionStatus.REQUESTED,
-    );
-    await expect(
-      redis.get(tombstoneKey(queuePrefix, 'terminal', fixture.id)),
-    ).resolves.toBeNull();
-
-    const result = await service.redriveDeadLetter({
-      deadLetterJobId: fixture.id,
-      confirmation: `REDRIVE:${fixture.id}`,
-      reason: 'Retomada controlada depois de crash comprovado',
-      actor,
-    });
-    expect(result).toMatchObject({
-      redriven: true,
-      alreadyResolved: false,
-      resolutionId: requested.id,
-      redriveJobId: requested.redriveJobId,
-    });
-    const completed =
-      await prisma.backgroundDeadLetterResolution.findUniqueOrThrow({
-        where: { id: requested.id },
-        include: { items: true },
       });
-    expect(completed).toMatchObject({
-      status: BackgroundDeadLetterResolutionStatus.COMPLETED,
-      removedDeadLetterCount: 1,
-      removedSourceCount: 0,
-    });
-    expect(completed.fencedAt).toBeInstanceOf(Date);
-    expect(completed.completedAt).toBeInstanceOf(Date);
-    if (!completed.redriveJobId) throw new Error('Missing resumed job id');
-    await expect(
-      countQueueJobId(producerQueue, completed.redriveJobId),
-    ).resolves.toBe(1);
-    const marker = `redrive:${completed.id}`;
-    for (const item of completed.items) {
+      expect(result).toMatchObject({
+        redriven: true,
+        alreadyResolved: false,
+        resolutionId: requested.id,
+        redriveJobId: requested.redriveJobId,
+      });
+      const completed =
+        await prisma.backgroundDeadLetterResolution.findUniqueOrThrow({
+          where: { id: requested.id },
+          include: { items: true },
+        });
+      expect(completed).toMatchObject({
+        status: BackgroundDeadLetterResolutionStatus.COMPLETED,
+        removedDeadLetterCount: 1,
+        removedSourceCount: 0,
+      });
+      expect(completed.fencedAt).toBeInstanceOf(Date);
+      expect(completed.completedAt).toBeInstanceOf(Date);
+      if (!completed.redriveJobId) throw new Error('Missing resumed job id');
       await expect(
-        redis.get(tombstoneKey(queuePrefix, 'terminal', item.deadLetterId)),
-      ).resolves.toBe(marker);
+        countQueueJobId(producerQueue, completed.redriveJobId),
+      ).resolves.toBe(1);
+      const marker = `redrive:${completed.id}`;
+      for (const item of completed.items) {
+        await expect(
+          redis.get(tombstoneKey(queuePrefix, 'terminal', item.deadLetterId)),
+        ).resolves.toBe(marker);
+        await expect(
+          redis.get(tombstoneKey(queuePrefix, 'legacy', item.deadLetterId)),
+        ).resolves.toBe(marker);
+      }
       await expect(
-        redis.get(tombstoneKey(queuePrefix, 'legacy', item.deadLetterId)),
-      ).resolves.toBe(marker);
-    }
-    await expect(
-      prisma.auditLog.count({
-        where: {
-          entityId: fixture.id,
-          action: {
-            in: [
-              'background_job.redrive_requested',
-              'background_job.redrive_queued',
-            ],
+        prisma.auditLog.count({
+          where: {
+            entityId: fixture.id,
+            action: {
+              in: [
+                'background_job.redrive_requested',
+                'background_job.redrive_queued',
+              ],
+            },
           },
+        }),
+      ).resolves.toBe(2);
+    },
+  );
+
+  platformIt(
+    'retoma REDIS_FENCED depois do enqueue e deduplica o job do crash',
+    async () => {
+      const fixture = await addKnownEnvelope('resume-redis-fenced');
+      const { service, store } = buildService();
+      const preview = await service.previewDeadLetterResolution(fixture.id);
+      const requested = await seedRequestedRedrive(store, fixture, preview);
+      const fenced = await store.markRedisFenced(requested.id);
+      expect(fenced.status).toBe(
+        BackgroundDeadLetterResolutionStatus.REDIS_FENCED,
+      );
+      if (!fenced.redriveJobId || !fenced.sourceJobName) {
+        throw new Error('Incomplete fenced redrive journal');
+      }
+      const marker = `redrive:${fenced.id}`;
+      await Promise.all(
+        fenced.items.flatMap((item) => [
+          redis.set(
+            tombstoneKey(queuePrefix, 'terminal', item.deadLetterId),
+            marker,
+            'PX',
+            30 * 24 * 60 * 60 * 1_000,
+          ),
+          redis.set(
+            tombstoneKey(queuePrefix, 'legacy', item.deadLetterId),
+            marker,
+            'PX',
+            30 * 24 * 60 * 60 * 1_000,
+          ),
+        ]),
+      );
+      const preexisting = await producerQueue.add(
+        fenced.sourceJobName,
+        {
+          schemaVersion: 2,
+          source: 'manual-redrive',
+          scheduledAt: fenced.scheduledAt?.toISOString() ?? null,
         },
-      }),
-    ).resolves.toBe(2);
-  });
+        retainedJob(fenced.redriveJobId),
+      );
+      await redis.del(tombstoneKey(queuePrefix, 'terminal', fixture.id));
 
-  it('retoma REDIS_FENCED depois do enqueue e deduplica o job do crash', async () => {
-    const fixture = await addKnownEnvelope('resume-redis-fenced');
-    const { service, store } = buildService();
-    const preview = await service.previewDeadLetterResolution(fixture.id);
-    const requested = await seedRequestedRedrive(store, fixture, preview);
-    const fenced = await store.markRedisFenced(requested.id);
-    expect(fenced.status).toBe(
-      BackgroundDeadLetterResolutionStatus.REDIS_FENCED,
-    );
-    if (!fenced.redriveJobId || !fenced.sourceJobName) {
-      throw new Error('Incomplete fenced redrive journal');
-    }
-    const marker = `redrive:${fenced.id}`;
-    await Promise.all(
-      fenced.items.flatMap((item) => [
-        redis.set(
-          tombstoneKey(queuePrefix, 'terminal', item.deadLetterId),
-          marker,
-          'PX',
-          30 * 24 * 60 * 60 * 1_000,
-        ),
-        redis.set(
-          tombstoneKey(queuePrefix, 'legacy', item.deadLetterId),
-          marker,
-          'PX',
-          30 * 24 * 60 * 60 * 1_000,
-        ),
-      ]),
-    );
-    const preexisting = await producerQueue.add(
-      fenced.sourceJobName,
-      {
-        schemaVersion: 2,
-        source: 'manual-redrive',
-        scheduledAt: fenced.scheduledAt?.toISOString() ?? null,
-      },
-      retainedJob(fenced.redriveJobId),
-    );
-    await redis.del(tombstoneKey(queuePrefix, 'terminal', fixture.id));
-
-    const result = await service.redriveDeadLetter({
-      deadLetterJobId: fixture.id,
-      confirmation: `REDRIVE:${fixture.id}`,
-      reason: 'Retomada do fence depois de crash durante o enqueue',
-      actor,
-    });
-    expect(result).toMatchObject({
-      redriven: true,
-      alreadyResolved: false,
-      resolutionId: fenced.id,
-      redriveJobId: fenced.redriveJobId,
-    });
-    const completed =
-      await prisma.backgroundDeadLetterResolution.findUniqueOrThrow({
-        where: { id: fenced.id },
+      const result = await service.redriveDeadLetter({
+        deadLetterJobId: fixture.id,
+        confirmation: `REDRIVE:${fixture.id}`,
+        reason: 'Retomada do fence depois de crash durante o enqueue',
+        actor,
       });
-    expect(completed.status).toBe(
-      BackgroundDeadLetterResolutionStatus.COMPLETED,
-    );
-    const resumedJob = await producerQueue.getJob(fenced.redriveJobId);
-    expect(resumedJob?.id).toBe(preexisting.id);
-    await expect(
-      countQueueJobId(producerQueue, fenced.redriveJobId),
-    ).resolves.toBe(1);
-    await expect(
-      redis.get(tombstoneKey(queuePrefix, 'terminal', fixture.id)),
-    ).resolves.toBe(marker);
-    await expect(deadLetterQueue.getJob(fixture.id)).resolves.toBeUndefined();
-    await expect(
-      prisma.auditLog.count({
-        where: {
-          entityId: fixture.id,
-          action: 'background_job.redrive_queued',
+      expect(result).toMatchObject({
+        redriven: true,
+        alreadyResolved: false,
+        resolutionId: fenced.id,
+        redriveJobId: fenced.redriveJobId,
+      });
+      const completed =
+        await prisma.backgroundDeadLetterResolution.findUniqueOrThrow({
+          where: { id: fenced.id },
+        });
+      expect(completed.status).toBe(
+        BackgroundDeadLetterResolutionStatus.COMPLETED,
+      );
+      const resumedJob = await producerQueue.getJob(fenced.redriveJobId);
+      expect(resumedJob?.id).toBe(preexisting.id);
+      await expect(
+        countQueueJobId(producerQueue, fenced.redriveJobId),
+      ).resolves.toBe(1);
+      await expect(
+        redis.get(tombstoneKey(queuePrefix, 'terminal', fixture.id)),
+      ).resolves.toBe(marker);
+      await expect(deadLetterQueue.getJob(fixture.id)).resolves.toBeUndefined();
+      await expect(
+        prisma.auditLog.count({
+          where: {
+            entityId: fixture.id,
+            action: 'background_job.redrive_queued',
+          },
+        }),
+      ).resolves.toBe(1);
+    },
+  );
+
+  platformIt(
+    'falha explicitamente quando a conexao Redis cai durante enqueue critico',
+    async () => {
+      const outageQueue = new Queue<BackgroundJobData>(
+        `${BACKGROUND_QUEUE_NAME}-outage-${runId}`,
+        {
+          connection: bullMqConnection(new URL(redisUrl)),
+          prefix: queuePrefix,
         },
-      }),
-    ).resolves.toBe(1);
-  });
+      );
+      await outageQueue.waitUntilReady();
+
+      const observability = {
+        status: jest.fn().mockReturnValue({ ready: true }),
+        refreshNow: jest.fn().mockResolvedValue(undefined),
+      };
+      const service = new BackgroundJobsService(
+        testConfig(databaseUrl, redisUrl, queuePrefix),
+        {} as never,
+        observability as never,
+        {} as never,
+      );
+      const internals = service as unknown as {
+        producerState: string;
+        producerQueues: Map<string, Queue<BackgroundJobData>>;
+      };
+      internals.producerState = 'up';
+      internals.producerQueues.set(BACKGROUND_QUEUE_NAME, outageQueue);
+      await outageQueue.close();
+
+      await expect(
+        service.enqueueCritical(BackgroundJobName.DeadlineScan, {
+          schemaVersion: 2,
+          source: 'manual-redrive',
+          scheduledAt: null,
+        }),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'BACKGROUND_JOBS_ENQUEUE_UNAVAILABLE',
+          job: BackgroundJobName.DeadlineScan,
+        },
+      });
+      expect(internals.producerState).toBe('down');
+    },
+  );
 });
 
 function testConfig(
@@ -799,6 +890,7 @@ function testConfig(
 ): ConfigService {
   const values: Record<string, unknown> = {
     NODE_ENV: 'production',
+    TENANT_GUARD_MODE: 'enforce',
     DATABASE_URL: databaseUrl,
     REDIS_URL: redisUrl,
     BACKGROUND_JOBS_MODE: 'queue',

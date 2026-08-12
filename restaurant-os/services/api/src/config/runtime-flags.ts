@@ -1,4 +1,5 @@
 import type { ConfigService } from '@nestjs/config';
+import { RedisConfigurationError, redisConfigured } from './redis-connection';
 
 export type FeatureMode = 'auto' | 'true' | 'false';
 
@@ -112,23 +113,7 @@ export function resolveBackgroundJobsRuntime(
   const requestedMode = config(configService, 'BACKGROUND_JOBS_MODE', 'auto');
   const requestedRole = config(configService, 'BACKGROUND_JOBS_ROLE', 'auto');
   const production = nodeEnv === 'production';
-  // INCONSISTENCIA CONHECIDA, deliberadamente nao alterada aqui.
-  //
-  // Só `REDIS_URL` conta, enquanto `BackgroundJobsService.connectionOptions()`
-  // cai para `REDIS_HOST`/`REDIS_PORT` quando a URL esta ausente. Ou seja: um
-  // ambiente com apenas `REDIS_HOST` sabe CONECTAR mas e classificado como "sem
-  // Redis" — vira modo `inline`, nenhum job e agendado, e trabalho enfileirado
-  // (sync de integracao, por exemplo) fica PENDING para sempre sem erro.
-  //
-  // Uniformizar os dois lados muda QUANDO os jobs de fundo rodam em todo
-  // ambiente que hoje depende do fallback, inclusive o de teste — onde o modo
-  // `queue` passa a exigir `REALTIME_REDIS_ADAPTER_ENABLED`. E uma decisao de
-  // operacao, nao um detalhe de refatoracao, e precisa ser tomada junto com a
-  // migracao dos ambientes. Enquanto isso, o aviso em `onModuleInit` diz
-  // explicitamente que nada sera executado.
-  const redisConfigured = Boolean(
-    config(configService, 'REDIS_URL', '').trim(),
-  );
+  const hasRedis = redisConfigured(configService);
 
   let mode: BackgroundJobsMode;
   let reason: BackgroundJobsRuntime['reason'];
@@ -137,8 +122,13 @@ export function resolveBackgroundJobsRuntime(
     mode = 'off';
     reason = 'disabled';
   } else if (requestedMode === 'queue') {
-    mode = 'queue';
-    reason = 'queue-configured';
+    if (production && !hasRedis) {
+      mode = 'off';
+      reason = 'production-missing-redis';
+    } else {
+      mode = 'queue';
+      reason = 'queue-configured';
+    }
   } else if (requestedMode === 'inline') {
     if (production) {
       mode = 'off';
@@ -147,7 +137,7 @@ export function resolveBackgroundJobsRuntime(
       mode = 'inline';
       reason = 'development-fallback';
     }
-  } else if (redisConfigured) {
+  } else if (hasRedis) {
     mode = 'queue';
     reason = 'queue-configured';
   } else if (production) {
@@ -315,11 +305,14 @@ export function shouldUseRealtimeRedis(configService: ConfigService) {
     return false;
   }
 
-  if (mode === 'true') {
-    return true;
+  const hasRedis = redisConfigured(configService);
+  if (mode === 'true' && !hasRedis) {
+    throw new RedisConfigurationError(
+      'REDIS_NOT_CONFIGURED',
+      'Redis nao configurado: REALTIME_REDIS_ADAPTER_ENABLED=true exige REDIS_URL ou REDIS_HOST e REDIS_PORT.',
+    );
   }
-
-  return Boolean(config(configService, 'REDIS_URL', ''));
+  return hasRedis;
 }
 
 function shouldRunConfiguredTimer(

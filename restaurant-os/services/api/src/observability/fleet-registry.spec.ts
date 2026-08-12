@@ -1,3 +1,4 @@
+import type { ConfigService } from '@nestjs/config';
 import {
   FLEET_KEY_PREFIX,
   FLEET_ROSTER,
@@ -9,7 +10,11 @@ import {
   sameCommit,
   serializeFleetMember,
 } from './fleet-registry';
-import { resolveComponent } from './fleet-registry.service';
+import {
+  FleetRegistryService,
+  resolveComponent,
+  resolveFleetRole,
+} from './fleet-registry.service';
 
 const AGORA = new Date('2026-08-08T23:00:00.000Z');
 const COMMIT = '8dcc130b0f5a4c1e7d2b9a6e3f8c4d1b2a7e5c90';
@@ -17,6 +22,7 @@ const COMMIT = '8dcc130b0f5a4c1e7d2b9a6e3f8c4d1b2a7e5c90';
 function membro(overrides: Partial<FleetMember> = {}): FleetMember {
   return {
     component: 'api',
+    role: 'api',
     instance: 'i-1',
     commit: COMMIT,
     commitSource: 'RAILWAY_GIT_COMMIT_SHA',
@@ -33,7 +39,11 @@ function membro(overrides: Partial<FleetMember> = {}): FleetMember {
 /** A frota inteira viva e no mesmo commit — o caso que precisa passar. */
 function frotaSaudavel(): FleetMember[] {
   return FLEET_ROSTER.map((entry, index) =>
-    membro({ component: entry.component, instance: `i-${index}` }),
+    membro({
+      component: entry.component,
+      role: entry.role,
+      instance: `i-${index}`,
+    }),
   );
 }
 
@@ -133,6 +143,21 @@ describe('veredito da frota', () => {
     expect(verdict.commits).toHaveLength(1);
   });
 
+  it('role divergente do componente reprova em vez de ser inferido silenciosamente', () => {
+    const frota = frotaSaudavel();
+    frota[1] = { ...frota[1], role: 'outbound' };
+
+    const verdict = fleetVerdict({ members: frota, now: AGORA });
+
+    expect(verdict.ok).toBe(false);
+    expect(verdict.problems).toContainEqual(
+      expect.objectContaining({
+        kind: 'role-mismatch',
+        component: 'worker-critical',
+      }),
+    );
+  });
+
   it('componente fora do elenco aparece como inesperado, nao como silencio', () => {
     const frota = [
       ...frotaSaudavel(),
@@ -153,7 +178,11 @@ describe('veredito da frota', () => {
   it('duas replicas do mesmo componente sao uma frota valida', () => {
     const frota = [
       ...frotaSaudavel(),
-      membro({ component: 'worker-critical', instance: 'i-replica-2' }),
+      membro({
+        component: 'worker-critical',
+        role: 'critical',
+        instance: 'i-replica-2',
+      }),
     ];
 
     const verdict = fleetVerdict({ members: frota, now: AGORA });
@@ -167,6 +196,7 @@ describe('veredito da frota', () => {
       ...frotaSaudavel(),
       membro({
         component: 'worker-critical',
+        role: 'critical',
         instance: 'i-replica-2',
         configFingerprint: 'ffffffffffffffff',
       }),
@@ -244,7 +274,85 @@ describe('codec do registro', () => {
   });
 });
 
+describe('cliente Redis do registro de frota', () => {
+  function serviceWithRedis(redis: Record<string, unknown>) {
+    const config = {
+      get: jest.fn((_key: string, fallback?: unknown) => fallback),
+    } as unknown as ConfigService;
+    const service = new FleetRegistryService(config);
+    (service as unknown as { redis: Record<string, unknown> }).redis = redis;
+    return service;
+  }
+
+  it('devolve somente descritor seguro quando Redis inclui segredo no erro', async () => {
+    const secret = 'redis://operator:super-secret@redis.internal:6379';
+    const redis = {
+      status: 'ready',
+      scan: jest
+        .fn()
+        .mockRejectedValue(Object.assign(new Error(secret), { code: 'EPIPE' })),
+    };
+
+    const snapshot = await serviceWithRedis(redis).readFleet();
+
+    expect(snapshot.error).toMatchObject({
+      errorType: 'Error',
+      errorCode: 'EPIPE',
+      errorFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
+    expect(JSON.stringify(snapshot)).not.toContain('super-secret');
+    expect(JSON.stringify(snapshot)).not.toContain('redis.internal');
+  });
+
+  it('limita a leitura inteira mesmo quando um comando conectado nunca responde', async () => {
+    jest.useFakeTimers();
+    try {
+      const redis = {
+        status: 'ready',
+        scan: jest.fn(() => new Promise(() => undefined)),
+      };
+      const reading = serviceWithRedis(redis).readFleet();
+
+      await jest.advanceTimersByTimeAsync(2_001);
+
+      await expect(reading).resolves.toMatchObject({
+        configured: true,
+        members: [],
+        error: {
+          errorType: 'FleetRegistryTimeoutError',
+          errorCode: 'FLEET_REGISTRY_TIMEOUT',
+        },
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('libera a promessa de conexao depois do sucesso para permitir reconectar', async () => {
+    const redis = {
+      status: 'wait',
+      connect: jest.fn().mockResolvedValue(undefined),
+      scan: jest.fn().mockResolvedValue(['0', []]),
+    };
+    const service = serviceWithRedis(redis);
+
+    await expect(service.readFleet()).resolves.toMatchObject({ error: null });
+    await expect(service.readFleet()).resolves.toMatchObject({ error: null });
+
+    expect(redis.connect).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('identidade do processo', () => {
+  it('aceita apenas as cinco roles operacionais declaradas', () => {
+    expect(resolveFleetRole({ FLEET_PROCESS_ROLE: 'critical' })).toBe(
+      'critical',
+    );
+    expect(() =>
+      resolveFleetRole({ FLEET_PROCESS_ROLE: 'worker-critical' }),
+    ).toThrow('FLEET_PROCESS_ROLE invalido');
+  });
+
   it('cada startCommand da Railway produz o componente do elenco', () => {
     // Os valores vem dos `startCommand` reais em deploy/railway/*/railway.json.
     expect(resolveComponent({})).toBe('api');

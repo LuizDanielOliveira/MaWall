@@ -75,33 +75,49 @@ export const HEARTBEAT_INTERVAL_MS = 30_000;
  */
 export type FleetRosterEntry = {
   component: string;
+  role: FleetProcessRole;
   railwayService: string;
   description: string;
 };
 
+export const FLEET_PROCESS_ROLES = [
+  'api',
+  'critical',
+  'outbound',
+  'analytics',
+  'kafka',
+] as const;
+
+export type FleetProcessRole = (typeof FLEET_PROCESS_ROLES)[number];
+
 export const FLEET_ROSTER: readonly FleetRosterEntry[] = [
   {
     component: 'api',
+    role: 'api',
     railwayService: 'api',
     description: 'API HTTP + realtime',
   },
   {
     component: 'worker-critical',
+    role: 'critical',
     railwayService: 'worker',
     description: 'Fila critica (lanes=critical) + drenagem legada',
   },
   {
     component: 'worker-outbound',
+    role: 'outbound',
     railwayService: 'worker-outbound',
     description: 'Outbox relay e webhooks de saida',
   },
   {
     component: 'worker-analytics',
+    role: 'analytics',
     railwayService: 'worker-analytics',
     description: 'Projecoes, analitico e monitores',
   },
   {
     component: 'kafka-consumer',
+    role: 'kafka',
     railwayService: 'kafka-consumer',
     description: 'Inbox de Kafka/Redpanda',
   },
@@ -124,6 +140,8 @@ export const FLEET_ROSTER_EXEMPT: Readonly<Record<string, string>> = {
 
 export type FleetMember = {
   component: string;
+  /** Papel operacional canonico, independente do nome do servico Railway. */
+  role: FleetProcessRole;
   /** Instancia concreta: distingue duas replicas do mesmo componente. */
   instance: string;
   /** Commit COMPLETO; prefixo curto nao e identidade de release. */
@@ -167,11 +185,13 @@ export function parseFleetMember(raw: string | null): FleetMember | null {
   if (!parsed || typeof parsed !== 'object') return null;
   const record = parsed as Record<string, unknown>;
   const component = text(record.component);
+  const role = fleetProcessRole(record.role);
   const instance = text(record.instance);
   const seenAt = text(record.seenAt);
-  if (!component || !instance || !seenAt) return null;
+  if (!component || !role || !instance || !seenAt) return null;
   return {
     component,
+    role,
     instance,
     commit: validCommit(record.commit),
     commitSource: text(record.commitSource) || null,
@@ -192,6 +212,13 @@ export type FleetProblem =
   | { kind: 'commit-drift'; component: string; detail: string }
   | { kind: 'schema-drift'; component: string; detail: string }
   | { kind: 'config-drift'; component: string; detail: string }
+  | {
+      kind: 'role-mismatch';
+      component: string;
+      instance: string;
+      detail: string;
+    }
+  | { kind: 'jobs-unready'; component: string; detail: string }
   | { kind: 'unexpected'; component: string; detail: string };
 
 export type FleetVerdict = {
@@ -278,6 +305,21 @@ export function fleetVerdict(input: {
         kind: 'unexpected',
         component,
         detail: `componente "${component}" esta no registro mas nao no elenco — ou nasceu sem cadastro, ou o cadastro mudou de nome`,
+      });
+    }
+  }
+
+  const expectedRoles = new Map(
+    roster.map((entry) => [entry.component, entry.role] as const),
+  );
+  for (const member of fresh) {
+    const expectedRole = expectedRoles.get(member.component);
+    if (expectedRole && member.role !== expectedRole) {
+      problems.push({
+        kind: 'role-mismatch',
+        component: member.component,
+        instance: member.instance,
+        detail: `componente "${member.component}" declarou role="${member.role}", esperado role="${expectedRole}"`,
       });
     }
   }
@@ -403,4 +445,11 @@ function validSchemaFingerprint(value: unknown): string | null {
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+function fleetProcessRole(value: unknown): FleetProcessRole | null {
+  const candidate = text(value);
+  return FLEET_PROCESS_ROLES.includes(candidate as FleetProcessRole)
+    ? (candidate as FleetProcessRole)
+    : null;
 }
