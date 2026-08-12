@@ -1,3 +1,19 @@
+import {
+  ENDPOINT_TIMEOUT_MS,
+  fetchJson,
+  HttpRequestFailure,
+  type ApiErrorKind,
+  type RuntimeSchema,
+} from "./http-contract";
+import {
+  menuResponseV1,
+  orderResponseV1,
+  quoteResponseV1,
+  statusResponseV1,
+  storeResponseV1,
+  trackedOrderResponseV1,
+} from "./public-response-schemas";
+
 export type ModifierOption = {
   id: string;
   name: string;
@@ -102,19 +118,19 @@ export type Store = {
 };
 
 export type PaymentIntent =
-  | 'CASH_ON_DELIVERY'
-  | 'CARD_ON_DELIVERY'
-  | 'PIX_ON_DELIVERY'
+  | "CASH_ON_DELIVERY"
+  | "CARD_ON_DELIVERY"
+  | "PIX_ON_DELIVERY"
   /**
    * PAGO DENTRO DO SITE, antes de a loja aceitar. Nao e "Pix na entrega" com
    * outro nome: aqui o dinheiro entra ANTES, e por isso ele so existe quando a
    * filial habilita (ver `Store.onlinePayment`).
    */
-  | 'PIX_ONLINE';
+  | "PIX_ONLINE";
 
 /** A politica de pre-pagamento da filial. Ver `state/online-payment.ts`. */
 export type OnlinePayment = {
-  pix: 'disabled' | 'offered' | 'required';
+  pix: "disabled" | "offered" | "required";
   /** Acima DESTE valor o pre-pagamento passa a ser obrigatorio. */
   requiredAboveCents: number;
 };
@@ -135,13 +151,14 @@ export type OnlineCharge = {
 };
 
 /** O que o cliente precisa saber sobre o dinheiro que ele ja mandou. */
-export type PaymentStatus = 'PENDING' | 'PAID' | 'EXPIRED' | 'REFUNDED';
+export type PaymentStatus = "PENDING" | "PAID" | "EXPIRED" | "REFUNDED";
 
 export type OrderStatus =
-  | 'PENDING_REVIEW'
-  | 'ACCEPTED'
-  | 'REJECTED'
-  | 'EXPIRED';
+  | "PENDING_REVIEW"
+  | "ACCEPTED"
+  | "REJECTED"
+  | "EXPIRED"
+  | "CANCELLED_BY_CUSTOMER";
 
 /**
  * A JORNADA, na lingua do cliente.
@@ -155,16 +172,16 @@ export type OrderStatus =
  * diferentes, e a retirada TERMINA no segundo — ver `state/journey.ts`.
  */
 export type JourneyStep =
-  | 'PENDING_REVIEW'
-  | 'ACEITO'
-  | 'EM_PREPARO'
-  | 'PRONTO'
-  | 'PRONTO_PARA_RETIRAR'
-  | 'SAIU_PARA_ENTREGA'
-  | 'ENTREGUE'
-  | 'RECUSADO'
-  | 'EXPIRADO'
-  | 'CANCELADO';
+  | "PENDING_REVIEW"
+  | "ACEITO"
+  | "EM_PREPARO"
+  | "PRONTO"
+  | "PRONTO_PARA_RETIRAR"
+  | "SAIU_PARA_ENTREGA"
+  | "ENTREGUE"
+  | "RECUSADO"
+  | "EXPIRADO"
+  | "CANCELADO";
 
 /**
  * O corpo do acompanhamento. CINCO campos, e a lista e fechada no servidor com
@@ -191,7 +208,7 @@ export type TrackedOrder = {
   paymentStatus?: PaymentStatus | null;
 };
 
-export type Fulfillment = 'PICKUP' | 'DELIVERY';
+export type Fulfillment = "PICKUP" | "DELIVERY";
 
 export type Coordinate = { latitude: number; longitude: number };
 
@@ -255,7 +272,7 @@ export type QuoteRequest = {
 
 /** A regra do cupom, para a tela recalcular o desconto sem gastar cotacao. */
 export type CouponRule = {
-  type: 'PERCENT' | 'FIXED' | 'FREE_SHIPPING';
+  type: "PERCENT" | "FIXED" | "FREE_SHIPPING";
   percentOff: number | null;
   amountOffCents: number | null;
   minSubtotalCents: number;
@@ -323,8 +340,14 @@ export type Quote = {
 };
 
 export class ShopError extends Error {
+  readonly status: number;
+  readonly retryAfterSeconds: number | null;
+  readonly kind: ApiErrorKind;
+  readonly code: string;
+  readonly schemaId: string | null;
+
   constructor(
-    readonly status: number,
+    status: number,
     message: string,
     /**
      * Segundos de espera declarados PELO SERVIDOR (`Retry-After`), quando ele
@@ -333,9 +356,18 @@ export class ShopError extends Error {
      * o cliente obedecia, falhava de novo e desistia achando que o site
      * quebrou. `null` = o servidor nao disse, e a tela nao pode inventar.
      */
-    readonly retryAfterSeconds: number | null = null,
+    retryAfterSeconds: number | null = null,
+    kind: ApiErrorKind = status === 0 ? "network" : "validation",
+    code = status === 0 ? "network_failure" : `http_${status}`,
+    schemaId: string | null = null,
   ) {
     super(message);
+    this.name = "ShopError";
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+    this.kind = kind;
+    this.code = code;
+    this.schemaId = schemaId;
   }
 }
 
@@ -363,8 +395,8 @@ export const SHOP_REFUSED = -1;
  * divergirem.
  */
 const API_ROOT = (
-  (import.meta.env.VITE_API_URL as string | undefined) ?? '/api'
-).replace(/\/+$/, '');
+  (import.meta.env.VITE_API_URL as string | undefined) ?? "/api"
+).replace(/\/+$/, "");
 
 const BASE = `${API_ROOT}/public/v1`;
 
@@ -381,8 +413,8 @@ const BASE = `${API_ROOT}/public/v1`;
  * O envio do pedido tem teto maior: ele é o passo mais caro do fluxo e o único
  * que o cliente não pode simplesmente refazer de cabeça.
  */
-const READ_TIMEOUT_MS = 12_000;
-const SEND_TIMEOUT_MS = 25_000;
+const READ_TIMEOUT_MS = ENDPOINT_TIMEOUT_MS.read;
+const SEND_TIMEOUT_MS = ENDPOINT_TIMEOUT_MS.command;
 
 /** Respiro entre a tentativa que falhou e a única repetição. */
 const RETRY_DELAY_MS = 700;
@@ -392,62 +424,54 @@ const RETRY_DELAY_MS = 700;
  * dá para entender vira `null` — a tela prefere não prometer tempo nenhum a
  * prometer um tempo errado.
  */
-function retryAfterOf(response: Response): number | null {
-  const raw = response.headers.get('retry-after');
-  if (!raw) return null;
-  const seconds = Number(raw.trim());
-  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds);
-  const when = Date.parse(raw);
-  if (!Number.isFinite(when)) return null;
-  return Math.max(0, Math.ceil((when - Date.now()) / 1000));
-}
-
 async function attempt<T>(
   path: string,
   init: RequestInit | undefined,
   timeoutMs: number,
+  schema?: RuntimeSchema<T>,
 ): Promise<T> {
-  let response: Response;
+  const { signal, ...requestInit } = init ?? {};
   try {
-    response = await fetch(`${BASE}${path}`, {
-      ...init,
-      headers: { 'content-type': 'application/json', ...init?.headers },
-      // A página é anônima: nenhuma credencial acompanha a requisição, nem por
-      // acidente. `omit` é explícito porque o padrão do fetch para mesma origem
-      // é `same-origin`, que enviaria cookie se um dia existisse.
-      credentials: 'omit',
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch {
-    // Estouro do teto e falha de rede caem no MESMO status de propósito: nos
-    // dois casos o cliente não sabe se o servidor recebeu, e é isso que a tela
-    // precisa dizer.
-    throw new ShopError(0, 'network');
-  }
-
-  if (!response.ok) {
-    // A mensagem do servidor é usada quando existe: ela é escrita para o
-    // cliente final (loja fechada, item indisponível) e é mais útil que um
-    // texto genérico.
-    const body: unknown = await response.json().catch(() => null);
+    return await fetchJson<T>(
+      `${BASE}${path}`,
+      {
+        ...requestInit,
+        headers: {
+          accept: "application/json",
+          ...(requestInit.body === undefined
+            ? {}
+            : { "content-type": "application/json" }),
+          ...requestInit.headers,
+        },
+        // A página é anônima: nenhum cookie acompanha a requisição, mesmo se
+        // um futuro deploy servir loja e admin na mesma origem.
+        credentials: "omit",
+      },
+      { timeoutMs, signal: signal ?? undefined, schema },
+    );
+  } catch (error) {
+    if (!(error instanceof HttpRequestFailure)) throw error;
+    const body = error.payload;
     const message =
-      body && typeof body === 'object' && 'message' in body
-        ? String((body as { message: unknown }).message)
-        : `HTTP ${response.status}`;
-    throw new ShopError(response.status, message, retryAfterOf(response));
-  }
-
-  try {
-    return (await response.json()) as T;
-  } catch {
-    // 200 com corpo que não é JSON. Acontece quando algo no caminho responde
-    // no lugar da API — o próprio servidor estático da loja devolve o
-    // `index.html` para qualquer rota desconhecida, e um `VITE_API_URL` errado
-    // cai exatamente nisso. Sem este ramo o erro escapa como `SyntaxError`,
-    // que a tela não reconhece: o `catch` de carregamento só age sobre
-    // `ShopError`, então o esqueleto ficaria piscando para sempre — o mesmo
-    // desfecho que o teto de tempo existe para eliminar.
-    throw new ShopError(0, 'network');
+      body && typeof body === "object" && "message" in body
+        ? String(body.message)
+        : error.kind === "timeout"
+          ? "timeout"
+          : error.kind === "malformed"
+            ? "malformed"
+            : error.kind === "unavailable"
+              ? "unavailable"
+              : error.kind === "network"
+                ? error.code
+                : `HTTP ${error.status}`;
+    throw new ShopError(
+      error.status,
+      message,
+      error.retryAfterSeconds,
+      error.kind,
+      error.code,
+      error.schemaId,
+    );
   }
 }
 
@@ -469,19 +493,28 @@ async function attempt<T>(
 async function request<T>(
   path: string,
   init?: RequestInit,
-  options?: { retry?: boolean; timeoutMs?: number },
+  options?: {
+    retry?: boolean;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    schema?: RuntimeSchema<T>;
+  },
 ): Promise<T> {
   const timeoutMs = options?.timeoutMs ?? READ_TIMEOUT_MS;
+  const requestInit = options?.signal
+    ? { ...init, signal: options.signal }
+    : init;
   try {
-    return await attempt<T>(path, init, timeoutMs);
+    return await attempt<T>(path, requestInit, timeoutMs, options?.schema);
   } catch (caught) {
     const retryable =
       options?.retry === true &&
       caught instanceof ShopError &&
-      caught.status === 0;
+      caught.status === 0 &&
+      caught.code !== "request_aborted";
     if (!retryable) throw caught;
     await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-    return attempt<T>(path, init, timeoutMs);
+    return attempt<T>(path, requestInit, timeoutMs, options?.schema);
   }
 }
 
@@ -489,21 +522,25 @@ async function request<T>(
 const READ = { retry: true } as const;
 
 export const api = {
-  store: (slug: string) =>
-    request<Store>(`/s/${encodeURIComponent(slug)}`, undefined, READ),
+  store: (slug: string, options?: { signal?: AbortSignal }) =>
+    request<Store>(`/s/${encodeURIComponent(slug)}`, undefined, {
+      ...READ,
+      ...options,
+      schema: storeResponseV1,
+    }),
 
-  menu: (slug: string) =>
+  menu: (slug: string, options?: { signal?: AbortSignal }) =>
     request<{ etag: string; categories: MenuCategory[] }>(
       `/s/${encodeURIComponent(slug)}/menu`,
       undefined,
-      READ,
+      { ...READ, ...options, schema: menuResponseV1 },
     ),
 
-  status: (slug: string) =>
+  status: (slug: string, options?: { signal?: AbortSignal }) =>
     request<{ open: boolean }>(
       `/s/${encodeURIComponent(slug)}/status`,
       undefined,
-      READ,
+      { ...READ, ...options, schema: statusResponseV1 },
     ),
 
   /**
@@ -515,15 +552,22 @@ export const api = {
    */
   quote: (slug: string, payload: QuoteRequest) => {
     const { previousQuoteToken, ...address } = payload;
-    return request<Quote>(`/s/${encodeURIComponent(slug)}/quote`, {
-      method: 'POST',
-      // O nome muda de proposito na fronteira: para o servidor este e o
-      // `quoteToken` que ele mesmo emitiu, e o DTO publico o chama assim. A
-      // `cartSession` atravessa com o nome que ja tem, e ausente ela some do
-      // corpo (JSON.stringify descarta `undefined`) — que e exatamente o que o
-      // servidor tolera quando a loja roda contra uma API que nao a emite.
-      body: JSON.stringify({ ...address, quoteToken: previousQuoteToken }),
-    });
+    return request<Quote>(
+      `/s/${encodeURIComponent(slug)}/quote`,
+      {
+        method: "POST",
+        // O nome muda de proposito na fronteira: para o servidor este e o
+        // `quoteToken` que ele mesmo emitiu, e o DTO publico o chama assim. A
+        // `cartSession` atravessa com o nome que ja tem, e ausente ela some do
+        // corpo (JSON.stringify descarta `undefined`) — que e exatamente o que o
+        // servidor tolera quando a loja roda contra uma API que nao a emite.
+        body: JSON.stringify({ ...address, quoteToken: previousQuoteToken }),
+      },
+      {
+        timeoutMs: SEND_TIMEOUT_MS,
+        schema: quoteResponseV1,
+      },
+    );
   },
 
   placeOrder: (
@@ -557,6 +601,7 @@ export const api = {
       trackingToken: string;
       status: OrderStatus;
       totalCents: number;
+      scheduledFor?: string;
       /**
        * A cobranca, quando o pedido nasceu para ser pago agora. AUSENTE nao e
        * erro: o provedor pode ter caido, e o servidor foi construido para nao
@@ -566,17 +611,17 @@ export const api = {
       payment?: OnlineCharge | null;
     }>(
       `/s/${encodeURIComponent(slug)}/orders`,
-      { method: 'POST', body: JSON.stringify(payload) },
+      { method: "POST", body: JSON.stringify(payload) },
       // Sem retry automático: quem decide reenviar um pedido é o cliente. Ver
       // o comentário de `request`.
-      { timeoutMs: SEND_TIMEOUT_MS },
+      { timeoutMs: SEND_TIMEOUT_MS, schema: orderResponseV1 },
     ),
 
-  track: (slug: string, token: string) =>
+  track: (slug: string, token: string, options?: { signal?: AbortSignal }) =>
     request<TrackedOrder>(
       `/s/${encodeURIComponent(slug)}/t/${encodeURIComponent(token)}`,
       undefined,
-      READ,
+      { ...READ, ...options, schema: trackedOrderResponseV1 },
     ),
 };
 
@@ -588,5 +633,8 @@ export const api = {
  * vez de virar dois pedidos na cozinha.
  */
 export function newClientRequestId() {
-  return crypto.randomUUID();
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }

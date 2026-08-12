@@ -1,0 +1,33 @@
+.shop-error-boundary {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.shop-error-boundary .shop-state {
+  width: min(34rem, 100%);
+}
+
+.shop-error-boundary__actions {
+  display: grid;
+  gap: 0.75rem;
+  width: min(20rem, 100%);
+  margin: 1.25rem auto 0;
+}
+
+.shop-error-boundary__actions a {
+  min-height: 3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ros-brand-action);
+  font-weight: 700;
+}
+
+.shop-error-boundary__reference {
+  margin-top: 1.25rem;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}

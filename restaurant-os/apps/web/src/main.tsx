@@ -8,6 +8,11 @@ import "@fontsource-variable/hanken-grotesk";
 import "@fontsource-variable/jetbrains-mono";
 import { initI18n } from "./i18n";
 import { Providers } from "./app/providers";
+import {
+  SafeErrorBoundary,
+  SafeFailureScreen,
+} from "./components/errors/SafeErrorBoundary";
+import { reportClientError } from "./lib/client-error-telemetry";
 import "./design-system/v2";
 import { initTheme } from "./design-system/v2/theme";
 import "./styles.css";
@@ -20,12 +25,33 @@ import "./design-system/v2/design-100.css";
 
 initTheme();
 
+const rootElement = document.getElementById("root");
+if (!rootElement) {
+  throw new Error("ROOT_ELEMENT_MISSING");
+}
+const root = createRoot(rootElement);
+
 // O catalogo do idioma base registra ANTES do primeiro render — nenhum
 // componente ve chave crua e o entry nao carrega os dois idiomas inteiros.
-void initI18n().then(() => {
-  createRoot(document.getElementById("root")!).render(
-    <StrictMode>
-      <Providers />
-    </StrictMode>,
-  );
-});
+void initI18n()
+  .then(() => {
+    root.render(
+      <StrictMode>
+        <SafeErrorBoundary surface="application" bootstrap>
+          <Providers />
+        </SafeErrorBoundary>
+      </StrictMode>,
+    );
+  })
+  .catch((error: unknown) => {
+    const diagnostic = reportClientError(error, "i18n-bootstrap");
+    root.render(
+      <StrictMode>
+        <SafeFailureScreen
+          diagnostic={diagnostic}
+          bootstrap
+          onRetry={() => window.location.reload()}
+        />
+      </StrictMode>,
+    );
+  });

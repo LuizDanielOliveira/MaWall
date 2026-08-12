@@ -1,0 +1,115 @@
+.ros-safe-error {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 4vw, 3rem);
+  color: #f6f1ee;
+  background:
+    radial-gradient(
+      circle at 15% 10%,
+      rgba(193, 87, 58, 0.18),
+      transparent 35%
+    ),
+    #171719;
+  font-family: "Hanken Grotesk Variable", system-ui, sans-serif;
+}
+
+.ros-safe-error__card {
+  width: min(38rem, 100%);
+  padding: clamp(1.5rem, 5vw, 3rem);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 1.25rem;
+  background: rgba(35, 31, 32, 0.96);
+  box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.35);
+}
+
+.ros-safe-error__eyebrow {
+  margin: 0 0 0.75rem;
+  color: #e9a78f;
+  font:
+    600 0.75rem/1.2 "JetBrains Mono Variable",
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ros-safe-error h1 {
+  margin: 0;
+  font:
+    650 clamp(1.75rem, 6vw, 2.6rem)/1.05 "Space Grotesk Variable",
+    sans-serif;
+}
+
+.ros-safe-error p:not(.ros-safe-error__eyebrow) {
+  margin: 1rem 0 0;
+  color: #cfc6c3;
+  line-height: 1.6;
+}
+
+.ros-safe-error__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.ros-safe-error__actions button,
+.ros-safe-error__actions a {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.65rem 1rem;
+  border-radius: 0.7rem;
+  border: 1px solid #d66f4d;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ros-safe-error__actions button {
+  color: #1c1514;
+  background: #e98764;
+}
+
+.ros-safe-error__actions a {
+  color: #f5ded5;
+  background: transparent;
+}
+
+.ros-safe-error__reference {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  margin: 1.5rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.ros-safe-error__reference div {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.ros-safe-error__reference dt {
+  color: #9e9290;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+}
+
+.ros-safe-error__reference dd {
+  margin: 0;
+  font-family: "JetBrains Mono Variable", monospace;
+  font-size: 0.8rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-safe-error *,
+  .ros-safe-error *::before,
+  .ros-safe-error *::after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from "react";
 import {
   api,
   ShopError,
@@ -7,8 +7,8 @@ import {
   type OnlineCharge,
   type PaymentStatus,
   type Store,
-} from '../api';
-import { StoreContact, storeTime } from '../components/StoreContact';
+} from "../api";
+import { StoreContact, storeTime } from "../components/StoreContact";
 import {
   isBadEnding,
   isTerminal,
@@ -16,8 +16,8 @@ import {
   stepFromTracked,
   trailFor,
   type TrailKey,
-} from '../state/journey';
-import { money, t } from '../strings';
+} from "../state/journey";
+import { money, t } from "../strings";
 
 /**
  * Quantas consultas seguidas podem falhar antes de a tela ADMITIR.
@@ -56,7 +56,7 @@ const TRACK_INTERVAL_MS = 15_000;
 function formatCountdown(seconds: number): string {
   const minutos = Math.floor(seconds / 60);
   const resto = seconds % 60;
-  return `${minutos}:${String(resto).padStart(2, '0')}`;
+  return `${minutos}:${String(resto).padStart(2, "0")}`;
 }
 
 /** A palavra de cada degrau. O mapa vive aqui; a ordem, em `state/journey.ts`. */
@@ -139,13 +139,13 @@ export function DoneScreen({
   const [copied, setCopied] = useState(false);
   const [copiedPix, setCopiedPix] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | null>(
-    awaitingOnlinePayment ? 'PENDING' : null,
+    awaitingOnlinePayment ? "PENDING" : null,
   );
   /** Segundos que faltam para o codigo vencer. Conta de verdade, e para em 0. */
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
 
   /** `gone` = o servidor não conhece mais este token; `stale` = rede. */
-  const [trackError, setTrackError] = useState<'gone' | 'stale' | null>(null);
+  const [trackError, setTrackError] = useState<"gone" | "stale" | null>(null);
   const [retryTick, setRetryTick] = useState(0);
   const failures = useRef(0);
 
@@ -161,10 +161,13 @@ export function DoneScreen({
   useEffect(() => {
     if ((step !== null && isTerminal(step)) || trackError) return;
     let cancelled = false;
+    let controller: AbortController | null = null;
 
     const ask = () => {
+      controller?.abort();
+      controller = new AbortController();
       api
-        .track(slug, token)
+        .track(slug, token, { signal: controller.signal })
         .then((result) => {
           if (cancelled) return;
           failures.current = 0;
@@ -195,15 +198,21 @@ export function DoneScreen({
         })
         .catch((caught: unknown) => {
           if (cancelled) return;
+          if (
+            caught instanceof ShopError &&
+            caught.code === "request_aborted"
+          ) {
+            return;
+          }
           // 404 é o mesmo 404 uniforme de qualquer token desconhecido, e
           // insistir nele não muda nada: para na primeira, sem gastar mais três
           // tentativas para dar a mesma resposta.
           if (caught instanceof ShopError && caught.status === 404) {
-            setTrackError('gone');
+            setTrackError("gone");
             return;
           }
           failures.current += 1;
-          if (failures.current >= MAX_TRACK_FAILURES) setTrackError('stale');
+          if (failures.current >= MAX_TRACK_FAILURES) setTrackError("stale");
         });
     };
 
@@ -216,6 +225,7 @@ export function DoneScreen({
     const timer = setInterval(ask, TRACK_INTERVAL_MS);
     return () => {
       cancelled = true;
+      controller?.abort();
       clearInterval(timer);
     };
   }, [slug, token, step, trackError, retryTick]);
@@ -252,11 +262,11 @@ export function DoneScreen({
   useEffect(() => {
     const goOnline = () => setOnline(true);
     const goOffline = () => setOnline(false);
-    window.addEventListener('online', goOnline);
-    window.addEventListener('offline', goOffline);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
     return () => {
-      window.removeEventListener('online', goOnline);
-      window.removeEventListener('offline', goOffline);
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
     };
   }, []);
 
@@ -266,11 +276,15 @@ export function DoneScreen({
     return (
       <div className="shop">
         <div className="shop-done2">
-          <h1 className="shop-done2__title" data-step-title="done" tabIndex={-1}>
-            {trackError === 'gone' ? t.track.goneTitle : t.track.loadingTitle}
+          <h1
+            className="shop-done2__title"
+            data-step-title="done"
+            tabIndex={-1}
+          >
+            {trackError === "gone" ? t.track.goneTitle : t.track.loadingTitle}
           </h1>
           <p className="shop-done2__body">
-            {trackError === 'gone' ? t.track.goneHint : t.track.loadingBody}
+            {trackError === "gone" ? t.track.goneHint : t.track.loadingBody}
           </p>
           {trackError ? <StoreContact store={store} /> : null}
         </div>
@@ -287,7 +301,7 @@ export function DoneScreen({
     <div className="shop">
       <div className="shop-done2">
         <div
-          className={failed ? 'shop-done2__mark is-bad' : 'shop-done2__mark'}
+          className={failed ? "shop-done2__mark is-bad" : "shop-done2__mark"}
           aria-hidden="true"
         >
           {failed ? (
@@ -334,9 +348,9 @@ export function DoneScreen({
         {awaitingOnlinePayment || paymentStatus !== null ? (
           <div className="shop-note" role="note">
             <strong>{t.track.payTitle}</strong>
-            {paymentStatus === 'PAID' ? (
+            {paymentStatus === "PAID" ? (
               <div>{t.track.payPaid}</div>
-            ) : paymentStatus === 'REFUNDED' ? (
+            ) : paymentStatus === "REFUNDED" ? (
               <div>{t.track.payRefunded}</div>
             ) : !charge ? (
               <div>
@@ -344,7 +358,7 @@ export function DoneScreen({
                   ? t.track.payUnavailable
                   : t.track.payPendingNoCode}
               </div>
-            ) : paymentStatus === 'EXPIRED' || secondsLeft === 0 ? (
+            ) : paymentStatus === "EXPIRED" || secondsLeft === 0 ? (
               <div>{t.track.payExpired}</div>
             ) : (
               <>
@@ -398,7 +412,7 @@ export function DoneScreen({
             <div>
               <dt>{t.track.factHow}</dt>
               <dd>
-                {modality === 'DELIVERY'
+                {modality === "DELIVERY"
                   ? t.fulfillment.delivery
                   : t.store.pickupOnly}
               </dd>
@@ -407,7 +421,7 @@ export function DoneScreen({
           {/* ONDE retirar. A tela dizia "Retirada no balcão" e o cliente
               terminava o pedido para depois procurar o restaurante no Google —
               com o nome que ele leu no topo e mais nada. */}
-          {modality === 'PICKUP' && store.addressLabel ? (
+          {modality === "PICKUP" && store.addressLabel ? (
             <div>
               <dt>{t.track.factWhere}</dt>
               <dd>{store.addressLabel}</dd>
@@ -462,7 +476,7 @@ export function DoneScreen({
                 <span className="shop-track__dot" aria-hidden="true" />
                 <span className="shop-track__label">
                   {TRAIL_LABEL[rung.key]}
-                  {rung.state === 'now' ? <em>{t.track.stepNow}</em> : null}
+                  {rung.state === "now" ? <em>{t.track.stepNow}</em> : null}
                 </span>
               </li>
             ))}
@@ -478,15 +492,15 @@ export function DoneScreen({
         {trackError ? (
           <div className="shop-note is-stale" role="alert">
             <strong>
-              {trackError === 'gone' ? t.track.goneTitle : t.track.staleTitle}
-            </strong>{' '}
-            {trackError === 'gone' ? t.track.goneHint : t.track.staleHint}
-            {trackError === 'stale' ? (
+              {trackError === "gone" ? t.track.goneTitle : t.track.staleTitle}
+            </strong>{" "}
+            {trackError === "gone" ? t.track.goneHint : t.track.staleHint}
+            {trackError === "stale" ? (
               <div>
                 <button
                   type="button"
                   className="shop-btn shop-btn--ghost"
-                  style={{ marginTop: '0.75rem' }}
+                  style={{ marginTop: "0.75rem" }}
                   onClick={() => {
                     failures.current = 0;
                     setTrackError(null);

@@ -5252,6 +5252,10 @@ const enUS: TranslationResource = {
     errors: {
       network:
         "Could not connect to the server. Check that the API is running.",
+      timeout: "The server exceeded the safe deadline. Try again.",
+      unavailable:
+        "The service is temporarily unavailable. Your on-screen data was preserved.",
+      malformed: "The server response does not match this application version.",
       http: "HTTP error {{status}} at {{path}}",
     },
   },

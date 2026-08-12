@@ -6,6 +6,16 @@ import {
 } from "./payment-intent-idempotency.js";
 import { shouldEndSessionAfterRefreshFailure } from "./auth-refresh-policy.js";
 import type { EffectiveFeatureFlagsResponse } from "./effective-feature-flags.js";
+import {
+  ENDPOINT_TIMEOUT_MS,
+  endpointClassFor,
+  fetchJson,
+  HttpRequestFailure,
+  kindForHttpStatus,
+  type ApiErrorKind,
+  type EndpointClass,
+  type RuntimeSchema,
+} from "./http-contract";
 
 type QueryPrimitive = string | number | boolean | null | undefined;
 type QueryParams = Record<string, QueryPrimitive>;
@@ -18,6 +28,10 @@ type ApiOptions = {
   headers?: Record<string, string>;
   idempotencyKey?: string;
   cache?: RequestCache;
+  signal?: AbortSignal;
+  endpointClass?: EndpointClass;
+  timeoutMs?: number;
+  schema?: RuntimeSchema<unknown>;
 };
 
 type MfaStepUpHandler = () => Promise<void>;
@@ -25,12 +39,28 @@ type MfaStepUpHandler = () => Promise<void>;
 export class ApiError extends Error {
   status: number;
   payload: unknown;
+  kind: ApiErrorKind;
+  code: string;
+  retryAfterSeconds: number | null;
+  schemaId: string | null;
 
-  constructor(message: string, status: number, payload: unknown) {
+  constructor(
+    message: string,
+    status: number,
+    payload: unknown,
+    kind: ApiErrorKind = status === 0 ? "network" : kindForHttpStatus(status),
+    code = status === 0 ? "network_failure" : `http_${status}`,
+    retryAfterSeconds: number | null = null,
+    schemaId: string | null = null,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.payload = payload;
+    this.kind = kind;
+    this.code = code;
+    this.retryAfterSeconds = retryAfterSeconds;
+    this.schemaId = schemaId;
   }
 }
 
@@ -158,20 +188,27 @@ function tryRefresh(): Promise<boolean> {
   }
 
   if (!refreshPromise) {
-    refreshPromise = fetch(buildUrl("/auth/refresh"), {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...csrfHeader() },
-    })
-      .then(async (response) => {
-        if (response.ok) {
-          const payload = await response.json().catch(() => null);
-          rememberCsrfToken(payload?.csrfToken);
-          resetAuthSessionState();
-          return true;
+    refreshPromise = fetchJson<unknown>(
+      buildUrl("/auth/refresh"),
+      {
+        method: "POST",
+        credentials: "include",
+        headers: { Accept: "application/json", ...csrfHeader() },
+      },
+      { timeoutMs: ENDPOINT_TIMEOUT_MS.auth },
+    )
+      .then((payload) => {
+        if (payload && typeof payload === "object" && "csrfToken" in payload) {
+          rememberCsrfToken(payload.csrfToken);
         }
-
-        if (shouldEndSessionAfterRefreshFailure(response.status)) {
+        resetAuthSessionState();
+        return true;
+      })
+      .catch((error: unknown) => {
+        if (
+          error instanceof HttpRequestFailure &&
+          shouldEndSessionAfterRefreshFailure(error.status)
+        ) {
           refreshBlocked = true;
           notifyAuthExpired();
         }
@@ -200,11 +237,16 @@ async function apiFetch<T>(
     !isAuthFlowPath(path) &&
     !options.idempotencyKey
   ) {
-    options.idempotencyKey = randomRequestKey();
+    // Copy instead of mutating the caller object. Recursive auth/MFA retries
+    // receive this resolved copy and therefore replay the exact same command.
+    options = { ...options, idempotencyKey: randomRequestKey() };
   }
 
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    Accept: "application/json",
+    ...(options.body === undefined
+      ? {}
+      : { "Content-Type": "application/json" }),
     ...(isUnsafeMethod(method) ? csrfHeader() : {}),
     ...(options.idempotencyKey
       ? { "Idempotency-Key": options.idempotencyKey }
@@ -212,58 +254,94 @@ async function apiFetch<T>(
     ...(options.headers ?? {}),
   };
 
-  let response: Response;
+  let data: T;
 
   try {
-    response = await fetch(buildUrl(path, options.query), {
-      method,
-      headers,
-      // Envia/recebe os cookies httpOnly de autenticacao.
-      credentials: "include",
-      cache: options.cache,
-      body:
-        options.body === undefined ? undefined : JSON.stringify(options.body),
-    });
-  } catch {
-    throw new ApiError(i18n.t("api.errors.network"), 0, null);
-  }
+    data = await fetchJson<T>(
+      buildUrl(path, options.query),
+      {
+        method,
+        headers,
+        // Envia/recebe os cookies httpOnly de autenticacao.
+        credentials: "include",
+        cache: options.cache,
+        body:
+          options.body === undefined ? undefined : JSON.stringify(options.body),
+      },
+      {
+        timeoutMs:
+          options.timeoutMs ??
+          ENDPOINT_TIMEOUT_MS[
+            options.endpointClass ?? endpointClassFor(path, method)
+          ],
+        signal: options.signal,
+        schema: options.schema as RuntimeSchema<T> | undefined,
+      },
+    );
+  } catch (error) {
+    if (!(error instanceof HttpRequestFailure)) throw error;
 
-  // Access token expirado: tenta renovar uma vez via refresh cookie e repete.
-  if (response.status === 401 && !retried && !isAuthFlowPath(path)) {
-    const refreshed = await tryRefresh();
-    if (refreshed) {
-      return apiFetch<T>(path, options, true, stepUpRetried);
+    // Access token expirado: tenta renovar uma vez via refresh cookie e repete.
+    if (error.status === 401 && !retried && !isAuthFlowPath(path)) {
+      const refreshed = await tryRefresh();
+      if (refreshed) {
+        return apiFetch<T>(path, options, true, stepUpRetried);
+      }
     }
-  }
 
-  const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
-  rememberCsrfToken(data?.csrfToken);
+    const failurePayload = error.payload;
+    if (
+      error.status === 403 &&
+      failurePayload !== null &&
+      typeof failurePayload === "object" &&
+      "code" in failurePayload &&
+      failurePayload.code === "MFA_STEP_UP_REQUIRED" &&
+      !stepUpRetried &&
+      path !== "/auth/mfa/step-up" &&
+      mfaStepUpHandler
+    ) {
+      await mfaStepUpHandler();
+      return apiFetch<T>(path, options, retried, true);
+    }
 
-  if (
-    response.status === 403 &&
-    data?.code === "MFA_STEP_UP_REQUIRED" &&
-    !stepUpRetried &&
-    path !== "/auth/mfa/step-up" &&
-    mfaStepUpHandler
-  ) {
-    await mfaStepUpHandler();
-    return apiFetch<T>(path, options, retried, true);
-  }
-
-  if (!response.ok) {
     const rawMessage =
-      data?.message ??
-      data?.error ??
-      i18n.t("api.errors.http", { status: response.status, path });
-
+      failurePayload !== null && typeof failurePayload === "object"
+        ? "message" in failurePayload
+          ? failurePayload.message
+          : "error" in failurePayload
+            ? failurePayload.error
+            : null
+        : null;
+    const fallbackMessage =
+      error.kind === "network"
+        ? i18n.t("api.errors.network")
+        : error.kind === "timeout"
+          ? i18n.t("api.errors.timeout")
+          : error.kind === "malformed"
+            ? i18n.t("api.errors.malformed")
+            : error.kind === "unavailable"
+              ? i18n.t("api.errors.unavailable")
+              : i18n.t("api.errors.http", { status: error.status, path });
     const message = Array.isArray(rawMessage)
       ? rawMessage.join(", ")
-      : String(rawMessage);
+      : rawMessage == null
+        ? fallbackMessage
+        : String(rawMessage);
 
-    throw new ApiError(message, response.status, data);
+    throw new ApiError(
+      message,
+      error.status,
+      failurePayload,
+      error.kind,
+      error.code,
+      error.retryAfterSeconds,
+      error.schemaId,
+    );
   }
 
+  if (data && typeof data === "object" && "csrfToken" in data) {
+    rememberCsrfToken(data.csrfToken);
+  }
   return data as T;
 }
 

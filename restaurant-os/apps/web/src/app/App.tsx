@@ -4,6 +4,7 @@ import { LoginPage } from "../auth/LoginPage";
 import { RecoveryCodesPage } from "../auth/RecoveryCodesPage";
 import { SetPasswordPage } from "../auth/SetPasswordPage";
 import { RestaurantBootScreen } from "../components/boot/RestaurantBootScreen";
+import { SafeErrorBoundary } from "../components/errors/SafeErrorBoundary";
 import { SmallScreenGate } from "../components/layout/SmallScreenGate";
 import { withLocalePart } from "../i18n";
 import { useViewportAccess } from "../lib/use-viewport-access";
@@ -51,9 +52,11 @@ function LazyScreen({
   routePath: string;
 }) {
   return (
-    <Suspense fallback={<RestaurantBootScreen routePath={routePath} />}>
-      {children}
-    </Suspense>
+    <SafeErrorBoundary surface="lazy-route" resetKey={routePath}>
+      <Suspense fallback={<RestaurantBootScreen routePath={routePath} />}>
+        {children}
+      </Suspense>
+    </SafeErrorBoundary>
   );
 }
 
@@ -111,10 +114,7 @@ export function App() {
           className="help-mobile-route"
           data-ui-version="2"
         >
-          <HelpCenter
-            permissions={user.permissions ?? []}
-            headingLevel="h1"
-          />
+          <HelpCenter permissions={user.permissions ?? []} headingLevel="h1" />
         </main>
       </LazyScreen>
     );

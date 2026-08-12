@@ -5290,6 +5290,12 @@ const ptBR = {
     errors: {
       network:
         "Não foi possível conectar ao servidor. Verifique se a API está em execução.",
+      timeout:
+        "O servidor demorou mais do que o limite seguro. Tente novamente.",
+      unavailable:
+        "O serviço está temporariamente indisponível. Seus dados na tela foram preservados.",
+      malformed:
+        "A resposta do servidor não corresponde a esta versão do aplicativo.",
       http: "Erro HTTP {{status}} em {{path}}",
     },
   },

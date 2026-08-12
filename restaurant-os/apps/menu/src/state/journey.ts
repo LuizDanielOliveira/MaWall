@@ -1,4 +1,4 @@
-import type { Fulfillment, JourneyStep, OrderStatus } from '../api';
+import type { Fulfillment, JourneyStep, OrderStatus } from "../api";
 
 /**
  * A JORNADA, TRADUZIDA PARA UMA ESCADA NA TELA.
@@ -17,17 +17,17 @@ import type { Fulfillment, JourneyStep, OrderStatus } from '../api';
 
 /** Um degrau da escada. A palavra de cada um mora em `strings.ts`. */
 export type TrailKey =
-  | 'sent'
-  | 'accepted'
-  | 'preparing'
-  | 'ready'
-  | 'readyPickup'
-  | 'dispatched'
-  | 'delivered'
-  | 'pickedUp'
-  | 'concluded';
+  | "sent"
+  | "accepted"
+  | "preparing"
+  | "ready"
+  | "readyPickup"
+  | "dispatched"
+  | "delivered"
+  | "pickedUp"
+  | "concluded";
 
-export type TrailRung = { key: TrailKey; state: 'done' | 'now' | 'next' };
+export type TrailRung = { key: TrailKey; state: "done" | "now" | "next" };
 
 /**
  * A posicao do degrau na escada. Numero, e nao ordem de array, porque as tres
@@ -40,20 +40,20 @@ export type TrailRung = { key: TrailKey; state: 'done' | 'now' | 'next' };
  */
 function ordinalOf(step: JourneyStep): number {
   switch (step) {
-    case 'PENDING_REVIEW':
+    case "PENDING_REVIEW":
       return 1;
     // Aceito e em preparo compartilham o degrau de proposito: para quem espera,
     // "a loja confirmou" e "a cozinha pegou" sao o mesmo minuto — e o pedido do
     // link nasce `IN_PREPARATION`, entao ACEITO e uma janela de segundos.
-    case 'ACEITO':
-    case 'EM_PREPARO':
+    case "ACEITO":
+    case "EM_PREPARO":
       return 2;
-    case 'PRONTO':
-    case 'PRONTO_PARA_RETIRAR':
+    case "PRONTO":
+    case "PRONTO_PARA_RETIRAR":
       return 3;
-    case 'SAIU_PARA_ENTREGA':
+    case "SAIU_PARA_ENTREGA":
       return 4;
-    case 'ENTREGUE':
+    case "ENTREGUE":
       return 5;
     default:
       return -1;
@@ -63,20 +63,20 @@ function ordinalOf(step: JourneyStep): number {
 type Ladder = Array<{ key: TrailKey; at: number }>;
 
 const PICKUP_LADDER: Ladder = [
-  { key: 'sent', at: 0 },
-  { key: 'accepted', at: 1 },
-  { key: 'preparing', at: 2 },
-  { key: 'readyPickup', at: 3 },
-  { key: 'pickedUp', at: 5 },
+  { key: "sent", at: 0 },
+  { key: "accepted", at: 1 },
+  { key: "preparing", at: 2 },
+  { key: "readyPickup", at: 3 },
+  { key: "pickedUp", at: 5 },
 ];
 
 const DELIVERY_LADDER: Ladder = [
-  { key: 'sent', at: 0 },
-  { key: 'accepted', at: 1 },
-  { key: 'preparing', at: 2 },
-  { key: 'ready', at: 3 },
-  { key: 'dispatched', at: 4 },
-  { key: 'delivered', at: 5 },
+  { key: "sent", at: 0 },
+  { key: "accepted", at: 1 },
+  { key: "preparing", at: 2 },
+  { key: "ready", at: 3 },
+  { key: "dispatched", at: 4 },
+  { key: "delivered", at: 5 },
 ];
 
 /**
@@ -90,11 +90,11 @@ const DELIVERY_LADDER: Ladder = [
  * que nunca vai acontecer.
  */
 const UNKNOWN_LADDER: Ladder = [
-  { key: 'sent', at: 0 },
-  { key: 'accepted', at: 1 },
-  { key: 'preparing', at: 2 },
-  { key: 'ready', at: 3 },
-  { key: 'concluded', at: 5 },
+  { key: "sent", at: 0 },
+  { key: "accepted", at: 1 },
+  { key: "preparing", at: 2 },
+  { key: "ready", at: 3 },
+  { key: "concluded", at: 5 },
 ];
 
 /**
@@ -110,8 +110,8 @@ export function modalityOf(
   known: Fulfillment | null,
 ): Fulfillment | null {
   if (known) return known;
-  if (step === 'PRONTO_PARA_RETIRAR') return 'PICKUP';
-  if (step === 'PRONTO' || step === 'SAIU_PARA_ENTREGA') return 'DELIVERY';
+  if (step === "PRONTO_PARA_RETIRAR") return "PICKUP";
+  if (step === "PRONTO" || step === "SAIU_PARA_ENTREGA") return "DELIVERY";
   return null;
 }
 
@@ -125,9 +125,9 @@ export function trailFor(
 
   const modality = modalityOf(step, known);
   const ladder =
-    modality === 'PICKUP'
+    modality === "PICKUP"
       ? PICKUP_LADDER
-      : modality === 'DELIVERY'
+      : modality === "DELIVERY"
         ? DELIVERY_LADDER
         : UNKNOWN_LADDER;
 
@@ -136,11 +136,11 @@ export function trailFor(
     // Entregue e o fim: nao ha nada acontecendo "agora" depois dele, e um
     // "agora" no ultimo degrau faria a tela parecer que ainda espera algo.
     state:
-      rung.at < current || step === 'ENTREGUE'
-        ? 'done'
+      rung.at < current || step === "ENTREGUE"
+        ? "done"
         : rung.at === current
-          ? 'now'
-          : 'next',
+          ? "now"
+          : "next",
   }));
 }
 
@@ -160,17 +160,17 @@ export function trailFor(
  */
 export function isTerminal(step: JourneyStep): boolean {
   return (
-    step === 'ENTREGUE' ||
-    step === 'PRONTO_PARA_RETIRAR' ||
-    step === 'RECUSADO' ||
-    step === 'EXPIRADO' ||
-    step === 'CANCELADO'
+    step === "ENTREGUE" ||
+    step === "PRONTO_PARA_RETIRAR" ||
+    step === "RECUSADO" ||
+    step === "EXPIRADO" ||
+    step === "CANCELADO"
   );
 }
 
 /** Desfecho ruim: a tela troca o simbolo e a acao principal vira falar com a loja. */
 export function isBadEnding(step: JourneyStep): boolean {
-  return step === 'RECUSADO' || step === 'EXPIRADO' || step === 'CANCELADO';
+  return step === "RECUSADO" || step === "EXPIRADO" || step === "CANCELADO";
 }
 
 /**
@@ -181,10 +181,11 @@ export function isBadEnding(step: JourneyStep): boolean {
  * traducao acontece na fronteira — e nao com um `if` espalhado por componente.
  */
 export function stepFromOrderStatus(status: OrderStatus): JourneyStep {
-  if (status === 'ACCEPTED') return 'ACEITO';
-  if (status === 'REJECTED') return 'RECUSADO';
-  if (status === 'EXPIRED') return 'EXPIRADO';
-  return 'PENDING_REVIEW';
+  if (status === "ACCEPTED") return "ACEITO";
+  if (status === "REJECTED") return "RECUSADO";
+  if (status === "EXPIRED") return "EXPIRADO";
+  if (status === "CANCELLED_BY_CUSTOMER") return "CANCELADO";
+  return "PENDING_REVIEW";
 }
 
 /**

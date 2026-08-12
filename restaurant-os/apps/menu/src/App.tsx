@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   newClientRequestId,
@@ -12,52 +12,57 @@ import {
   type PaymentIntent,
   type Quote,
   type Store,
-} from './api';
-import { OrderFooter, OrderPanel } from './components/OrderPanel';
+} from "./api";
+import { OrderFooter, OrderPanel } from "./components/OrderPanel";
 import {
   ProductConfigurator,
   type ConfiguratorDraft,
-} from './components/ProductConfigurator';
-import { Sheet } from './components/Sheet';
-import { StoreIdentity } from './components/StoreIdentity';
-import { money } from './format';
-import { AddressStep, EMPTY_ADDRESS_FORM, type AddressForm } from './screens/AddressStep';
-import { CheckoutScreen } from './screens/CheckoutScreen';
-import { DoneScreen } from './screens/DoneScreen';
-import { MenuScreen } from './screens/MenuScreen';
-import { ACCENT_STYLE_ID, accentStyleSheet } from './state/accent';
-import { useCart, type CartChange, type CartLine } from './state/cart';
-import { forgetCustomer, readCustomer, writeCustomer } from './state/customer';
-import { stepFromOrderStatus } from './state/journey';
-import { maximumOrderState, minimumOrderState } from './state/menu-view';
-import { extraCents, fromChoices, summarize } from './state/modifiers';
+} from "./components/ProductConfigurator";
+import { Sheet } from "./components/Sheet";
+import { StoreIdentity } from "./components/StoreIdentity";
+import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
+import { money } from "./format";
+import {
+  AddressStep,
+  EMPTY_ADDRESS_FORM,
+  type AddressForm,
+} from "./screens/AddressStep";
+import { CheckoutScreen } from "./screens/CheckoutScreen";
+import { DoneScreen } from "./screens/DoneScreen";
+import { MenuScreen } from "./screens/MenuScreen";
+import { ACCENT_STYLE_ID, accentStyleSheet } from "./state/accent";
+import { useCart, type CartChange, type CartLine } from "./state/cart";
+import { forgetCustomer, readCustomer, writeCustomer } from "./state/customer";
+import { stepFromOrderStatus } from "./state/journey";
+import { maximumOrderState, minimumOrderState } from "./state/menu-view";
+import { extraCents, fromChoices, summarize } from "./state/modifiers";
 import {
   forgetOrders,
   readOrders,
   rebuildCart,
   rememberOrder,
   type PastOrder,
-} from './state/order-history';
-import { createQuoteMemory, type QuoteMemory } from './state/quote-session';
+} from "./state/order-history";
+import { createQuoteMemory, type QuoteMemory } from "./state/quote-session";
 import {
   bootRoute,
   pathFor,
   routeFromPath,
   slugFromPath,
   type Step,
-} from './state/steps';
-import { t } from './strings';
+} from "./state/steps";
+import { t } from "./strings";
 
 /**
  * Nome da forma de pagamento na confirmação. Mesmas três do backend, com o
  * texto seguindo a MODALIDADE — pelo mesmo motivo do seletor de pagamento.
  */
 function paymentLabelOf(intent: PaymentIntent, pickup: boolean): string {
-  if (intent === 'CASH_ON_DELIVERY') return t.payment.cash;
+  if (intent === "CASH_ON_DELIVERY") return t.payment.cash;
   // O unico que NAO depende da modalidade: quem paga agora ja pagou, seja para
   // buscar no balcao ou receber em casa.
-  if (intent === 'PIX_ONLINE') return t.payment.pixOnline;
-  if (intent === 'CARD_ON_DELIVERY') {
+  if (intent === "PIX_ONLINE") return t.payment.pixOnline;
+  if (intent === "CARD_ON_DELIVERY") {
     return pickup ? t.payment.cardPickup : t.payment.card;
   }
   return pickup ? t.payment.pixPickup : t.payment.pix;
@@ -109,7 +114,7 @@ export function App() {
   /** O que a reconciliação com o cardápio mudou, para explicar ao cliente. */
   const [changes, setChanges] = useState<CartChange[]>([]);
   /** Anúncio discreto para leitor de tela ao somar item. */
-  const [announcement, setAnnouncement] = useState('');
+  const [announcement, setAnnouncement] = useState("");
   const searchRef = useRef<HTMLInputElement | null>(null);
   /**
    * O pedido enviado. Guarda o TOTAL e a forma de pagamento devolvidos/usados
@@ -132,7 +137,7 @@ export function App() {
 
   // Retirada e o padrao porque e o que toda loja consegue fazer; entrega
   // depende de area e de cotacao.
-  const [fulfillment, setFulfillment] = useState<Fulfillment>('PICKUP');
+  const [fulfillment, setFulfillment] = useState<Fulfillment>("PICKUP");
   // O rascunho do endereco sobrevive ao envio (quem pede de novo nao redigita);
   // a cotacao NAO — o token e de uso unico e a taxa envelhece.
   //
@@ -155,7 +160,7 @@ export function App() {
    * passada seria aplicado sozinho num pedido novo e o cliente veria um
    * desconto sumir no envio, quando o servidor descobrisse que ele venceu.
    */
-  const [couponCode, setCouponCode] = useState('');
+  const [couponCode, setCouponCode] = useState("");
   /**
    * Os pedidos que ESTE APARELHO ja fez nesta loja (D3).
    *
@@ -184,10 +189,12 @@ export function App() {
     // novo e refazer a cotacao UMA vez, sem nada disso aparecer para o cliente
     // — que nao fez nada errado e nao tem o que consertar.
     refreshSession: () =>
-      slug ? api.store(slug).then((fresh) => fresh.cartSession) : Promise.resolve(null),
+      slug
+        ? api.store(slug).then((fresh) => fresh.cartSession)
+        : Promise.resolve(null),
   }));
 
-  const cart = useCart(slug ?? 'none');
+  const cart = useCart(slug ?? "none");
 
   // Uma identidade por sacola, criada quando a sacola nasce e mantida entre
   // tentativas: é o que faz o reenvio colidir na chave única do servidor em vez
@@ -210,12 +217,16 @@ export function App() {
       // endereco que sobrevive ao F5, e e ele que o botao "copiar link" copia.
       // `Referrer-Policy: origin-when-cross-origin` ja esta no servidor
       // estatico, entao o token nao viaja no referer para terceiros.
-      const url = pathFor(slug, { step: next, token: options?.token ?? undefined });
+      const url = pathFor(slug, {
+        step: next,
+        token: options?.token ?? undefined,
+      });
       // `replace` para a confirmacao: depois de enviar, o passo anterior e um
       // checkout de sacola VAZIA. Voltar para ele seria oferecer ao cliente uma
       // tela morta em vez do cardapio.
-      if (options?.replace) window.history.replaceState({ step: next }, '', url);
-      else window.history.pushState({ step: next }, '', url);
+      if (options?.replace)
+        window.history.replaceState({ step: next }, "", url);
+      else window.history.pushState({ step: next }, "", url);
     },
     [slug],
   );
@@ -230,17 +241,17 @@ export function App() {
     // reescrito e o da ROTA DE ABERTURA inteira, com token: montar so o passo
     // apagaria o token da barra de enderecos no primeiro render — o
     // comprovante morreria exatamente na tela que existe para guarda-lo.
-    window.history.replaceState({ step: boot.step }, '', pathFor(slug, boot));
+    window.history.replaceState({ step: boot.step }, "", pathFor(slug, boot));
     const onPop = () => {
       const next = routeFromPath(window.location.pathname);
       setTrackToken(next.token ?? null);
       // Voltar para `/enviado` sem pedido em memoria cai no cardapio; voltar
       // para `/p/:token` continua valendo, porque o token se reidrata sozinho.
-      const dead = next.step === 'done' && !next.token && !placedRef.current;
-      setStep(dead ? 'menu' : next.step);
+      const dead = next.step === "done" && !next.token && !placedRef.current;
+      setStep(dead ? "menu" : next.step);
     };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
     // Uma vez por slug: reexecutar reescreveria a entrada do historico a cada
     // troca de passo e o Voltar deixaria de funcionar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -272,10 +283,14 @@ export function App() {
   useEffect(() => {
     if (!slug) return;
     let cancelled = false;
+    const controller = new AbortController();
 
     // As duas requisições em PARALELO. Encadeá-las somaria uma ida-e-volta de
     // rede móvel ao tempo até o cliente ver comida na tela.
-    Promise.all([api.store(slug), api.menu(slug)])
+    Promise.all([
+      api.store(slug, { signal: controller.signal }),
+      api.menu(slug, { signal: controller.signal }),
+    ])
       .then(([loadedStore, loadedMenu]) => {
         if (cancelled) return;
         setStore(loadedStore);
@@ -292,15 +307,22 @@ export function App() {
           loadedStore.fulfillment?.pickup === false &&
           loadedStore.fulfillment?.delivery === true
         ) {
-          setFulfillment('DELIVERY');
+          setFulfillment("DELIVERY");
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled && error instanceof ShopError) setLoadError(error);
+        if (
+          !cancelled &&
+          error instanceof ShopError &&
+          error.code !== "request_aborted"
+        ) {
+          setLoadError(error);
+        }
       });
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [slug, quoteMemory]);
 
@@ -326,8 +348,7 @@ export function App() {
       return;
     }
     const element =
-      (existing as HTMLStyleElement | null) ??
-      document.createElement('style');
+      (existing as HTMLStyleElement | null) ?? document.createElement("style");
     element.id = ACCENT_STYLE_ID;
     element.textContent = sheet;
     // Fim do `<head>`: depois de todo CSS do bundle, para empatar em
@@ -342,15 +363,22 @@ export function App() {
   // A loja pode fechar enquanto o cliente escolhe. Descobrir isso só no envio
   // seria a pior hora possível.
   useEffect(() => {
-    if (!slug || step === 'done') return;
-    const check = () =>
+    if (!slug || step === "done") return;
+    let controller: AbortController | null = null;
+    const check = () => {
+      controller?.abort();
+      controller = new AbortController();
       api
-        .status(slug)
+        .status(slug, { signal: controller.signal })
         .then((result) => setOpen(result.open))
         .catch(() => undefined);
+    };
     check();
     const timer = setInterval(check, 60_000);
-    return () => clearInterval(timer);
+    return () => {
+      controller?.abort();
+      clearInterval(timer);
+    };
   }, [slug, step]);
 
   // O cardápio muda durante o serviço. Reconciliar aqui remove da sacola o que
@@ -416,8 +444,8 @@ export function App() {
       // Remover e uma cotacao sem cupom: o token precisa voltar a ser um token
       // sem desconto, senao o envio continuaria carregando o cupom antigo.
       if (!code) {
-        setCouponCode('');
-        if (addressForm && fulfillment === 'DELIVERY') {
+        setCouponCode("");
+        if (addressForm && fulfillment === "DELIVERY") {
           const fresh = await quoteMemory
             .quote((request) => api.quote(slug, request), {
               postalCode: addressForm.postalCode,
@@ -434,7 +462,7 @@ export function App() {
         return true;
       }
 
-      if (!addressForm || fulfillment !== 'DELIVERY') return false;
+      if (!addressForm || fulfillment !== "DELIVERY") return false;
 
       const fresh = await quoteMemory
         .quote((request) => api.quote(slug, request), {
@@ -485,7 +513,9 @@ export function App() {
         // dele no servidor: mandar o valor daqui seria deixar o preco da
         // entrega na mao de quem paga.
         quoteToken:
-          fulfillment === 'DELIVERY' ? (quote?.quoteToken ?? undefined) : undefined,
+          fulfillment === "DELIVERY"
+            ? (quote?.quoteToken ?? undefined)
+            : undefined,
         paymentIntent: form.payment.intent,
         cashTenderedCents: form.payment.tenderedCents,
         paymentIntentNote: form.payment.note || undefined,
@@ -574,16 +604,14 @@ export function App() {
       // o código na tela do pedido seguinte prometeria um desconto que só
       // existe depois de uma cotação nova — e cupom de uso único já teria sido
       // debitado no aceite deste.
-      setCouponCode('');
-      goTo('done', { replace: true, token: result.trackingToken });
+      setCouponCode("");
+      goTo("done", { replace: true, token: result.trackingToken });
     },
     [slug, clientRequestId, openedAt, cart, fulfillment, quote, goTo],
   );
 
   if (!slug || loadError?.status === 404) {
-    return (
-      <Fallback title={t.errors.notFound} body={t.errors.notFoundHint} />
-    );
+    return <Fallback title={t.errors.notFound} body={t.errors.notFoundHint} />;
   }
 
   if (loadError) {
@@ -602,40 +630,46 @@ export function App() {
   // da rede. Sem este ramo a tela caia no `else` do render principal e piscava
   // um CHECKOUT DE SACOLA VAZIA por alguns instantes — para quem so queria ver
   // se a comida saiu.
-  if (step === 'done' && trackingToken && !store) {
+  if (step === "done" && trackingToken && !store) {
     return <Fallback title={t.track.loadingTitle} body={t.track.loadingBody} />;
   }
 
   // O acompanhamento abre com o que HOUVER: a memoria de quem acabou de enviar,
   // ou so o token de quem reabriu o link. As duas metades sao a mesma tela, e a
   // segunda e a razao de tudo aqui poder ser nulo — ver `DoneScreen`.
-  if (step === 'done' && store && (placed || trackToken)) {
+  if (step === "done" && store && (placed || trackToken)) {
     const token = trackingToken;
     return token ? (
-      <DoneScreen
-        slug={slug}
-        store={store}
-        token={token}
-        initialStep={placed ? stepFromOrderStatus(placed.status) : null}
-        initialTotalCents={placed?.totalCents ?? null}
-        // A modalidade e a forma de pagamento vivem SO na memoria desta sessao:
-        // a rota de acompanhamento nao as devolve, e nao vai devolver — a
-        // allow-list dela e fechada. Quem reabriu o link recebe `null` e a tela
-        // omite as linhas em vez de chutar.
-        fulfillment={placed ? fulfillment : null}
-        paymentLabel={
-          placed
-            ? paymentLabelOf(placed.paymentIntent, fulfillment === 'PICKUP')
-            : null
-        }
-        charge={placed?.charge ?? null}
-        awaitingOnlinePayment={placed?.paymentIntent === 'PIX_ONLINE'}
-        onNewOrder={() => {
-          setPlaced(null);
-          setTrackToken(null);
-          goTo('menu');
-        }}
-      />
+      <PublicErrorBoundary
+        surface="public-done"
+        resetKey={`done:${token}`}
+        contactPhone={store.contactPhone}
+      >
+        <DoneScreen
+          slug={slug}
+          store={store}
+          token={token}
+          initialStep={placed ? stepFromOrderStatus(placed.status) : null}
+          initialTotalCents={placed?.totalCents ?? null}
+          // A modalidade e a forma de pagamento vivem SO na memoria desta sessao:
+          // a rota de acompanhamento nao as devolve, e nao vai devolver — a
+          // allow-list dela e fechada. Quem reabriu o link recebe `null` e a tela
+          // omite as linhas em vez de chutar.
+          fulfillment={placed ? fulfillment : null}
+          paymentLabel={
+            placed
+              ? paymentLabelOf(placed.paymentIntent, fulfillment === "PICKUP")
+              : null
+          }
+          charge={placed?.charge ?? null}
+          awaitingOnlinePayment={placed?.paymentIntent === "PIX_ONLINE"}
+          onNewOrder={() => {
+            setPlaced(null);
+            setTrackToken(null);
+            goTo("menu");
+          }}
+        />
+      </PublicErrorBoundary>
     ) : null;
   }
 
@@ -666,7 +700,7 @@ export function App() {
       editingIndex: index,
       draft: {
         quantity: line.quantity,
-        note: line.note ?? '',
+        note: line.note ?? "",
         // Reabre com as escolhas marcadas: pedir para o cliente reconfigurar
         // tudo ao editar a quantidade seria punir quem só queria mais um.
         modifiers: line.modifiers ?? [],
@@ -690,9 +724,9 @@ export function App() {
         // um botão morto: o `searchRef` apontava para um input desmontado, e o
         // toque não fazia absolutamente nada.
         onSearch={
-          step === 'menu'
+          step === "menu"
             ? () => {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                window.scrollTo({ top: 0, behavior: "smooth" });
                 window.setTimeout(() => searchRef.current?.focus(), 220);
               }
             : undefined
@@ -701,19 +735,19 @@ export function App() {
       />
 
       {/* O pedido mudou por causa do cardápio: explica ANTES do checkout. */}
-      {changes.length > 0 && step === 'menu' ? (
+      {changes.length > 0 && step === "menu" ? (
         <div className="shop-layout" style={{ paddingBottom: 0 }}>
           <div className="shop-changed" role="alert">
             <strong>{t.cart.changedTitle}</strong>
             <ul>
               {changes.map((change, index) => (
                 <li key={index}>
-                  {change.kind === 'removed'
+                  {change.kind === "removed"
                     ? t.cart.changedRemoved(change.name)
                     : t.cart.changedRepriced(
                         change.name,
-                        money(change.fromCents, store?.currency ?? 'BRL'),
-                        money(change.toCents, store?.currency ?? 'BRL'),
+                        money(change.fromCents, store?.currency ?? "BRL"),
+                        money(change.toCents, store?.currency ?? "BRL"),
                       )}
                 </li>
               ))}
@@ -737,7 +771,7 @@ export function App() {
         telefone é enumerável e indexado, e o formulário "digite seu telefone"
         seria um dump da agenda de clientes da loja.
       */}
-      {step === 'menu' && pastOrders.length > 0 && categories ? (
+      {step === "menu" && pastOrders.length > 0 && categories ? (
         <div className="shop-layout" style={{ paddingBottom: 0 }}>
           <section className="shop-past" aria-labelledby="past-orders-title">
             <header className="shop-past__head">
@@ -749,15 +783,15 @@ export function App() {
                 <li key={order.token} className="shop-past__item">
                   <div className="shop-past__facts">
                     <strong>
-                      {money(order.totalCents, store?.currency ?? 'BRL')}
+                      {money(order.totalCents, store?.currency ?? "BRL")}
                     </strong>
                     <span>
                       {t.orders.when(
-                        new Date(order.placedAt).toLocaleDateString('pt-BR', {
-                          day: '2-digit',
-                          month: '2-digit',
+                        new Date(order.placedAt).toLocaleDateString("pt-BR", {
+                          day: "2-digit",
+                          month: "2-digit",
                         }),
-                      )}{' '}
+                      )}{" "}
                       · {t.orders.items(order.lines.length)}
                     </span>
                   </div>
@@ -767,7 +801,7 @@ export function App() {
                       className="shop-btn shop-btn--ghost"
                       onClick={() => {
                         setTrackToken(order.token);
-                        goTo('done', { token: order.token });
+                        goTo("done", { token: order.token });
                       }}
                     >
                       {t.orders.track}
@@ -835,7 +869,7 @@ export function App() {
           silêncio é como o cliente confere o total, acha estranho e não tem
           como descobrir o que mudou — a mesma regra da reconciliação da
           sacola, logo acima. */}
-      {rebuilt && step === 'menu' ? (
+      {rebuilt && step === "menu" ? (
         <div className="shop-layout" style={{ paddingBottom: 0 }}>
           <div className="shop-changed" role="status">
             <strong>
@@ -845,7 +879,7 @@ export function App() {
             </strong>
             {rebuilt.missing.length > 0 ? (
               <ul>
-                <li>{t.orders.missing(rebuilt.missing.join(', '))}</li>
+                <li>{t.orders.missing(rebuilt.missing.join(", "))}</li>
               </ul>
             ) : null}
             <button type="button" onClick={() => setRebuilt(null)}>
@@ -855,107 +889,125 @@ export function App() {
         </div>
       ) : null}
 
-      {step === 'menu' ? (
-        <MenuScreen
-          store={store}
-          categories={categories}
-          cart={cart}
-          open={open}
-          searchRef={searchRef}
-          onPick={(item) => setSheet({ item, editingIndex: null })}
-          onQuickAdd={(item) => {
-            cart.add({
-              productId: item.id,
-              name: item.name,
-              priceCents: item.priceCents,
-              note: null,
-            });
-            setAnnouncement(
-              t.item.added(
-                item.name,
-                money(
-                  cart.subtotalCents + item.priceCents,
-                  store?.currency ?? 'BRL',
+      {step === "menu" ? (
+        <PublicErrorBoundary
+          surface="public-menu"
+          resetKey={`menu:${slug}`}
+          contactPhone={store?.contactPhone}
+        >
+          <MenuScreen
+            store={store}
+            categories={categories}
+            cart={cart}
+            open={open}
+            searchRef={searchRef}
+            onPick={(item) => setSheet({ item, editingIndex: null })}
+            onQuickAdd={(item) => {
+              cart.add({
+                productId: item.id,
+                name: item.name,
+                priceCents: item.priceCents,
+                note: null,
+              });
+              setAnnouncement(
+                t.item.added(
+                  item.name,
+                  money(
+                    cart.subtotalCents + item.priceCents,
+                    store?.currency ?? "BRL",
+                  ),
                 ),
-              ),
-            );
-          }}
-          onOpenOrder={() => setOrderOpen(true)}
-          onEditLine={editLine}
-          onRemoveLine={removeLine}
-          onCheckout={() => goTo('checkout')}
-        />
-      ) : step === 'address' ? (
-        <AddressStep
-          slug={slug}
-          currency={store?.currency ?? 'BRL'}
-          initial={addressForm}
-          memory={quoteMemory}
-          // A sacola viaja com a cotacao para o desconto poder ser calculado na
-          // MESMA porta que calcula a taxa (D1): cupom nao ganha rota propria.
-          cart={{ subtotalCents: cart.subtotalCents, couponCode }}
-          onConfirm={(confirmed, confirmedQuote) => {
-            setAddressForm(confirmed);
-            // O endereço CONFIRMADO é o que o aparelho lembra — não o
-            // rascunho. Guardar cada tecla faria o próximo pedido nascer com
-            // um CEP que o cliente estava justamente corrigindo.
-            writeCustomer({
-              address: {
-                postalCode: confirmed.postalCode,
-                number: confirmed.number,
-                complement: confirmed.complement,
-                reference: confirmed.reference,
-              },
-            });
-            setQuote(confirmedQuote);
-            goTo('checkout');
-          }}
-          onPickup={() => {
-            // Fora da área não é beco sem saída: a retirada continua de pé e o
-            // cliente volta com a sacola intacta.
-            setFulfillment('PICKUP');
-            setQuote(null);
-            goTo('checkout');
-          }}
-          onBack={() => goTo('checkout')}
-        />
+              );
+            }}
+            onOpenOrder={() => setOrderOpen(true)}
+            onEditLine={editLine}
+            onRemoveLine={removeLine}
+            onCheckout={() => goTo("checkout")}
+          />
+        </PublicErrorBoundary>
+      ) : step === "address" ? (
+        <PublicErrorBoundary
+          surface="public-address"
+          resetKey={`address:${slug}`}
+          contactPhone={store?.contactPhone}
+        >
+          <AddressStep
+            slug={slug}
+            currency={store?.currency ?? "BRL"}
+            initial={addressForm}
+            memory={quoteMemory}
+            // A sacola viaja com a cotacao para o desconto poder ser calculado na
+            // MESMA porta que calcula a taxa (D1): cupom nao ganha rota propria.
+            cart={{ subtotalCents: cart.subtotalCents, couponCode }}
+            onConfirm={(confirmed, confirmedQuote) => {
+              setAddressForm(confirmed);
+              // O endereço CONFIRMADO é o que o aparelho lembra — não o
+              // rascunho. Guardar cada tecla faria o próximo pedido nascer com
+              // um CEP que o cliente estava justamente corrigindo.
+              writeCustomer({
+                address: {
+                  postalCode: confirmed.postalCode,
+                  number: confirmed.number,
+                  complement: confirmed.complement,
+                  reference: confirmed.reference,
+                },
+              });
+              setQuote(confirmedQuote);
+              goTo("checkout");
+            }}
+            onPickup={() => {
+              // Fora da área não é beco sem saída: a retirada continua de pé e o
+              // cliente volta com a sacola intacta.
+              setFulfillment("PICKUP");
+              setQuote(null);
+              goTo("checkout");
+            }}
+            onBack={() => goTo("checkout")}
+          />
+        </PublicErrorBoundary>
       ) : (
-        <CheckoutScreen
-          store={store}
-          cart={cart}
-          open={open}
-          fulfillment={fulfillment}
-          onFulfillmentChange={(next) => {
-            setFulfillment(next);
-            // Trocar para retirada apaga a cotação: manter a taxa na tela
-            // depois de escolher buscar no balcão seria cobrar por nada.
-            if (next === 'PICKUP') setQuote(null);
-            else if (!quote) goTo('address');
-          }}
-          deliveryForm={addressForm}
-          deliveryQuote={quote}
-          couponCode={couponCode}
-          onApplyCoupon={applyCoupon}
-          onEditAddress={() => goTo('address')}
-          onBack={() => goTo('menu')}
-          onEditLine={editLine}
-          onRemoveLine={removeLine}
-          onForget={() => {
-            // O endereço mora AQUI, e não no checkout: esquecer só o nome e o
-            // telefone deixaria metade da identidade para trás.
-            forgetCustomer();
-            // O HISTÓRICO SAI JUNTO. "Esquecer meus dados neste aparelho" que
-            // deixasse para trás a lista dos últimos pedidos — com o token de
-            // cada um — cumpriria metade do que promete, e a metade que fica é
-            // justamente a que reabre pedido.
-            forgetOrders();
-            setPastOrders([]);
-            setAddressForm(null);
-            setQuote(null);
-            setCouponCode('');
-          }}
-          onSubmit={submit}
-        />
+        <PublicErrorBoundary
+          surface="public-checkout"
+          resetKey={`checkout:${slug}`}
+          contactPhone={store?.contactPhone}
+        >
+          <CheckoutScreen
+            store={store}
+            cart={cart}
+            open={open}
+            fulfillment={fulfillment}
+            onFulfillmentChange={(next) => {
+              setFulfillment(next);
+              // Trocar para retirada apaga a cotação: manter a taxa na tela
+              // depois de escolher buscar no balcão seria cobrar por nada.
+              if (next === "PICKUP") setQuote(null);
+              else if (!quote) goTo("address");
+            }}
+            deliveryForm={addressForm}
+            deliveryQuote={quote}
+            couponCode={couponCode}
+            onApplyCoupon={applyCoupon}
+            onEditAddress={() => goTo("address")}
+            onBack={() => goTo("menu")}
+            onEditLine={editLine}
+            onRemoveLine={removeLine}
+            onForget={() => {
+              // O endereço mora AQUI, e não no checkout: esquecer só o nome e o
+              // telefone deixaria metade da identidade para trás.
+              forgetCustomer();
+              // O HISTÓRICO SAI JUNTO. "Esquecer meus dados neste aparelho" que
+              // deixasse para trás a lista dos últimos pedidos — com o token de
+              // cada um — cumpriria metade do que promete, e a metade que fica é
+              // justamente a que reabre pedido.
+              forgetOrders();
+              setPastOrders([]);
+              setAddressForm(null);
+              setQuote(null);
+              setCouponCode("");
+            }}
+            onSubmit={submit}
+          />
+        </PublicErrorBoundary>
       )}
 
       {sheet && store ? (
@@ -1017,7 +1069,7 @@ export function App() {
                 disabled={!open}
                 onCheckout={() => {
                   setOrderOpen(false);
-                  goTo('checkout');
+                  goTo("checkout");
                 }}
               />
             ) : undefined
@@ -1080,7 +1132,7 @@ function Fallback({
             type="button"
             className="shop-btn shop-btn--primary"
             onClick={action.onClick}
-            style={{ maxWidth: '16rem', margin: '0 auto' }}
+            style={{ maxWidth: "16rem", margin: "0 auto" }}
           >
             {action.label}
           </button>
