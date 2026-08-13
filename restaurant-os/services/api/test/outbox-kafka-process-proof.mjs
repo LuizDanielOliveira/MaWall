@@ -1155,12 +1155,12 @@ async function startKafkaInboxWorker({
   try {
     await waitForWorkerLog(
       state,
-      'Realtime effect publisher connected to Redis',
+      '"event":"realtime_effect_publisher_connected"',
       'KAFKA_WORKER_REDIS_PUBLISHER_NOT_READY',
     );
     await waitForWorkerLog(
       state,
-      'Kafka inbox consumer connected topicCount=1',
+      '"event":"kafka_inbox_consumer_connected","topicCount":1',
       'KAFKA_WORKER_CONSUMER_NOT_READY',
     );
     await assertWorkerReady(state);
@@ -1197,10 +1197,10 @@ function workerStartupDiagnostic(state) {
       state.child.exitCode !== null || state.child.signalCode !== null,
     outputOverflow: state.outputOverflow,
     redisConnected: output.includes(
-      'Realtime effect publisher connected to Redis',
+      '"event":"realtime_effect_publisher_connected"',
     ),
     kafkaConsumerConnected: output.includes(
-      'Kafka inbox consumer connected topicCount=1',
+      '"event":"kafka_inbox_consumer_connected","topicCount":1',
     ),
     workerBootstrapped: output.includes('Background worker iniciado'),
     bootstrapFailed: output.includes('worker.bootstrap.failed'),

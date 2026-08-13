@@ -184,12 +184,12 @@ try {
     workerProcesses.set(profile, worker);
     await waitForLog(
       worker,
-      `Background worker pronto queue=${LANE_QUEUE_NAMES[profile]}`,
+      `"event":"background_worker_ready","queue":"${LANE_QUEUE_NAMES[profile]}"`,
       PHASE_TIMEOUT_MS,
     );
     await waitForLog(
       worker,
-      'Realtime effect publisher connected to Redis',
+      '"event":"realtime_effect_publisher_connected"',
       PHASE_TIMEOUT_MS,
     );
     assertExclusiveWorkerLane(worker, profile);
@@ -208,7 +208,7 @@ try {
 
   await waitForLog(
     apiProcess,
-    'Realtime Redis adapter enabled',
+    '"event":"realtime_redis_adapter_enabled"',
     PHASE_TIMEOUT_MS,
   );
   const producerStatus = await waitForProducer(apiPort, apiProcess);
@@ -274,65 +274,61 @@ try {
     );
   }
 
-  const sinapseSlotBase = Date.now() + 60_000;
-  await seedPhantomLease(
-    testClient,
-    databaseSchema,
-    'sinapse.pattern.refresh',
-    3_000,
-  );
-  const pattern = await enqueueRecoveredManualCycle(
+  // REL-00: em producao AI_MODE resolve para 'off' (parede hard-off de
+  // release-capabilities, AI_01_AI_02_NOT_CERTIFIED) mesmo com os monitores
+  // PATTERN/OUTCOME/CONSOLIDATION habilitados no env. O contrato real do
+  // perfil beta tem DUAS metades: a lane analytics CONSOME o ciclo (provado
+  // pela conclusao do job) e a parede SEGURA (provado pelo motivo).
+  const manualSlotBase = Date.now() + 60_000;
+  const pattern = await enqueueManualCycle(
     analyticsQueue,
     analyticsEvents,
     'sinapse.pattern.refresh',
-    new Date(sinapseSlotBase).toISOString(),
+    new Date(manualSlotBase).toISOString(),
   );
   const outcome = await enqueueManualCycle(
     analyticsQueue,
     analyticsEvents,
     'sinapse.outcome.evaluate',
-    new Date(sinapseSlotBase + 1_000).toISOString(),
+    new Date(manualSlotBase + 1_000).toISOString(),
   );
-
-  assertExecutedCounters(pattern, [
-    'branches',
-    'completedBranches',
-    'failedBranches',
-    'completedStages',
-    'failedStages',
-  ]);
-  assertExecutedCounters(outcome, [
-    'scanned',
-    'finalized',
-    'pending',
-    'deduplicated',
-    'failed',
-    'expiredRecommendations',
-    'expiryFailures',
-    'recoveredExecutions',
-    'recoveryFailures',
-  ]);
   const consolidation = await enqueueManualCycle(
     analyticsQueue,
     analyticsEvents,
     'sinapse.consolidation.run',
-    new Date(sinapseSlotBase + 2_000).toISOString(),
+    new Date(manualSlotBase + 2_000).toISOString(),
   );
-  assertExecutedCounters(consolidation, [
-    'branches',
-    'completedBranches',
-    'failedBranches',
-    'appliedBranches',
-    'replayedBranches',
-    'supersededBranches',
-    'prunedMemories',
-  ]);
+  assertDisabledByProductionWall(pattern);
+  assertDisabledByProductionWall(outcome);
+  assertDisabledByProductionWall(consolidation);
+
+  // A recuperacao de lease fantasma precisa de um job que EXECUTA no perfil
+  // beta: o gate 'disabled' vem ANTES da lease no processor, entao um job
+  // desligado jamais reporta lease-held. public-order.expire esta habilitado
+  // (PUBLIC_ORDER_EXPIRY_ENABLED), roda na lane critical e nao e watermarked
+  // — exatamente o coalescimento que producao pratica: o ciclo bloqueado
+  // conclui como lease-held e quem executa e a varredura seguinte, depois que
+  // o TTL da lease do dono morto vence.
+  await seedPhantomLease(
+    testClient,
+    databaseSchema,
+    'public-order.expire',
+    3_000,
+  );
+  const phantomRecovery = await enqueueRecoveredManualCycle(
+    testClient,
+    criticalQueue,
+    criticalEvents,
+    'public-order.expire',
+    new Date(manualSlotBase + 3_000).toISOString(),
+  );
+  assertExecutedCounters(phantomRecovery, ['branches', 'expired', 'failed']);
 
   const outbound = await enqueueManualCycle(
     outboundQueue,
     outboundEvents,
     'integration.sync',
-    new Date(sinapseSlotBase + 3_000).toISOString(),
+    new Date(manualSlotBase + 4_000).toISOString(),
   );
   if (
     outbound.returnvalue?.executed !== false ||
@@ -343,10 +339,14 @@ try {
     );
   }
 
-  const watermarks = await readCompletedWatermarks(testClient, databaseSchema, [
-    ['sinapse.pattern.refresh', pattern.scheduledAt],
-    ['sinapse.outcome.evaluate', outcome.scheduledAt],
-    ['sinapse.consolidation.run', consolidation.scheduledAt],
+  // A parede tambem nao pode deixar rastro duravel: um ciclo 'disabled'
+  // retorna antes do claim/complete da watermark, entao NENHUMA linha pode
+  // existir para os tres schedulers Sinapse. Se aparecer uma, algum efeito
+  // rodou por tras da parede.
+  const watermarks = await assertAbsentWatermarks(testClient, databaseSchema, [
+    'sinapse.pattern.refresh',
+    'sinapse.outcome.evaluate',
+    'sinapse.consolidation.run',
   ]);
 
   proofSucceeded = true;
@@ -374,10 +374,17 @@ try {
       scanned: completed.returnvalue.detail.scanned,
       breached: completed.returnvalue.detail.breached,
       sinapse: {
-        pattern: pattern.returnvalue.detail,
-        outcome: outcome.returnvalue.detail,
-        consolidation: consolidation.returnvalue.detail,
+        wall: 'AI_01_AI_02_NOT_CERTIFIED',
+        pattern: pattern.returnvalue,
+        outcome: outcome.returnvalue,
+        consolidation: consolidation.returnvalue,
         completedWatermarks: watermarks,
+      },
+      phantomLease: {
+        lane: 'critical',
+        job: phantomRecovery.name,
+        attemptsStarted: phantomRecovery.attemptsStarted,
+        detail: phantomRecovery.returnvalue.detail,
       },
       outbound: {
         lane: 'outbound',
@@ -674,6 +681,13 @@ function processEnvironment(databaseUrl, redis) {
     JWT_ACCESS_SECRET: 'process-proof-access-secret-32-characters',
     JWT_REFRESH_SECRET: 'process-proof-refresh-secret-32-characters',
     MFA_ENCRYPTION_KEY: 'ab'.repeat(32),
+    // PUB-01: em producao o keyring do token publico falha fechado sem o
+    // segredo; a prova roda moldada como producao e declara um hex proprio
+    // de 64 chars (forma exigida pelo schema), distinto das demais chaves.
+    PUBLIC_STORE_TOKEN_SECRET: 'cd'.repeat(32),
+    // SEC-01: producao exige allowlist IP/CIDR explicita para confiar em
+    // X-Forwarded-For; a prova fala direto com 127.0.0.1, sem proxy.
+    TRUST_PROXY: '127.0.0.1/32',
     CORS_ORIGIN: 'http://127.0.0.1:5173',
     FRONTEND_URL: 'http://127.0.0.1:5173',
     ANTHROPIC_API_KEY: '',
@@ -923,7 +937,9 @@ function hasExactMembers(value, expected) {
 
 function assertExclusiveWorkerLane(state, profile) {
   const ownedQueues = [
-    ...state.stdout.matchAll(/Background worker pronto queue=([^\s]+)/g),
+    ...state.stdout.matchAll(
+      /"event":"background_worker_ready","queue":"([^"]+)"/g,
+    ),
   ].map((match) => match[1]);
   const expected = LANE_QUEUE_NAMES[profile];
   if (!hasExactMembers(ownedQueues, [expected])) {
@@ -934,6 +950,7 @@ function assertExclusiveWorkerLane(state, profile) {
 }
 
 async function enqueueRecoveredManualCycle(
+  client,
   observedQueue,
   events,
   name,
@@ -971,23 +988,61 @@ async function enqueueRecoveredManualCycle(
     );
   }
 
-  const recoveredCompletion = waitForCompletedJob(observedQueue, events, {
-    jobId,
-  });
-  const retained = await observedQueue.getJob(jobId);
-  if (!retained) throw new Error(`Missing completed recovery job ${jobId}`);
-  await retained.retry('completed');
-  const recovered = await withTimeout(
-    recoveredCompletion,
-    PHASE_TIMEOUT_MS,
-    `stalled-style recovery of ${name}`,
-  );
+  // Job nao-watermarked nunca espera lease (waitForAvailability e exclusivo
+  // da retomada watermarked): em producao o ciclo bloqueado coalesce e quem
+  // executa e a varredura SEGUINTE, depois que o TTL do dono morto vence. O
+  // retry manual abaixo faz o papel dessa proxima varredura — por isso espera
+  // primeiro a lease fantasma expirar de verdade no banco.
+  await waitForPhantomLeaseExpiry(client, databaseSchema, name);
+
+  let recovered;
+  for (let attempt = 1; ; attempt += 1) {
+    const recoveredCompletion = waitForCompletedJob(observedQueue, events, {
+      jobId,
+    });
+    const retained = await observedQueue.getJob(jobId);
+    if (!retained) throw new Error(`Missing completed recovery job ${jobId}`);
+    await retained.retry('completed');
+    recovered = await withTimeout(
+      recoveredCompletion,
+      PHASE_TIMEOUT_MS,
+      `stalled-style recovery of ${name}`,
+    );
+    if (recovered.returnvalue?.executed === true) break;
+    // A varredura AGENDADA do mesmo job pode estar segurando a lease real por
+    // alguns milissegundos; somente esse motivo justifica tentar de novo.
+    if (recovered.returnvalue?.reason !== 'lease-held' || attempt >= 5) {
+      throw new Error(
+        `${name} did not recover after the phantom lease expired: ${JSON.stringify(recovered.returnvalue)}`,
+      );
+    }
+    await delay(250);
+  }
   if (recovered.attemptsStarted < 2) {
     throw new Error(
       `${name} recovery did not re-enter active: ${String(recovered.attemptsStarted)}`,
     );
   }
   return { ...recovered, scheduledAt };
+}
+
+async function waitForPhantomLeaseExpiry(client, databaseSchema, name) {
+  await withTimeout(
+    (async () => {
+      for (;;) {
+        const result = await client.query(
+          `SELECT 1
+             FROM "${databaseSchema}"."BackgroundJobLease"
+            WHERE "name" = $1 AND "leaseExpiresAt" <= CURRENT_TIMESTAMP`,
+          [name],
+        );
+        if (result.rowCount === 1) return;
+        await delay(100);
+      }
+    })(),
+    PHASE_TIMEOUT_MS,
+    `phantom lease expiry for ${name}`,
+  );
 }
 
 async function enqueueManualCycle(observedQueue, events, name, scheduledAt) {
@@ -1052,24 +1107,31 @@ function assertExecutedCounters(completed, counters) {
   }
 }
 
-async function readCompletedWatermarks(client, databaseSchema, expected) {
-  const names = expected.map(([name]) => `scheduler:${name}`);
+async function assertAbsentWatermarks(client, databaseSchema, names) {
+  const watermarkNames = names.map((name) => `scheduler:${name}`);
   const result = await client.query(
-    `SELECT "name", to_char("lastCompletedAt", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "lastCompletedAt" FROM "${databaseSchema}"."BackgroundJobWatermark" WHERE "name" = ANY($1::text[])`,
-    [names],
+    `SELECT "name" FROM "${databaseSchema}"."BackgroundJobWatermark" WHERE "name" = ANY($1::text[])`,
+    [watermarkNames],
   );
-  const completedByName = new Map(
-    result.rows.map((row) => [row.name, String(row.lastCompletedAt)]),
-  );
-  for (const [name, scheduledAt] of expected) {
-    const completedAt = completedByName.get(`scheduler:${name}`);
-    if (completedAt !== scheduledAt) {
-      throw new Error(
-        `Durable watermark mismatch for ${name}: expected ${scheduledAt}, received ${completedAt ?? '<missing>'}`,
-      );
-    }
+  if (result.rows.length > 0) {
+    throw new Error(
+      `Disabled Sinapse cycles left durable watermark rows: ${result.rows
+        .map((row) => String(row.name))
+        .join(', ')}`,
+    );
   }
-  return Object.fromEntries(completedByName);
+  return Object.fromEntries(watermarkNames.map((name) => [name, null]));
+}
+
+function assertDisabledByProductionWall(completed) {
+  if (
+    completed.returnvalue?.executed !== false ||
+    completed.returnvalue?.reason !== 'disabled'
+  ) {
+    throw new Error(
+      `${completed.name} escaped the production AI wall: ${JSON.stringify(completed.returnvalue)}`,
+    );
+  }
 }
 
 function assertProcessRunning(state) {

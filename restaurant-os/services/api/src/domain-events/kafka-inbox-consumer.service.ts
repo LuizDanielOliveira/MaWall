@@ -208,7 +208,10 @@ export class KafkaInboxConsumerService
         this.scheduleFatalRestart();
       });
     this.logger.log(
-      `Kafka inbox consumer connected topicCount=${this.topics.length}`,
+      JSON.stringify({
+        event: 'kafka_inbox_consumer_connected',
+        topicCount: this.topics.length,
+      }),
     );
   }
 

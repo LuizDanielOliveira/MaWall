@@ -67,7 +67,9 @@ export class RedisRealtimeEffectPublisher
     await client.connect();
     this.client = client;
     this.connected = true;
-    this.logger.log('Realtime effect publisher connected to Redis');
+    this.logger.log(
+      JSON.stringify({ event: 'realtime_effect_publisher_connected' }),
+    );
   }
 
   async onModuleDestroy(): Promise<void> {

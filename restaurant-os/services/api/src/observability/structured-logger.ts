@@ -31,6 +31,7 @@ const SAFE_TEXT_FIELDS = new Set([
   'outcome',
   'processRole',
   'provider',
+  'queue',
   'reason',
   'requestId',
   'route',

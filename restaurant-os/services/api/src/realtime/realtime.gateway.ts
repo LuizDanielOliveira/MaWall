@@ -694,7 +694,9 @@ export class RealtimeGateway
       await Promise.all([pubClient.connect(), subClient.connect()]);
       namespace.server.adapter(createAdapter(pubClient, subClient));
       this.redisClients.push(pubClient, subClient);
-      this.logger.log('Realtime Redis adapter enabled');
+      this.logger.log(
+        JSON.stringify({ event: 'realtime_redis_adapter_enabled' }),
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (mode === 'true') {

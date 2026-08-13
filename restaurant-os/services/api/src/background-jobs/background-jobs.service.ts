@@ -542,8 +542,14 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
           this.workerState = 'up';
           this.startFailedJobReconciliation();
         }
+        // Evento JSON: o structured logger fingerprinta texto livre, e a
+        // prontidao do worker precisa ficar legivel para frota e canario.
         this.logger.log(
-          `Background worker pronto queue=${queueName} concurrency=${this.workerConcurrency(queueName)}`,
+          JSON.stringify({
+            event: 'background_worker_ready',
+            queue: queueName,
+            concurrency: this.workerConcurrency(queueName),
+          }),
         );
       });
       worker.on('closed', () => {
