@@ -71,7 +71,8 @@ const ORIGIN_ICON: Record<KdsOrigin, typeof Store> = {
 };
 
 function TicketTimer({ vm }: { vm: KdsTicketVM }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const { regionalization } = useBranchSettingsContext();
   const now = useKdsNow();
   const wasLate = useRef(false);
 
@@ -89,8 +90,11 @@ function TicketTimer({ vm }: { vm: KdsTicketVM }) {
   if (tone === "done") {
     deadlineLabel = t("kds.card.doneAt", {
       time: formatDeadline(
-        new Date(vm.ticket.readyAt ?? vm.ticket.updatedAt ?? Date.now()).getTime(),
-        i18n.language,
+        new Date(
+          vm.ticket.readyAt ?? vm.ticket.updatedAt ?? Date.now(),
+        ).getTime(),
+        regionalization!.locale,
+        regionalization!.timeZone,
       ),
     });
   } else if (remainingMs >= 0) {
@@ -130,8 +134,8 @@ function KdsTicketCardView({
   onItemReady,
   onSelect,
 }: KdsTicketCardProps) {
-  const { t, i18n } = useTranslation();
-  const { settings } = useBranchSettingsContext();
+  const { t } = useTranslation();
+  const { regionalization, settings } = useBranchSettingsContext();
   const OriginIcon = ORIGIN_ICON[vm.origin];
 
   // Impressão de comanda (portada do board antigo): flag das Configurações +
@@ -152,11 +156,26 @@ function KdsTicketCardView({
 
   const action =
     vm.status === "OPEN"
-      ? ({ id: "start", label: t("kds.card.start"), allowed: permissions.canStart, Icon: PlayCircle } as const)
+      ? ({
+          id: "start",
+          label: t("kds.card.start"),
+          allowed: permissions.canStart,
+          Icon: PlayCircle,
+        } as const)
       : vm.status === "IN_PREPARATION"
-        ? ({ id: "ready", label: t("kds.card.ready"), allowed: permissions.canReady, Icon: CheckCircle2 } as const)
+        ? ({
+            id: "ready",
+            label: t("kds.card.ready"),
+            allowed: permissions.canReady,
+            Icon: CheckCircle2,
+          } as const)
         : vm.status === "READY"
-          ? ({ id: "deliver", label: t("kds.card.deliver"), allowed: permissions.canDeliver, Icon: PackageCheck } as const)
+          ? ({
+              id: "deliver",
+              label: t("kds.card.deliver"),
+              allowed: permissions.canDeliver,
+              Icon: PackageCheck,
+            } as const)
           : null;
 
   const multiStation = vm.orderStations.length > 1;
@@ -189,7 +208,10 @@ function KdsTicketCardView({
           <strong className="kds-ticket-code">{vm.code}</strong>
           <span className="kds-ticket-table">{vm.tableLabel}</span>
           {vm.priority && (
-            <span className="kds-ticket-flag is-priority" title={t("kds.card.priority")}>
+            <span
+              className="kds-ticket-flag is-priority"
+              title={t("kds.card.priority")}
+            >
               <Flag size={13} aria-hidden="true" />
               {t("kds.card.priorityShort")}
             </span>
@@ -219,7 +241,9 @@ function KdsTicketCardView({
 
       <ul className="kds-ticket-items">
         {items.length === 0 && (
-          <li className="kds-ticket-item is-empty">{t("kds.ticket.noItems")}</li>
+          <li className="kds-ticket-item is-empty">
+            {t("kds.ticket.noItems")}
+          </li>
         )}
         {items.map((item) => {
           const orderItem = item.orderItem;
@@ -344,7 +368,11 @@ function KdsTicketCardView({
         <span className="kds-ticket-deadline">
           <Clock3 size={13} aria-hidden="true" />
           {t("kds.card.deadlineAt", {
-            time: formatDeadline(vm.deadlineMs, i18n.language),
+            time: formatDeadline(
+              vm.deadlineMs,
+              regionalization!.locale,
+              regionalization!.timeZone,
+            ),
           })}
         </span>
       </footer>

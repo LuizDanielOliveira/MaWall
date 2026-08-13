@@ -23,7 +23,12 @@ import {
   type PaymentMethod,
 } from "../../lib/api";
 import { haptic } from "../../lib/haptics";
-import { parseMoneyToCents } from "../../ui/formatters";
+import {
+  MAX_MONEY_INPUT_CENTS,
+  formatCurrency,
+  moneyInputErrorKey,
+  parseMoneyInput,
+} from "../../ui/formatters";
 import { paymentMethodLabel } from "../../ui/status";
 import {
   billRemainingCents,
@@ -51,7 +56,7 @@ const SPLIT_MIN = 2;
 const SPLIT_MAX = 12;
 
 function amountToInput(cents: number) {
-  return (Math.max(0, cents) / 100).toFixed(2).replace(".", ",");
+  return formatCurrency(Math.max(0, cents));
 }
 
 function unitPriceOf(item: BillItem) {
@@ -257,20 +262,30 @@ export function WaiterCheckout() {
     unpaidSplits.find((split) => split.id === effectiveBillSplitId) ?? null;
   const billRemaining = billRemainingCents(bill);
   const remaining = selectedSplit?.remainingCents ?? billRemaining;
-  const amountCents = parseMoneyToCents(amountText);
+  const amountResult = parseMoneyInput(amountText, {
+    minCents: 1,
+    maxCents: MAX_MONEY_INPUT_CENTS,
+  });
+  const amountCents = amountResult.ok ? amountResult.cents : null;
   const changeCents =
-    method === "CASH" ? Math.max(0, amountCents - remaining) : 0;
+    method === "CASH" && amountCents !== null
+      ? Math.max(0, amountCents - remaining)
+      : 0;
   const quickAmounts = useMemo(
     () =>
       method === "CASH"
         ? [
             { label: t("waiter.checkout.quickExact"), value: remaining },
             {
-              label: t("waiter.checkout.quickNext10"),
+              label: t("waiter.checkout.quickNext10", {
+                amount: money(1000),
+              }),
               value: Math.ceil(remaining / 1000) * 1000,
             },
             {
-              label: t("waiter.checkout.quickNext50"),
+              label: t("waiter.checkout.quickNext50", {
+                amount: money(5000),
+              }),
               value: Math.ceil(remaining / 5000) * 5000,
             },
           ]
@@ -444,9 +459,10 @@ export function WaiterCheckout() {
   const pay = useMutation({
     mutationFn: async () => {
       if (!bill) throw new Error(t("waiter.checkout.errors.noBill"));
-      if (amountCents <= 0)
-        throw new Error(t("waiter.checkout.errors.noAmount"));
-      if (amountCents > remaining && method !== "CASH")
+      if (!amountResult.ok)
+        throw new Error(t(moneyInputErrorKey(amountResult.code)));
+      const registeredAmountCents = amountResult.cents;
+      if (registeredAmountCents > remaining && method !== "CASH")
         throw new Error(t("waiter.checkout.errors.overCash"));
 
       if (
@@ -456,10 +472,10 @@ export function WaiterCheckout() {
         throw new Error(t("waiter.checkout.errors.notRequested"));
       }
 
-      const appliedAmountCents = Math.min(amountCents, remaining);
+      const appliedAmountCents = Math.min(registeredAmountCents, remaining);
       const payment = {
         method,
-        amountCents,
+        amountCents: registeredAmountCents,
         ...(effectiveBillSplitId ? { billSplitId: effectiveBillSplitId } : {}),
         note: note.trim() || undefined,
       };
@@ -547,7 +563,7 @@ export function WaiterCheckout() {
       } else if (session?.id) {
         queryClient.setQueryData(["bill", "session", session.id], updated);
       }
-      setAmountText(nextRemaining > 0 ? amountToInput(nextRemaining) : "0,00");
+      setAmountText(amountToInput(nextRemaining));
       setReceipt({
         receivedCents: payment.amountCents,
         appliedCents: receiptAmounts.appliedCents,
@@ -1115,15 +1131,20 @@ export function WaiterCheckout() {
           </div>
         )}
         <div className="wt-money-input">
-          <span>R$</span>
           <input
             inputMode="decimal"
             aria-label={t("waiter.checkout.amountTitle")}
             value={amountText}
-            onChange={(event) => setAmountText(event.target.value)}
-            placeholder="0,00"
+            onChange={(event) => setAmountText(event.target.value.slice(0, 128))}
+            placeholder={formatCurrency(0)}
+            aria-invalid={!amountResult.ok}
           />
         </div>
+        {!amountResult.ok && (
+          <span className="wt-field-error" role="alert">
+            {t(moneyInputErrorKey(amountResult.code))}
+          </span>
+        )}
         <div
           className="wt-payment-split"
           aria-label={t("waiter.checkout.amountMode")}
@@ -1137,7 +1158,7 @@ export function WaiterCheckout() {
           <button
             type="button"
             onClick={() => {
-              if (amountCents >= remaining || amountCents <= 0) {
+              if (amountCents === null || amountCents >= remaining) {
                 setAmountText(
                   amountToInput(Math.max(1, Math.ceil(remaining / 2))),
                 );
@@ -1151,7 +1172,11 @@ export function WaiterCheckout() {
           <div className="wt-change-preview">
             <span>
               {t("waiter.checkout.applied")}{" "}
-              <strong>{money(Math.min(amountCents, remaining))}</strong>
+              <strong>
+                {amountCents === null
+                  ? "—"
+                  : money(Math.min(amountCents, remaining))}
+              </strong>
             </span>
             <span>
               {t("waiter.checkout.changeToCustomer")}{" "}
@@ -1226,7 +1251,7 @@ export function WaiterCheckout() {
           className="wt-btn wt-btn-primary"
           disabled={
             remaining <= 0 ||
-            amountCents <= 0 ||
+            amountCents === null ||
             pay.isPending ||
             splitBill.isPending ||
             !bill ||
@@ -1241,7 +1266,10 @@ export function WaiterCheckout() {
           {pay.isPending
             ? t("waiter.checkout.registering")
             : t("waiter.checkout.register", {
-                amount: money(Math.min(amountCents, remaining)),
+                amount:
+                  amountCents === null
+                    ? "—"
+                    : money(Math.min(amountCents, remaining)),
               })}
         </button>
       </div>

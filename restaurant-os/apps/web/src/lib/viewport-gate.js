@@ -1,3 +1,6 @@
+import { DASHBOARD_SECTION_IDS } from "./dashboard-route.js";
+import { SECTION_ACCESS } from "./section-access.js";
+
 /**
  * Trava de viewport do shell administrativo.
  *
@@ -23,22 +26,11 @@ export const ADMIN_MIN_WIDTH = 768;
  * Seções que NÃO comandam a operação e por isso continuam disponíveis em tela
  * pequena. Consulta e configuração: ler, buscar, ajustar — nunca despachar.
  */
-export const SMALL_SCREEN_SECTIONS = Object.freeze([
-  "reports",
-  "customers",
-  "settings",
-  // `sell` e a UNICA excecao que COMANDA operacao nesta lista, e entra por um
-  // motivo que as outras nao tem: ela foi desenhada PARA o telefone, nao
-  // adaptada para ele. As demais seções operacionais sao consoles densos —
-  // tabela, filtro, multiplas colunas — e a regra existe porque despachar
-  // operacao num console espremido gera erro caro. A venda de rua e o oposto:
-  // uma coluna, alvo grande, total fixo na base, um botao. Bloquea-la em tela
-  // pequena seria bloquear justamente o dispositivo para o qual ela existe.
-  //
-  // O limite continua valendo para orders, billing, cash, menu e inventory: o
-  // vendedor confere e ajusta essas telas no computador, e vende no celular.
-  "sell",
-]);
+export const SMALL_SCREEN_SECTIONS = Object.freeze(
+  DASHBOARD_SECTION_IDS.filter(
+    (section) => SECTION_ACCESS[section].mobile === "allow",
+  ),
+);
 
 /**
  * Prefixos de rota que o shell administrativo não possui. `/waiter` é a
@@ -61,7 +53,7 @@ function firstSegment(pathname) {
 /**
  * Decide se a rota atual pode ser renderizada na largura atual.
  *
- * @param {{ width: number, pathname: string, hasWaiterAccess?: boolean }} input
+ * @param {{ width: number, pathname: string, hasWaiterAccess?: boolean, allowedSections?: readonly string[] }} input
  * @returns {{
  *   allowed: boolean,
  *   scope: "waiter" | "consultation" | "full",
@@ -75,36 +67,77 @@ export function resolveViewportAccess(input) {
   const width = Number(input?.width);
   const pathname = String(input?.pathname ?? "/");
   const hasWaiterAccess = Boolean(input?.hasWaiterAccess);
+  const allowedSections = Array.isArray(input?.allowedSections)
+    ? input.allowedSections.filter((section) =>
+        SMALL_SCREEN_SECTIONS.includes(section),
+      )
+    : SMALL_SCREEN_SECTIONS;
   const segments = firstSegment(pathname);
 
   // O modo garçom é a experiência móvel: nunca é bloqueado por largura.
   if (pathname === WAITER_PREFIX || pathname.startsWith(`${WAITER_PREFIX}/`)) {
-    return decision(true, "waiter", null, null, false);
+    return decision(true, "waiter", null, null, false, allowedSections);
   }
 
   // Largura desconhecida (SSR, primeiro frame) nunca bloqueia: falha aberta
   // para não esconder a operação de quem tem tela grande.
-  const isSmallScreen = Number.isFinite(width) && width > 0 && width < ADMIN_MIN_WIDTH;
+  const isSmallScreen =
+    Number.isFinite(width) && width > 0 && width < ADMIN_MIN_WIDTH;
   if (!isSmallScreen) {
-    return decision(true, "full", null, sectionOf(segments), false);
+    return decision(
+      true,
+      "full",
+      null,
+      sectionOf(segments),
+      false,
+      allowedSections,
+    );
   }
 
   if (LARGE_SCREEN_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
-    return decision(false, "consultation", "large-screen-surface", null, hasWaiterAccess);
+    return decision(
+      false,
+      "consultation",
+      "large-screen-surface",
+      null,
+      hasWaiterAccess,
+      allowedSections,
+    );
   }
 
   const section = sectionOf(segments);
 
   // Raiz em tela pequena: nada de shell operacional. Manda para consulta.
   if (section === null) {
-    return decision(false, "consultation", "operational-section", null, hasWaiterAccess);
+    return decision(
+      false,
+      "consultation",
+      "operational-section",
+      null,
+      hasWaiterAccess,
+      allowedSections,
+    );
   }
 
-  if (isSmallScreenSection(section)) {
-    return decision(true, "consultation", null, section, false);
+  if (isSmallScreenSection(section) && allowedSections.includes(section)) {
+    return decision(
+      true,
+      "consultation",
+      null,
+      section,
+      false,
+      allowedSections,
+    );
   }
 
-  return decision(false, "consultation", "operational-section", section, hasWaiterAccess);
+  return decision(
+    false,
+    "consultation",
+    "operational-section",
+    section,
+    hasWaiterAccess,
+    allowedSections,
+  );
 }
 
 function sectionOf(segments) {
@@ -112,13 +145,20 @@ function sectionOf(segments) {
   return segments[1] ?? null;
 }
 
-function decision(allowed, scope, reason, section, offerWaiter) {
+function decision(
+  allowed,
+  scope,
+  reason,
+  section,
+  offerWaiter,
+  allowedSections,
+) {
   return {
     allowed,
     scope,
     reason,
     section,
-    allowedSections: SMALL_SCREEN_SECTIONS,
+    allowedSections,
     offerWaiter,
   };
 }

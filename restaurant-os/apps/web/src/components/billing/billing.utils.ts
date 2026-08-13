@@ -13,7 +13,8 @@ import {
   formatCurrency as formatMoney,
   formatDateTime,
   formatTime,
-  parseMoneyToCents,
+  moneyInputErrorKey,
+  parseMoneyInput,
 } from '../../ui/formatters';
 
 /** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
@@ -51,7 +52,11 @@ export function paymentMethodLabel(t: Translator, method: PaymentMethod) {
   return t(paymentMethodKey[method]);
 }
 
-export { formatMoney, parseMoneyToCents };
+export {
+  formatMoney,
+  moneyInputErrorKey,
+  parseMoneyInput,
+};
 
 export function getRemainingCents(bill: Bill) {
   return Math.max(0, bill.totalCents - bill.paidCents);

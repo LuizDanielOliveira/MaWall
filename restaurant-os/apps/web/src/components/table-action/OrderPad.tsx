@@ -93,11 +93,14 @@ export type OrderPadProps = Readonly<{
   onRetryPending: (key: string) => void;
   onDiscardPending: (key: string) => void;
   onClearDraft: () => void;
+  canEditDraft: boolean;
+  canCancelDraft: boolean;
 
   totalCents: number;
   itemCount: number;
   routingLabel: string;
   onSend: () => void;
+  canSend: boolean;
   sending: boolean;
   /** Bloqueio real (pagamento em curso, sem permissao): mostra o motivo. */
   lockedReason: string | null;
@@ -331,7 +334,7 @@ export function OrderPad(props: OrderPadProps) {
                 : t("pad.roundCount", { count: props.itemCount })}
             </span>
           </div>
-          {temLinhas ? (
+          {temLinhas && props.canCancelDraft ? (
             <button
               type="button"
               className="pad-round-clear"
@@ -361,6 +364,11 @@ export function OrderPad(props: OrderPadProps) {
                   <span className="pad-qty">
                     <button
                       type="button"
+                      disabled={
+                        linha.quantity <= 1
+                          ? !props.canCancelDraft
+                          : !props.canEditDraft
+                      }
                       onClick={() => props.onChangeQty(linha.item, -1)}
                       aria-label={t("pad.decrease")}
                     >
@@ -369,6 +377,7 @@ export function OrderPad(props: OrderPadProps) {
                     <b>{linha.quantity}</b>
                     <button
                       type="button"
+                      disabled={!props.canEditDraft}
                       onClick={() => props.onChangeQty(linha.item, 1)}
                       aria-label={t("pad.increase")}
                     >
@@ -408,6 +417,7 @@ export function OrderPad(props: OrderPadProps) {
                     <span className="pad-line-actions">
                       <button
                         type="button"
+                        disabled={!props.canEditDraft}
                         onClick={() => props.onRetryPending(linha.key)}
                       >
                         {t("pad.retry")}
@@ -448,7 +458,7 @@ export function OrderPad(props: OrderPadProps) {
           <button
             type="button"
             className="pad-send"
-            disabled={props.sending || props.itemCount === 0}
+            disabled={props.sending || props.itemCount === 0 || !props.canSend}
             onClick={props.onSend}
           >
             <Send size={17} aria-hidden="true" />

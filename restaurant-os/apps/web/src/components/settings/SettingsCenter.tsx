@@ -23,15 +23,30 @@ import {
   ShieldCheck,
   Table2,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api, type BranchSettings } from "../../lib/api";
+import {
+  deriveRemoteDataState,
+  isRemoteAuthorityKnown,
+  type RemoteDataState,
+} from "../../lib/remote-data-state";
 import {
   dashboardSectionPath,
   dashboardSettingsPath,
   parseDashboardRoute,
 } from "../../lib/dashboard-route";
 import { AdminCenter } from "../admin/AdminCenter";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../remote-data/RemoteDataBoundary";
 import { AlertDeliveryPanel } from "./AlertDeliveryPanel";
 import { SubscriptionPanel } from "../commercial/SubscriptionPanel";
 import { DeliveryLocationCard } from "../delivery/DeliveryLocationCard";
@@ -54,8 +69,10 @@ type Props = {
   canManageRoles: boolean;
   canViewDelivery: boolean;
   canManageDelivery: boolean;
+  canViewAlerts: boolean;
   /** `tenant.manage`: ligar e desligar recurso da conta inteira. */
   canManageTenant: boolean;
+  onRemoteStateChange?: (state: RemoteDataState, updatedAt: number) => void;
 };
 
 const groupIcons: Record<string, ReactNode> = {
@@ -83,11 +100,33 @@ export function SettingsCenter({
   canManageRoles,
   canViewDelivery,
   canManageDelivery,
+  canViewAlerts,
   canManageTenant,
+  onRemoteStateChange,
 }: Props) {
   const { t } = useTranslation();
   const showAdmin = canViewUsers || canViewRoles;
-  const defaultPanel = canView ? "general" : showAdmin ? "users" : "general";
+  const defaultPanel = canView
+    ? "general"
+    : canViewAlerts
+      ? "alert-delivery"
+      : showAdmin
+        ? "users"
+        : canManageStorefront
+          ? "storefront"
+          : "personal-security";
+  const panelAllowed = useCallback(
+    (panel: string) => {
+      if (panel === "personal-security") return true;
+      if (panel === "personalization") return canView;
+      if (panel === "alert-delivery") return canViewAlerts;
+      if (panel === "storefront") return canManageStorefront;
+      if (panel === "subscription") return canManage;
+      if (panel === "users") return showAdmin;
+      return canView && settingGroups.some((group) => group.id === panel);
+    },
+    [canManage, canManageStorefront, canView, canViewAlerts, showAdmin],
+  );
   const [active, setActive] = useState<string>(() =>
     initialSettingsPanel(canManage, defaultPanel),
   );
@@ -98,7 +137,17 @@ export function SettingsCenter({
     return () => window.removeEventListener("popstate", sync);
   }, [canManage, defaultPanel]);
 
+  // Uma permissao pode mudar com a tela aberta. O painel protegido desmonta
+  // no mesmo render (guards abaixo) e a navegacao volta para uma opcao ainda
+  // autorizada; assim nenhum cache/query do painel anterior reaparece.
+  useEffect(() => {
+    if (!panelAllowed(active)) {
+      setActive(defaultPanel);
+    }
+  }, [active, defaultPanel, panelAllowed]);
+
   function selectPanel(panel: string) {
+    if (!panelAllowed(panel)) return;
     const nextPath =
       panel === "subscription"
         ? dashboardSettingsPath("subscription")
@@ -109,7 +158,13 @@ export function SettingsCenter({
     setActive(panel);
   }
 
-  if (!canView && !showAdmin && !canManageDelivery) {
+  if (
+    !canView &&
+    !canViewAlerts &&
+    !showAdmin &&
+    !canManageDelivery &&
+    !canManageStorefront
+  ) {
     return (
       <div className="cc-empty-card">
         <Lock size={26} />
@@ -160,12 +215,13 @@ export function SettingsCenter({
             </button>
           )}
           {/*
-            Fica atras de `canView` (alert.view), e nao de `canManage`: ligar o
+            Fica atras de `canViewAlerts` (alert.view), e nao de `canManage`:
+            ligar o
             aviso NO PROPRIO APARELHO e decisao de quem recebe, nao de quem
             administra a filial. Quem de fato e avisado continua sendo decidido
             no servidor pela permissao de gerenciar alertas.
           */}
-          {canView && (
+          {canViewAlerts && (
             <button
               className={active === "alert-delivery" ? "is-active" : ""}
               onClick={() => selectPanel("alert-delivery")}
@@ -204,20 +260,20 @@ export function SettingsCenter({
         </nav>
 
         <div className="set-body">
-          {active === "storefront" ? (
+          {active === "storefront" && canManageStorefront ? (
             <StorefrontPanel token={token} canManage={canManageStorefront} />
-          ) : active === "subscription" ? (
+          ) : active === "subscription" && canManage ? (
             <SubscriptionPanel token={token as string} />
-          ) : active === "personalization" ? (
+          ) : active === "personalization" && canView ? (
             <PersonalizationPanel
               token={token as string}
               canManage={canManage}
             />
-          ) : active === "alert-delivery" ? (
+          ) : active === "alert-delivery" && canViewAlerts ? (
             <AlertDeliveryPanel />
           ) : active === "personal-security" ? (
             <MfaSecurityPanel token={token as string} />
-          ) : active === "users" ? (
+          ) : active === "users" && showAdmin ? (
             <AdminCenter
               token={token}
               canViewUsers={canViewUsers}
@@ -240,6 +296,7 @@ export function SettingsCenter({
                   token={token as string}
                   groupId={active}
                   canManage={canManage}
+                  onRemoteStateChange={onRemoteStateChange}
                 />
               )}
             </>
@@ -263,13 +320,16 @@ function SettingsPanel({
   token,
   groupId,
   canManage,
+  onRemoteStateChange,
 }: {
   token: string;
   groupId: string;
   canManage: boolean;
+  onRemoteStateChange?: (state: RemoteDataState, updatedAt: number) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const online = useOnlineStatus();
   const [draft, setDraft] = useState<Partial<BranchSettings>>({});
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -281,6 +341,19 @@ function SettingsPanel({
 
   const settings = settingsQuery.data;
   const group = settingGroups.find((g) => g.id === groupId);
+  const settingsState = deriveRemoteDataState({
+    signals: [settingsQuery],
+    hasData: settings !== undefined,
+    isEmpty: false,
+    online,
+    staleAfterMs: 5 * 60_000,
+  });
+  const settingsAuthorityKnown =
+    settings !== undefined && isRemoteAuthorityKnown(settingsState);
+
+  useEffect(() => {
+    onRemoteStateChange?.(settingsState, settingsQuery.dataUpdatedAt);
+  }, [onRemoteStateChange, settingsQuery.dataUpdatedAt, settingsState]);
 
   const merged = useMemo(
     () => ({ ...(settings ?? {}), ...draft }) as BranchSettings,
@@ -292,6 +365,9 @@ function SettingsPanel({
 
   const save = useMutation({
     mutationFn: () => {
+      if (!settingsAuthorityKnown) {
+        throw new Error(t("settings.loadError"));
+      }
       const payload: Partial<BranchSettings> = {};
       for (const key of changedKeys) {
         if (settings && draft[key] !== settings[key]) {
@@ -316,67 +392,77 @@ function SettingsPanel({
   });
 
   function setField(key: keyof BranchSettings, value: unknown) {
+    if (!settingsAuthorityKnown) return;
     setSaved(false);
     setDraft((d) => ({ ...d, [key]: value }));
   }
 
-  if (settingsQuery.isLoading) {
-    return <div className="cust-muted">{t("settings.loading")}</div>;
-  }
-  if (!settings || !group) {
+  if (!group) {
     return <div className="cust-muted">{t("settings.loadError")}</div>;
   }
 
   return (
-    <div className="set-panel">
-      <div className="set-panel-head">
-        <h2>{t(`settings.tabs.${group.id}`)}</h2>
-      </div>
-
-      <div className="set-rows">
-        {group.rows.map((field) => (
-          <SettingRow
-            key={field.key}
-            field={field}
-            value={merged[field.key]}
-            disabled={!canManage}
-            onChange={(v) => setField(field.key, v)}
-          />
-        ))}
-      </div>
-
-      {dirty && canManage && (
-        <div className="set-savebar">
-          <span>
-            <AlertTriangle size={15} />
-            {t("common.unsavedChanges")}
-          </span>
-          <div>
-            <button className="cust-ghost" onClick={() => setDraft({})}>
-              {t("common.discard")}
-            </button>
-            <button
-              className="cust-primary"
-              disabled={save.isPending}
-              onClick={() => save.mutate()}
-            >
-              {save.isPending ? t("common.saving") : t("common.save")}
-            </button>
+    <RemoteDataBoundary
+      state={settingsState}
+      updatedAt={settingsQuery.dataUpdatedAt}
+      surface={`settings-${groupId}`}
+      onRetry={() => settingsQuery.refetch()}
+      blockInteractionWhenStale
+    >
+      {settings ? (
+        <div className="set-panel">
+          <div className="set-panel-head">
+            <h2>{t(`settings.tabs.${group.id}`)}</h2>
           </div>
-        </div>
-      )}
 
-      {saved && (
-        <div className="set-applied" role="status">
-          {t("settings.applied")}
+          <div className="set-rows">
+            {group.rows.map((field) => (
+              <SettingRow
+                key={field.key}
+                field={field}
+                value={merged[field.key]}
+                disabled={!canManage || !settingsAuthorityKnown}
+                onChange={(v) => setField(field.key, v)}
+              />
+            ))}
+          </div>
+
+          {dirty && canManage && (
+            <div className="set-savebar">
+              <span>
+                <AlertTriangle size={15} />
+                {t("common.unsavedChanges")}
+              </span>
+              <div>
+                <button className="cust-ghost" onClick={() => setDraft({})}>
+                  {t("common.discard")}
+                </button>
+                <button
+                  className="cust-primary"
+                  disabled={save.isPending || !settingsAuthorityKnown}
+                  onClick={() => save.mutate()}
+                >
+                  {save.isPending ? t("common.saving") : t("common.save")}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {saved && (
+            <div className="set-applied" role="status">
+              {t("settings.applied")}
+            </div>
+          )}
+          {error && (
+            <div className="cust-form-error" role="alert">
+              {error}
+            </div>
+          )}
         </div>
+      ) : (
+        <div className="cust-muted">{t("settings.loadError")}</div>
       )}
-      {error && (
-        <div className="cust-form-error" role="alert">
-          {error}
-        </div>
-      )}
-    </div>
+    </RemoteDataBoundary>
   );
 }
 

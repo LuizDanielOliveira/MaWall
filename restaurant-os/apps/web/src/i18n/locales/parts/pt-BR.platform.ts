@@ -222,6 +222,8 @@ const ptBRPlatform = {
         updateEmail: "Falha ao trocar e-mail.",
         impersonate: "Falha ao impersonar.",
         tenantLoad: "Não foi possível carregar o cliente.",
+        supportAuthorization:
+          "Ticket, motivo e consentimento são obrigatórios.",
       },
       passwordReset:
         "Link de recuperação emitido. Compartilhe-o somente com o titular.",
@@ -309,6 +311,13 @@ const ptBRPlatform = {
         noRole: "sem cargo",
         impersonateConfirm:
           "Entrar como {{name}} ({{email}})? Sua sessão de super-admin será substituída.",
+        supportTicketPrompt: "Informe o ticket de suporte autorizado:",
+        supportReasonPrompt:
+          "Descreva o motivo operacional (mínimo 12 caracteres):",
+        supportConsentReferencePrompt:
+          "Informe a referência do consentimento registrado:",
+        supportConsentConfirm:
+          "Confirmo que o titular consentiu com este acesso somente leitura.",
         impersonate: "Entrar como",
         password: "Gerar link de recuperação",
         email: "E-mail",

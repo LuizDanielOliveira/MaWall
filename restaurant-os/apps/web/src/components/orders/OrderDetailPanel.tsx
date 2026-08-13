@@ -10,14 +10,19 @@ import {
   Wine,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type ChannelDisputeResponse, type Order } from "../../lib/api";
 import {
   deriveRemoteDataState,
   isRemoteAuthorityKnown,
 } from "../../lib/remote-data-state";
-import { parseMoneyToCents } from "../../ui/formatters";
+import {
+  MAX_MONEY_INPUT_CENTS,
+  formatCurrency,
+  moneyInputErrorKey,
+  parseMoneyInput,
+} from "../../ui/formatters";
 import {
   RemoteDataBoundary,
   useOnlineStatus,
@@ -147,6 +152,7 @@ export function OrderDetailPanel({
   cancelling,
   canReview,
   canSignalReady,
+  canConfirmDelivery,
   remoteAuthorityKnown,
   reviewing,
   onAccept,
@@ -173,6 +179,8 @@ export function OrderDetailPanel({
   canReview: boolean;
   /** `order.notify_ready`: avisar o canal que o pedido esta pronto. */
   canSignalReady: boolean;
+  /** `delivery.deliver`: confirmar o codigo conclui a entrega no parceiro. */
+  canConfirmDelivery: boolean;
   /** Autoridade da lista + detalhe, comprovada pelo pai via REST. */
   remoteAuthorityKnown: boolean;
   reviewing: boolean;
@@ -188,6 +196,12 @@ export function OrderDetailPanel({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
+  // Ref atualizada em todo render: callbacks antigos nao podem conservar a
+  // autoridade que existia quando o modal foi aberto.
+  const cancelAuthorityRef = useRef(false);
+  const channelAuthorityRef = useRef(false);
+  const readyAuthorityRef = useRef(false);
+  const deliveryConfirmAuthorityRef = useRef(false);
   const [showCancel, setShowCancel] = useState(false);
   const [reason, setReason] = useState("");
   const [showReject, setShowReject] = useState(false);
@@ -235,12 +249,18 @@ export function OrderDetailPanel({
         hasData: logisticsQuery.data != null,
         isEmpty: logisticsQuery.isSuccess && logisticsQuery.data == null,
         online,
+        staleAfterMs: 60_000,
       })
     : "ready-empty";
   const logisticsAuthorityKnown =
     !isChannelOrder || isRemoteAuthorityKnown(logisticsState);
   const channelCommandAuthorityKnown =
     remoteAuthorityKnown && logisticsAuthorityKnown;
+  channelAuthorityRef.current = channelCommandAuthorityKnown;
+  cancelAuthorityRef.current = canCancel && channelCommandAuthorityKnown;
+  readyAuthorityRef.current = canSignalReady && channelCommandAuthorityKnown;
+  deliveryConfirmAuthorityRef.current =
+    canConfirmDelivery && channelCommandAuthorityKnown;
   // 403/404/409 sao vereditos autoritativos: mesmo que o React Query ainda
   // retenha um payload anterior, ele nao pode continuar exposto como atual.
   // Falhas de disponibilidade preservam o snapshot como stale e a boundary
@@ -255,7 +275,7 @@ export function OrderDetailPanel({
 
   const pickupCheck = useMutation({
     mutationFn: (code: string) => {
-      if (!channelCommandAuthorityKnown) {
+      if (!channelAuthorityRef.current) {
         throw new Error("REMOTE_AUTHORITY_UNKNOWN");
       }
       return api.validatePickupCode(token as string, orderId as string, code);
@@ -263,7 +283,7 @@ export function OrderDetailPanel({
   });
   const dropVerify = useMutation({
     mutationFn: (code: string) => {
-      if (!channelCommandAuthorityKnown) {
+      if (!deliveryConfirmAuthorityRef.current) {
         throw new Error("REMOTE_AUTHORITY_UNKNOWN");
       }
       return api.verifyDeliveryCode(token as string, orderId as string, code);
@@ -277,7 +297,7 @@ export function OrderDetailPanel({
   const reasonsQuery = useQuery({
     queryKey: ["channel-orders", "cancellation-reasons", orderId],
     queryFn: () => {
-      if (!channelCommandAuthorityKnown) {
+      if (!cancelAuthorityRef.current) {
         throw new Error("REMOTE_AUTHORITY_UNKNOWN");
       }
       return api.fetchChannelCancellationReasons(
@@ -293,7 +313,7 @@ export function OrderDetailPanel({
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   });
-  const cancellationReasons = reasonsQuery.data ?? [];
+  const cancellationReasons = canCancel ? (reasonsQuery.data ?? []) : [];
 
   // Agendamento congelado no espelho: enquanto preparationStartAt esta no
   // futuro, NADA nesta tela empurra o pedido para producao nem avisa "pronto"
@@ -345,7 +365,7 @@ export function OrderDetailPanel({
       disputeId: string;
       response: ChannelDisputeResponse;
     }) => {
-      if (!channelCommandAuthorityKnown) {
+      if (!cancelAuthorityRef.current) {
         throw new Error("REMOTE_AUTHORITY_UNKNOWN");
       }
       return api.respondChannelDispute(token as string, disputeId, response);
@@ -364,18 +384,24 @@ export function OrderDetailPanel({
 
   function respondDispute(response: ChannelDisputeResponse) {
     if (!dispute || disputeExpired) return;
-    if (!channelCommandAuthorityKnown) return;
+    if (!cancelAuthorityRef.current) return;
     disputeRespond.mutate({ disputeId: dispute.disputeId, response });
   }
 
-  // Dinheiro digitado vira CENTAVOS INTEIROS aqui. Invalido/zero = null e
-  // botao travado — nunca 0, porque reembolso de R$ 0,00 seria uma proposta
-  // real (e ofensiva) para o cliente do outro lado.
-  const refundCents = useMemo(() => {
-    if (!refundInput.trim()) return null;
-    const cents = parseMoneyToCents(refundInput);
-    return cents > 0 ? cents : null;
-  }, [refundInput]);
+  // Dinheiro digitado vira CENTAVOS INTEIROS aqui. Entrada invalida continua
+  // invalida: nunca e reinterpretada como zero nem enviada ao parceiro.
+  const refundResult = useMemo(
+    () =>
+      parseMoneyInput(refundInput, {
+        minCents: 1,
+        maxCents: Math.min(
+          MAX_MONEY_INPUT_CENTS,
+          Math.max(1, order ? getOrderTotalCents(order) : 1),
+        ),
+      }),
+    [order, refundInput],
+  );
+  const refundCents = refundResult.ok ? refundResult.cents : null;
 
   const additionalMinutes = useMemo(() => {
     const value = Number(minutesInput.trim());
@@ -396,7 +422,7 @@ export function OrderDetailPanel({
 
   const readyNotify = useMutation({
     mutationFn: () => {
-      if (!channelCommandAuthorityKnown) {
+      if (!readyAuthorityRef.current) {
         throw new Error("REMOTE_AUTHORITY_UNKNOWN");
       }
       return api.notifyChannelOrderReady(token as string, orderId as string);
@@ -415,7 +441,7 @@ export function OrderDetailPanel({
   const trackingQuery = useQuery({
     queryKey: ["channel-orders", "tracking", orderId],
     queryFn: () => {
-      if (!channelCommandAuthorityKnown) {
+      if (!channelAuthorityRef.current) {
         throw new Error("REMOTE_AUTHORITY_UNKNOWN");
       }
       return api.fetchChannelOrderTracking(token as string, orderId as string);
@@ -438,6 +464,8 @@ export function OrderDetailPanel({
   const resetDisputeRespond = disputeRespond.reset;
   const resetReadyNotify = readyNotify.reset;
   useEffect(() => {
+    setShowCancel(false);
+    setReason("");
     setShowPickupCheck(false);
     setPickupInput("");
     setShowDropConfirm(false);
@@ -462,6 +490,27 @@ export function OrderDetailPanel({
     resetDisputeRespond,
     resetReadyNotify,
   ]);
+
+  useEffect(() => {
+    if (canCancel) return;
+    setShowCancel(false);
+    setReason("");
+    setShowReject(false);
+    setRejectReason("");
+    setRejectDetail("");
+    setRejectCode(null);
+    setDisputeMode(null);
+    setRefundInput("");
+    setMinutesInput("");
+    setDisputeRejectInput("");
+  }, [canCancel]);
+
+  useEffect(() => {
+    if (canConfirmDelivery) return;
+    setShowDropConfirm(false);
+    setDropInput("");
+    resetDropVerify();
+  }, [canConfirmDelivery, resetDropVerify]);
 
   if (loading) {
     return (
@@ -514,7 +563,7 @@ export function OrderDetailPanel({
     !preparationNotDue;
 
   async function confirmRejection() {
-    if (!channelCommandAuthorityKnown) return;
+    if (!cancelAuthorityRef.current) return;
     // Recusa de pedido do iFood EXIGE um codigo da lista dinamica do parceiro
     // (recusar la e requestCancellation); o texto livre e detalhe opcional.
     // Sem vinculo com codigos (link publico), o motivo livre continua bastando.
@@ -541,7 +590,7 @@ export function OrderDetailPanel({
   }
 
   async function confirmCancellation() {
-    if (!channelCommandAuthorityKnown) return;
+    if (!cancelAuthorityRef.current) return;
     if (reason.trim().length < 3) return;
     const cancelled = await onCancel(reason.trim());
     if (!cancelled) return;
@@ -715,10 +764,13 @@ export function OrderDetailPanel({
                     <input
                       id="channel-dispute-refund"
                       inputMode="decimal"
-                      placeholder="0,00"
+                      placeholder={formatCurrency(0)}
                       value={refundInput}
                       autoFocus
-                      onChange={(event) => setRefundInput(event.target.value)}
+                      aria-invalid={!refundResult.ok}
+                      onChange={(event) =>
+                        setRefundInput(event.target.value.slice(0, 128))
+                      }
                     />
                     <button
                       className="ros-button is-primary"
@@ -744,6 +796,11 @@ export function OrderDetailPanel({
                       {t("common.back")}
                     </button>
                   </div>
+                  {!refundResult.ok && (
+                    <span className="ros-field-error" role="alert">
+                      {t(moneyInputErrorKey(refundResult.code))}
+                    </span>
+                  )}
                 </div>
               ) : (
                 <div className="channel-dispute-form">
@@ -856,7 +913,7 @@ export function OrderDetailPanel({
             </span>
           </div>
 
-          {showReject ? (
+          {showReject && canCancel ? (
             <div className="order-review-reject">
               {isIfoodOrder ? (
                 <>
@@ -882,6 +939,7 @@ export function OrderDetailPanel({
                       <button
                         className="ros-button is-ghost"
                         onClick={() => void reasonsQuery.refetch()}
+                        disabled={!canCancel}
                       >
                         {t("orders.review.reasonsRetry")}
                       </button>
@@ -949,7 +1007,7 @@ export function OrderDetailPanel({
                     setRejectDetail("");
                     setRejectCode(null);
                   }}
-                  disabled={reviewing}
+                  disabled={reviewing || !canCancel}
                 >
                   {t("common.back")}
                 </button>
@@ -961,6 +1019,7 @@ export function OrderDetailPanel({
                   // recusa de qualquer jeito; travar aqui evita a ida ate o
                   // servidor so para voltar com erro.
                   disabled={
+                    !canCancel ||
                     reviewing ||
                     (isIfoodOrder
                       ? rejectCode === null
@@ -1131,10 +1190,7 @@ export function OrderDetailPanel({
                 <strong>{t("orders.channelLogistics.title")}</strong>
               </header>
               <p className="channel-logistics-hint">
-                {t("orders.channelLogistics.empty", {
-                  defaultValue:
-                    "Nenhum dado logístico foi confirmado para este pedido.",
-                })}
+                {t("orders.channelLogistics.empty")}
               </p>
             </section>
           }
@@ -1308,96 +1364,99 @@ export function OrderDetailPanel({
                 {/* Confirmacao de entrega e da ENTREGA PROPRIA: com logistica do
                   iFood quem conclui e o parceiro, e oferecer o botao aqui
                   concluiria o pedido de outra operacao. */}
-                {logistics.deliveredBy === "MERCHANT" && (
-                  <div className="channel-code-check">
-                    {showDropConfirm ? (
-                      <>
-                        <label htmlFor="channel-drop-confirm-input">
-                          {t("orders.channelLogistics.dropConfirmLabel")}
-                        </label>
-                        <div className="channel-code-check-row">
-                          {/* Mesma regra do codigo de coleta: sem assumir
+                {logistics.deliveredBy === "MERCHANT" &&
+                  canConfirmDelivery &&
+                  channelCommandAuthorityKnown && (
+                    <div className="channel-code-check">
+                      {showDropConfirm ? (
+                        <>
+                          <label htmlFor="channel-drop-confirm-input">
+                            {t("orders.channelLogistics.dropConfirmLabel")}
+                          </label>
+                          <div className="channel-code-check-row">
+                            {/* Mesma regra do codigo de coleta: sem assumir
                             formato nem comprimento (DTO aceita 1-32). */}
-                          <input
-                            id="channel-drop-confirm-input"
-                            maxLength={32}
-                            value={dropInput}
-                            autoFocus
-                            onChange={(event) => {
-                              setDropInput(event.target.value);
-                              resetDropVerify();
-                            }}
-                          />
-                          <button
-                            className="ros-button is-primary"
-                            disabled={
-                              !channelCommandAuthorityKnown ||
-                              dropInput.trim().length === 0 ||
-                              dropVerify.isPending
-                            }
-                            onClick={() => {
-                              if (!channelCommandAuthorityKnown) return;
-                              dropVerify.mutate(dropInput.trim());
-                            }}
-                          >
-                            {dropVerify.isPending
-                              ? t("orders.channelLogistics.confirming")
-                              : t("orders.channelLogistics.confirmAction")}
-                          </button>
-                          <button
-                            className="ros-button is-ghost"
-                            onClick={() => {
-                              setShowDropConfirm(false);
-                              setDropInput("");
-                              resetDropVerify();
-                            }}
-                          >
-                            {t("common.back")}
-                          </button>
-                        </div>
-                        {dropVerify.data &&
-                          (dropVerify.data.valid ? (
-                            <p
-                              className="channel-code-result is-valid"
-                              role="status"
+                            <input
+                              id="channel-drop-confirm-input"
+                              maxLength={32}
+                              value={dropInput}
+                              autoFocus
+                              onChange={(event) => {
+                                setDropInput(event.target.value);
+                                resetDropVerify();
+                              }}
+                            />
+                            <button
+                              className="ros-button is-primary"
+                              disabled={
+                                !deliveryConfirmAuthorityRef.current ||
+                                dropInput.trim().length === 0 ||
+                                dropVerify.isPending
+                              }
+                              onClick={() => {
+                                if (!deliveryConfirmAuthorityRef.current)
+                                  return;
+                                dropVerify.mutate(dropInput.trim());
+                              }}
                             >
-                              {t("orders.channelLogistics.dropValid")}
-                            </p>
-                          ) : dropVerify.data.unavailable ? (
+                              {dropVerify.isPending
+                                ? t("orders.channelLogistics.confirming")
+                                : t("orders.channelLogistics.confirmAction")}
+                            </button>
+                            <button
+                              className="ros-button is-ghost"
+                              onClick={() => {
+                                setShowDropConfirm(false);
+                                setDropInput("");
+                                resetDropVerify();
+                              }}
+                            >
+                              {t("common.back")}
+                            </button>
+                          </div>
+                          {dropVerify.data &&
+                            (dropVerify.data.valid ? (
+                              <p
+                                className="channel-code-result is-valid"
+                                role="status"
+                              >
+                                {t("orders.channelLogistics.dropValid")}
+                              </p>
+                            ) : dropVerify.data.unavailable ? (
+                              <p
+                                className="channel-code-result is-unavailable"
+                                role="status"
+                              >
+                                {t("orders.channelLogistics.dropUnavailable")}
+                              </p>
+                            ) : (
+                              <p
+                                className="channel-code-result is-invalid"
+                                role="status"
+                              >
+                                {t("orders.channelLogistics.dropInvalid")}
+                              </p>
+                            ))}
+                          {dropVerify.isError && (
                             <p
                               className="channel-code-result is-unavailable"
                               role="status"
                             >
                               {t("orders.channelLogistics.dropUnavailable")}
                             </p>
-                          ) : (
-                            <p
-                              className="channel-code-result is-invalid"
-                              role="status"
-                            >
-                              {t("orders.channelLogistics.dropInvalid")}
-                            </p>
-                          ))}
-                        {dropVerify.isError && (
-                          <p
-                            className="channel-code-result is-unavailable"
-                            role="status"
-                          >
-                            {t("orders.channelLogistics.dropUnavailable")}
-                          </p>
-                        )}
-                      </>
-                    ) : (
-                      <button
-                        className="ros-button is-ghost"
-                        disabled={!channelCommandAuthorityKnown}
-                        onClick={() => setShowDropConfirm(true)}
-                      >
-                        {t("orders.channelLogistics.confirmDelivery")}
-                      </button>
-                    )}
-                  </div>
-                )}
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          className="ros-button is-ghost"
+                          disabled={!deliveryConfirmAuthorityRef.current}
+                          onClick={() => setShowDropConfirm(true)}
+                        >
+                          {t("orders.channelLogistics.confirmDelivery")}
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                 {/* So logistica do IFOOD tem tracking — e so DEPOIS da alocacao
                   (`trackingAvailable`, calculado pelo backend a partir do
@@ -1410,7 +1469,7 @@ export function OrderDetailPanel({
                       className="ros-button is-ghost"
                       disabled={trackingQuery.isFetching || !trackingAvailable}
                       onClick={() => {
-                        if (!channelCommandAuthorityKnown) return;
+                        if (!channelAuthorityRef.current) return;
                         if (trackingRequested) void trackingQuery.refetch();
                         else setTrackingRequested(true);
                       }}
@@ -1557,7 +1616,7 @@ export function OrderDetailPanel({
             className="ros-button is-primary"
             disabled={readyNotify.isPending || readyNotify.isSuccess}
             onClick={() => {
-              if (!channelCommandAuthorityKnown) return;
+              if (!readyAuthorityRef.current) return;
               readyNotify.mutate();
             }}
           >
@@ -1613,7 +1672,7 @@ export function OrderDetailPanel({
           )}
       </footer>
 
-      {showCancel && (
+      {showCancel && canCancel && channelCommandAuthorityKnown && (
         <div className="order-cancel-form">
           <label>
             {t("orders.detail.cancelReason")}
@@ -1630,7 +1689,7 @@ export function OrderDetailPanel({
             </button>
             <button
               className="is-danger"
-              disabled={reason.trim().length < 3 || cancelling}
+              disabled={!canCancel || reason.trim().length < 3 || cancelling}
               onClick={() => void confirmCancellation()}
             >
               {cancelling

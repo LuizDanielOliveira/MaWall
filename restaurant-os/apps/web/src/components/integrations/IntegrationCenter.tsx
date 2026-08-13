@@ -67,6 +67,11 @@ import {
   providerSupportsCatalogPublication,
 } from "../../lib/catalog-publication-ui";
 import { config } from "../../lib/config";
+import {
+  formatCurrency as formatBranchCurrency,
+  formatDateTime as formatBranchDateTime,
+  formatNumber,
+} from "../../ui/formatters";
 import { CatalogPublicationPanel } from "./CatalogPublicationPanel";
 import { ChannelReviewsPanel } from "./ChannelReviewsPanel";
 import { ChannelWidgetSlot } from "./ChannelWidgetSlot";
@@ -635,7 +640,7 @@ export function IntegrationCenter({
     mutationFn: (connection: IntegrationConnection) =>
       api.reconcileIntegrationConnection(token as string, connection.publicId),
     onSuccess: (result) => {
-      const coverage = (result.coverage * 100).toLocaleString("pt-BR", {
+      const coverage = formatNumber(result.coverage * 100, {
         maximumFractionDigits: 1,
       });
       setNotice(
@@ -907,7 +912,7 @@ export function IntegrationCenter({
         <HealthFact
           icon={Database}
           label={t("integrations.center.kpis.mirroredRecords")}
-          value={totalRecords.toLocaleString("pt-BR")}
+          value={formatNumber(totalRecords)}
         />
         <HealthFact
           icon={ShieldCheck}
@@ -4610,11 +4615,8 @@ function connectionStatus(
 }
 
 function formatCents(value: number | null | undefined) {
-  if (typeof value !== "number" || !Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(value / 100);
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) return "—";
+  return formatBranchCurrency(value);
 }
 
 /**
@@ -4627,13 +4629,7 @@ function formatCents(value: number | null | undefined) {
  * botao de pausar/reabrir a loja.
  */
 function formatDateTime(value: string | null | undefined) {
-  if (!value) return "—";
-  const parsed = new Date(value);
-  if (!Number.isFinite(parsed.getTime())) return "—";
-  return new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(parsed);
+  return formatBranchDateTime(value);
 }
 import "../../customers.css";
 

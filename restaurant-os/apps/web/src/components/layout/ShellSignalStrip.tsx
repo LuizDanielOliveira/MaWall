@@ -1,6 +1,7 @@
 import { Database, Radio, Wifi, WifiOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { RemoteDataState } from "../../lib/remote-data-state";
+import { formatDateTime } from "../../ui/formatters";
 import type { LiveConnectionState } from "./LiveShiftChip";
 import "./shell-signal-strip.css";
 
@@ -15,61 +16,34 @@ export function ShellSignalStrip({
   dataState?: RemoteDataState;
   dataUpdatedAt?: number;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const eventLabel: Record<LiveConnectionState, string> = {
-    connected: t("shell.signals.eventsConnected", {
-      defaultValue: "Conectados",
-    }),
-    syncing: t("shell.signals.eventsSyncing", {
-      defaultValue: "Conectando",
-    }),
-    degraded: t("shell.signals.eventsDegraded", {
-      defaultValue: "Degradados",
-    }),
-    offline: t("shell.signals.eventsOffline", { defaultValue: "Offline" }),
-    error: t("shell.signals.eventsError", { defaultValue: "Falha" }),
+    connected: t("shell.signals.eventsConnected"),
+    syncing: t("shell.signals.eventsSyncing"),
+    degraded: t("shell.signals.eventsDegraded"),
+    offline: t("shell.signals.eventsOffline"),
+    error: t("shell.signals.eventsError"),
   };
   const dataLabel: Record<RemoteDataState, string> = {
-    "initial-loading": t("shell.signals.dataLoading", {
-      defaultValue: "Carregando",
-    }),
-    "ready-empty": t("shell.signals.dataConfirmed", {
-      defaultValue: "Confirmados",
-    }),
-    ready: t("shell.signals.dataConfirmed", {
-      defaultValue: "Confirmados",
-    }),
-    "stale-refetch": t("shell.signals.dataStale", {
-      defaultValue: "Desatualizados",
-    }),
-    "offline-stale": t("shell.signals.dataOfflineCache", {
-      defaultValue: "Cache offline",
-    }),
-    failed: t("shell.signals.dataFailed", { defaultValue: "Falharam" }),
-    unavailable: t("shell.signals.dataUnavailable", {
-      defaultValue: "Indisponíveis",
-    }),
+    "initial-loading": t("shell.signals.dataLoading"),
+    "ready-empty": t("shell.signals.dataConfirmed"),
+    ready: t("shell.signals.dataConfirmed"),
+    "stale-refetch": t("shell.signals.dataStale"),
+    "offline-stale": t("shell.signals.dataOfflineCache"),
+    failed: t("shell.signals.dataFailed"),
+    unavailable: t("shell.signals.dataUnavailable"),
   };
 
   let updatedLabel: string | undefined;
   if (dataUpdatedAt && Number.isFinite(dataUpdatedAt)) {
-    try {
-      updatedLabel = new Intl.DateTimeFormat(i18n.language, {
-        dateStyle: "short",
-        timeStyle: "medium",
-      }).format(new Date(dataUpdatedAt));
-    } catch {
-      updatedLabel = new Date(dataUpdatedAt).toLocaleString();
-    }
+    updatedLabel = formatDateTime(dataUpdatedAt);
   }
 
   return (
     <div
       className="shell-signal-strip"
       role="group"
-      aria-label={t("shell.signals.aria", {
-        defaultValue: "Saúde independente de rede, eventos e dados",
-      })}
+      aria-label={t("shell.signals.aria")}
     >
       <span
         className={`shell-signal ${networkOnline ? "is-ok" : "is-bad"}`}
@@ -77,20 +51,18 @@ export function ShellSignalStrip({
       >
         {networkOnline ? <Wifi size={13} /> : <WifiOff size={13} />}
         <span>
-          <small>{t("shell.signals.network", { defaultValue: "Rede" })}</small>
+          <small>{t("shell.signals.network")}</small>
           <b>
             {networkOnline
-              ? t("shell.signals.networkOnline", { defaultValue: "Disponível" })
-              : t("shell.signals.networkOffline", { defaultValue: "Sem rede" })}
+              ? t("shell.signals.networkOnline")
+              : t("shell.signals.networkOffline")}
           </b>
         </span>
       </span>
       <span className={`shell-signal is-${eventState}`} data-signal="events">
         <Radio size={13} />
         <span>
-          <small>
-            {t("shell.signals.events", { defaultValue: "Eventos" })}
-          </small>
+          <small>{t("shell.signals.events")}</small>
           <b>{eventLabel[eventState]}</b>
         </span>
       </span>
@@ -100,7 +72,6 @@ export function ShellSignalStrip({
         title={
           updatedLabel
             ? t("shell.signals.dataUpdatedAt", {
-                defaultValue: "Dados confirmados em {{timestamp}}",
                 timestamp: updatedLabel,
               })
             : undefined
@@ -108,13 +79,9 @@ export function ShellSignalStrip({
       >
         <Database size={13} />
         <span>
-          <small>{t("shell.signals.data", { defaultValue: "Dados" })}</small>
+          <small>{t("shell.signals.data")}</small>
           <b>
-            {dataState
-              ? dataLabel[dataState]
-              : t("shell.signals.dataUnknown", {
-                  defaultValue: "Não observados",
-                })}
+            {dataState ? dataLabel[dataState] : t("shell.signals.dataUnknown")}
           </b>
         </span>
       </span>

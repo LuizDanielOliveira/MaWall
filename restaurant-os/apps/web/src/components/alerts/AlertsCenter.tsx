@@ -66,6 +66,7 @@ type Props = {
   token: string | null;
   canView: boolean;
   canManage: boolean;
+  canViewShift: boolean;
   focusedAlertId?: string | null;
   onNavigate: (target: OperationalAlertTarget) => void;
   onRemoteStateChange?: (
@@ -120,6 +121,7 @@ export function AlertsCenter({
   token,
   canView,
   canManage,
+  canViewShift,
   focusedAlertId,
   onNavigate,
   onRemoteStateChange,
@@ -148,6 +150,8 @@ export function AlertsCenter({
   const [noteEditing, setNoteEditing] = useState(false);
 
   const lastEventRef = useRef<string>("");
+  const manageAuthorityRef = useRef(canManage);
+  manageAuthorityRef.current = canManage;
 
   const activeQuery = useQuery({
     queryKey: ["operational-alerts", "control", "active"],
@@ -169,7 +173,7 @@ export function AlertsCenter({
   const shiftQuery = useQuery({
     queryKey: ["shift-current"],
     queryFn: () => api.shiftCurrent(token as string),
-    enabled: Boolean(token && canView),
+    enabled: Boolean(token && canViewShift),
     retry: false,
   });
 
@@ -187,8 +191,8 @@ export function AlertsCenter({
       (resolvedQuery.data ?? []).filter((alert) => isToday(alert.resolvedAt)),
     [resolvedQuery.data],
   );
-  // Turno e lista de responsáveis são contexto auxiliar. Um 403 nesses
-  // endpoints não pode esconder a fila que `alert.view` autorizou.
+  // Turno e lista de responsaveis sao contexto auxiliar. Um 403 nesses
+  // endpoints nao pode esconder a fila que `alert.view` autorizou.
   const alertsSignals = [activeQuery, resolvedQuery];
   const alertsHasData =
     activeQuery.data !== undefined && resolvedQuery.data !== undefined;
@@ -197,6 +201,7 @@ export function AlertsCenter({
     hasData: alertsHasData,
     isEmpty: alertsHasData && active.length === 0 && resolvedToday.length === 0,
     online,
+    staleAfterMs: 60_000,
   });
   const alertAuthorityKnown = isRemoteAuthorityKnown(alertsState);
   const alertsUpdatedAt = oldestRemoteUpdate(alertsSignals);
@@ -255,13 +260,15 @@ export function AlertsCenter({
     };
   }, [active, resolvedToday]);
 
-  const shiftOpen: boolean | null = shiftQuery.isError
+  const shiftOpen: boolean | null = !canViewShift
     ? null
-    : shiftQuery.data
-      ? shiftQuery.data.shift.status === "OPEN"
-      : shiftQuery.isSuccess
-        ? false
-        : null;
+    : shiftQuery.isError
+      ? null
+      : shiftQuery.data
+        ? shiftQuery.data.shift.status === "OPEN"
+        : shiftQuery.isSuccess
+          ? false
+          : null;
 
   const operationState: OperationState = computeOperationState({
     connected: connected && alertAuthorityKnown,
@@ -359,6 +366,7 @@ export function AlertsCenter({
         hasData: contextQuery.data !== undefined,
         isEmpty: false,
         online,
+        staleAfterMs: 60_000,
       })
     : "ready-empty";
   const contextAuthorityKnown = isRemoteAuthorityKnown(contextState);
@@ -367,6 +375,15 @@ export function AlertsCenter({
     setNoteEditing(false);
     setNoteDraft(selected?.note ?? "");
   }, [selectedId, selected?.note]);
+
+  useEffect(() => {
+    if (canManage) return;
+    setIgnoreFor(null);
+    setIgnoreReason("");
+    setSnoozeFor(null);
+    setNoteEditing(false);
+    setNoteDraft("");
+  }, [canManage]);
 
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: ["operational-alerts"] });
@@ -384,27 +401,22 @@ export function AlertsCenter({
       until?: string | null;
       note?: string;
     }) => {
+      if (!token || !manageAuthorityRef.current) {
+        throw new Error("Acesso restrito.");
+      }
       switch (input.kind) {
         case "ack":
-          return api.acknowledgeAlert(token as string, input.id);
+          return api.acknowledgeAlert(token, input.id);
         case "resolve":
-          return api.resolveAlert(token as string, input.id);
+          return api.resolveAlert(token, input.id);
         case "dismiss":
-          return api.dismissAlert(token as string, input.id, input.reason);
+          return api.dismissAlert(token, input.id, input.reason);
         case "assign":
-          return api.assignAlert(
-            token as string,
-            input.id,
-            input.assignedTo ?? null,
-          );
+          return api.assignAlert(token, input.id, input.assignedTo ?? null);
         case "snooze":
-          return api.snoozeAlert(
-            token as string,
-            input.id,
-            input.until ?? null,
-          );
+          return api.snoozeAlert(token, input.id, input.until ?? null);
         case "note":
-          return api.noteAlert(token as string, input.id, input.note ?? "");
+          return api.noteAlert(token, input.id, input.note ?? "");
       }
     },
     onSuccess: (_data, input) => {
@@ -447,7 +459,7 @@ export function AlertsCenter({
     );
   }
 
-  const assignableUsers = usersQuery.data ?? [];
+  const assignableUsers = canManage ? (usersQuery.data ?? []) : [];
   const nameOf = (userId: string | null): string | null => {
     if (!userId) return null;
     if (userId === user?.id) return t("alerts.control.you", "Você");
@@ -1099,7 +1111,7 @@ function ContextPanel(props: {
 
       {/* Nota do operador */}
       <Section title={t("alerts.ctx.note", "Observação")}>
-        {props.noteEditing ? (
+        {props.noteEditing && canManage ? (
           <div className="atw-note-edit">
             <textarea
               value={props.noteDraft}
@@ -1291,16 +1303,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <span className="atw-section-title">{title}</span>
       {children}
     </section>
-  );
-}
-
-function QueueSkeleton() {
-  return (
-    <div className="atw-skeleton">
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="atw-skeleton-card" />
-      ))}
-    </div>
   );
 }
 

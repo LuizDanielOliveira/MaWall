@@ -29,6 +29,17 @@ export type RemoteDataStateInput = {
   now?: number;
 };
 
+export type RemoteDataSourceState = {
+  state: RemoteDataState;
+  updatedAt?: number;
+  enabled?: boolean;
+};
+
+export type AggregatedRemoteDataState = {
+  state: RemoteDataState;
+  updatedAt: number;
+};
+
 type ErrorShape = {
   kind?: unknown;
   status?: unknown;
@@ -104,8 +115,12 @@ export function deriveRemoteDataState({
   if (hasData) {
     if (!online) return "offline-stale";
     // A healthy background poll does not revoke the last confirmed authority.
-    // Only availability failures may preserve an errored cached payload.
-    if (availabilityFailure || placeholder || expired) return "stale-refetch";
+    // While a read is in flight the cache is useful, but it is not the answer
+    // to the current request. Expose it explicitly as stale until that request
+    // settles, even when React Query did not mark it as placeholder data.
+    if (availabilityFailure || placeholder || expired || fetching) {
+      return "stale-refetch";
+    }
     if (allSucceeded && isEmpty) return "ready-empty";
     return "ready";
   }
@@ -116,8 +131,60 @@ export function deriveRemoteDataState({
   return isEmpty ? "ready-empty" : "ready";
 }
 
+const REMOTE_STATE_SEVERITY: Record<RemoteDataState, number> = {
+  ready: 0,
+  "ready-empty": 0,
+  "initial-loading": 1,
+  "stale-refetch": 2,
+  "offline-stale": 3,
+  unavailable: 4,
+  failed: 5,
+};
+
+/**
+ * Aggregates independent authorities without allowing a healthy source to
+ * hide a failed one. The oldest confirmation is reported because a shell
+ * timestamp may never imply that every source is newer than it really is.
+ */
+export function aggregateRemoteDataSources(
+  sources: RemoteDataSourceState[],
+): AggregatedRemoteDataState | null {
+  const enabled = sources.filter((source) => source.enabled !== false);
+  if (enabled.length === 0) return null;
+
+  const state = enabled.reduce<RemoteDataState>((worst, source) => {
+    if (REMOTE_STATE_SEVERITY[source.state] > REMOTE_STATE_SEVERITY[worst]) {
+      return source.state;
+    }
+    if (
+      REMOTE_STATE_SEVERITY[source.state] === REMOTE_STATE_SEVERITY[worst] &&
+      worst === "ready-empty" &&
+      source.state === "ready"
+    ) {
+      return "ready";
+    }
+    return worst;
+  }, enabled[0]?.state ?? "unavailable");
+  const confirmations = enabled
+    .map((source) => source.updatedAt ?? 0)
+    .filter((updatedAt) => Number.isFinite(updatedAt) && updatedAt > 0);
+
+  return {
+    state,
+    updatedAt: confirmations.length > 0 ? Math.min(...confirmations) : 0,
+  };
+}
+
 export function isRemoteAuthorityKnown(state: RemoteDataState): boolean {
   return state === "ready" || state === "ready-empty";
+}
+
+export function isRemoteDataRenderable(state: RemoteDataState): boolean {
+  return (
+    isRemoteAuthorityKnown(state) ||
+    state === "stale-refetch" ||
+    state === "offline-stale"
+  );
 }
 
 export type RetryGate = {

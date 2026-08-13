@@ -61,6 +61,7 @@ export function KdsKioskPage() {
     hasData: ticketsQuery.data !== undefined,
     isEmpty: ticketsQuery.data !== undefined && tickets.length === 0,
     online,
+    staleAfterMs: 30_000,
   });
 
   // "pass" não é praça: vira a visão do passe. O board resolve id/nome.

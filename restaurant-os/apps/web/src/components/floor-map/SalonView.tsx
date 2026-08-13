@@ -74,6 +74,22 @@ import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { useBranchSettingsContext } from "../../app/settings-context";
 import { useRealtime } from "../../realtime/RealtimeProvider";
 import { trapTabKey } from "../../lib/focus-trap";
+import {
+  floorMapRemoteState,
+  type FloorMapAuthorityState,
+} from "../../lib/floor-map-authority";
+import {
+  deriveRemoteDataState,
+  isRemoteAuthorityKnown,
+  isRemoteDataRenderable,
+  oldestRemoteUpdate,
+  type RemoteDataSourceState,
+} from "../../lib/remote-data-state";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../remote-data/RemoteDataBoundary";
+import { RemoteDataGroup } from "../remote-data/RemoteDataGroup";
 import { salonActivityColor, useSalonActivity } from "./salon-activity";
 import { buildSalonDemoTables, SALON_DEMO_TICK_MS } from "./salon-demo";
 import { normalizeFloorObjectType } from "./floor-object-types";
@@ -129,6 +145,11 @@ type SalonViewProps = {
     status: TableStatus,
   ) => Promise<void>;
   onEditMap: () => void;
+  activeMap: FloorMap | null;
+  activeMapAuthority: FloorMapAuthorityState;
+  activeMapUpdatedAt: number;
+  onRetryActiveMap: () => Promise<unknown> | unknown;
+  onRemoteSourcesChange?: (sources: RemoteDataSourceState[]) => void;
 };
 
 /** Item do hero: recomendacao do cerebro (briefing) ou insight local (fallback). */
@@ -237,6 +258,16 @@ type SalonSpatialPlan = {
   areas: SalonSpatialArea[];
   persistedTableCount: number;
   projectedTableCount: number;
+};
+
+const EMPTY_SALON_SPATIAL_PLAN: SalonSpatialPlan = {
+  width: 0,
+  height: 0,
+  tables: [],
+  objects: [],
+  areas: [],
+  persistedTableCount: 0,
+  projectedTableCount: 0,
 };
 
 const spatialObjectLabelKeys: Record<string, string> = {
@@ -392,10 +423,10 @@ function normalizeSpatialObject(
 
 function buildSalonSpatialPlan(
   tables: RestaurantTable[],
-  activeMap: FloorMap | null,
+  activeMap: FloorMap,
   t: TFunction,
 ): SalonSpatialPlan {
-  const mapData = isRecord(activeMap?.data) ? activeMap.data : {};
+  const mapData = isRecord(activeMap.data) ? activeMap.data : {};
   const legacyObjects = recordArray(mapData.objects);
   const legacyFixedObjects = recordArray(mapData.fixedObjects);
   const columnCount = Math.max(
@@ -453,7 +484,7 @@ function buildSalonSpatialPlan(
     };
   });
 
-  const persistedObjects = (activeMap?.objects ?? []).filter(
+  const persistedObjects = (activeMap.objects ?? []).filter(
     (object) =>
       !(
         object.tableId &&
@@ -793,8 +824,16 @@ export function SalonView({
   onOpenTable,
   onChangeStatus: changeStatusProp,
   onEditMap,
+  activeMap,
+  activeMapAuthority,
+  activeMapUpdatedAt,
+  onRetryActiveMap,
+  onRemoteSourcesChange,
 }: SalonViewProps) {
   const { t } = useTranslation();
+  const online = useOnlineStatus();
+  const mapState = floorMapRemoteState(activeMapAuthority);
+  const mapDataVisible = Boolean(activeMap && isRemoteDataRenderable(mapState));
 
   // Demonstração (?demo=1): estado realista da spec, sem tocar a operação.
   const demoMode = useMemo(
@@ -836,7 +875,8 @@ export function SalonView({
     },
     [demoMode, changeStatusProp],
   );
-  const { settings: branchSettings } = useBranchSettingsContext();
+  const { regionalization, settings: branchSettings } =
+    useBranchSettingsContext();
   const { can } = usePermissions();
   const { connected: realtimeActive } = useRealtime();
   const queryClient = useQueryClient();
@@ -954,7 +994,7 @@ export function SalonView({
   const briefingQuery = useQuery({
     queryKey: ["assistant", "briefing"],
     queryFn: () => api.assistantBriefing(token as string),
-    enabled: Boolean(token) && canUseAi,
+    enabled: Boolean(token) && canUseAi && mapDataVisible,
     staleTime: 45_000,
     // Passo 1: dirigido por evento (realtime-query-router invalida ["assistant"]);
     // o intervalo e so heartbeat lento, e o backend dedupa a decisao por hash.
@@ -963,13 +1003,13 @@ export function SalonView({
   const learningQuery = useQuery({
     queryKey: ["ai-learning"],
     queryFn: () => api.assistantLearning(token as string),
-    enabled: Boolean(token) && canUseAi,
+    enabled: Boolean(token) && canUseAi && mapDataVisible,
     staleTime: 60_000,
   });
   const evalQuery = useQuery({
     queryKey: ["assistant", "eval"],
     queryFn: () => api.assistantEval(token as string),
-    enabled: Boolean(token) && canUseAi,
+    enabled: Boolean(token) && canUseAi && mapDataVisible,
     staleTime: 60_000,
   });
 
@@ -977,28 +1017,55 @@ export function SalonView({
   const profileQuery = useQuery({
     queryKey: ["brain", "profile"],
     queryFn: () => api.brainProfile(token as string),
-    enabled: Boolean(token) && canUseAi,
+    enabled: Boolean(token) && canUseAi && mapDataVisible,
     staleTime: 5 * 60_000,
   });
   const forecastQuery = useQuery({
     queryKey: ["brain", "forecast"],
     queryFn: () => api.brainForecast(token as string),
-    enabled: Boolean(token) && canUseAi,
+    enabled: Boolean(token) && canUseAi && mapDataVisible,
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
   });
-  const operatingProfile = profileQuery.data ?? null;
-  const occupancyForecast = forecastQuery.data ?? null;
 
   // Acoes com um clique (Fase 8-C): recomendacoes executaveis do catalogo.
   const recommendationsQuery = useQuery({
     queryKey: ["assistant", "recommendations"],
     queryFn: () => api.assistantRecommendations(token as string),
-    enabled: Boolean(token) && canUseAi,
+    enabled: Boolean(token) && canUseAi && mapDataVisible,
     staleTime: 20_000,
     refetchInterval: 60_000,
   });
-  const actionRecommendations = recommendationsQuery.data ?? [];
+  const aiSourceEnabled = Boolean(token) && canUseAi && mapDataVisible;
+  const aiSignals = [
+    briefingQuery,
+    learningQuery,
+    evalQuery,
+    profileQuery,
+    forecastQuery,
+    recommendationsQuery,
+  ];
+  const aiState = deriveRemoteDataState({
+    signals: aiSignals,
+    hasData:
+      aiSourceEnabled && aiSignals.every((query) => query.data !== undefined),
+    isEmpty: false,
+    online,
+    unavailable: !aiSourceEnabled,
+    staleAfterMs: 5 * 60_000,
+  });
+  const aiDataVisible = isRemoteDataRenderable(aiState);
+  const aiAuthorityKnown = isRemoteAuthorityKnown(aiState);
+  const aiUpdatedAt = oldestRemoteUpdate(aiSignals);
+  const operatingProfile =
+    aiDataVisible && profileQuery.data ? profileQuery.data : null;
+  const occupancyForecast =
+    aiDataVisible && forecastQuery.data ? forecastQuery.data : null;
+  const learning = aiDataVisible ? (learningQuery.data ?? null) : null;
+  const assistantEval = aiDataVisible ? (evalQuery.data ?? null) : null;
+  const actionRecommendations = aiDataVisible
+    ? (recommendationsQuery.data ?? [])
+    : [];
 
   const actionPermission: Record<string, string> = {
     "table.request_bill": "bill.request_payment",
@@ -1009,8 +1076,10 @@ export function SalonView({
   };
 
   const applyMutation = useMutation({
-    mutationFn: (id: string) =>
-      api.applyAssistantRecommendation(token as string, id),
+    mutationFn: (id: string) => {
+      if (!aiAuthorityKnown) throw new Error("assistant_authority_unconfirmed");
+      return api.applyAssistantRecommendation(token as string, id);
+    },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["assistant"] });
       queryClient.invalidateQueries({ queryKey: ["tables"] });
@@ -1019,8 +1088,10 @@ export function SalonView({
     },
   });
   const dismissMutation = useMutation({
-    mutationFn: (id: string) =>
-      api.dismissAssistantRecommendation(token as string, id),
+    mutationFn: (id: string) => {
+      if (!aiAuthorityKnown) throw new Error("assistant_authority_unconfirmed");
+      return api.dismissAssistantRecommendation(token as string, id);
+    },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["assistant"] });
       queryClient.invalidateQueries({ queryKey: ["ai-learning"] });
@@ -1043,7 +1114,8 @@ export function SalonView({
     [operatingProfile],
   );
 
-  const briefing = canUseAi ? (briefingQuery.data ?? null) : null;
+  const briefing =
+    canUseAi && aiDataVisible ? (briefingQuery.data ?? null) : null;
   const decisionId = briefing?.decisionId ?? null;
   const givenVerdict = decisionId ? verdictByDecision[decisionId] : undefined;
 
@@ -1052,7 +1124,10 @@ export function SalonView({
       decisionLogId: string;
       verdict: AiVerdict;
       statementRef?: string;
-    }) => api.assistantFeedback(token as string, input),
+    }) => {
+      if (!aiAuthorityKnown) throw new Error("assistant_authority_unconfirmed");
+      return api.assistantFeedback(token as string, input);
+    },
     onSuccess: (_data, input) => {
       setVerdictByDecision((prev) => ({
         ...prev,
@@ -1081,20 +1156,12 @@ export function SalonView({
     return () => window.clearInterval(id);
   }, []);
 
-  const activeMapQuery = useQuery({
-    queryKey: ["floor-map", "active"],
-    queryFn: () => api.activeFloorMap(token as string),
-    enabled: Boolean(token),
-    retry: false,
-  });
-  const layoutName =
-    activeMapQuery.data?.name ?? t("floor.common.defaultLayout");
+  const layoutName = activeMap?.name ?? t("floor.common.defaultLayout");
   const cameraStorageIdentity = useMemo(() => {
-    const activeMap = activeMapQuery.data;
     const branchId =
       activeMap?.branchId ?? tables[0]?.branchId ?? "unknown-branch";
-    return `${branchId}:${activeMap?.id ?? "projected"}:${activeMap?.version ?? 0}`;
-  }, [activeMapQuery.data, tables]);
+    return `${branchId}:${activeMap?.id ?? "missing"}:${activeMap?.version ?? 0}`;
+  }, [activeMap, tables]);
 
   const sortedTables = useMemo(
     () =>
@@ -1107,8 +1174,11 @@ export function SalonView({
   );
 
   const spatialPlan = useMemo(
-    () => buildSalonSpatialPlan(sortedTables, activeMapQuery.data ?? null, t),
-    [activeMapQuery.data, sortedTables, t],
+    () =>
+      activeMap
+        ? buildSalonSpatialPlan(sortedTables, activeMap, t)
+        : EMPTY_SALON_SPATIAL_PLAN,
+    [activeMap, sortedTables, t],
   );
 
   useEffect(() => {
@@ -1204,20 +1274,96 @@ export function SalonView({
     branchSettings?.showCustomerNameOnOccupiedTable ?? false;
   const showReservationBadges =
     branchSettings?.showReservationBadgesOnMap ?? true;
+  const canManageReservations = can("reservation.manage");
+  const canManageWaitlist = can("waitlist.manage");
+  const reservationsSourceEnabled =
+    Boolean(token) && canManageReservations && mapDataVisible;
+  const waitlistSourceEnabled =
+    Boolean(token) && canManageWaitlist && mapDataVisible;
 
   const reservationsQuery = useQuery({
     queryKey: ["floor-reservations"],
     queryFn: () => api.reservations(token as string, { status: "CONFIRMED" }),
-    enabled: Boolean(token) && can("reservation.manage"),
+    enabled: reservationsSourceEnabled,
     staleTime: 60_000,
   });
 
   const waitlistQuery = useQuery({
     queryKey: ["floor-waitlist"],
     queryFn: () => api.waitlist(token as string),
-    enabled: Boolean(token) && can("waitlist.manage"),
+    enabled: waitlistSourceEnabled,
     staleTime: 20_000,
   });
+  const reservationsState = deriveRemoteDataState({
+    signals: [reservationsQuery],
+    hasData: reservationsSourceEnabled && reservationsQuery.data !== undefined,
+    isEmpty:
+      reservationsSourceEnabled &&
+      reservationsQuery.data !== undefined &&
+      reservationsQuery.data.length === 0,
+    online,
+    unavailable: !reservationsSourceEnabled,
+    staleAfterMs: 2 * 60_000,
+  });
+  const waitlistState = deriveRemoteDataState({
+    signals: [waitlistQuery],
+    hasData: waitlistSourceEnabled && waitlistQuery.data !== undefined,
+    isEmpty:
+      waitlistSourceEnabled &&
+      waitlistQuery.data !== undefined &&
+      waitlistQuery.data.length === 0,
+    online,
+    unavailable: !waitlistSourceEnabled,
+    staleAfterMs: 60_000,
+  });
+  const reservationsDataVisible = isRemoteDataRenderable(reservationsState);
+  const waitlistDataVisible = isRemoteDataRenderable(waitlistState);
+  const reservationsAuthorityKnown = isRemoteAuthorityKnown(reservationsState);
+  const waitlistAuthorityKnown = isRemoteAuthorityKnown(waitlistState);
+  // A ausencia de dados continua uma lista vazia, mas ela precisa ter
+  // identidade estavel: recria-la a cada render faria os derivados do salao
+  // parecerem alterados mesmo quando a fonte remota nao mudou.
+  const reservationRows = useMemo(
+    () => (reservationsDataVisible ? (reservationsQuery.data ?? []) : []),
+    [reservationsDataVisible, reservationsQuery.data],
+  );
+  const waitlistRows = useMemo(
+    () => (waitlistDataVisible ? (waitlistQuery.data ?? []) : []),
+    [waitlistDataVisible, waitlistQuery.data],
+  );
+  const auxiliaryRemoteSources = useMemo<RemoteDataSourceState[]>(
+    () => [
+      {
+        state: reservationsState,
+        updatedAt: reservationsQuery.dataUpdatedAt,
+        enabled: reservationsSourceEnabled,
+      },
+      {
+        state: waitlistState,
+        updatedAt: waitlistQuery.dataUpdatedAt,
+        enabled: waitlistSourceEnabled,
+      },
+      {
+        state: aiState,
+        updatedAt: aiUpdatedAt,
+        enabled: aiSourceEnabled,
+      },
+    ],
+    [
+      aiSourceEnabled,
+      aiState,
+      aiUpdatedAt,
+      reservationsQuery.dataUpdatedAt,
+      reservationsSourceEnabled,
+      reservationsState,
+      waitlistQuery.dataUpdatedAt,
+      waitlistSourceEnabled,
+      waitlistState,
+    ],
+  );
+  useEffect(() => {
+    onRemoteSourcesChange?.(auxiliaryRemoteSources);
+  }, [auxiliaryRemoteSources, onRemoteSourcesChange]);
 
   const lastBillQuery = useQuery({
     queryKey: ["floor-last-bill", lastBillTableId],
@@ -1247,11 +1393,11 @@ export function SalonView({
       );
       if (openSession?.partySize) people += openSession.partySize;
     }
-    const queuePeople = (waitlistQuery.data ?? [])
+    const queuePeople = waitlistRows
       .filter((entry) => entry.status === "WAITING")
       .reduce((total, entry) => total + (entry.partySize ?? 0), 0);
     return { people, waitingService, billsRequested, cleaning, queuePeople };
-  }, [tables, waitlistQuery.data]);
+  }, [tables, waitlistRows]);
 
   const invalidateGuestOperation = useCallback(async () => {
     await Promise.all([
@@ -1265,7 +1411,12 @@ export function SalonView({
   }, [queryClient]);
 
   const callWaitlistMutation = useMutation({
-    mutationFn: (entryId: string) => api.callWaitlist(token as string, entryId),
+    mutationFn: (entryId: string) => {
+      if (!waitlistAuthorityKnown) {
+        throw new Error("waitlist_authority_unconfirmed");
+      }
+      return api.callWaitlist(token as string, entryId);
+    },
     onSuccess: async (entry) => {
       setOperationMessage(t("floor.operations.called", { name: entry.name }));
       await invalidateGuestOperation();
@@ -1273,8 +1424,18 @@ export function SalonView({
   });
 
   const seatWaitlistMutation = useMutation({
-    mutationFn: ({ entryId, tableId }: { entryId: string; tableId: string }) =>
-      api.seatWaitlist(token as string, entryId, tableId),
+    mutationFn: ({
+      entryId,
+      tableId,
+    }: {
+      entryId: string;
+      tableId: string;
+    }) => {
+      if (!waitlistAuthorityKnown) {
+        throw new Error("waitlist_authority_unconfirmed");
+      }
+      return api.seatWaitlist(token as string, entryId, tableId);
+    },
     onSuccess: async (result) => {
       setOperationMessage(
         t("floor.operations.seated", { name: result.waitlist.name }),
@@ -1290,7 +1451,12 @@ export function SalonView({
     }: {
       reservationId: string;
       tableId: string;
-    }) => api.seatReservation(token as string, reservationId, tableId),
+    }) => {
+      if (!reservationsAuthorityKnown) {
+        throw new Error("reservation_authority_unconfirmed");
+      }
+      return api.seatReservation(token as string, reservationId, tableId);
+    },
     onSuccess: async (result) => {
       setOperationMessage(
         t("floor.operations.seated", { name: result.reservation.name }),
@@ -1363,7 +1529,7 @@ export function SalonView({
     const ids = new Set<string>();
     if (!showReservationBadges) return ids;
     const now = Date.now();
-    for (const reservation of reservationsQuery.data ?? []) {
+    for (const reservation of reservationRows) {
       if (!reservation.tableId || reservation.status !== "CONFIRMED") continue;
       const startsAt = new Date(reservation.startsAt).getTime();
       if (startsAt >= now - 15 * 60_000 && startsAt <= now + 120 * 60_000) {
@@ -1371,7 +1537,7 @@ export function SalonView({
       }
     }
     return ids;
-  }, [reservationsQuery.data, showReservationBadges]);
+  }, [reservationRows, showReservationBadges]);
 
   const freeLabel = t("floor.controls.freeSeats", { count: kpis.freeSeats });
 
@@ -1429,16 +1595,16 @@ export function SalonView({
     null;
   const nextWaitlist = useMemo(
     () =>
-      (waitlistQuery.data ?? []).find(
+      waitlistRows.find(
         (entry) => entry.status === "WAITING" || entry.status === "CALLED",
       ) ?? null,
-    [waitlistQuery.data],
+    [waitlistRows],
   );
   const reservationToSeat = useMemo(() => {
     if (!selectedTable || selectedTable.status !== "AVAILABLE") return null;
     const now = Date.now();
     return (
-      (reservationsQuery.data ?? [])
+      reservationRows
         .filter((reservation) => {
           if (reservation.status !== "CONFIRMED") return false;
           if (reservation.partySize > selectedTable.capacity) return false;
@@ -1460,7 +1626,7 @@ export function SalonView({
           );
         })[0] ?? null
     );
-  }, [reservationsQuery.data, selectedTable]);
+  }, [reservationRows, selectedTable]);
   const transferTargets = useMemo(
     () =>
       tables.filter(
@@ -1880,7 +2046,7 @@ export function SalonView({
 
   const normalizedLocatorQuery = locatorQuery
     .trim()
-    .toLocaleLowerCase("pt-BR")
+    .toLocaleLowerCase(regionalization!.locale)
     .replace(/^mesa\s+/, "");
   const locatorResults = useMemo(() => {
     const candidates = rows.filter(({ table }) => {
@@ -1904,11 +2070,11 @@ export function SalonView({
       ]
         .filter(Boolean)
         .join(" ")
-        .toLocaleLowerCase("pt-BR");
+        .toLocaleLowerCase(regionalization!.locale);
       return searchable.includes(normalizedLocatorQuery);
     });
     return candidates.slice(0, 8);
-  }, [normalizedLocatorQuery, rows, t]);
+  }, [normalizedLocatorQuery, regionalization, rows, t]);
 
   const closeLocator = useCallback(() => {
     setLocatorOpen(false);
@@ -1961,796 +2127,879 @@ export function SalonView({
   }, []);
 
   return (
-    <div
-      className={`salon-page ros-floor-v2 ros-floor-v3 view-${viewMode}`}
-      data-ui-version="4"
-    >
-      {/* Um unico comando espacial; o titulo da rota permanece no AppShell. */}
-      <div
-        className="salon-controlbar"
-        aria-label={t("floor.controls.toolbarAria")}
-      >
-        <div className="salon-controlbar-actions">
-          <div
-            className="ds-tabs"
-            role="radiogroup"
-            aria-label={t("floor.controls.layerAria")}
-            aria-orientation="horizontal"
-          >
-            <button
-              type="button"
-              id="salon-view-mode-operation"
-              title={t("floor.controls.modeNow")}
-              role="radio"
-              aria-checked={viewMode === "operation"}
-              tabIndex={viewMode === "operation" ? 0 : -1}
-              className={
-                viewMode === "operation" ? "ds-tab is-active" : "ds-tab"
-              }
-              onClick={() => setViewMode("operation")}
-              onKeyDown={(event) => handleViewModeKeyDown(event, "operation")}
-            >
-              <Radar size={14} />
-              {t("floor.controls.modeNow")}
-            </button>
-            <button
-              type="button"
-              id="salon-view-mode-xray"
-              title={t("floor.controls.modeRisks")}
-              role="radio"
-              aria-checked={viewMode === "xray"}
-              tabIndex={viewMode === "xray" ? 0 : -1}
-              className={viewMode === "xray" ? "ds-tab is-active" : "ds-tab"}
-              onClick={() => setViewMode("xray")}
-              onKeyDown={(event) => handleViewModeKeyDown(event, "xray")}
-            >
-              <ScanLine size={14} />
-              {t("floor.controls.modeRisks")}
-            </button>
-            <button
-              type="button"
-              id="salon-view-mode-heatmap"
-              title={t("floor.controls.modeFlow")}
-              role="radio"
-              aria-checked={viewMode === "heatmap"}
-              tabIndex={viewMode === "heatmap" ? 0 : -1}
-              className={viewMode === "heatmap" ? "ds-tab is-active" : "ds-tab"}
-              onClick={() => setViewMode("heatmap")}
-              onKeyDown={(event) => handleViewModeKeyDown(event, "heatmap")}
-            >
-              <Flame size={14} />
-              {t("floor.controls.modeFlow")}
-            </button>
+    <RemoteDataBoundary
+      state={mapState}
+      updatedAt={activeMapUpdatedAt}
+      surface="salon-floor-map"
+      onRetry={onRetryActiveMap}
+      blockInteractionWhenStale
+      empty={
+        <section className="panel panel-large floor-page-panel" role="status">
+          <div className="empty-state floor-empty-state">
+            <strong>{t("floor.canvas.warning.title")}</strong>
+            <p>{t("floor.canvas.warning.body")}</p>
+            {canEdit && (
+              <button
+                type="button"
+                className="map-action-button is-primary"
+                onClick={onEditMap}
+              >
+                {t("floor.canvas.warning.cta")}
+              </button>
+            )}
           </div>
-
-          {viewMode === "heatmap" && (
+        </section>
+      }
+    >
+      <div
+        className={`salon-page ros-floor-v2 ros-floor-v3 view-${viewMode}`}
+        data-ui-version="4"
+      >
+        <div className="salon-remote-source-notices" aria-live="polite">
+          <RemoteDataGroup
+            layout="parallel"
+            sources={[
+              {
+                state: reservationsState,
+                updatedAt: reservationsQuery.dataUpdatedAt,
+                surface: "salon-reservations",
+                onRetry: () => reservationsQuery.refetch(),
+                enabled:
+                  reservationsSourceEnabled &&
+                  reservationsState !== "ready" &&
+                  reservationsState !== "ready-empty",
+              },
+              {
+                state: waitlistState,
+                updatedAt: waitlistQuery.dataUpdatedAt,
+                surface: "salon-waitlist",
+                onRetry: () => waitlistQuery.refetch(),
+                enabled:
+                  waitlistSourceEnabled &&
+                  waitlistState !== "ready" &&
+                  waitlistState !== "ready-empty",
+              },
+              {
+                state: aiState,
+                updatedAt: aiUpdatedAt,
+                surface: "salon-assistant",
+                onRetry: () =>
+                  Promise.all(aiSignals.map((query) => query.refetch())),
+                enabled:
+                  aiSourceEnabled &&
+                  aiState !== "ready" &&
+                  aiState !== "ready-empty",
+              },
+            ]}
+          >
+            {null}
+          </RemoteDataGroup>
+        </div>
+        {/* Um unico comando espacial; o titulo da rota permanece no AppShell. */}
+        <div
+          className="salon-controlbar"
+          aria-label={t("floor.controls.toolbarAria")}
+        >
+          <div className="salon-controlbar-actions">
             <div
-              className="ds-tabs salon-heat-filter"
+              className="ds-tabs"
               role="radiogroup"
-              aria-label={t("floor.controls.heatAria")}
+              aria-label={t("floor.controls.layerAria")}
               aria-orientation="horizontal"
             >
-              {SALON_HEAT_MODES.map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  id={`salon-heat-mode-${mode}`}
-                  role="radio"
-                  aria-checked={heatMode === mode}
-                  tabIndex={heatMode === mode ? 0 : -1}
-                  className={heatMode === mode ? "ds-tab is-active" : "ds-tab"}
-                  onClick={() => setHeatMode(mode)}
-                  onKeyDown={(event) => handleHeatModeKeyDown(event, mode)}
+              <button
+                type="button"
+                id="salon-view-mode-operation"
+                title={t("floor.controls.modeNow")}
+                role="radio"
+                aria-checked={viewMode === "operation"}
+                tabIndex={viewMode === "operation" ? 0 : -1}
+                className={
+                  viewMode === "operation" ? "ds-tab is-active" : "ds-tab"
+                }
+                onClick={() => setViewMode("operation")}
+                onKeyDown={(event) => handleViewModeKeyDown(event, "operation")}
+              >
+                <Radar size={14} />
+                {t("floor.controls.modeNow")}
+              </button>
+              <button
+                type="button"
+                id="salon-view-mode-xray"
+                title={t("floor.controls.modeRisks")}
+                role="radio"
+                aria-checked={viewMode === "xray"}
+                tabIndex={viewMode === "xray" ? 0 : -1}
+                className={viewMode === "xray" ? "ds-tab is-active" : "ds-tab"}
+                onClick={() => setViewMode("xray")}
+                onKeyDown={(event) => handleViewModeKeyDown(event, "xray")}
+              >
+                <ScanLine size={14} />
+                {t("floor.controls.modeRisks")}
+              </button>
+              <button
+                type="button"
+                id="salon-view-mode-heatmap"
+                title={t("floor.controls.modeFlow")}
+                role="radio"
+                aria-checked={viewMode === "heatmap"}
+                tabIndex={viewMode === "heatmap" ? 0 : -1}
+                className={
+                  viewMode === "heatmap" ? "ds-tab is-active" : "ds-tab"
+                }
+                onClick={() => setViewMode("heatmap")}
+                onKeyDown={(event) => handleViewModeKeyDown(event, "heatmap")}
+              >
+                <Flame size={14} />
+                {t("floor.controls.modeFlow")}
+              </button>
+            </div>
+
+            {viewMode === "heatmap" && (
+              <div
+                className="ds-tabs salon-heat-filter"
+                role="radiogroup"
+                aria-label={t("floor.controls.heatAria")}
+                aria-orientation="horizontal"
+              >
+                {SALON_HEAT_MODES.map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    id={`salon-heat-mode-${mode}`}
+                    role="radio"
+                    aria-checked={heatMode === mode}
+                    tabIndex={heatMode === mode ? 0 : -1}
+                    className={
+                      heatMode === mode ? "ds-tab is-active" : "ds-tab"
+                    }
+                    onClick={() => setHeatMode(mode)}
+                    onKeyDown={(event) => handleHeatModeKeyDown(event, mode)}
+                  >
+                    {heatModeLabel[mode]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Ações espaciais essenciais; o restante vive em "Mais". */}
+          <div className="salon-command-actions">
+            <button
+              type="button"
+              className="ds-btn ds-btn-secondary ds-btn-md salon-fit-action"
+              title={t("floor.scene.fit")}
+              aria-label={t("floor.scene.fit")}
+              onClick={() => setFitNonce((n) => n + 1)}
+            >
+              <Scan size={15} />
+              <span>{t("floor.scene.fit")}</span>
+            </button>
+            {/* "Editar planta" é ação SECUNDÁRIA: vive no menu Mais. */}
+            <div className="salon-more-anchor">
+              <button
+                ref={moreTriggerRef}
+                type="button"
+                className="ds-btn ds-btn-secondary ds-btn-md is-icon"
+                aria-label={t("floor.controls.more")}
+                aria-expanded={moreMenuOpen}
+                onClick={() => setMoreMenuOpen((current) => !current)}
+              >
+                <MoreHorizontal size={16} />
+              </button>
+              {moreMenuOpen && (
+                <div
+                  className="salon-more-menu"
+                  role="menu"
+                  aria-label={t("floor.controls.more")}
                 >
-                  {heatModeLabel[mode]}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      locatorReturnFocusRef.current = moreTriggerRef.current;
+                      setMoreMenuOpen(false);
+                      setLocatorOpen(true);
+                    }}
+                  >
+                    <Search size={14} />
+                    {t("floor.locator.open", "Localizar mesa")}
+                    <kbd>⌘K</kbd>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-pressed={surfaceMode === "spatial"}
+                    onClick={() => {
+                      setSurfaceMode("spatial");
+                      setMoreMenuOpen(false);
+                    }}
+                  >
+                    <MapIcon size={14} />
+                    {t("floor.controls.plan")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-pressed={surfaceMode === "list"}
+                    onClick={() => {
+                      setSurfaceMode("list");
+                      setMoreMenuOpen(false);
+                    }}
+                  >
+                    <List size={14} />
+                    {t("floor.controls.list")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-expanded={filtersRowOpen}
+                    onClick={() => {
+                      setFiltersRowOpen((current) => !current);
+                      setMoreMenuOpen(false);
+                    }}
+                  >
+                    <Filter size={14} />
+                    {focusMode !== "all" || extraFloorCount > 0
+                      ? t("floor.extraFilters.count", {
+                          count:
+                            (focusMode !== "all" ? 1 : 0) + extraFloorCount,
+                        })
+                      : t("floor.extraFilters.label")}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setFsOpen(true);
+                      const root = document.documentElement;
+                      if (
+                        !document.fullscreenElement &&
+                        root.requestFullscreen
+                      ) {
+                        void root.requestFullscreen().catch(() => undefined);
+                      }
+                    }}
+                  >
+                    <Maximize2 size={14} />
+                    {t("floor.fs.enter")}
+                  </button>
+                  {radarActions.length > 0 && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        openMovementQueue();
+                      }}
+                    >
+                      <ScanLine size={14} />
+                      {t("floor.drawer.fullQueue")}
+                    </button>
+                  )}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onEditMap();
+                      }}
+                    >
+                      <Edit3 size={14} />
+                      {t("floor.controls.editPlan")}
+                    </button>
+                  )}
+                  {/* Demonstração fora da produção: só DEV (ou para SAIR dela). */}
+                  {(import.meta.env.DEV || demoMode) && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        const params = new URLSearchParams(
+                          window.location.search,
+                        );
+                        if (demoMode) params.delete("demo");
+                        else params.set("demo", "1");
+                        const query = params.toString();
+                        window.location.assign(
+                          `${window.location.pathname}${query ? `?${query}` : ""}`,
+                        );
+                      }}
+                    >
+                      <Sparkles size={14} />
+                      {demoMode ? t("floor.demo.exit") : t("floor.demo.enter")}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Linha 2 — SÓ ao clicar em Filtros: reserva espaço real (slide),
+            nunca um overlay sobre a planta. */}
+          {filtersRowOpen && (
+            <div className="salon-filters-row">
+              <div
+                className="salon-focus-chips is-inline"
+                role="radiogroup"
+                aria-label={t("floor.focus.aria")}
+              >
+                {SALON_FOCUSES.map((focus) => {
+                  const count = focus === "all" ? 0 : focusCounts[focus];
+                  return (
+                    <button
+                      key={focus}
+                      type="button"
+                      role="radio"
+                      aria-checked={focusMode === focus}
+                      className={`salon-focus-chip${focusMode === focus ? " is-active" : ""}`}
+                      onClick={() => setFocusMode(focus)}
+                    >
+                      {t(`floor.focus.${focus}`)}
+                      {count > 0 && <b>{count}</b>}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="salon-filters-extras">
+                <select
+                  value={extraFloor.areaId}
+                  aria-label={t("floor.extraFilters.area")}
+                  onChange={(event) =>
+                    setExtraFloor((current) => ({
+                      ...current,
+                      areaId: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="ALL">
+                    {t("floor.extraFilters.allAreas")}
+                  </option>
+                  {floorAreas.map((area) => (
+                    <option key={area.id} value={area.id}>
+                      {area.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={extraFloor.minOpenMin}
+                  aria-label={t("floor.extraFilters.openTime")}
+                  onChange={(event) =>
+                    setExtraFloor((current) => ({
+                      ...current,
+                      minOpenMin: Number(event.target.value),
+                    }))
+                  }
+                >
+                  <option value={0}>
+                    {t("floor.extraFilters.openTime")}:{" "}
+                    {t("floor.extraFilters.any")}
+                  </option>
+                  <option value={15}>
+                    {t("floor.extraFilters.over", { minutes: 15 })}
+                  </option>
+                  <option value={30}>
+                    {t("floor.extraFilters.over", { minutes: 30 })}
+                  </option>
+                  <option value={60}>
+                    {t("floor.extraFilters.over", { minutes: 60 })}
+                  </option>
+                </select>
+                <select
+                  value={extraFloor.minBillCents}
+                  aria-label={t("floor.extraFilters.spend")}
+                  onChange={(event) =>
+                    setExtraFloor((current) => ({
+                      ...current,
+                      minBillCents: Number(event.target.value),
+                    }))
+                  }
+                >
+                  <option value={0}>
+                    {t("floor.extraFilters.spend")}:{" "}
+                    {t("floor.extraFilters.any")}
+                  </option>
+                  <option value={5_000}>{formatCurrency(5_000)}+</option>
+                  <option value={10_000}>{formatCurrency(10_000)}+</option>
+                  <option value={20_000}>{formatCurrency(20_000)}+</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExtraFloor(SALON_EXTRA_DEFAULTS);
+                    setFocusMode("all");
+                  }}
+                >
+                  {t("floor.extraFilters.clear")}
                 </button>
-              ))}
+              </div>
             </div>
           )}
         </div>
 
-        {/* Ações espaciais essenciais; o restante vive em "Mais". */}
-        <div className="salon-command-actions">
-          <button
-            type="button"
-            className="ds-btn ds-btn-secondary ds-btn-md salon-fit-action"
-            title={t("floor.scene.fit")}
-            aria-label={t("floor.scene.fit")}
-            onClick={() => setFitNonce((n) => n + 1)}
-          >
-            <Scan size={15} />
-            <span>{t("floor.scene.fit")}</span>
-          </button>
-          {/* "Editar planta" é ação SECUNDÁRIA: vive no menu Mais. */}
-          <div className="salon-more-anchor">
-            <button
-              ref={moreTriggerRef}
-              type="button"
-              className="ds-btn ds-btn-secondary ds-btn-md is-icon"
-              aria-label={t("floor.controls.more")}
-              aria-expanded={moreMenuOpen}
-              onClick={() => setMoreMenuOpen((current) => !current)}
-            >
-              <MoreHorizontal size={16} />
-            </button>
-            {moreMenuOpen && (
-              <div
-                className="salon-more-menu"
-                role="menu"
-                aria-label={t("floor.controls.more")}
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    locatorReturnFocusRef.current = moreTriggerRef.current;
-                    setMoreMenuOpen(false);
-                    setLocatorOpen(true);
-                  }}
-                >
-                  <Search size={14} />
-                  {t("floor.locator.open", "Localizar mesa")}
-                  <kbd>⌘K</kbd>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-pressed={surfaceMode === "spatial"}
-                  onClick={() => {
-                    setSurfaceMode("spatial");
-                    setMoreMenuOpen(false);
-                  }}
-                >
-                  <MapIcon size={14} />
-                  {t("floor.controls.plan")}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-pressed={surfaceMode === "list"}
-                  onClick={() => {
-                    setSurfaceMode("list");
-                    setMoreMenuOpen(false);
-                  }}
-                >
-                  <List size={14} />
-                  {t("floor.controls.list")}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-expanded={filtersRowOpen}
-                  onClick={() => {
-                    setFiltersRowOpen((current) => !current);
-                    setMoreMenuOpen(false);
-                  }}
-                >
-                  <Filter size={14} />
-                  {focusMode !== "all" || extraFloorCount > 0
-                    ? t("floor.extraFilters.count", {
-                        count: (focusMode !== "all" ? 1 : 0) + extraFloorCount,
-                      })
-                    : t("floor.extraFilters.label")}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setFsOpen(true);
-                    const root = document.documentElement;
-                    if (!document.fullscreenElement && root.requestFullscreen) {
-                      void root.requestFullscreen().catch(() => undefined);
-                    }
-                  }}
-                >
-                  <Maximize2 size={14} />
-                  {t("floor.fs.enter")}
-                </button>
-                {radarActions.length > 0 && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      openMovementQueue();
-                    }}
-                  >
-                    <ScanLine size={14} />
-                    {t("floor.drawer.fullQueue")}
-                  </button>
-                )}
-                {canEdit && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      onEditMap();
-                    }}
-                  >
-                    <Edit3 size={14} />
-                    {t("floor.controls.editPlan")}
-                  </button>
-                )}
-                {/* Demonstração fora da produção: só DEV (ou para SAIR dela). */}
-                {(import.meta.env.DEV || demoMode) && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      const params = new URLSearchParams(
-                        window.location.search,
-                      );
-                      if (demoMode) params.delete("demo");
-                      else params.set("demo", "1");
-                      const query = params.toString();
-                      window.location.assign(
-                        `${window.location.pathname}${query ? `?${query}` : ""}`,
-                      );
-                    }}
-                  >
-                    <Sparkles size={14} />
-                    {demoMode ? t("floor.demo.exit") : t("floor.demo.enter")}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Linha 2 — SÓ ao clicar em Filtros: reserva espaço real (slide),
-            nunca um overlay sobre a planta. */}
-        {filtersRowOpen && (
-          <div className="salon-filters-row">
-            <div
-              className="salon-focus-chips is-inline"
-              role="radiogroup"
-              aria-label={t("floor.focus.aria")}
-            >
-              {SALON_FOCUSES.map((focus) => {
-                const count = focus === "all" ? 0 : focusCounts[focus];
-                return (
-                  <button
-                    key={focus}
-                    type="button"
-                    role="radio"
-                    aria-checked={focusMode === focus}
-                    className={`salon-focus-chip${focusMode === focus ? " is-active" : ""}`}
-                    onClick={() => setFocusMode(focus)}
-                  >
-                    {t(`floor.focus.${focus}`)}
-                    {count > 0 && <b>{count}</b>}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="salon-filters-extras">
-              <select
-                value={extraFloor.areaId}
-                aria-label={t("floor.extraFilters.area")}
-                onChange={(event) =>
-                  setExtraFloor((current) => ({
-                    ...current,
-                    areaId: event.target.value,
-                  }))
-                }
-              >
-                <option value="ALL">{t("floor.extraFilters.allAreas")}</option>
-                {floorAreas.map((area) => (
-                  <option key={area.id} value={area.id}>
-                    {area.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={extraFloor.minOpenMin}
-                aria-label={t("floor.extraFilters.openTime")}
-                onChange={(event) =>
-                  setExtraFloor((current) => ({
-                    ...current,
-                    minOpenMin: Number(event.target.value),
-                  }))
-                }
-              >
-                <option value={0}>
-                  {t("floor.extraFilters.openTime")}:{" "}
-                  {t("floor.extraFilters.any")}
-                </option>
-                <option value={15}>
-                  {t("floor.extraFilters.over", { minutes: 15 })}
-                </option>
-                <option value={30}>
-                  {t("floor.extraFilters.over", { minutes: 30 })}
-                </option>
-                <option value={60}>
-                  {t("floor.extraFilters.over", { minutes: 60 })}
-                </option>
-              </select>
-              <select
-                value={extraFloor.minBillCents}
-                aria-label={t("floor.extraFilters.spend")}
-                onChange={(event) =>
-                  setExtraFloor((current) => ({
-                    ...current,
-                    minBillCents: Number(event.target.value),
-                  }))
-                }
-              >
-                <option value={0}>
-                  {t("floor.extraFilters.spend")}: {t("floor.extraFilters.any")}
-                </option>
-                <option value={5_000}>R$ 50+</option>
-                <option value={10_000}>R$ 100+</option>
-                <option value={20_000}>R$ 200+</option>
-              </select>
-              <button
-                type="button"
-                onClick={() => {
-                  setExtraFloor(SALON_EXTRA_DEFAULTS);
-                  setFocusMode("all");
-                }}
-              >
-                {t("floor.extraFilters.clear")}
-              </button>
-            </div>
-          </div>
+        {demoMode && (
+          <span className="salon-demo-chip is-standalone" role="status">
+            <Sparkles size={12} aria-hidden="true" />
+            {t("floor.demo.banner")}
+          </span>
         )}
-      </div>
 
-      {demoMode && (
-        <span className="salon-demo-chip is-standalone" role="status">
-          <Sparkles size={12} aria-hidden="true" />
-          {t("floor.demo.banner")}
-        </span>
-      )}
-
-      {locatorOpen && (
-        <div
-          className="salon-locator-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeLocator();
-          }}
-        >
-          <section
-            ref={locatorRef}
-            className="salon-locator"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="salon-locator-title"
-            tabIndex={-1}
+        {locatorOpen && (
+          <div
+            className="salon-locator-backdrop"
+            role="presentation"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) closeLocator();
+            }}
           >
-            <header>
-              <span>
-                <Search size={17} aria-hidden="true" />
-                <strong id="salon-locator-title">
-                  {t("floor.locator.title", "Localizar mesa")}
-                </strong>
-              </span>
-              <button
-                type="button"
-                onClick={closeLocator}
-                aria-label={t("floor.locator.close", "Fechar localizador")}
-              >
-                <X size={17} aria-hidden="true" />
-              </button>
-            </header>
-            <label className="salon-locator-field">
-              <span className="sr-only">
-                {t("floor.locator.inputLabel", "Buscar mesa")}
-              </span>
-              <Search size={16} aria-hidden="true" />
-              <input
-                data-autofocus
-                type="search"
-                role="combobox"
-                value={locatorQuery}
-                placeholder={t(
-                  "floor.locator.placeholder",
-                  "Código, nome, cliente, pedido ou status",
-                )}
-                autoComplete="off"
-                aria-expanded="true"
-                aria-autocomplete="list"
-                aria-controls="salon-locator-results"
-                aria-activedescendant={
-                  locatorResults[locatorActiveIndex]
-                    ? `salon-locator-result-${locatorResults[locatorActiveIndex].table.id}`
-                    : undefined
-                }
-                onChange={(event) => {
-                  setLocatorQuery(event.target.value);
-                  setLocatorActiveIndex(0);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "ArrowDown") {
-                    event.preventDefault();
-                    setLocatorActiveIndex((current) =>
-                      locatorResults.length === 0
-                        ? 0
-                        : (current + 1) % locatorResults.length,
-                    );
-                  } else if (event.key === "ArrowUp") {
-                    event.preventDefault();
-                    setLocatorActiveIndex((current) =>
-                      locatorResults.length === 0
-                        ? 0
-                        : (current - 1 + locatorResults.length) %
-                          locatorResults.length,
-                    );
-                  } else if (
-                    event.key === "Enter" &&
-                    locatorResults[locatorActiveIndex]
-                  ) {
-                    event.preventDefault();
-                    locateTable(locatorResults[locatorActiveIndex].table.id);
-                  }
-                }}
-              />
-              <kbd>ESC</kbd>
-            </label>
-            <div
-              id="salon-locator-results"
-              className="salon-locator-results"
-              role="listbox"
-              aria-label={t("floor.locator.results", "Resultados de mesas")}
-            >
-              {locatorResults.map(({ table, meta }, index) => (
-                <button
-                  key={table.id}
-                  id={`salon-locator-result-${table.id}`}
-                  type="button"
-                  role="option"
-                  aria-selected={index === locatorActiveIndex}
-                  className={index === locatorActiveIndex ? "is-active" : ""}
-                  onMouseEnter={() => setLocatorActiveIndex(index)}
-                  onClick={() => locateTable(table.id)}
-                >
-                  <span className="salon-locator-code">{table.code}</span>
-                  <span>
-                    <strong>
-                      {table.name ??
-                        t("floor.common.table", { code: table.code })}
-                    </strong>
-                    <small>
-                      {table.floorArea?.name ?? t("floor.common.mainArea")}
-                    </small>
-                  </span>
-                  <span className="salon-locator-status">
-                    <i
-                      aria-hidden="true"
-                      style={{
-                        background: statusToneVar[table.status],
-                      }}
-                    />
-                    {statusLabelOf(t, table.status)}
-                    {meta.occupied ? ` · ${meta.elapsedLabel}` : ""}
-                  </span>
-                </button>
-              ))}
-              {locatorResults.length === 0 && (
-                <p role="status">
-                  {t(
-                    "floor.locator.empty",
-                    "Nenhuma mesa corresponde a esta busca.",
-                  )}
-                </p>
-              )}
-            </div>
-            <footer>
-              <span>
-                <kbd>↑</kbd>
-                <kbd>↓</kbd>
-                {t("floor.locator.navigate", "navegar")}
-              </span>
-              <span>
-                <kbd>↵</kbd>
-                {t("floor.locator.select", "selecionar")}
-              </span>
-            </footer>
-          </section>
-        </div>
-      )}
-
-      <div className="salon-body">
-        {/* Piso do salao */}
-        <section className="salon-floor">
-          <div className="salon-floor-head">
-            <div className="salon-floor-kicker">
-              <span className="salon-blip" aria-hidden="true" />
-              <span>
-                <strong>{layoutName}</strong>
-                <small>
-                  {t("floor.head.anchored", {
-                    count: spatialPlan.persistedTableCount,
-                  })}
-                  {spatialPlan.projectedTableCount > 0
-                    ? ` · ${t("floor.head.awaiting", { count: spatialPlan.projectedTableCount })}`
-                    : ` · ${t("floor.head.synced")}`}
-                </small>
-              </span>
-            </div>
-            <div className="salon-floor-head-tools">
-              {occupancyForecast && occupancyForecast.fillsInMin !== null && (
-                <div className="salon-forecast">
-                  <BrainCircuit size={15} aria-hidden="true" />
-                  <span>
-                    <strong>
-                      {t("floor.head.forecastCapacity", {
-                        minutes: occupancyForecast.fillsInMin,
-                      })}
-                    </strong>
-                    <small>
-                      {t("floor.head.forecastConfidence", {
-                        percent: Math.round(occupancyForecast.confidence * 100),
-                      })}
-                    </small>
-                  </span>
-                </div>
-              )}
-              <div className="salon-occ">
-                <div className="salon-occ-copy">
-                  <strong>
-                    {t("floor.head.occupied", {
-                      percent: kpis.occupancyPct,
-                    })}
-                  </strong>
-                  <span>{freeLabel}</span>
-                </div>
-                <div
-                  className="salon-occ-bar"
-                  role="progressbar"
-                  aria-valuenow={kpis.occupancyPct}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label={t("floor.head.occupancyAria")}
-                >
-                  <i style={{ width: `${kpis.occupancyPct}%` }} />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {selectedTable && selectedRow && !isMovementQueueOpen && (
-            <aside
-              className="salon-table-drawer"
-              data-floor-inspector={selectedTable.id}
+            <section
+              ref={locatorRef}
+              className="salon-locator"
               role="dialog"
-              aria-label={t("floor.operations.aria", {
-                table: selectedTable.name ?? selectedTable.code,
-              })}
+              aria-modal="true"
+              aria-labelledby="salon-locator-title"
+              tabIndex={-1}
             >
-              <header className="salon-table-drawer-head">
-                <span
-                  className="salon-context-code"
-                  style={
-                    {
-                      "--tone": statusToneVar[selectedTable.status],
-                    } as CSSProperties
-                  }
-                >
-                  {selectedTable.code}
-                </span>
-                <span className="salon-table-drawer-title">
-                  <small>{selectedStatus}</small>
-                  <strong>
-                    {selectedTable.name ??
-                      t("floor.common.table", { code: selectedTable.code })}
+              <header>
+                <span>
+                  <Search size={17} aria-hidden="true" />
+                  <strong id="salon-locator-title">
+                    {t("floor.locator.title", "Localizar mesa")}
                   </strong>
-                  {selectedCustomer && <span>{selectedCustomer}</span>}
                 </span>
                 <button
                   type="button"
-                  className="salon-context-close"
-                  data-floor-inspector-close
-                  onClick={() => setSelectedTableId(null)}
-                  aria-label={t("floor.drawer.closeContext")}
+                  onClick={closeLocator}
+                  aria-label={t("floor.locator.close", "Fechar localizador")}
                 >
-                  <X size={16} />
+                  <X size={17} aria-hidden="true" />
                 </button>
               </header>
+              <label className="salon-locator-field">
+                <span className="sr-only">
+                  {t("floor.locator.inputLabel", "Buscar mesa")}
+                </span>
+                <Search size={16} aria-hidden="true" />
+                <input
+                  data-autofocus
+                  type="search"
+                  role="combobox"
+                  value={locatorQuery}
+                  placeholder={t(
+                    "floor.locator.placeholder",
+                    "Código, nome, cliente, pedido ou status",
+                  )}
+                  autoComplete="off"
+                  aria-expanded="true"
+                  aria-autocomplete="list"
+                  aria-controls="salon-locator-results"
+                  aria-activedescendant={
+                    locatorResults[locatorActiveIndex]
+                      ? `salon-locator-result-${locatorResults[locatorActiveIndex].table.id}`
+                      : undefined
+                  }
+                  onChange={(event) => {
+                    setLocatorQuery(event.target.value);
+                    setLocatorActiveIndex(0);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowDown") {
+                      event.preventDefault();
+                      setLocatorActiveIndex((current) =>
+                        locatorResults.length === 0
+                          ? 0
+                          : (current + 1) % locatorResults.length,
+                      );
+                    } else if (event.key === "ArrowUp") {
+                      event.preventDefault();
+                      setLocatorActiveIndex((current) =>
+                        locatorResults.length === 0
+                          ? 0
+                          : (current - 1 + locatorResults.length) %
+                            locatorResults.length,
+                      );
+                    } else if (
+                      event.key === "Enter" &&
+                      locatorResults[locatorActiveIndex]
+                    ) {
+                      event.preventDefault();
+                      locateTable(locatorResults[locatorActiveIndex].table.id);
+                    }
+                  }}
+                />
+                <kbd>ESC</kbd>
+              </label>
+              <div
+                id="salon-locator-results"
+                className="salon-locator-results"
+                role="listbox"
+                aria-label={t("floor.locator.results", "Resultados de mesas")}
+              >
+                {locatorResults.map(({ table, meta }, index) => (
+                  <button
+                    key={table.id}
+                    id={`salon-locator-result-${table.id}`}
+                    type="button"
+                    role="option"
+                    aria-selected={index === locatorActiveIndex}
+                    className={index === locatorActiveIndex ? "is-active" : ""}
+                    onMouseEnter={() => setLocatorActiveIndex(index)}
+                    onClick={() => locateTable(table.id)}
+                  >
+                    <span className="salon-locator-code">{table.code}</span>
+                    <span>
+                      <strong>
+                        {table.name ??
+                          t("floor.common.table", { code: table.code })}
+                      </strong>
+                      <small>
+                        {table.floorArea?.name ?? t("floor.common.mainArea")}
+                      </small>
+                    </span>
+                    <span className="salon-locator-status">
+                      <i
+                        aria-hidden="true"
+                        style={{
+                          background: statusToneVar[table.status],
+                        }}
+                      />
+                      {statusLabelOf(t, table.status)}
+                      {meta.occupied ? ` · ${meta.elapsedLabel}` : ""}
+                    </span>
+                  </button>
+                ))}
+                {locatorResults.length === 0 && (
+                  <p role="status">
+                    {t(
+                      "floor.locator.empty",
+                      "Nenhuma mesa corresponde a esta busca.",
+                    )}
+                  </p>
+                )}
+              </div>
+              <footer>
+                <span>
+                  <kbd>↑</kbd>
+                  <kbd>↓</kbd>
+                  {t("floor.locator.navigate", "navegar")}
+                </span>
+                <span>
+                  <kbd>↵</kbd>
+                  {t("floor.locator.select", "selecionar")}
+                </span>
+              </footer>
+            </section>
+          </div>
+        )}
 
-              <div className="salon-context-metrics">
+        <div className="salon-body">
+          {/* Piso do salao */}
+          <section className="salon-floor">
+            <div className="salon-floor-head">
+              <div className="salon-floor-kicker">
+                <span className="salon-blip" aria-hidden="true" />
                 <span>
-                  <small>{t("floor.common.peopleLabel")}</small>
-                  <strong>
-                    {selectedRow.meta.partySize || 0}/{selectedTable.capacity}
-                  </strong>
-                </span>
-                <span>
-                  <small>{t("floor.common.timeLabel")}</small>
-                  <strong>
-                    {selectedRow.meta.occupied
-                      ? selectedRow.meta.elapsedLabel
-                      : t("floor.common.freeLabel")}
-                  </strong>
-                </span>
-                <span>
-                  <small>{t("floor.common.billLabel")}</small>
-                  <strong>{formatCurrency(selectedRow.meta.billCents)}</strong>
+                  <strong>{layoutName}</strong>
+                  <small>
+                    {t("floor.head.anchored", {
+                      count: spatialPlan.persistedTableCount,
+                    })}
+                    {spatialPlan.projectedTableCount > 0
+                      ? ` · ${t("floor.head.awaiting", { count: spatialPlan.projectedTableCount })}`
+                      : ` · ${t("floor.head.synced")}`}
+                  </small>
                 </span>
               </div>
-
-              {(() => {
-                const openSession = selectedTable.sessions?.find(
-                  (session) => session.status === "OPEN",
-                );
-                const orders = openSession?.orders ?? [];
-                if (orders.length === 0) return null;
-                const producing = orders.some(
-                  (order) =>
-                    order.status === "SENT" ||
-                    order.status === "IN_PREPARATION" ||
-                    order.status === "PARTIALLY_READY",
-                );
-                const ready = orders.some((order) => order.status === "READY");
-                return (
-                  <p className="salon-table-drawer-orders">
-                    <strong>
-                      {t("floor.drawerCtx.orders", { count: orders.length })}
-                    </strong>
+              <div className="salon-floor-head-tools">
+                {occupancyForecast && occupancyForecast.fillsInMin !== null && (
+                  <div className="salon-forecast">
+                    <BrainCircuit size={15} aria-hidden="true" />
                     <span>
-                      {ready
-                        ? t("floor.drawerCtx.ready")
-                        : producing
-                          ? t("floor.drawerCtx.producing")
-                          : t("floor.drawerCtx.served")}
+                      <strong>
+                        {t("floor.head.forecastCapacity", {
+                          minutes: occupancyForecast.fillsInMin,
+                        })}
+                      </strong>
+                      <small>
+                        {t("floor.head.forecastConfidence", {
+                          percent: Math.round(
+                            occupancyForecast.confidence * 100,
+                          ),
+                        })}
+                      </small>
                     </span>
-                  </p>
-                );
-              })()}
-
-              {selectedTable.status === "AVAILABLE" &&
-              can("table.session.open") ? (
-                <div className="salon-quick-open">
-                  <strong>{t("floor.quickOpen.title")}</strong>
-                  <div className="salon-quick-open-party">
-                    <span>{t("floor.quickOpen.people")}</span>
-                    <button
-                      type="button"
-                      aria-label={t("floor.quickOpen.less")}
-                      disabled={openParty <= 1}
-                      onClick={() => setOpenParty((n) => Math.max(1, n - 1))}
-                    >
-                      <Minus size={14} />
-                    </button>
-                    <b>{openParty}</b>
-                    <button
-                      type="button"
-                      aria-label={t("floor.quickOpen.more")}
-                      disabled={openParty >= selectedTable.capacity}
-                      onClick={() =>
-                        setOpenParty((n) =>
-                          Math.min(selectedTable.capacity, n + 1),
-                        )
-                      }
-                    >
-                      <Plus size={14} />
-                    </button>
-                    <small>
-                      {t("floor.quickOpen.capacity", {
-                        count: selectedTable.capacity,
-                      })}
-                    </small>
                   </div>
-                  <input
-                    type="text"
-                    value={openCustomer}
-                    maxLength={80}
-                    placeholder={t("floor.quickOpen.customer")}
-                    onChange={(event) => setOpenCustomer(event.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="salon-context-open"
-                    disabled={operationBusy}
-                    onClick={() =>
-                      openSessionMutation.mutate({
-                        tableId: selectedTable.id,
-                        partySize: openParty,
-                        note: openCustomer.trim()
-                          ? t("floor.quickOpen.customerNote", {
-                              name: openCustomer.trim(),
-                            })
-                          : undefined,
-                      })
+                )}
+                <div className="salon-occ">
+                  <div className="salon-occ-copy">
+                    <strong>
+                      {t("floor.head.occupied", {
+                        percent: kpis.occupancyPct,
+                      })}
+                    </strong>
+                    <span>{freeLabel}</span>
+                  </div>
+                  <div
+                    className="salon-occ-bar"
+                    role="progressbar"
+                    aria-valuenow={kpis.occupancyPct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={t("floor.head.occupancyAria")}
+                  >
+                    <i style={{ width: `${kpis.occupancyPct}%` }} />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {selectedTable && selectedRow && !isMovementQueueOpen && (
+              <aside
+                className="salon-table-drawer"
+                data-floor-inspector={selectedTable.id}
+                role="dialog"
+                aria-label={t("floor.operations.aria", {
+                  table: selectedTable.name ?? selectedTable.code,
+                })}
+              >
+                <header className="salon-table-drawer-head">
+                  <span
+                    className="salon-context-code"
+                    style={
+                      {
+                        "--tone": statusToneVar[selectedTable.status],
+                      } as CSSProperties
                     }
                   >
-                    {t("floor.quickOpen.cta")}
-                    <ArrowRight size={16} />
-                  </button>
+                    {selectedTable.code}
+                  </span>
+                  <span className="salon-table-drawer-title">
+                    <small>{selectedStatus}</small>
+                    <strong>
+                      {selectedTable.name ??
+                        t("floor.common.table", { code: selectedTable.code })}
+                    </strong>
+                    {selectedCustomer && <span>{selectedCustomer}</span>}
+                  </span>
                   <button
                     type="button"
-                    className="salon-quick-open-alt"
-                    onClick={() => onOpenTable(selectedTable.id)}
+                    className="salon-context-close"
+                    data-floor-inspector-close
+                    onClick={() => setSelectedTableId(null)}
+                    aria-label={t("floor.drawer.closeContext")}
                   >
-                    {t("floor.quickOpen.withMenu")}
+                    <X size={16} />
                   </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className={`salon-context-open${selectedTable.status === "WAITING_PAYMENT" ? " is-payment" : ""}`}
-                  onClick={() => onOpenTable(selectedTable.id)}
-                >
-                  {selectedTable.status === "AVAILABLE"
-                    ? t("floor.common.openService")
-                    : selectedTable.status === "WAITING_PAYMENT"
-                      ? t("floor.drawerCtx.goToPayment")
-                      : t("floor.drawerCtx.viewTab")}
-                  <ArrowRight size={16} />
-                </button>
-              )}
+                </header>
 
-              <div className="salon-guest-operation-actions">
+                <div className="salon-context-metrics">
+                  <span>
+                    <small>{t("floor.common.peopleLabel")}</small>
+                    <strong>
+                      {selectedRow.meta.partySize || 0}/{selectedTable.capacity}
+                    </strong>
+                  </span>
+                  <span>
+                    <small>{t("floor.common.timeLabel")}</small>
+                    <strong>
+                      {selectedRow.meta.occupied
+                        ? selectedRow.meta.elapsedLabel
+                        : t("floor.common.freeLabel")}
+                    </strong>
+                  </span>
+                  <span>
+                    <small>{t("floor.common.billLabel")}</small>
+                    <strong>
+                      {formatCurrency(selectedRow.meta.billCents)}
+                    </strong>
+                  </span>
+                </div>
+
+                {(() => {
+                  const openSession = selectedTable.sessions?.find(
+                    (session) => session.status === "OPEN",
+                  );
+                  const orders = openSession?.orders ?? [];
+                  if (orders.length === 0) return null;
+                  const producing = orders.some(
+                    (order) =>
+                      order.status === "SENT" ||
+                      order.status === "IN_PREPARATION" ||
+                      order.status === "PARTIALLY_READY",
+                  );
+                  const ready = orders.some(
+                    (order) => order.status === "READY",
+                  );
+                  return (
+                    <p className="salon-table-drawer-orders">
+                      <strong>
+                        {t("floor.drawerCtx.orders", { count: orders.length })}
+                      </strong>
+                      <span>
+                        {ready
+                          ? t("floor.drawerCtx.ready")
+                          : producing
+                            ? t("floor.drawerCtx.producing")
+                            : t("floor.drawerCtx.served")}
+                      </span>
+                    </p>
+                  );
+                })()}
+
                 {selectedTable.status === "AVAILABLE" &&
-                  reservationToSeat &&
-                  can("reservation.manage") && (
+                can("table.session.open") ? (
+                  <div className="salon-quick-open">
+                    <strong>{t("floor.quickOpen.title")}</strong>
+                    <div className="salon-quick-open-party">
+                      <span>{t("floor.quickOpen.people")}</span>
+                      <button
+                        type="button"
+                        aria-label={t("floor.quickOpen.less")}
+                        disabled={openParty <= 1}
+                        onClick={() => setOpenParty((n) => Math.max(1, n - 1))}
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <b>{openParty}</b>
+                      <button
+                        type="button"
+                        aria-label={t("floor.quickOpen.more")}
+                        disabled={openParty >= selectedTable.capacity}
+                        onClick={() =>
+                          setOpenParty((n) =>
+                            Math.min(selectedTable.capacity, n + 1),
+                          )
+                        }
+                      >
+                        <Plus size={14} />
+                      </button>
+                      <small>
+                        {t("floor.quickOpen.capacity", {
+                          count: selectedTable.capacity,
+                        })}
+                      </small>
+                    </div>
+                    <input
+                      type="text"
+                      value={openCustomer}
+                      maxLength={80}
+                      placeholder={t("floor.quickOpen.customer")}
+                      onChange={(event) => setOpenCustomer(event.target.value)}
+                    />
                     <button
                       type="button"
-                      className="is-primary"
+                      className="salon-context-open"
                       disabled={operationBusy}
                       onClick={() =>
-                        seatReservationMutation.mutate({
-                          reservationId: reservationToSeat.id,
+                        openSessionMutation.mutate({
                           tableId: selectedTable.id,
+                          partySize: openParty,
+                          note: openCustomer.trim()
+                            ? t("floor.quickOpen.customerNote", {
+                                name: openCustomer.trim(),
+                              })
+                            : undefined,
                         })
                       }
                     >
-                      {t("floor.operations.seatReservation", {
-                        name: reservationToSeat.name,
-                        count: reservationToSeat.partySize,
-                      })}
+                      {t("floor.quickOpen.cta")}
+                      <ArrowRight size={16} />
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      className="salon-quick-open-alt"
+                      onClick={() => onOpenTable(selectedTable.id)}
+                    >
+                      {t("floor.quickOpen.withMenu")}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className={`salon-context-open${selectedTable.status === "WAITING_PAYMENT" ? " is-payment" : ""}`}
+                    onClick={() => onOpenTable(selectedTable.id)}
+                  >
+                    {selectedTable.status === "AVAILABLE"
+                      ? t("floor.common.openService")
+                      : selectedTable.status === "WAITING_PAYMENT"
+                        ? t("floor.drawerCtx.goToPayment")
+                        : t("floor.drawerCtx.viewTab")}
+                    <ArrowRight size={16} />
+                  </button>
+                )}
 
-                {selectedTable.status === "AVAILABLE" &&
-                  nextWaitlist &&
-                  can("waitlist.manage") && (
-                    <span className="salon-guest-operation-group">
-                      {nextWaitlist.status === "WAITING" && (
-                        <button
-                          type="button"
-                          disabled={operationBusy}
-                          onClick={() =>
-                            callWaitlistMutation.mutate(nextWaitlist.id)
-                          }
-                        >
-                          {t("floor.operations.callNext", {
-                            name: nextWaitlist.name,
-                          })}
-                        </button>
-                      )}
+                <div className="salon-guest-operation-actions">
+                  {selectedTable.status === "AVAILABLE" &&
+                    reservationToSeat &&
+                    can("reservation.manage") &&
+                    reservationsAuthorityKnown && (
                       <button
                         type="button"
                         className="is-primary"
-                        disabled={
-                          operationBusy ||
-                          nextWaitlist.partySize > selectedTable.capacity
-                        }
-                        title={
-                          nextWaitlist.partySize > selectedTable.capacity
-                            ? t("floor.operations.capacityMismatch")
-                            : undefined
-                        }
+                        disabled={operationBusy}
                         onClick={() =>
-                          seatWaitlistMutation.mutate({
-                            entryId: nextWaitlist.id,
+                          seatReservationMutation.mutate({
+                            reservationId: reservationToSeat.id,
                             tableId: selectedTable.id,
                           })
                         }
                       >
-                        {t("floor.operations.seatNext", {
-                          name: nextWaitlist.name,
-                          count: nextWaitlist.partySize,
+                        {t("floor.operations.seatReservation", {
+                          name: reservationToSeat.name,
+                          count: reservationToSeat.partySize,
                         })}
                       </button>
-                    </span>
-                  )}
+                    )}
 
-                {/*
+                  {selectedTable.status === "AVAILABLE" &&
+                    nextWaitlist &&
+                    can("waitlist.manage") &&
+                    waitlistAuthorityKnown && (
+                      <span className="salon-guest-operation-group">
+                        {nextWaitlist.status === "WAITING" && (
+                          <button
+                            type="button"
+                            disabled={operationBusy}
+                            onClick={() =>
+                              callWaitlistMutation.mutate(nextWaitlist.id)
+                            }
+                          >
+                            {t("floor.operations.callNext", {
+                              name: nextWaitlist.name,
+                            })}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="is-primary"
+                          disabled={
+                            operationBusy ||
+                            nextWaitlist.partySize > selectedTable.capacity
+                          }
+                          title={
+                            nextWaitlist.partySize > selectedTable.capacity
+                              ? t("floor.operations.capacityMismatch")
+                              : undefined
+                          }
+                          onClick={() =>
+                            seatWaitlistMutation.mutate({
+                              entryId: nextWaitlist.id,
+                              tableId: selectedTable.id,
+                            })
+                          }
+                        >
+                          {t("floor.operations.seatNext", {
+                            name: nextWaitlist.name,
+                            count: nextWaitlist.partySize,
+                          })}
+                        </button>
+                      </span>
+                    )}
+
+                  {/*
                   MOVER E JUNTAR SAO COISAS DIFERENTES, E A TELA PRECISA DIZER
                   QUAL E QUAL ANTES DO CLIQUE.
 
@@ -2766,194 +3015,232 @@ export function SalonView({
                   e escolhida — porque "a conta da 4 vai para a 7" e verificavel
                   antes de agir, e "Transferir" nao e.
                 */}
-                {selectedSessionId && can("table.session.transfer") && (
-                  <span className="salon-guest-operation-group">
-                    <label>
-                      <span>{t("floor.operations.transferTo")}</span>
-                      <select
-                        value={transferTargetId}
-                        disabled={operationBusy || transferTargets.length === 0}
-                        onChange={(event) =>
-                          setTransferTargetId(event.target.value)
-                        }
-                      >
-                        <option value="">
-                          {transferTargets.length > 0
-                            ? t("floor.operations.selectFreeTable")
-                            : t("floor.operations.noFreeTable")}
-                        </option>
-                        {transferTargets.map((table) => (
-                          <option key={table.id} value={table.id}>
-                            {table.name ??
-                              t("floor.common.table", { code: table.code })}
+                  {selectedSessionId && can("table.session.transfer") && (
+                    <span className="salon-guest-operation-group">
+                      <label>
+                        <span>{t("floor.operations.transferTo")}</span>
+                        <select
+                          value={transferTargetId}
+                          disabled={
+                            operationBusy || transferTargets.length === 0
+                          }
+                          onChange={(event) =>
+                            setTransferTargetId(event.target.value)
+                          }
+                        >
+                          <option value="">
+                            {transferTargets.length > 0
+                              ? t("floor.operations.selectFreeTable")
+                              : t("floor.operations.noFreeTable")}
                           </option>
-                        ))}
-                      </select>
-                    </label>
-                    <small className="salon-operation-effect">
-                      {transferTargetId
-                        ? t("floor.operations.transferEffectPicked", {
-                            from: selectedTable.code,
-                            to:
-                              transferTargets.find(
-                                (table) => table.id === transferTargetId,
-                              )?.code ?? "",
-                          })
-                        : t("floor.operations.transferEffect")}
-                    </small>
-                    <button
-                      type="button"
-                      disabled={operationBusy || !transferTargetId}
-                      onClick={() => {
-                        const destino = transferTargets.find(
-                          (table) => table.id === transferTargetId,
-                        );
-                        if (!destino) return;
-                        // Mover leva a conta inteira de lugar. Sem confirmacao,
-                        // um toque errado no seletor mudava a mesa de um cliente
-                        // sem ninguem ver — e so o historico contava depois.
-                        if (
-                          !window.confirm(
-                            t("floor.operations.transferConfirm", {
+                          {transferTargets.map((table) => (
+                            <option key={table.id} value={table.id}>
+                              {table.name ??
+                                t("floor.common.table", { code: table.code })}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <small className="salon-operation-effect">
+                        {transferTargetId
+                          ? t("floor.operations.transferEffectPicked", {
                               from: selectedTable.code,
-                              to: destino.code,
-                            }),
-                          )
-                        ) {
-                          return;
-                        }
-                        transferMutation.mutate({
-                          sessionId: selectedSessionId,
-                          tableId: transferTargetId,
-                        });
-                      }}
-                    >
-                      {transferTargetId
-                        ? t("floor.operations.transferTo_action", {
-                            to:
-                              transferTargets.find(
-                                (table) => table.id === transferTargetId,
-                              )?.code ?? "",
-                          })
-                        : t("floor.operations.transfer")}
-                    </button>
-                  </span>
-                )}
-
-                {selectedSessionId && can("table.session.merge") && (
-                  <span className="salon-guest-operation-group">
-                    <label>
-                      <span>{t("floor.operations.mergeInto")}</span>
-                      <select
-                        value={mergeTargetId}
-                        disabled={operationBusy || mergeTargets.length === 0}
-                        onChange={(event) =>
-                          setMergeTargetId(event.target.value)
-                        }
+                              to:
+                                transferTargets.find(
+                                  (table) => table.id === transferTargetId,
+                                )?.code ?? "",
+                            })
+                          : t("floor.operations.transferEffect")}
+                      </small>
+                      <button
+                        type="button"
+                        disabled={operationBusy || !transferTargetId}
+                        onClick={() => {
+                          const destino = transferTargets.find(
+                            (table) => table.id === transferTargetId,
+                          );
+                          if (!destino) return;
+                          // Mover leva a conta inteira de lugar. Sem confirmacao,
+                          // um toque errado no seletor mudava a mesa de um cliente
+                          // sem ninguem ver — e so o historico contava depois.
+                          if (
+                            !window.confirm(
+                              t("floor.operations.transferConfirm", {
+                                from: selectedTable.code,
+                                to: destino.code,
+                              }),
+                            )
+                          ) {
+                            return;
+                          }
+                          transferMutation.mutate({
+                            sessionId: selectedSessionId,
+                            tableId: transferTargetId,
+                          });
+                        }}
                       >
-                        <option value="">
-                          {mergeTargets.length > 0
-                            ? t("floor.operations.selectOccupiedTable")
-                            : t("floor.operations.noOccupiedTable")}
-                        </option>
-                        {mergeTargets.map((table) => (
-                          <option key={table.id} value={table.id}>
-                            {table.name ??
-                              t("floor.common.table", { code: table.code })}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <small className="salon-operation-effect">
-                      {mergeTargetId
-                        ? t("floor.operations.mergeEffectPicked", {
-                            from: selectedTable.code,
-                            to:
-                              mergeTargets.find(
-                                (table) => table.id === mergeTargetId,
-                              )?.code ?? "",
-                          })
-                        : t("floor.operations.mergeEffect")}
-                    </small>
-                    <button
-                      type="button"
-                      disabled={operationBusy || !mergeTargetId}
-                      onClick={() => {
-                        const target = mergeTargets.find(
-                          (table) => table.id === mergeTargetId,
-                        );
-                        const targetSessionId =
-                          target?.sessions?.find(
-                            (session) => session.status === "OPEN",
-                          )?.id ?? target?.currentSessionId;
-                        if (!target || !targetSessionId) return;
-                        if (
-                          !window.confirm(
-                            t("floor.operations.mergeConfirm", {
-                              from: selectedTable.code,
-                              to: target.code,
-                            }),
-                          )
-                        ) {
-                          return;
-                        }
-                        mergeMutation.mutate({
-                          sourceSessionId: selectedSessionId,
-                          targetSessionId,
-                        });
-                      }}
-                    >
-                      {mergeTargetId
-                        ? t("floor.operations.merge_action", {
-                            to:
-                              mergeTargets.find(
-                                (table) => table.id === mergeTargetId,
-                              )?.code ?? "",
-                          })
-                        : t("floor.operations.merge")}
-                    </button>
-                  </span>
-                )}
-              </div>
+                        {transferTargetId
+                          ? t("floor.operations.transferTo_action", {
+                              to:
+                                transferTargets.find(
+                                  (table) => table.id === transferTargetId,
+                                )?.code ?? "",
+                            })
+                          : t("floor.operations.transfer")}
+                      </button>
+                    </span>
+                  )}
 
-              <div className="salon-drawer-status-actions">
-                {selectedSessionId &&
-                  can("table.session.merge") &&
-                  mergeTargets.length > 0 && (
+                  {selectedSessionId && can("table.session.merge") && (
+                    <span className="salon-guest-operation-group">
+                      <label>
+                        <span>{t("floor.operations.mergeInto")}</span>
+                        <select
+                          value={mergeTargetId}
+                          disabled={operationBusy || mergeTargets.length === 0}
+                          onChange={(event) =>
+                            setMergeTargetId(event.target.value)
+                          }
+                        >
+                          <option value="">
+                            {mergeTargets.length > 0
+                              ? t("floor.operations.selectOccupiedTable")
+                              : t("floor.operations.noOccupiedTable")}
+                          </option>
+                          {mergeTargets.map((table) => (
+                            <option key={table.id} value={table.id}>
+                              {table.name ??
+                                t("floor.common.table", { code: table.code })}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <small className="salon-operation-effect">
+                        {mergeTargetId
+                          ? t("floor.operations.mergeEffectPicked", {
+                              from: selectedTable.code,
+                              to:
+                                mergeTargets.find(
+                                  (table) => table.id === mergeTargetId,
+                                )?.code ?? "",
+                            })
+                          : t("floor.operations.mergeEffect")}
+                      </small>
+                      <button
+                        type="button"
+                        disabled={operationBusy || !mergeTargetId}
+                        onClick={() => {
+                          const target = mergeTargets.find(
+                            (table) => table.id === mergeTargetId,
+                          );
+                          const targetSessionId =
+                            target?.sessions?.find(
+                              (session) => session.status === "OPEN",
+                            )?.id ?? target?.currentSessionId;
+                          if (!target || !targetSessionId) return;
+                          if (
+                            !window.confirm(
+                              t("floor.operations.mergeConfirm", {
+                                from: selectedTable.code,
+                                to: target.code,
+                              }),
+                            )
+                          ) {
+                            return;
+                          }
+                          mergeMutation.mutate({
+                            sourceSessionId: selectedSessionId,
+                            targetSessionId,
+                          });
+                        }}
+                      >
+                        {mergeTargetId
+                          ? t("floor.operations.merge_action", {
+                              to:
+                                mergeTargets.find(
+                                  (table) => table.id === mergeTargetId,
+                                )?.code ?? "",
+                            })
+                          : t("floor.operations.merge")}
+                      </button>
+                    </span>
+                  )}
+                </div>
+
+                <div className="salon-drawer-status-actions">
+                  {selectedSessionId &&
+                    can("table.session.merge") &&
+                    mergeTargets.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={operationBusy}
+                        onClick={() => setMergePicking(true)}
+                      >
+                        <Link2 size={13} aria-hidden="true" />
+                        {t("floor.joinPick.start")}
+                      </button>
+                    )}
+                  {(selectedTable.status === "OCCUPIED" ||
+                    selectedTable.status === "ORDER_IN_PROGRESS" ||
+                    selectedTable.status === "WAITING_SERVICE") && (
                     <button
                       type="button"
                       disabled={operationBusy}
-                      onClick={() => setMergePicking(true)}
+                      onClick={() =>
+                        void onChangeStatus(selectedTable, "WAITING_PAYMENT")
+                      }
                     >
-                      <Link2 size={13} aria-hidden="true" />
-                      {t("floor.joinPick.start")}
+                      {t("floor.drawerCtx.requestBill")}
                     </button>
                   )}
-                {(selectedTable.status === "OCCUPIED" ||
-                  selectedTable.status === "ORDER_IN_PROGRESS" ||
-                  selectedTable.status === "WAITING_SERVICE") && (
-                  <button
-                    type="button"
-                    disabled={operationBusy}
-                    onClick={() =>
-                      void onChangeStatus(selectedTable, "WAITING_PAYMENT")
-                    }
-                  >
-                    {t("floor.drawerCtx.requestBill")}
-                  </button>
-                )}
-                {selectedTable.status === "DIRTY" && (
-                  <>
-                    {selectedTable.updatedAt && (
-                      <span className="salon-dirty-since">
-                        {t("floor.drawerCtx.dirtySince", {
-                          elapsed: formatElapsed(
-                            minutesSince(selectedTable.updatedAt),
-                          ),
-                          defaultValue: "Aguardando limpeza · há {{elapsed}}",
-                        })}
-                      </span>
-                    )}
+                  {selectedTable.status === "DIRTY" && (
+                    <>
+                      {selectedTable.updatedAt && (
+                        <span className="salon-dirty-since">
+                          {t("floor.drawerCtx.dirtySince", {
+                            elapsed: formatElapsed(
+                              minutesSince(selectedTable.updatedAt),
+                            ),
+                            defaultValue: "Aguardando limpeza · há {{elapsed}}",
+                          })}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        className="is-primary"
+                        disabled={operationBusy}
+                        onClick={() =>
+                          void onChangeStatus(selectedTable, "AVAILABLE")
+                        }
+                      >
+                        {t("floor.drawerCtx.finishCleaning")}
+                      </button>
+                      {can("bill.view") && (
+                        <button
+                          type="button"
+                          disabled={operationBusy}
+                          onClick={() => setLastBillTableId(selectedTable.id)}
+                        >
+                          {t(
+                            "floor.drawerCtx.viewLastBill",
+                            "Ver última conta",
+                          )}
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {selectedTable.status === "AVAILABLE" && (
+                    <button
+                      type="button"
+                      disabled={operationBusy}
+                      onClick={() =>
+                        void onChangeStatus(selectedTable, "BLOCKED")
+                      }
+                    >
+                      {t("floor.drawerCtx.block")}
+                    </button>
+                  )}
+                  {selectedTable.status === "BLOCKED" && (
                     <button
                       type="button"
                       className="is-primary"
@@ -2962,983 +3249,957 @@ export function SalonView({
                         void onChangeStatus(selectedTable, "AVAILABLE")
                       }
                     >
-                      {t("floor.drawerCtx.finishCleaning")}
+                      {t("floor.drawerCtx.unblock")}
                     </button>
-                    {can("bill.view") && (
-                      <button
-                        type="button"
-                        disabled={operationBusy}
-                        onClick={() => setLastBillTableId(selectedTable.id)}
-                      >
-                        {t("floor.drawerCtx.viewLastBill", "Ver última conta")}
-                      </button>
-                    )}
-                  </>
-                )}
-                {selectedTable.status === "AVAILABLE" && (
-                  <button
-                    type="button"
-                    disabled={operationBusy}
-                    onClick={() =>
-                      void onChangeStatus(selectedTable, "BLOCKED")
-                    }
+                  )}
+                </div>
+
+                {(operationMessage || operationError) && (
+                  <p
+                    className={operationError ? "is-error" : "is-success"}
+                    role={operationError ? "alert" : "status"}
                   >
-                    {t("floor.drawerCtx.block")}
-                  </button>
+                    {operationError instanceof Error
+                      ? operationError.message
+                      : operationError
+                        ? t("floor.operations.failed")
+                        : operationMessage}
+                  </p>
                 )}
-                {selectedTable.status === "BLOCKED" && (
-                  <button
-                    type="button"
-                    className="is-primary"
-                    disabled={operationBusy}
-                    onClick={() =>
-                      void onChangeStatus(selectedTable, "AVAILABLE")
-                    }
-                  >
-                    {t("floor.drawerCtx.unblock")}
-                  </button>
-                )}
+              </aside>
+            )}
+
+            {mergePicking && selectedTable && (
+              <div className="salon-join-banner" role="status">
+                <Link2 size={14} aria-hidden="true" />
+                {t("floor.joinPick.hint", {
+                  table: selectedTable.name ?? selectedTable.code,
+                })}
+                <button type="button" onClick={() => setMergePicking(false)}>
+                  {t("floor.joinPick.cancel")}
+                </button>
               </div>
+            )}
 
-              {(operationMessage || operationError) && (
-                <p
-                  className={operationError ? "is-error" : "is-success"}
-                  role={operationError ? "alert" : "status"}
-                >
-                  {operationError instanceof Error
-                    ? operationError.message
-                    : operationError
-                      ? t("floor.operations.failed")
-                      : operationMessage}
-                </p>
-              )}
-            </aside>
-          )}
+            {surfaceMode === "spatial" && (
+              <div className="salon-floor-stage">
+                {viewMode === "xray" && !selectedTable && (
+                  <div
+                    className="salon-mode-panel is-risks is-docked"
+                    role="complementary"
+                  >
+                    <strong>{t("floor.risksPanel.title")}</strong>
+                    {cockpit.actions.length === 0 ? (
+                      <p>{t("floor.risksPanel.empty")}</p>
+                    ) : (
+                      <ul>
+                        {cockpit.actions.slice(0, 5).map((action) => (
+                          <li key={action.id}>
+                            <span>
+                              <b>{action.title}</b>
+                              <small>{action.detail}</small>
+                            </span>
+                            {action.tableId && (
+                              <button
+                                type="button"
+                                onClick={() => locateTable(action.tableId!)}
+                              >
+                                {t("floor.risksPanel.locate")}
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
 
-          {mergePicking && selectedTable && (
-            <div className="salon-join-banner" role="status">
-              <Link2 size={14} aria-hidden="true" />
-              {t("floor.joinPick.hint", {
-                table: selectedTable.name ?? selectedTable.code,
-              })}
-              <button type="button" onClick={() => setMergePicking(false)}>
-                {t("floor.joinPick.cancel")}
-              </button>
-            </div>
-          )}
-
-          {surfaceMode === "spatial" && (
-            <div className="salon-floor-stage">
-              {viewMode === "xray" && !selectedTable && (
-                <div
-                  className="salon-mode-panel is-risks is-docked"
-                  role="complementary"
-                >
-                  <strong>{t("floor.risksPanel.title")}</strong>
-                  {cockpit.actions.length === 0 ? (
-                    <p>{t("floor.risksPanel.empty")}</p>
-                  ) : (
-                    <ul>
-                      {cockpit.actions.slice(0, 5).map((action) => (
-                        <li key={action.id}>
-                          <span>
-                            <b>{action.title}</b>
-                            <small>{action.detail}</small>
-                          </span>
-                          {action.tableId && (
+                {viewMode === "heatmap" && !selectedTable && (
+                  <div
+                    className="salon-mode-panel is-flow is-docked"
+                    role="complementary"
+                  >
+                    <strong>{t("floor.flowPanel.title")}</strong>
+                    {recentFlow.length === 0 ? (
+                      <p>{t("floor.flowPanel.empty")}</p>
+                    ) : (
+                      <ul>
+                        {recentFlow.slice(0, 6).map((entry) => (
+                          <li key={entry.id}>
+                            <span>
+                              <b>
+                                {rowByTableId.get(entry.tableId)?.table.code ??
+                                  "—"}{" "}
+                                · {entry.text}
+                              </b>
+                              <small>
+                                {formatTime(entry.at)}
+                                {entry.amount ? ` · ${entry.amount}` : ""}
+                                {" · "}
+                                {t("floor.flowPanel.origin", "Sincronização")}
+                              </small>
+                            </span>
                             <button
                               type="button"
-                              onClick={() => locateTable(action.tableId!)}
+                              onClick={() => locateTable(entry.tableId)}
                             >
                               {t("floor.risksPanel.locate")}
                             </button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
 
-              {viewMode === "heatmap" && !selectedTable && (
-                <div
-                  className="salon-mode-panel is-flow is-docked"
-                  role="complementary"
-                >
-                  <strong>{t("floor.flowPanel.title")}</strong>
-                  {recentFlow.length === 0 ? (
-                    <p>{t("floor.flowPanel.empty")}</p>
-                  ) : (
-                    <ul>
-                      {recentFlow.slice(0, 6).map((entry) => (
-                        <li key={entry.id}>
-                          <span>
-                            <b>
-                              {rowByTableId.get(entry.tableId)?.table.code ??
-                                "—"}{" "}
-                              · {entry.text}
-                            </b>
-                            <small>
-                              {new Date(entry.at).toLocaleTimeString("pt-BR", {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                              {entry.amount ? ` · ${entry.amount}` : ""}
-                              {" · "}
-                              {t("floor.flowPanel.origin", "Sincronização")}
-                            </small>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => locateTable(entry.tableId)}
-                          >
-                            {t("floor.risksPanel.locate")}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-
-              {!fsOpen && (
-                <SalonLiveScene
-                  geometry={liveGeometry}
-                  telemetry={liveTelemetry}
-                  objectSignals={liveObjectSignals}
-                  pending={activeMapQuery.isPending}
-                  viewMode={viewMode}
-                  selectedTableId={selectedTableId}
-                  movements={radarActions}
-                  dimmedTableIds={dimmedTableIds}
-                  pulsingTableIds={pulsingTableIds}
-                  flowTrails={flowTrails}
-                  drawerOpen={Boolean(selectedTable)}
-                  fitNonce={fitNonce}
-                  cameraStorageIdentity={`${cameraStorageIdentity}:operation`}
-                  locateRequest={locateRequest}
-                  onSelectTable={handleSceneSelect}
-                  onOpenTable={onOpenTable}
-                  onOpenMovementQueue={openMovementQueue}
-                />
-              )}
-            </div>
-          )}
-
-          {surfaceMode === "list" && (
-            <div
-              className="salon-table-list"
-              aria-label={t("floor.list.aria", { layout: layoutName })}
-            >
-              <div className="salon-table-list-sort">
-                <label>
-                  <span>{t("floor.list.sortLabel")}</span>
-                  <select
-                    value={listSort}
-                    onChange={(event) =>
-                      setListSort(event.target.value as typeof listSort)
-                    }
-                  >
-                    <option value="default">
-                      {t("floor.list.sortDefault")}
-                    </option>
-                    <option value="wait">{t("floor.list.sortWait")}</option>
-                    <option value="open">{t("floor.list.sortOpen")}</option>
-                    <option value="payment">
-                      {t("floor.list.sortPayment")}
-                    </option>
-                    <option value="bill">{t("floor.list.sortBill")}</option>
-                  </select>
-                </label>
+                {!fsOpen && (
+                  <SalonLiveScene
+                    geometry={liveGeometry}
+                    telemetry={liveTelemetry}
+                    objectSignals={liveObjectSignals}
+                    pending={mapState === "initial-loading"}
+                    viewMode={viewMode}
+                    selectedTableId={selectedTableId}
+                    movements={radarActions}
+                    dimmedTableIds={dimmedTableIds}
+                    pulsingTableIds={pulsingTableIds}
+                    flowTrails={flowTrails}
+                    drawerOpen={Boolean(selectedTable)}
+                    fitNonce={fitNonce}
+                    cameraStorageIdentity={`${cameraStorageIdentity}:operation`}
+                    locateRequest={locateRequest}
+                    onSelectTable={handleSceneSelect}
+                    onOpenTable={onOpenTable}
+                    onOpenMovementQueue={openMovementQueue}
+                  />
+                )}
               </div>
-              <div className="salon-table-list-head" aria-hidden="true">
-                <span>{t("floor.list.colTable")}</span>
-                <span>{t("floor.list.colStatus")}</span>
-                <span>{t("floor.list.colPeople")}</span>
-                <span>{t("floor.list.colService")}</span>
-                <span>{t("floor.list.colBill")}</span>
-                <span>{t("floor.list.colNext")}</span>
-                <span />
-              </div>
-              {listRows.map(({ table, meta, risk, prediction }) => {
-                const tableName =
-                  table.name ?? t("floor.common.table", { code: table.code });
-                const customerName =
-                  table.sessions?.[0]?.customer?.name ?? null;
-                return (
-                  <button
-                    key={table.id}
-                    type="button"
-                    className={
-                      selectedTableId === table.id
-                        ? "salon-table-list-row is-selected"
-                        : "salon-table-list-row"
-                    }
-                    onClick={() => setSelectedTableId(table.id)}
-                    onDoubleClick={() => onOpenTable(table.id)}
-                    aria-label={t("floor.list.rowAria", {
-                      table: tableName,
-                      status: statusLabelOf(t, table.status),
-                    })}
-                  >
-                    <span className="salon-table-list-identity">
-                      <i
+            )}
+
+            {surfaceMode === "list" && (
+              <div
+                className="salon-table-list"
+                aria-label={t("floor.list.aria", { layout: layoutName })}
+              >
+                <div className="salon-table-list-sort">
+                  <label>
+                    <span>{t("floor.list.sortLabel")}</span>
+                    <select
+                      value={listSort}
+                      onChange={(event) =>
+                        setListSort(event.target.value as typeof listSort)
+                      }
+                    >
+                      <option value="default">
+                        {t("floor.list.sortDefault")}
+                      </option>
+                      <option value="wait">{t("floor.list.sortWait")}</option>
+                      <option value="open">{t("floor.list.sortOpen")}</option>
+                      <option value="payment">
+                        {t("floor.list.sortPayment")}
+                      </option>
+                      <option value="bill">{t("floor.list.sortBill")}</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="salon-table-list-head" aria-hidden="true">
+                  <span>{t("floor.list.colTable")}</span>
+                  <span>{t("floor.list.colStatus")}</span>
+                  <span>{t("floor.list.colPeople")}</span>
+                  <span>{t("floor.list.colService")}</span>
+                  <span>{t("floor.list.colBill")}</span>
+                  <span>{t("floor.list.colNext")}</span>
+                  <span />
+                </div>
+                {listRows.map(({ table, meta, risk, prediction }) => {
+                  const tableName =
+                    table.name ?? t("floor.common.table", { code: table.code });
+                  const customerName =
+                    table.sessions?.[0]?.customer?.name ?? null;
+                  return (
+                    <button
+                      key={table.id}
+                      type="button"
+                      className={
+                        selectedTableId === table.id
+                          ? "salon-table-list-row is-selected"
+                          : "salon-table-list-row"
+                      }
+                      onClick={() => setSelectedTableId(table.id)}
+                      onDoubleClick={() => onOpenTable(table.id)}
+                      aria-label={t("floor.list.rowAria", {
+                        table: tableName,
+                        status: statusLabelOf(t, table.status),
+                      })}
+                    >
+                      <span className="salon-table-list-identity">
+                        <i
+                          style={
+                            {
+                              "--tone": statusToneVar[table.status],
+                            } as CSSProperties
+                          }
+                        >
+                          {table.code}
+                        </i>
+                        <span>
+                          <strong>{tableName}</strong>
+                          <small>
+                            {table.floorArea?.name ??
+                              t("floor.common.mainArea")}
+                          </small>
+                        </span>
+                      </span>
+                      <span
+                        className="salon-table-list-status"
                         style={
                           {
                             "--tone": statusToneVar[table.status],
                           } as CSSProperties
                         }
                       >
-                        {table.code}
-                      </i>
-                      <span>
-                        <strong>{tableName}</strong>
+                        <i aria-hidden="true" />
+                        {statusLabelOf(t, table.status)}
+                      </span>
+                      <span className="salon-table-list-people">
+                        {meta.occupied
+                          ? `${meta.partySize || 0}/${table.capacity}`
+                          : `${table.capacity}`}
+                      </span>
+                      <span className="salon-table-list-service">
+                        <strong>
+                          {customerName ??
+                            (meta.occupied
+                              ? t("floor.common.people", {
+                                  count: meta.partySize || 0,
+                                })
+                              : t("floor.list.readyToReceive"))}
+                        </strong>
                         <small>
-                          {table.floorArea?.name ?? t("floor.common.mainArea")}
+                          {meta.occupied
+                            ? meta.elapsedLabel
+                            : (prediction?.label ??
+                              t("floor.list.noActiveSession"))}
                         </small>
                       </span>
-                    </span>
-                    <span
-                      className="salon-table-list-status"
-                      style={
-                        {
-                          "--tone": statusToneVar[table.status],
-                        } as CSSProperties
-                      }
-                    >
-                      <i aria-hidden="true" />
-                      {statusLabelOf(t, table.status)}
-                    </span>
-                    <span className="salon-table-list-people">
-                      {meta.occupied
-                        ? `${meta.partySize || 0}/${table.capacity}`
-                        : `${table.capacity}`}
-                    </span>
-                    <span className="salon-table-list-service">
-                      <strong>
-                        {customerName ??
-                          (meta.occupied
-                            ? t("floor.common.people", {
-                                count: meta.partySize || 0,
-                              })
-                            : t("floor.list.readyToReceive"))}
-                      </strong>
-                      <small>
-                        {meta.occupied
-                          ? meta.elapsedLabel
-                          : (prediction?.label ??
-                            t("floor.list.noActiveSession"))}
-                      </small>
-                    </span>
-                    <span className="salon-table-list-bill">
-                      <strong>{formatCurrency(meta.billCents)}</strong>
-                      <small>
-                        {risk.level === "calm"
-                          ? t("floor.risk.calm")
-                          : t("floor.risk.attention", { score: risk.score })}
-                      </small>
-                    </span>
-                    <span className="salon-table-list-next">
-                      {nextActionLabelOf(t, table, meta)}
-                    </span>
-                    <ArrowRight size={16} aria-hidden="true" />
-                  </button>
-                );
-              })}
-              {rows.length === 0 && (
-                <div className="salon-list-empty">
-                  <MapIcon size={22} />
-                  {t("floor.list.empty")}
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* Trilho de inteligencia */}
-        {isMovementQueueOpen && (
-          <button
-            type="button"
-            className="salon-live-drawer-scrim"
-            onClick={closeMovementQueue}
-            aria-label={t("floor.drawer.closeQueue")}
-            tabIndex={-1}
-          />
-        )}
-
-        {isMovementQueueOpen && (
-          <aside
-            ref={movementDrawerRef}
-            className="salon-rail is-drawer-open"
-            data-floor-movement-drawer
-            role="dialog"
-            aria-modal="true"
-            aria-label={t("floor.drawer.queueAria")}
-            tabIndex={-1}
-          >
-            <header className="salon-live-drawer-head">
-              <span>
-                <ScanLine size={15} aria-hidden="true" />
-                <span>
-                  <small>{t("floor.drawer.radarKicker")}</small>
-                  <strong>{t("floor.drawer.fullQueue")}</strong>
-                </span>
-              </span>
-              <button
-                type="button"
-                data-autofocus
-                onClick={closeMovementQueue}
-                aria-label={t("floor.drawer.closeQueue")}
-              >
-                <X size={17} />
-              </button>
-            </header>
-            <section
-              className={
-                selectedTable && selectedRow
-                  ? "salon-context is-active"
-                  : "salon-context"
-              }
-              aria-live="polite"
-            >
-              {selectedTable && selectedRow ? (
-                <>
-                  <header className="salon-context-head">
-                    <span
-                      className="salon-context-code"
-                      style={
-                        {
-                          "--tone": statusToneVar[selectedTable.status],
-                        } as CSSProperties
-                      }
-                    >
-                      {selectedTable.code}
-                    </span>
-                    <span className="salon-context-title">
-                      <small>{selectedStatus}</small>
-                      <strong>
-                        {selectedTable.name ??
-                          t("floor.common.table", {
-                            code: selectedTable.code,
-                          })}
-                      </strong>
-                      {selectedCustomer && <span>{selectedCustomer}</span>}
-                    </span>
-                    <button
-                      type="button"
-                      className="salon-context-close"
-                      onClick={() => setSelectedTableId(null)}
-                      aria-label={t("floor.drawer.closeContext")}
-                    >
-                      <X size={17} />
+                      <span className="salon-table-list-bill">
+                        <strong>{formatCurrency(meta.billCents)}</strong>
+                        <small>
+                          {risk.level === "calm"
+                            ? t("floor.risk.calm")
+                            : t("floor.risk.attention", { score: risk.score })}
+                        </small>
+                      </span>
+                      <span className="salon-table-list-next">
+                        {nextActionLabelOf(t, table, meta)}
+                      </span>
+                      <ArrowRight size={16} aria-hidden="true" />
                     </button>
-                  </header>
-                  <div className="salon-context-metrics">
-                    <span>
-                      <small>{t("floor.common.peopleLabel")}</small>
-                      <strong>
-                        {selectedRow.meta.partySize || 0}/
-                        {selectedTable.capacity}
-                      </strong>
-                    </span>
-                    <span>
-                      <small>{t("floor.common.timeLabel")}</small>
-                      <strong>
-                        {selectedRow.meta.occupied
-                          ? selectedRow.meta.elapsedLabel
-                          : t("floor.common.freeLabel")}
-                      </strong>
-                    </span>
-                    <span>
-                      <small>{t("floor.common.billLabel")}</small>
-                      <strong>
-                        {formatCurrency(selectedRow.meta.billCents)}
-                      </strong>
-                    </span>
+                  );
+                })}
+                {rows.length === 0 && (
+                  <div className="salon-list-empty">
+                    <MapIcon size={22} />
+                    {t("floor.list.empty")}
                   </div>
-                  <div className="salon-context-signal">
-                    <span className={`level-${selectedRow.risk.level}`}>
-                      {selectedRow.risk.level === "calm"
-                        ? t("floor.risk.calm")
-                        : t("floor.risk.attention", {
-                            score: selectedRow.risk.score,
-                          })}
-                    </span>
-                    {selectedRow.prediction && (
-                      <small>{selectedRow.prediction.label}</small>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className="salon-context-open"
-                    onClick={() => onOpenTable(selectedTable.id)}
-                  >
-                    {t("floor.common.openService")}
-                    <ArrowRight size={16} />
-                  </button>
-                </>
-              ) : (
-                <div className="salon-context-empty">
-                  <span>
-                    <Radar size={18} />
-                  </span>
-                  <div>
-                    <strong>{t("floor.drawer.emptyTitle")}</strong>
-                    <small>{t("floor.drawer.emptyHint")}</small>
-                  </div>
-                </div>
-              )}
-            </section>
+                )}
+              </div>
+            )}
+          </section>
 
-            <div className="salon-hero">
-              <div className="salon-hero-top">
-                <span className="salon-hero-kicker">
-                  <i aria-hidden="true" />
-                  {t("floor.hero.kicker")}
-                </span>
-                <span className="salon-hero-badges">
-                  {insight?.fromAi && (
-                    <span
-                      className="salon-hero-source"
-                      title={
-                        briefing?.source === "llm"
-                          ? t("floor.hero.sourceLlmTitle")
-                          : t("floor.hero.sourceRulesTitle")
-                      }
-                    >
-                      <BrainCircuit size={12} />
-                      {briefing?.source === "llm"
-                        ? t("floor.hero.sourceLlm")
-                        : t("floor.hero.sourceRules")}
-                    </span>
-                  )}
-                  <span className="salon-hero-pill">
-                    {t("floor.hero.actions", { count: actionCount })}
+          {/* Trilho de inteligencia */}
+          {isMovementQueueOpen && (
+            <button
+              type="button"
+              className="salon-live-drawer-scrim"
+              onClick={closeMovementQueue}
+              aria-label={t("floor.drawer.closeQueue")}
+              tabIndex={-1}
+            />
+          )}
+
+          {isMovementQueueOpen && (
+            <aside
+              ref={movementDrawerRef}
+              className="salon-rail is-drawer-open"
+              data-floor-movement-drawer
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("floor.drawer.queueAria")}
+              tabIndex={-1}
+            >
+              <header className="salon-live-drawer-head">
+                <span>
+                  <ScanLine size={15} aria-hidden="true" />
+                  <span>
+                    <small>{t("floor.drawer.radarKicker")}</small>
+                    <strong>{t("floor.drawer.fullQueue")}</strong>
                   </span>
                 </span>
-              </div>
-              <div className="salon-hero-insight">
-                <span
-                  className={`salon-hero-radar severity-${insight?.severity ?? "info"}`}
-                  aria-hidden="true"
-                >
-                  <Radar size={17} />
-                </span>
-                <p>{insight?.text}</p>
-              </div>
-              <div className="salon-hero-actions">
                 <button
                   type="button"
-                  className="salon-hero-cta"
-                  onClick={() => {
-                    if (!insight?.tableId) return;
-                    onOpenTable(
-                      insight.tableId,
-                      insight.fromAi && decisionId ? { decisionId } : undefined,
-                    );
-                  }}
-                  disabled={!insight?.tableId}
+                  data-autofocus
+                  onClick={closeMovementQueue}
+                  aria-label={t("floor.drawer.closeQueue")}
                 >
-                  {insight?.cta ?? t("floor.hero.seeSalon")}
-                  <ArrowRight size={14} />
+                  <X size={17} />
                 </button>
-                {insight?.fromAi && decisionId && !givenVerdict && (
-                  <span className="salon-hero-verdicts">
+              </header>
+              <section
+                className={
+                  selectedTable && selectedRow
+                    ? "salon-context is-active"
+                    : "salon-context"
+                }
+                aria-live="polite"
+              >
+                {selectedTable && selectedRow ? (
+                  <>
+                    <header className="salon-context-head">
+                      <span
+                        className="salon-context-code"
+                        style={
+                          {
+                            "--tone": statusToneVar[selectedTable.status],
+                          } as CSSProperties
+                        }
+                      >
+                        {selectedTable.code}
+                      </span>
+                      <span className="salon-context-title">
+                        <small>{selectedStatus}</small>
+                        <strong>
+                          {selectedTable.name ??
+                            t("floor.common.table", {
+                              code: selectedTable.code,
+                            })}
+                        </strong>
+                        {selectedCustomer && <span>{selectedCustomer}</span>}
+                      </span>
+                      <button
+                        type="button"
+                        className="salon-context-close"
+                        onClick={() => setSelectedTableId(null)}
+                        aria-label={t("floor.drawer.closeContext")}
+                      >
+                        <X size={17} />
+                      </button>
+                    </header>
+                    <div className="salon-context-metrics">
+                      <span>
+                        <small>{t("floor.common.peopleLabel")}</small>
+                        <strong>
+                          {selectedRow.meta.partySize || 0}/
+                          {selectedTable.capacity}
+                        </strong>
+                      </span>
+                      <span>
+                        <small>{t("floor.common.timeLabel")}</small>
+                        <strong>
+                          {selectedRow.meta.occupied
+                            ? selectedRow.meta.elapsedLabel
+                            : t("floor.common.freeLabel")}
+                        </strong>
+                      </span>
+                      <span>
+                        <small>{t("floor.common.billLabel")}</small>
+                        <strong>
+                          {formatCurrency(selectedRow.meta.billCents)}
+                        </strong>
+                      </span>
+                    </div>
+                    <div className="salon-context-signal">
+                      <span className={`level-${selectedRow.risk.level}`}>
+                        {selectedRow.risk.level === "calm"
+                          ? t("floor.risk.calm")
+                          : t("floor.risk.attention", {
+                              score: selectedRow.risk.score,
+                            })}
+                      </span>
+                      {selectedRow.prediction && (
+                        <small>{selectedRow.prediction.label}</small>
+                      )}
+                    </div>
                     <button
                       type="button"
-                      title={t("floor.hero.resolveTitle")}
-                      disabled={feedbackMutation.isPending}
-                      onClick={() =>
-                        feedbackMutation.mutate({
-                          decisionLogId: decisionId,
-                          verdict: "ACCEPTED",
-                          statementRef: insight.tableId
-                            ? `table:${insight.tableId}`
-                            : undefined,
-                        })
-                      }
+                      className="salon-context-open"
+                      onClick={() => onOpenTable(selectedTable.id)}
                     >
-                      <Check size={13} />
-                      {t("floor.hero.resolve")}
+                      {t("floor.common.openService")}
+                      <ArrowRight size={16} />
                     </button>
-                    <button
-                      type="button"
-                      title={t("floor.hero.ignoreTitle")}
-                      disabled={feedbackMutation.isPending}
-                      onClick={() =>
-                        feedbackMutation.mutate({
-                          decisionLogId: decisionId,
-                          verdict: "REJECTED",
-                          statementRef: insight.tableId
-                            ? `table:${insight.tableId}`
-                            : undefined,
-                        })
-                      }
-                    >
-                      <X size={13} />
-                      {t("floor.hero.ignore")}
-                    </button>
-                  </span>
-                )}
-                {insight?.fromAi && givenVerdict && (
-                  <span className="salon-hero-verdict-done">
-                    <Check size={12} />
-                    {givenVerdict === "ACCEPTED"
-                      ? t("floor.hero.markedResolve")
-                      : t("floor.hero.ignored")}{" "}
-                    {t("floor.hero.aiLearns")}
-                  </span>
-                )}
-              </div>
-              <div className="salon-hero-divider" aria-hidden="true" />
-              <div className="salon-hero-kpis">
-                <div>
-                  <span>{t("floor.hero.avgTicket")}</span>
-                  <strong>{formatCurrency(kpis.avgTicketCents)}</strong>
-                </div>
-                <div>
-                  <span>{t("floor.hero.avgTime")}</span>
-                  <strong>
-                    {kpis.avgStayMin ? formatElapsed(kpis.avgStayMin) : "—"}
-                  </strong>
-                </div>
-                <div>
-                  <span>
-                    {kpis.staleSessions > 0
-                      ? t("floor.hero.review")
-                      : t("floor.hero.releasing")}
-                  </span>
-                  <strong>
-                    {kpis.staleSessions > 0
-                      ? t("floor.hero.staleSessions", {
-                          count: kpis.staleSessions,
-                        })
-                      : t("floor.hero.releasingTables", {
-                          count: kpis.releasingSoon,
-                        })}
-                  </strong>
-                </div>
-              </div>
-              {canUseAi && learningQuery.data && (
-                <div className="salon-hero-memory">
-                  <BrainCircuit size={12} />
-                  {t("floor.hero.memory", {
-                    decisions: learningQuery.data.decisions,
-                    feedbacks: learningQuery.data.feedbacks,
-                  })}
-                  {evalQuery.data?.acceptanceRate != null &&
-                    ` · ${t("floor.hero.memoryAcceptance", { percent: Math.round(evalQuery.data.acceptanceRate * 100) })}`}
-                  {evalQuery.data?.resolution &&
-                    evalQuery.data.resolution.rate !== null &&
-                    ` · ${t("floor.hero.memoryResolved", { percent: Math.round(evalQuery.data.resolution.rate * 100) })}${
-                      evalQuery.data.resolution.avgMinutes
-                        ? ` ${t("floor.hero.memoryResolvedIn", { minutes: evalQuery.data.resolution.avgMinutes })}`
-                        : ""
-                    }`}
-                </div>
-              )}
-            </div>
-
-            <section className="salon-card salon-radar-stream">
-              <div className="salon-card-head">
-                <span className="salon-card-kicker">
-                  <ScanLine size={14} />
-                  {t("floor.stream.kicker")}
-                </span>
-                <span className="salon-priority-counts">
-                  {t("floor.stream.signals", { count: radarActions.length })}
-                </span>
-              </div>
-              <div className="salon-card-rows">
-                {radarActions.length === 0 ? (
-                  <div className="salon-card-calm">
-                    <Check size={15} />
-                    {t("floor.stream.calm")}
-                  </div>
+                  </>
                 ) : (
-                  radarActions.map((action) => (
-                    <ActionRow
-                      key={action.id}
-                      action={action}
-                      onOpenTable={onOpenTable}
-                    />
-                  ))
+                  <div className="salon-context-empty">
+                    <span>
+                      <Radar size={18} />
+                    </span>
+                    <div>
+                      <strong>{t("floor.drawer.emptyTitle")}</strong>
+                      <small>{t("floor.drawer.emptyHint")}</small>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <div className="salon-hero">
+                <div className="salon-hero-top">
+                  <span className="salon-hero-kicker">
+                    <i aria-hidden="true" />
+                    {t("floor.hero.kicker")}
+                  </span>
+                  <span className="salon-hero-badges">
+                    {insight?.fromAi && (
+                      <span
+                        className="salon-hero-source"
+                        title={
+                          briefing?.source === "llm"
+                            ? t("floor.hero.sourceLlmTitle")
+                            : t("floor.hero.sourceRulesTitle")
+                        }
+                      >
+                        <BrainCircuit size={12} />
+                        {briefing?.source === "llm"
+                          ? t("floor.hero.sourceLlm")
+                          : t("floor.hero.sourceRules")}
+                      </span>
+                    )}
+                    <span className="salon-hero-pill">
+                      {t("floor.hero.actions", { count: actionCount })}
+                    </span>
+                  </span>
+                </div>
+                <div className="salon-hero-insight">
+                  <span
+                    className={`salon-hero-radar severity-${insight?.severity ?? "info"}`}
+                    aria-hidden="true"
+                  >
+                    <Radar size={17} />
+                  </span>
+                  <p>{insight?.text}</p>
+                </div>
+                <div className="salon-hero-actions">
+                  <button
+                    type="button"
+                    className="salon-hero-cta"
+                    onClick={() => {
+                      if (!insight?.tableId) return;
+                      onOpenTable(
+                        insight.tableId,
+                        insight.fromAi && decisionId
+                          ? { decisionId }
+                          : undefined,
+                      );
+                    }}
+                    disabled={!insight?.tableId}
+                  >
+                    {insight?.cta ?? t("floor.hero.seeSalon")}
+                    <ArrowRight size={14} />
+                  </button>
+                  {insight?.fromAi && decisionId && !givenVerdict && (
+                    <span className="salon-hero-verdicts">
+                      <button
+                        type="button"
+                        title={t("floor.hero.resolveTitle")}
+                        disabled={feedbackMutation.isPending}
+                        onClick={() =>
+                          feedbackMutation.mutate({
+                            decisionLogId: decisionId,
+                            verdict: "ACCEPTED",
+                            statementRef: insight.tableId
+                              ? `table:${insight.tableId}`
+                              : undefined,
+                          })
+                        }
+                      >
+                        <Check size={13} />
+                        {t("floor.hero.resolve")}
+                      </button>
+                      <button
+                        type="button"
+                        title={t("floor.hero.ignoreTitle")}
+                        disabled={feedbackMutation.isPending}
+                        onClick={() =>
+                          feedbackMutation.mutate({
+                            decisionLogId: decisionId,
+                            verdict: "REJECTED",
+                            statementRef: insight.tableId
+                              ? `table:${insight.tableId}`
+                              : undefined,
+                          })
+                        }
+                      >
+                        <X size={13} />
+                        {t("floor.hero.ignore")}
+                      </button>
+                    </span>
+                  )}
+                  {insight?.fromAi && givenVerdict && (
+                    <span className="salon-hero-verdict-done">
+                      <Check size={12} />
+                      {givenVerdict === "ACCEPTED"
+                        ? t("floor.hero.markedResolve")
+                        : t("floor.hero.ignored")}{" "}
+                      {t("floor.hero.aiLearns")}
+                    </span>
+                  )}
+                </div>
+                <div className="salon-hero-divider" aria-hidden="true" />
+                <div className="salon-hero-kpis">
+                  <div>
+                    <span>{t("floor.hero.avgTicket")}</span>
+                    <strong>{formatCurrency(kpis.avgTicketCents)}</strong>
+                  </div>
+                  <div>
+                    <span>{t("floor.hero.avgTime")}</span>
+                    <strong>
+                      {kpis.avgStayMin ? formatElapsed(kpis.avgStayMin) : "—"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>
+                      {kpis.staleSessions > 0
+                        ? t("floor.hero.review")
+                        : t("floor.hero.releasing")}
+                    </span>
+                    <strong>
+                      {kpis.staleSessions > 0
+                        ? t("floor.hero.staleSessions", {
+                            count: kpis.staleSessions,
+                          })
+                        : t("floor.hero.releasingTables", {
+                            count: kpis.releasingSoon,
+                          })}
+                    </strong>
+                  </div>
+                </div>
+                {canUseAi && learning && (
+                  <div className="salon-hero-memory">
+                    <BrainCircuit size={12} />
+                    {t("floor.hero.memory", {
+                      decisions: learning.decisions,
+                      feedbacks: learning.feedbacks,
+                    })}
+                    {assistantEval?.acceptanceRate != null &&
+                      ` · ${t("floor.hero.memoryAcceptance", { percent: Math.round(assistantEval.acceptanceRate * 100) })}`}
+                    {assistantEval?.resolution &&
+                      assistantEval.resolution.rate !== null &&
+                      ` · ${t("floor.hero.memoryResolved", { percent: Math.round(assistantEval.resolution.rate * 100) })}${
+                        assistantEval.resolution.avgMinutes
+                          ? ` ${t("floor.hero.memoryResolvedIn", { minutes: assistantEval.resolution.avgMinutes })}`
+                          : ""
+                      }`}
+                  </div>
                 )}
               </div>
-              {activity.length > 0 && (
-                <div
-                  className="salon-stream-foot"
-                  aria-label={t("floor.stream.recentAria")}
-                >
-                  {activity.slice(0, 3).map((entry) => (
-                    <span key={entry.id}>
-                      <i
-                        style={{ background: salonActivityColor[entry.kind] }}
-                      />
-                      <b>{entry.text}</b>
-                      {entry.amount && <em>{entry.amount}</em>}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </section>
 
-            {canUseAi && actionRecommendations.length > 0 && (
-              <div className="salon-card salon-actions-card">
+              <section className="salon-card salon-radar-stream">
                 <div className="salon-card-head">
-                  <span className="salon-card-kicker is-accent">
-                    <BrainCircuit size={12} />
-                    {t("floor.brain.kicker")}
+                  <span className="salon-card-kicker">
+                    <ScanLine size={14} />
+                    {t("floor.stream.kicker")}
                   </span>
-                  <span className="salon-actions-hint">
-                    {t("floor.brain.hint")}
+                  <span className="salon-priority-counts">
+                    {t("floor.stream.signals", { count: radarActions.length })}
                   </span>
                 </div>
                 <div className="salon-card-rows">
-                  {actionRecommendations.slice(0, 3).map((recommendation) => {
-                    const allowed = can(
-                      actionPermission[recommendation.actionKey] ??
-                        "report.view",
-                    );
-                    return (
-                      <div key={recommendation.id} className="salon-action-row">
-                        <button
-                          type="button"
-                          className="salon-action-copy"
-                          onClick={() => {
-                            const tableId = recommendation.actionData.tableId;
-                            if (!tableId) return;
-                            onOpenTable(tableId, {
-                              decisionId: recommendation.actionData.decisionId,
-                            });
-                          }}
-                          title={t("floor.brain.openTable")}
+                  {radarActions.length === 0 ? (
+                    <div className="salon-card-calm">
+                      <Check size={15} />
+                      {t("floor.stream.calm")}
+                    </div>
+                  ) : (
+                    radarActions.map((action) => (
+                      <ActionRow
+                        key={action.id}
+                        action={action}
+                        onOpenTable={onOpenTable}
+                      />
+                    ))
+                  )}
+                </div>
+                {activity.length > 0 && (
+                  <div
+                    className="salon-stream-foot"
+                    aria-label={t("floor.stream.recentAria")}
+                  >
+                    {activity.slice(0, 3).map((entry) => (
+                      <span key={entry.id}>
+                        <i
+                          style={{ background: salonActivityColor[entry.kind] }}
+                        />
+                        <b>{entry.text}</b>
+                        {entry.amount && <em>{entry.amount}</em>}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {canUseAi && actionRecommendations.length > 0 && (
+                <div className="salon-card salon-actions-card">
+                  <div className="salon-card-head">
+                    <span className="salon-card-kicker is-accent">
+                      <BrainCircuit size={12} />
+                      {t("floor.brain.kicker")}
+                    </span>
+                    <span className="salon-actions-hint">
+                      {t("floor.brain.hint")}
+                    </span>
+                  </div>
+                  <div className="salon-card-rows">
+                    {actionRecommendations.slice(0, 3).map((recommendation) => {
+                      const allowed = can(
+                        actionPermission[recommendation.actionKey] ??
+                          "report.view",
+                      );
+                      return (
+                        <div
+                          key={recommendation.id}
+                          className="salon-action-row"
                         >
-                          <strong>{recommendation.title}</strong>
-                          <small>{recommendation.description}</small>
-                        </button>
-                        <span className="salon-action-buttons">
-                          {allowed && (
-                            <button
-                              type="button"
-                              className="ds-btn ds-btn-primary ds-btn-sm"
-                              disabled={actionBusy}
-                              onClick={() =>
-                                applyMutation.mutate(recommendation.id)
-                              }
-                            >
-                              {t("floor.brain.apply")}
-                            </button>
-                          )}
                           <button
                             type="button"
-                            className="salon-action-dismiss"
-                            title={t("floor.brain.dismissTitle")}
-                            disabled={actionBusy}
-                            onClick={() =>
-                              dismissMutation.mutate(recommendation.id)
-                            }
+                            className="salon-action-copy"
+                            onClick={() => {
+                              const tableId = recommendation.actionData.tableId;
+                              if (!tableId) return;
+                              onOpenTable(tableId, {
+                                decisionId:
+                                  recommendation.actionData.decisionId,
+                              });
+                            }}
+                            title={t("floor.brain.openTable")}
                           >
-                            <X size={14} />
+                            <strong>{recommendation.title}</strong>
+                            <small>{recommendation.description}</small>
                           </button>
-                        </span>
+                          <span className="salon-action-buttons">
+                            {allowed && (
+                              <button
+                                type="button"
+                                className="ds-btn ds-btn-primary ds-btn-sm"
+                                disabled={actionBusy}
+                                onClick={() =>
+                                  applyMutation.mutate(recommendation.id)
+                                }
+                              >
+                                {t("floor.brain.apply")}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="salon-action-dismiss"
+                              title={t("floor.brain.dismissTitle")}
+                              disabled={actionBusy}
+                              onClick={() =>
+                                dismissMutation.mutate(recommendation.id)
+                              }
+                            >
+                              <X size={14} />
+                            </button>
+                          </span>
+                        </div>
+                      );
+                    })}
+                    {applyMutation.isError && (
+                      <div className="salon-card-empty">
+                        {applyMutation.error instanceof Error
+                          ? applyMutation.error.message
+                          : t("floor.brain.applyError")}
                       </div>
-                    );
-                  })}
-                  {applyMutation.isError && (
-                    <div className="salon-card-empty">
-                      {applyMutation.error instanceof Error
-                        ? applyMutation.error.message
-                        : t("floor.brain.applyError")}
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="salon-card">
+                <div className="salon-card-head">
+                  <span className="salon-card-kicker is-danger">
+                    {t("floor.cards.priorityNow")}
+                  </span>
+                  <div className="salon-priority-counts">
+                    <span style={{ color: "var(--ros-danger)" }}>
+                      <i style={{ background: "var(--ros-danger)" }} />
+                      {cockpit.priorityCounts.high}
+                    </span>
+                    <span style={{ color: "var(--ros-warning)" }}>
+                      <i style={{ background: "var(--ros-warning)" }} />
+                      {cockpit.priorityCounts.medium}
+                    </span>
+                    <span style={{ color: "var(--ros-text-muted)" }}>
+                      <i style={{ background: "var(--ros-text-muted)" }} />
+                      {cockpit.priorityCounts.low}
+                    </span>
+                  </div>
+                </div>
+                <div className="salon-card-rows">
+                  {priorities.length === 0 ? (
+                    <div className="salon-card-calm">
+                      <Check size={15} />
+                      {t("floor.cards.allServed")}
                     </div>
+                  ) : (
+                    priorities
+                      .slice(0, 4)
+                      .map((action) => (
+                        <ActionRow
+                          key={action.id}
+                          action={action}
+                          onOpenTable={onOpenTable}
+                        />
+                      ))
                   )}
                 </div>
               </div>
-            )}
 
-            <div className="salon-card">
-              <div className="salon-card-head">
-                <span className="salon-card-kicker is-danger">
-                  {t("floor.cards.priorityNow")}
-                </span>
-                <div className="salon-priority-counts">
-                  <span style={{ color: "var(--ros-danger)" }}>
-                    <i style={{ background: "var(--ros-danger)" }} />
-                    {cockpit.priorityCounts.high}
-                  </span>
-                  <span style={{ color: "var(--ros-warning)" }}>
-                    <i style={{ background: "var(--ros-warning)" }} />
-                    {cockpit.priorityCounts.medium}
-                  </span>
-                  <span style={{ color: "var(--ros-text-muted)" }}>
-                    <i style={{ background: "var(--ros-text-muted)" }} />
-                    {cockpit.priorityCounts.low}
+              <div className="salon-card">
+                <div className="salon-card-head">
+                  <span className="salon-card-kicker is-warning">
+                    {t("floor.cards.risks")}
                   </span>
                 </div>
-              </div>
-              <div className="salon-card-rows">
-                {priorities.length === 0 ? (
-                  <div className="salon-card-calm">
-                    <Check size={15} />
-                    {t("floor.cards.allServed")}
-                  </div>
-                ) : (
-                  priorities
-                    .slice(0, 4)
-                    .map((action) => (
-                      <ActionRow
-                        key={action.id}
-                        action={action}
-                        onOpenTable={onOpenTable}
-                      />
-                    ))
-                )}
-              </div>
-            </div>
-
-            <div className="salon-card">
-              <div className="salon-card-head">
-                <span className="salon-card-kicker is-warning">
-                  {t("floor.cards.risks")}
-                </span>
-              </div>
-              <div className="salon-card-rows">
-                {risks.length === 0 ? (
-                  <div className="salon-card-empty">
-                    {t("floor.cards.noRisks")}
-                  </div>
-                ) : (
-                  risks
-                    .slice(0, 4)
-                    .map((action) => (
-                      <ActionRow
-                        key={action.id}
-                        action={action}
-                        onOpenTable={onOpenTable}
-                      />
-                    ))
-                )}
-              </div>
-            </div>
-
-            <div className="salon-card">
-              <div className="salon-card-head">
-                <span className="salon-card-kicker is-live">
-                  <i aria-hidden="true" />
-                  {t("floor.cards.liveActivity")}
-                </span>
-              </div>
-              <div className="salon-feed">
-                {activity.length === 0 ? (
-                  <div className="salon-card-empty">
-                    {t("floor.cards.waitingMovement")}
-                  </div>
-                ) : (
-                  activity.map((entry) => (
-                    <div key={entry.id} className="salon-feed-row">
-                      <span
-                        className="salon-feed-dot"
-                        style={{ background: salonActivityColor[entry.kind] }}
-                      />
-                      <span className="salon-feed-text">{entry.text}</span>
-                      {entry.amount && <b>{entry.amount}</b>}
+                <div className="salon-card-rows">
+                  {risks.length === 0 ? (
+                    <div className="salon-card-empty">
+                      {t("floor.cards.noRisks")}
                     </div>
-                  ))
-                )}
+                  ) : (
+                    risks
+                      .slice(0, 4)
+                      .map((action) => (
+                        <ActionRow
+                          key={action.id}
+                          action={action}
+                          onOpenTable={onOpenTable}
+                        />
+                      ))
+                  )}
+                </div>
               </div>
-            </div>
-          </aside>
-        )}
-      </div>
 
-      {lastBillTableId && (
-        <FloorModal
-          title={t("floor.lastBill.title", "Última conta da mesa")}
-          body={
-            lastBillQuery.isLoading
-              ? t("floor.lastBill.loading", "Buscando a conta mais recente…")
-              : lastBillQuery.isError
-                ? t(
-                    "floor.lastBill.error",
-                    "Não foi possível buscar a conta agora. Verifique a conexão e tente novamente.",
-                  )
-                : lastBillQuery.data
-                  ? t("floor.lastBill.summary", {
-                      total: formatCurrency(lastBillQuery.data.totalCents ?? 0),
-                      paid: formatCurrency(lastBillQuery.data.paidCents ?? 0),
-                      closedAt: lastBillQuery.data.closedAt
-                        ? formatTime(lastBillQuery.data.closedAt)
-                        : t("floor.lastBill.stillOpen", "ainda aberta"),
-                      defaultValue:
-                        "Total {{total}} · Pago {{paid}} · Fechada às {{closedAt}}",
-                    })
-                  : t(
-                      "floor.lastBill.none",
-                      "Nenhuma conta registrada para esta mesa.",
-                    )
-          }
-          onDismiss={() => setLastBillTableId(null)}
-          actions={[
-            ...(lastBillQuery.isError
-              ? [
-                  {
-                    id: "retry",
-                    label: t("floor.lastBill.retry", "Tentar novamente"),
-                    tone: "primary" as const,
-                    onSelect: () => void lastBillQuery.refetch(),
-                  },
-                ]
-              : []),
-            {
-              id: "close",
-              label: t("floor.lastBill.close", "Fechar"),
-              tone: "neutral",
-              onSelect: () => setLastBillTableId(null),
-            },
-          ]}
-        />
-      )}
-
-      {mergeConfirm && (
-        <FloorModal
-          title={t("floor.joinPick.modalTitle")}
-          body={t("floor.joinPick.confirm", {
-            from: mergeConfirm.fromCode,
-            to: mergeConfirm.toCode,
-            capacity: mergeConfirm.capacity,
-          })}
-          onDismiss={() => setMergeConfirm(null)}
-          actions={[
-            {
-              id: "cancel",
-              label: t("floor.joinPick.cancel"),
-              tone: "neutral",
-              onSelect: () => setMergeConfirm(null),
-            },
-            {
-              id: "merge",
-              label: t("floor.joinPick.start"),
-              tone: "primary",
-              onSelect: () => {
-                mergeMutation.mutate({
-                  sourceSessionId: mergeConfirm.sourceSessionId,
-                  targetSessionId: mergeConfirm.targetSessionId,
-                });
-                setMergeConfirm(null);
-              },
-            },
-          ]}
-        />
-      )}
-
-      {/* Modo fullscreen do salão: monitor de operação, leitura à distância. */}
-      {fsOpen && (
-        <div
-          className="salon-fs-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("floor.fs.title")}
-          tabIndex={-1}
-          onKeyDown={trapTabKey}
-        >
-          <header className="salon-fs-topbar">
-            <strong>{t("floor.fs.title")}</strong>
-            <span className="salon-fs-counts" role="status">
-              <span>
-                <b>
-                  {kpis.activeTables}/{kpis.totalTables}
-                </b>
-                {t("floor.strip.occupancy")}
-              </span>
-              <span
-                className={commandStrip.waitingService > 0 ? "is-alert" : ""}
-              >
-                <b>{commandStrip.waitingService}</b>
-                {t("floor.strip.waiting")}
-              </span>
-              <span
-                className={commandStrip.billsRequested > 0 ? "is-accent" : ""}
-              >
-                <b>{commandStrip.billsRequested}</b>
-                {t("floor.strip.bills")}
-              </span>
-              <span>
-                <b>{commandStrip.cleaning}</b>
-                {t("floor.strip.cleaning")}
-              </span>
-            </span>
-            <SalonFsClock />
-            <span
-              className={`salon-fs-live${realtimeActive ? " is-on" : ""}`}
-              role="status"
-            >
-              {realtimeActive ? t("floor.fs.live") : t("floor.fs.offline")}
-            </span>
-            <button
-              type="button"
-              className="salon-fs-exit"
-              onClick={() => {
-                if (document.fullscreenElement) {
-                  void document.exitFullscreen().catch(() => undefined);
-                }
-                setFsOpen(false);
-              }}
-            >
-              <Minimize2 size={16} aria-hidden="true" />
-              {t("floor.fs.exit")}
-            </button>
-          </header>
-          <div className="salon-fs-scene">
-            <SalonLiveScene
-              geometry={liveGeometry}
-              telemetry={liveTelemetry}
-              objectSignals={liveObjectSignals}
-              pending={activeMapQuery.isPending}
-              viewMode={viewMode}
-              selectedTableId={selectedTableId}
-              movements={radarActions}
-              dimmedTableIds={dimmedTableIds}
-              pulsingTableIds={pulsingTableIds}
-              flowTrails={flowTrails}
-              quickView
-              cameraStorageIdentity={`${cameraStorageIdentity}:fullscreen`}
-              locateRequest={locateRequest}
-              onSelectTable={handleSceneSelect}
-              onOpenTable={onOpenTable}
-              onOpenMovementQueue={openMovementQueue}
-            />
-          </div>
+              <div className="salon-card">
+                <div className="salon-card-head">
+                  <span className="salon-card-kicker is-live">
+                    <i aria-hidden="true" />
+                    {t("floor.cards.liveActivity")}
+                  </span>
+                </div>
+                <div className="salon-feed">
+                  {activity.length === 0 ? (
+                    <div className="salon-card-empty">
+                      {t("floor.cards.waitingMovement")}
+                    </div>
+                  ) : (
+                    activity.map((entry) => (
+                      <div key={entry.id} className="salon-feed-row">
+                        <span
+                          className="salon-feed-dot"
+                          style={{ background: salonActivityColor[entry.kind] }}
+                        />
+                        <span className="salon-feed-text">{entry.text}</span>
+                        {entry.amount && <b>{entry.amount}</b>}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </aside>
+          )}
         </div>
-      )}
 
-      {/* Legenda */}
-      <div className="salon-legend">
-        <LegendDot
-          tone="var(--ros-table-available)"
-          label={t("floor.legend.available")}
-        />
-        <LegendDot
-          tone="var(--ros-table-occupied)"
-          label={t("floor.legend.occupied")}
-        />
-        <LegendDot
-          tone="var(--ros-table-progress)"
-          label={t("floor.legend.preparing")}
-        />
-        <LegendDot
-          tone="var(--ros-table-payment)"
-          label={t("floor.legend.payment")}
-        />
-        <LegendDot
-          tone="var(--ros-table-dirty)"
-          label={t("floor.legend.dirty")}
-        />
-        <LegendDot
-          tone="var(--ros-table-blocked)"
-          label={t("floor.legend.blocked")}
-        />
+        {lastBillTableId && (
+          <FloorModal
+            title={t("floor.lastBill.title", "Última conta da mesa")}
+            body={
+              lastBillQuery.isLoading
+                ? t("floor.lastBill.loading", "Buscando a conta mais recente…")
+                : lastBillQuery.isError
+                  ? t(
+                      "floor.lastBill.error",
+                      "Não foi possível buscar a conta agora. Verifique a conexão e tente novamente.",
+                    )
+                  : lastBillQuery.data
+                    ? t("floor.lastBill.summary", {
+                        total: formatCurrency(
+                          lastBillQuery.data.totalCents ?? 0,
+                        ),
+                        paid: formatCurrency(lastBillQuery.data.paidCents ?? 0),
+                        closedAt: lastBillQuery.data.closedAt
+                          ? formatTime(lastBillQuery.data.closedAt)
+                          : t("floor.lastBill.stillOpen", "ainda aberta"),
+                        defaultValue:
+                          "Total {{total}} · Pago {{paid}} · Fechada às {{closedAt}}",
+                      })
+                    : t(
+                        "floor.lastBill.none",
+                        "Nenhuma conta registrada para esta mesa.",
+                      )
+            }
+            onDismiss={() => setLastBillTableId(null)}
+            actions={[
+              ...(lastBillQuery.isError
+                ? [
+                    {
+                      id: "retry",
+                      label: t("floor.lastBill.retry", "Tentar novamente"),
+                      tone: "primary" as const,
+                      onSelect: () => void lastBillQuery.refetch(),
+                    },
+                  ]
+                : []),
+              {
+                id: "close",
+                label: t("floor.lastBill.close", "Fechar"),
+                tone: "neutral",
+                onSelect: () => setLastBillTableId(null),
+              },
+            ]}
+          />
+        )}
+
+        {mergeConfirm && (
+          <FloorModal
+            title={t("floor.joinPick.modalTitle")}
+            body={t("floor.joinPick.confirm", {
+              from: mergeConfirm.fromCode,
+              to: mergeConfirm.toCode,
+              capacity: mergeConfirm.capacity,
+            })}
+            onDismiss={() => setMergeConfirm(null)}
+            actions={[
+              {
+                id: "cancel",
+                label: t("floor.joinPick.cancel"),
+                tone: "neutral",
+                onSelect: () => setMergeConfirm(null),
+              },
+              {
+                id: "merge",
+                label: t("floor.joinPick.start"),
+                tone: "primary",
+                onSelect: () => {
+                  mergeMutation.mutate({
+                    sourceSessionId: mergeConfirm.sourceSessionId,
+                    targetSessionId: mergeConfirm.targetSessionId,
+                  });
+                  setMergeConfirm(null);
+                },
+              },
+            ]}
+          />
+        )}
+
+        {/* Modo fullscreen do salão: monitor de operação, leitura à distância. */}
+        {fsOpen && (
+          <div
+            className="salon-fs-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("floor.fs.title")}
+            tabIndex={-1}
+            onKeyDown={trapTabKey}
+          >
+            <header className="salon-fs-topbar">
+              <strong>{t("floor.fs.title")}</strong>
+              <span className="salon-fs-counts" role="status">
+                <span>
+                  <b>
+                    {kpis.activeTables}/{kpis.totalTables}
+                  </b>
+                  {t("floor.strip.occupancy")}
+                </span>
+                <span
+                  className={commandStrip.waitingService > 0 ? "is-alert" : ""}
+                >
+                  <b>{commandStrip.waitingService}</b>
+                  {t("floor.strip.waiting")}
+                </span>
+                <span
+                  className={commandStrip.billsRequested > 0 ? "is-accent" : ""}
+                >
+                  <b>{commandStrip.billsRequested}</b>
+                  {t("floor.strip.bills")}
+                </span>
+                <span>
+                  <b>{commandStrip.cleaning}</b>
+                  {t("floor.strip.cleaning")}
+                </span>
+              </span>
+              <SalonFsClock />
+              <span
+                className={`salon-fs-live${realtimeActive ? " is-on" : ""}`}
+                role="status"
+              >
+                {realtimeActive ? t("floor.fs.live") : t("floor.fs.offline")}
+              </span>
+              <button
+                type="button"
+                className="salon-fs-exit"
+                onClick={() => {
+                  if (document.fullscreenElement) {
+                    void document.exitFullscreen().catch(() => undefined);
+                  }
+                  setFsOpen(false);
+                }}
+              >
+                <Minimize2 size={16} aria-hidden="true" />
+                {t("floor.fs.exit")}
+              </button>
+            </header>
+            <div className="salon-fs-scene">
+              <SalonLiveScene
+                geometry={liveGeometry}
+                telemetry={liveTelemetry}
+                objectSignals={liveObjectSignals}
+                pending={mapState === "initial-loading"}
+                viewMode={viewMode}
+                selectedTableId={selectedTableId}
+                movements={radarActions}
+                dimmedTableIds={dimmedTableIds}
+                pulsingTableIds={pulsingTableIds}
+                flowTrails={flowTrails}
+                quickView
+                cameraStorageIdentity={`${cameraStorageIdentity}:fullscreen`}
+                locateRequest={locateRequest}
+                onSelectTable={handleSceneSelect}
+                onOpenTable={onOpenTable}
+                onOpenMovementQueue={openMovementQueue}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Legenda */}
+        <div className="salon-legend">
+          <LegendDot
+            tone="var(--ros-table-available)"
+            label={t("floor.legend.available")}
+          />
+          <LegendDot
+            tone="var(--ros-table-occupied)"
+            label={t("floor.legend.occupied")}
+          />
+          <LegendDot
+            tone="var(--ros-table-progress)"
+            label={t("floor.legend.preparing")}
+          />
+          <LegendDot
+            tone="var(--ros-table-payment)"
+            label={t("floor.legend.payment")}
+          />
+          <LegendDot
+            tone="var(--ros-table-dirty)"
+            label={t("floor.legend.dirty")}
+          />
+          <LegendDot
+            tone="var(--ros-table-blocked)"
+            label={t("floor.legend.blocked")}
+          />
+        </div>
       </div>
-    </div>
+    </RemoteDataBoundary>
   );
 }
 
@@ -3985,12 +4246,5 @@ function SalonFsClock() {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-  return (
-    <span className="salon-fs-clock">
-      {new Date(now).toLocaleTimeString("pt-BR", {
-        hour: "2-digit",
-        minute: "2-digit",
-      })}
-    </span>
-  );
+  return <span className="salon-fs-clock">{formatTime(now)}</span>;
 }

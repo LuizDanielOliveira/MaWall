@@ -8,7 +8,11 @@ import {
   type RestaurantTable,
   type TableStatus,
 } from "../lib/api";
-import { formatCurrency, minutesSince } from "../ui/formatters";
+import {
+  formatCurrency,
+  getActiveFormatting,
+  minutesSince,
+} from "../ui/formatters";
 import i18n from "../i18n";
 import { demoSessionById, useWaiterDemo } from "./waiter-demo";
 
@@ -785,7 +789,7 @@ export function prioritiesFromTables(
     (a, b) =>
       b.severity - a.severity ||
       b.waitMinutes - a.waitMinutes ||
-      a.tableCode.localeCompare(b.tableCode, i18n.language || "pt-BR", {
+      a.tableCode.localeCompare(b.tableCode, getActiveFormatting().locale, {
         numeric: true,
       }),
   );

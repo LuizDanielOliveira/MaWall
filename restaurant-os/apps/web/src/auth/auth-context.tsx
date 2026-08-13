@@ -20,6 +20,7 @@ import {
 } from "../lib/api";
 import { clearSessionQueryCache } from "../lib/session-query-isolation";
 import i18n from "../i18n";
+import { onAuthorizationInvalidated } from "../lib/authorization-session";
 
 /**
  * Sentinela de sessao. O access token vive apenas em cookie httpOnly (inacessivel
@@ -27,6 +28,22 @@ import i18n from "../i18n";
  * sinalizar "logado" aos componentes que ainda recebem `token`.
  */
 const COOKIE_SESSION = "cookie";
+
+function authorizationFingerprint(user: AuthUser) {
+  return JSON.stringify([
+    user.id,
+    user.tenantId,
+    user.branchId,
+    user.status ?? null,
+    user.operationalView ?? null,
+    user.isSuperAdmin === true,
+    user.supportSession?.id ?? null,
+    user.supportSession?.actorUserId ?? null,
+    user.supportSession?.subjectUserId ?? null,
+    [...user.roles].sort(),
+    [...user.permissions].sort(),
+  ]);
+}
 
 /** Cross-fade cinematografico entre login e dashboard (View Transitions API). */
 function withViewTransition(update: () => void) {
@@ -89,6 +106,7 @@ type AuthContextValue = {
   acknowledgeRecoveryCodes: () => void;
   requireReauthentication: (message: string) => void;
   clearAuthMessages: () => void;
+  stopSupportSession: () => Promise<void>;
   logout: () => void;
 };
 
@@ -107,28 +125,111 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     reauthenticationRequired: boolean;
   } | null>(null);
   const authenticatedRef = useRef(false);
+  const authorizationSessionEpochRef = useRef(0);
+  const authorizationFingerprintRef = useRef<string | null>(null);
+  const authorizationRefreshRef = useRef<Promise<void> | null>(null);
+  const authorizationRefreshQueuedRef = useRef(false);
   const isolateSessionQueries = useCallback(() => {
     void clearSessionQueryCache(queryClient);
   }, [queryClient]);
+  const advanceAuthorizationSession = useCallback(
+    (nextUser: AuthUser | null) => {
+      authorizationSessionEpochRef.current += 1;
+      authorizationFingerprintRef.current = nextUser
+        ? authorizationFingerprint(nextUser)
+        : null;
+      // Uma leitura da sessao anterior pode continuar na rede, mas deixa de
+      // bloquear o primeiro refresh da identidade nova e seu resultado e
+      // descartado pelo epoch capturado em `runRefresh`.
+      authorizationRefreshRef.current = null;
+      authorizationRefreshQueuedRef.current = false;
+    },
+    [],
+  );
 
   useEffect(
     () =>
       onAuthExpired(() => {
         isolateSessionQueries();
         const wasAuthenticated = authenticatedRef.current;
+        advanceAuthorizationSession(null);
         authenticatedRef.current = false;
         withViewTransition(() => {
           setToken(null);
           setUser(null);
           setLoading(false);
           setInitializing(false);
-          setError(
-            wasAuthenticated ? i18n.t("auth.session.expired") : null,
-          );
+          setError(wasAuthenticated ? i18n.t("auth.session.expired") : null);
         });
       }),
-    [isolateSessionQueries],
+    [advanceAuthorizationSession, isolateSessionQueries],
   );
+
+  const refreshAuthorization = useCallback(() => {
+    if (!authenticatedRef.current) return Promise.resolve();
+    if (authorizationRefreshRef.current) {
+      authorizationRefreshQueuedRef.current = true;
+      return authorizationRefreshRef.current;
+    }
+
+    const runRefresh = (): Promise<void> => {
+      authorizationRefreshQueuedRef.current = false;
+      const sessionEpoch = authorizationSessionEpochRef.current;
+      const refresh: Promise<void> = api
+        .me()
+        .then((currentUser) => {
+          if (
+            !authenticatedRef.current ||
+            authorizationSessionEpochRef.current !== sessionEpoch
+          ) {
+            return;
+          }
+          const nextFingerprint = authorizationFingerprint(currentUser);
+          if (authorizationFingerprintRef.current !== nextFingerprint) {
+            isolateSessionQueries();
+          }
+          authorizationFingerprintRef.current = nextFingerprint;
+          setUser(currentUser);
+        })
+        // 401/refresh-401 ja dispara o fluxo canonico de sessao expirada no
+        // cliente HTTP. Rede/5xx nao provam revogacao e preservam o contexto.
+        .catch(() => undefined)
+        .finally(() => {
+          if (authorizationRefreshRef.current !== refresh) return;
+          authorizationRefreshRef.current = null;
+          if (
+            authorizationRefreshQueuedRef.current &&
+            authenticatedRef.current
+          ) {
+            void runRefresh();
+          }
+        });
+      authorizationRefreshRef.current = refresh;
+      return refresh;
+    };
+
+    return runRefresh();
+  }, [isolateSessionQueries]);
+
+  useEffect(() => {
+    if (!token || !user?.id) return;
+    const refreshOnFocus = () => {
+      void refreshAuthorization();
+    };
+    const refreshOnVisibility = () => {
+      if (document.visibilityState === "visible") refreshOnFocus();
+    };
+    const interval = window.setInterval(refreshOnFocus, 30_000);
+    const unsubscribe = onAuthorizationInvalidated(refreshOnFocus);
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnVisibility);
+    return () => {
+      window.clearInterval(interval);
+      unsubscribe();
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshOnVisibility);
+    };
+  }, [refreshAuthorization, token, user?.id]);
 
   // Restaura a sessao pelo cookie (api.me tenta refresh automatico no 401).
   useEffect(() => {
@@ -139,6 +240,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const currentUser = await api.me();
         if (!active) return;
+        advanceAuthorizationSession(currentUser);
         authenticatedRef.current = true;
         // Session restore still sits behind the fullscreen boot. Updating it
         // directly avoids snapshotting that boot into an auth transition.
@@ -146,6 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setToken(COOKIE_SESSION);
       } catch {
         if (!active) return;
+        advanceAuthorizationSession(null);
         authenticatedRef.current = false;
         setUser(null);
         setToken(null);
@@ -160,7 +263,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [isolateSessionQueries]);
+  }, [advanceAuthorizationSession, isolateSessionQueries]);
 
   const login = useCallback(
     async (
@@ -179,6 +282,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!response.mfaRequired) {
           // Deixa a tela de login celebrar o sucesso antes do cross-fade.
           await beforeCommit?.();
+          advanceAuthorizationSession(response.user);
           authenticatedRef.current = true;
           withViewTransition(() => {
             setUser(response.user);
@@ -195,7 +299,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     },
-    [isolateSessionQueries],
+    [advanceAuthorizationSession, isolateSessionQueries],
   );
 
   const completeMfaLogin = useCallback(
@@ -212,6 +316,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const response = await api.completeMfaLogin(challengeToken, type, code);
         await beforeCommit?.();
+        advanceAuthorizationSession(response.user);
         authenticatedRef.current = true;
         withViewTransition(() => {
           setUser(response.user);
@@ -219,16 +324,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
       } catch (err) {
         setError(
-          err instanceof Error
-            ? err.message
-            : i18n.t("auth.errors.mfaConfirm"),
+          err instanceof Error ? err.message : i18n.t("auth.errors.mfaConfirm"),
         );
         throw err;
       } finally {
         setLoading(false);
       }
     },
-    [isolateSessionQueries],
+    [advanceAuthorizationSession, isolateSessionQueries],
   );
 
   const presentRecoveryCodes = useCallback(
@@ -247,47 +350,98 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!mustReauthenticate) return;
 
     isolateSessionQueries();
+    advanceAuthorizationSession(null);
     authenticatedRef.current = false;
     resetAuthSessionState();
     setUser(null);
     setToken(null);
     setError(null);
     setNotice(i18n.t("auth.mfa.enabledReauth"));
-  }, [isolateSessionQueries, recoveryCodes]);
+  }, [advanceAuthorizationSession, isolateSessionQueries, recoveryCodes]);
 
-  const requireReauthentication = useCallback((message: string) => {
-    isolateSessionQueries();
-    void api.logout().catch(() => {
-      /* o servidor ja pode ter invalidado a sessao */
-    });
-    resetAuthSessionState();
-    authenticatedRef.current = false;
-    setRecoveryCodes(null);
-    setUser(null);
-    setToken(null);
-    setError(null);
-    setNotice(message);
-  }, [isolateSessionQueries]);
+  const requireReauthentication = useCallback(
+    (message: string) => {
+      isolateSessionQueries();
+      void api.logout().catch(() => {
+        /* o servidor ja pode ter invalidado a sessao */
+      });
+      resetAuthSessionState();
+      advanceAuthorizationSession(null);
+      authenticatedRef.current = false;
+      setRecoveryCodes(null);
+      setUser(null);
+      setToken(null);
+      setError(null);
+      setNotice(message);
+    },
+    [advanceAuthorizationSession, isolateSessionQueries],
+  );
 
   const clearAuthMessages = useCallback(() => {
     setError(null);
     setNotice(null);
   }, []);
 
+  const stopSupportSession = useCallback(async () => {
+    if (!user?.supportSession) return;
+
+    await api.stopSupportSession();
+    isolateSessionQueries();
+    resetAuthSessionState();
+
+    try {
+      // O access support foi removido, mas o refresh do ator continua intacto.
+      // `me` recebe 401, rotaciona esse refresh e restaura a conta real.
+      const actorUser = await api.me();
+      advanceAuthorizationSession(actorUser);
+      authenticatedRef.current = true;
+      setUser(actorUser);
+      setToken(COOKIE_SESSION);
+      setError(null);
+      setNotice(null);
+    } catch (error) {
+      advanceAuthorizationSession(null);
+      authenticatedRef.current = false;
+      setUser(null);
+      setToken(null);
+      throw error;
+    }
+  }, [
+    advanceAuthorizationSession,
+    isolateSessionQueries,
+    user?.supportSession,
+  ]);
+
   const logout = useCallback(() => {
+    if (user?.supportSession) {
+      void stopSupportSession().catch((err) => {
+        setError(
+          err instanceof Error
+            ? err.message
+            : i18n.t("supportSession.stopError"),
+        );
+      });
+      return;
+    }
     isolateSessionQueries();
     // Encerra a sessao no servidor (limpa cookies + revoga refresh token).
     void api.logout().catch(() => {
       /* logout e best-effort no cliente */
     });
     resetAuthSessionState();
+    advanceAuthorizationSession(null);
     authenticatedRef.current = false;
     setError(null);
     setNotice(null);
     setRecoveryCodes(null);
     setToken(null);
     setUser(null);
-  }, [isolateSessionQueries]);
+  }, [
+    advanceAuthorizationSession,
+    isolateSessionQueries,
+    stopSupportSession,
+    user?.supportSession,
+  ]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -304,6 +458,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       acknowledgeRecoveryCodes,
       requireReauthentication,
       clearAuthMessages,
+      stopSupportSession,
       logout,
     }),
     [
@@ -320,6 +475,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       acknowledgeRecoveryCodes,
       requireReauthentication,
       clearAuthMessages,
+      stopSupportSession,
       logout,
     ],
   );

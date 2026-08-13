@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AuthUser } from "./api";
+import type { DashboardSection } from "./dashboard-route";
 import {
   ADMIN_MIN_WIDTH_QUERY,
   resolveViewportAccess,
@@ -27,6 +28,7 @@ export function hasWaiterAccess(user: AuthUser | null): boolean {
 export function useViewportAccess(input: {
   pathname: string;
   user: AuthUser | null;
+  allowedSections: readonly DashboardSection[];
 }): { access: ViewportAccess; width: number } {
   const [viewport, setViewport] = useState(() => readViewport());
 
@@ -49,6 +51,7 @@ export function useViewportAccess(input: {
       width: viewport.width,
       pathname: input.pathname,
       hasWaiterAccess: hasWaiterAccess(input.user),
+      allowedSections: input.allowedSections,
     }),
     width: viewport.width,
   };

@@ -14,7 +14,7 @@ import {
   Rocket,
   SkipForward,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ApiError,
@@ -22,15 +22,37 @@ import {
   type OnboardingRun,
   type OnboardingStepStatus,
 } from "../../lib/api";
+import {
+  deriveRemoteDataState,
+  isRemoteAuthorityKnown,
+  type RemoteDataState,
+} from "../../lib/remote-data-state";
+import {
+  formatDate as formatBranchDate,
+  formatDateTime as formatBranchDateTime,
+} from "../../ui/formatters";
 import "../../customers.css";
 import "../commercial/commercial.css";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../remote-data/RemoteDataBoundary";
 import "./onboarding.css";
 
-type Props = { token: string | null; canManage: boolean };
+type Props = {
+  token: string | null;
+  canManage: boolean;
+  onRemoteStateChange?: (state: RemoteDataState, updatedAt: number) => void;
+};
 
-export function OnboardingChecklist({ token, canManage }: Props) {
+export function OnboardingChecklist({
+  token,
+  canManage,
+  onRemoteStateChange,
+}: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const online = useOnlineStatus();
   const [targetAt, setTargetAt] = useState("");
   const [blockingStep, setBlockingStep] = useState<string | null>(null);
   const [blockedReason, setBlockedReason] = useState("");
@@ -42,13 +64,34 @@ export function OnboardingChecklist({ token, canManage }: Props) {
     enabled: Boolean(token && canManage),
     staleTime: 30_000,
   });
+  const onboardingState = deriveRemoteDataState({
+    signals: [query],
+    hasData: query.data !== undefined,
+    isEmpty: query.data === null,
+    online,
+    unavailable: !canManage,
+    staleAfterMs: 5 * 60_000,
+  });
+  const onboardingAuthorityKnown = isRemoteAuthorityKnown(onboardingState);
+
+  useEffect(() => {
+    onRemoteStateChange?.(onboardingState, query.dataUpdatedAt);
+  }, [onRemoteStateChange, onboardingState, query.dataUpdatedAt]);
+
+  function requireOnboardingAuthority() {
+    if (!onboardingAuthorityKnown) {
+      throw new Error(t("onboarding.loadError"));
+    }
+  }
 
   const start = useMutation({
-    mutationFn: () =>
-      api.startOnboarding(
+    mutationFn: () => {
+      requireOnboardingAuthority();
+      return api.startOnboarding(
         token as string,
         targetAt ? new Date(`${targetAt}T12:00:00`).toISOString() : undefined,
-      ),
+      );
+    },
     onSuccess: applyRun,
     onError: showError,
   });
@@ -57,8 +100,9 @@ export function OnboardingChecklist({ token, canManage }: Props) {
       key: string;
       status: OnboardingStepStatus;
       blockedReason?: string;
-    }) =>
-      api.updateOnboardingStep(
+    }) => {
+      requireOnboardingAuthority();
+      return api.updateOnboardingStep(
         token as string,
         query.data?.id ?? "",
         input.key,
@@ -66,7 +110,8 @@ export function OnboardingChecklist({ token, canManage }: Props) {
           status: input.status,
           blockedReason: input.blockedReason,
         },
-      ),
+      );
+    },
     onSuccess: (run) => {
       applyRun(run);
       setBlockingStep(null);
@@ -75,14 +120,22 @@ export function OnboardingChecklist({ token, canManage }: Props) {
     onError: showError,
   });
   const verify = useMutation({
-    mutationFn: (key: string) =>
-      api.verifyOnboardingStep(token as string, query.data?.id ?? "", key),
+    mutationFn: (key: string) => {
+      requireOnboardingAuthority();
+      return api.verifyOnboardingStep(
+        token as string,
+        query.data?.id ?? "",
+        key,
+      );
+    },
     onSuccess: applyRun,
     onError: showError,
   });
   const complete = useMutation({
-    mutationFn: () =>
-      api.completeOnboarding(token as string, query.data?.id ?? ""),
+    mutationFn: () => {
+      requireOnboardingAuthority();
+      return api.completeOnboarding(token as string, query.data?.id ?? "");
+    },
     onSuccess: applyRun,
     onError: showError,
   });
@@ -106,69 +159,59 @@ export function OnboardingChecklist({ token, canManage }: Props) {
       </div>
     );
   }
-  if (query.isLoading) {
-    return (
-      <div className="commerce-state" role="status">
-        {t("onboarding.loading")}
-      </div>
-    );
-  }
-  if (query.isError) {
-    return (
-      <div className="commerce-state is-error" role="alert">
-        <AlertTriangle size={20} />
-        <strong>{t("onboarding.loadError")}</strong>
-        <button className="cust-ghost" onClick={() => query.refetch()}>
-          {t("onboarding.retry")}
-        </button>
-      </div>
-    );
-  }
-
   const run = query.data;
   if (!run) {
     return (
-      <section
-        className="onboarding-page"
-        aria-labelledby="onboarding-empty-title"
+      <RemoteDataBoundary
+        state={onboardingState}
+        updatedAt={query.dataUpdatedAt}
+        surface="onboarding"
+        onRetry={() => query.refetch()}
+        blockInteractionWhenStale
       >
-        <h2 id="onboarding-empty-title" className="ros-sr-only">
-          {t("onboarding.guidedTitle")}
-        </h2>
         <section
-          className="onboarding-start"
-          aria-labelledby="onboarding-start-title"
+          className="onboarding-page"
+          aria-labelledby="onboarding-empty-title"
         >
-          <ListChecks size={34} aria-hidden="true" />
-          <div>
-            <h2 id="onboarding-start-title">{t("onboarding.start.title")}</h2>
-            <p>{t("onboarding.start.body")}</p>
-          </div>
-          <label>
-            {t("onboarding.start.targetDate")}
-            <input
-              type="date"
-              value={targetAt}
-              onChange={(event) => setTargetAt(event.target.value)}
-            />
-          </label>
-          <button
-            className="cust-primary"
-            onClick={() => start.mutate()}
-            disabled={start.isPending}
+          <h2 id="onboarding-empty-title" className="ros-sr-only">
+            {t("onboarding.guidedTitle")}
+          </h2>
+          <section
+            className="onboarding-start"
+            aria-labelledby="onboarding-start-title"
           >
-            <Rocket size={15} />{" "}
-            {start.isPending
-              ? t("onboarding.start.starting")
-              : t("onboarding.start.cta")}
-          </button>
-          {actionError && (
-            <div className="cust-form-error" role="alert">
-              {actionError}
+            <ListChecks size={34} aria-hidden="true" />
+            <div>
+              <h2 id="onboarding-start-title">{t("onboarding.start.title")}</h2>
+              <p>{t("onboarding.start.body")}</p>
             </div>
-          )}
+            <label>
+              {t("onboarding.start.targetDate")}
+              <input
+                type="date"
+                value={targetAt}
+                onChange={(event) => setTargetAt(event.target.value)}
+                disabled={!onboardingAuthorityKnown}
+              />
+            </label>
+            <button
+              className="cust-primary"
+              onClick={() => start.mutate()}
+              disabled={start.isPending || !onboardingAuthorityKnown}
+            >
+              <Rocket size={15} />{" "}
+              {start.isPending
+                ? t("onboarding.start.starting")
+                : t("onboarding.start.cta")}
+            </button>
+            {actionError && (
+              <div className="cust-form-error" role="alert">
+                {actionError}
+              </div>
+            )}
+          </section>
         </section>
-      </section>
+      </RemoteDataBoundary>
     );
   }
 
@@ -183,7 +226,7 @@ export function OnboardingChecklist({ token, canManage }: Props) {
     run.steps.length > 0 ? Math.round((completed / run.steps.length) * 100) : 0;
   const closed = run.status === "COMPLETED" || run.status === "CANCELLED";
 
-  return (
+  const runContent = (
     <section className="onboarding-page" aria-labelledby="onboarding-title">
       <h2 id="onboarding-title" className="ros-sr-only">
         {t("onboarding.srTitle")}
@@ -346,7 +389,11 @@ export function OnboardingChecklist({ token, canManage }: Props) {
                     <button
                       type="submit"
                       className="cust-danger"
-                      disabled={!blockedReason.trim() || busy}
+                      disabled={
+                        !blockedReason.trim() ||
+                        busy ||
+                        !onboardingAuthorityKnown
+                      }
                     >
                       {t("onboarding.registerBlock")}
                     </button>
@@ -368,7 +415,7 @@ export function OnboardingChecklist({ token, canManage }: Props) {
                       onClick={() =>
                         step.mutate({ key: item.key, status: "IN_PROGRESS" })
                       }
-                      disabled={busy}
+                      disabled={busy || !onboardingAuthorityKnown}
                     >
                       <CircleDot size={14} /> {t("onboarding.stepStart")}
                     </button>
@@ -377,7 +424,7 @@ export function OnboardingChecklist({ token, canManage }: Props) {
                     <button
                       className="cust-primary"
                       onClick={() => verify.mutate(item.key)}
-                      disabled={busy}
+                      disabled={busy || !onboardingAuthorityKnown}
                     >
                       <Check size={14} /> {t("onboarding.stepVerify")}
                     </button>
@@ -389,7 +436,7 @@ export function OnboardingChecklist({ token, canManage }: Props) {
                         setBlockingStep(item.key);
                         setBlockedReason(item.blockedReason ?? "");
                       }}
-                      disabled={busy}
+                      disabled={busy || !onboardingAuthorityKnown}
                     >
                       <Ban size={14} /> {t("onboarding.stepBlock")}
                     </button>
@@ -400,7 +447,7 @@ export function OnboardingChecklist({ token, canManage }: Props) {
                       onClick={() =>
                         step.mutate({ key: item.key, status: "SKIPPED" })
                       }
-                      disabled={busy}
+                      disabled={busy || !onboardingAuthorityKnown}
                     >
                       <SkipForward size={14} /> {t("onboarding.stepSkip")}
                     </button>
@@ -422,7 +469,7 @@ export function OnboardingChecklist({ token, canManage }: Props) {
           <button
             className="cust-primary"
             onClick={() => complete.mutate()}
-            disabled={complete.isPending}
+            disabled={complete.isPending || !onboardingAuthorityKnown}
           >
             <CheckCircle2 size={15} />{" "}
             {complete.isPending
@@ -432,6 +479,18 @@ export function OnboardingChecklist({ token, canManage }: Props) {
         </section>
       )}
     </section>
+  );
+
+  return (
+    <RemoteDataBoundary
+      state={onboardingState}
+      updatedAt={query.dataUpdatedAt}
+      surface="onboarding"
+      onRetry={() => query.refetch()}
+      blockInteractionWhenStale
+    >
+      {runContent}
+    </RemoteDataBoundary>
   );
 }
 
@@ -479,16 +538,11 @@ function stepDescription(t: Translator, key: string) {
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(
-    new Date(value),
-  );
+  return formatBranchDate(value);
 }
 
 function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(new Date(value));
+  return formatBranchDateTime(value);
 }
 
 function evidenceSummary(value: unknown) {

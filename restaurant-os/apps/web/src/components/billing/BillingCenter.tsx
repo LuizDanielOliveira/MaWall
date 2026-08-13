@@ -144,6 +144,7 @@ export function BillingCenter({
     hasData: billingHasData,
     isEmpty: billingHasData && total === 0,
     online,
+    staleAfterMs: 60_000,
   });
   const detailState = selectedBillId
     ? deriveRemoteDataState({
@@ -151,6 +152,7 @@ export function BillingCenter({
         hasData: detailQuery.data !== undefined,
         isEmpty: false,
         online,
+        staleAfterMs: 60_000,
       })
     : "ready-empty";
   const billingAuthorityKnown =

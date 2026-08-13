@@ -181,11 +181,17 @@ test("the dispute card has a LIVE mm:ss deadline and stops offering actions afte
     /dispute\?\.scenario === "AFTER_DELIVERY" \|\|\s*dispute\?\.scenario === "AFTER_DELIVERY_PARTIALLY";/,
   );
   assert.match(detailPanel, /const canProposeTime = dispute\?\.scenario === "DELAY";/);
-  // Reembolso digitado vira CENTAVOS inteiros e zero NAO e proposta valida.
+  // Reembolso usa o parser canonico da filial; invalido/zero/excesso nunca
+  // vira proposta nem e reinterpretado silenciosamente.
   assert.match(
     detailPanel,
-    /const cents = parseMoneyToCents\(refundInput\);\s*return cents > 0 \? cents : null;/,
+    /const refundResult = useMemo\([\s\S]*parseMoneyInput\(refundInput, \{[\s\S]*minCents: 1,[\s\S]*maxCents:/,
   );
+  assert.match(
+    detailPanel,
+    /const refundCents = refundResult\.ok \? refundResult\.cents : null;/,
+  );
+  assert.match(detailPanel, /aria-invalid=\{!refundResult\.ok\}/);
   assert.match(detailPanel, /type: "REFUND", amountCents: refundCents/);
   assert.match(
     detailPanel,

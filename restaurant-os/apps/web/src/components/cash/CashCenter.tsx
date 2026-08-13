@@ -215,6 +215,7 @@ export function CashCenter({
       history.length === 0 &&
       shifts.length === 0,
     online,
+    staleAfterMs: 30_000,
   });
   const cashAuthorityKnown = isRemoteAuthorityKnown(cashState);
   const cashUpdatedAt = oldestRemoteUpdate(cashSignals);
@@ -224,6 +225,7 @@ export function CashCenter({
         hasData: selectedQuery.data !== undefined,
         isEmpty: false,
         online,
+        staleAfterMs: 60_000,
       })
     : "ready-empty";
 

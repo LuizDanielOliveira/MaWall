@@ -8,6 +8,7 @@ import type {
   ProductInput,
   ProductType,
 } from '../../lib/api';
+import { moneyInputErrorKey } from '../../ui/formatters';
 import {
   formatMenuMoney,
   moneyInputValue,
@@ -36,8 +37,8 @@ export function ProductForm({
   const [stationId, setStationId] = useState('');
   const [type, setType] = useState<ProductType>('SIMPLE');
   const [sku, setSku] = useState('');
-  const [price, setPrice] = useState('0,00');
-  const [cost, setCost] = useState('0,00');
+  const [price, setPrice] = useState(() => moneyInputValue(0));
+  const [cost, setCost] = useState(() => moneyInputValue(0));
   const [prepTime, setPrepTime] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [isActive, setIsActive] = useState(true);
@@ -66,9 +67,11 @@ export function ProductForm({
   }, [product]);
 
   const marginPreview = useMemo(() => {
-    const priceCents = parseMenuMoney(price);
-    const costCents = parseMenuMoney(cost);
-    if (priceCents < 0 || costCents < 0) return null;
+    const parsedPrice = parseMenuMoney(price);
+    const parsedCost = parseMenuMoney(cost);
+    if (!parsedPrice.ok || !parsedCost.ok) return null;
+    const priceCents = parsedPrice.cents;
+    const costCents = parsedCost.cents;
     const value = priceCents - costCents;
     const percentage =
       priceCents > 0 ? Math.round((value / priceCents) * 100) : null;
@@ -79,8 +82,8 @@ export function ProductForm({
     event.preventDefault();
     setError(null);
 
-    const priceCents = parseMenuMoney(price);
-    const costCents = parseMenuMoney(cost);
+    const parsedPrice = parseMenuMoney(price);
+    const parsedCost = parseMenuMoney(cost);
     const preparationTimeMinutes = prepTime.trim()
       ? Number(prepTime)
       : null;
@@ -90,15 +93,17 @@ export function ProductForm({
       return;
     }
 
-    if (priceCents < 0) {
-      setError(t('menu.productForm.errors.priceNegative'));
+    if (!parsedPrice.ok) {
+      setError(t(moneyInputErrorKey(parsedPrice.code)));
       return;
     }
 
-    if (costCents < 0) {
-      setError(t('menu.productForm.errors.costNegative'));
+    if (!parsedCost.ok) {
+      setError(t(moneyInputErrorKey(parsedCost.code)));
       return;
     }
+    const priceCents = parsedPrice.cents;
+    const costCents = parsedCost.cents;
 
     if (
       preparationTimeMinutes === null ||
@@ -229,9 +234,10 @@ export function ProductForm({
           {t('menu.productForm.price')}
           <input
             value={price}
-            onChange={(event) => setPrice(event.target.value)}
+            onChange={(event) => setPrice(event.target.value.slice(0, 128))}
             inputMode="decimal"
-            placeholder="0,00"
+            placeholder={moneyInputValue(0)}
+            aria-invalid={!parseMenuMoney(price).ok}
           />
         </label>
 
@@ -239,9 +245,10 @@ export function ProductForm({
           {t('menu.productForm.cost')}
           <input
             value={cost}
-            onChange={(event) => setCost(event.target.value)}
+            onChange={(event) => setCost(event.target.value.slice(0, 128))}
             inputMode="decimal"
-            placeholder="0,00"
+            placeholder={moneyInputValue(0)}
+            aria-invalid={!parseMenuMoney(cost).ok}
           />
         </label>
 

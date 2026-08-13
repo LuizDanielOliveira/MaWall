@@ -17,6 +17,10 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  formatDateTime as formatCanonicalDateTime,
+  parseExplicitInstant,
+} from "@restaurant-os/money-core";
 import { RestaurantOsMark } from "../design-system/v2/BrandMark";
 import { api, type LoginMfaChallenge, type MfaFactorType } from "../lib/api";
 import { useAuth } from "./auth-context";
@@ -24,7 +28,7 @@ import { useAuth } from "./auth-context";
 export function LoginPage() {
   const { login, completeMfaLogin, clearAuthMessages, loading, error, notice } =
     useAuth();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const reduceMotion = useReducedMotion();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -530,11 +534,16 @@ export function LoginPage() {
                   <p className="login-challenge-expiry">
                     {t("auth.mfa.expiresPrefix")}{" "}
                     <time dateTime={challenge.expiresAt}>
-                      {new Date(challenge.expiresAt).toLocaleTimeString(
-                        "pt-BR",
+                      {formatCanonicalDateTime(
+                        parseExplicitInstant(challenge.expiresAt),
+                        {
+                          locale: i18n.resolvedLanguage ?? i18n.language,
+                          timeZone: "UTC",
+                        },
                         {
                           hour: "2-digit",
                           minute: "2-digit",
+                          timeZoneName: "short",
                         },
                       )}
                     </time>

@@ -1,5 +1,13 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Map } from "lucide-react";
-import { lazy, useState, useTransition, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -8,15 +16,30 @@ import {
   type TableStatus,
 } from "../../lib/api";
 import { FloorModal } from "../../components/floor-map/FloorModal";
+import {
+  canCreateFloorMap,
+  deriveFloorMapAuthorityState,
+  floorMapRemoteState,
+  parseActiveFloorMap,
+} from "../../lib/floor-map-authority";
+import {
+  isRemoteDataRenderable,
+  type RemoteDataSourceState,
+} from "../../lib/remote-data-state";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../../components/remote-data/RemoteDataBoundary";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 
 const loadFloorMapCanvas = () =>
   import("../../components/floor-map/FloorMapCanvas");
-const FloorMapCanvas = lazy(() =>
+const FloorMapCanvas = retryableLazyComponent(() =>
   loadFloorMapCanvas().then(({ FloorMapCanvas }) => ({
     default: FloorMapCanvas,
   })),
 );
-const SalonView = lazy(() =>
+const SalonView = retryableLazyComponent(() =>
   import("../../components/floor-map/SalonView").then(({ SalonView }) => ({
     default: SalonView,
   })),
@@ -31,6 +54,7 @@ export function FloorSection({
   onOpenTable,
   onChangeStatus,
   onRefresh,
+  onRemoteSourcesChange,
 }: {
   tables: RestaurantTable[];
   selectedTableId: string | null;
@@ -43,6 +67,7 @@ export function FloorSection({
     status: TableStatus,
   ) => Promise<void>;
   onRefresh: () => Promise<void>;
+  onRemoteSourcesChange?: (sources: RemoteDataSourceState[]) => void;
 }) {
   const { t } = useTranslation();
   const [editingMap, setEditingMap] = useState(false);
@@ -50,52 +75,137 @@ export function FloorSection({
   const [enterEditorOpen, setEnterEditorOpen] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [seedError, setSeedError] = useState<string | null>(null);
+  const [childRemoteSources, setChildRemoteSources] = useState<
+    RemoteDataSourceState[]
+  >([]);
+  const queryClient = useQueryClient();
+  const online = useOnlineStatus();
+  const activeMapQuery = useQuery({
+    queryKey: ["floor-map", "active"],
+    queryFn: async () =>
+      parseActiveFloorMap(await api.activeFloorMap(token as string)),
+    enabled: Boolean(token),
+    retry: false,
+    staleTime: 60_000,
+  });
+  const activeMapAuthority = deriveFloorMapAuthorityState({
+    signal: activeMapQuery,
+    hasData: activeMapQuery.data !== undefined,
+    online,
+    enabled: Boolean(token),
+    staleAfterMs: 2 * 60_000,
+  });
+  const activeMap =
+    activeMapAuthority === "known-missing"
+      ? null
+      : (activeMapQuery.data ?? null);
+  const activeMapState = floorMapRemoteState(activeMapAuthority);
+  const mapRemoteSource = useMemo<RemoteDataSourceState>(
+    () => ({
+      state: activeMapState,
+      updatedAt: activeMapQuery.dataUpdatedAt,
+    }),
+    [activeMapQuery.dataUpdatedAt, activeMapState],
+  );
+  const reportChildRemoteSources = useCallback(
+    (sources: RemoteDataSourceState[]) => setChildRemoteSources(sources),
+    [],
+  );
+  const childSourcesAreVisible = Boolean(
+    (tables.length > 0 || editingMap) &&
+      activeMap &&
+      isRemoteDataRenderable(activeMapState),
+  );
+
+  useEffect(() => {
+    onRemoteSourcesChange?.([
+      mapRemoteSource,
+      ...(childSourcesAreVisible ? childRemoteSources : []),
+    ]);
+  }, [
+    childRemoteSources,
+    childSourcesAreVisible,
+    mapRemoteSource,
+    onRemoteSourcesChange,
+  ]);
 
   async function handleSeedDefault() {
-    if (!token) return;
+    if (!token || !canEditMap || !canCreateFloorMap(activeMapAuthority)) return;
     setSeeding(true);
     setSeedError(null);
     try {
-      await api.seedDefaultFloorMap(token);
-      await onRefresh();
+      const seededMap = parseActiveFloorMap(
+        await api.seedDefaultFloorMap(token),
+      );
+      // The confirmed 404 is no longer true as soon as seeding succeeds. Make
+      // that transition atomic in the shared cache so a failing follow-up
+      // refetch cannot expose the create command a second time.
+      queryClient.setQueryData(["floor-map", "active"], seededMap);
+      await Promise.all([activeMapQuery.refetch(), onRefresh()]);
     } catch (err) {
       setSeedError(
         err instanceof ApiError ? err.message : t("overview.floor.seedError"),
       );
+      // Timeout/malformed response can leave the POST outcome unknown. Keep
+      // `seeding` true while re-reading authority; only a fresh 404 may expose
+      // the create command again.
+      try {
+        await activeMapQuery.refetch();
+      } catch {
+        // React Query normally resolves refetch errors into its result. If a
+        // custom throw policy is introduced, the query still owns the error
+        // state and the boundary remains fail-closed.
+      }
     } finally {
       setSeeding(false);
     }
   }
 
-  if (tables.length === 0) {
+  if (tables.length === 0 && !editingMap) {
     return (
-      <div className="page-stack floor-operation-page">
-        <section className="panel panel-large floor-page-panel">
-          <PanelHeader
-            icon={<Map />}
-            title={t("overview.floor.emptyTitle")}
-            subtitle={t("overview.floor.emptySubtitle")}
-          />
-          <div className="empty-state floor-empty-state">
-            <p>{t("overview.floor.noTables")}</p>
-            {canEditMap && (
-              <button
-                type="button"
-                className="map-action-button is-primary"
-                onClick={() => void handleSeedDefault()}
-                disabled={seeding}
-              >
-                {seeding
-                  ? t("overview.floor.creating")
-                  : t("overview.floor.createDefault")}
-              </button>
-            )}
-            {seedError && (
-              <span className="floor-empty-error">{seedError}</span>
-            )}
-          </div>
-        </section>
-      </div>
+      <RemoteDataBoundary
+        state={activeMapState}
+        updatedAt={activeMapQuery.dataUpdatedAt}
+        surface="floor-map-empty"
+        onRetry={() => activeMapQuery.refetch()}
+        blockInteractionWhenStale
+      >
+        <div className="page-stack floor-operation-page">
+          <section className="panel panel-large floor-page-panel">
+            <PanelHeader
+              icon={<Map />}
+              title={t("overview.floor.emptyTitle")}
+              subtitle={t("overview.floor.emptySubtitle")}
+            />
+            <div className="empty-state floor-empty-state">
+              <p>{t("overview.floor.noTables")}</p>
+              {canEditMap && canCreateFloorMap(activeMapAuthority) ? (
+                <button
+                  type="button"
+                  className="map-action-button is-primary"
+                  onClick={() => void handleSeedDefault()}
+                  disabled={seeding}
+                >
+                  {seeding
+                    ? t("overview.floor.creating")
+                    : t("overview.floor.createDefault")}
+                </button>
+              ) : canEditMap && activeMapAuthority === "ready" ? (
+                <button
+                  type="button"
+                  className="map-action-button is-primary"
+                  onClick={() => setEditingMap(true)}
+                >
+                  {t("floor.controls.editPlan")}
+                </button>
+              ) : null}
+              {seedError && (
+                <span className="floor-empty-error">{seedError}</span>
+              )}
+            </div>
+          </section>
+        </div>
+      </RemoteDataBoundary>
     );
   }
 
@@ -113,6 +223,11 @@ export function FloorSection({
           onOpenTable={onOpenTable}
           onChangeStatus={onChangeStatus}
           onRefresh={onRefresh}
+          activeMap={activeMap}
+          activeMapAuthority={activeMapAuthority}
+          activeMapUpdatedAt={activeMapQuery.dataUpdatedAt}
+          onRetryActiveMap={() => activeMapQuery.refetch()}
+          onRemoteSourcesChange={reportChildRemoteSources}
           canEdit={canEditMap}
           defaultEditorMode
           onEditorModeChange={(nextMode) => {
@@ -138,6 +253,11 @@ export function FloorSection({
           void loadFloorMapCanvas().catch(() => undefined);
           setEnterEditorOpen(true);
         }}
+        activeMap={activeMap}
+        activeMapAuthority={activeMapAuthority}
+        activeMapUpdatedAt={activeMapQuery.dataUpdatedAt}
+        onRetryActiveMap={() => activeMapQuery.refetch()}
+        onRemoteSourcesChange={reportChildRemoteSources}
       />
       {/* Editor é experiência separada: modal próprio (sem window.confirm). */}
       {enterEditorOpen && (

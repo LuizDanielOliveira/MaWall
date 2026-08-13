@@ -28,12 +28,25 @@ import {
 } from "../../lib/api";
 import { Modal } from "../../ui/components";
 import { Skeleton } from "../../ui/components/Skeleton";
+import {
+  deriveRemoteDataState,
+  oldestRemoteUpdate,
+} from "../../lib/remote-data-state";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../remote-data/RemoteDataBoundary";
+import { RemoteDataGroup } from "../remote-data/RemoteDataGroup";
 
 type CustomersCenterProps = {
   token: string | null;
   canView: boolean;
   canManage: boolean;
   realtimeActive?: boolean;
+  onRemoteStateChange?: (
+    state: ReturnType<typeof deriveRemoteDataState>,
+    updatedAt: number,
+  ) => void;
 };
 
 type FormState = {
@@ -58,9 +71,11 @@ export function CustomersCenter({
   token,
   canView,
   canManage,
+  onRemoteStateChange,
 }: CustomersCenterProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const online = useOnlineStatus();
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -81,6 +96,14 @@ export function CustomersCenter({
   });
 
   const customers = listQuery.data ?? [];
+  const listState = deriveRemoteDataState({
+    signals: [listQuery],
+    hasData: listQuery.data !== undefined,
+    isEmpty: listQuery.data !== undefined && listQuery.data.length === 0,
+    online,
+    unavailable: !canView,
+    staleAfterMs: 5 * 60_000,
+  });
 
   useEffect(() => {
     if (customers.length === 0) return;
@@ -100,6 +123,45 @@ export function CustomersCenter({
     queryFn: () => api.customerHistory(token as string, selectedId as string),
     enabled: Boolean(token && selectedId),
   });
+  const detailState = selectedId
+    ? deriveRemoteDataState({
+        signals: [detailQuery],
+        hasData: detailQuery.data !== undefined,
+        isEmpty: false,
+        online,
+        staleAfterMs: 5 * 60_000,
+      })
+    : "ready-empty";
+  const historyState = selectedId
+    ? deriveRemoteDataState({
+        signals: [historyQuery],
+        hasData: historyQuery.data !== undefined,
+        isEmpty: false,
+        online,
+        staleAfterMs: 5 * 60_000,
+      })
+    : "ready-empty";
+  const customerSignals = [
+    listQuery,
+    ...(selectedId ? [detailQuery, historyQuery] : []),
+  ];
+  const customersHasData =
+    listQuery.data !== undefined &&
+    (!selectedId ||
+      (detailQuery.data !== undefined && historyQuery.data !== undefined));
+  const customersState = deriveRemoteDataState({
+    signals: customerSignals,
+    hasData: customersHasData,
+    isEmpty: customersHasData && customers.length === 0,
+    online,
+    unavailable: !canView,
+    staleAfterMs: 5 * 60_000,
+  });
+  const customersUpdatedAt = oldestRemoteUpdate(customerSignals);
+
+  useEffect(() => {
+    onRemoteStateChange?.(customersState, customersUpdatedAt);
+  }, [customersState, customersUpdatedAt, onRemoteStateChange]);
 
   function refreshCustomer(id?: string | null) {
     void queryClient.invalidateQueries({ queryKey: ["customers"] });
@@ -196,7 +258,14 @@ export function CustomersCenter({
   }
 
   return (
-    <div className="cust-page">
+    <RemoteDataBoundary
+      state={listState}
+      updatedAt={listQuery.dataUpdatedAt}
+      surface="customers-list"
+      onRetry={() => listQuery.refetch()}
+      blockInteractionWhenStale
+    >
+      <div className="cust-page">
       <header className="cust-head">
         <div>
           <span className="cc-kicker">
@@ -304,27 +373,52 @@ export function CustomersCenter({
         </section>
 
         <section className="cust-detail-panel">
-          {detailQuery.data ? (
-            <CustomerDetail
-              customer={detailQuery.data}
-              history={historyQuery.data}
-              canManage={canManage}
-              onEdit={() => openEdit(detailQuery.data as Customer)}
-              onAddNote={async (note, important) => {
-                await api.addCustomerNote(token as string, detailQuery.data!.id, {
-                  note,
-                  isImportant: important,
-                });
-                refreshCustomer(detailQuery.data!.id);
-              }}
-            />
-          ) : (
-            <div className="cust-empty">
-              <Users size={26} />
-              <strong>{t("customers.selectTitle")}</strong>
-              <span>{t("customers.selectHint")}</span>
-            </div>
-          )}
+          <RemoteDataGroup
+            sources={[
+              {
+                state: detailState,
+                updatedAt: detailQuery.dataUpdatedAt,
+                surface: "customer-detail",
+                onRetry: selectedId ? () => detailQuery.refetch() : undefined,
+                blockInteractionWhenStale: true,
+                enabled: Boolean(selectedId),
+              },
+              {
+                state: historyState,
+                updatedAt: historyQuery.dataUpdatedAt,
+                surface: "customer-history",
+                onRetry: selectedId ? () => historyQuery.refetch() : undefined,
+                blockInteractionWhenStale: true,
+                enabled: Boolean(selectedId),
+              },
+            ]}
+          >
+            {detailQuery.data ? (
+              <CustomerDetail
+                customer={detailQuery.data}
+                history={historyQuery.data}
+                canManage={canManage}
+                onEdit={() => openEdit(detailQuery.data as Customer)}
+                onAddNote={async (note, important) => {
+                  await api.addCustomerNote(
+                    token as string,
+                    detailQuery.data!.id,
+                    {
+                      note,
+                      isImportant: important,
+                    },
+                  );
+                  refreshCustomer(detailQuery.data!.id);
+                }}
+              />
+            ) : (
+              <div className="cust-empty">
+                <Users size={26} />
+                <strong>{t("customers.selectTitle")}</strong>
+                <span>{t("customers.selectHint")}</span>
+              </div>
+            )}
+          </RemoteDataGroup>
         </section>
       </div>
 
@@ -343,7 +437,8 @@ export function CustomersCenter({
           onSubmit={() => saveMutation.mutate(form)}
         />
       )}
-    </div>
+      </div>
+    </RemoteDataBoundary>
   );
 }
 

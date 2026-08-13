@@ -1,13 +1,13 @@
-import { lazy } from "react";
 import { api } from "../../lib/api";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 
-const ProductionBoard = lazy(() =>
+const ProductionBoard = retryableLazyComponent(() =>
   import("../../components/production/ProductionBoard").then(({ ProductionBoard }) => ({ default: ProductionBoard })),
 );
-const KitchenRankingStrip = lazy(() =>
+const KitchenRankingStrip = retryableLazyComponent(() =>
   import("../../components/production/KitchenRankingStrip").then(({ KitchenRankingStrip }) => ({ default: KitchenRankingStrip })),
 );
-const OperationalRiskBadge = lazy(() =>
+const OperationalRiskBadge = retryableLazyComponent(() =>
   import("../../components/production/OperationalRiskBadge").then(({ OperationalRiskBadge }) => ({ default: OperationalRiskBadge })),
 );
 

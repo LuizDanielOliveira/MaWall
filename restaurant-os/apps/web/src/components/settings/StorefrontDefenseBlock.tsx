@@ -6,7 +6,11 @@ import type {
   StorefrontConfig,
   StorefrontConfigInput,
 } from "../../lib/api";
-import { formatCurrency, formatDateTime } from "../../ui/formatters";
+import {
+  formatCurrency,
+  formatDateTime,
+  parseMoneyInput,
+} from "../../ui/formatters";
 
 /**
  * AF6 — OS INTERRUPTORES QUE NAO EXISTIAM.
@@ -399,10 +403,8 @@ function CapRow({
   const { t } = useTranslation();
   const base = `settings.storefront.defense.caps.${spec.key}`;
 
-  const toDisplay = (stored: number) =>
-    spec.money ? stored / 100 : Math.round(stored);
-  const toStored = (display: number) =>
-    spec.money ? Math.round(display * 100) : Math.round(display);
+  const displayValue = (stored: number) =>
+    spec.money ? formatCurrency(stored) : String(Math.round(stored));
 
   /*
    * O SERVIDOR INFORMOU ESTE TETO?
@@ -415,13 +417,13 @@ function CapRow({
    */
   const reported = Number.isFinite(value);
 
-  const [draft, setDraft] = useState(reported ? String(toDisplay(value)) : "");
+  const [draft, setDraft] = useState(reported ? displayValue(value) : "");
   const [outOfRange, setOutOfRange] = useState(false);
 
   useEffect(() => {
     setDraft(
       Number.isFinite(value)
-        ? String(spec.money ? value / 100 : Math.round(value))
+        ? displayValue(value)
         : "",
     );
     setOutOfRange(false);
@@ -439,9 +441,17 @@ function CapRow({
    * acenderia "nenhum pedido passa" no instante em que o dono apagasse o valor
    * para digitar outro.
    */
-  const parsedDraft = draft.trim() === "" ? Number.NaN : Number(draft);
-  const draftIsZero =
-    Number.isFinite(parsedDraft) && toStored(parsedDraft) === 0;
+  const parsedMoneyDraft = spec.money
+    ? parseMoneyInput(draft, { minCents: spec.min, maxCents: spec.max })
+    : null;
+  const parsedDraft = spec.money
+    ? parsedMoneyDraft?.ok
+      ? parsedMoneyDraft.cents
+      : Number.NaN
+    : draft.trim() === ""
+      ? Number.NaN
+      : Math.round(Number(draft));
+  const draftIsZero = Number.isFinite(parsedDraft) && parsedDraft === 0;
   const badge =
     draftIsZero && spec.zero !== "none"
       ? spec.zero === "stops"
@@ -452,18 +462,28 @@ function CapRow({
       : null;
 
   function commit(raw: string) {
-    const parsed = raw.trim() === "" ? Number.NaN : Number(raw);
-    if (!Number.isFinite(parsed)) {
+    if (raw.trim() === "") {
       // Campo apagado volta ao que o servidor tem. Gravar `0` porque o texto
       // ficou vazio seria transformar um backspace em decisao de negocio.
-      setDraft(reported ? String(toDisplay(value)) : "");
+      setDraft(reported ? displayValue(value) : "");
       setOutOfRange(false);
       return;
     }
-    const stored = toStored(parsed);
+    const moneyResult = spec.money
+      ? parseMoneyInput(raw, { minCents: spec.min, maxCents: spec.max })
+      : null;
+    const stored = spec.money
+      ? moneyResult?.ok
+        ? moneyResult.cents
+        : Number.NaN
+      : Math.round(Number(raw));
     if (stored < spec.min || stored > spec.max) {
       // NAO corta para o limite: cortar em silencio esconde o erro de
       // digitacao, e o dono sai achando que gravou o que digitou.
+      setOutOfRange(true);
+      return;
+    }
+    if (!Number.isFinite(stored)) {
       setOutOfRange(true);
       return;
     }
@@ -478,19 +498,21 @@ function CapRow({
           {t(`${base}.label`)}
         </label>
         <div className="sfp__number">
-          <span className="sfp__unit">{t(`${base}.unit`)}</span>
+          {!spec.money && (
+            <span className="sfp__unit">{t(`${base}.unit`)}</span>
+          )}
           <input
             id={`sfp-cap-${spec.key}`}
-            type="number"
+            type={spec.money ? "text" : "number"}
             inputMode="decimal"
             value={draft}
             step={1}
-            min={toDisplay(spec.min)}
-            max={toDisplay(spec.max)}
+            min={spec.money ? undefined : spec.min}
+            max={spec.money ? undefined : spec.max}
             disabled={disabled}
             aria-invalid={outOfRange || undefined}
             aria-describedby={`sfp-cap-${spec.key}-range`}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => setDraft(event.target.value.slice(0, 128))}
             onBlur={(event) => commit(event.target.value)}
           />
         </div>
@@ -513,7 +535,7 @@ function CapRow({
         <dt>{t("settings.storefront.defense.whenFullLabel")}</dt>
         <dd>{t(`${base}.closes`)}</dd>
         <dt>{t("settings.storefront.defense.zeroLabel")}</dt>
-        <dd>{t(`${base}.zero`)}</dd>
+        <dd>{t(`${base}.zero`, { zero: formatCurrency(0) })}</dd>
       </dl>
 
       <p

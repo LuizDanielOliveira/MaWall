@@ -126,15 +126,15 @@ test("the pause list is filtered by `end > now` and the panel derives 'paused no
   // pausa ativa, o status do parceiro ficou 102s dizendo "Loja aberta".
   assert.match(center, /function isPauseActiveNow\(/);
   assert.match(center, /merchant\.pause\.activeNow/);
-  // Data do parceiro pode faltar: formatar sem checar lanca RangeError e leva
-  // o painel inteiro junto.
+  // Data do parceiro pode faltar: o painel delega ao formatador canonico, que
+  // valida o instante e devolve travessao sem derrubar a aba.
   assert.match(
     center,
     /function formatDateTime\(value: string \| null \| undefined\)/,
   );
   assert.match(
     center,
-    /if \(!Number\.isFinite\(parsed\.getTime\(\)\)\) return "—";/,
+    /return formatBranchDateTime\(value\);/,
   );
 });
 

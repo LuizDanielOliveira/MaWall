@@ -1,4 +1,10 @@
-import { AlarmClock, BellRing, Gauge, MoonStar, ShieldHalf } from "lucide-react";
+import {
+  AlarmClock,
+  BellRing,
+  Gauge,
+  MoonStar,
+  ShieldHalf,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { InitiativeState, NudgeCategory } from "../../lib/api";
 import { Toggle } from "../../ui/components";
@@ -27,11 +33,13 @@ const SEV_CLASS: Record<string, string> = {
 export function Initiative({
   data,
   busy,
+  canManage,
   onConfig,
 }: {
   data: InitiativeState;
   busy: boolean;
-  onConfig: (patch: Partial<InitiativeState["config"]>) => void;
+  canManage: boolean;
+  onConfig?: (patch: Partial<InitiativeState["config"]>) => void;
 }) {
   const { t } = useTranslation();
   const { config, nudges } = data;
@@ -41,7 +49,7 @@ export function Initiative({
     const muted = config.mutedCategories.includes(cat)
       ? config.mutedCategories.filter((c) => c !== cat)
       : [...config.mutedCategories, cat];
-    onConfig({ mutedCategories: muted });
+    onConfig?.({ mutedCategories: muted });
   }
 
   return (
@@ -62,15 +70,18 @@ export function Initiative({
         </div>
         <Toggle
           checked={config.enabled}
-          onChange={(v) => onConfig({ enabled: v })}
-          disabled={busy}
+          onChange={(v) => onConfig?.({ enabled: v })}
+          disabled={busy || !canManage}
         />
       </div>
 
       {nudges.length > 0 ? (
         <ul className="init-list">
           {nudges.map((n) => (
-            <li key={n.id} className={`init-nudge ${SEV_CLASS[n.severity] ?? ""}`}>
+            <li
+              key={n.id}
+              className={`init-nudge ${SEV_CLASS[n.severity] ?? ""}`}
+            >
               <div className="init-nudge-top">
                 <strong>{n.title}</strong>
                 <span className="init-cat">
@@ -90,7 +101,9 @@ export function Initiative({
       )}
 
       <div className="init-gov">
-        <span className="init-gov-title">{t("brain.initiative.doNotDisturb")}</span>
+        <span className="init-gov-title">
+          {t("brain.initiative.doNotDisturb")}
+        </span>
 
         <label className="init-row">
           <span className="init-row-label">
@@ -98,8 +111,8 @@ export function Initiative({
           </span>
           <Toggle
             checked={nightQuiet}
-            onChange={(v) => onConfig({ quietHours: v ? NIGHT_QUIET : [] })}
-            disabled={busy}
+            onChange={(v) => onConfig?.({ quietHours: v ? NIGHT_QUIET : [] })}
+            disabled={busy || !canManage}
           />
         </label>
 
@@ -110,13 +123,21 @@ export function Initiative({
           <select
             className="init-select"
             value={config.minPriority}
-            disabled={busy}
-            onChange={(e) => onConfig({ minPriority: Number(e.target.value) })}
+            disabled={busy || !canManage}
+            onChange={(e) =>
+              onConfig?.({ minPriority: Number(e.target.value) })
+            }
           >
-            <option value={40}>{t("brain.initiative.priority.relevant")}</option>
-            <option value={55}>{t("brain.initiative.priority.important")}</option>
+            <option value={40}>
+              {t("brain.initiative.priority.relevant")}
+            </option>
+            <option value={55}>
+              {t("brain.initiative.priority.important")}
+            </option>
             <option value={70}>{t("brain.initiative.priority.urgent")}</option>
-            <option value={85}>{t("brain.initiative.priority.criticalOnly")}</option>
+            <option value={85}>
+              {t("brain.initiative.priority.criticalOnly")}
+            </option>
           </select>
         </label>
 
@@ -127,8 +148,8 @@ export function Initiative({
           <select
             className="init-select"
             value={config.maxPerHour}
-            disabled={busy}
-            onChange={(e) => onConfig({ maxPerHour: Number(e.target.value) })}
+            disabled={busy || !canManage}
+            onChange={(e) => onConfig?.({ maxPerHour: Number(e.target.value) })}
           >
             <option value={1}>1</option>
             <option value={2}>2</option>
@@ -138,7 +159,9 @@ export function Initiative({
         </label>
 
         <div className="init-cats">
-          <span className="init-cats-label">{t("brain.initiative.categoriesLabel")}</span>
+          <span className="init-cats-label">
+            {t("brain.initiative.categoriesLabel")}
+          </span>
           <div className="init-cats-grid">
             {CATEGORIES.map((cat) => {
               const active = !config.mutedCategories.includes(cat);
@@ -148,7 +171,7 @@ export function Initiative({
                   type="button"
                   className={`init-chip ${active ? "on" : "off"}`}
                   onClick={() => toggleCategory(cat)}
-                  disabled={busy}
+                  disabled={busy || !canManage}
                 >
                   {t(CATEGORY_KEY[cat])}
                 </button>

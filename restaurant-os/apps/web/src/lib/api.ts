@@ -1,4 +1,5 @@
 import { config } from "./config";
+import type { Regionalization } from "@restaurant-os/money-core";
 import i18n from "../i18n";
 import {
   clearPaymentIntentIdempotencyKey,
@@ -84,7 +85,8 @@ function isAuthFlowPath(path: string) {
     path.startsWith("/auth/login") ||
     path.startsWith("/auth/mfa/login/complete") ||
     path.startsWith("/auth/refresh") ||
-    path.startsWith("/auth/logout")
+    path.startsWith("/auth/logout") ||
+    path.startsWith("/auth/support/stop")
   );
 }
 
@@ -472,6 +474,16 @@ export type AuthUser = {
    */
   operationalView?: OperationalView;
   isSuperAdmin?: boolean;
+  supportSession?: {
+    id: string;
+    actorUserId: string;
+    subjectUserId: string;
+    subjectName: string;
+    subjectEmail: string;
+    ticketId: string;
+    expiresAt: string;
+    scope: "READ_ONLY";
+  };
 };
 
 /** FULL = o produto inteiro. STREET = quem vende na rua, sem salao nem mesa. */
@@ -2129,6 +2141,12 @@ export type BranchSettings = {
   accentColor: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+/** Contexto minimo, nao sensivel e autoritativo da filial autenticada. */
+export type BranchRegionalization = Regionalization & {
+  tenantId: string;
+  branchId: string;
 };
 
 export type Tenant = {
@@ -4155,17 +4173,42 @@ export type LearningArm = {
 // Degrau 3: "Pergunte ao cerebro" (chat com tool-use, read-only).
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type ChatSource = { ref: string; label: string };
+export type ChatClaim = {
+  text: string;
+  refs: string[];
+  figures: Array<{
+    ref: string;
+    path: string;
+    value: number;
+    display: string;
+    kind: "count" | "number" | "currency_minor" | "percent" | "duration";
+    unit: string | null;
+  }>;
+  entities: Array<{ ref: string; path: string; label: string }>;
+};
 export type ChatReply = {
   answer: string;
   source: "llm" | "deterministic";
   toolsUsed: string[];
   sources: ChatSource[];
+  claims: ChatClaim[];
+  uncertainty: string;
+  feedbackDecisionId: string | null;
+  conversationId: string;
+  messageId: string;
+  requestId: string;
 };
-export type ChatHistoryItem = {
+export type ChatConversationSummary = {
   id: string;
-  question: string;
-  answer: string;
-  source: "llm" | "deterministic";
+  title: string;
+  createdByUserId: string;
+  shared: boolean;
+  createdAt: string;
+  updatedAt: string;
+  preview: string;
+};
+export type ChatHistoryMessage = ChatMessage & {
+  id: string;
   createdAt: string;
 };
 
@@ -5208,6 +5251,13 @@ export const api = {
     });
   },
 
+  stopSupportSession() {
+    return apiFetch<{ success: true; supportSessionStopped: true }>(
+      "/auth/support/stop",
+      { method: "POST" },
+    );
+  },
+
   platformTenants(token: string) {
     return apiFetch<PlatformTenant[]>("/platform/tenants", { token });
   },
@@ -5388,11 +5438,27 @@ export const api = {
     );
   },
 
-  impersonate(token: string, userId: string) {
-    return apiFetch<{ user: { id: string; name: string; email: string } }>(
-      "/auth/impersonate",
-      { method: "POST", token, body: { userId } },
-    );
+  impersonate(
+    token: string,
+    body: {
+      userId: string;
+      reason: string;
+      ticketId: string;
+      consentGranted: true;
+      consentReference: string;
+    },
+  ) {
+    return apiFetch<{
+      user: { id: string; name: string; email: string };
+      supportSession: {
+        id: string;
+        actorUserId: string;
+        subjectUserId: string;
+        ticketId: string;
+        expiresAt: string;
+        scope: "READ_ONLY";
+      };
+    }>("/auth/impersonate", { method: "POST", token, body });
   },
 
   provisionTenant(
@@ -6673,17 +6739,63 @@ export const api = {
 
   assistantChat(
     token: string,
-    body: { question: string; history?: ChatMessage[] },
+    body: {
+      question: string;
+      conversationId?: string;
+      clientRequestId: string;
+    },
+    signal?: AbortSignal,
   ) {
     return apiFetch<ChatReply>("/assistant/chat", {
       method: "POST",
       token,
       body,
+      idempotencyKey: body.clientRequestId,
+      timeoutMs: 25_000,
+      signal,
     });
   },
 
   assistantChatHistory(token: string) {
-    return apiFetch<ChatHistoryItem[]>("/assistant/chat/history", { token });
+    return apiFetch<ChatConversationSummary[]>("/assistant/chat/history", {
+      token,
+    });
+  },
+
+  assistantChatMessages(token: string, conversationId: string) {
+    return apiFetch<ChatHistoryMessage[]>(
+      `/assistant/chat/conversations/${conversationId}/messages`,
+      { token },
+    );
+  },
+
+  shareAssistantChat(
+    token: string,
+    conversationId: string,
+    targetUserId: string,
+  ) {
+    return apiFetch<{ id: string; shared: true }>(
+      `/assistant/chat/conversations/${encodeURIComponent(conversationId)}/share`,
+      { method: "POST", token, body: { targetUserId } },
+    );
+  },
+
+  revokeAssistantChatShare(
+    token: string,
+    conversationId: string,
+    targetUserId: string,
+  ) {
+    return apiFetch<{ revoked: boolean }>(
+      `/assistant/chat/conversations/${encodeURIComponent(conversationId)}/share/${encodeURIComponent(targetUserId)}`,
+      { method: "DELETE", token },
+    );
+  },
+
+  cancelAssistantChat(token: string, requestId: string) {
+    return apiFetch<{ cancelled: boolean }>(
+      `/assistant/chat/requests/${requestId}`,
+      { method: "DELETE", token },
+    );
   },
 
   autopilotGovernance(token: string) {
@@ -8038,6 +8150,12 @@ export const api = {
 
   branchSettings(token: string) {
     return apiFetch<BranchSettings>("/settings/branch", { token });
+  },
+
+  branchRegionalization(token: string) {
+    return apiFetch<BranchRegionalization>("/settings/regionalization", {
+      token,
+    });
   },
 
   operationalFlags(token: string) {

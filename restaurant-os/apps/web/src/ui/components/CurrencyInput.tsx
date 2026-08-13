@@ -1,8 +1,14 @@
 import { useId, useState, type ReactNode } from "react";
-import { formatCurrency, parseMoneyToCents } from "../formatters";
+import { useTranslation } from "react-i18next";
+import {
+  MAX_MONEY_INPUT_CENTS,
+  formatCurrency,
+  moneyInputErrorKey,
+  parseMoneyInput,
+} from "../formatters";
 import { Field } from "./Input";
 
-/** Campo monetario: valor em centavos, exibicao mascarada (R$). */
+/** Campo monetario canonico; simbolo e separadores vem da filial. */
 export function CurrencyInput({
   valueCents,
   onChangeCents,
@@ -12,6 +18,9 @@ export function CurrencyInput({
   required,
   placeholder,
   disabled,
+  minCents = 0,
+  maxCents = MAX_MONEY_INPUT_CENTS,
+  allowNegative = false,
 }: {
   valueCents: number;
   onChangeCents: (cents: number) => void;
@@ -21,36 +30,54 @@ export function CurrencyInput({
   required?: boolean;
   placeholder?: string;
   disabled?: boolean;
+  minCents?: number;
+  maxCents?: number;
+  allowNegative?: boolean;
 }) {
+  const { t } = useTranslation();
   const fieldId = useId();
   // Texto editavel; so reformata ao perder o foco.
   const [draft, setDraft] = useState<string | null>(null);
   const display = draft ?? formatCurrency(valueCents);
+  const parsed =
+    draft === null
+      ? null
+      : parseMoneyInput(draft, { minCents, maxCents, allowNegative });
+  const localError =
+    parsed && !parsed.ok ? t(moneyInputErrorKey(parsed.code)) : null;
 
   return (
     <Field
       label={label}
       hint={hint}
-      error={error}
+      error={error ?? localError}
       required={required}
       htmlFor={fieldId}
     >
-      <span className={`ds-input ds-input-currency ${error ? "is-error" : ""}`}>
-        <span className="ds-input-prefix">R$</span>
+      <span
+        className={`ds-input ds-input-currency ${error || localError ? "is-error" : ""}`}
+      >
         <input
           id={fieldId}
           inputMode="decimal"
           disabled={disabled}
           placeholder={placeholder}
-          value={display.replace(/^R\$\s?/, "")}
-          onFocus={() =>
-            setDraft((valueCents / 100).toFixed(2).replace(".", ","))
-          }
+          value={display}
+          aria-invalid={Boolean(error || localError)}
+          onFocus={() => setDraft(formatCurrency(valueCents))}
           onChange={(event) => {
-            setDraft(event.target.value);
-            onChangeCents(parseMoneyToCents(event.target.value));
+            const next = event.target.value;
+            setDraft(next);
+            const result = parseMoneyInput(next, {
+              minCents,
+              maxCents,
+              allowNegative,
+            });
+            if (result.ok) onChangeCents(result.cents);
           }}
-          onBlur={() => setDraft(null)}
+          onBlur={() => {
+            if (parsed?.ok) setDraft(null);
+          }}
         />
       </span>
     </Field>

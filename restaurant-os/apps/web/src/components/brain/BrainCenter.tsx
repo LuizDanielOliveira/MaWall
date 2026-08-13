@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, type AiVerdict } from "../../lib/api";
 import "./brain-legacy.css";
-import {
-  BrainDashboard,
-  type SinapseTab,
-} from "./BrainDashboard";
-import { BrainChat } from "./BrainChat";
+import { BrainDashboard, type SinapseTab } from "./BrainDashboard";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
+
+const BrainChat = retryableLazyComponent(() =>
+  import("./BrainChat").then((module) => ({ default: module.BrainChat })),
+);
 
 /*
  * O "universo" (grafo vivo em DOM/SVG) FOI REMOVIDO em 10/08/2026, a pedido do
@@ -28,6 +29,9 @@ export function BrainCenter({
   onOpenTable,
   onOpenCash,
   openChatSignal,
+  canManageInitiative,
+  canManageAutopilot,
+  canViewBranch,
 }: {
   token: string | null;
   realtimeActive: boolean;
@@ -37,10 +41,15 @@ export function BrainCenter({
   onOpenCash?: () => void;
   /** Nonce do launcher global: muda → abre o chat da Sinapse. */
   openChatSignal?: number;
+  canManageInitiative: boolean;
+  canManageAutopilot: boolean;
+  canViewBranch: boolean;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [feedbackGiven, setFeedbackGiven] = useState<Record<string, AiVerdict>>({});
+  const [feedbackGiven, setFeedbackGiven] = useState<Record<string, AiVerdict>>(
+    {},
+  );
   const [chatOpen, setChatOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<SinapseTab>("now");
 
@@ -93,9 +102,7 @@ export function BrainCenter({
   const learningQuery = useQuery({
     queryKey: ["ai-learning"],
     queryFn: () => api.assistantLearning(token as string),
-    enabled: Boolean(
-      token && (activeTab === "memory"),
-    ),
+    enabled: Boolean(token && activeTab === "memory"),
     refetchInterval: realtimeActive ? 60_000 : 30_000,
   });
 
@@ -104,9 +111,7 @@ export function BrainCenter({
     queryKey: ["brain", "profile"],
     queryFn: () => api.brainProfile(token as string),
     enabled: Boolean(
-      token &&
-        (activeTab === "forecast" ||
-          activeTab === "memory"),
+      token && (activeTab === "forecast" || activeTab === "memory"),
     ),
     staleTime: 5 * 60_000,
   });
@@ -135,11 +140,7 @@ export function BrainCenter({
   const councilQuery = useQuery({
     queryKey: ["brain", "council"],
     queryFn: () => api.brainCouncil(token as string),
-    enabled: Boolean(
-      token &&
-        (activeTab === "now" ||
-          activeTab === "audit"),
-    ),
+    enabled: Boolean(token && (activeTab === "now" || activeTab === "audit")),
     staleTime: 60_000,
     refetchInterval: 3 * 60_000,
   });
@@ -153,29 +154,21 @@ export function BrainCenter({
   const menuQuery = useQuery({
     queryKey: ["brain", "menu"],
     queryFn: () => api.brainMenu(token as string),
-    enabled: Boolean(
-      token && (activeTab === "forecast"),
-    ),
+    enabled: Boolean(token && activeTab === "forecast"),
     staleTime: 10 * 60_000,
   });
   // Degrau 4: demanda + estoque (risco de ruptura).
   const stockQuery = useQuery({
     queryKey: ["brain", "stock"],
     queryFn: () => api.brainStock(token as string),
-    enabled: Boolean(
-      token && (activeTab === "forecast"),
-    ),
+    enabled: Boolean(token && activeTab === "forecast"),
     staleTime: 10 * 60_000,
   });
   // Resumo do dia: GET puro; geracao/LLM so ocorre por comando explicito.
   const dailyQuery = useQuery({
     queryKey: ["brain", "daily"],
     queryFn: () => api.brainDaily(token as string),
-    enabled: Boolean(
-      token &&
-        (activeTab === "now" ||
-          activeTab === "audit"),
-    ),
+    enabled: Boolean(token && (activeTab === "now" || activeTab === "audit")),
     staleTime: 15 * 60_000,
   });
   const dailyMutation = useMutation({
@@ -188,9 +181,7 @@ export function BrainCenter({
   const benchmarkQuery = useQuery({
     queryKey: ["brain", "benchmark"],
     queryFn: () => api.brainBenchmark(token as string),
-    enabled: Boolean(
-      token && (activeTab === "forecast"),
-    ),
+    enabled: Boolean(token && activeTab === "forecast"),
     staleTime: 15 * 60_000,
   });
   // Fase 9: memoria episodica (timeline + o que a IA recorda agora).
@@ -199,9 +190,7 @@ export function BrainCenter({
     queryFn: () => api.brainEpisodes(token as string),
     enabled: Boolean(
       token &&
-        (activeTab === "now" ||
-          activeTab === "memory" ||
-          activeTab === "audit"),
+      (activeTab === "now" || activeTab === "memory" || activeTab === "audit"),
     ),
     staleTime: 5 * 60_000,
     refetchInterval: realtimeActive ? 60_000 : false,
@@ -209,9 +198,7 @@ export function BrainCenter({
   const recallQuery = useQuery({
     queryKey: ["brain", "recall"],
     queryFn: () => api.brainRecall(token as string),
-    enabled: Boolean(
-      token && (activeTab === "memory"),
-    ),
+    enabled: Boolean(token && activeTab === "memory"),
     staleTime: 60_000,
     refetchInterval: 2 * 60_000,
   });
@@ -219,35 +206,33 @@ export function BrainCenter({
   const metacognitionQuery = useQuery({
     queryKey: ["brain", "metacognition"],
     queryFn: () => api.brainMetacognition(token as string),
-    enabled: Boolean(
-      token && (activeTab === "health"),
-    ),
+    enabled: Boolean(token && activeTab === "health"),
     staleTime: 5 * 60_000,
   });
   // Consolidacao: padroes observacionais recorrentes.
   const hypothesesQuery = useQuery({
     queryKey: ["brain", "hypotheses"],
     queryFn: () => api.brainHypotheses(token as string),
-    enabled: Boolean(
-      token && (activeTab === "health"),
-    ),
+    enabled: Boolean(token && activeTab === "health"),
     staleTime: 5 * 60_000,
   });
   // Fase 9 (Salto 3): iniciativa — nudges ativos + governanca "nao incomodar".
   const initiativeQuery = useQuery({
     queryKey: ["brain", "initiative"],
     queryFn: () => api.brainInitiative(token as string),
-    enabled: Boolean(
-      token &&
-        (activeTab === "now" ||
-          activeTab === "health"),
-    ),
+    enabled: Boolean(token && (activeTab === "now" || activeTab === "health")),
     refetchInterval: 60_000,
     staleTime: 30_000,
   });
   const initiativeMutation = useMutation({
-    mutationFn: (patch: Partial<NonNullable<typeof initiativeQuery.data>["config"]>) =>
-      api.setInitiativeConfig(token as string, patch),
+    mutationFn: (
+      patch: Partial<NonNullable<typeof initiativeQuery.data>["config"]>,
+    ) => {
+      if (!token || !canManageInitiative) {
+        throw new Error("Acesso restrito.");
+      }
+      return api.setInitiativeConfig(token, patch);
+    },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["brain", "initiative"] });
     },
@@ -257,9 +242,7 @@ export function BrainCenter({
     queryKey: ["brain", "learning"],
     queryFn: () => api.brainLearning(token as string),
     enabled: Boolean(
-      token &&
-        (activeTab === "memory" ||
-          activeTab === "audit"),
+      token && (activeTab === "memory" || activeTab === "audit"),
     ),
     staleTime: 5 * 60_000,
   });
@@ -268,9 +251,7 @@ export function BrainCenter({
     queryKey: ["brain", "economics"],
     queryFn: () => api.brainEconomics(token as string),
     enabled: Boolean(
-      token &&
-        (activeTab === "memory" ||
-          activeTab === "audit"),
+      token && (activeTab === "memory" || activeTab === "audit"),
     ),
     staleTime: 5 * 60_000,
   });
@@ -278,18 +259,14 @@ export function BrainCenter({
   const observedAssociationQuery = useQuery({
     queryKey: ["brain", "observed-association"],
     queryFn: () => api.brainObservedAssociation(token as string),
-    enabled: Boolean(
-      token && (activeTab === "memory"),
-    ),
+    enabled: Boolean(token && activeTab === "memory"),
     staleTime: 5 * 60_000,
   });
   // Escada de autonomia por merito: a IA sobe/desce de autonomia sozinha.
   const autonomyQuery = useQuery({
     queryKey: ["brain", "autonomy"],
     queryFn: () => api.brainAutonomy(token as string),
-    enabled: Boolean(
-      token && (activeTab === "autonomy"),
-    ),
+    enabled: Boolean(token && activeTab === "autonomy"),
     staleTime: 5 * 60_000,
   });
 
@@ -297,23 +274,25 @@ export function BrainCenter({
   const autopilotQuery = useQuery({
     queryKey: ["assistant", "autopilot"],
     queryFn: () => api.autopilotGovernance(token as string),
-    enabled: Boolean(
-      token && (activeTab === "autonomy"),
-    ),
+    enabled: Boolean(token && activeTab === "autonomy"),
     refetchInterval: 60_000,
   });
   const autopilotMutation = useMutation({
-    mutationFn: (input: { actionKey: string; enabled: boolean }) =>
-      api.setAutopilot(token as string, input),
+    mutationFn: (input: { actionKey: string; enabled: boolean }) => {
+      if (!token || !canManageAutopilot) throw new Error("Acesso restrito.");
+      return api.setAutopilot(token, input);
+    },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["assistant", "autopilot"] });
     },
   });
   const autopilotEmergencyMutation = useMutation({
-    mutationFn: (command: "stop" | "resume") =>
-      command === "stop"
-        ? api.emergencyStopAutopilot(token as string)
-        : api.resumeAutopilotAfterEmergencyStop(token as string),
+    mutationFn: (command: "stop" | "resume") => {
+      if (!token || !canManageAutopilot) throw new Error("Acesso restrito.");
+      return command === "stop"
+        ? api.emergencyStopAutopilot(token)
+        : api.resumeAutopilotAfterEmergencyStop(token);
+    },
     onSuccess: (governance) => {
       queryClient.setQueryData(["assistant", "autopilot"], governance);
     },
@@ -323,7 +302,8 @@ export function BrainCenter({
   });
 
   const applyActionMutation = useMutation({
-    mutationFn: (id: string) => api.applyAssistantRecommendation(token as string, id),
+    mutationFn: (id: string) =>
+      api.applyAssistantRecommendation(token as string, id),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["assistant"] });
       queryClient.invalidateQueries({ queryKey: ["tables"] });
@@ -332,7 +312,8 @@ export function BrainCenter({
     },
   });
   const dismissActionMutation = useMutation({
-    mutationFn: (id: string) => api.dismissAssistantRecommendation(token as string, id),
+    mutationFn: (id: string) =>
+      api.dismissAssistantRecommendation(token as string, id),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["assistant"] });
       queryClient.invalidateQueries({ queryKey: ["ai-learning"] });
@@ -343,7 +324,10 @@ export function BrainCenter({
     mutationFn: (input: { decisionLogId: string; verdict: AiVerdict }) =>
       api.assistantFeedback(token as string, input),
     onSuccess: (_data, input) => {
-      setFeedbackGiven((prev) => ({ ...prev, [input.decisionLogId]: input.verdict }));
+      setFeedbackGiven((prev) => ({
+        ...prev,
+        [input.decisionLogId]: input.verdict,
+      }));
       queryClient.invalidateQueries({ queryKey: ["assistant", "eval"] });
       queryClient.invalidateQueries({ queryKey: ["ai-learning"] });
     },
@@ -377,78 +361,91 @@ export function BrainCenter({
   return (
     <div className={`syn-with-chat${chatOpen ? " is-chat-open" : ""}`}>
       <BrainDashboard
-      activeTab={activeTab}
-      onActiveTabChange={setActiveTab}
-      token={token}
-      realtimeActive={realtimeActive}
-      brain={brain}
-      briefing={briefing}
-      learning={learning}
-      acceptanceRate={evalQuery.data?.acceptanceRate ?? null}
-      resolution={evalQuery.data?.resolution ?? null}
-      profile={profileQuery.data ?? null}
-      forecast={forecastQuery.data ?? null}
-      actionRecommendations={actionRecsQuery.data ?? []}
-      agents={agentsQuery.data ?? []}
-      council={councilQuery.data ?? null}
-      councilLoading={councilQuery.isFetching || councilMutation.isPending}
-      onDeliberate={() => councilMutation.mutate()}
-      menu={menuQuery.data ?? null}
-      stock={stockQuery.data ?? null}
-      daily={dailyQuery.data ?? null}
-      dailyLoading={dailyQuery.isFetching || dailyMutation.isPending}
-      onRefreshDaily={() => dailyMutation.mutate()}
-      benchmark={benchmarkQuery.data ?? null}
-      episodes={episodesQuery.data ?? []}
-      recall={recallQuery.data ?? []}
-      metacognition={metacognitionQuery.data ?? null}
-      hypotheses={hypothesesQuery.data ?? null}
-      initiative={initiativeQuery.data ?? null}
-      initiativeBusy={initiativeMutation.isPending}
-      onInitiativeConfig={(patch) => initiativeMutation.mutate(patch)}
-      learningArms={learningArmsQuery.data ?? []}
-      observedAssociationArms={observedAssociationQuery.data ?? []}
-      economics={economicsQuery.data ?? null}
-      autonomy={autonomyQuery.data ?? null}
-      onOpenTable={onOpenTable}
-      autopilot={autopilotQuery.data ?? null}
-      autopilotBusy={
-        autopilotMutation.isPending || autopilotEmergencyMutation.isPending
-      }
-      onToggleAutopilot={(actionKey, enabled) =>
-        autopilotMutation.mutate({ actionKey, enabled })
-      }
-      onEmergencyStopAutopilot={() =>
-        autopilotEmergencyMutation.mutate("stop")
-      }
-      onResumeAutopilot={() => autopilotEmergencyMutation.mutate("resume")}
-      autopilotError={
-        autopilotEmergencyMutation.isError
-          ? autopilotEmergencyMutation.error instanceof Error
-            ? autopilotEmergencyMutation.error.message
-            : t("brain.center.autopilotError")
-          : autopilotMutation.isError
-            ? autopilotMutation.error instanceof Error
-              ? autopilotMutation.error.message
+        activeTab={activeTab}
+        onActiveTabChange={setActiveTab}
+        token={token}
+        realtimeActive={realtimeActive}
+        canViewBranch={canViewBranch}
+        brain={brain}
+        briefing={briefing}
+        learning={learning}
+        acceptanceRate={evalQuery.data?.acceptanceRate ?? null}
+        resolution={evalQuery.data?.resolution ?? null}
+        profile={profileQuery.data ?? null}
+        forecast={forecastQuery.data ?? null}
+        actionRecommendations={actionRecsQuery.data ?? []}
+        agents={agentsQuery.data ?? []}
+        council={councilQuery.data ?? null}
+        councilLoading={councilQuery.isFetching || councilMutation.isPending}
+        onDeliberate={() => councilMutation.mutate()}
+        menu={menuQuery.data ?? null}
+        stock={stockQuery.data ?? null}
+        daily={dailyQuery.data ?? null}
+        dailyLoading={dailyQuery.isFetching || dailyMutation.isPending}
+        onRefreshDaily={() => dailyMutation.mutate()}
+        benchmark={benchmarkQuery.data ?? null}
+        episodes={episodesQuery.data ?? []}
+        recall={recallQuery.data ?? []}
+        metacognition={metacognitionQuery.data ?? null}
+        hypotheses={hypothesesQuery.data ?? null}
+        initiative={initiativeQuery.data ?? null}
+        initiativeBusy={initiativeMutation.isPending}
+        canManageInitiative={canManageInitiative}
+        onInitiativeConfig={
+          canManageInitiative
+            ? (patch) => initiativeMutation.mutate(patch)
+            : undefined
+        }
+        learningArms={learningArmsQuery.data ?? []}
+        observedAssociationArms={observedAssociationQuery.data ?? []}
+        economics={economicsQuery.data ?? null}
+        autonomy={autonomyQuery.data ?? null}
+        onOpenTable={onOpenTable}
+        autopilot={autopilotQuery.data ?? null}
+        canManageAutopilot={canManageAutopilot}
+        autopilotBusy={
+          autopilotMutation.isPending || autopilotEmergencyMutation.isPending
+        }
+        onToggleAutopilot={(actionKey, enabled) => {
+          if (canManageAutopilot) {
+            autopilotMutation.mutate({ actionKey, enabled });
+          }
+        }}
+        onEmergencyStopAutopilot={() => {
+          if (canManageAutopilot) autopilotEmergencyMutation.mutate("stop");
+        }}
+        onResumeAutopilot={() => {
+          if (canManageAutopilot) autopilotEmergencyMutation.mutate("resume");
+        }}
+        autopilotError={
+          autopilotEmergencyMutation.isError
+            ? autopilotEmergencyMutation.error instanceof Error
+              ? autopilotEmergencyMutation.error.message
               : t("brain.center.autopilotError")
+            : autopilotMutation.isError
+              ? autopilotMutation.error instanceof Error
+                ? autopilotMutation.error.message
+                : t("brain.center.autopilotError")
+              : null
+        }
+        actionBusy={
+          applyActionMutation.isPending || dismissActionMutation.isPending
+        }
+        actionError={
+          applyActionMutation.isError
+            ? applyActionMutation.error instanceof Error
+              ? applyActionMutation.error.message
+              : t("brain.center.applyError")
             : null
-      }
-      actionBusy={applyActionMutation.isPending || dismissActionMutation.isPending}
-      actionError={
-        applyActionMutation.isError
-          ? applyActionMutation.error instanceof Error
-            ? applyActionMutation.error.message
-            : t("brain.center.applyError")
-          : null
-      }
-      onApplyAction={(id) => applyActionMutation.mutate(id)}
-      onDismissAction={(id) => dismissActionMutation.mutate(id)}
-      givenVerdict={givenVerdict}
-      feedbackPending={feedbackMutation.isPending}
-      onFeedback={handleFeedback}
-      onEnterChat={() => setChatOpen((aberto) => !aberto)}
-      chatOpen={chatOpen}
-      onOpenCash={onOpenCash}
+        }
+        onApplyAction={(id) => applyActionMutation.mutate(id)}
+        onDismissAction={(id) => dismissActionMutation.mutate(id)}
+        givenVerdict={givenVerdict}
+        feedbackPending={feedbackMutation.isPending}
+        onFeedback={handleFeedback}
+        onEnterChat={() => setChatOpen((aberto) => !aberto)}
+        chatOpen={chatOpen}
+        onOpenCash={onOpenCash}
       />
 
       {/*
@@ -461,11 +458,23 @@ export function BrainCenter({
           className="syn-chat-dock"
           aria-label={t("brain.chat.dockAria", "Conversa com a Sinapse")}
         >
-          <BrainChat
-            token={token}
-            onBack={() => setChatOpen(false)}
-            onOpenTable={onOpenTable}
-          />
+          <Suspense
+            fallback={
+              <div
+                className="syn-chat-loading"
+                role="status"
+                aria-live="polite"
+              >
+                Preparando a conversa…
+              </div>
+            }
+          >
+            <BrainChat
+              token={token}
+              onBack={() => setChatOpen(false)}
+              onOpenTable={onOpenTable}
+            />
+          </Suspense>
         </aside>
       )}
     </div>

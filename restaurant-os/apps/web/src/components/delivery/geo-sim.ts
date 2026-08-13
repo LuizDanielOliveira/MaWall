@@ -1,4 +1,5 @@
 import type { DeliveryDto } from "../../lib/api";
+import { formatCurrency } from "../../ui/formatters";
 
 /**
  * Nucleo compartilhado dos DOIS motores de mapa (Leaflet e Mapbox GL):
@@ -74,7 +75,8 @@ export const STATUS_META: Record<DeliveryDto["status"], { labelKey: string; colo
 };
 
 // ---- formatadores e markup dos marcadores ----------------------------------
-export const brl = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+/** Compatibilidade de nome para os mapas; a autoridade e o Money Core. */
+export const brl = formatCurrency;
 export const km = (m: number) => (m / 1000).toFixed(1);
 export const escapeHtml = (value: string) =>
   value.replace(

@@ -14,6 +14,10 @@ import {
 } from "lucide-react";
 import { api, type Product, type ProductInput } from "../../lib/api";
 import {
+  deriveRemoteDataState,
+  oldestRemoteUpdate,
+} from "../../lib/remote-data-state";
+import {
   indexModifierGroups,
   resolveProductState,
   summarizeCatalog,
@@ -33,6 +37,8 @@ import { ProductRow } from "./ProductTable";
 import type { MenuPanelState, WorkspaceFilters } from "./menu.types";
 import { emptyFilters, filterProducts, sortProducts } from "./menu.filters";
 import { getMenuErrorMessage } from "./menu.utils";
+import { useOnlineStatus } from "../remote-data/RemoteDataBoundary";
+import { RemoteDataGroup } from "../remote-data/RemoteDataGroup";
 import "./menu-workspace.css";
 
 type Tab = "products" | "modifiers" | "production";
@@ -55,6 +61,7 @@ export function MenuCenter({
   canViewInventory,
   canManageInventory,
   realtimeActive,
+  onRemoteStateChange,
 }: {
   token: string | null;
   canView: boolean;
@@ -62,9 +69,14 @@ export function MenuCenter({
   canViewInventory: boolean;
   canManageInventory: boolean;
   realtimeActive: boolean;
+  onRemoteStateChange?: (
+    state: ReturnType<typeof deriveRemoteDataState>,
+    updatedAt: number,
+  ) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const online = useOnlineStatus();
 
   const [tab, setTab] = useState<Tab>("products");
   const [mode, setMode] = useState<Mode>("catalog");
@@ -126,6 +138,56 @@ export function MenuCenter({
     () => stationsQuery.data ?? [],
     [stationsQuery.data],
   );
+  const productsState = deriveRemoteDataState({
+    signals: [productsQuery],
+    hasData: productsQuery.data !== undefined,
+    isEmpty:
+      productsQuery.data !== undefined && productsQuery.data.length === 0,
+    online,
+    unavailable: !canView,
+  });
+  const categoriesState = deriveRemoteDataState({
+    signals: [categoriesQuery],
+    hasData: categoriesQuery.data !== undefined,
+    isEmpty:
+      categoriesQuery.data !== undefined && categoriesQuery.data.length === 0,
+    online,
+    unavailable: !canView,
+  });
+  const stationsState = deriveRemoteDataState({
+    signals: [stationsQuery],
+    hasData: stationsQuery.data !== undefined,
+    isEmpty:
+      stationsQuery.data !== undefined && stationsQuery.data.length === 0,
+    online,
+    unavailable: !canView,
+  });
+  const groupsState = deriveRemoteDataState({
+    signals: [groupsQuery],
+    hasData: groupsQuery.data !== undefined,
+    isEmpty: groupsQuery.data !== undefined && groupsQuery.data.length === 0,
+    online,
+    unavailable: !canView,
+  });
+  const menuSignals = [
+    productsQuery,
+    categoriesQuery,
+    stationsQuery,
+    groupsQuery,
+  ];
+  const menuHasData = menuSignals.every((query) => query.data !== undefined);
+  const menuState = deriveRemoteDataState({
+    signals: menuSignals,
+    hasData: menuHasData,
+    isEmpty: menuHasData && products.length === 0,
+    online,
+    unavailable: !canView,
+  });
+  const menuUpdatedAt = oldestRemoteUpdate(menuSignals);
+
+  useEffect(() => {
+    onRemoteStateChange?.(menuState, menuUpdatedAt);
+  }, [menuState, menuUpdatedAt, onRemoteStateChange]);
 
   const stationById = useMemo(
     () => new Map(stations.map((station) => [station.id, station])),
@@ -377,7 +439,39 @@ export function MenuCenter({
         : { label: t("menu.workspace.create.station"), run: () => undefined };
 
   return (
-    <section className="mw">
+    <RemoteDataGroup
+      sources={[
+        {
+          state: productsState,
+          updatedAt: productsQuery.dataUpdatedAt,
+          surface: "menu-products",
+          onRetry: () => productsQuery.refetch(),
+          blockInteractionWhenStale: true,
+        },
+        {
+          state: categoriesState,
+          updatedAt: categoriesQuery.dataUpdatedAt,
+          surface: "menu-categories",
+          onRetry: () => categoriesQuery.refetch(),
+          blockInteractionWhenStale: true,
+        },
+        {
+          state: stationsState,
+          updatedAt: stationsQuery.dataUpdatedAt,
+          surface: "menu-stations",
+          onRetry: () => stationsQuery.refetch(),
+          blockInteractionWhenStale: true,
+        },
+        {
+          state: groupsState,
+          updatedAt: groupsQuery.dataUpdatedAt,
+          surface: "menu-modifier-groups",
+          onRetry: () => groupsQuery.refetch(),
+          blockInteractionWhenStale: true,
+        },
+      ]}
+    >
+      <section className="mw">
       {/* Cabeçalho compacto: título, o que a tela faz, e o resumo em UMA linha.
           O banner de 160px que só repetia o nome do módulo saiu — ele empurrava
           o catálogo para baixo da dobra, que é o oposto do que esta tela é. */}
@@ -778,7 +872,8 @@ export function MenuCenter({
           </button>
         </div>
       )}
-    </section>
+      </section>
+    </RemoteDataGroup>
   );
 }
 

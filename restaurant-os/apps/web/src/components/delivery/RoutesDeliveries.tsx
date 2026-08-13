@@ -39,6 +39,11 @@ import {
   type PaymentMethod,
 } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import {
+  MAX_MONEY_INPUT_CENTS,
+  moneyInputErrorKey,
+  parseMoneyInput,
+} from "../../ui/formatters";
 import { CourierOperationsModal } from "./CourierOperationsModal";
 import { IfoodDriverModal } from "./IfoodDriverModal";
 import { joinNoticeLines, whatsAppNoticeHref } from "./customer-notice.js";
@@ -189,6 +194,10 @@ export function RoutesDeliveries({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const permissionsRef = useRef(permissions);
+  // Atualize durante o render: depois de uma revogacao, nem a janela entre o
+  // commit do React e o proximo effect pode conservar autoridade antiga.
+  permissionsRef.current = permissions;
   const mapRef = useRef<HTMLDivElement | null>(null);
   const mapboxMapRef = useRef<MapboxDeliveryMapHandle | null>(null);
   const mapObj = useRef<L.Map | null>(null);
@@ -270,6 +279,18 @@ export function RoutesDeliveries({
   // backend cobra 'delivery.manage' nas quatro rotas de /channel-shipping.
   // Oferecer o botao sem ela seria vender um clique que volta 403.
   const canCallIfoodDriver = permissions.includes("delivery.manage");
+  useEffect(() => {
+    if (!canDispatch) setRoutePlanningId(null);
+    if (!canDeliver) setSettlementId(null);
+    if (!canCallIfoodDriver) setIfoodDriverId(null);
+    if (!canManageCouriers && courierModal === "team") setCourierModal(null);
+  }, [
+    canCallIfoodDriver,
+    canDeliver,
+    canDispatch,
+    canManageCouriers,
+    courierModal,
+  ]);
   // Velocidade da SIMULACAO do timer (o ETA e real; aqui so aceleramos a
   // visualizacao do trajeto para dar pra assistir a moto percorrer a rua).
   const [simSpeed, setSimSpeed] = useState(1);
@@ -367,14 +388,23 @@ export function RoutesDeliveries({
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["delivery"] });
+  const requireCurrentPermission = (permission: string) => {
+    if (!permissionsRef.current.includes(permission)) {
+      throw new Error("FORBIDDEN");
+    }
+  };
   const assignMut = useMutation({
-    mutationFn: (v: { id: string; courierId: string }) =>
-      api.deliveryAssign(token as string, v.id, v.courierId),
+    mutationFn: (v: { id: string; courierId: string }) => {
+      requireCurrentPermission("delivery.assign");
+      return api.deliveryAssign(token as string, v.id, v.courierId);
+    },
     onSuccess: invalidate,
   });
   const dispatchMut = useMutation({
-    mutationFn: (value: { id: string; routeIndex: number }) =>
-      api.deliveryDispatch(token as string, value.id, value.routeIndex),
+    mutationFn: (value: { id: string; routeIndex: number }) => {
+      requireCurrentPermission("delivery.dispatch");
+      return api.deliveryDispatch(token as string, value.id, value.routeIndex);
+    },
     onSuccess: () => {
       setRoutePlanningId(null);
       void invalidate();
@@ -388,19 +418,27 @@ export function RoutesDeliveries({
         tenderedCents?: number;
         proofNote?: string;
       };
-    }) => api.deliveryDeliver(token as string, value.id, value.body),
+    }) => {
+      requireCurrentPermission("delivery.deliver");
+      return api.deliveryDeliver(token as string, value.id, value.body);
+    },
     onSuccess: () => {
       setSettlementId(null);
       void invalidate();
     },
   });
   const returnMut = useMutation({
-    mutationFn: (id: string) => api.deliveryConfirmReturn(token as string, id),
+    mutationFn: (id: string) => {
+      requireCurrentPermission("delivery.return");
+      return api.deliveryConfirmReturn(token as string, id);
+    },
     onSuccess: invalidate,
   });
   const optimizeMut = useMutation({
-    mutationFn: (courierId: string) =>
-      api.deliveryOptimize(token as string, courierId),
+    mutationFn: (courierId: string) => {
+      requireCurrentPermission("delivery.dispatch");
+      return api.deliveryOptimize(token as string, courierId);
+    },
     onSuccess: invalidate,
   });
   const busy =
@@ -1664,7 +1702,7 @@ export function RoutesDeliveries({
         {/* arrivedVersion forca re-render quando alguem chega */}
         <span hidden>{arrivedVersion}</span>
       </aside>
-      {courierModal && (
+      {courierModal && (courierModal === "summary" || canManageCouriers) && (
         <CourierOperationsModal
           token={token as string}
           initialTab={courierModal}
@@ -1673,7 +1711,7 @@ export function RoutesDeliveries({
           onClose={() => setCourierModal(null)}
         />
       )}
-      {ifoodDriverDelivery && (
+      {canCallIfoodDriver && ifoodDriverDelivery && (
         <IfoodDriverModal
           token={token as string}
           delivery={ifoodDriverDelivery}
@@ -1687,7 +1725,7 @@ export function RoutesDeliveries({
           }
         />
       )}
-      {settlementDelivery && (
+      {canDeliver && settlementDelivery && (
         <DeliverySettlementModal
           delivery={settlementDelivery}
           busy={deliverMut.isPending}
@@ -2067,17 +2105,19 @@ function DeliverySettlementModal({
 }) {
   const { t } = useTranslation();
   const [method, setMethod] = useState<PaymentMethod | "PREPAID">("CASH");
-  const [tendered, setTendered] = useState(
-    (delivery.totalCents / 100).toFixed(2).replace(".", ","),
-  );
+  const [tendered, setTendered] = useState(() => brl(delivery.totalCents));
   const [proofNote, setProofNote] = useState("");
   const dialogRef = useRef<HTMLFormElement>(null);
   useDialogLifecycle(dialogRef, onClose);
-  const tenderedCents =
-    Math.round(Number(tendered.replace(/\./g, "").replace(",", ".")) * 100) ||
-    0;
+  const tenderedResult = parseMoneyInput(tendered, {
+    minCents: 0,
+    maxCents: MAX_MONEY_INPUT_CENTS,
+  });
+  const tenderedCents = tenderedResult.ok ? tenderedResult.cents : null;
   const changeCents =
-    method === "CASH" ? Math.max(0, tenderedCents - delivery.totalCents) : 0;
+    method === "CASH" && tenderedCents !== null
+      ? Math.max(0, tenderedCents - delivery.totalCents)
+      : null;
 
   return createPortal(
     <div
@@ -2098,16 +2138,24 @@ function DeliverySettlementModal({
         onMouseDown={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault();
-          onConfirm(
-            method === "PREPAID"
-              ? { proofNote }
-              : {
-                  paymentMethod: method,
-                  tenderedCents:
-                    method === "CASH" ? tenderedCents : delivery.totalCents,
-                  proofNote,
-                },
-          );
+          if (method === "PREPAID") {
+            onConfirm({ proofNote });
+            return;
+          }
+          if (method === "CASH") {
+            if (!tenderedResult.ok) return;
+            onConfirm({
+              paymentMethod: method,
+              tenderedCents: tenderedResult.cents,
+              proofNote,
+            });
+            return;
+          }
+          onConfirm({
+            paymentMethod: method,
+            tenderedCents: delivery.totalCents,
+            proofNote,
+          });
         }}
       >
         <header>
@@ -2168,12 +2216,22 @@ function DeliverySettlementModal({
                   data-autofocus
                   inputMode="decimal"
                   value={tendered}
-                  onChange={(event) => setTendered(event.target.value)}
+                  aria-invalid={!tenderedResult.ok}
+                  onChange={(event) =>
+                    setTendered(event.target.value.slice(0, 128))
+                  }
                 />
+                {!tenderedResult.ok && (
+                  <small role="alert">
+                    {t(moneyInputErrorKey(tenderedResult.code))}
+                  </small>
+                )}
               </label>
               <div>
                 <span>{t("delivery.settlement.change")}</span>
-                <strong>{brl(changeCents)}</strong>
+                <strong>
+                  {changeCents === null ? "—" : brl(changeCents)}
+                </strong>
               </div>
             </div>
           )}
@@ -2208,7 +2266,10 @@ function DeliverySettlementModal({
           <button
             className="is-primary"
             disabled={
-              busy || (method === "CASH" && tenderedCents < delivery.totalCents)
+              busy ||
+              (method === "CASH" &&
+                (tenderedCents === null ||
+                  tenderedCents < delivery.totalCents))
             }
             type="submit"
           >

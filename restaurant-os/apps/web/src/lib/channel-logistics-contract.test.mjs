@@ -115,9 +115,7 @@ test("the pickup code renders only inside a selectable <code>, never as running 
     /<code className="channel-pickup-code">\s*\{logistics\.customerPhoneLocalizer\}\s*<\/code>/,
   );
   // E o estilo garante monospace + selecao em um clique.
-  const codeBlock = ordersCss.slice(
-    ordersCss.indexOf(".channel-pickup-code"),
-  );
+  const codeBlock = ordersCss.slice(ordersCss.indexOf(".channel-pickup-code"));
   assert.match(codeBlock, /font-family: var\(--ros-font-mono\)/);
   assert.match(codeBlock, /user-select: all/);
 });
@@ -144,7 +142,10 @@ test("the panel never calls tracking without iFood logistics, and honors the una
   // O botao tambem so existe nesse modo.
   assert.match(detailPanel, /\{logistics\.deliveredBy === "IFOOD" && \(/);
   // Confirmar entrega com codigo do cliente e da ENTREGA PROPRIA.
-  assert.match(detailPanel, /\{logistics\.deliveredBy === "MERCHANT" && \(/);
+  assert.match(
+    detailPanel,
+    /\{logistics\.deliveredBy === "MERCHANT" &&\s*canConfirmDelivery &&\s*channelCommandAuthorityKnown && \(/,
+  );
   // Os tres motivos de indisponibilidade tem texto proprio — inclusive o de
   // loja de teste, que nao mobiliza entregador fisico.
   assert.match(detailPanel, /tracking\.reason === "NOT_ALLOCATED"/);

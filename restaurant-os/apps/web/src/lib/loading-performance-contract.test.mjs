@@ -83,8 +83,13 @@ test("auth and theme view transitions own separate root snapshots", () => {
 });
 
 test("navigation warms likely chunks and unrelated routes do not wait for tables", () => {
-  assert.match(dashboard, /const sectionModuleLoaders/);
-  assert.match(dashboard, /warmSectionModule\(section\)/);
+  assert.match(dashboard, /function warmSectionModule\([\s\S]*accessContext/);
+  assert.match(
+    dashboard,
+    /!sectionAccessDecision\(section, accessContext\)\.allowed/,
+  );
+  assert.match(dashboard, /void loadSectionModule\(section, accessContext\)/);
+  assert.match(dashboard, /warmSectionModule\(section, sectionAccessContext\)/);
   assert.match(dashboard, /requestIdleCallback/);
   assert.match(dashboard, /onSectionIntent=\{handleSectionIntent\}/);
   assert.match(
@@ -94,7 +99,10 @@ test("navigation warms likely chunks and unrelated routes do not wait for tables
   assert.match(shell, /scheduleSectionIntent\(section\.id\)/);
   assert.match(shell, /onPointerLeave=\{cancelSectionIntent\}/);
   assert.match(shell, /\}, 140\)/);
-  assert.match(shell, /const CommandPalette = lazy\(loadCommandPalette\)/);
+  assert.match(
+    shell,
+    /const CommandPalette = retryableLazyComponent\(loadCommandPalette\)/,
+  );
   assert.match(shell, /loadCommandPalette\(\)\.then\(/);
   assert.match(shell, /\{paletteOpen && \(/);
   assert.doesNotMatch(shell, /<Suspense fallback=\{null\}>/);

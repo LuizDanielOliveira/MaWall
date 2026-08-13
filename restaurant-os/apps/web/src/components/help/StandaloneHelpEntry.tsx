@@ -1,9 +1,10 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useEffectiveFeatureFlags } from "../../app/feature-flags-context";
 import { useAuth } from "../../auth/auth-context";
 import type { HelpAudience } from "../../../../../packages/help-catalog/dist/index.js";
 import { enabledHelpFlags } from "./help-feature";
 import { HelpButton } from "./HelpButton";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 
 /*
  * O PAINEL CHEGA DEPOIS DO CLIQUE, e nao junto com o botao.
@@ -22,7 +23,7 @@ import { HelpButton } from "./HelpButton";
  * desenho que `OperationalDashboard` ja usava para o proprio painel; a diferenca
  * e que agora as duas portas de ajuda do produto se comportam igual.
  */
-const HelpDrawer = lazy(() =>
+const HelpDrawer = retryableLazyComponent(() =>
   import("./HelpDrawer").then((module) => ({ default: module.HelpDrawer })),
 );
 

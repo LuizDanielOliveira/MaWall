@@ -1,5 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatCurrency, formatTime as fmtTime } from "../../ui/formatters";
+import {
+  currentBranchDateKey,
+  formatCurrency,
+  formatTime as fmtTime,
+  moneyInputErrorKey,
+  parseMoneyInput,
+} from "../../ui/formatters";
 import {
   AlertTriangle,
   CalendarClock,
@@ -508,9 +514,14 @@ export function TableActionDrawer({
    */
   async function registerPayment(walletReason?: string) {
     if (!bill?.id) return;
-    const amountCents = paymentAmount.trim()
-      ? parseMoneyToCents(paymentAmount)
-      : remainingCents;
+    const parsed = paymentAmount.trim()
+      ? parseMoneyInput(paymentAmount, { minCents: 1 })
+      : null;
+    if (parsed && !parsed.ok) {
+      setMessage(t(moneyInputErrorKey(parsed.code)));
+      return;
+    }
+    const amountCents = parsed?.ok ? parsed.cents : remainingCents;
     if (amountCents <= 0) {
       setMessage(t("tableOp.payment.invalidAmount"));
       return;
@@ -569,7 +580,7 @@ export function TableActionDrawer({
   }
 
   function updatePaymentAmount(value: string) {
-    setPaymentAmount(value.replace(/[^\d,.]/g, "").slice(0, 14));
+    setPaymentAmount(value.slice(0, 128));
   }
 
   async function closeBill() {
@@ -983,9 +994,7 @@ export function TableActionDrawer({
               allowCourtesy={flags.allowCourtesy}
               onMethodChange={setPaymentMethod}
               onAmountChange={updatePaymentAmount}
-              onUseRemaining={() =>
-                setPaymentAmount(formatInputMoney(remainingCents))
-              }
+              onUseRemaining={() => setPaymentAmount(formatMoney(remainingCents))}
               onClearAmount={() => setPaymentAmount("")}
               onRegister={() => void registerPayment()}
               onResume={() => void resumeBill()}
@@ -1233,6 +1242,9 @@ function PaymentWorkspace({
   const status = bill?.status ?? "OPEN";
   const billId = bill?.id ?? null;
   const payments = bill?.payments ?? [];
+  const parsedPaymentAmount = paymentAmount
+    ? parseMoneyInput(paymentAmount, { minCents: 1 })
+    : null;
   const finalReady = status === "PAID" || status === "CLOSED";
   const paymentTitle =
     status === "PAID" || status === "CLOSED"
@@ -1353,7 +1365,15 @@ function PaymentWorkspace({
                 onChange={(event) => onAmountChange(event.target.value)}
                 placeholder={formatMoney(remainingCents)}
                 inputMode="decimal"
+                aria-invalid={Boolean(
+                  parsedPaymentAmount && !parsedPaymentAmount.ok,
+                )}
               />
+              {parsedPaymentAmount && !parsedPaymentAmount.ok && (
+                <small role="alert">
+                  {t(moneyInputErrorKey(parsedPaymentAmount.code))}
+                </small>
+              )}
             </label>
             <button type="button" disabled={busy} onClick={onRegister}>
               <CreditCard size={17} />
@@ -1550,13 +1570,6 @@ function formatMoney(cents: number) {
   return formatCurrency(cents);
 }
 
-function formatInputMoney(cents: number) {
-  return (Math.max(cents, 0) / 100).toLocaleString("pt-BR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-}
-
 /**
  * O servidor recusou por falta de caixa aberto?
  *
@@ -1603,24 +1616,10 @@ function formatElapsed(value?: string | null) {
   return minutes ? `${hours}h ${minutes}min` : `${hours}h`;
 }
 
-function parseMoneyToCents(value: string) {
-  const parsed = Number(
-    value
-      .replace(/\s/g, "")
-      .replace("R$", "")
-      .replace(/\./g, "")
-      .replace(",", ".")
-      .replace(/[^\d.]/g, ""),
-  );
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0;
-}
-
 function statusClass(status: string) {
   return `table-status-${status.toLowerCase().replaceAll("_", "-")}`;
 }
 
 function localDateString() {
-  const now = new Date();
-  const offset = now.getTimezoneOffset() * 60000;
-  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
+  return currentBranchDateKey();
 }

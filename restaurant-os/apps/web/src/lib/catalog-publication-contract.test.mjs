@@ -25,6 +25,7 @@ const read = (relativePath) =>
 const panel = read("../components/integrations/CatalogPublicationPanel.tsx");
 const center = read("../components/integrations/IntegrationCenter.tsx");
 const dashboard = read("../pages/OperationalDashboard.tsx");
+const sectionAccess = read("./section-access.js");
 const rules = read("./catalog-publication-ui.js");
 const apiClient = read("./api.ts");
 const formatters = read("../ui/formatters.ts");
@@ -128,7 +129,10 @@ function typeFieldNames(source, anchor) {
 function publicationKeys(source, label) {
   const lines = source.split(/\r?\n/);
   const start = lines.findIndex((line) => /^ {6}publication: \{$/.test(line));
-  assert.ok(start > -1, `${label} precisa ter o bloco publication indentado em integrations.center`);
+  assert.ok(
+    start > -1,
+    `${label} precisa ter o bloco publication indentado em integrations.center`,
+  );
 
   // O namespace raiz e conferido percorrendo para tras: uma chave certa no
   // bloco errado aparece crua na tela, e a indentacao e o unico sinal disso.
@@ -146,7 +150,11 @@ function publicationKeys(source, label) {
       break;
     }
   }
-  assert.equal(root, "integrations", `${label}: publication caiu fora da raiz integrations`);
+  assert.equal(
+    root,
+    "integrations",
+    `${label}: publication caiu fora da raiz integrations`,
+  );
   assert.equal(parent, "center", `${label}: publication caiu fora de center`);
 
   const stack = [];
@@ -207,7 +215,8 @@ const referenced = referencedKeys([panel, center]);
 
 /** i18next resolve o plural pelo sufixo; a chave base nao existe no catalogo. */
 const declared = (catalog, key) =>
-  catalog.has(key) || (catalog.has(`${key}_one`) && catalog.has(`${key}_other`));
+  catalog.has(key) ||
+  (catalog.has(`${key}_one`) && catalog.has(`${key}_other`));
 
 /**
  * Bloco de CSS do painel, sem comentario.
@@ -297,9 +306,9 @@ test("o vocabulario de outcome do cliente e IDENTICO ao do servidor", () => {
     const fieldAt = source.indexOf(field, anchorAt);
     assert.ok(fieldAt > -1, `nao achei ${field} depois de ${anchor}`);
     const end = source.indexOf(";", fieldAt);
-    return [
-      ...source.slice(fieldAt, end).matchAll(/['"]([A-Z_]+)['"]/g),
-    ].map((m) => m[1]);
+    return [...source.slice(fieldAt, end).matchAll(/['"]([A-Z_]+)['"]/g)].map(
+      (m) => m[1],
+    );
   };
   const client = union(apiClient, "export type CatalogPublicationOutcome", "=");
   const server = union(
@@ -327,7 +336,12 @@ test("preview, plano por item, blocker e resultado tem OS MESMOS campos dos dois
   // conjunto de campos dos dois fontes e a unica rede que pega o rename.
   const pairs = [
     ["CatalogPublicationItemPlan", apiClient, "ItemPlan", serverPlanner],
-    ["CatalogPublicationBlocker", apiClient, "PublicationBlocker", serverPlanner],
+    [
+      "CatalogPublicationBlocker",
+      apiClient,
+      "PublicationBlocker",
+      serverPlanner,
+    ],
     [
       "CatalogPublicationItemResult",
       apiClient,
@@ -374,7 +388,9 @@ test("publicar exige confirmacao valida, e quem libera e o modulo testado", () =
 
   // O gate le o estado REAL dos campos. Faltar um deles aqui e o modo de falha
   // silencioso: o botao libera antes da hora e nada na tela denuncia.
-  const gate = /const canPublish = canPublishCatalog\(\{[\s\S]*?\}\);/.exec(panel);
+  const gate = /const canPublish = canPublishCatalog\(\{[\s\S]*?\}\);/.exec(
+    panel,
+  );
   assert.ok(gate, "o painel precisa delegar a decisao a canPublishCatalog");
   for (const clause of [
     /plan: data/,
@@ -396,7 +412,10 @@ test("publicar exige confirmacao valida, e quem libera e o modulo testado", () =
   // O campo de confirmacao existe e diz QUAL id se espera; sem o placeholder o
   // operador digita o nome da loja e conclui que a tela esta quebrada.
   assert.match(panel, /placeholder=\{connection\.publicId\}/);
-  assert.match(panel, /onChange=\{\(event\) => setConfirm\(event\.target\.value\)\}/);
+  assert.match(
+    panel,
+    /onChange=\{\(event\) => setConfirm\(event\.target\.value\)\}/,
+  );
 });
 
 test("leitura nova apaga a confirmacao e os reconhecimentos", () => {
@@ -438,7 +457,11 @@ test("blockers fecham o gate e aparecem com o motivo", () => {
     "MISSING_CATEGORY",
     "REQUIRED_GROUP_WITHOUT_OPTIONS",
   ]) {
-    assert.match(panel, new RegExp(`${code}:`), `blockerKey precisa cobrir ${code}`);
+    assert.match(
+      panel,
+      new RegExp(`${code}:`),
+      `blockerKey precisa cobrir ${code}`,
+    );
   }
   // Os quatro controles que levam a publicar somem sob a mesma condicao: os
   // dois reconhecimentos, a faixa de permissao e o formulario de confirmacao.
@@ -453,7 +476,10 @@ test("blockers fecham o gate e aparecem com o motivo", () => {
   );
   // E a regra tambem vive no modulo puro: esconder o formulario nao basta se o
   // gate liberar quando alguem reintroduzir o campo em outro lugar.
-  assert.match(rules, /if \(\(detail\.blockers\?\.length \?\? 0\) > 0\) return false;/);
+  assert.match(
+    rules,
+    /if \(\(detail\.blockers\?\.length \?\? 0\) > 0\) return false;/,
+  );
 });
 
 test("complementos e foto chegam a revisao, e o aviso de foto nao veste falha", () => {
@@ -565,12 +591,20 @@ test("publicar exige autoridade de cardapio, nao so acesso a tela", () => {
   );
   assert.match(
     dashboard,
-    /canPublishMenu=\{\s*permissions\.includes\("menu\.manage"\) &&\s*permissions\.includes\("product\.view"\)\s*\}/,
+    /canPublishMenu=\{sectionAllowsAction\(\s*"integrations",\s*"catalog-publish",\s*sectionAccessContext,\s*\)\}/,
     "quem monta o centro precisa passar a permissao real de cardapio",
+  );
+  assert.match(
+    sectionAccess,
+    /action\("catalog-publish", \{\s*allOf: \["menu\.manage", "product\.view"\],\s*\}\)/,
+    "a mesma autoridade precisa morar no manifesto canonico",
   );
   assert.match(center, /canPublishMenu=\{canPublishMenu\}/);
   // Sem permissao a tela mostra a faixa que explica, em vez do formulario.
-  assert.match(panel, /!canPublishMenu && \(\s*<div className="catalog-publication__band is-locked">/);
+  assert.match(
+    panel,
+    /!canPublishMenu && \(\s*<div className="catalog-publication__band is-locked">/,
+  );
   assert.match(panel, /publication\.permissionTitle/);
   // E o gate puro tambem recusa, para o botao nunca liberar por outro caminho.
   assert.match(rules, /\|\| !allowed\) return false;/);
@@ -626,7 +660,8 @@ test("a variacao de preco e mostrada, nao so o preco final", () => {
   // sinal e direcao — em tres celulas separadas, nao em uma frase.
   for (const column of ["colPublished", "colNew", "colDelta"]) {
     assert.ok(
-      occurrences(panel, new RegExp(`publication\\.items\\.${column}`, "g")) >= 2,
+      occurrences(panel, new RegExp(`publication\\.items\\.${column}`, "g")) >=
+        2,
       `${column} precisa existir no cabecalho E como rotulo da celula no celular`,
     );
   }
@@ -635,7 +670,11 @@ test("a variacao de preco e mostrada, nao so o preco final", () => {
     /publishedCents === null\s*\?\s*t\(\s*"integrations\.center\.publication\.items\.absent",?\s*\)\s*:\s*formatCurrency\(publishedCents\)/,
     "item novo diz que nao existe la, em vez de mostrar R$ 0,00",
   );
-  assert.match(panel, /\{deltaCents > 0 \? "\+" : "-"\}/, "a variacao precisa vir assinada");
+  assert.match(
+    panel,
+    /\{deltaCents > 0 \? "\+" : "-"\}/,
+    "a variacao precisa vir assinada",
+  );
   assert.match(panel, /catalog-publication__delta is-\$\{direction\}/);
   assert.match(
     panel,
@@ -647,8 +686,14 @@ test("a variacao de preco e mostrada, nao so o preco final", () => {
   // tom mais forte: `danger-strong`, porque `danger` puro reprova AA sobre o
   // ivory do subpainel (a prova numerica vive em
   // catalog-publication-contrast.test.mjs).
-  assert.match(styles, /\.catalog-publication__delta\.is-down \{\s*color: var\(--ros-danger-strong\);/);
-  assert.match(styles, /\.catalog-publication__delta\.is-up \{\s*color: var\(--ros-warning-strong\);/);
+  assert.match(
+    styles,
+    /\.catalog-publication__delta\.is-down \{\s*color: var\(--ros-danger-strong\);/,
+  );
+  assert.match(
+    styles,
+    /\.catalog-publication__delta\.is-up \{\s*color: var\(--ros-warning-strong\);/,
+  );
 });
 
 test("a coluna de variacao nao pode sair da tela", () => {
@@ -665,8 +710,14 @@ test("a coluna de variacao nao pode sair da tela", () => {
   // No celular a tabela vira cartoes: cada celula ganha o proprio rotulo em vez
   // de depender de um cabecalho que saiu de vista.
   assert.match(cssSection, /@media \(max-width: 680px\)/);
-  assert.match(cssSection, /\.catalog-publication__table thead \{\s*display: none;/);
-  assert.match(cssSection, /\.catalog-publication__cellLabel \{\s*display: block;/);
+  assert.match(
+    cssSection,
+    /\.catalog-publication__table thead \{\s*display: none;/,
+  );
+  assert.match(
+    cssSection,
+    /\.catalog-publication__cellLabel \{\s*display: block;/,
+  );
   assert.match(panel, /className="catalog-publication__cellLabel"/);
 });
 
@@ -743,7 +794,9 @@ test("o resultado pos-publicacao nao colapsa falha em sucesso", () => {
   ]) {
     assert.match(
       panel,
-      new RegExp(`${outcome}: "integrations\\.center\\.publication\\.result\\.outcome\\.`),
+      new RegExp(
+        `${outcome}: "integrations\\.center\\.publication\\.result\\.outcome\\.`,
+      ),
       `outcomeKey precisa cobrir ${outcome}`,
     );
   }
@@ -767,23 +820,32 @@ test("falha nao veste a cor de sucesso", () => {
     cssSection,
     /li\.is-rejected \{\s*border-left-color: var\(--ros-danger\);/,
   );
-  assert.match(panel, /className=\{`is-\$\{entry\.outcome\.toLowerCase\(\)\}`\}/);
+  assert.match(
+    panel,
+    /className=\{`is-\$\{entry\.outcome\.toLowerCase\(\)\}`\}/,
+  );
 });
 
 test("nenhum texto de interface nasce dentro do componente", () => {
   // Texto escrito no JSX nunca chega ao en-US: a tela fica bilingue pela
   // metade, e a metade que sobra em portugues e justamente a que avisa risco.
-  const jsx = panel.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const jsx = panel
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
   // O no de texto pode estar na propria linha, entao a folga antes e depois
   // aceita quebra — o texto em si, nao: assim `(entry) => entry.outcome !== ...`
   // continua sendo codigo e uma frase escrita a mao continua sendo achada.
   assert.deepEqual(
-    [...jsx.matchAll(/>\s*[A-Za-zÀ-ÿ][^<>{}\n";]*\s*</g)].map((match) => match[0]),
+    [...jsx.matchAll(/>\s*[A-Za-zÀ-ÿ][^<>{}\n";]*\s*</g)].map(
+      (match) => match[0],
+    ),
     [],
     "todo no de texto precisa sair de t()",
   );
   assert.deepEqual(
-    [...jsx.matchAll(/(?:placeholder|aria-label|title|alt)="[^"]+"/g)].map((m) => m[0]),
+    [...jsx.matchAll(/(?:placeholder|aria-label|title|alt)="[^"]+"/g)].map(
+      (m) => m[0],
+    ),
     [],
     "atributo visivel tambem e texto de interface",
   );
@@ -794,7 +856,11 @@ test("nenhum texto de interface nasce dentro do componente", () => {
 });
 
 test("as chaves de publicacao existem nos DOIS catalogos, sem duplicata e sem sobra", () => {
-  assert.deepEqual(ptKeys.duplicates, [], "chave repetida no mesmo objeto quebra o typecheck (TS1117)");
+  assert.deepEqual(
+    ptKeys.duplicates,
+    [],
+    "chave repetida no mesmo objeto quebra o typecheck (TS1117)",
+  );
   assert.deepEqual(enKeys.duplicates, []);
   assert.ok(ptKeys.keys.size > 0);
 
@@ -826,9 +892,12 @@ test("as chaves de publicacao existem nos DOIS catalogos, sem duplicata e sem so
 
   // O outro sentido: texto traduzido que ninguem mostra e aviso que o operador
   // devia ter lido e nao le, ou sobra de uma chave renomeada.
-  const canonical = (key) => key.replace(/_(?:zero|one|two|few|many|other)$/, "");
+  const canonical = (key) =>
+    key.replace(/_(?:zero|one|two|few|many|other)$/, "");
   assert.deepEqual(
-    [...new Set([...ptKeys.keys].map(canonical))].filter((key) => !referenced.has(key)),
+    [...new Set([...ptKeys.keys].map(canonical))].filter(
+      (key) => !referenced.has(key),
+    ),
     [],
     "chave de publicacao que a tela nunca usa",
   );
@@ -844,7 +913,10 @@ test("rotulo com numero concorda com a contagem, nos dois idiomas", () => {
   assert.ok(plurals.length > 0, "o painel precisa de rotulos pluralizados");
 
   const missing = [];
-  for (const [label, source] of [["panel", panel], ["center", center]]) {
+  for (const [label, source] of [
+    ["panel", panel],
+    ["center", center],
+  ]) {
     for (const match of source.matchAll(
       /"integrations\.center\.publication\.([\w.]+)"/g,
     )) {
@@ -878,7 +950,8 @@ test("dinheiro so em centavos, convertido uma unica vez na exibicao", () => {
   );
 
   // Todo valor que chega a tela como dinheiro vem de uma variavel em centavos, e
-  // passa pelo formatador regionalizado — que e onde a divisao por 100 mora.
+  // passa pelo formatador regionalizado, que delega os centavos inteiros ao
+  // Money Core sem fazer uma segunda conversao de ponto flutuante.
   const money = callArguments(panel, "formatCurrency");
   assert.ok(money.length >= 5, "a revisao mostra dinheiro em varios lugares");
   assert.deepEqual(
@@ -887,8 +960,14 @@ test("dinheiro so em centavos, convertido uma unica vez na exibicao", () => {
     "formatCurrency so aceita centavos",
   );
   assert.match(formatters, /export function formatCurrency\(\s*cents: number,/);
-  assert.match(formatters, /\(cents \?\? 0\) \/ 100/);
-  for (const forbidden of [/\/\s*100/, /\*\s*100/, /toFixed/, /Intl\.NumberFormat/]) {
+  assert.match(formatters, /return formatCanonicalMoney\(cents, \{/);
+  assert.doesNotMatch(formatters, /cents\s*\/\s*100/);
+  for (const forbidden of [
+    /\/\s*100/,
+    /\*\s*100/,
+    /toFixed/,
+    /Intl\.NumberFormat/,
+  ]) {
     assert.doesNotMatch(
       panel,
       forbidden,
@@ -909,14 +988,26 @@ test("so a marca do parceiro e cor literal, e todo token existe nos dois temas",
   // texto fica ilegivel numa tela que o operador usa para decidir preco.
   const literals = [
     ...new Set(
-      [...cssSection.matchAll(/#[0-9a-fA-F]{3,8}|\brgba?\(|\bhsla?\(/g)].map((m) => m[0]),
+      [...cssSection.matchAll(/#[0-9a-fA-F]{3,8}|\brgba?\(|\bhsla?\(/g)].map(
+        (m) => m[0],
+      ),
     ),
   ];
-  assert.deepEqual(literals, ["#ea1d2c"], "so o vermelho do iFood pode ser literal");
+  assert.deepEqual(
+    literals,
+    ["#ea1d2c"],
+    "so o vermelho do iFood pode ser literal",
+  );
   // E ele so pinta trilho e borda: `#fff` sobre `#ea1d2c` da 4,45:1 e reprovaria
   // AA para texto normal.
-  for (const line of cssSection.split(/\r?\n/).filter((l) => l.includes("#ea1d2c"))) {
-    assert.match(line, /box-shadow|border/, `#ea1d2c fora de trilho/borda: ${line.trim()}`);
+  for (const line of cssSection
+    .split(/\r?\n/)
+    .filter((l) => l.includes("#ea1d2c"))) {
+    assert.match(
+      line,
+      /box-shadow|border/,
+      `#ea1d2c fora de trilho/borda: ${line.trim()}`,
+    );
   }
 
   // Token inexistente nao falha: cai no fallback e o aviso perde a cor de
@@ -926,7 +1017,9 @@ test("so a marca do parceiro e cor literal, e todo token existe nos dois temas",
   const defined = tokens + foundations;
   const dark = tokens.slice(tokens.indexOf('[data-theme="dark"]'));
   const used = [
-    ...new Set([...cssSection.matchAll(/var\((--ros-[\w-]+)/g)].map((m) => m[1])),
+    ...new Set(
+      [...cssSection.matchAll(/var\((--ros-[\w-]+)/g)].map((m) => m[1]),
+    ),
   ];
   assert.ok(used.length > 0);
   assert.deepEqual(
@@ -945,7 +1038,10 @@ test("o painel so aparece para provider que sabe receber cardapio", () => {
   // Sem o gate, um provider novo ganha o botao de publicar por herança e a falha
   // do adapter aparece DEPOIS da confirmacao — quando o operador ja acredita que
   // a loja foi reescrita.
-  assert.match(center, /providerSupportsCatalogPublication\(selected\.provider\) && \(/);
+  assert.match(
+    center,
+    /providerSupportsCatalogPublication\(selected\.provider\) && \(/,
+  );
   assert.match(rules, /new Set\(\["ifood"\]\)/);
 });
 

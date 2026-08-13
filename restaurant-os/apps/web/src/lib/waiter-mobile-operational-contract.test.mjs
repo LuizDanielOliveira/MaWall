@@ -30,6 +30,10 @@ const realtimeRouter = await read("../realtime/realtime-query-router.ts");
 const browserGate = await read(
   "../../../../scripts/check-web-browser-quality.mjs",
 );
+const browserEvidence = await read(
+  "../../../../scripts/lib/web-browser-quality-evidence.mjs",
+);
+const ciWorkflow = await read("../../../../../.github/workflows/ci.yml");
 
 function section(source, start, end) {
   const startIndex = source.search(start);
@@ -396,7 +400,14 @@ test("gate browser percorre os oito estados e os tres tamanhos mobile nos dois t
       ),
     );
   }
-  assert.match(browserGate, /requestedTheme[\s\S]*?"dark"[\s\S]*?"light"/);
+  assert.match(
+    browserEvidence,
+    /WEB_BROWSER_THEMES\s*=\s*Object\.freeze\(\["light", "dark"\]\)/,
+  );
+  assert.match(browserGate, /requestedTheme\s*=\s*options\.theme/);
+  assert.match(browserGate, /visualBaselinePaths\[requestedTheme\]/);
+  assert.match(ciWorkflow, /theme:\s*\[light, dark\]/);
+  assert.match(ciWorkflow, /--theme=\$\{\{ matrix\.theme \}\}/);
   assert.match(browserGate, /const waiterScenarios\s*=\s*\[/);
   assert.match(
     browserGate,

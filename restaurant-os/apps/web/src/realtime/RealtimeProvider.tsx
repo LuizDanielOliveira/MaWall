@@ -17,6 +17,7 @@ import {
   invalidateOperationalQueries,
   resyncOperationalQueries,
 } from "./realtime-query-router";
+import { emitAuthorizationInvalidated } from "../lib/authorization-session";
 
 export type RealtimeStatus =
   "idle" | "connecting" | "connected" | "disconnected" | "error";
@@ -195,6 +196,11 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         };
 
         const handleRealtimeError = (payload?: { message?: string }) => {
+          if (
+            /sess[a\u00e3]o (?:revogada|expirada)/i.test(payload?.message ?? "")
+          ) {
+            emitAuthorizationInvalidated();
+          }
           setStatus("error");
           setLastDisconnectReason(
             payload?.message ?? i18n.t("realtime.errors.generic"),
@@ -220,6 +226,14 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
             { event, emittedAt, data: payload?.data },
             ...eventsRef.current.slice(0, 39),
           ];
+          if (
+            event.startsWith("user.") ||
+            event.startsWith("role.") ||
+            event.startsWith("permission.") ||
+            event.startsWith("permissions.")
+          ) {
+            emitAuthorizationInvalidated();
+          }
           scheduleEventRender(emittedAt);
           scheduleInvalidation(event);
         };

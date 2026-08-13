@@ -42,14 +42,14 @@ export function OpenCashDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [amount, setAmount] = useState("0,00");
+  const [amount, setAmount] = useState(() => cashMoneyInput());
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const openingAmountCents = parseCashMoney(amount);
-    if (openingAmountCents < 0) {
+    if (openingAmountCents === null) {
       setError(t("cash.dialogs.open.errorInvalidAmount"));
       return;
     }
@@ -72,8 +72,9 @@ export function OpenCashDialog({
           {t("cash.dialogs.open.openingAmount")}
           <input
             value={amount}
-            onChange={(event) => setAmount(event.target.value)}
+            onChange={(event) => setAmount(event.target.value.slice(0, 128))}
             inputMode="decimal"
+            aria-invalid={parseCashMoney(amount) === null}
             autoFocus
           />
         </label>
@@ -125,7 +126,7 @@ export function CashMovementDialog({
   const { t } = useTranslation();
   const [type, setType] = useState<CashActionType>(initialType);
   const [direction, setDirection] = useState<"IN" | "OUT">("IN");
-  const [amount, setAmount] = useState("0,00");
+  const [amount, setAmount] = useState(() => cashMoneyInput());
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -155,7 +156,7 @@ export function CashMovementDialog({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const amountCents = parseCashMoney(amount);
-    if (amountCents <= 0) {
+    if (amountCents === null || amountCents <= 0) {
       setError(t("cash.dialogs.movement.errorAmount"));
       return;
     }
@@ -215,8 +216,9 @@ export function CashMovementDialog({
           {t("cash.dialogs.movement.amount")}
           <input
             value={amount}
-            onChange={(event) => setAmount(event.target.value)}
+            onChange={(event) => setAmount(event.target.value.slice(0, 128))}
             inputMode="decimal"
+            aria-invalid={parseCashMoney(amount) === null}
             autoFocus
           />
         </label>
@@ -292,13 +294,15 @@ export function CloseCashDialog({
   const countedCents = parseCashMoney(counted);
   const difference = useMemo(
     () =>
-      countedCents >= 0 ? countedCents - summary.cash.expectedCashCents : null,
+      countedCents === null
+        ? null
+        : countedCents - summary.cash.expectedCashCents,
     [countedCents, summary.cash.expectedCashCents],
   );
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (countedCents < 0) {
+    if (countedCents === null) {
       setError(t("cash.dialogs.close.errorCounted"));
       return;
     }
@@ -310,18 +314,26 @@ export function CloseCashDialog({
       setError(t("cash.dialogs.close.errorNoteRequired"));
       return;
     }
-    const methodConfirmations = confirmableMethods.map((method) => ({
+    const parsedMethodConfirmations = confirmableMethods.map((method) => ({
       method,
-      confirmedAmountCents: parseCashMoney(methodAmounts[method] ?? "0"),
+      confirmedAmountCents: parseCashMoney(
+        methodAmounts[method] ?? cashMoneyInput(),
+      ),
     }));
     if (
-      methodConfirmations.some(
-        (confirmation) => confirmation.confirmedAmountCents < 0,
+      parsedMethodConfirmations.some(
+        (confirmation) => confirmation.confirmedAmountCents === null,
       )
     ) {
       setError(t("cash.dialogs.close.errorMethodValues"));
       return;
     }
+    const methodConfirmations = parsedMethodConfirmations.map(
+      ({ method, confirmedAmountCents }) => ({
+        method,
+        confirmedAmountCents: confirmedAmountCents as number,
+      }),
+    );
     const saved = await onSave({
       countedCashCents: countedCents,
       note: note.trim() || undefined,
@@ -356,7 +368,8 @@ export function CloseCashDialog({
             value={counted}
             onChange={(event) => setCounted(event.target.value)}
             inputMode="decimal"
-            placeholder={t("cash.dialogs.close.countedPlaceholder")}
+            placeholder={cashMoneyInput()}
+            aria-invalid={countedCents === null}
             autoFocus
           />
         </label>
@@ -378,10 +391,12 @@ export function CloseCashDialog({
           {confirmableMethods.map((method) => {
             const systemAmount = summary.payments[method].amountCents;
             const confirmedAmount = parseCashMoney(
-              methodAmounts[method] ?? "0",
+              methodAmounts[method] ?? cashMoneyInput(),
             );
             const methodDifference =
-              confirmedAmount < 0 ? null : confirmedAmount - systemAmount;
+              confirmedAmount === null
+                ? null
+                : confirmedAmount - systemAmount;
             return (
               <div className="cash-close-method-row" key={method}>
                 <strong>{paymentMethodLabel(t, method)}</strong>
@@ -391,10 +406,11 @@ export function CloseCashDialog({
                   onChange={(event) =>
                     setMethodAmounts((current) => ({
                       ...current,
-                      [method]: event.target.value,
+                      [method]: event.target.value.slice(0, 128),
                     }))
                   }
                   inputMode="decimal"
+                  aria-invalid={confirmedAmount === null}
                   aria-label={t("cash.dialogs.close.confirmedAria", {
                     method: paymentMethodLabel(t, method),
                   })}

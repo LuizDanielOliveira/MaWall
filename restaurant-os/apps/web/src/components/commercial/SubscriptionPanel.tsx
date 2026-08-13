@@ -11,6 +11,11 @@ import {
 import { useTranslation } from "react-i18next";
 import { api, type CommercialEntitlement } from "../../lib/api";
 import { clampUsageForAria } from "../../lib/commercial-ui";
+import {
+  formatDate as formatBranchDate,
+  formatDateTime as formatBranchDateTime,
+  formatNumber,
+} from "../../ui/formatters";
 import "./commercial.css";
 
 type Props = { token: string };
@@ -196,7 +201,7 @@ export function UsageMeter({
           ? entitlement.enabled
             ? t("commercial.subscription.noLimit")
             : t("commercial.subscription.unavailable")
-          : `${used.toLocaleString("pt-BR")} / ${entitlement.limit.toLocaleString("pt-BR")}`}
+          : `${formatNumber(used)} / ${formatNumber(entitlement.limit)}`}
       </strong>
       <div
         className="usage-track"
@@ -211,8 +216,18 @@ export function UsageMeter({
         <span style={{ width: `${percentage}%` }} />
       </div>
       <footer>
-        <span>{t("commercial.subscription.consumed", { value: consumed.toLocaleString("pt-BR") })}</span>
-        {reserved > 0 && <span>{t("commercial.subscription.reserved", { value: reserved.toLocaleString("pt-BR") })}</span>}
+        <span>
+          {t("commercial.subscription.consumed", {
+            value: formatNumber(consumed),
+          })}
+        </span>
+        {reserved > 0 && (
+          <span>
+            {t("commercial.subscription.reserved", {
+              value: formatNumber(reserved),
+            })}
+          </span>
+        )}
       </footer>
     </article>
   );
@@ -246,10 +261,10 @@ function subscriptionStatus(t: Translator, value: string) {
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(new Date(value));
+  return formatBranchDate(value);
 }
 
 function formatDateTime(value: number) {
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+  return formatBranchDateTime(value);
 }
 import "../../customers.css";

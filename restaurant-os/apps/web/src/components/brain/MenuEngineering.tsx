@@ -1,7 +1,7 @@
 import { Crown, HelpCircle, Tractor, TrendingDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { MenuClass, MenuItemScore, MenuMatrix } from "../../lib/api";
-import { formatCurrency } from "../../ui/formatters";
+import { formatCurrency, formatNumber } from "../../ui/formatters";
 
 /**
  * Engenharia de cardapio (Degrau 4): a matriz de Kasavana-Smith em 4 quadrantes,
@@ -55,7 +55,8 @@ function MenuItemRow({ item }: { item: MenuItemScore }) {
         {item.hasCost && item.marginPct != null ? (
           <>
             {" · "}
-            <b>{Math.round(item.marginPct * 100)}%</b> {t("brain.menu.marginSuffix")}
+            <b>{Math.round(item.marginPct * 100)}%</b>{" "}
+            {t("brain.menu.marginSuffix")}
           </>
         ) : (
           <span className="me-item-nocost"> · {t("brain.menu.noCost")}</span>
@@ -79,8 +80,10 @@ export function MenuEngineering({ matrix }: { matrix: MenuMatrix }) {
           <span>{t("brain.menu.activeDishes")}</span>
         </div>
         <div className="me-summary-stat">
-          <strong>{matrix.totalUnits.toLocaleString("pt-BR")}</strong>
-          <span>{t("brain.menu.salesWindow", { days: matrix.windowDays })}</span>
+          <strong>{formatNumber(matrix.totalUnits)}</strong>
+          <span>
+            {t("brain.menu.salesWindow", { days: matrix.windowDays })}
+          </span>
         </div>
         <div className="me-summary-stat">
           <strong>{matrix.withCost}</strong>
@@ -119,7 +122,9 @@ export function MenuEngineering({ matrix }: { matrix: MenuMatrix }) {
                     <MenuItemRow key={item.productId} item={item} />
                   ))}
                   {items.length > 8 && (
-                    <li className="me-more">{t("brain.menu.moreDishes", { count: items.length - 8 })}</li>
+                    <li className="me-more">
+                      {t("brain.menu.moreDishes", { count: items.length - 8 })}
+                    </li>
                   )}
                 </ul>
               ) : (

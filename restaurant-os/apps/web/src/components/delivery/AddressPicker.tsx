@@ -15,6 +15,7 @@ import {
   type AddressCandidate,
   type DeliveryLocation,
 } from "../../lib/api";
+import { formatCurrency } from "../../ui/formatters";
 import { AddressMiniMap } from "./AddressMiniMap";
 
 /**
@@ -87,7 +88,10 @@ export function AddressPicker({
   // Debounce: cada tecla e uma chamada paga de geocoder. 320 ms e o intervalo
   // em que uma pessoa termina de escrever uma palavra.
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(query.trim()), DEBOUNCE_MS);
+    const timer = window.setTimeout(
+      () => setDebounced(query.trim()),
+      DEBOUNCE_MS,
+    );
     return () => window.clearTimeout(timer);
   }, [query]);
 
@@ -164,7 +168,9 @@ export function AddressPicker({
   }
 
   const imprecise =
-    value != null && !value.pinned && value.precisionMeters > IMPRECISE_ABOVE_METERS;
+    value != null &&
+    !value.pinned &&
+    value.precisionMeters > IMPRECISE_ABOVE_METERS;
 
   return (
     <div className="addr-picker">
@@ -231,26 +237,37 @@ export function AddressPicker({
                 </span>
                 <span className="addr-option-meta">
                   {candidate.distanceKm != null && (
-                    <b>{t("delivery.address.km", { value: candidate.distanceKm })}</b>
+                    <b>
+                      {t("delivery.address.km", {
+                        value: candidate.distanceKm,
+                      })}
+                    </b>
                   )}
                   <em>
                     {candidate.outOfRange
                       ? t("delivery.address.outBadge")
                       : candidate.feeCents != null
-                        ? brl(candidate.feeCents)
+                        ? formatCurrency(candidate.feeCents)
                         : "—"}
                   </em>
                 </span>
-                {selected && <span className="ros-sr-only">{t("delivery.address.selectedSr")}</span>}
+                {selected && (
+                  <span className="ros-sr-only">
+                    {t("delivery.address.selectedSr")}
+                  </span>
+                )}
               </button>
             );
           })}
 
-          {!searching && candidates.length === 0 && !emptyResult && !touched && (
-            <p className="addr-hint">
-              <Target size={12} /> {t("delivery.address.startHint")}
-            </p>
-          )}
+          {!searching &&
+            candidates.length === 0 &&
+            !emptyResult &&
+            !touched && (
+              <p className="addr-hint">
+                <Target size={12} /> {t("delivery.address.startHint")}
+              </p>
+            )}
         </div>
 
         {value && (
@@ -266,7 +283,9 @@ export function AddressPicker({
                   ? t("delivery.address.chosenDistance", {
                       km: value.distanceKm,
                       fee:
-                        value.feeCents != null ? brl(value.feeCents) : "—",
+                        value.feeCents != null
+                          ? formatCurrency(value.feeCents)
+                          : "—",
                     })
                   : t("delivery.address.chosenNoDistance")}
                 {value.pinned ? ` · ${t("delivery.address.pinned")}` : ""}
@@ -294,7 +313,6 @@ export function AddressPicker({
     </div>
   );
 }
-
 function contextLine(candidate: AddressCandidate) {
   return (
     [candidate.district, candidate.city, candidate.state]
@@ -302,10 +320,3 @@ function contextLine(candidate: AddressCandidate) {
       .join(" · ") || candidate.fullLabel
   );
 }
-
-const brl = (cents: number) =>
-  (cents / 100).toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  });
-

@@ -13,6 +13,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
+import { getActiveFormatting } from "../../ui/formatters";
 import {
   isWaiterOnly,
   prioritiesFromTables,
@@ -86,7 +87,7 @@ export function WaiterOrders() {
         (a, b) =>
           b.severity - a.severity ||
           b.waitMinutes - a.waitMinutes ||
-          a.tableCode.localeCompare(b.tableCode, "pt-BR", {
+          a.tableCode.localeCompare(b.tableCode, getActiveFormatting().locale, {
             numeric: true,
           }),
       ),

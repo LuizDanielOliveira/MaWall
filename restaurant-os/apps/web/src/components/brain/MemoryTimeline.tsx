@@ -1,6 +1,7 @@
 import { Check, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Episode, RankedEpisode } from "../../lib/api";
+import { branchWeekdayIndex, formatDate } from "../../ui/formatters";
 import type { Translator } from "./agents";
 
 /**
@@ -25,8 +26,7 @@ const WEEKDAY_KEYS = [
 ];
 
 function when(t: Translator, iso: string) {
-  const d = new Date(iso);
-  return `${d.toLocaleDateString("pt-BR")} (${t(WEEKDAY_KEYS[d.getDay()])})`;
+  return `${formatDate(iso)} (${t(WEEKDAY_KEYS[branchWeekdayIndex(iso)])})`;
 }
 
 function Outcome({ e }: { e: Episode }) {
@@ -61,12 +61,15 @@ export function MemoryTimeline({
           </span>
           {recall.map((r) => (
             <div key={r.episode.id} className="mem-recall-card">
-              <div className="mem-recall-sim">{Math.round(r.similarity * 100)}%</div>
+              <div className="mem-recall-sim">
+                {Math.round(r.similarity * 100)}%
+              </div>
               <div>
                 <strong>{r.episode.context.note}</strong>
                 <span>
                   {when(t, r.episode.at)}
-                  {r.episode.action?.title && ` · ${r.episode.action.title}`}{" "}
+                  {r.episode.action?.title &&
+                    ` · ${r.episode.action.title}`}{" "}
                   <Outcome e={r.episode} />
                 </span>
               </div>
@@ -97,11 +100,16 @@ export function MemoryTimeline({
                       : e.signature.daypart}{" "}
                     · {e.signature.riskLevel.toLowerCase()}
                   </span>
-                  {e.action?.title && <span className="mem-ep-action">{e.action.title}</span>}
+                  {e.action?.title && (
+                    <span className="mem-ep-action">{e.action.title}</span>
+                  )}
                   <Outcome e={e} />
                   {e.recalledCount > 0 && (
                     <span className="mem-ep-recalled">
-                      <Check size={11} /> {t("brain.memory.recalledTimes", { count: e.recalledCount })}
+                      <Check size={11} />{" "}
+                      {t("brain.memory.recalledTimes", {
+                        count: e.recalledCount,
+                      })}
                     </span>
                   )}
                 </div>

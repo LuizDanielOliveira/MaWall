@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, type PublicOrderTicket } from "../../lib/api";
@@ -7,6 +7,7 @@ import {
   storefrontTrackingUrl,
   whatsAppNoticeHref,
 } from "../../components/delivery/customer-notice.js";
+import { formatAge, formatCurrency } from "../../ui/formatters";
 import "./storefront-inbox.css";
 
 type Props = {
@@ -47,22 +48,11 @@ function trackingTokenOf(ticket: PublicOrderTicket): string | null {
   return (ticket as { trackingToken?: string | null }).trackingToken ?? null;
 }
 
-function money(cents: number) {
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(cents / 100);
-}
+const money = formatCurrency;
 
 /** "ha 3 min" — quanto tempo o cliente esta esperando sem saber de nada. */
 function waitingFor(iso: string) {
-  const minutes = Math.max(
-    0,
-    Math.round((Date.now() - new Date(iso).getTime()) / 60_000),
-  );
-  if (minutes < 1) return "agora";
-  if (minutes < 60) return `ha ${minutes} min`;
-  return `ha ${Math.floor(minutes / 60)} h`;
+  return formatAge(iso);
 }
 
 /**
@@ -79,6 +69,8 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
+  const reviewAuthorityRef = useRef(canReview);
+  reviewAuthorityRef.current = canReview;
 
   const { data, isLoading } = useQuery({
     queryKey: ["storefront-inbox"],
@@ -90,8 +82,10 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   });
 
   const accept = useMutation({
-    mutationFn: (ticketId: string) =>
-      api.storefront.accept(token as string, ticketId),
+    mutationFn: (ticketId: string) => {
+      if (!token || !reviewAuthorityRef.current) throw new Error("FORBIDDEN");
+      return api.storefront.accept(token, ticketId);
+    },
     onSuccess: () => {
       setFailure(null);
       void queryClient.invalidateQueries({ queryKey: ["storefront-inbox"] });
@@ -110,8 +104,10 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
   });
 
   const reject = useMutation({
-    mutationFn: (input: { ticketId: string; reason: string }) =>
-      api.storefront.reject(token as string, input.ticketId, input.reason),
+    mutationFn: (input: { ticketId: string; reason: string }) => {
+      if (!token || !reviewAuthorityRef.current) throw new Error("FORBIDDEN");
+      return api.storefront.reject(token, input.ticketId, input.reason);
+    },
     onSuccess: () => {
       setRejecting(null);
       setReason("");
@@ -120,10 +116,21 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
     },
   });
 
-  const tickets = useMemo(() => data ?? [], [data]);
+  const tickets = useMemo(
+    () => (canReview ? (data ?? []) : []),
+    [canReview, data],
+  );
+
+  useEffect(() => {
+    if (canReview) return;
+    setRejecting(null);
+    setReason("");
+    setFailure(null);
+  }, [canReview]);
 
   const submitRejection = useCallback(
     (ticketId: string) => {
+      if (!reviewAuthorityRef.current) return;
       if (reason.trim().length < 3) return;
       reject.mutate({ ticketId, reason: reason.trim() });
     },

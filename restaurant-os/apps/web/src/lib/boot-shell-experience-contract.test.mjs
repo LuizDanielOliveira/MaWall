@@ -51,7 +51,7 @@ test("application boot owns the viewport and no longer mounts the legacy spinner
     /fallback=\{<RestaurantBootScreen routePath=\{routePath\} \/>\}/,
   );
   assert.match(appSource, /phase="session"/);
-  assert.match(appSource, /phase="redirect"/);
+  assert.doesNotMatch(appSource, /phase="redirect"|isWaiterOnly/);
   assert.match(bootScreen, /position:\s*fixed/);
   assert.match(bootScreen, /height:\s*100dvh/);
   assert.match(bootScreen, /overflow:\s*hidden/);
@@ -91,10 +91,7 @@ test("rail keeps the active destination visible and exposes every route through 
     appShellSource,
     /NAV_GROUPS\.map[\s\S]+groupedSections\[group\.id\][\s\S]+moduleCard\(section\)/,
   );
-  assert.match(
-    appShellSource,
-    /dashboardSectionPath\(section\.id\)/,
-  );
+  assert.match(appShellSource, /dashboardSectionPath\(section\.id\)/);
   assert.match(railCenter, /overflow:\s*visible/);
   assert.doesNotMatch(railCenter, /overflow-y:\s*(?:auto|scroll)/);
   assert.match(
@@ -105,7 +102,10 @@ test("rail keeps the active destination visible and exposes every route through 
   // Fixados: no máximo 6, persistidos por usuário, respeitando permissões.
   assert.match(appShellSource, /const MAX_PINS = 6/);
   assert.match(appShellSource, /ros-nav-pins:\$\{storageScope\}/);
-  assert.match(appShellSource, /pins\.filter\(\(id\) => visibleIds\.has\(id\)\)/);
+  assert.match(
+    appShellSource,
+    /pins\.filter\(\(id\) => visibleIds\.has\(id\)\)/,
+  );
 });
 
 test("modules center owns initial focus and restores it without fighting route navigation", () => {

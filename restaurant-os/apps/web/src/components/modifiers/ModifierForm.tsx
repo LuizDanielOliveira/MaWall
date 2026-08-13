@@ -22,7 +22,7 @@ export function ModifierForm({
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [price, setPrice] = useState("0,00");
+  const [price, setPrice] = useState(() => moneyInputValue(0));
   const [sortOrder, setSortOrder] = useState(0);
   const [isActive, setIsActive] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -38,14 +38,14 @@ export function ModifierForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const priceCents = parseMenuMoney(price);
+    const priceResult = parseMenuMoney(price);
 
     if (!name.trim()) {
       setError(t("modifiers.optionForm.errors.nameRequired"));
       return;
     }
 
-    if (priceCents < 0) {
+    if (!priceResult.ok) {
       setError(t("modifiers.optionForm.errors.priceInvalid"));
       return;
     }
@@ -53,7 +53,7 @@ export function ModifierForm({
     const saved = await onSave({
       name: name.trim(),
       description: description.trim() || null,
-      priceCents,
+      priceCents: priceResult.cents,
       sortOrder,
       isActive,
     });
@@ -95,7 +95,9 @@ export function ModifierForm({
         <label>
           {t("modifiers.optionForm.price")}
           <input
+            inputMode="decimal"
             value={price}
+            aria-invalid={!parseMenuMoney(price).ok}
             onChange={(event) => setPrice(event.target.value)}
           />
         </label>

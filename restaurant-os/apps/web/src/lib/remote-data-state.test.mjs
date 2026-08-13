@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  aggregateRemoteDataSources,
   createRetryGate,
   deriveRemoteDataState,
   isRemoteAuthorityKnown,
@@ -217,6 +218,40 @@ test("cached data survives REST failure even when an event socket is connected",
       online: true,
     }),
     "stale-refetch",
+  );
+});
+
+test("an ordinary background fetch marks cached data as stale", () => {
+  assert.equal(
+    deriveRemoteDataState({
+      signals: [{ ...success, isFetching: true }],
+      hasData: true,
+      isEmpty: false,
+      online: true,
+    }),
+    "stale-refetch",
+  );
+});
+
+test("shell aggregation preserves the worst authority and oldest timestamp", () => {
+  assert.deepEqual(
+    aggregateRemoteDataSources([
+      { state: "ready", updatedAt: 9_000 },
+      { state: "stale-refetch", updatedAt: 4_000 },
+      { state: "ready-empty", updatedAt: 8_000 },
+    ]),
+    { state: "stale-refetch", updatedAt: 4_000 },
+  );
+  assert.equal(
+    aggregateRemoteDataSources([
+      { state: "unavailable", updatedAt: 3_000 },
+      { state: "failed", updatedAt: 7_000 },
+    ])?.state,
+    "failed",
+  );
+  assert.equal(
+    aggregateRemoteDataSources([{ state: "ready", enabled: false }]),
+    null,
   );
 });
 

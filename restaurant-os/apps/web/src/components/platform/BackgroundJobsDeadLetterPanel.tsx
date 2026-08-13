@@ -9,6 +9,10 @@ import {
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  formatDateTime as formatCanonicalDateTime,
+  parseExplicitInstant,
+} from "@restaurant-os/money-core";
+import {
   api,
   ApiError,
   type BackgroundDeadLetterResolutionPreview,
@@ -91,14 +95,16 @@ function schemaSummary(
   );
 }
 
-function dateTime(t: Translator, value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? t("platformPage.dlq.timeUnavailable")
-    : date.toLocaleString("pt-BR", {
-        dateStyle: "short",
-        timeStyle: "medium",
-      });
+function dateTime(t: Translator, locale: string, value: string): string {
+  try {
+    return formatCanonicalDateTime(
+      parseExplicitInstant(value),
+      { locale, timeZone: "UTC" },
+      { dateStyle: "short", timeStyle: "medium", timeZoneName: "short" },
+    );
+  } catch {
+    return t("platformPage.dlq.timeUnavailable");
+  }
 }
 
 function errorMessage(t: Translator, error: unknown): string {
@@ -125,7 +131,8 @@ function ResolutionPreview({
     <div className="pc-dlq-preview">
       {!preview.discardEnabled && (
         <div className="pc-dlq-error" role="alert">
-          <AlertTriangle size={15} /> {t("platformPage.dlq.preview.killSwitchOff")}
+          <AlertTriangle size={15} />{" "}
+          {t("platformPage.dlq.preview.killSwitchOff")}
         </div>
       )}
       <dl className="pc-dlq-preview-grid">
@@ -184,7 +191,7 @@ function ResolutionPreview({
 }
 
 export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<DeadLetterGroup | null>(null);
   const [category, setCategory] = useState<
@@ -322,7 +329,8 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
               <article className="pc-dlq-row" key={group.key}>
                 <div className="pc-dlq-row-main">
                   <div className="pc-dlq-job">
-                    {data?.sourceJobName ?? t("platformPage.dlq.row.invalidEnvelope")}
+                    {data?.sourceJobName ??
+                      t("platformPage.dlq.row.invalidEnvelope")}
                   </div>
                   <div className="pc-dlq-meta">
                     <span>
@@ -338,7 +346,11 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
                         : t("platformPage.dlq.row.attemptsUnknown")}
                     </span>
                     <span>
-                      {dateTime(t, data?.failedAt ?? group.primary.queuedAt)}
+                      {dateTime(
+                        t,
+                        i18n.resolvedLanguage ?? i18n.language,
+                        data?.failedAt ?? group.primary.queuedAt,
+                      )}
                     </span>
                     <span>{schemaSummary(t, group.items)}</span>
                   </div>
@@ -411,7 +423,8 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
               </div>
             ) : previewQuery.isError ? (
               <div className="pc-dlq-error" role="alert">
-                <AlertTriangle size={15} /> {errorMessage(t, previewQuery.error)}
+                <AlertTriangle size={15} />{" "}
+                {errorMessage(t, previewQuery.error)}
               </div>
             ) : previewQuery.data ? (
               <ResolutionPreview preview={previewQuery.data} />
@@ -430,7 +443,9 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
                 )
               }
             >
-              <option value="">{t("platformPage.dlq.modal.categoryPlaceholder")}</option>
+              <option value="">
+                {t("platformPage.dlq.modal.categoryPlaceholder")}
+              </option>
               {Object.entries(categoryKeys).map(([value, labelKey]) => (
                 <option value={value} key={value}>
                   {t(labelKey)}

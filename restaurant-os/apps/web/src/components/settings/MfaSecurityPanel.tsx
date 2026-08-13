@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/auth-context";
 import { ApiError, api, type MfaEnrollment } from "../../lib/api";
 import { Button, ConfirmDialog, Input } from "../../ui/components";
+import { formatDateTime } from "../../ui/formatters";
 
 function messageFrom(error: unknown, fallback: string) {
   if (error instanceof ApiError) return error.message;
@@ -21,10 +22,7 @@ function messageFrom(error: unknown, fallback: string) {
 
 function formatDate(value: string | null) {
   if (!value) return null;
-  return new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+  return formatDateTime(value);
 }
 
 function secretFromUri(uri: string) {
@@ -131,9 +129,7 @@ export function MfaSecurityPanel({ token }: { token: string }) {
       presentRecoveryCodes(result.recoveryCodes, false);
       await queryClient.invalidateQueries({ queryKey: ["auth", "mfa"] });
     } catch (regenerateError) {
-      setError(
-        messageFrom(regenerateError, t("settings.mfa.regenerateError")),
-      );
+      setError(messageFrom(regenerateError, t("settings.mfa.regenerateError")));
     } finally {
       setBusy(null);
     }

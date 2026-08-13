@@ -1,9 +1,5 @@
 .syn-center {
-  --syn-canvas: color-mix(
-    in srgb,
-    var(--ros-canvas) 94%,
-    var(--ros-surface)
-  );
+  --syn-canvas: color-mix(in srgb, var(--ros-canvas) 94%, var(--ros-surface));
   --syn-surface: color-mix(in srgb, var(--ros-surface) 96%, transparent);
   --syn-surface-raised: color-mix(
     in srgb,
@@ -641,7 +637,8 @@
   color: var(--syn-selection);
   border-color: color-mix(in srgb, var(--syn-selection) 22%, var(--syn-border));
   background: var(--syn-selection-soft);
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--syn-selection) 58%, transparent);
+  box-shadow: inset 0 -2px 0
+    color-mix(in srgb, var(--syn-selection) 58%, transparent);
 }
 
 .syn-tab-panel {
@@ -821,7 +818,11 @@
   padding: 10px 11px;
   border: 1px solid color-mix(in srgb, var(--syn-phase) 18%, var(--syn-border));
   border-radius: 12px;
-  background: linear-gradient(112deg, var(--syn-phase-soft), var(--syn-surface) 38%);
+  background: linear-gradient(
+    112deg,
+    var(--syn-phase-soft),
+    var(--syn-surface) 38%
+  );
 }
 
 .syn-event-list article > header,
@@ -1491,7 +1492,8 @@
 .syn-health-gaps {
   margin-top: 9px;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--syn-waiting) 25%, var(--syn-border));
+  border: 1px solid
+    color-mix(in srgb, var(--syn-waiting) 25%, var(--syn-border));
   border-radius: 10px;
   background: var(--syn-waiting-soft);
   font-size: 0.65rem;
@@ -1557,7 +1559,8 @@
 
 .syn-council > section {
   padding: 13px;
-  border: 1px solid color-mix(in srgb, var(--syn-inferred) 25%, var(--syn-border));
+  border: 1px solid
+    color-mix(in srgb, var(--syn-inferred) 25%, var(--syn-border));
   border-radius: 12px;
   background: var(--syn-inferred-soft);
 }
@@ -1941,6 +1944,74 @@
 .syn-chat-dock .brain-chat {
   block-size: 100%;
   min-block-size: 0;
+  container-type: inline-size;
+  container-name: sinapse-chat;
+}
+
+.syn-chat-loading {
+  display: grid;
+  min-block-size: 240px;
+  place-items: center;
+  color: var(--ros-text-muted);
+}
+
+.bchat-answer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bchat-answer-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 32px;
+  padding: 5px 9px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--radius-control);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+@container sinapse-chat (max-width: 768px) {
+  .bchat-head {
+    flex-wrap: wrap;
+  }
+
+  .bchat-title {
+    order: 3;
+    inline-size: 100%;
+  }
+}
+
+@container sinapse-chat (max-width: 480px) {
+  .bchat-head,
+  .bchat-scroll,
+  .bchat-composer {
+    padding-inline: 12px;
+  }
+
+  .bchat-turn {
+    max-inline-size: 94%;
+  }
+}
+
+@container sinapse-chat (max-width: 400px) {
+  .bchat-title-icon,
+  .bchat-agents {
+    display: none;
+  }
+
+  .bchat-title strong,
+  .bchat-title span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
 }
 
 @keyframes syn-chat-slide-in {

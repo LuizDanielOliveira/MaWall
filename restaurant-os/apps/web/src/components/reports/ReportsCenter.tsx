@@ -48,13 +48,26 @@ import {
   type ImpactCockpit as ImpactCockpitData,
   type ReportRange,
 } from "../../lib/api";
+import {
+  deriveRemoteDataState,
+  isRemoteAuthorityKnown,
+  type RemoteDataState,
+} from "../../lib/remote-data-state";
 import { dashboardReportPath, parseDashboardRoute } from "../../lib/dashboard-route";
 import { csvRow, impactMetricRows } from "../../lib/impact-cockpit";
 import { ImpactCockpit } from "../impact/ImpactCockpit";
 import { PrintButton } from "../documents/PrintButton";
-import { Skeleton } from "../../ui/components";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../remote-data/RemoteDataBoundary";
 
-type Props = { token: string | null; canView: boolean; canExport: boolean };
+type Props = {
+  token: string | null;
+  canView: boolean;
+  canExport: boolean;
+  onRemoteStateChange?: (state: RemoteDataState, updatedAt: number) => void;
+};
 
 /** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
 type Translator = (key: string, options?: Record<string, unknown>) => string;
@@ -106,7 +119,12 @@ const LIVE_REFRESH_MS = 45_000;
 /** O relogio que faz "hoje" virar de dia sozinho, sem recarregar a pagina. */
 const DAY_TICK_MS = 60_000;
 
-export function ReportsCenter({ token, canView, canExport }: Props) {
+export function ReportsCenter({
+  token,
+  canView,
+  canExport,
+  onRemoteStateChange,
+}: Props) {
   // Alias para nao colidir com a variavel `t` do map de abas abaixo.
   const { t: translate } = useTranslation();
   const [tab, setTab] = useState<Tab>(initialTabFromLocation);
@@ -118,6 +136,7 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
   const [live, setLive] = useState(true);
   const [printing, setPrinting] = useState(false);
   const queryClient = useQueryClient();
+  const online = useOnlineStatus();
   // Muda de valor quando o DIA vira. Sem isto, uma tela aberta desde ontem
   // continuaria mostrando "hoje" com a data de ontem — silenciosamente, que e
   // como um relatorio erra sem ninguem perceber.
@@ -163,6 +182,19 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey?.[1] === tab ? previous : undefined,
   });
+  const reportState = deriveRemoteDataState({
+    signals: [query],
+    hasData: query.data !== undefined,
+    isEmpty: query.isSuccess && query.data == null,
+    online,
+    unavailable: !canView,
+    staleAfterMs: 5 * 60_000,
+  });
+  const reportAuthorityKnown = isRemoteAuthorityKnown(reportState);
+
+  useEffect(() => {
+    onRemoteStateChange?.(reportState, query.dataUpdatedAt);
+  }, [onRemoteStateChange, query.dataUpdatedAt, reportState]);
 
   useEffect(() => {
     const syncTab = () => setTab(initialTabFromLocation());
@@ -205,6 +237,7 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
    * um esqueleto de carregamento seria pior que nao imprimir.
    */
   async function printFullReport() {
+    if (!reportAuthorityKnown) return;
     setPrinting(true);
     try {
       if (tab !== "full") selectTab("full");
@@ -321,8 +354,11 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
           {canExport && (
             <button
               className="cust-ghost"
-              onClick={() => exportCsv(translate, tab, query.data)}
-              disabled={!query.data}
+              onClick={() => {
+                if (!reportAuthorityKnown) return;
+                exportCsv(translate, tab, query.data);
+              }}
+              disabled={!query.data || !reportAuthorityKnown}
             >
               <Download size={14} /> CSV
             </button>
@@ -330,7 +366,7 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
           <button
             className="cust-ghost"
             onClick={() => void printFullReport()}
-            disabled={printing}
+            disabled={printing || !reportAuthorityKnown}
           >
             <Printer size={14} />{" "}
             {printing
@@ -343,6 +379,7 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
             permission="document.print_report"
             label={translate("reports.dailyReport")}
             icon={<FileText size={14} />}
+            enabled={reportAuthorityKnown}
           />
         </div>
       </div>
@@ -387,37 +424,18 @@ export function ReportsCenter({ token, canView, canExport }: Props) {
         role="tabpanel"
         aria-labelledby={`report-tab-${tab}`}
         aria-live="polite"
-        aria-busy={query.isLoading}
+        aria-busy={query.isFetching}
       >
-        {query.isLoading ? (
-          <div role="status">
-            <span className="ros-sr-only">{translate("reports.loading")}</span>
-            <div aria-hidden="true" style={{ display: "grid", gap: 14 }}>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-                  gap: 12,
-                }}
-              >
-                {[0, 1, 2, 3].map((index) => (
-                  <Skeleton key={index} height={84} radius={14} />
-                ))}
-              </div>
-              <Skeleton height={240} radius={14} />
-              <Skeleton height={140} radius={14} />
-            </div>
-          </div>
-        ) : query.isError ? (
-          <div className="cust-form-error" role="alert">
-            {translate("reports.loadError")}
-            <button className="cust-ghost" onClick={() => query.refetch()}>
-              {translate("reports.retry")}
-            </button>
-          </div>
-        ) : (
+        <RemoteDataBoundary
+          state={reportState}
+          updatedAt={query.dataUpdatedAt}
+          surface="reports"
+          onRetry={() => query.refetch()}
+          blockInteractionWhenStale
+          empty={<Empty />}
+        >
           <ReportContent tab={tab} data={query.data} token={token} />
-        )}
+        </RemoteDataBoundary>
       </div>
     </div>
   );

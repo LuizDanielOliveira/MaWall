@@ -142,13 +142,22 @@ test("o CI procura o Firefox de proposito, antes do agregador", async () => {
       "sem ele, 'runner sem Firefox' volta a falhar dentro do gate de qualidade",
   );
 
-  const qualityIndex = workflow.indexOf("run: pnpm check:web:quality");
-  assert.ok(qualityIndex > 0, "passo `pnpm check:web:quality` nao encontrado");
+  const qualityIndex = workflow.indexOf(
+    "Enforce non-sharded frontend quality gates",
+  );
+  assert.ok(
+    qualityIndex > 0,
+    "passo dos gates frontend nao fragmentados nao encontrado",
+  );
   assert.ok(
     provisionIndex < qualityIndex,
     "o passo de provisionamento precisa vir ANTES do agregador — depois, ele nao provisiona nada",
   );
   assert.match(workflow.slice(provisionIndex, qualityIndex), /FIREFOX_BIN=/);
+  assert.match(
+    workflow.slice(qualityIndex, qualityIndex + 500),
+    /node \.\/scripts\/check-web-quality\.mjs[\s\S]*--only=[^\n]*firefox/,
+  );
 });
 
 /**

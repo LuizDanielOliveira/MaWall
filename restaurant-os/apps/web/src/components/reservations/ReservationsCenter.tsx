@@ -23,7 +23,15 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { formatTime as fmtTime } from "../../ui/formatters";
+import {
+  addCalendarDays,
+  branchDateInputValue,
+  branchLocalDateTimeToInstant,
+  branchTimeInputValue,
+  currentBranchDateKey,
+  formatDateTime as fmtDateTime,
+  formatTime as fmtTime,
+} from "../../ui/formatters";
 import { Modal } from "../../ui/components";
 import { Skeleton } from "../../ui/components/Skeleton";
 import {
@@ -37,21 +45,36 @@ import {
   type WaitlistEntry,
   type WaitlistStatus,
 } from "../../lib/api";
+import {
+  deriveRemoteDataState,
+  isRemoteAuthorityKnown,
+  oldestRemoteUpdate,
+} from "../../lib/remote-data-state";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../remote-data/RemoteDataBoundary";
+import { RemoteDataGroup } from "../remote-data/RemoteDataGroup";
 import "../../customers.css";
 
 type Props = {
   token: string | null;
-  canManage: boolean;
+  canManageReservations: boolean;
+  canManageWaitlist: boolean;
+  canViewTables: boolean;
   realtimeActive?: boolean;
   focusedEntity?: OperationalAlertTarget | null;
+  onRemoteStateChange?: (
+    state: ReturnType<typeof deriveRemoteDataState>,
+    updatedAt: number,
+  ) => void;
 };
 
 type Tab = "reservations" | "waitlist";
 type ReservationFilter = "ALL" | ReservationStatus;
 type WaitlistFilter = "ACTIVE" | "ALL" | WaitlistStatus;
 type Selection =
-  | { kind: "reservation"; id: string }
-  | { kind: "waitlist"; id: string };
+  { kind: "reservation"; id: string } | { kind: "waitlist"; id: string };
 type Dialog =
   | { kind: "new-reservation" }
   | { kind: "edit-reservation"; reservation: Reservation }
@@ -75,13 +98,14 @@ const reservationStatus: Record<
   NO_SHOW: { label: "No-show", tone: "danger" },
 };
 
-const waitlistStatus: Record<WaitlistStatus, { label: string; tone: string }> = {
-  WAITING: { label: "Aguardando", tone: "amber" },
-  CALLED: { label: "Chamado", tone: "info" },
-  SEATED: { label: "Sentado", tone: "success" },
-  CANCELLED: { label: "Cancelado", tone: "muted" },
-  EXPIRED: { label: "No-show", tone: "danger" },
-};
+const waitlistStatus: Record<WaitlistStatus, { label: string; tone: string }> =
+  {
+    WAITING: { label: "Aguardando", tone: "amber" },
+    CALLED: { label: "Chamado", tone: "info" },
+    SEATED: { label: "Sentado", tone: "success" },
+    CANCELLED: { label: "Cancelado", tone: "muted" },
+    EXPIRED: { label: "No-show", tone: "danger" },
+  };
 
 const RESERVATION_ACTIVE_STATUSES: ReservationStatus[] = [
   "PENDING",
@@ -91,12 +115,18 @@ const WAITLIST_ACTIVE_STATUSES: WaitlistStatus[] = ["WAITING", "CALLED"];
 
 export function ReservationsCenter({
   token,
-  canManage,
+  canManageReservations,
+  canManageWaitlist,
+  canViewTables,
   realtimeActive = false,
   focusedEntity,
+  onRemoteStateChange,
 }: Props) {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>("reservations");
+  const online = useOnlineStatus();
+  const [tab, setTab] = useState<Tab>(() =>
+    canManageReservations ? "reservations" : "waitlist",
+  );
   const [date, setDate] = useState(todayLocal);
   const [search, setSearch] = useState("");
   const [reservationFilter, setReservationFilter] =
@@ -110,33 +140,28 @@ export function ReservationsCenter({
   const reservationsQuery = useQuery({
     queryKey: ["reservations", date],
     queryFn: () => api.reservations(token as string, { date }),
-    enabled: Boolean(token),
+    enabled: Boolean(token && canManageReservations),
     refetchInterval: realtimeActive ? false : 5_000,
   });
 
   const waitlistQuery = useQuery({
     queryKey: ["waitlist", date],
     queryFn: () => api.waitlist(token as string, { date }),
-    enabled: Boolean(token),
+    enabled: Boolean(token && canManageWaitlist),
     refetchInterval: realtimeActive ? false : 5_000,
   });
 
   const tablesQuery = useQuery({
     queryKey: ["tables"],
     queryFn: () => api.tables(token as string),
-    enabled: Boolean(token),
+    enabled: Boolean(token && canViewTables),
     refetchInterval: realtimeActive ? false : 8_000,
   });
 
   const reservationAction = useMutation({
-    mutationFn: ({
-      id,
-      kind,
-    }: {
-      id: string;
-      kind: ReservationActionKind;
-    }) => {
+    mutationFn: ({ id, kind }: { id: string; kind: ReservationActionKind }) => {
       if (!token) throw new Error("Sessao expirada.");
+      if (!canManageReservations) throw new Error("Acesso restrito.");
       if (kind === "confirm") return api.confirmReservation(token, id);
       if (kind === "cancel") return api.cancelReservation(token, id);
       return api.noShowReservation(token, id);
@@ -151,6 +176,7 @@ export function ReservationsCenter({
   const waitlistAction = useMutation({
     mutationFn: ({ id, kind }: { id: string; kind: WaitlistActionKind }) => {
       if (!token) throw new Error("Sessao expirada.");
+      if (!canManageWaitlist) throw new Error("Acesso restrito.");
       if (kind === "call") return api.callWaitlist(token, id);
       if (kind === "cancel") return api.cancelWaitlist(token, id);
       return api.noShowWaitlist(token, id);
@@ -180,13 +206,94 @@ export function ReservationsCenter({
     window.setTimeout(() => setBanner(null), 4_000);
   }
 
-  const reservations = reservationsQuery.data ?? [];
-  const waitlist = waitlistQuery.data ?? [];
-  const tables = tablesQuery.data ?? [];
+  // Desligar uma query interrompe rede, mas nao apaga o cache. Mascare tambem
+  // os dados para uma revogacao em sessao nao deixar KPIs/detalhes antigos.
+  const reservations = canManageReservations
+    ? (reservationsQuery.data ?? [])
+    : [];
+  const waitlist = canManageWaitlist ? (waitlistQuery.data ?? []) : [];
+  const tables = canViewTables ? (tablesQuery.data ?? []) : [];
+  const reservationsState = canManageReservations
+    ? deriveRemoteDataState({
+        signals: [reservationsQuery],
+        hasData: reservationsQuery.data !== undefined,
+        isEmpty:
+          reservationsQuery.data !== undefined &&
+          reservationsQuery.data.length === 0,
+        online,
+        staleAfterMs: 2 * 60_000,
+      })
+    : "ready";
+  const waitlistState = canManageWaitlist
+    ? deriveRemoteDataState({
+        signals: [waitlistQuery],
+        hasData: waitlistQuery.data !== undefined,
+        isEmpty:
+          waitlistQuery.data !== undefined && waitlistQuery.data.length === 0,
+        online,
+        staleAfterMs: 60_000,
+      })
+    : "ready";
+  const tablesState = canViewTables
+    ? deriveRemoteDataState({
+        signals: [tablesQuery],
+        hasData: tablesQuery.data !== undefined,
+        isEmpty: tablesQuery.data !== undefined && tablesQuery.data.length === 0,
+        online,
+        staleAfterMs: 60_000,
+      })
+    : "ready";
+  const reservationRemoteSignals = [
+    ...(canManageReservations ? [reservationsQuery] : []),
+    ...(canManageWaitlist ? [waitlistQuery] : []),
+    ...(canViewTables ? [tablesQuery] : []),
+  ];
+  const reservationsHasData =
+    (!canManageReservations || reservationsQuery.data !== undefined) &&
+    (!canManageWaitlist || waitlistQuery.data !== undefined) &&
+    (!canViewTables || tablesQuery.data !== undefined);
+  const reservationsRemoteState = deriveRemoteDataState({
+    signals: reservationRemoteSignals,
+    hasData: reservationsHasData,
+    isEmpty:
+      reservationsHasData && reservations.length === 0 && waitlist.length === 0,
+    online,
+    unavailable: reservationRemoteSignals.length === 0,
+    staleAfterMs: 60_000,
+  });
+  const reservationsUpdatedAt = oldestRemoteUpdate(reservationRemoteSignals);
+
+  useEffect(() => {
+    onRemoteStateChange?.(reservationsRemoteState, reservationsUpdatedAt);
+  }, [
+    onRemoteStateChange,
+    reservationsRemoteState,
+    reservationsUpdatedAt,
+  ]);
+
+  useEffect(() => {
+    if (tab === "reservations" && !canManageReservations && canManageWaitlist) {
+      setTab("waitlist");
+    } else if (
+      tab === "waitlist" &&
+      !canManageWaitlist &&
+      canManageReservations
+    ) {
+      setTab("reservations");
+    }
+    setDialog(null);
+    setSelection(null);
+  }, [canManageReservations, canManageWaitlist, tab]);
 
   useEffect(() => {
     if (!focusedEntity?.entityId) return;
     const isWaitlist = focusedEntity.entity === "WaitlistEntry";
+    if (
+      (isWaitlist && !canManageWaitlist) ||
+      (!isWaitlist && !canManageReservations)
+    ) {
+      return;
+    }
     setTab(isWaitlist ? "waitlist" : "reservations");
     setSelection({
       kind: isWaitlist ? "waitlist" : "reservation",
@@ -201,7 +308,13 @@ export function ReservationsCenter({
         ?.scrollIntoView({ behavior: "smooth", block: "center" });
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [focusedEntity, reservations, waitlist]);
+  }, [
+    canManageReservations,
+    canManageWaitlist,
+    focusedEntity,
+    reservations,
+    waitlist,
+  ]);
 
   const tableMetrics = useMemo(() => getTableMetrics(tables), [tables]);
   const resMetrics = useMemo(
@@ -236,11 +349,12 @@ export function ReservationsCenter({
 
   const selectedReservation =
     selection?.kind === "reservation"
-      ? reservations.find((reservation) => reservation.id === selection.id) ?? null
+      ? (reservations.find((reservation) => reservation.id === selection.id) ??
+        null)
       : null;
   const selectedWaitlist =
     selection?.kind === "waitlist"
-      ? waitlist.find((entry) => entry.id === selection.id) ?? null
+      ? (waitlist.find((entry) => entry.id === selection.id) ?? null)
       : null;
 
   const operationalActions = useMemo(
@@ -249,10 +363,40 @@ export function ReservationsCenter({
   );
 
   const isLoading =
-    reservationsQuery.isLoading || waitlistQuery.isLoading || tablesQuery.isLoading;
+    reservationsQuery.isLoading ||
+    waitlistQuery.isLoading ||
+    tablesQuery.isLoading;
 
   return (
-    <div className="rsv-page rsv-page-pro">
+    <RemoteDataGroup
+      sources={[
+        {
+          state: reservationsState,
+          updatedAt: reservationsQuery.dataUpdatedAt,
+          surface: "reservations-agenda",
+          onRetry: () => reservationsQuery.refetch(),
+          blockInteractionWhenStale: true,
+          enabled: canManageReservations,
+        },
+        {
+          state: waitlistState,
+          updatedAt: waitlistQuery.dataUpdatedAt,
+          surface: "reservations-waitlist",
+          onRetry: () => waitlistQuery.refetch(),
+          blockInteractionWhenStale: true,
+          enabled: canManageWaitlist,
+        },
+        {
+          state: tablesState,
+          updatedAt: tablesQuery.dataUpdatedAt,
+          surface: "reservations-tables",
+          onRetry: () => tablesQuery.refetch(),
+          blockInteractionWhenStale: true,
+          enabled: canViewTables,
+        },
+      ]}
+    >
+      <div className="rsv-page rsv-page-pro">
       <header className="rsv-head rsv-head-pro">
         <div>
           <span className="cc-kicker">
@@ -260,43 +404,53 @@ export function ReservationsCenter({
             Pessoas
           </span>
           <h2>Reservas e fila</h2>
-          <p>Agenda, espera, chegada e mesa conectadas ao salao em tempo real.</p>
+          <p>
+            Agenda, espera, chegada e mesa conectadas ao salao em tempo real.
+          </p>
         </div>
-        {canManage && (
+        {(canManageReservations || canManageWaitlist) && (
           <div className="rsv-head-actions">
-            <button
-              className="cust-ghost"
-              onClick={() => setDialog({ kind: "new-waitlist" })}
-            >
-              <ListPlus size={16} /> Adicionar a fila
-            </button>
-            <button
-              className="cust-primary"
-              onClick={() => setDialog({ kind: "new-reservation" })}
-            >
-              <Plus size={16} /> Nova reserva
-            </button>
+            {canManageWaitlist && (
+              <button
+                className="cust-ghost"
+                onClick={() => setDialog({ kind: "new-waitlist" })}
+              >
+                <ListPlus size={16} /> Adicionar a fila
+              </button>
+            )}
+            {canManageReservations && (
+              <button
+                className="cust-primary"
+                onClick={() => setDialog({ kind: "new-reservation" })}
+              >
+                <Plus size={16} /> Nova reserva
+              </button>
+            )}
           </div>
         )}
       </header>
 
       <div className="rsv-tabs">
-        <button
-          className={tab === "reservations" ? "is-active" : ""}
-          onClick={() => setTab("reservations")}
-        >
-          <CalendarDays size={15} />
-          Reservas
-          <span className="rsv-tab-count">{resMetrics.active}</span>
-        </button>
-        <button
-          className={tab === "waitlist" ? "is-active" : ""}
-          onClick={() => setTab("waitlist")}
-        >
-          <Clock size={15} />
-          Fila de espera
-          <span className="rsv-tab-count">{waitMetrics.active}</span>
-        </button>
+        {canManageReservations && (
+          <button
+            className={tab === "reservations" ? "is-active" : ""}
+            onClick={() => setTab("reservations")}
+          >
+            <CalendarDays size={15} />
+            Reservas
+            <span className="rsv-tab-count">{resMetrics.active}</span>
+          </button>
+        )}
+        {canManageWaitlist && (
+          <button
+            className={tab === "waitlist" ? "is-active" : ""}
+            onClick={() => setTab("waitlist")}
+          >
+            <Clock size={15} />
+            Fila de espera
+            <span className="rsv-tab-count">{waitMetrics.active}</span>
+          </button>
+        )}
       </div>
 
       {banner && <div className="rsv-banner">{banner}</div>}
@@ -336,7 +490,11 @@ export function ReservationsCenter({
           <button className="rsv-today" onClick={() => setDate(todayLocal())}>
             Hoje
           </button>
-          <button className="rsv-icon-btn" onClick={refresh} aria-label="Atualizar">
+          <button
+            className="rsv-icon-btn"
+            onClick={refresh}
+            aria-label="Atualizar"
+          >
             <RefreshCcw size={16} />
           </button>
         </div>
@@ -366,19 +524,34 @@ export function ReservationsCenter({
         />
         <Stat
           label="Mesas livres"
-          value={tableMetrics.free}
-          hint={`${tableMetrics.total} mesas cadastradas`}
-          tone={tableMetrics.free > 0 ? "success" : "danger"}
+          value={canViewTables ? tableMetrics.free : "-"}
+          hint={
+            canViewTables
+              ? `${tableMetrics.total} mesas cadastradas`
+              : "Sem acesso ao mapa de mesas"
+          }
+          tone={
+            canViewTables
+              ? tableMetrics.free > 0
+                ? "success"
+                : "danger"
+              : undefined
+          }
         />
       </section>
 
       <div className="rsv-shell">
-        <section className="rsv-main-panel" aria-label="Agenda e fila de reservas">
+        <section
+          className="rsv-main-panel"
+          aria-label="Agenda e fila de reservas"
+        >
           <section className="rsv-list-panel">
             <div className="rsv-section-title">
               <div>
                 <strong>
-                  {tab === "reservations" ? "Agenda do dia" : "Fila operacional"}
+                  {tab === "reservations"
+                    ? "Agenda do dia"
+                    : "Fila operacional"}
                 </strong>
                 <span>
                   {tab === "reservations"
@@ -391,7 +564,9 @@ export function ReservationsCenter({
                   aria-label="Filtrar reservas por status"
                   value={reservationFilter}
                   onChange={(event) =>
-                    setReservationFilter(event.target.value as ReservationFilter)
+                    setReservationFilter(
+                      event.target.value as ReservationFilter,
+                    )
                   }
                 >
                   <option value="ALL">Todos os status</option>
@@ -437,7 +612,7 @@ export function ReservationsCenter({
                       reservation={reservation}
                       focused={focusedEntity?.entityId === reservation.id}
                       selected={selection?.id === reservation.id}
-                      canManage={canManage}
+                      canManage={canManageReservations}
                       actionPending={reservationAction.isPending}
                       onSelect={() =>
                         setSelection({
@@ -475,7 +650,8 @@ export function ReservationsCenter({
                       entry={entry}
                       focused={focusedEntity?.entityId === entry.id}
                       selected={selection?.id === entry.id}
-                      canManage={canManage}
+                      canManage={canManageWaitlist}
+                      canSeat={canManageWaitlist && canViewTables}
                       actionPending={waitlistAction.isPending}
                       freeTables={tableMetrics.free}
                       onSelect={() =>
@@ -529,7 +705,9 @@ export function ReservationsCenter({
           <DetailPanel
             reservation={selectedReservation}
             waitlistEntry={selectedWaitlist}
-            canManage={canManage}
+            canManageReservations={canManageReservations}
+            canManageWaitlist={canManageWaitlist}
+            canSeatWaitlist={canManageWaitlist && canViewTables}
             tableMetrics={tableMetrics}
             onReservationAction={(kind, reservation) =>
               reservationAction.mutate({ id: reservation.id, kind })
@@ -540,32 +718,41 @@ export function ReservationsCenter({
             onEditReservation={(reservation) =>
               setDialog({ kind: "edit-reservation", reservation })
             }
-            onEditWaitlist={(entry) => setDialog({ kind: "edit-waitlist", entry })}
+            onEditWaitlist={(entry) =>
+              setDialog({ kind: "edit-waitlist", entry })
+            }
             onSeatReservation={(reservation) =>
               setDialog({ kind: "seat-reservation", reservation })
             }
-            onSeatWaitlist={(entry) => setDialog({ kind: "seat-waitlist", entry })}
+            onSeatWaitlist={(entry) =>
+              setDialog({ kind: "seat-waitlist", entry })
+            }
           />
 
-          <section className="rsv-capacity-panel">
-            <div className="rsv-panel-head">
-              <div>
-                <span>Salao</span>
-                <strong>Capacidade agora</strong>
+          {canViewTables && (
+            <section className="rsv-capacity-panel">
+              <div className="rsv-panel-head">
+                <div>
+                  <span>Salao</span>
+                  <strong>Capacidade agora</strong>
+                </div>
+                <Table2 size={18} />
               </div>
-              <Table2 size={18} />
-            </div>
-            <div className="rsv-capacity-grid">
-              <Metric label="Livres" value={tableMetrics.free} />
-              <Metric label="Ocupadas" value={tableMetrics.occupied} />
-              <Metric label="Bloqueadas" value={tableMetrics.blocked} />
-              <Metric label="Maiores livres" value={tableMetrics.bestFreeSeats} />
-            </div>
-          </section>
+              <div className="rsv-capacity-grid">
+                <Metric label="Livres" value={tableMetrics.free} />
+                <Metric label="Ocupadas" value={tableMetrics.occupied} />
+                <Metric label="Bloqueadas" value={tableMetrics.blocked} />
+                <Metric
+                  label="Maiores livres"
+                  value={tableMetrics.bestFreeSeats}
+                />
+              </div>
+            </section>
+          )}
         </aside>
       </div>
 
-      {dialog?.kind === "new-reservation" && (
+      {canManageReservations && dialog?.kind === "new-reservation" && (
         <ReservationFormDialog
           token={token as string}
           defaultDate={date}
@@ -578,7 +765,7 @@ export function ReservationsCenter({
         />
       )}
 
-      {dialog?.kind === "edit-reservation" && (
+      {canManageReservations && dialog?.kind === "edit-reservation" && (
         <ReservationFormDialog
           token={token as string}
           reservation={dialog.reservation}
@@ -592,7 +779,7 @@ export function ReservationsCenter({
         />
       )}
 
-      {dialog?.kind === "new-waitlist" && (
+      {canManageWaitlist && dialog?.kind === "new-waitlist" && (
         <WaitlistFormDialog
           token={token as string}
           onClose={() => setDialog(null)}
@@ -604,7 +791,7 @@ export function ReservationsCenter({
         />
       )}
 
-      {dialog?.kind === "edit-waitlist" && (
+      {canManageWaitlist && dialog?.kind === "edit-waitlist" && (
         <WaitlistFormDialog
           token={token as string}
           entry={dialog.entry}
@@ -617,7 +804,7 @@ export function ReservationsCenter({
         />
       )}
 
-      {dialog?.kind === "seat-reservation" && (
+      {canManageReservations && dialog?.kind === "seat-reservation" && (
         <SeatDialog
           token={token as string}
           partySize={dialog.reservation.partySize}
@@ -626,7 +813,11 @@ export function ReservationsCenter({
           title={`Sentar ${dialog.reservation.name}`}
           onClose={() => setDialog(null)}
           onSeat={async (tableId) => {
-            await api.seatReservation(token as string, dialog.reservation.id, tableId);
+            await api.seatReservation(
+              token as string,
+              dialog.reservation.id,
+              tableId,
+            );
             setDialog(null);
             refresh();
             notify("Cliente sentado e mesa aberta.");
@@ -634,23 +825,39 @@ export function ReservationsCenter({
         />
       )}
 
-      {dialog?.kind === "seat-waitlist" && (
-        <SeatDialog
-          token={token as string}
-          partySize={dialog.entry.partySize}
-          title={`Sentar ${dialog.entry.name}`}
-          requireTable
-          onClose={() => setDialog(null)}
-          onSeat={async (tableId) => {
-            if (!tableId) return;
-            await api.seatWaitlist(token as string, dialog.entry.id, tableId);
-            setDialog(null);
-            refresh();
-            notify("Cliente da fila sentado e mesa aberta.");
-          }}
-        />
-      )}
-    </div>
+      {canManageWaitlist &&
+        canViewTables &&
+        dialog?.kind === "seat-waitlist" && (
+          <SeatDialog
+            token={token as string}
+            partySize={dialog.entry.partySize}
+            title={`Sentar ${dialog.entry.name}`}
+            requireTable
+            suggestionsOverride={tables
+              .filter((table) => table.capacity >= dialog.entry.partySize)
+              .map((table) => ({
+                id: table.id,
+                code: table.code,
+                name: table.name,
+                capacity: table.capacity,
+                status: table.status,
+                area: table.floorArea?.name ?? null,
+                free: table.status === "AVAILABLE",
+                hasConflict: table.status !== "AVAILABLE",
+                fitScore: Math.max(0, table.capacity - dialog.entry.partySize),
+              }))}
+            onClose={() => setDialog(null)}
+            onSeat={async (tableId) => {
+              if (!tableId) return;
+              await api.seatWaitlist(token as string, dialog.entry.id, tableId);
+              setDialog(null);
+              refresh();
+              notify("Cliente da fila sentado e mesa aberta.");
+            }}
+          />
+        )}
+      </div>
+    </RemoteDataGroup>
   );
 }
 
@@ -797,7 +1004,10 @@ function ReservationRow({
         </div>
       </div>
       {canManage && (
-        <div className="rsv-actions" onClick={(event) => event.stopPropagation()}>
+        <div
+          className="rsv-actions"
+          onClick={(event) => event.stopPropagation()}
+        >
           {reservation.status === "PENDING" && (
             <button
               onClick={() => onAction("confirm")}
@@ -842,6 +1052,7 @@ function WaitlistRow({
   focused,
   selected,
   canManage,
+  canSeat,
   actionPending,
   freeTables,
   onSelect,
@@ -853,6 +1064,7 @@ function WaitlistRow({
   focused: boolean;
   selected: boolean;
   canManage: boolean;
+  canSeat: boolean;
   actionPending: boolean;
   freeTables: number;
   onSelect: () => void;
@@ -921,19 +1133,24 @@ function WaitlistRow({
         </div>
       </div>
       {canManage && active && (
-        <div className="rsv-actions" onClick={(event) => event.stopPropagation()}>
+        <div
+          className="rsv-actions"
+          onClick={(event) => event.stopPropagation()}
+        >
           {entry.status === "WAITING" && (
             <button onClick={() => onAction("call")} disabled={actionPending}>
               <BellRing size={14} /> Chamar
             </button>
           )}
-          <button
-            className="is-primary"
-            onClick={onSeat}
-            disabled={actionPending}
-          >
-            <Users size={14} /> Sentar
-          </button>
+          {canSeat && (
+            <button
+              className="is-primary"
+              onClick={onSeat}
+              disabled={actionPending}
+            >
+              <Users size={14} /> Sentar
+            </button>
+          )}
           <button onClick={onEdit} disabled={actionPending} title="Editar">
             <Edit3 size={14} />
           </button>
@@ -946,7 +1163,9 @@ function WaitlistRow({
 function DetailPanel({
   reservation,
   waitlistEntry,
-  canManage,
+  canManageReservations,
+  canManageWaitlist,
+  canSeatWaitlist,
   tableMetrics,
   onReservationAction,
   onWaitlistAction,
@@ -957,9 +1176,14 @@ function DetailPanel({
 }: {
   reservation: Reservation | null;
   waitlistEntry: WaitlistEntry | null;
-  canManage: boolean;
+  canManageReservations: boolean;
+  canManageWaitlist: boolean;
+  canSeatWaitlist: boolean;
   tableMetrics: ReturnType<typeof getTableMetrics>;
-  onReservationAction: (kind: ReservationActionKind, reservation: Reservation) => void;
+  onReservationAction: (
+    kind: ReservationActionKind,
+    reservation: Reservation,
+  ) => void;
   onWaitlistAction: (kind: WaitlistActionKind, entry: WaitlistEntry) => void;
   onEditReservation: (reservation: Reservation) => void;
   onEditWaitlist: (entry: WaitlistEntry) => void;
@@ -972,7 +1196,9 @@ function DetailPanel({
         <div className="rsv-empty-mini">
           <CheckCircle2 size={22} />
           <strong>Selecione uma pessoa</strong>
-          <span>Ao clicar em uma reserva ou fila, as acoes reais aparecem aqui.</span>
+          <span>
+            Ao clicar em uma reserva ou fila, as acoes reais aparecem aqui.
+          </span>
         </div>
       </section>
     );
@@ -1002,7 +1228,11 @@ function DetailPanel({
           </div>
           <div>
             <dt>Mesa</dt>
-            <dd>{reservation.table?.name ?? reservation.table?.code ?? "A definir"}</dd>
+            <dd>
+              {reservation.table?.name ??
+                reservation.table?.code ??
+                "A definir"}
+            </dd>
           </div>
           <div>
             <dt>Tempo</dt>
@@ -1018,10 +1248,12 @@ function DetailPanel({
         {reservation.notes && (
           <p className="rsv-detail-note">{reservation.notes}</p>
         )}
-        {canManage && (
+        {canManageReservations && (
           <div className="rsv-detail-actions">
             {reservation.status === "PENDING" && (
-              <button onClick={() => onReservationAction("confirm", reservation)}>
+              <button
+                onClick={() => onReservationAction("confirm", reservation)}
+              >
                 <Check size={15} /> Confirmar
               </button>
             )}
@@ -1040,7 +1272,9 @@ function DetailPanel({
             )}
             {active && (
               <>
-                <button onClick={() => onReservationAction("no-show", reservation)}>
+                <button
+                  onClick={() => onReservationAction("no-show", reservation)}
+                >
                   <UserX size={15} /> No-show
                 </button>
                 <button
@@ -1103,16 +1337,21 @@ function DetailPanel({
         </a>
       )}
       {entry.notes && <p className="rsv-detail-note">{entry.notes}</p>}
-      {canManage && active && (
+      {canManageWaitlist && active && (
         <div className="rsv-detail-actions">
           {entry.status === "WAITING" && (
             <button onClick={() => onWaitlistAction("call", entry)}>
               <BellRing size={15} /> Chamar cliente
             </button>
           )}
-          <button className="is-primary" onClick={() => onSeatWaitlist(entry)}>
-            <Users size={15} /> Sentar e abrir mesa
-          </button>
+          {canSeatWaitlist && (
+            <button
+              className="is-primary"
+              onClick={() => onSeatWaitlist(entry)}
+            >
+              <Users size={15} /> Sentar e abrir mesa
+            </button>
+          )}
           <button onClick={() => onEditWaitlist(entry)}>
             <Edit3 size={15} /> Editar
           </button>
@@ -1138,6 +1377,7 @@ function SeatDialog({
   preselectTableId,
   title,
   requireTable,
+  suggestionsOverride,
   onClose,
   onSeat,
 }: {
@@ -1147,10 +1387,12 @@ function SeatDialog({
   preselectTableId?: string | null;
   title: string;
   requireTable?: boolean;
+  suggestionsOverride?: TableSuggestion[];
   onClose: () => void;
   onSeat: (tableId?: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
+  const online = useOnlineStatus();
   const [selected, setSelected] = useState<string | null>(
     preselectTableId ?? null,
   );
@@ -1161,11 +1403,31 @@ function SeatDialog({
     queryKey: ["table-suggestions", partySize, startsAt],
     queryFn: () =>
       api.reservationTableSuggestions(token, { partySize, startsAt }),
+    enabled: suggestionsOverride === undefined,
   });
 
-  const suggestions = suggestionsQuery.data ?? [];
+  const suggestions = suggestionsOverride ?? suggestionsQuery.data ?? [];
+  const suggestionsState =
+    suggestionsOverride !== undefined
+      ? "ready"
+      : deriveRemoteDataState({
+          signals: [suggestionsQuery],
+          hasData: suggestionsQuery.data !== undefined,
+          isEmpty:
+            suggestionsQuery.data !== undefined &&
+            suggestionsQuery.data.length === 0,
+          online,
+          staleAfterMs: 60_000,
+        });
 
   async function confirm() {
+    if (
+      suggestionsOverride === undefined &&
+      !isRemoteAuthorityKnown(suggestionsState)
+    ) {
+      setError("Confirme as mesas disponiveis antes de continuar.");
+      return;
+    }
     if (requireTable && !selected) {
       setError("Escolha uma mesa.");
       return;
@@ -1206,30 +1468,44 @@ function SeatDialog({
         </>
       }
     >
-      <div className="rsv-seat-body">
-          <p className="cust-muted" style={{ padding: 0, textAlign: "left" }}>
-            Mesas livres e sem conflito para {partySize} pessoa(s).
-          </p>
-          {suggestionsQuery.isLoading ? (
-            <div className="cust-muted">Buscando mesas...</div>
-          ) : suggestions.length === 0 ? (
-            <div className="cust-muted">
-              Nenhuma mesa livre compativel agora.
-            </div>
-          ) : (
-            <div className="rsv-table-grid">
-              {suggestions.map((table) => (
-                <TableOption
-                  key={table.id}
-                  table={table}
-                  selected={selected === table.id}
-                  onClick={() => setSelected(table.id)}
-                />
-              ))}
-            </div>
-          )}
-        {error && <div className="cust-form-error" role="alert">{error}</div>}
-      </div>
+      <RemoteDataBoundary
+        state={suggestionsState}
+        updatedAt={suggestionsQuery.dataUpdatedAt}
+        surface="reservation-seat-suggestions"
+        onRetry={
+          suggestionsOverride === undefined
+            ? () => suggestionsQuery.refetch()
+            : undefined
+        }
+        blockInteractionWhenStale
+      >
+        <div className="rsv-seat-body">
+        <p className="cust-muted" style={{ padding: 0, textAlign: "left" }}>
+          Mesas livres e sem conflito para {partySize} pessoa(s).
+        </p>
+        {suggestionsOverride === undefined && suggestionsQuery.isLoading ? (
+          <div className="cust-muted">Buscando mesas...</div>
+        ) : suggestions.length === 0 ? (
+          <div className="cust-muted">Nenhuma mesa livre compativel agora.</div>
+        ) : (
+          <div className="rsv-table-grid">
+            {suggestions.map((table) => (
+              <TableOption
+                key={table.id}
+                table={table}
+                selected={selected === table.id}
+                onClick={() => setSelected(table.id)}
+              />
+            ))}
+          </div>
+        )}
+        {error && (
+          <div className="cust-form-error" role="alert">
+            {error}
+          </div>
+        )}
+        </div>
+      </RemoteDataBoundary>
     </Modal>
   );
 }
@@ -1275,12 +1551,15 @@ function ReservationFormDialog({
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
+  const online = useOnlineStatus();
   const formId = useId();
   const [name, setName] = useState(reservation?.name ?? "");
   const [phone, setPhone] = useState(reservation?.phone ?? "");
   const [partySize, setPartySize] = useState(reservation?.partySize ?? 2);
   const [date, setDate] = useState(
-    reservation?.startsAt ? toDateInputValue(reservation.startsAt) : defaultDate,
+    reservation?.startsAt
+      ? toDateInputValue(reservation.startsAt)
+      : defaultDate,
   );
   const [time, setTime] = useState(
     reservation?.startsAt ? toTimeInputValue(reservation.startsAt) : "20:00",
@@ -1291,26 +1570,49 @@ function ReservationFormDialog({
   const [tableId, setTableId] = useState(reservation?.tableId ?? "");
   const [notes, setNotes] = useState(reservation?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
-  const startsAt = useMemo(() => createLocalIso(date, time), [date, time]);
+  const startsAtResult = useMemo(() => {
+    try {
+      return { ok: true as const, value: createLocalIso(date, time) };
+    } catch {
+      return { ok: false as const };
+    }
+  }, [date, time]);
+  const startsAt = startsAtResult.ok ? startsAtResult.value : null;
 
   const suggestionsQuery = useQuery({
     queryKey: ["table-suggestions", "form", partySize, startsAt, duration],
-    queryFn: () =>
-      api.reservationTableSuggestions(token, {
+    queryFn: () => {
+      if (!startsAt) throw new Error(t("reservations.form.invalidTime"));
+      return api.reservationTableSuggestions(token, {
         partySize,
         startsAt,
         durationMinutes: duration,
-      }),
-    enabled: Boolean(token && date && time && partySize > 0),
+      });
+    },
+    enabled: Boolean(token && startsAt && partySize > 0),
   });
 
   const tableOptions = useMemo(
     () => getFormTableOptions(reservation, suggestionsQuery.data ?? []),
     [reservation, suggestionsQuery.data],
   );
+  const suggestionsState = startsAt
+    ? deriveRemoteDataState({
+        signals: [suggestionsQuery],
+        hasData: suggestionsQuery.data !== undefined,
+        isEmpty:
+          suggestionsQuery.data !== undefined &&
+          suggestionsQuery.data.length === 0,
+        online,
+        staleAfterMs: 60_000,
+      })
+    : "ready-empty";
+  const suggestionsAuthorityKnown =
+    !startsAt || isRemoteAuthorityKnown(suggestionsState);
 
   const save = useMutation({
     mutationFn: () => {
+      if (!startsAt) throw new Error(t("reservations.form.invalidTime"));
       const body = {
         name: name.trim(),
         phone: phone.trim() || null,
@@ -1346,7 +1648,7 @@ function ReservationFormDialog({
             type="submit"
             form={formId}
             className="cust-primary"
-            disabled={save.isPending}
+            disabled={save.isPending || !startsAt || !suggestionsAuthorityKnown}
           >
             {save.isPending
               ? "Salvando..."
@@ -1365,71 +1667,83 @@ function ReservationFormDialog({
           save.mutate();
         }}
       >
+        <label>
+          Cliente / nome*
+          <input
+            autoFocus
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Nome de quem reservou"
+            required
+          />
+        </label>
+        <div className="cust-form-row">
           <label>
-            Cliente / nome*
+            Telefone
             <input
-              autoFocus
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Nome de quem reservou"
-              required
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              placeholder="(00) 00000-0000"
             />
           </label>
-          <div className="cust-form-row">
-            <label>
-              Telefone
-              <input
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                placeholder="(00) 00000-0000"
-              />
-            </label>
-            <label>
-              Pessoas
-              <input
-                type="number"
-                min={1}
-                value={partySize}
-                onChange={(event) =>
-                  setPartySize(Math.max(1, Number(event.target.value) || 1))
-                }
-              />
-            </label>
-          </div>
-          <div className="cust-form-row">
-            <label>
-              Data
-              <input
-                type="date"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-              />
-            </label>
-            <label>
-              Hora
-              <input
-                type="time"
-                value={time}
-                onChange={(event) => setTime(event.target.value)}
-              />
-            </label>
-          </div>
-          <div className="cust-form-row">
-            <label>
-              Duracao (min)
-              <input
-                type="number"
-                min={15}
-                step={15}
-                value={duration}
-                onChange={(event) =>
-                  setDuration(Math.max(15, Number(event.target.value) || 90))
-                }
-              />
-            </label>
-            <label>
-              Mesa
-              <select value={tableId} onChange={(event) => setTableId(event.target.value)}>
+          <label>
+            Pessoas
+            <input
+              type="number"
+              min={1}
+              value={partySize}
+              onChange={(event) =>
+                setPartySize(Math.max(1, Number(event.target.value) || 1))
+              }
+            />
+          </label>
+        </div>
+        <div className="cust-form-row">
+          <label>
+            Data
+            <input
+              type="date"
+              value={date}
+              aria-invalid={!startsAtResult.ok}
+              onChange={(event) => setDate(event.target.value)}
+            />
+          </label>
+          <label>
+            Hora
+            <input
+              type="time"
+              value={time}
+              aria-invalid={!startsAtResult.ok}
+              onChange={(event) => setTime(event.target.value)}
+            />
+          </label>
+        </div>
+        <div className="cust-form-row">
+          <label>
+            Duracao (min)
+            <input
+              type="number"
+              min={15}
+              step={15}
+              value={duration}
+              onChange={(event) =>
+                setDuration(Math.max(15, Number(event.target.value) || 90))
+              }
+            />
+          </label>
+          <label>
+            Mesa
+            <RemoteDataBoundary
+              state={suggestionsState}
+              updatedAt={suggestionsQuery.dataUpdatedAt}
+              surface="reservation-form-suggestions"
+              onRetry={startsAt ? () => suggestionsQuery.refetch() : undefined}
+              blockInteractionWhenStale
+            >
+              <select
+                value={tableId}
+                onChange={(event) => setTableId(event.target.value)}
+              >
                 <option value="">A definir no atendimento</option>
                 {tableOptions.map((table) => (
                   <option key={table.id} value={table.id}>
@@ -1437,20 +1751,30 @@ function ReservationFormDialog({
                   </option>
                 ))}
               </select>
-            </label>
-          </div>
-          <label>
-            Observacao
-            <textarea
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              placeholder="Preferencia de mesa, ocasiao, restricoes..."
-            />
+            </RemoteDataBoundary>
           </label>
-          {suggestionsQuery.isFetching && (
-            <span className="rsv-form-hint">Atualizando mesas sugeridas...</span>
-          )}
-        {error && <div className="cust-form-error" role="alert">{error}</div>}
+        </div>
+        <label>
+          Observacao
+          <textarea
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            placeholder="Preferencia de mesa, ocasiao, restricoes..."
+          />
+        </label>
+        {suggestionsQuery.isFetching && (
+          <span className="rsv-form-hint">Atualizando mesas sugeridas...</span>
+        )}
+        {!startsAtResult.ok && (
+          <div className="cust-form-error" role="alert">
+            {t("reservations.form.invalidTime")}
+          </div>
+        )}
+        {error && (
+          <div className="cust-form-error" role="alert">
+            {error}
+          </div>
+        )}
       </form>
     </Modal>
   );
@@ -1530,56 +1854,60 @@ function WaitlistFormDialog({
           save.mutate();
         }}
       >
+        <label>
+          Cliente / nome*
+          <input
+            autoFocus
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            required
+          />
+        </label>
+        <div className="cust-form-row">
           <label>
-            Cliente / nome*
+            Telefone
             <input
-              autoFocus
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              required
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
             />
           </label>
-          <div className="cust-form-row">
-            <label>
-              Telefone
-              <input
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-              />
-            </label>
-            <label>
-              Pessoas
-              <input
-                type="number"
-                min={1}
-                value={partySize}
-                onChange={(event) =>
-                  setPartySize(Math.max(1, Number(event.target.value) || 1))
-                }
-              />
-            </label>
-          </div>
           <label>
-            Previsao de espera (min)
+            Pessoas
             <input
               type="number"
-              min={0}
-              step={5}
-              value={quoted}
+              min={1}
+              value={partySize}
               onChange={(event) =>
-                setQuoted(Math.max(0, Number(event.target.value) || 0))
+                setPartySize(Math.max(1, Number(event.target.value) || 1))
               }
             />
           </label>
-          <label>
-            Observacao
-            <textarea
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              placeholder="Preferencia, restricao ou contexto do cliente"
-            />
-          </label>
-        {error && <div className="cust-form-error" role="alert">{error}</div>}
+        </div>
+        <label>
+          Previsao de espera (min)
+          <input
+            type="number"
+            min={0}
+            step={5}
+            value={quoted}
+            onChange={(event) =>
+              setQuoted(Math.max(0, Number(event.target.value) || 0))
+            }
+          />
+        </label>
+        <label>
+          Observacao
+          <textarea
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            placeholder="Preferencia, restricao ou contexto do cliente"
+          />
+        </label>
+        {error && (
+          <div className="cust-form-error" role="alert">
+            {error}
+          </div>
+        )}
       </form>
     </Modal>
   );
@@ -1856,7 +2184,8 @@ function reservationDuration(reservation: Reservation) {
   if (!reservation.endsAt) return 90;
   const start = new Date(reservation.startsAt).getTime();
   const end = new Date(reservation.endsAt).getTime();
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 90;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start)
+    return 90;
   return Math.max(15, Math.round((end - start) / 60_000));
 }
 
@@ -1879,20 +2208,18 @@ function priorityLabel(priority: Priority) {
 }
 
 function todayLocal() {
-  const now = new Date();
-  const offset = now.getTimezoneOffset() * 60_000;
-  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
+  return currentBranchDateKey();
 }
 
 function addDaysLocal(value: string, days: number) {
-  const date = new Date(`${value}T12:00:00`);
-  date.setDate(date.getDate() + days);
-  const offset = date.getTimezoneOffset() * 60_000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
+  return addCalendarDays(value, days);
 }
 
 function minutesSince(value: string) {
-  return Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60_000));
+  return Math.max(
+    0,
+    Math.floor((Date.now() - new Date(value).getTime()) / 60_000),
+  );
 }
 
 function minutesUntil(value: string) {
@@ -1904,29 +2231,19 @@ function formatTime(value: string) {
 }
 
 function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
+  return fmtDateTime(value);
 }
 
 function toDateInputValue(value: string) {
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset() * 60_000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
+  return branchDateInputValue(value);
 }
 
 function toTimeInputValue(value: string) {
-  const date = new Date(value);
-  return `${String(date.getHours()).padStart(2, "0")}:${String(
-    date.getMinutes(),
-  ).padStart(2, "0")}`;
+  return branchTimeInputValue(value);
 }
 
 function createLocalIso(date: string, time: string) {
-  return new Date(`${date}T${time || "00:00"}`).toISOString();
+  return branchLocalDateTimeToInstant(date, time || "00:00").toISOString();
 }
 
 function normalize(value?: string | null) {

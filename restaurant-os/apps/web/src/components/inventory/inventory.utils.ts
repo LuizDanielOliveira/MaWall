@@ -7,6 +7,7 @@ import {
 import {
   formatCurrency,
   formatQuantity as formatQuantityCanonical,
+  parseMoneyInput,
 } from "../../ui/formatters";
 import i18n from "../../i18n";
 
@@ -93,17 +94,12 @@ export function formatQuantity(value: number, unit: UnitOfMeasure) {
 }
 
 export function parseInventoryMoney(value: string) {
-  const normalized = value
-    .trim()
-    .replace(/\s/g, "")
-    .replace(/\./g, "")
-    .replace(",", ".");
-  const number = Number(normalized);
-  return Number.isFinite(number) ? Math.round(number * 100) : -1;
+  const parsed = parseMoneyInput(value);
+  return parsed.ok ? parsed.cents : -1;
 }
 
 export function inventoryMoneyInput(valueCents: number) {
-  return (valueCents / 100).toFixed(2).replace(".", ",");
+  return formatCurrency(valueCents);
 }
 
 export function getInventoryErrorMessage(error: unknown) {

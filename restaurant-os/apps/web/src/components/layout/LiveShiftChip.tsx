@@ -7,37 +7,21 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type JSX } from "react";
+import { useEffect, useId, useRef, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 import { trapTabKey } from "../../lib/focus-trap";
-import { formatElapsed, formatTime, minutesSince } from "../../ui/formatters";
+import {
+  formatDateWithWeekday,
+  formatElapsed,
+  formatTime,
+  formatTimeWithSeconds,
+  minutesSince,
+} from "../../ui/formatters";
 import "./live-shift-chip.css";
 
 export type LiveConnectionState =
   "connected" | "syncing" | "degraded" | "offline" | "error";
-
-/** Intl com fallback: locale inválido nunca derruba a topbar. */
-function makeFormatter(
-  locale: string,
-  options: Intl.DateTimeFormatOptions,
-): Intl.DateTimeFormat {
-  try {
-    return new Intl.DateTimeFormat(locale, options);
-  } catch {
-    return new Intl.DateTimeFormat(undefined, options);
-  }
-}
-
-function safeFormat(
-  formatter: Intl.DateTimeFormat,
-  iso: string | null | undefined,
-): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return formatter.format(date);
-}
 
 /**
  * Chip da topbar que apresenta, sem misturar os conceitos, o estado da
@@ -71,7 +55,7 @@ export function LiveShiftChip(props: {
     onViewActivity,
     onGoToCash,
   } = props;
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
 
   const [open, setOpen] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
@@ -107,10 +91,13 @@ export function LiveShiftChip(props: {
     retry: false,
   });
 
-  const summary = shiftQuery.data ?? null;
+  // `enabled: false` nao apaga o cache do React Query. Mascare a resposta no
+  // mesmo render em que shift.view for revogada para nao manter turno, usuario
+  // ou caixa visiveis ate a proxima troca de rota.
+  const summary = canViewShift ? (shiftQuery.data ?? null) : null;
   const shift = summary?.shift ?? null;
   const hasOpenShift = Boolean(shift && shift.status === "OPEN");
-  const shiftKnown = shiftQuery.isSuccess;
+  const shiftKnown = canViewShift && shiftQuery.isSuccess;
 
   // NEW_EVENT: uma onda única quando lastEventAt MUDA com conexão ativa.
   useEffect(() => {
@@ -154,24 +141,9 @@ export function LiveShiftChip(props: {
     if (open) dialogRef.current?.focus({ preventScroll: true });
   }, [open]);
 
-  const shortDateFormatter = useMemo(
-    () =>
-      makeFormatter(i18n.language, {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-      }),
-    [i18n.language],
-  );
-  const clockFormatter = useMemo(
-    () =>
-      makeFormatter(i18n.language, {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      }),
-    [i18n.language],
-  );
+  useEffect(() => {
+    if (!canViewShift && open) setOpen(false);
+  }, [canViewShift, open]);
 
   const stateLabel = {
     connected: t("shell.live.stateConnected", {
@@ -189,7 +161,7 @@ export function LiveShiftChip(props: {
 
   const shiftLine =
     hasOpenShift && shift
-      ? `${t("shell.live.shiftCurrent", { defaultValue: "Turno atual" })} · ${safeFormat(shortDateFormatter, shift.openedAt)}`
+      ? `${t("shell.live.shiftCurrent", { defaultValue: "Turno atual" })} · ${formatDateWithWeekday(shift.openedAt)}`
       : shiftKnown
         ? t("shell.live.shiftClosed", { defaultValue: "Turno fechado" })
         : "—";
@@ -201,11 +173,12 @@ export function LiveShiftChip(props: {
     : 0;
 
   // "Caixa aberto/fechado" só quando a API respondeu de verdade.
-  const cashStatusLabel = cashQuery.isSuccess
-    ? cashQuery.data && cashQuery.data.cashRegister.status === "OPEN"
-      ? t("shell.live.cashOpen", { defaultValue: "Caixa aberto" })
-      : t("shell.live.cashClosed", { defaultValue: "Caixa fechado" })
-    : null;
+  const cashStatusLabel =
+    canViewShift && cashQuery.isSuccess
+      ? cashQuery.data && cashQuery.data.cashRegister.status === "OPEN"
+        ? t("shell.live.cashOpen", { defaultValue: "Caixa aberto" })
+        : t("shell.live.cashClosed", { defaultValue: "Caixa fechado" })
+      : null;
 
   const isDown = connection === "offline" || connection === "error";
   const chipTitle = `${stateLabel} · ${shiftLine}`;
@@ -376,7 +349,7 @@ export function LiveShiftChip(props: {
                 </span>
                 <strong>
                   {lastEventAt
-                    ? safeFormat(clockFormatter, lastEventAt)
+                    ? formatTimeWithSeconds(lastEventAt)
                     : t("shell.live.noEvents", {
                         defaultValue: "Nenhum evento recebido",
                       })}

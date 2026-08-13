@@ -1,6 +1,14 @@
-import { CheckCircle2, CircleDashed, FlaskConical, Moon, TrendingDown, TrendingUp } from "lucide-react";
+import {
+  CheckCircle2,
+  CircleDashed,
+  FlaskConical,
+  Moon,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { HypothesisSet, ObservedPattern } from "../../lib/api";
+import { formatMonthDay } from "../../ui/formatters";
 
 /**
  * Consolidacao: padroes observacionais que reaparecem no historico. Recorrencia
@@ -14,9 +22,7 @@ const OUTCOME_KEY: Record<string, string> = {
 };
 
 function fmtDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
+  return formatMonthDay(iso);
 }
 
 function Row({ h }: { h: ObservedPattern }) {
@@ -32,16 +38,31 @@ function Row({ h }: { h: ObservedPattern }) {
         <p className="disc-statement">{h.statement}</p>
         <div className="disc-meta">
           <span className={`disc-badge ${recurring ? "ok" : "wip"}`}>
-            {recurring ? <CheckCircle2 size={12} /> : <CircleDashed size={12} />}
-            {recurring ? t("brain.discoveries.recurring") : t("brain.discoveries.justDetected")}
+            {recurring ? (
+              <CheckCircle2 size={12} />
+            ) : (
+              <CircleDashed size={12} />
+            )}
+            {recurring
+              ? t("brain.discoveries.recurring")
+              : t("brain.discoveries.justDetected")}
           </span>
-          <span className="disc-tag">{OUTCOME_KEY[h.outcome] ? t(OUTCOME_KEY[h.outcome]) : h.outcome}</span>
-          <span className="disc-tag">{t("brain.discoveries.samples", { count: h.sample })}</span>
           <span className="disc-tag">
-            {t("brain.discoveries.seenSince", { count: h.seenCount, date: fmtDate(h.firstSeen) })}
+            {OUTCOME_KEY[h.outcome] ? t(OUTCOME_KEY[h.outcome]) : h.outcome}
+          </span>
+          <span className="disc-tag">
+            {t("brain.discoveries.samples", { count: h.sample })}
+          </span>
+          <span className="disc-tag">
+            {t("brain.discoveries.seenSince", {
+              count: h.seenCount,
+              date: fmtDate(h.firstSeen),
+            })}
           </span>
           <span className="disc-conf">
-            {t("brain.discoveries.signalStrength", { score: Math.round(h.signalStrength * 100) })}
+            {t("brain.discoveries.signalStrength", {
+              score: Math.round(h.signalStrength * 100),
+            })}
           </span>
         </div>
       </div>
@@ -81,7 +102,10 @@ export function Discoveries({ data }: { data: HypothesisSet }) {
         </span>
         <div>
           <strong>
-            {t("brain.discoveries.headCount", { total: items.length, recurring })}
+            {t("brain.discoveries.headCount", {
+              total: items.length,
+              recurring,
+            })}
           </strong>
           <p>{t("brain.discoveries.headBody")}</p>
         </div>

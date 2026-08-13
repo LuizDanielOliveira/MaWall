@@ -218,6 +218,7 @@ const enUSPlatform: PlatformResource = {
         updateEmail: "Failed to change the e-mail.",
         impersonate: "Failed to impersonate.",
         tenantLoad: "The customer could not be loaded.",
+        supportAuthorization: "Ticket, reason and consent are required.",
       },
       passwordReset:
         "Recovery link issued. Share it only with the account owner.",
@@ -305,6 +306,12 @@ const enUSPlatform: PlatformResource = {
         noRole: "no role",
         impersonateConfirm:
           "Sign in as {{name}} ({{email}})? Your super-admin session will be replaced.",
+        supportTicketPrompt: "Enter the authorized support ticket:",
+        supportReasonPrompt:
+          "Describe the operational reason (at least 12 characters):",
+        supportConsentReferencePrompt: "Enter the recorded consent reference:",
+        supportConsentConfirm:
+          "I confirm that the account holder consented to this read-only access.",
         impersonate: "Sign in as",
         password: "Generate recovery link",
         email: "E-mail",

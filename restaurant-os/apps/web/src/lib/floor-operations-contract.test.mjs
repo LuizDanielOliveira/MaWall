@@ -40,8 +40,12 @@ test("reservation badges never bypass the reservation permission gate", () => {
 
   assert.ok(reservationQuery);
   assert.match(
+    salonSource,
+    /const canManageReservations = can\("reservation\.manage"\);[\s\S]*const reservationsSourceEnabled =\s*Boolean\(token\) && canManageReservations && mapDataVisible;/,
+  );
+  assert.match(
     reservationQuery,
-    /enabled: Boolean\(token\) && can\("reservation\.manage"\)/,
+    /enabled: reservationsSourceEnabled/,
   );
   assert.doesNotMatch(reservationQuery, /showReservationBadges/);
 });

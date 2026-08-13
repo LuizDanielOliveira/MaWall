@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { deriveRemoteDataState } from "./remote-data-state.ts";
+import { DASHBOARD_SECTION_IDS } from "./dashboard-route.js";
+import { SECTION_ACCESS, sectionCapabilityAllows } from "./section-access.js";
+import { CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE } from "./effective-feature-flags.js";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -12,6 +15,16 @@ const dashboard = read("../pages/OperationalDashboard.tsx");
 const kdsBoard = read("../kds/KdsBoard.tsx");
 const kdsSection = read("../kds/KdsSection.tsx");
 const kdsKiosk = read("../kds/KdsKioskPage.tsx");
+const overview = read("../features/overview/OverviewSection.tsx");
+const sell = read("../components/sell/SellCenter.tsx");
+const menu = read("../components/menu/MenuCenter.tsx");
+const inventory = read("../components/inventory/InventoryCenter.tsx");
+const customers = read("../components/customers/CustomersCenter.tsx");
+const reservations = read("../components/reservations/ReservationsCenter.tsx");
+const reports = read("../components/reports/ReportsCenter.tsx");
+const onboarding = read("../components/onboarding/OnboardingChecklist.tsx");
+const settings = read("../components/settings/SettingsCenter.tsx");
+const help = read("../components/help/HelpCenter.tsx");
 
 const surfaces = [
   ["cash", read("../components/cash/CashCenter.tsx")],
@@ -20,11 +33,46 @@ const surfaces = [
   ["alerts", read("../components/alerts/AlertsCenter.tsx")],
 ];
 
+const batchBSurfaces = [
+  ["sell", sell],
+  ["menu", menu],
+  ["inventory", inventory],
+  ["customers", customers],
+  ["reservations", reservations],
+  ["reports", reports],
+  ["onboarding", onboarding],
+  ["settings", settings],
+];
+
+const sectionHonesty = Object.freeze({
+  overview: { kind: "honest", source: `${dashboard}\n${overview}` },
+  sell: { kind: "honest", source: sell },
+  floor: { kind: "honest", source: dashboard },
+  tables: { kind: "honest", source: dashboard },
+  kitchen: { kind: "honest", source: `${dashboard}\n${kdsBoard}` },
+  bar: { kind: "honest", source: `${dashboard}\n${kdsBoard}` },
+  orders: { kind: "honest", source: surfaces[2][1] },
+  billing: { kind: "honest", source: surfaces[1][1] },
+  cash: { kind: "honest", source: surfaces[0][1] },
+  menu: { kind: "honest", source: menu },
+  inventory: { kind: "honest", source: inventory },
+  customers: { kind: "honest", source: customers },
+  reservations: { kind: "honest", source: reservations },
+  alerts: { kind: "honest", source: surfaces[3][1] },
+  reports: { kind: "honest", source: reports },
+  integrations: { kind: "hard-off" },
+  onboarding: { kind: "honest", source: onboarding },
+  delivery: { kind: "hard-off" },
+  ai: { kind: "hard-off" },
+  settings: { kind: "honest", source: settings },
+  help: { kind: "local-only", source: help },
+});
+
 test("every UI-01 batch A data surface is wired to the shared state kernel", () => {
   for (const [name, source] of surfaces) {
     assert.match(source, /deriveRemoteDataState\s*\(/, name);
     assert.match(source, /<RemoteDataBoundary\b/, name);
-    assert.match(source, /onRetry=/, name);
+    assert.match(source, /onRetry(?:=|:)/, name);
     assert.match(source, /onRemoteStateChange/, name);
   }
 
@@ -34,6 +82,96 @@ test("every UI-01 batch A data surface is wired to the shared state kernel", () 
   assert.match(kdsKiosk, /deriveRemoteDataState\s*\(/);
   assert.match(dashboard, /remoteState=\{kitchenRemoteState\}/);
   assert.match(dashboard, /remoteState=\{barRemoteState\}/);
+});
+
+test("UI-01 batch B surfaces use the shared state kernel and preserve retryable cache", () => {
+  for (const [name, source] of batchBSurfaces) {
+    assert.match(source, /deriveRemoteDataState\s*\(/, name);
+    assert.match(source, /<RemoteData(?:Boundary|Group)\b/, name);
+    assert.match(source, /onRetry(?:=|:)/, name);
+    assert.match(source, /blockInteractionWhenStale/, name);
+    assert.match(source, /onRemoteStateChange/, name);
+  }
+
+  for (const section of ["reports", "onboarding", "settings"]) {
+    assert.match(
+      dashboard,
+      new RegExp(
+        `onRemoteStateChange=\\{report${section[0].toUpperCase()}${section.slice(1)}RemoteState\\}`,
+      ),
+      `${section} must reach the AppShell Data signal`,
+    );
+  }
+});
+
+test("all 21 canonical sections are explicitly honest, hard-off, or local-only", () => {
+  assert.deepEqual(Object.keys(sectionHonesty), [...DASHBOARD_SECTION_IDS]);
+
+  for (const section of DASHBOARD_SECTION_IDS) {
+    const contract = sectionHonesty[section];
+    assert.ok(contract, section);
+    assert.ok(
+      ["honest", "hard-off", "local-only"].includes(contract.kind),
+      section,
+    );
+
+    if (contract.kind === "honest") {
+      if (section === "overview") {
+        assert.match(contract.source, /sourceStates=/);
+        assert.match(
+          contract.source,
+          /sourceStates\.floor === "ready" && tables\.length === 0/,
+        );
+        assert.match(contract.source, /sourceStates\.floor === "error"/);
+      } else {
+        assert.match(contract.source, /deriveRemoteDataState\s*\(/, section);
+        assert.match(
+          contract.source,
+          /<RemoteData(?:Boundary|Group)\b/,
+          section,
+        );
+      }
+      continue;
+    }
+
+    if (contract.kind === "hard-off") {
+      assert.ok(SECTION_ACCESS[section].capability, section);
+      assert.equal(
+        sectionCapabilityAllows(
+          section,
+          CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE,
+        ),
+        false,
+        `${section} must fail closed in the certified beta baseline`,
+      );
+      continue;
+    }
+
+    assert.doesNotMatch(contract.source, /useQuery\s*\(|\bapi\./, section);
+  }
+});
+
+test("batch B mutations and financial output fail closed outside known authority", () => {
+  assert.match(reports, /const reportAuthorityKnown = isRemoteAuthorityKnown/);
+  assert.match(reports, /disabled=\{!query\.data \|\| !reportAuthorityKnown\}/);
+  assert.match(reports, /disabled=\{printing \|\| !reportAuthorityKnown\}/);
+  assert.match(reports, /enabled=\{reportAuthorityKnown\}/);
+
+  assert.match(onboarding, /requireOnboardingAuthority\(\)/);
+  assert.match(
+    onboarding,
+    /disabled=\{complete\.isPending \|\| !onboardingAuthorityKnown\}/,
+  );
+
+  assert.match(settings, /if \(!settingsAuthorityKnown\)/);
+  assert.match(
+    settings,
+    /disabled=\{!canManage \|\| !settingsAuthorityKnown\}/,
+  );
+  assert.match(
+    settings,
+    /disabled=\{save\.isPending \|\| !settingsAuthorityKnown\}/,
+  );
 });
 
 test("each surface inherits the mandatory failure matrix from the kernel", () => {

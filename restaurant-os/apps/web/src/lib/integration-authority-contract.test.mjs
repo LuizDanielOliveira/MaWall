@@ -81,7 +81,14 @@ test("reading is settings.view and writing is settings.manage", () => {
     controller,
     /@Put\('connections\/:publicId\/authority'\)\r?\n\s*@HttpCode\(200\)\r?\n\s*@RequirePermissions\('settings\.manage'\)/,
   );
-  assert.match(controller, /@UseGuards\(JwtAuthGuard, PermissionGuard\)/);
+  assert.match(
+    controller,
+    /@UseGuards\(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard\)/,
+  );
+  assert.match(
+    controller,
+    /@RequireReleaseCapability\('INTEGRATION_WRITES_ENABLED'\)/,
+  );
 });
 
 test("the incoherent combination is refused on BOTH sides, by the SAME rule", () => {
@@ -213,7 +220,10 @@ test("every write leaves an audit trail with who, when and from-what-to-what", (
   assert.match(policyService, /decidedBy: user\.sub, decidedAt/);
   // O "antes" da PRIMEIRA decisao e o default marcado: sem ele a trilha comeca
   // do nada e ninguem prova que a conexao espelhava por omissao.
-  assert.match(policyService, /isDefault: true,\r?\n\s*\.\.\.DEFAULT_AUTHORITY_POLICY,/);
+  assert.match(
+    policyService,
+    /isDefault: true,\r?\n\s*\.\.\.DEFAULT_AUTHORITY_POLICY,/,
+  );
 });
 
 test("the effects summary comes from the SERVER, never re-derived on screen", () => {
@@ -234,7 +244,10 @@ test("the effects summary comes from the SERVER, never re-derived on screen", ()
 
 test("a decision taken elsewhere is not silently overwritten", () => {
   assert.match(apiSource, /expectedUpdatedAt\?: string \| null;/);
-  assert.match(center, /expectedUpdatedAt: baseline \? baseline\.updatedAt : null,/);
+  assert.match(
+    center,
+    /expectedUpdatedAt: baseline \? baseline\.updatedAt : null,/,
+  );
   assert.match(center, /value\.status === 409/);
   assert.match(center, /setStale\(true\)/);
   assert.match(policyService, /INTEGRATION_AUTHORITY_STALE/);
@@ -353,7 +366,10 @@ test("every authority string exists in BOTH catalogs", () => {
   ]) {
     const leaves = authorityBlock(source);
     for (const key of used) {
-      assert.ok(leaves.has(key), `${name}: falta integrations.center.authority.${key}`);
+      assert.ok(
+        leaves.has(key),
+        `${name}: falta integrations.center.authority.${key}`,
+      );
     }
     // As interpolacoes precisam existir, senao a frase perde o sujeito.
     assert.match(leaves.get("incoherent") ?? "", /\{\{fields\}\}/, `${name}`);

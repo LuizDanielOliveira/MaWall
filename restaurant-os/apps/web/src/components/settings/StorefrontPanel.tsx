@@ -10,6 +10,12 @@ import {
 import { useAuth } from "../../auth/auth-context";
 import { StorefrontDefenseBlock } from "./StorefrontDefenseBlock";
 import { StorefrontIdentityBlock } from "./StorefrontIdentityBlock";
+import {
+  MAX_PUBLIC_ORDER_CENTS,
+  formatCurrency,
+  moneyInputErrorKey,
+  parseMoneyInput,
+} from "../../ui/formatters";
 import "./storefront-panel.css";
 
 type Props = {
@@ -306,14 +312,12 @@ export function StorefrontPanel({ token, canManage }: Props) {
       </section>
 
       <section className="sfp__block sfp__grid">
-        <NumberField
+        <MoneyField
           label={t("settings.storefront.minOrder")}
-          unit={t("settings.storefront.unitCurrency")}
-          value={data.minOrderCents / 100}
-          step={1}
+          valueCents={data.minOrderCents}
           disabled={!canManage}
-          onCommit={(value) =>
-            update.mutate({ minOrderCents: Math.round(value * 100) })
+          onCommit={(minOrderCents) =>
+            update.mutate({ minOrderCents })
           }
         />
         <NumberField
@@ -468,6 +472,56 @@ function NumberField({
           }}
         />
       </div>
+    </label>
+  );
+}
+
+function MoneyField({
+  label,
+  valueCents,
+  disabled,
+  onCommit,
+}: {
+  label: string;
+  valueCents: number;
+  disabled?: boolean;
+  onCommit: (valueCents: number) => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(() => formatCurrency(valueCents));
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    setDraft(formatCurrency(valueCents));
+    setTouched(false);
+  }, [valueCents]);
+  const parsed = parseMoneyInput(draft, {
+    minCents: 0,
+    maxCents: MAX_PUBLIC_ORDER_CENTS,
+  });
+
+  return (
+    <label className="sfp__field">
+      <span className="sfp__label">{label}</span>
+      <div className="sfp__number">
+        <input
+          type="text"
+          inputMode="decimal"
+          value={draft}
+          disabled={disabled}
+          aria-invalid={touched && !parsed.ok}
+          onChange={(event) => {
+            setDraft(event.target.value.slice(0, 128));
+            setTouched(true);
+          }}
+          onBlur={() => {
+            setTouched(true);
+            if (parsed.ok && parsed.cents !== valueCents) onCommit(parsed.cents);
+          }}
+        />
+      </div>
+      {touched && !parsed.ok && (
+        <small role="alert">{t(moneyInputErrorKey(parsed.code))}</small>
+      )}
     </label>
   );
 }

@@ -18,7 +18,8 @@ export type KdsMode = "integrated" | "kiosk";
 /** As telas Cozinha e Bar são gêmeas: mesmo motor, fila diferente. */
 export type KdsKind = "kitchen" | "bar";
 export type KdsView = "flow" | "stations" | "grid" | "pass";
-export type KdsStatusFilter = "ALL" | "OPEN" | "IN_PREPARATION" | "READY" | "LATE";
+export type KdsStatusFilter =
+  "ALL" | "OPEN" | "IN_PREPARATION" | "READY" | "LATE";
 export type KdsOrigin = "hall" | "counter" | "delivery" | "takeaway";
 export type KdsFlagFilter = "priority" | "allergy" | "late" | "changed";
 export type KdsPressureLevel = "low" | "medium" | "high" | "critical";
@@ -281,7 +282,8 @@ export function isTicketNearLateVM(vm: KdsTicketVM, now: number): boolean {
 /** Ordenação operacional: atrasado > prioridade > prazo mais próximo. */
 export function sortTicketVMs(vms: KdsTicketVM[], now: number): KdsTicketVM[] {
   return [...vms].sort((a, b) => {
-    const lateDiff = Number(isTicketLateVM(b, now)) - Number(isTicketLateVM(a, now));
+    const lateDiff =
+      Number(isTicketLateVM(b, now)) - Number(isTicketLateVM(a, now));
     if (lateDiff !== 0) return lateDiff;
     const priorityDiff = Number(b.priority) - Number(a.priority);
     if (priorityDiff !== 0) return priorityDiff;
@@ -426,6 +428,7 @@ export function buildSnapshot(
   tickets: KitchenTicket[],
   now: number,
   fallbackPrepMinutes: number,
+  locale: string,
 ): KdsSnapshot {
   const active = tickets.filter((ticket) => isActiveStatus(ticket.status));
 
@@ -483,7 +486,8 @@ export function buildSnapshot(
       ...entry,
       doneCount,
       totalCount: entry.stations.length,
-      complete: entry.stations.length > 0 && doneCount === entry.stations.length,
+      complete:
+        entry.stations.length > 0 && doneCount === entry.stations.length,
     };
   });
   passOrders.sort((a, b) => {
@@ -500,7 +504,7 @@ export function buildSnapshot(
     pressure: buildPressure(vms, counts, now),
     stations: [...stations.entries()]
       .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+      .sort((a, b) => a.name.localeCompare(b.name, locale)),
     passOrders,
   };
 }
@@ -540,7 +544,9 @@ export function buildSuggestions(
   if (hottest && hottest.load >= 0.85) {
     const minutes = Math.max(
       2,
-      Math.round(hottest.activeItems * (snapshot.counts.averageMinutes || 6) * 0.2),
+      Math.round(
+        hottest.activeItems * (snapshot.counts.averageMinutes || 6) * 0.2,
+      ),
     );
     suggestions.push({
       id: `overload-${hottest.stationId}`,
@@ -615,10 +621,15 @@ export function formatElapsed(ms: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-/** Horário local "20:48" do prazo. */
-export function formatDeadline(deadlineMs: number, locale: string): string {
-  return new Date(deadlineMs).toLocaleTimeString(locale, {
+/** Horario da filial para o prazo. Locale e fuso sao sempre explicitos. */
+export function formatDeadline(
+  deadlineMs: number,
+  locale: string,
+  timeZone: string,
+): string {
+  return new Intl.DateTimeFormat(locale, {
+    timeZone,
     hour: "2-digit",
     minute: "2-digit",
-  });
+  }).format(new Date(deadlineMs));
 }

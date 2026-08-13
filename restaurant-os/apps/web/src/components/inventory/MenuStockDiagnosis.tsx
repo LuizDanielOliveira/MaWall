@@ -1,7 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, PackageX, ShieldCheck, Store } from "lucide-react";
 import { useState } from "react";
-import { api, type MenuStockDiagnosis as Diagnosis, type StockCoverage } from "../../lib/api";
+import {
+  api,
+  type MenuStockDiagnosis as Diagnosis,
+  type StockCoverage,
+} from "../../lib/api";
+import { formatQuantity } from "../../ui/formatters";
 import { GuidedRecipeDialog } from "./GuidedRecipeDialog";
 import "./menu-stock-diagnosis.css";
 
@@ -33,10 +38,7 @@ const COVERAGE_LABEL: Record<StockCoverage, string> = {
 function quantity(value: number, unit: string) {
   // Sem arredondar para inteiro: 0,4 kg de insumo virando "0" diria que acabou
   // quando ainda dá para produzir.
-  const formatted = new Intl.NumberFormat("pt-BR", {
-    maximumFractionDigits: 3,
-  }).format(value);
-  return `${formatted} ${unit}`;
+  return `${formatQuantity(value)} ${unit}`;
 }
 
 export function MenuStockDiagnosis({
@@ -129,7 +131,9 @@ export function MenuStockDiagnosis({
 
       <div className="msd__kpis">
         {/* Primeiro e destacado: é o único caso em que o cliente já pagou. */}
-        <article className={summary.publishedWithoutStock > 0 ? "is-critical" : ""}>
+        <article
+          className={summary.publishedWithoutStock > 0 ? "is-critical" : ""}
+        >
           <Store size={16} />
           <strong>{summary.publishedWithoutStock}</strong>
           <span>publicados em canal sem lastro</span>
@@ -162,7 +166,10 @@ export function MenuStockDiagnosis({
       ) : (
         <ul className="msd__products">
           {products.map((product) => (
-            <li key={product.productId} className={COVERAGE_TONE[product.coverage]}>
+            <li
+              key={product.productId}
+              className={COVERAGE_TONE[product.coverage]}
+            >
               <div className="msd__product-head">
                 <button
                   className="msd__product-name"
@@ -214,8 +221,8 @@ export function MenuStockDiagnosis({
                     <li key={ingredient.ingredientId}>
                       {ingredient.name}
                       <em>
-                        {quantity(ingredient.currentStock, ingredient.unit)} · mín{" "}
-                        {quantity(ingredient.minimumStock, ingredient.unit)}
+                        {quantity(ingredient.currentStock, ingredient.unit)} ·
+                        mín {quantity(ingredient.minimumStock, ingredient.unit)}
                       </em>
                     </li>
                   ))}

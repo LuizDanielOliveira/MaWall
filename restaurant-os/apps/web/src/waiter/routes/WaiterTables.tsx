@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth/auth-context";
 import type { AuthUser, RestaurantTable } from "../../lib/api";
+import { getActiveFormatting } from "../../ui/formatters";
 import {
   isWaiterOnly,
   openSessionOf,
@@ -70,6 +71,7 @@ export function WaiterTables() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const locale = getActiveFormatting().locale;
   useWaiterClock();
   const { data: tables, isLoading, isError } = useWaiterTables();
   const ownOnly = isWaiterOnly(user);
@@ -131,11 +133,11 @@ export function WaiterTables() {
         ]
           .filter(Boolean)
           .join(" ")
-          .toLocaleLowerCase();
+          .toLocaleLowerCase(locale);
         return searchable.includes(term);
       })
-      .sort((a, b) => a.code.localeCompare(b.code, "pt-BR", { numeric: true }));
-  }, [filter, search, tables, user?.id]);
+      .sort((a, b) => a.code.localeCompare(b.code, locale, { numeric: true }));
+  }, [filter, locale, search, tables, user?.id]);
 
   const openSearch = () => setSearchOpen(true);
   const closeSearch = () => {

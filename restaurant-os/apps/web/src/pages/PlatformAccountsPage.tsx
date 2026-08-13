@@ -15,9 +15,13 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import {
+  formatDateTime as formatCanonicalDateTime,
+  parseExplicitInstant,
+} from "@restaurant-os/money-core";
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "../auth/auth-context";
 import { useEffectiveFeatureFlags } from "../app/feature-flags-context";
@@ -33,6 +37,7 @@ import { api, ApiError } from "../lib/api";
 import { config } from "../lib/config";
 import { isQualityAuditMode } from "../realtime/quality-audit-mode";
 import { clearSessionQueryCache } from "../lib/session-query-isolation";
+import { retryableLazyComponent } from "../lib/retryable-lazy";
 import {
   PLATFORM_TENANT_TABS,
   parsePlatformTenantRoute,
@@ -50,7 +55,9 @@ import { useDialogLifecycle } from "../ui/dialog-lifecycle";
 import "./platform-accounts.css";
 import "../features/platform/platform-v2.css";
 
-const PlatformUniverse = lazy(() => import("./PlatformUniverse"));
+const PlatformUniverse = retryableLazyComponent(
+  () => import("./PlatformUniverse"),
+);
 
 const tenantTabKeys: Record<PlatformTenantTab, string> = {
   summary: "platformPage.accounts.tabs.summary",
@@ -138,7 +145,7 @@ function fmtTime(ts: string): string {
 }
 
 export function PlatformAccountsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { token, user } = useAuth();
   const { releaseCapabilities } = useEffectiveFeatureFlags();
   const queryClient = useQueryClient();
@@ -323,7 +330,13 @@ export function PlatformAccountsPage() {
   });
 
   const impersonate = useMutation({
-    mutationFn: (userId: string) => api.impersonate(token ?? "", userId),
+    mutationFn: (grant: {
+      userId: string;
+      reason: string;
+      ticketId: string;
+      consentGranted: true;
+      consentReference: string;
+    }) => api.impersonate(token ?? "", grant),
     onSuccess: () => {
       // a sessao agora e do alvo — recarrega na raiz "como" o cliente
       void clearSessionQueryCache(queryClient);
@@ -1184,7 +1197,18 @@ export function PlatformAccountsPage() {
                   </strong>
                   <span>
                     {t("platformPage.accounts.provision.inviteReady", {
-                      date: new Date(created.expiresAt).toLocaleString(),
+                      date: formatCanonicalDateTime(
+                        parseExplicitInstant(created.expiresAt),
+                        {
+                          locale: i18n.resolvedLanguage ?? i18n.language,
+                          timeZone: "UTC",
+                        },
+                        {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                          timeZoneName: "short",
+                        },
+                      ),
                     })}
                   </span>
                   <code>{created.actionUrl}</code>
@@ -1409,7 +1433,52 @@ export function PlatformAccountsPage() {
                                           ),
                                         )
                                       ) {
-                                        impersonate.mutate(u.id);
+                                        const ticketId = window
+                                          .prompt(
+                                            t(
+                                              "platformPage.accounts.drawer.supportTicketPrompt",
+                                            ),
+                                          )
+                                          ?.trim();
+                                        const reason = window
+                                          .prompt(
+                                            t(
+                                              "platformPage.accounts.drawer.supportReasonPrompt",
+                                            ),
+                                          )
+                                          ?.trim();
+                                        const consentReference = window
+                                          .prompt(
+                                            t(
+                                              "platformPage.accounts.drawer.supportConsentReferencePrompt",
+                                            ),
+                                          )
+                                          ?.trim();
+                                        const consentGranted = window.confirm(
+                                          t(
+                                            "platformPage.accounts.drawer.supportConsentConfirm",
+                                          ),
+                                        );
+                                        if (
+                                          !ticketId ||
+                                          !reason ||
+                                          !consentReference ||
+                                          !consentGranted
+                                        ) {
+                                          setActionMsg(
+                                            t(
+                                              "platformPage.accounts.errors.supportAuthorization",
+                                            ),
+                                          );
+                                          return;
+                                        }
+                                        impersonate.mutate({
+                                          userId: u.id,
+                                          reason,
+                                          ticketId,
+                                          consentGranted: true,
+                                          consentReference,
+                                        });
                                       }
                                     }}
                                     disabled={impersonate.isPending}

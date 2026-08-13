@@ -1,72 +1,171 @@
 import { useQuery } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import i18n, { setAppLanguage } from "../i18n";
 import { useAuth } from "../auth/auth-context";
-import { api, type BranchSettings } from "../lib/api";
-import { configureFormatting } from "../ui/formatters";
+import { RestaurantBootScreen } from "../components/boot/RestaurantBootScreen";
+import {
+  api,
+  type BranchRegionalization,
+  type BranchSettings,
+} from "../lib/api";
+import { sectionAllowsQuery } from "../lib/section-access";
+import {
+  clearFormatting,
+  configureFormatting,
+} from "../ui/formatters";
 import { applyAccentColor } from "../design-system/v2/accent-runtime";
 
 type BranchSettingsContextValue = {
+  /** Minimo nao sensivel, disponivel a todo usuario autenticado com filial. */
+  regionalization: BranchRegionalization | null;
+  /** Configuracoes protegidas por settings.view. */
   settings: BranchSettings | null;
   isLoading: boolean;
+  isRegionalizationLoading: boolean;
 };
 
 const BranchSettingsContext = createContext<BranchSettingsContextValue>({
+  regionalization: null,
   settings: null,
   isLoading: false,
+  isRegionalizationLoading: false,
 });
 
-/**
- * Carrega as Configuracoes da filial e aplica a REGIONALIZACAO (moeda, locale,
- * fuso) na fonte unica de formatacao. Como `configureFormatting` e chamado
- * durante o render — antes de qualquer componente filho formatar — e o app e
- * remontado via `key` quando a regionalizacao muda, trocar a moeda/locale nas
- * Configuracoes reflete imediatamente em todas as telas.
- *
- * O React Query usa a mesma key ["branch-settings"]; a SettingsCenter invalida
- * essa key ao salvar, entao a troca propaga sem reload.
- */
 export function SettingsProvider({ children }: { children: ReactNode }) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const [languageReadyLocale, setLanguageReadyLocale] = useState<string | null>(
+    null,
+  );
+  const hasBranchSession = Boolean(token && user?.branchId);
+  const canViewSettings = sectionAllowsQuery("settings", "branch-settings", {
+    permissions: user?.permissions ?? [],
+  });
+
+  const regionalizationQuery = useQuery({
+    queryKey: [
+      "branch-regionalization",
+      user?.tenantId ?? null,
+      user?.branchId ?? null,
+    ],
+    queryFn: async () => {
+      const value = await api.branchRegionalization(token as string);
+      if (
+        value.tenantId !== user?.tenantId ||
+        value.branchId !== user?.branchId
+      ) {
+        throw new Error("BRANCH_REGIONALIZATION_SCOPE_MISMATCH");
+      }
+      return value;
+    },
+    enabled: hasBranchSession,
+    staleTime: 60_000,
+  });
 
   const query = useQuery({
     queryKey: ["branch-settings"],
     queryFn: () => api.branchSettings(token as string),
-    enabled: Boolean(token),
+    enabled: Boolean(token && user?.branchId && canViewSettings),
     staleTime: 60_000,
   });
 
-  const settings = query.data ?? null;
+  const regionalization = hasBranchSession
+    ? (regionalizationQuery.data ?? null)
+    : null;
+  const settings = canViewSettings ? (query.data ?? null) : null;
 
-  // Aplica a regionalizacao ANTES de renderizar os filhos (idempotente).
-  configureFormatting({
-    locale: settings?.locale,
-    currency: settings?.currency,
-    timeZone: settings?.timezone,
-  });
-
-  // `lang` do documento + idioma da UI (i18n) seguem o locale da filial.
-  useEffect(() => {
-    if (settings?.locale) {
-      document.documentElement.lang = settings.locale;
-      if (i18n.language !== settings.locale) {
-        void setAppLanguage(settings.locale);
-      }
+  let formattingReady = false;
+  if (regionalization) {
+    try {
+      configureFormatting(regionalization);
+      formattingReady = true;
+    } catch {
+      formattingReady = false;
     }
-  }, [settings?.locale]);
+  } else if (!hasBranchSession) {
+    // Logout/troca de tenant e usuario de plataforma nao herdam a filial
+    // anterior. Superficies sem filial devem carregar contexto proprio.
+    clearFormatting();
+  }
 
-  // Personalização: aplica a cor do sistema da filial (null = coral padrão).
-  // Propaga no save porque a SettingsCenter atualiza a mesma queryKey.
+  useEffect(() => {
+    let active = true;
+    if (!regionalization?.locale) {
+      setLanguageReadyLocale(null);
+      return () => {
+        active = false;
+      };
+    }
+    setLanguageReadyLocale(null);
+    void setAppLanguage(regionalization.locale).then(() => {
+      if (!active) return;
+      document.documentElement.lang = regionalization.locale;
+      setLanguageReadyLocale(regionalization.locale);
+    });
+    return () => {
+      active = false;
+    };
+  }, [regionalization?.locale]);
+
   useEffect(() => {
     applyAccentColor(settings?.accentColor ?? null);
   }, [settings?.accentColor]);
 
-  // Remonta a arvore quando a regionalizacao muda, garantindo que todo valor
-  // ja formatado (datas, dinheiro) seja recalculado com a nova config.
-  const regionKey = `${settings?.locale ?? "pt-BR"}|${settings?.currency ?? "BRL"}|${settings?.timezone ?? ""}`;
+  if (hasBranchSession) {
+    const routePath =
+      typeof window === "undefined" ? "/" : window.location.pathname;
+    const languageReady =
+      regionalization !== null &&
+      languageReadyLocale === regionalization.locale &&
+      i18n.language === regionalization.locale;
+    if (
+      regionalizationQuery.isPending ||
+      !regionalization ||
+      !formattingReady ||
+      !languageReady
+    ) {
+      if (regionalizationQuery.isError || (!formattingReady && regionalization)) {
+        return (
+          <main className="ros-boot-screen" role="alert">
+            <section className="ros-boot-stage">
+              <h1>Regionalizacao da filial indisponivel</h1>
+              <p>
+                Valores financeiros nao serao exibidos com moeda ou fuso
+                presumidos. Verifique a conexao e tente novamente.
+              </p>
+              <button
+                type="button"
+                onClick={() => void regionalizationQuery.refetch()}
+              >
+                Tentar novamente
+              </button>
+            </section>
+          </main>
+        );
+      }
+      return <RestaurantBootScreen routePath={routePath} phase="route" />;
+    }
+  }
+
+  const regionKey = regionalization
+    ? `${regionalization.locale}|${regionalization.currency}|${regionalization.timeZone}`
+    : "no-branch-regionalization";
 
   return (
-    <BranchSettingsContext.Provider value={{ settings, isLoading: query.isLoading }}>
+    <BranchSettingsContext.Provider
+      value={{
+        regionalization,
+        settings,
+        isLoading: canViewSettings && query.isLoading,
+        isRegionalizationLoading:
+          hasBranchSession && regionalizationQuery.isLoading,
+      }}
+    >
       <div key={regionKey} style={{ display: "contents" }}>
         {children}
       </div>
@@ -74,7 +173,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Configuracoes efetivas da filial (regionalizacao, flags, limiares). */
+/** Regionalizacao minima e configuracoes protegidas da filial ativa. */
 export function useBranchSettingsContext(): BranchSettingsContextValue {
   return useContext(BranchSettingsContext);
 }

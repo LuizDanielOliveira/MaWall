@@ -32,6 +32,7 @@ import { useAuth } from "../auth/auth-context";
 import { getProductionErrorMessage } from "../components/production/production.utils";
 import { api, type KitchenTicket } from "../lib/api";
 import { useRealtime } from "../realtime/RealtimeProvider";
+import { formatTime, getActiveFormatting } from "../ui/formatters";
 import { kdsPassMutation, kdsQueueApi, type KdsPassAction } from "./kds-api";
 import {
   clearKdsDroppedCount,
@@ -91,9 +92,9 @@ import "./kds.css";
  * Quadro do KDS da cozinha — o mesmo motor serve os dois contextos:
  *
  *  - mode="integrated": dentro do sistema (sidebar/header globais), denso,
- *    com filtros, histórico e ações administrativas.
- *  - mode="kiosk": tela cheia contínua em monitor/touch, tipografia maior,
- *    barra própria de 64px e somente controles operacionais.
+ *    com filtros, historico e acoes administrativas.
+ *  - mode="kiosk": tela cheia continua em monitor/touch, tipografia maior,
+ *    barra propria de 64px e somente controles operacionais.
  */
 
 export type KdsBoardPermissions = KdsTicketPermissions & {
@@ -101,7 +102,7 @@ export type KdsBoardPermissions = KdsTicketPermissions & {
   /**
    * `order.notify_ready` — dispara o readyToPickup do canal pelo passe.
    *
-   * Fora de `KdsTicketPermissions` de propósito: não é uma transição da
+   * Fora de `KdsTicketPermissions` de proposito: não é uma transição da
    * comanda, é um aviso ao parceiro sobre o PEDIDO inteiro.
    */
   canSignalReady: boolean;
@@ -184,6 +185,7 @@ export function KdsBoard({
   const { t } = useTranslation();
   const realtime = useRealtime();
   const { settings } = useBranchSettingsContext();
+  const locale = getActiveFormatting().locale;
   const { user } = useAuth();
   const boardRef = useRef<HTMLElement | null>(null);
   const prefs = useRef(loadKdsPrefs(kind));
@@ -301,8 +303,8 @@ export function KdsBoard({
   const coarseNow = useCoarseNow(deadlines);
 
   const snapshot: KdsSnapshot = useMemo(
-    () => buildSnapshot(sourceTickets, coarseNow, fallbackPrep),
-    [sourceTickets, coarseNow, fallbackPrep],
+    () => buildSnapshot(sourceTickets, coarseNow, fallbackPrep, locale),
+    [sourceTickets, coarseNow, fallbackPrep, locale],
   );
 
   const setView = useCallback(
@@ -1481,6 +1483,7 @@ function KdsColumns({
   onSelect: (ticketId: string) => void;
 }) {
   const { t } = useTranslation();
+  const locale = getActiveFormatting().locale;
 
   const groups = useMemo(() => {
     if (view === "grid") {
@@ -1495,7 +1498,11 @@ function KdsColumns({
       >();
       for (const vm of filtered) {
         const key = vm.stationId || "none";
-        const entry = map.get(key) ?? {
+        const entry: {
+          id: string;
+          title: string;
+          tickets: KdsTicketVM[];
+        } = map.get(key) ?? {
           id: key,
           title: vm.stationName ?? t("kds.ticket.noStation"),
           tickets: [],
@@ -1504,7 +1511,7 @@ function KdsColumns({
         map.set(key, entry);
       }
       return [...map.values()].sort((a, b) =>
-        a.title.localeCompare(b.title, "pt-BR"),
+        a.title.localeCompare(b.title, locale),
       );
     }
     const byStatus = (status: KdsTicketVM["status"]) =>
@@ -1522,7 +1529,7 @@ function KdsColumns({
         tickets: byStatus("READY"),
       },
     ];
-  }, [view, filtered, t]);
+  }, [view, filtered, locale, t]);
 
   return (
     <div className={`kds-stage view-${view} cols-${groups.length}`}>
@@ -1891,10 +1898,7 @@ function SoundPopover({
       {settings.mutedUntil && Date.now() < settings.mutedUntil && (
         <p className="kds-snd-note">
           {t("kds.snd.mutedUntil", {
-            time: new Date(settings.mutedUntil).toLocaleTimeString("pt-BR", {
-              hour: "2-digit",
-              minute: "2-digit",
-            }),
+            time: formatTime(settings.mutedUntil),
           })}
         </p>
       )}

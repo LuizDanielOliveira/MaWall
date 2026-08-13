@@ -65,14 +65,35 @@ export function useFloorCamera(input: {
   selectedBounds?: FloorWorldRect | null;
   storageIdentity: string;
 }) {
+  // Os chamadores podem reconstruir o objeto de entrada a cada render. Estas
+  // versoes memoizadas preservam a identidade enquanto a geometria efetiva nao
+  // muda, para que ajustar a camera nao dispare ciclos de efeito espurios.
+  const contentBounds = useMemo(
+    () => input.contentBounds,
+    [
+      input.contentBounds.height,
+      input.contentBounds.width,
+      input.contentBounds.x,
+      input.contentBounds.y,
+    ],
+  );
+  const safeInsets = useMemo(
+    () => input.safeInsets,
+    [
+      input.safeInsets?.bottom,
+      input.safeInsets?.left,
+      input.safeInsets?.right,
+      input.safeInsets?.top,
+    ],
+  );
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<FloorViewport>({
     width: 0,
     height: 0,
   });
   const initialCenter = {
-    centerX: input.contentBounds.x + input.contentBounds.width / 2,
-    centerY: input.contentBounds.y + input.contentBounds.height / 2,
+    centerX: contentBounds.x + contentBounds.width / 2,
+    centerY: contentBounds.y + contentBounds.height / 2,
     zoom: 1,
   };
   const [camera, setCamera] = useState<FloorCamera>(initialCenter);
@@ -80,7 +101,7 @@ export function useFloorCamera(input: {
   const animationFrameRef = useRef(0);
   const manuallyAdjustedRef = useRef(false);
   const activeStorageKeyRef = useRef("");
-  const contentKey = `${input.contentBounds.x}:${input.contentBounds.y}:${input.contentBounds.width}:${input.contentBounds.height}`;
+  const contentKey = `${contentBounds.x}:${contentBounds.y}:${contentBounds.width}:${contentBounds.height}`;
   cameraRef.current = camera;
 
   const commitCamera = useCallback((next: FloorCamera) => {
@@ -156,18 +177,11 @@ export function useFloorCamera(input: {
   const fittedCamera = useMemo(
     () =>
       fitFloorCamera({
-        content: input.contentBounds,
+        content: contentBounds,
         viewport,
-        insets: input.safeInsets,
+        insets: safeInsets,
       }),
-    [
-      contentKey,
-      input.safeInsets?.bottom,
-      input.safeInsets?.left,
-      input.safeInsets?.right,
-      input.safeInsets?.top,
-      viewport,
-    ],
+    [contentKey, contentBounds, safeInsets, viewport],
   );
 
   useLayoutEffect(() => {
@@ -200,7 +214,7 @@ export function useFloorCamera(input: {
           camera: cameraRef.current,
           target: input.selectedBounds,
           viewport,
-          insets: input.safeInsets,
+          insets: safeInsets,
         }),
       );
       return;
@@ -214,10 +228,7 @@ export function useFloorCamera(input: {
     commitCamera,
     contentKey,
     fittedCamera,
-    input.safeInsets?.bottom,
-    input.safeInsets?.left,
-    input.safeInsets?.right,
-    input.safeInsets?.top,
+    safeInsets,
     input.selectedBounds,
     input.storageIdentity,
     viewport,
@@ -305,28 +316,21 @@ export function useFloorCamera(input: {
           camera: cameraRef.current,
           target,
           viewport,
-          insets: input.safeInsets,
+          insets: safeInsets,
         }),
         true,
       );
     },
-    [
-      input.safeInsets?.bottom,
-      input.safeInsets?.left,
-      input.safeInsets?.right,
-      input.safeInsets?.top,
-      setManualCamera,
-      viewport,
-    ],
+    [safeInsets, setManualCamera, viewport],
   );
 
   const viewBox = useMemo(
     () =>
       floorCameraViewBox(camera, {
-        width: viewport.width || input.contentBounds.width,
-        height: viewport.height || input.contentBounds.height,
+        width: viewport.width || contentBounds.width,
+        height: viewport.height || contentBounds.height,
       }),
-    [camera, input.contentBounds.height, input.contentBounds.width, viewport],
+    [camera, contentBounds.height, contentBounds.width, viewport],
   );
 
   return {

@@ -8,6 +8,13 @@ import {
   type PublicOrderTicket,
 } from "../../lib/api";
 import {
+  branchDateKey,
+  currentBranchDateKey,
+  formatCurrency,
+  formatDate,
+  formatTime,
+} from "../../ui/formatters";
+import {
   holdScreenAwake,
   onAlarmState,
   startAlarm,
@@ -33,12 +40,7 @@ type Props = {
   onOpenInbox: () => void;
 };
 
-function money(cents: number) {
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(cents / 100);
-}
+const money = formatCurrency;
 
 /**
  * Só o primeiro nome.
@@ -159,23 +161,19 @@ function fromChannelOrder(order: AwaitingChannelOrder): IncomingCall {
  * custa um preparo no dia errado.
  */
 function scheduleLabel(iso: string, nowMs: number) {
-  const at = new Date(iso);
-  if (!Number.isFinite(at.getTime())) return null;
-  const now = new Date(nowMs);
-  const time = at.toLocaleTimeString(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  if (at.toDateString() === now.toDateString()) return `hoje às ${time}`;
-  const tomorrow = new Date(now);
-  tomorrow.setDate(now.getDate() + 1);
-  if (at.toDateString() === tomorrow.toDateString()) {
-    return `amanhã às ${time}`;
+  try {
+    const atKey = branchDateKey(iso);
+    const todayKey = currentBranchDateKey(new Date(nowMs));
+    const tomorrow = new Date(`${todayKey}T12:00:00.000Z`);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const tomorrowKey = tomorrow.toISOString().slice(0, 10);
+    const time = formatTime(iso);
+    if (atKey === todayKey) return `hoje às ${time}`;
+    if (atKey === tomorrowKey) return `amanhã às ${time}`;
+    return `${formatDate(iso)} às ${time}`;
+  } catch {
+    return null;
   }
-  return `${at.toLocaleDateString(undefined, {
-    day: "2-digit",
-    month: "2-digit",
-  })} às ${time}`;
 }
 
 /** mm:ss — o cliente do outro lado conta em segundos, não em "há pouco". */
@@ -221,6 +219,10 @@ export function StorefrontAlert({
   const [answered, setAnswered] = useState<string[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const releaseWakeLock = useRef<(() => void) | null>(null);
+  const reviewAuthorityRef = useRef(canReview);
+  const channelAcceptAuthorityRef = useRef(canAcceptChannel);
+  reviewAuthorityRef.current = canReview;
+  channelAcceptAuthorityRef.current = canAcceptChannel;
 
   const { data } = useQuery({
     queryKey: ["storefront-inbox"],
@@ -245,9 +247,14 @@ export function StorefrontAlert({
     refetchInterval: 30_000,
   });
 
+  // Desligar o observer preserva o cache. A campainha precisa esquecer no
+  // mesmo render a origem cuja autoridade foi revogada.
+  const storefrontTickets = canReview ? (data ?? []) : [];
+  const awaitingChannelOrders =
+    canReview && canAcceptChannel ? (channelData?.items ?? []) : [];
   const pending: IncomingCall[] = [
-    ...(data ?? []).map(fromTicket),
-    ...(channelData?.items ?? []).map(fromChannelOrder),
+    ...storefrontTickets.map(fromTicket),
+    ...awaitingChannelOrders.map(fromChannelOrder),
   ]
     // Mais antigo primeiro: quem espera há mais tempo é quem está mais perto de
     // ser cancelado pelo parceiro.
@@ -256,8 +263,10 @@ export function StorefrontAlert({
   const waiting = pending.filter((call) => !answered.includes(call.id));
   const current = waiting[0] ?? null;
   const pendingTotal =
-    (data?.length ?? 0) +
-    (channelData?.summary.total ?? channelData?.items.length ?? 0);
+    storefrontTickets.length +
+    (canReview && canAcceptChannel
+      ? (channelData?.summary.total ?? awaitingChannelOrders.length)
+      : 0);
   const answeredPending = pending.filter((call) =>
     answered.includes(call.id),
   ).length;
@@ -345,12 +354,16 @@ export function StorefrontAlert({
     // Retorno descartado: as duas rotas devolvem formatos diferentes e a
     // chamada não usa nenhum deles — o que importa é ter dado certo.
     mutationFn: async (callId: string): Promise<void> => {
+      if (!token || !reviewAuthorityRef.current) {
+        throw new Error("FORBIDDEN");
+      }
       const [origem, realId] = splitCallId(callId);
       if (origem === "canal") {
-        await api.acceptChannelOrder(token as string, realId);
+        if (!channelAcceptAuthorityRef.current) throw new Error("FORBIDDEN");
+        await api.acceptChannelOrder(token, realId);
         return;
       }
-      await api.storefront.accept(token as string, realId);
+      await api.storefront.accept(token, realId);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["storefront-inbox"] });
@@ -444,14 +457,10 @@ export function StorefrontAlert({
               {line.name}
             </li>
           ))}
-          {hidden > 0 ? (
-            <li className="sfr__more">e mais {hidden}</li>
-          ) : null}
+          {hidden > 0 ? <li className="sfr__more">e mais {hidden}</li> : null}
         </ul>
 
-        {current.note ? (
-          <p className="sfr__note">“{current.note}”</p>
-        ) : null}
+        {current.note ? <p className="sfr__note">“{current.note}”</p> : null}
 
         {/* AGENDADO vem ANTES do cronômetro e com destaque próprio: sem a
             faixa, o mm:ss subindo é lido como "está atrasando" e alguém manda
@@ -466,9 +475,7 @@ export function StorefrontAlert({
           {schedule ? "na fila há " : "esperando há "}
           <strong>{elapsedLabel(current.createdAt, now)}</strong>
           {queued > 0 ? (
-            <span className="sfr__queued">
-              +{queued} na fila
-            </span>
+            <span className="sfr__queued">+{queued} na fila</span>
           ) : null}
         </p>
 

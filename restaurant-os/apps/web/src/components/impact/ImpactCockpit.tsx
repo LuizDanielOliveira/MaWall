@@ -13,7 +13,12 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ImpactCockpit as ImpactCockpitData, ImpactMetric } from "../../lib/api";
-import { formatCurrency } from "../../ui/formatters";
+import {
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatNumber as formatBranchNumber,
+} from "../../ui/formatters";
 
 type Props = { data: ImpactCockpitData };
 
@@ -132,7 +137,7 @@ export function ImpactCockpit({ data }: Props) {
           to: displayDate(data.window.to),
           baselineFrom: displayDate(data.baselineWindow.from),
           baselineTo: displayDate(data.baselineWindow.to),
-          updated: new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(data.generatedAt)),
+          updated: formatDateTime(data.generatedAt),
         })}
       </footer>
     </section>
@@ -140,11 +145,7 @@ export function ImpactCockpit({ data }: Props) {
 }
 
 function displayDataThrough(value: string, timezone: string) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "short",
-    timeStyle: "short",
-    timeZone: timezone,
-  }).format(new Date(value));
+  return formatDateTime(value, timezone);
 }
 
 function MetricCard({ metric }: { metric: ImpactMetric }) {
@@ -293,12 +294,11 @@ function formatEvidence(key: string, value: number | string | null): string {
 }
 
 function formatNumber(value: number): string {
-  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value);
+  return formatBranchNumber(value, { maximumFractionDigits: 2 });
 }
 
 function displayDate(value: string): string {
-  const [year, month, day] = value.split("-");
-  return `${day}/${month}/${year}`;
+  return formatDate(value);
 }
 
 function directionLabel(t: Translator, direction: NonNullable<ImpactMetric["comparison"]>["direction"]): string {

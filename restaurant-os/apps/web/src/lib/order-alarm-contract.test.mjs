@@ -168,12 +168,12 @@ test("aceitar usa a rota da ORIGEM do pedido", () => {
   // silencio, com o operador achando que aceitou.
   assert.match(
     banner,
-    /acceptChannelOrder\(token as string, realId\)/,
+    /acceptChannelOrder\(token, realId\)/,
     "pedido de canal aceita pela rota de canal",
   );
   assert.match(
     banner,
-    /storefront\.accept\(token as string, realId\)/,
+    /storefront\.accept\(token, realId\)/,
     "pedido do link aceita pela rota do link",
   );
   assert.match(
@@ -186,7 +186,11 @@ test("aceitar usa a rota da ORIGEM do pedido", () => {
 test("a origem e distinguivel ANTES de ler texto", () => {
   // Consequencias diferentes: o do iFood ja foi pago e cancela sozinho por
   // prazo. Cor e forma chegam antes de palavra.
-  assert.match(banner, /sfr--ifood/, "a chamada do iFood precisa de classe propria");
+  assert.match(
+    banner,
+    /sfr--ifood/,
+    "a chamada do iFood precisa de classe propria",
+  );
   assert.match(banner, /IfoodMark/, "precisa marcar visualmente o parceiro");
   assert.match(
     styles,

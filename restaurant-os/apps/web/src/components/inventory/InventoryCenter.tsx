@@ -53,6 +53,15 @@ import {
   movementLabel,
   unitLabel,
 } from "./inventory.utils";
+import {
+  deriveRemoteDataState,
+  oldestRemoteUpdate,
+} from "../../lib/remote-data-state";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../remote-data/RemoteDataBoundary";
+import { RemoteDataGroup } from "../remote-data/RemoteDataGroup";
 
 type InventoryTab =
   | "ingredients"
@@ -85,6 +94,7 @@ export function InventoryCenter({
   realtimeActive,
   focusedIngredientId,
   canViewProducts,
+  onRemoteStateChange,
 }: {
   token: string | null;
   canView: boolean;
@@ -94,9 +104,14 @@ export function InventoryCenter({
   canManageSuppliers: boolean;
   realtimeActive: boolean;
   focusedIngredientId?: string | null;
+  onRemoteStateChange?: (
+    state: ReturnType<typeof deriveRemoteDataState>,
+    updatedAt: number,
+  ) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const online = useOnlineStatus();
   const [tab, setTab] = useState<InventoryTab>("ingredients");
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search.trim().toLocaleLowerCase());
@@ -143,10 +158,83 @@ export function InventoryCenter({
   const movements = movementsQuery.data?.data ?? [];
   const suppliers = suppliersQuery.data ?? [];
   const purchases = purchasesQuery.data ?? [];
+  const ingredientsState = deriveRemoteDataState({
+    signals: [ingredientsQuery],
+    hasData: ingredientsQuery.data !== undefined,
+    isEmpty:
+      ingredientsQuery.data !== undefined &&
+      ingredientsQuery.data.data.length === 0,
+    online,
+    unavailable: !canView,
+    staleAfterMs: 2 * 60_000,
+  });
+  const movementsState = deriveRemoteDataState({
+    signals: [movementsQuery],
+    hasData: movementsQuery.data !== undefined,
+    isEmpty:
+      movementsQuery.data !== undefined &&
+      movementsQuery.data.data.length === 0,
+    online,
+    unavailable: !canView,
+    staleAfterMs: 2 * 60_000,
+  });
+  const suppliersState = deriveRemoteDataState({
+    signals: [suppliersQuery],
+    hasData: suppliersQuery.data !== undefined,
+    isEmpty:
+      suppliersQuery.data !== undefined && suppliersQuery.data.length === 0,
+    online,
+    unavailable: !canView,
+    staleAfterMs: 5 * 60_000,
+  });
+  const purchasesState = deriveRemoteDataState({
+    signals: [purchasesQuery],
+    hasData: purchasesQuery.data !== undefined,
+    isEmpty:
+      purchasesQuery.data !== undefined && purchasesQuery.data.length === 0,
+    online,
+    unavailable: !canView,
+    staleAfterMs: 2 * 60_000,
+  });
+  const detailState = selectedIngredientId
+    ? deriveRemoteDataState({
+        signals: [detailQuery],
+        hasData: detailQuery.data !== undefined,
+        isEmpty: false,
+        online,
+        staleAfterMs: 2 * 60_000,
+      })
+    : "ready-empty";
+  const inventoryRemoteSignals = [
+    ingredientsQuery,
+    movementsQuery,
+    suppliersQuery,
+    purchasesQuery,
+    ...(selectedIngredientId ? [detailQuery] : []),
+  ];
+  const inventoryHasData =
+    ingredientsQuery.data !== undefined &&
+    movementsQuery.data !== undefined &&
+    suppliersQuery.data !== undefined &&
+    purchasesQuery.data !== undefined &&
+    (!selectedIngredientId || detailQuery.data !== undefined);
+  const inventoryState = deriveRemoteDataState({
+    signals: inventoryRemoteSignals,
+    hasData: inventoryHasData,
+    isEmpty: inventoryHasData && ingredients.length === 0,
+    online,
+    unavailable: !canView,
+    staleAfterMs: 2 * 60_000,
+  });
+  const inventoryUpdatedAt = oldestRemoteUpdate(inventoryRemoteSignals);
   const selectedIngredient =
     detailQuery.data ??
     ingredients.find((ingredient) => ingredient.id === selectedIngredientId) ??
     null;
+
+  useEffect(() => {
+    onRemoteStateChange?.(inventoryState, inventoryUpdatedAt);
+  }, [inventoryState, inventoryUpdatedAt, onRemoteStateChange]);
   const inventorySignals = useMemo(() => {
     const critical = ingredients.filter(
       (ingredient) => ingredient.isActive && ingredient.stockStatus === "OUT",
@@ -437,7 +525,39 @@ export function InventoryCenter({
   }
 
   return (
-    <section className="inventory-center">
+    <RemoteDataGroup
+      sources={[
+        {
+          state: ingredientsState,
+          updatedAt: ingredientsQuery.dataUpdatedAt,
+          surface: "inventory-ingredients",
+          onRetry: () => ingredientsQuery.refetch(),
+          blockInteractionWhenStale: true,
+        },
+        {
+          state: movementsState,
+          updatedAt: movementsQuery.dataUpdatedAt,
+          surface: "inventory-movements",
+          onRetry: () => movementsQuery.refetch(),
+          blockInteractionWhenStale: true,
+        },
+        {
+          state: suppliersState,
+          updatedAt: suppliersQuery.dataUpdatedAt,
+          surface: "inventory-suppliers",
+          onRetry: () => suppliersQuery.refetch(),
+          blockInteractionWhenStale: true,
+        },
+        {
+          state: purchasesState,
+          updatedAt: purchasesQuery.dataUpdatedAt,
+          surface: "inventory-purchases",
+          onRetry: () => purchasesQuery.refetch(),
+          blockInteractionWhenStale: true,
+        },
+      ]}
+    >
+      <section className="inventory-center">
       <header className="inventory-header">
         <div>
           <span>{t("inventory.center.kicker")}</span>
@@ -694,28 +814,39 @@ export function InventoryCenter({
               )}
             </div>
 
-            <IngredientDetailPanel
-              ingredient={selectedIngredient}
-              loading={detailQuery.isFetching}
-              canManage={canManage}
-              onEdit={() =>
-                selectedIngredient &&
-                setDialog({
-                  type: "ingredient",
-                  ingredient: selectedIngredient,
-                })
+            <RemoteDataBoundary
+              state={detailState}
+              updatedAt={detailQuery.dataUpdatedAt}
+              surface="inventory-ingredient-detail"
+              onRetry={
+                selectedIngredientId ? () => detailQuery.refetch() : undefined
               }
-              onAction={(mode) =>
-                setDialog({
-                  type: "stock",
-                  mode,
-                  ingredientId: selectedIngredient?.id,
-                })
-              }
-              onPurchase={() =>
-                selectedIngredient && openPurchaseForIngredient(selectedIngredient)
-              }
-            />
+              blockInteractionWhenStale
+            >
+              <IngredientDetailPanel
+                ingredient={selectedIngredient}
+                loading={detailQuery.isFetching}
+                canManage={canManage}
+                onEdit={() =>
+                  selectedIngredient &&
+                  setDialog({
+                    type: "ingredient",
+                    ingredient: selectedIngredient,
+                  })
+                }
+                onAction={(mode) =>
+                  setDialog({
+                    type: "stock",
+                    mode,
+                    ingredientId: selectedIngredient?.id,
+                  })
+                }
+                onPurchase={() =>
+                  selectedIngredient &&
+                  openPurchaseForIngredient(selectedIngredient)
+                }
+              />
+            </RemoteDataBoundary>
           </div>
         </>
       )}
@@ -806,7 +937,8 @@ export function InventoryCenter({
           </button>
         </div>
       )}
-    </section>
+      </section>
+    </RemoteDataGroup>
   );
 }
 

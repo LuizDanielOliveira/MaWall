@@ -1,12 +1,28 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUp, History, Sparkles, Table2, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowUp,
+  Check,
+  Copy,
+  History,
+  RotateCcw,
+  Sparkles,
+  Square,
+  Table2,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
-  type ChatHistoryItem,
+  type ChatConversationSummary,
+  type ChatHistoryMessage,
   type ChatMessage,
   type ChatSource,
+  type AiVerdict,
 } from "../../lib/api";
 import { Markdown } from "./Markdown";
 import {
@@ -16,6 +32,12 @@ import {
   SINAPSE_NAME,
   type Translator,
 } from "./agents";
+import {
+  branchDateKey,
+  currentBranchDateKey,
+  formatMonthDay,
+  formatTime,
+} from "../../ui/formatters";
 
 /**
  * "Pergunte a Sinapse" (Degrau 3, redesenho). Chat sobre a MESMA verdade do
@@ -31,15 +53,28 @@ type Turn = ChatMessage & {
   toolsUsed?: string[];
   pending?: boolean;
   error?: boolean;
+  feedbackDecisionId?: string | null;
 };
 
 /** tool do backend → agente que a executa (trace da Sinapse). */
 const TOOL_AGENT: Record<string, { key: string; nameKey: string }> = {
-  get_current_situation: { key: "sentinela", nameKey: "brain.chat.toolAgent.sentinela" },
+  get_current_situation: {
+    key: "sentinela",
+    nameKey: "brain.chat.toolAgent.sentinela",
+  },
   get_forecast: { key: "oraculo", nameKey: "brain.chat.toolAgent.oraculo" },
-  get_operating_profile: { key: "cronista", nameKey: "brain.chat.toolAgent.cronista" },
-  get_ai_performance: { key: "auditor", nameKey: "brain.chat.toolAgent.auditor" },
-  get_pending_actions: { key: "estrategista", nameKey: "brain.chat.toolAgent.estrategista" },
+  get_operating_profile: {
+    key: "cronista",
+    nameKey: "brain.chat.toolAgent.cronista",
+  },
+  get_ai_performance: {
+    key: "auditor",
+    nameKey: "brain.chat.toolAgent.auditor",
+  },
+  get_pending_actions: {
+    key: "estrategista",
+    nameKey: "brain.chat.toolAgent.estrategista",
+  },
 };
 
 const SUGGESTION_KEYS = [
@@ -63,7 +98,18 @@ export function BrainChat({
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [conversationId, setConversationId] = useState<string | undefined>();
+  const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
+  const [lastQuestion, setLastQuestion] = useState("");
+  const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
+  const [feedbackByTurn, setFeedbackByTurn] = useState<
+    Record<string, AiVerdict>
+  >({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const historyPanelRef = useRef<HTMLElement | null>(null);
+  const historyTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const requestControllerRef = useRef<AbortController | null>(null);
+  const activeRequestIdRef = useRef<string | null>(null);
 
   const agentsQuery = useQuery({
     queryKey: ["brain", "agents"],
@@ -81,42 +127,104 @@ export function BrainChat({
   });
 
   /** Abre uma conversa passada como ponto de partida do thread atual. */
-  function loadFromHistory(item: ChatHistoryItem) {
-    setTurns([
-      { id: `h-u-${item.id}`, role: "user", content: item.question },
-      {
-        id: `h-a-${item.id}`,
-        role: "assistant",
-        content: item.answer,
-        source: item.source,
-      },
-    ]);
+  async function loadFromHistory(item: ChatConversationSummary) {
+    if (!token) return;
+    const messages = await api.assistantChatMessages(token, item.id);
+    setTurns(messages.map(historyMessageToTurn));
+    setConversationId(item.id);
     setHistoryOpen(false);
     setDraft("");
   }
 
-  const history = useMemo<ChatMessage[]>(
-    () =>
-      turns
-        .filter((turn) => !turn.pending && !turn.error)
-        .map((turn) => ({ role: turn.role, content: turn.content })),
-    [turns],
-  );
-
   const askMutation = useMutation({
-    mutationFn: (question: string) =>
-      api.assistantChat(token as string, { question, history }),
+    mutationFn: (input: {
+      question: string;
+      clientRequestId: string;
+      signal: AbortSignal;
+    }) =>
+      api.assistantChat(
+        token as string,
+        {
+          question: input.question,
+          conversationId,
+          clientRequestId: input.clientRequestId,
+        },
+        input.signal,
+      ),
   });
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    scrollRef.current?.scrollTo({
+      top: scrollRef.current.scrollHeight,
+      behavior: "smooth",
+    });
   }, [turns]);
+
+  useEffect(() => {
+    if (!historyOpen) return;
+    const panel = historyPanelRef.current;
+    const historyTrigger = historyTriggerRef.current;
+    const first = panel?.querySelector<HTMLElement>(
+      "button, [href], input, [tabindex]:not([tabindex='-1'])",
+    );
+    first?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setHistoryOpen(false);
+        historyTrigger?.focus();
+        return;
+      }
+      if (event.key !== "Tab" || !panel) return;
+      const focusable = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          "button:not(:disabled), [href], input:not(:disabled), [tabindex]:not([tabindex='-1'])",
+        ),
+      );
+      if (focusable.length === 0) return;
+      const firstItem = focusable[0];
+      const lastItem = focusable.at(-1);
+      if (event.shiftKey && document.activeElement === firstItem) {
+        event.preventDefault();
+        lastItem?.focus();
+      } else if (!event.shiftKey && document.activeElement === lastItem) {
+        event.preventDefault();
+        firstItem.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      historyTrigger?.focus();
+    };
+  }, [historyOpen]);
+
+  useEffect(
+    () => () => {
+      const requestId = activeRequestIdRef.current;
+      if (requestId && token) {
+        void api.cancelAssistantChat(token, requestId).catch(() => undefined);
+      }
+      requestControllerRef.current?.abort();
+    },
+    [token],
+  );
 
   function send(question: string) {
     const trimmed = question.trim();
     if (!trimmed || askMutation.isPending) return;
-    const userTurn: Turn = { id: `u-${Date.now()}`, role: "user", content: trimmed };
+    const userTurn: Turn = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      content: trimmed,
+    };
     const pendingId = `a-${Date.now()}`;
+    const clientRequestId = crypto.randomUUID();
+    const controller = new AbortController();
+    requestControllerRef.current = controller;
+    activeRequestIdRef.current = clientRequestId;
+    setActiveRequestId(clientRequestId);
+    setLastQuestion(trimmed);
     setTurns((prev) => [
       ...prev,
       userTurn,
@@ -124,39 +232,75 @@ export function BrainChat({
     ]);
     setDraft("");
 
-    askMutation.mutate(trimmed, {
-      onSuccess: (reply) => {
-        setTurns((prev) =>
-          prev.map((turn) =>
-            turn.id === pendingId
-              ? {
-                  ...turn,
-                  content: reply.answer,
-                  source: reply.source,
-                  sources: reply.sources,
-                  toolsUsed: reply.toolsUsed,
-                  pending: false,
-                }
-              : turn,
-          ),
-        );
+    askMutation.mutate(
+      { question: trimmed, clientRequestId, signal: controller.signal },
+      {
+        onSuccess: (reply) => {
+          setConversationId(reply.conversationId);
+          setTurns((prev) =>
+            prev.map((turn) =>
+              turn.id === pendingId
+                ? {
+                    ...turn,
+                    content: reply.answer,
+                    source: reply.source,
+                    sources: reply.sources,
+                    toolsUsed: reply.toolsUsed,
+                    feedbackDecisionId: reply.feedbackDecisionId,
+                    pending: false,
+                  }
+                : turn,
+            ),
+          );
+        },
+        onError: (error) => {
+          setTurns((prev) =>
+            prev.map((turn) =>
+              turn.id === pendingId
+                ? {
+                    ...turn,
+                    content: controller.signal.aborted
+                      ? "Resposta interrompida."
+                      : error instanceof Error
+                        ? error.message
+                        : t("brain.chat.answerError"),
+                    pending: false,
+                    error: true,
+                  }
+                : turn,
+            ),
+          );
+        },
+        onSettled: () => {
+          setActiveRequestId(null);
+          activeRequestIdRef.current = null;
+          requestControllerRef.current = null;
+        },
       },
-      onError: (error) => {
-        setTurns((prev) =>
-          prev.map((turn) =>
-            turn.id === pendingId
-              ? {
-                  ...turn,
-                  content:
-                    error instanceof Error ? error.message : t("brain.chat.answerError"),
-                  pending: false,
-                  error: true,
-                }
-              : turn,
-          ),
-        );
-      },
+    );
+  }
+
+  async function stop() {
+    if (!activeRequestId || !token) return;
+    requestControllerRef.current?.abort();
+    await api
+      .cancelAssistantChat(token, activeRequestId)
+      .catch(() => undefined);
+  }
+
+  async function copyTurn(turn: Turn) {
+    await navigator.clipboard.writeText(turn.content);
+    setCopiedTurnId(turn.id);
+    window.setTimeout(() => setCopiedTurnId(null), 1_500);
+  }
+
+  async function giveFeedback(turn: Turn, verdict: AiVerdict) {
+    if (!token || !turn.feedbackDecisionId) return;
+    await api.assistantFeedback(token, {
+      decisionLogId: turn.feedbackDecisionId,
+      verdict,
     });
+    setFeedbackByTurn((current) => ({ ...current, [turn.id]: verdict }));
   }
 
   const agents = agentsQuery.data ?? [];
@@ -182,8 +326,10 @@ export function BrainChat({
             <button
               type="button"
               className="bchat-tool-btn"
+              disabled={askMutation.isPending}
               onClick={() => {
                 setTurns([]);
+                setConversationId(undefined);
                 setDraft("");
               }}
               title={t("brain.chat.newChatTitle")}
@@ -192,8 +338,10 @@ export function BrainChat({
             </button>
           )}
           <button
+            ref={historyTriggerRef}
             type="button"
             className={`bchat-tool-btn${historyOpen ? " is-active" : ""}`}
+            disabled={askMutation.isPending}
             onClick={() => setHistoryOpen((v) => !v)}
             title={t("brain.chat.historyTitle")}
           >
@@ -208,7 +356,11 @@ export function BrainChat({
                 <span
                   key={agent.key}
                   className={`bchat-agent state-${agent.state}`}
-                  style={{ "--agent": AGENT_COLOR[agent.tone] } as React.CSSProperties}
+                  style={
+                    {
+                      "--agent": AGENT_COLOR[agent.tone],
+                    } as React.CSSProperties
+                  }
                   title={`${agent.name} · ${agent.role} — ${agent.detail}`}
                 >
                   <Icon size={13} />
@@ -219,13 +371,26 @@ export function BrainChat({
         )}
       </header>
 
-      <div className="bchat-scroll" ref={scrollRef}>
+      <div
+        className="bchat-scroll"
+        ref={scrollRef}
+        aria-busy={askMutation.isPending}
+      >
+        <div className="sr-only" aria-live="polite" aria-atomic="true">
+          {askMutation.isPending
+            ? t("brain.chat.liveThinking")
+            : turns.at(-1)?.role === "assistant"
+              ? t("brain.chat.liveReady")
+              : ""}
+        </div>
         {turns.length === 0 ? (
           <div className="bchat-empty">
             <span className="bchat-empty-icon">
               <Sparkles size={28} />
             </span>
-            <strong>{t("brain.chat.emptyTitle", { name: SINAPSE_NAME })}</strong>
+            <strong>
+              {t("brain.chat.emptyTitle", { name: SINAPSE_NAME })}
+            </strong>
             <p>{t("brain.chat.emptyBody")}</p>
             <div className="bchat-suggestions">
               {SUGGESTION_KEYS.map((key, i) => {
@@ -261,7 +426,8 @@ export function BrainChat({
                         .map((tool) => TOOL_AGENT[tool])
                         .filter(Boolean)
                         .map((agent) => {
-                          const Icon = AGENT_ICON[agent.key] ?? AGENT_FALLBACK_ICON;
+                          const Icon =
+                            AGENT_ICON[agent.key] ?? AGENT_FALLBACK_ICON;
                           return (
                             <span key={agent.key} className="bchat-trace-agent">
                               <Icon size={11} />
@@ -269,7 +435,9 @@ export function BrainChat({
                             </span>
                           );
                         })}
-                      <span className="bchat-trace-label">{t("brain.chat.consulted")}</span>
+                      <span className="bchat-trace-label">
+                        {t("brain.chat.consulted")}
+                      </span>
                     </div>
                   )}
                 {turn.pending ? (
@@ -284,7 +452,11 @@ export function BrainChat({
                     <Markdown text={turn.content} />
                   </div>
                 ) : (
-                  <p className={turn.error ? "bchat-text is-error" : "bchat-text"}>
+                  <p
+                    className={
+                      turn.error ? "bchat-text is-error" : "bchat-text"
+                    }
+                  >
                     {turn.content}
                   </p>
                 )}
@@ -300,7 +472,11 @@ export function BrainChat({
                           type="button"
                           className="bchat-source"
                           disabled={!tableId || !onOpenTable}
-                          title={tableId ? t("brain.common.openTableInSalon") : s.label}
+                          title={
+                            tableId
+                              ? t("brain.common.openTableInSalon")
+                              : s.label
+                          }
                           onClick={() => tableId && onOpenTable?.(tableId)}
                         >
                           {tableId && <Table2 size={11} />}
@@ -317,6 +493,49 @@ export function BrainChat({
                       : t("brain.chat.sourceDeterministic")}
                   </span>
                 )}
+                {turn.role === "assistant" && !turn.pending && (
+                  <div className="bchat-answer-actions">
+                    <button
+                      type="button"
+                      onClick={() => void copyTurn(turn)}
+                      aria-label={t("brain.chat.copyResponse")}
+                    >
+                      {copiedTurnId === turn.id ? (
+                        <Check size={13} />
+                      ) : (
+                        <Copy size={13} />
+                      )}
+                      {copiedTurnId === turn.id
+                        ? t("brain.chat.copied")
+                        : t("brain.chat.copy")}
+                    </button>
+                    {turn.feedbackDecisionId && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void giveFeedback(turn, "ACCEPTED")}
+                          aria-label={t("brain.chat.feedbackUsefulAria")}
+                          aria-pressed={feedbackByTurn[turn.id] === "ACCEPTED"}
+                        >
+                          <ThumbsUp size={13} /> {t("brain.chat.useful")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void giveFeedback(turn, "REJECTED")}
+                          aria-label={t("brain.chat.feedbackNotUsefulAria")}
+                          aria-pressed={feedbackByTurn[turn.id] === "REJECTED"}
+                        >
+                          <ThumbsDown size={13} /> {t("brain.chat.notUseful")}
+                        </button>
+                      </>
+                    )}
+                    {turn.error && lastQuestion && (
+                      <button type="button" onClick={() => send(lastQuestion)}>
+                        <RotateCcw size={13} /> {t("brain.chat.retry")}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           ))
@@ -330,30 +549,57 @@ export function BrainChat({
           send(draft);
         }}
       >
+        <label className="sr-only" htmlFor="sinapse-chat-question">
+          {t("brain.chat.questionLabel", { name: SINAPSE_NAME })}
+        </label>
         <input
+          id="sinapse-chat-question"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           placeholder={t("brain.chat.placeholder", { name: SINAPSE_NAME })}
           disabled={askMutation.isPending}
         />
-        <button type="submit" disabled={askMutation.isPending || !draft.trim()}>
-          <ArrowUp size={17} />
-        </button>
+        {askMutation.isPending ? (
+          <button
+            type="button"
+            onClick={() => void stop()}
+            aria-label={t("brain.chat.stopAria")}
+          >
+            <Square size={15} />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={!draft.trim()}
+            aria-label={t("brain.chat.sendAria")}
+          >
+            <ArrowUp size={17} />
+          </button>
+        )}
       </form>
 
       {historyOpen && (
-        <div className="bchat-history" role="dialog" aria-label={t("brain.chat.historyAria")}>
+        <div
+          className="bchat-history"
+          role="dialog"
+          aria-label={t("brain.chat.historyAria")}
+          aria-modal="true"
+        >
           <div
             className="bchat-history-overlay"
             onClick={() => setHistoryOpen(false)}
             aria-hidden="true"
           />
-          <aside className="bchat-history-panel">
+          <aside className="bchat-history-panel" ref={historyPanelRef}>
             <header className="bchat-history-head">
               <strong>
                 <History size={15} /> {t("brain.chat.previousChats")}
               </strong>
-              <button type="button" onClick={() => setHistoryOpen(false)} title={t("brain.chat.close")}>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                title={t("brain.chat.close")}
+              >
                 <X size={16} />
               </button>
             </header>
@@ -361,7 +607,9 @@ export function BrainChat({
               {historyQuery.isLoading ? (
                 <p className="bchat-history-empty">{t("common.loading")}</p>
               ) : (historyQuery.data ?? []).length === 0 ? (
-                <p className="bchat-history-empty">{t("brain.chat.historyEmpty")}</p>
+                <p className="bchat-history-empty">
+                  {t("brain.chat.historyEmpty")}
+                </p>
               ) : (
                 (historyQuery.data ?? []).map((item, i) => (
                   <button
@@ -371,10 +619,10 @@ export function BrainChat({
                     style={{ animationDelay: `${i * 35}ms` }}
                     onClick={() => loadFromHistory(item)}
                   >
-                    <span className="bchat-history-q">{item.question}</span>
+                    <span className="bchat-history-q">{item.title}</span>
                     <span className="bchat-history-meta">
-                      {formatWhen(t, item.createdAt)}
-                      {item.source === "deterministic" ? t("brain.chat.localModeSuffix") : ""}
+                      {formatWhen(t, item.updatedAt)}
+                      {item.shared ? t("brain.chat.sharedSuffix") : ""}
                     </span>
                   </button>
                 ))
@@ -391,9 +639,16 @@ export function BrainChat({
 function formatWhen(t: Translator, iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  const time = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const sameDay = branchDateKey(d) === currentBranchDateKey();
+  const time = formatTime(d);
   if (sameDay) return t("brain.chat.todayAt", { time });
-  return `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} ${time}`;
+  return `${formatMonthDay(d)} ${time}`;
+}
+
+function historyMessageToTurn(message: ChatHistoryMessage): Turn {
+  return {
+    id: message.id,
+    role: message.role,
+    content: message.content,
+  };
 }

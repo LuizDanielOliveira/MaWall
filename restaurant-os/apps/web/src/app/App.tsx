@@ -1,4 +1,10 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import {
+  Suspense,
+  useCallback,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { useAuth } from "../auth/auth-context";
 import { LoginPage } from "../auth/LoginPage";
 import { RecoveryCodesPage } from "../auth/RecoveryCodesPage";
@@ -8,53 +14,71 @@ import { SafeErrorBoundary } from "../components/errors/SafeErrorBoundary";
 import { SmallScreenGate } from "../components/layout/SmallScreenGate";
 import { withLocalePart } from "../i18n";
 import { useViewportAccess } from "../lib/use-viewport-access";
-import { isWaiterOnly } from "../waiter/waiter-data";
 import { useEffectiveFeatureFlags } from "./feature-flags-context";
+import { parseDashboardRoute } from "../lib/dashboard-route";
+import {
+  authorizedMobileSections,
+  sectionAccessDecision,
+  sectionPermissionSnapshot,
+  sectionRequiresCapability,
+} from "../lib/section-access";
+import { SectionAccessDenied } from "../components/errors/SectionAccessDenied";
+import {
+  createRetryableLazyState,
+  retryLazyState,
+  type LazyLoader,
+} from "../lib/retryable-lazy";
 
-const OperationalDashboard = lazy(() =>
+const loadOperationalDashboard = () =>
   import("../pages/OperationalDashboard").then((module) => ({
     default: module.OperationalDashboard,
-  })),
-);
+  }));
 // O catalogo de traducao e nucleo + partes: `withLocalePart` faz a parte da
 // rota chegar junto com o chunk da rota, entao a tela nunca monta com chave
 // crua e ninguem baixa o texto de uma tela que nunca abriu.
-const PlatformAccountsPage = lazy(
-  withLocalePart("platform", () =>
-    import("../pages/PlatformAccountsPage").then((module) => ({
-      default: module.PlatformAccountsPage,
-    })),
-  ),
+const loadPlatformAccountsPage = withLocalePart("platform", () =>
+  import("../pages/PlatformAccountsPage").then((module) => ({
+    default: module.PlatformAccountsPage,
+  })),
 );
-const WaiterApp = lazy(
-  withLocalePart("waiter", () =>
-    import("../waiter/WaiterApp").then((module) => ({
-      default: module.WaiterApp,
-    })),
-  ),
+const loadWaiterApp = withLocalePart("waiter", () =>
+  import("../waiter/WaiterApp").then((module) => ({
+    default: module.WaiterApp,
+  })),
 );
-const KdsKioskPage = lazy(() =>
+const loadKdsKioskPage = () =>
   import("../kds/KdsKioskPage").then((module) => ({
     default: module.KdsKioskPage,
-  })),
-);
-const HelpCenter = lazy(() =>
+  }));
+const loadHelpCenter = () =>
   import("../components/help/HelpCenter").then((module) => ({
     default: module.HelpCenter,
-  })),
-);
+  }));
 
-function LazyScreen({
-  children,
+function LazyScreen<Props extends object>({
+  loader,
+  render,
   routePath,
 }: {
-  children: ReactNode;
+  loader: LazyLoader<Props>;
+  render: (Component: ComponentType<Props>) => ReactNode;
   routePath: string;
 }) {
+  const [screen, setScreen] = useState(() => createRetryableLazyState(loader));
+  const retry = useCallback(
+    () => setScreen((current) => retryLazyState(current, loader)),
+    [loader],
+  );
+  const Component = screen.Component;
+
   return (
-    <SafeErrorBoundary surface="lazy-route" resetKey={routePath}>
+    <SafeErrorBoundary
+      surface="lazy-route"
+      resetKey={`${routePath}:${screen.generation}`}
+      onRetry={retry}
+    >
       <Suspense fallback={<RestaurantBootScreen routePath={routePath} />}>
-        {children}
+        {render(Component)}
       </Suspense>
     </SafeErrorBoundary>
   );
@@ -64,9 +88,20 @@ export function App() {
   const { token, user, initializing, recoveryCodes } = useAuth();
   const effectiveFeatureFlags = useEffectiveFeatureFlags();
   const path = typeof window !== "undefined" ? window.location.pathname : "/";
+  const dashboardRoute = parseDashboardRoute(path);
+  const sectionAccessContext = {
+    permissions: user?.permissions ?? [],
+    featureFlags: effectiveFeatureFlags.flags,
+    releaseCapabilities: effectiveFeatureFlags.releaseCapabilities,
+  };
+  const mobileSections = authorizedMobileSections(sectionAccessContext);
   // A trava de viewport e avaliada em todo render autenticado, mas a decisao e
   // pura e vive em lib/viewport-gate — aqui so escolhemos o que montar.
-  const { access, width } = useViewportAccess({ pathname: path, user });
+  const { access, width } = useViewportAccess({
+    pathname: path,
+    user,
+    allowedSections: mobileSections,
+  });
 
   if (recoveryCodes) {
     return <RecoveryCodesPage />;
@@ -88,10 +123,29 @@ export function App() {
   // Integration routes also wait so the legacy center cannot fan out for one
   // frame before the Hub decision. Error proceeds with closed flags/fallbacks.
   if (
-    (path === "/app/help" || path.startsWith("/app/integrations")) &&
+    dashboardRoute &&
+    sectionRequiresCapability(dashboardRoute.section) &&
     effectiveFeatureFlags.status === "pending"
   ) {
     return <RestaurantBootScreen routePath={path} phase="route" />;
+  }
+
+  // Autoridade vem antes de responsividade. Uma deep link negada preserva o
+  // contexto 403 e nao chega ao gate de viewport, ao lazy loader ou a queries.
+  if (dashboardRoute) {
+    const decision = sectionAccessDecision(
+      dashboardRoute.section,
+      sectionAccessContext,
+    );
+    if (!decision.allowed) {
+      return (
+        <SectionAccessDenied
+          section={dashboardRoute.section}
+          reason={decision.reason}
+          fullScreen
+        />
+      );
+    }
   }
 
   // Help is the one authenticated consultation route rendered directly on a
@@ -108,15 +162,26 @@ export function App() {
     access.section === "help";
   if (mobileHelpConsultation && helpEnabled) {
     return (
-      <LazyScreen routePath={path}>
-        <main
-          id="main-content"
-          className="help-mobile-route"
-          data-ui-version="2"
-        >
-          <HelpCenter permissions={user.permissions ?? []} headingLevel="h1" />
-        </main>
-      </LazyScreen>
+      <LazyScreen
+        key="help"
+        routePath={path}
+        loader={loadHelpCenter}
+        render={(HelpCenter) => (
+          <main
+            id="main-content"
+            className="help-mobile-route"
+            data-ui-version="2"
+          >
+            <HelpCenter
+              permissions={sectionPermissionSnapshot(
+                "help",
+                sectionAccessContext,
+              )}
+              headingLevel="h1"
+            />
+          </main>
+        )}
+      />
     );
   }
 
@@ -129,9 +194,12 @@ export function App() {
   // Area da plataforma (super-admin): criacao/gestao de contas de clientes.
   if (path.startsWith("/platform")) {
     return (
-      <LazyScreen routePath={path}>
-        <PlatformAccountsPage />
-      </LazyScreen>
+      <LazyScreen
+        key="platform"
+        routePath={path}
+        loader={loadPlatformAccountsPage}
+        render={(Component) => <Component />}
+      />
     );
   }
 
@@ -139,9 +207,12 @@ export function App() {
   // o dashboard administrativo nao e montado aqui.
   if (path.startsWith("/waiter")) {
     return (
-      <LazyScreen routePath={path}>
-        <WaiterApp />
-      </LazyScreen>
+      <LazyScreen
+        key="waiter"
+        routePath={path}
+        loader={loadWaiterApp}
+        render={(Component) => <Component />}
+      />
     );
   }
 
@@ -149,21 +220,21 @@ export function App() {
   // cada monitor pode fixar uma praça via /kds?station=...
   if (path.startsWith("/kds")) {
     return (
-      <LazyScreen routePath={path}>
-        <KdsKioskPage />
-      </LazyScreen>
+      <LazyScreen
+        key="kds"
+        routePath={path}
+        loader={loadKdsKioskPage}
+        render={(Component) => <Component />}
+      />
     );
   }
 
-  // Garcom "puro" cai direto no app de salao, sem ver o dashboard.
-  if (isWaiterOnly(user)) {
-    window.location.replace("/waiter/tables");
-    return <RestaurantBootScreen routePath="/waiter/tables" phase="redirect" />;
-  }
-
   return (
-    <LazyScreen routePath={path}>
-      <OperationalDashboard />
-    </LazyScreen>
+    <LazyScreen
+      key="dashboard"
+      routePath={path}
+      loader={loadOperationalDashboard}
+      render={(Component) => <Component />}
+    />
   );
 }

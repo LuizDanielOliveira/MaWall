@@ -7,13 +7,9 @@ export const ADMIN_MIN_WIDTH: 768;
 export const ADMIN_MIN_WIDTH_QUERY: string;
 
 /** Seções de consulta que continuam abrindo abaixo do limiar. */
-export const SMALL_SCREEN_SECTIONS: readonly [
-  "reports",
-  "customers",
-  "settings",
-];
+export const SMALL_SCREEN_SECTIONS: readonly DashboardSection[];
 
-export type SmallScreenSection = (typeof SMALL_SCREEN_SECTIONS)[number];
+export type SmallScreenSection = DashboardSection;
 
 export function isSmallScreenSection(
   section: string,
@@ -32,4 +28,5 @@ export function resolveViewportAccess(input: {
   width: number;
   pathname: string;
   hasWaiterAccess?: boolean;
+  allowedSections?: readonly DashboardSection[];
 }): ViewportAccess;

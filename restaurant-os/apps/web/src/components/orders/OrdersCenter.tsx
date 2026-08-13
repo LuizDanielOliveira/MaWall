@@ -246,6 +246,7 @@ export function OrdersCenter({
   canCancel,
   canReview,
   canSignalReady,
+  canConfirmDelivery,
   realtimeActive,
   onOpenTable,
   onGoToFloor,
@@ -269,6 +270,8 @@ export function OrdersCenter({
    * `order.send_to_kitchen` tambem ACEITA pedido de canal.
    */
   canSignalReady: boolean;
+  /** `delivery.deliver`: confirmar o codigo na porta conclui no parceiro. */
+  canConfirmDelivery: boolean;
   realtimeActive: boolean;
   onOpenTable: (tableId: string) => void;
   onGoToFloor: () => void;
@@ -288,6 +291,13 @@ export function OrdersCenter({
   const canPrintKitchen = can("document.print_kitchen");
   const canPrintBar = can("document.print_bar");
   const canAutoPrint = canPrintKitchen || canPrintBar;
+  // Callbacks entregues ao painel podem ter sido criados antes de uma
+  // atualizacao de permissoes. A ref impede que esse closure antigo alcance a
+  // API depois de `order.item.cancel` ser revogada.
+  const canCancelRef = useRef(canCancel);
+  canCancelRef.current = canCancel;
+  const canReviewRef = useRef(canReview);
+  canReviewRef.current = canReview;
   const [filters, setFilters] = useState(initialFilters);
   const [page, setPage] = useState(1);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
@@ -299,6 +309,15 @@ export function OrdersCenter({
   const [newOrderStep, setNewOrderStep] = useState<
     "intake" | "delivery" | null
   >(null);
+
+  useEffect(() => {
+    if (
+      (newOrderStep === "intake" && !canCreate) ||
+      (newOrderStep === "delivery" && !canCreateDelivery)
+    ) {
+      setNewOrderStep(null);
+    }
+  }, [canCreate, canCreateDelivery, newOrderStep]);
   const [autoPrint, setAutoPrint] = useState(readAutoPrintEnabled);
   const [printQueue, setPrintQueue] = useState<ChannelAutoPrintJob[]>([]);
   /** Comandas que JA sairam neste aparelho (rastro persistido e temporal). */
@@ -487,6 +506,7 @@ export function OrdersCenter({
     hasData: ordersHasData,
     isEmpty: ordersHasData && total === 0,
     online,
+    staleAfterMs: 60_000,
   });
   const detailState = selectedOrderId
     ? deriveRemoteDataState({
@@ -494,6 +514,7 @@ export function OrdersCenter({
         hasData: detailQuery.data !== undefined,
         isEmpty: false,
         online,
+        staleAfterMs: 60_000,
       })
     : "ready-empty";
   const orderAuthorityKnown =
@@ -643,6 +664,7 @@ export function OrdersCenter({
   }
 
   async function acceptChannelOrder() {
+    if (!canReviewRef.current) return false;
     if (!token || !selectedOrderId) return false;
     if (!orderAuthorityKnown) {
       setMessage(
@@ -668,6 +690,7 @@ export function OrdersCenter({
   }
 
   async function rejectChannelOrder(reason: string, cancellationCode?: string) {
+    if (!canCancelRef.current) return false;
     if (!token || !selectedOrderId) return false;
     if (!orderAuthorityKnown) {
       setMessage(
@@ -696,6 +719,7 @@ export function OrdersCenter({
   }
 
   async function cancelOrder(reason: string) {
+    if (!canCancelRef.current) return false;
     if (!token || !selectedOrderId) return false;
     if (!orderAuthorityKnown) {
       setMessage(
@@ -901,7 +925,7 @@ export function OrdersCenter({
         </div>
       )}
 
-      {newOrderStep === "intake" && token && (
+      {newOrderStep === "intake" && token && canCreate && (
         <NewOrderIntakeModal
           token={token}
           onClose={(created) => {
@@ -917,7 +941,7 @@ export function OrdersCenter({
         />
       )}
 
-      {newOrderStep === "delivery" && token && (
+      {newOrderStep === "delivery" && token && canCreateDelivery && (
         <NewDeliveryModal
           token={token}
           onClose={(created) => {
@@ -1004,6 +1028,7 @@ export function OrdersCenter({
               cancelling={cancelling}
               canReview={canReview && orderAuthorityKnown}
               canSignalReady={canSignalReady && orderAuthorityKnown}
+              canConfirmDelivery={canConfirmDelivery && orderAuthorityKnown}
               remoteAuthorityKnown={orderAuthorityKnown}
               reviewing={reviewing}
               onAccept={acceptChannelOrder}

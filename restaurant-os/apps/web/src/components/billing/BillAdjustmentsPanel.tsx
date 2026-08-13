@@ -2,6 +2,10 @@ import { RotateCcw, Tags } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Bill, ExternalPaymentRecord } from "../../lib/api";
+import {
+  moneyInputErrorKey,
+  parseMoneyInput,
+} from "../../ui/formatters";
 import { formatMoney } from "./billing.utils";
 
 const EXTERNAL_METHODS = new Set([
@@ -40,11 +44,13 @@ export function BillAdjustmentsPanel({
   const { t } = useTranslation();
   const [discount, setDiscount] = useState("");
   const [discountReason, setDiscountReason] = useState("");
+  const [discountError, setDiscountError] = useState<string | null>(null);
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(
     null,
   );
   const [reversalAmount, setReversalAmount] = useState("");
   const [reversalReason, setReversalReason] = useState("");
+  const [reversalError, setReversalError] = useState<string | null>(null);
   const [providerReference, setProviderReference] = useState("");
   const selectedPayment = useMemo(
     () => bill.payments?.find((payment) => payment.id === selectedPaymentId),
@@ -58,16 +64,26 @@ export function BillAdjustmentsPanel({
     setSelectedPaymentId(null);
     setReversalAmount("");
     setReversalReason("");
+    setDiscountError(null);
+    setReversalError(null);
     setProviderReference("");
   }, [bill.id]);
 
   async function applyDiscount() {
-    const cents = Math.round(Number(discount.replace(",", ".")) * 100);
-    if (!Number.isSafeInteger(cents) || cents < 0 || !discountReason.trim()) {
+    const parsed = parseMoneyInput(discount);
+    if (!parsed.ok) {
+      setDiscountError(t(moneyInputErrorKey(parsed.code)));
       return;
     }
+    if (!discountReason.trim()) {
+      return;
+    }
+    setDiscountError(null);
     if (
-      await onDiscount({ discountCents: cents, note: discountReason.trim() })
+      await onDiscount({
+        discountCents: parsed.cents,
+        note: discountReason.trim(),
+      })
     ) {
       setDiscount("");
       setDiscountReason("");
@@ -76,20 +92,23 @@ export function BillAdjustmentsPanel({
 
   async function reverse() {
     if (!selectedPayment) return;
-    const cents = Math.round(Number(reversalAmount.replace(",", ".")) * 100);
-    if (
-      !Number.isSafeInteger(cents) ||
-      cents <= 0 ||
-      cents > reversibleCents ||
-      !reversalReason.trim()
-    ) {
+    const parsed = parseMoneyInput(reversalAmount, {
+      minCents: 1,
+      maxCents: reversibleCents,
+    });
+    if (!parsed.ok) {
+      setReversalError(t(moneyInputErrorKey(parsed.code)));
       return;
     }
+    if (!reversalReason.trim()) {
+      return;
+    }
+    setReversalError(null);
     const external = EXTERNAL_METHODS.has(selectedPayment.method);
     if (external && !providerReference.trim()) return;
     const success = await onReverse(selectedPayment.id, {
       kind: bill.status === "CLOSED" ? "REFUND" : "VOID",
-      amountCents: cents,
+      amountCents: parsed.cents,
       reason: reversalReason.trim(),
       ...(providerReference.trim()
         ? { providerReference: providerReference.trim() }
@@ -119,7 +138,11 @@ export function BillAdjustmentsPanel({
             value={discount}
             disabled={!canDiscount || busy}
             placeholder={t("billing.adjustments.amount")}
-            onChange={(event) => setDiscount(event.target.value)}
+            aria-invalid={Boolean(discountError)}
+            onChange={(event) => {
+              setDiscount(event.target.value);
+              setDiscountError(null);
+            }}
           />
           <input
             value={discountReason}
@@ -134,6 +157,7 @@ export function BillAdjustmentsPanel({
           >
             {t("billing.adjustments.apply")}
           </button>
+          {discountError && <small role="alert">{discountError}</small>}
         </div>
       )}
 
@@ -155,9 +179,8 @@ export function BillAdjustmentsPanel({
                 (candidate) => candidate.id === event.target.value,
               );
               setSelectedPaymentId(event.target.value || null);
-              setReversalAmount(
-                payment ? (netPaymentCents(payment) / 100).toFixed(2) : "",
-              );
+              setReversalAmount(payment ? formatMoney(netPaymentCents(payment)) : "");
+              setReversalError(null);
             }}
           >
             <option value="">{t("billing.adjustments.selectPayment")}</option>
@@ -174,7 +197,11 @@ export function BillAdjustmentsPanel({
             value={reversalAmount}
             disabled={!selectedPayment || !canReverse || busy}
             placeholder={t("billing.adjustments.amount")}
-            onChange={(event) => setReversalAmount(event.target.value)}
+            aria-invalid={Boolean(reversalError)}
+            onChange={(event) => {
+              setReversalAmount(event.target.value);
+              setReversalError(null);
+            }}
           />
           <input
             value={reversalReason}
@@ -197,6 +224,7 @@ export function BillAdjustmentsPanel({
           >
             {t("billing.adjustments.confirm")}
           </button>
+          {reversalError && <small role="alert">{reversalError}</small>}
         </div>
       )}
     </section>

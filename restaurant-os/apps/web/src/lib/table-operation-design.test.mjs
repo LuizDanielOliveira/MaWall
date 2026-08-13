@@ -89,7 +89,10 @@ test("the order pad answers the finger, not the network", () => {
   // cardapio inteiro desabilitado por `submitting`. Estas asserts prendem as
   // tres partes do conserto — fila serializada, rascunho por ref e acumulo.
   assert.match(component, /const filaRef = useRef<Promise<void>>/);
-  assert.match(component, /const rascunhoIdRef = useRef<string \| null>\(null\)/);
+  assert.match(
+    component,
+    /const rascunhoIdRef = useRef<string \| null>\(null\)/,
+  );
   assert.match(component, /function descarregarBuffer\(\)/);
   assert.match(component, /function lancarRapido\(product: Product\)/);
 
@@ -101,8 +104,14 @@ test("the order pad answers the finger, not the network", () => {
   // Enviar e limpar esperam a fila drenar — item em voo depois do envio
   // ficaria orfao num pedido ja fechado.
   assert.match(component, /async function aguardarFila\(\)/);
-  assert.match(component, /async function sendDraft\(\) \{\s*await aguardarFila\(\);/);
-  assert.match(component, /async function clearDraft\(\) \{\s*await aguardarFila\(\);/);
+  assert.match(
+    component,
+    /async function sendDraft\(\) \{\s*if \(!hasCurrentAuthority\("order\.send_to_kitchen"\)\) return;\s*await aguardarFila\(\);/,
+  );
+  assert.match(
+    component,
+    /async function clearDraft\(\) \{\s*if \(!hasCurrentAuthority\("order\.item\.cancel"\)\) return;\s*await aguardarFila\(\);/,
+  );
 });
 
 test("every order pad control keeps the 44px touch floor", () => {

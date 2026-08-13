@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { formatCurrency } from "../../ui/formatters";
 import { AddressPicker, type ChosenAddress } from "./AddressPicker";
 
 /**
@@ -23,9 +24,6 @@ import { AddressPicker, type ChosenAddress } from "./AddressPicker";
  * acertar, que e o que fazia o pedido morrer em "fora do raio de entrega".
  * A entrega nasce PENDING e aparece na hora no board de Rotas & Entregas.
  */
-const brl = (c: number) =>
-  (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-
 export function NewDeliveryModal({
   token,
   onClose,
@@ -229,7 +227,7 @@ export function NewDeliveryModal({
                   >
                     <div className="ndl-prod-info">
                       <strong>{p.name}</strong>
-                      <span>{brl(p.priceCents)}</span>
+                      <span>{formatCurrency(p.priceCents)}</span>
                     </div>
                     <div className="ndl-stepper">
                       <button
@@ -268,10 +266,12 @@ export function NewDeliveryModal({
             <span>
               {t("delivery.new.items", { count: itemCount })}
               {feeCents > 0
-                ? ` ${t("delivery.new.feePart", { fee: brl(feeCents) })}`
+                ? ` ${t("delivery.new.feePart", {
+                    fee: formatCurrency(feeCents),
+                  })}`
                 : ""}
             </span>
-            <strong>{brl(total + feeCents)}</strong>
+            <strong>{formatCurrency(total + feeCents)}</strong>
           </div>
           <button
             type="button"

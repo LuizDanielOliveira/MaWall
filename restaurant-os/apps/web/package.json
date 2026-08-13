@@ -3,17 +3,30 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "browserslist": [
+    "chrome >= 107",
+    "edge >= 107",
+    "firefox >= 104",
+    "safari >= 16.4",
+    "ios >= 16.4"
+  ],
   "scripts": {
+    "predev": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
     "dev": "vite --host 127.0.0.1 --port 5173",
+    "prebuild": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
     "build": "pnpm --filter @restaurant-os/help-catalog build && tsc -b && vite build",
+    "prelint": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
     "lint": "node ./scripts/lint-budget.mjs",
+    "pretest": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
     "test": "node --test ./src/lib/*.test.mjs",
     "preview": "vite preview --port 4173",
+    "pretypecheck": "pnpm --filter @restaurant-os/money-core build && pnpm --filter @restaurant-os/offline-sync build",
     "typecheck": "tsc --noEmit",
     "start": "node ./serve.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
+    "@restaurant-os/money-core": "workspace:*",
     "@restaurant-os/offline-sync": "workspace:*",
     "@fontsource-variable/bricolage-grotesque": "^5.2.10",
     "@fontsource-variable/hanken-grotesk": "^5.2.8",
@@ -34,6 +47,14 @@
     "react-router-dom": "^7.18.0",
     "socket.io-client": "^4.8.0",
     "three": "^0.184.0"
+  },
+  "dependenciesMeta": {
+    "@restaurant-os/money-core": {
+      "injected": true
+    },
+    "@restaurant-os/offline-sync": {
+      "injected": true
+    }
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

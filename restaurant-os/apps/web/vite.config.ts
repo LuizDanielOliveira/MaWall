@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -8,6 +9,88 @@ import {
   publicConfigFingerprint,
   publicConfigInputs,
 } from './src/lib/public-config-fingerprint.mjs';
+
+const HERMETIC_VITE_PROFILE_ENV = 'MAWALL_HERMETIC_VITE_PROFILE_JSON';
+const HERMETIC_VITE_DISABLED_ENV_PREFIX = 'MAWALL_VITE_AUTOMATIC_ENV_DISABLED_';
+const HERMETIC_VITE_ENV_DIRECTORY = fileURLToPath(
+  new URL('../../scripts/lib/hermetic-vite-env/', import.meta.url),
+);
+
+type HermeticPublicProfile = {
+  publicEnv: Record<string, string>;
+  contentSecurityPolicy: string;
+  expectedFingerprint: string;
+};
+
+/**
+ * O modo hermetico existe somente para o candidato REL-00. Fora dele, dev e
+ * previews continuam usando o loadEnv normal. Dentro dele, o perfil versionado
+ * e a unica fonte publica: VITE_* herdado e arquivo local sao erros, nao
+ * precedencias silenciosas.
+ */
+function loadHermeticPublicProfile(): HermeticPublicProfile | null {
+  const serialized = process.env[HERMETIC_VITE_PROFILE_ENV];
+  if (!serialized) return null;
+  if (process.env.RELEASE_CANDIDATE !== 'true') {
+    throw new Error('HERMETIC_VITE_PROFILE_REQUIRES_RELEASE_CANDIDATE');
+  }
+  const inheritedViteKeys = Object.keys(process.env).filter((name) =>
+    name.toUpperCase().startsWith('VITE_'),
+  );
+  if (inheritedViteKeys.length > 0) {
+    throw new Error(
+      `HERMETIC_VITE_INHERITED_ENV:${inheritedViteKeys.sort().join(',')}`,
+    );
+  }
+
+  let profile: unknown;
+  try {
+    profile = JSON.parse(serialized);
+  } catch {
+    throw new Error('HERMETIC_VITE_PROFILE_JSON_INVALID');
+  }
+  const document = profile as {
+    schemaVersion?: unknown;
+    profileId?: unknown;
+    applications?: { web?: Partial<HermeticPublicProfile> };
+  };
+  if (document?.schemaVersion !== 1 || document.profileId !== 'rel00-beta-v1') {
+    throw new Error('HERMETIC_VITE_PROFILE_IDENTITY_INVALID');
+  }
+  const application = document.applications?.web;
+  if (
+    !application ||
+    !application.publicEnv ||
+    typeof application.publicEnv !== 'object'
+  ) {
+    throw new Error('HERMETIC_VITE_WEB_PROFILE_INVALID');
+  }
+  const actualKeys = Object.keys(application.publicEnv).sort();
+  const expectedKeys = [...WEB_PUBLIC_CONFIG_KEYS].sort();
+  if (actualKeys.join(',') !== expectedKeys.join(',')) {
+    throw new Error('HERMETIC_VITE_WEB_PUBLIC_KEYS_INVALID');
+  }
+  if (
+    expectedKeys.some(
+      (key) =>
+        typeof (application.publicEnv as Record<string, unknown>)[key] !==
+        'string',
+    ) ||
+    typeof application.contentSecurityPolicy !== 'string' ||
+    !/^sha256:[0-9a-f]{16}$/.test(application.expectedFingerprint ?? '')
+  ) {
+    throw new Error('HERMETIC_VITE_WEB_VALUES_INVALID');
+  }
+  const forbiddenFiles = readdirSync(HERMETIC_VITE_ENV_DIRECTORY).filter(
+    (name) => /^\.env(?:\.|$)/.test(name),
+  );
+  if (forbiddenFiles.length > 0) {
+    throw new Error(
+      `HERMETIC_VITE_ENV_DIRECTORY_DIRTY:${forbiddenFiles.sort().join(',')}`,
+    );
+  }
+  return application as HermeticPublicProfile;
+}
 
 /**
  * Origens permitidas para fetch/WebSocket. `https:`/`wss:` cobrem qualquer
@@ -233,21 +316,44 @@ function criticalOfflineManifest(manifest: WorkboxManifestEntry[]) {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const hermetic = loadHermeticPublicProfile();
+  const env = hermetic?.publicEnv ?? loadEnv(mode, process.cwd(), 'VITE_');
   // A CSP resolvida entra no fingerprint junto das variáveis: ela é DERIVADA
   // delas, mas também muda quando o código de `buildCsp` muda — e uma política
   // diferente servida com o mesmo commit é exatamente o que o carimbo existe
   // para tornar perguntável.
   const csp = buildCsp(env);
-  const stamp = buildIdentityStamp(
-    publicConfigFingerprint(
-      publicConfigInputs(env, WEB_PUBLIC_CONFIG_KEYS, csp),
-    ),
+  const configFingerprint = publicConfigFingerprint(
+    publicConfigInputs(env, WEB_PUBLIC_CONFIG_KEYS, csp),
   );
+  if (hermetic) {
+    if (csp !== hermetic.contentSecurityPolicy) {
+      throw new Error('HERMETIC_VITE_WEB_CSP_MISMATCH');
+    }
+    if (configFingerprint !== hermetic.expectedFingerprint) {
+      throw new Error('HERMETIC_VITE_WEB_FINGERPRINT_MISMATCH');
+    }
+  }
+  const stamp = buildIdentityStamp(configFingerprint);
+  const explicitPublicDefines = hermetic
+    ? Object.fromEntries(
+        WEB_PUBLIC_CONFIG_KEYS.map((key) => [
+          `import.meta.env.${key}`,
+          JSON.stringify(env[key] ?? ''),
+        ]),
+      )
+    : {};
   return {
+    // Vite normalmente carrega .env/.env.local por conta propria, alem do
+    // loadEnv acima. No candidato apontamos para o diretorio versionado vazio e
+    // usamos um prefixo que nenhum VITE_* satisfaz; so os defines allowlisted
+    // abaixo chegam ao bundle.
+    envDir: hermetic ? HERMETIC_VITE_ENV_DIRECTORY : undefined,
+    envPrefix: hermetic ? HERMETIC_VITE_DISABLED_ENV_PREFIX : 'VITE_',
     // Exposto ao codigo da aplicacao sem tocar em process.env no navegador;
     // hoje serve a telas de suporte/diagnostico que queiram exibir o build.
     define: {
+      ...explicitPublicDefines,
       'import.meta.env.VITE_APP_COMMIT': JSON.stringify(stamp.commit ?? ''),
       'import.meta.env.VITE_APP_BUILT_AT': JSON.stringify(stamp.builtAt),
     },
@@ -348,6 +454,11 @@ export default defineConfig(({ mode }) => {
     // Remove o polyfill inline de modulepreload para manter script-src 'self'.
     build: {
       modulePreload: { polyfill: false },
+      // O workspace e injetado fora de node_modules e publica CommonJS para o
+      // Nest/API. Inclui-lo explicitamente mantem named exports no bundle web.
+      commonjsOptions: {
+        include: [/node_modules/, /packages[\\/]money-core[\\/]/],
+      },
       rollupOptions: {
         output: { manualChunks: applicationChunk },
       },

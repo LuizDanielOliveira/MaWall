@@ -44,7 +44,8 @@ export function getActiveTickets(
     (ticket) =>
       ACTIVE_PRODUCTION_STATUSES.includes(
         ticket.status as ActiveProductionStatus,
-      ) || (includeDelivered && ticket.status === "DELIVERED"),
+      ) ||
+      (includeDelivered && ticket.status === "DELIVERED"),
   );
 }
 
@@ -164,6 +165,7 @@ export function filterProductionTickets(
 export function sortProductionTickets(
   tickets: KitchenTicket[],
   sortMode: ProductionSortMode,
+  locale: string,
 ) {
   return [...tickets].sort((a, b) => {
     if (sortMode === "priority") {
@@ -174,7 +176,7 @@ export function sortProductionTickets(
     if (sortMode === "table") {
       const tableDiff = getTableLabel(a).localeCompare(
         getTableLabel(b),
-        "pt-BR",
+        locale,
         {
           numeric: true,
         },
@@ -191,6 +193,7 @@ export function getProductionGroups(
   tickets: KitchenTicket[],
   viewMode: ProductionViewMode,
   selectedStatus: ProductionStatusFilter,
+  locale: string,
 ): ProductionTicketGroup[] {
   if (viewMode === "station") {
     const grouped = new Map<string, ProductionTicketGroup>();
@@ -208,7 +211,7 @@ export function getProductionGroups(
     }
 
     return [...grouped.values()].sort((a, b) =>
-      a.title.localeCompare(b.title, "pt-BR"),
+      a.title.localeCompare(b.title, locale),
     );
   }
 
@@ -237,8 +240,9 @@ export function getProductionMetrics(
     (total, ticket) => total + getTicketElapsedMinutes(ticket, now),
     0,
   );
-  const late = active.filter((ticket) => isTicketOverdue(ticket, now, lateMinutes))
-    .length;
+  const late = active.filter((ticket) =>
+    isTicketOverdue(ticket, now, lateMinutes),
+  ).length;
   const averageMinutes =
     active.length > 0 ? Math.round(totalMinutes / active.length) : 0;
 
@@ -317,6 +321,7 @@ export function getTableLabel(ticket: KitchenTicket) {
 export function getProductionStations(
   t: Translator,
   tickets: KitchenTicket[],
+  locale: string,
 ) {
   const stations = new Map<string, string>();
 
@@ -331,7 +336,7 @@ export function getProductionStations(
 
   return [...stations.entries()]
     .map(([id, name]) => ({ id, name }))
-    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    .sort((a, b) => a.name.localeCompare(b.name, locale));
 }
 
 export function shortProductionId(value: string) {
@@ -342,10 +347,7 @@ export function getProductionErrorMessage(t: Translator, error: unknown) {
   const message =
     error instanceof Error ? error.message : t("kds.errors.update");
   // Normaliza sem diacriticos para casar com as mensagens do backend.
-  const normalized = message
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "");
+  const normalized = message.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
   if (normalized.includes("ticket") && normalized.includes("encontrado")) {
     return t("kds.errors.notFound");

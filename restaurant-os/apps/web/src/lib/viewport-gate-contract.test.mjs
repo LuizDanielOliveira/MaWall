@@ -99,7 +99,8 @@ test("no limiar exato a operação abre; um pixel abaixo, não", () => {
     "768px é inclusivo — foi a largura escolhida para permitir tablet retrato",
   );
   assert.equal(
-    resolveViewportAccess({ width: TABLET - 1, pathname: "/app/floor" }).allowed,
+    resolveViewportAccess({ width: TABLET - 1, pathname: "/app/floor" })
+      .allowed,
     false,
   );
 });
@@ -136,7 +137,7 @@ test("Help mobile usa uma rota direta sem ampliar a allowlist do shell", () => {
     "if (mobileHelpConsultation && helpEnabled)",
   );
   const gateIndex = app.indexOf("if (!access.allowed)");
-  const dashboardIndex = app.indexOf("<OperationalDashboard />");
+  const dashboardIndex = app.indexOf("loader={loadOperationalDashboard}");
 
   assert.ok(directHelpIndex > 0, "App precisa da rota direta de Help mobile");
   assert.ok(
@@ -152,7 +153,7 @@ test("Help mobile usa uma rota direta sem ampliar a allowlist do shell", () => {
   assert.match(directHelpBranch, /<main[\s\S]*data-ui-version="2"/);
   assert.match(
     directHelpBranch,
-    /<HelpCenter[\s\S]*permissions=\{user\.permissions[\s\S]*headingLevel="h1"/,
+    /<HelpCenter[\s\S]*permissions=\{sectionPermissionSnapshot\([\s\S]*"help"[\s\S]*sectionAccessContext[\s\S]*headingLevel="h1"/,
   );
   assert.doesNotMatch(
     directHelpBranch,
@@ -234,7 +235,7 @@ test("App monta a trava antes de qualquer superfície administrativa", () => {
   const gateIndex = app.indexOf("if (!access.allowed)");
   const platformIndex = app.indexOf('path.startsWith("/platform")');
   const waiterIndex = app.indexOf('path.startsWith("/waiter")');
-  const dashboardIndex = app.indexOf("<OperationalDashboard />");
+  const dashboardIndex = app.indexOf("loader={loadOperationalDashboard}");
 
   assert.ok(gateIndex > 0, "App precisa consultar a decisão da trava");
   assert.ok(

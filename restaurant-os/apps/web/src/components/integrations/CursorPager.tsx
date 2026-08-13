@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { formatDateTime } from "../../ui/formatters";
 
 export function CursorPager({
   hasPrevious,
@@ -23,7 +24,7 @@ export function CursorPager({
       <span>
         {asOf
           ? t("integrations.center.hub.asOf", {
-              value: new Date(asOf).toLocaleString(),
+              value: formatDateTime(asOf),
             })
           : t("integrations.center.hub.asOfUnavailable")}
       </span>

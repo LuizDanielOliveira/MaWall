@@ -1,9 +1,17 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check, Minus, Plus, Search, ShoppingBag, Trash2 } from "lucide-react";
 import { api } from "../../lib/api";
+import {
+  deriveRemoteDataState,
+  isRemoteAuthorityKnown,
+} from "../../lib/remote-data-state";
 import { formatCurrency } from "../../ui/formatters";
+import {
+  RemoteDataBoundary,
+  useOnlineStatus,
+} from "../remote-data/RemoteDataBoundary";
 import "./sell.css";
 
 /**
@@ -29,9 +37,19 @@ import "./sell.css";
  */
 type CartLine = { productId: string; name: string; priceCents: number; quantity: number };
 
-export function SellCenter({ token }: { token: string | null }) {
+export function SellCenter({
+  token,
+  onRemoteStateChange,
+}: {
+  token: string | null;
+  onRemoteStateChange?: (
+    state: ReturnType<typeof deriveRemoteDataState>,
+    updatedAt: number,
+  ) => void;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const online = useOnlineStatus();
   const [search, setSearch] = useState("");
   const [lines, setLines] = useState<CartLine[]>([]);
   const [customerName, setCustomerName] = useState("");
@@ -50,6 +68,22 @@ export function SellCenter({ token }: { token: string | null }) {
     if (!term) return all;
     return all.filter((product) => product.name.toLowerCase().includes(term));
   }, [productsQuery.data, search]);
+  const productsState = deriveRemoteDataState({
+    signals: [productsQuery],
+    hasData: productsQuery.data !== undefined,
+    isEmpty:
+      productsQuery.data !== undefined && productsQuery.data.length === 0,
+    online,
+    staleAfterMs: 5 * 60_000,
+  });
+
+  useEffect(() => {
+    onRemoteStateChange?.(productsState, productsQuery.dataUpdatedAt);
+  }, [
+    onRemoteStateChange,
+    productsQuery.dataUpdatedAt,
+    productsState,
+  ]);
 
   const totalCents = useMemo(
     () => lines.reduce((sum, line) => sum + line.priceCents * line.quantity, 0),
@@ -107,10 +141,20 @@ export function SellCenter({ token }: { token: string | null }) {
     },
   });
 
-  const canSell = lines.length > 0 && !sale.isPending;
+  const canSell =
+    lines.length > 0 &&
+    !sale.isPending &&
+    isRemoteAuthorityKnown(productsState);
 
   return (
-    <div className="sell-page">
+    <RemoteDataBoundary
+      state={productsState}
+      updatedAt={productsQuery.dataUpdatedAt}
+      surface="sell-products"
+      onRetry={() => productsQuery.refetch()}
+      blockInteractionWhenStale
+    >
+      <div className="sell-page">
       <header className="sell-head">
         <div>
           <p className="sell-eyebrow">{t("sell.eyebrow")}</p>
@@ -220,6 +264,7 @@ export function SellCenter({ token }: { token: string | null }) {
           {sale.error instanceof Error ? sale.error.message : t("sell.failed")}
         </p>
       )}
-    </div>
+      </div>
+    </RemoteDataBoundary>
   );
 }

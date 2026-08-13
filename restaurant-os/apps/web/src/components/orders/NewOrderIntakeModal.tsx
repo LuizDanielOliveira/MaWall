@@ -17,12 +17,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { api, type OrderChannel } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
-
-const brl = (cents: number) =>
-  (cents / 100).toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  });
+import { formatCurrency, getActiveFormatting } from "../../ui/formatters";
 
 type DirectChannel = Extract<OrderChannel, "COUNTER" | "TAKEAWAY">;
 
@@ -40,6 +35,7 @@ export function NewOrderIntakeModal({
   onOpenDelivery: () => void;
 }) {
   const { t } = useTranslation();
+  const locale = getActiveFormatting().locale;
   const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
@@ -65,13 +61,13 @@ export function NewOrderIntakeModal({
     [productsQuery.data],
   );
   const filtered = useMemo(() => {
-    const normalized = search.trim().toLocaleLowerCase("pt-BR");
+    const normalized = search.trim().toLocaleLowerCase(locale);
     return normalized
       ? products.filter((product) =>
-          product.name.toLocaleLowerCase("pt-BR").includes(normalized),
+          product.name.toLocaleLowerCase(locale).includes(normalized),
         )
       : products;
-  }, [products, search]);
+  }, [locale, products, search]);
   const prices = useMemo(
     () => new Map(products.map((product) => [product.id, product.priceCents])),
     [products],
@@ -275,7 +271,7 @@ export function NewOrderIntakeModal({
                     >
                       <div className="ndl-prod-info">
                         <strong>{product.name}</strong>
-                        <span>{brl(product.priceCents)}</span>
+                        <span>{formatCurrency(product.priceCents)}</span>
                       </div>
                       <div className="ndl-stepper">
                         <button
@@ -311,7 +307,7 @@ export function NewOrderIntakeModal({
             <footer className="ndl-foot">
               <div className="ndl-total">
                 <span>{t("orders.common.items", { count: itemCount })}</span>
-                <strong>{brl(total)}</strong>
+                <strong>{formatCurrency(total)}</strong>
               </div>
               <button
                 type="button"

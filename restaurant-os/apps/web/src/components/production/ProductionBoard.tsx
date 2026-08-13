@@ -108,7 +108,8 @@ export function ProductionBoard({
   const alertedLateRef = useRef<Set<string>>(new Set());
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
 
-  const { settings } = useBranchSettingsContext();
+  const { regionalization, settings } = useBranchSettingsContext();
+  const locale = regionalization!.locale;
   const showDelivered = Boolean(settings?.showDeliveredTicketsInKds);
 
   useEffect(() => {
@@ -134,8 +135,8 @@ export function ProductionBoard({
     [tickets, showDelivered],
   );
   const stations = useMemo(
-    () => getProductionStations(t, activeTickets),
-    [activeTickets, t],
+    () => getProductionStations(t, activeTickets, locale),
+    [activeTickets, locale, t],
   );
   const stationTickets = useMemo(
     () =>
@@ -235,6 +236,7 @@ export function ProductionBoard({
           showDelivered,
         ),
         sortMode,
+        locale,
       ),
     [
       activeTickets,
@@ -244,11 +246,13 @@ export function ProductionBoard({
       now,
       fallbackLate,
       showDelivered,
+      locale,
     ],
   );
   const groups = useMemo(
-    () => getProductionGroups(t, filteredTickets, viewMode, selectedStatus),
-    [filteredTickets, viewMode, selectedStatus, t],
+    () =>
+      getProductionGroups(t, filteredTickets, viewMode, selectedStatus, locale),
+    [filteredTickets, locale, viewMode, selectedStatus, t],
   );
   const selectedTicket = useMemo(
     () =>

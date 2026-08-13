@@ -3,6 +3,10 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { SMALL_SCREEN_SECTIONS } from "./viewport-gate.js";
 import { DASHBOARD_SECTION_IDS } from "./dashboard-route.js";
+import {
+  SECTION_ACCESS,
+  isSectionPermissionAllowed,
+} from "./section-access.js";
 
 const profile = await readFile(
   new URL("../pages/operational-shared.ts", import.meta.url),
@@ -44,9 +48,14 @@ test("street view only restricts — it can never grant a section", () => {
     "a visao precisa FILTRAR as secoes, nunca devolver a lista crua",
   );
   assert.match(
+    profile,
+    /permissionSections = DASHBOARD_SECTION_IDS\.filter\(\(section\) =>\s*isSectionPermissionAllowed\(section, permissions\)/,
+    "os candidatos precisam nascer do manifesto canonico com as permissoes reais",
+  );
+  assert.match(
     branch,
-    /permissions\.includes\(permission\)/,
-    "o filtro precisa cruzar com as permissoes reais do usuario",
+    /permissionSections\.includes\(section\)/,
+    "o recorte STREET precisa intersectar os candidatos ja autorizados",
   );
   assert.doesNotMatch(
     branch,
@@ -55,23 +64,25 @@ test("street view only restricts — it can never grant a section", () => {
   );
 });
 
-test("every street section is a real section and is permission-mapped", () => {
+test("every street section is a real section and is mapped by SECTION_ACCESS", () => {
   const listed = /^const STREET_SECTIONS: AppSection\[\] = \[([^\]]*)\]/ms.exec(
     profile,
   );
   assert.ok(listed, "STREET_SECTIONS precisa existir");
   const sections = [...listed[1].matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
-  assert.ok(sections.length >= 8, "a visao foi definida com 8 modulos + a venda");
+  assert.ok(
+    sections.length >= 8,
+    "a visao foi definida com 8 modulos + a venda",
+  );
 
   for (const section of sections) {
     assert.ok(
       DASHBOARD_SECTION_IDS.includes(section),
       `"${section}" nao e uma secao valida de rota`,
     );
-    assert.match(
-      profile,
-      new RegExp(`^  ${section}: \\[`, "m"),
-      `"${section}" precisa declarar a permissao minima em STREET_SECTION_PERMISSIONS`,
+    assert.ok(
+      SECTION_ACCESS[section],
+      `"${section}" precisa existir no SECTION_ACCESS canonico`,
     );
   }
 
@@ -99,15 +110,23 @@ test("the sell screen is the only operational section allowed on a phone", () =>
 });
 
 test("selling requires permission to create an order, not just to view", () => {
-  assert.match(
-    dashboard,
-    /sell: \["order\.create"\]/,
+  assert.deepEqual(SECTION_ACCESS.sell.allOf, ["order.create", "product.view"]);
+  assert.equal(
+    isSectionPermissionAllowed("sell", ["product.view"]),
+    false,
     "ver a tela de vender sem poder criar pedido seria uma tela morta",
+  );
+  assert.equal(
+    isSectionPermissionAllowed("sell", ["order.create", "product.view"]),
+    true,
   );
 });
 
 const usersService = await readFile(
-  new URL("../../../../services/api/src/users/users.service.ts", import.meta.url),
+  new URL(
+    "../../../../services/api/src/users/users.service.ts",
+    import.meta.url,
+  ),
   "utf8",
 );
 
@@ -163,7 +182,9 @@ test("enabling the street view also grants the dedicated role, additively", () =
 });
 
 test("the street role grants the nine sections and nothing beyond", () => {
-  const list = /STREET_VENDOR_PERMISSION_KEYS = \[([^\]]*)\]/ms.exec(usersService);
+  const list = /STREET_VENDOR_PERMISSION_KEYS = \[([^\]]*)\]/ms.exec(
+    usersService,
+  );
   assert.ok(list, "a lista de permissoes do cargo precisa existir");
   const keys = [...list[1].matchAll(/'([a-z_.]+)'/g)].map((m) => m[1]);
 

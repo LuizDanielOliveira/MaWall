@@ -35,7 +35,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -68,7 +67,12 @@ import { trapTabKey } from "../../lib/focus-trap";
 import { LiveShiftChip, type LiveConnectionState } from "./LiveShiftChip";
 import { HelpButton } from "../help/HelpButton";
 import { ShellSignalStrip } from "./ShellSignalStrip";
-import type { RemoteDataState } from "../../lib/remote-data-state";
+import {
+  aggregateRemoteDataSources,
+  type RemoteDataSourceState,
+  type RemoteDataState,
+} from "../../lib/remote-data-state";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 
 const loadCommandPalette = () =>
   import("./CommandPalette").then(({ CommandPalette }) => ({
@@ -77,7 +81,7 @@ const loadCommandPalette = () =>
 const warmCommandPalette = () => {
   void loadCommandPalette().catch(() => undefined);
 };
-const CommandPalette = lazy(loadCommandPalette);
+const CommandPalette = retryableLazyComponent(loadCommandPalette);
 
 export type AppSection = DashboardSection;
 
@@ -106,6 +110,7 @@ type AppShellProps = {
   networkOnline?: boolean;
   dataState?: RemoteDataState;
   dataUpdatedAt?: number;
+  dataSources?: RemoteDataSourceState[];
   realtimeLastEventAt?: string | null;
   realtimeTransport?: string | null;
   realtimeDisconnectReason?: string | null;
@@ -115,6 +120,7 @@ type AppShellProps = {
   onReconnect?: () => void;
   onLogout?: () => void;
   onOpenAlerts?: (alertId?: string) => void;
+  canViewAlerts?: boolean;
   /** Launcher global da Sinapse — presente em toda tela. Rotulos via i18n. */
   onAskSinapse?: () => void;
   helpEnabled?: boolean;
@@ -282,6 +288,7 @@ export function AppShell({
   networkOnline = connection !== "offline",
   dataState,
   dataUpdatedAt = 0,
+  dataSources,
   realtimeLastEventAt,
   realtimeTransport,
   realtimeDisconnectReason,
@@ -291,6 +298,7 @@ export function AppShell({
   onReconnect,
   onLogout,
   onOpenAlerts,
+  canViewAlerts = false,
   onAskSinapse,
   helpEnabled = false,
   helpOpen = false,
@@ -298,7 +306,7 @@ export function AppShell({
   onOpenTable,
   children,
 }: AppShellProps) {
-  const { user, token } = useAuth();
+  const { user, token, stopSupportSession } = useAuth();
   const { t } = useTranslation();
   const { resolved: resolvedTheme, preference: themePreference } = useTheme();
   useIdleLogout();
@@ -315,6 +323,8 @@ export function AppShell({
   >("idle");
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [supportStopPending, setSupportStopPending] = useState(false);
+  const [supportStopError, setSupportStopError] = useState<string | null>(null);
   const [modulesSearch, setModulesSearch] = useState("");
   const [condensed, setCondensed] = useState(false);
   const [isMobile, setIsMobile] = useState(() =>
@@ -355,6 +365,14 @@ export function AppShell({
   const pendingPaletteQueryRef = useRef("");
 
   const profileText = profileLabel ?? t("shell.profileFallback");
+  const aggregatedData = useMemo(
+    () =>
+      aggregateRemoteDataSources(
+        dataSources ??
+          (dataState ? [{ state: dataState, updatedAt: dataUpdatedAt }] : []),
+      ),
+    [dataSources, dataState, dataUpdatedAt],
+  );
 
   const cancelPendingPaletteLoad = useCallback((restoreFocus = false) => {
     paletteLoadRequestRef.current += 1;
@@ -453,6 +471,20 @@ export function AppShell({
     setModulesOpen(false);
     restoreFocusAfterOverlayClose(opener);
   }, []);
+
+  const handleStopSupportSession = useCallback(async () => {
+    setSupportStopPending(true);
+    setSupportStopError(null);
+    try {
+      await stopSupportSession();
+    } catch (error) {
+      setSupportStopError(
+        error instanceof Error ? error.message : t("supportSession.stopError"),
+      );
+    } finally {
+      setSupportStopPending(false);
+    }
+  }, [stopSupportSession, t]);
 
   // ----- Dados derivados ----------------------------------------------------
 
@@ -1170,10 +1202,41 @@ export function AppShell({
 
   return (
     <div
-      className={`app-shell app-shell-refined ros-operations-shell ros-nav-v3${focused ? " is-role-focused" : ""}`}
+      className={`app-shell app-shell-refined ros-operations-shell ros-nav-v3${focused ? " is-role-focused" : ""}${user?.supportSession ? " has-support-session" : ""}`}
       data-ui-version="2"
       data-density="comfortable"
     >
+      {user?.supportSession ? (
+        <section
+          className="ros-support-session-banner"
+          role="status"
+          aria-label={t("supportSession.bannerLabel")}
+        >
+          <ShieldCheck size={20} aria-hidden="true" />
+          <div className="ros-support-session-copy">
+            <strong>{t("supportSession.readOnlyTitle")}</strong>
+            <span>
+              {t("supportSession.subject", {
+                name: user.supportSession.subjectName,
+                email: user.supportSession.subjectEmail,
+                ticket: user.supportSession.ticketId,
+              })}
+            </span>
+            {supportStopError ? (
+              <small role="alert">{supportStopError}</small>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleStopSupportSession()}
+            disabled={supportStopPending}
+          >
+            {supportStopPending
+              ? t("supportSession.stopping")
+              : t("supportSession.stop")}
+          </button>
+        </section>
+      ) : null}
       <a
         className="skip-link"
         href="#main-content"
@@ -1781,8 +1844,8 @@ export function AppShell({
             <ShellSignalStrip
               networkOnline={networkOnline}
               eventState={connection}
-              dataState={dataState}
-              dataUpdatedAt={dataUpdatedAt}
+              dataState={aggregatedData?.state}
+              dataUpdatedAt={aggregatedData?.updatedAt ?? 0}
             />
             {helpEnabled && onOpenHelp ? (
               <HelpButton compact onClick={onOpenHelp} />
@@ -1804,16 +1867,18 @@ export function AppShell({
               onGoToCash={() => selectSection("cash")}
             />
 
-            <AlertsBell
-              onOpenCenter={(alertId) => {
-                if (onOpenAlerts) {
-                  cancelPendingPaletteLoad();
-                  onOpenAlerts(alertId);
-                } else {
-                  selectSection("alerts");
-                }
-              }}
-            />
+            {canViewAlerts && (
+              <AlertsBell
+                onOpenCenter={(alertId) => {
+                  if (onOpenAlerts) {
+                    cancelPendingPaletteLoad();
+                    onOpenAlerts(alertId);
+                  } else {
+                    selectSection("alerts");
+                  }
+                }}
+              />
+            )}
 
             <div className="ros-theme-anchor">
               <button

@@ -26,6 +26,100 @@
   grid-template-columns: var(--ros-sidebar-collapsed) minmax(0, 1fr);
 }
 
+[data-ui-version="2"].ros-operations-shell.has-support-session {
+  --ros-support-banner-height: 64px;
+  padding-top: var(--ros-support-banner-height);
+}
+
+.ros-support-session-banner {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--ros-support-banner-height, 64px);
+  padding: 9px clamp(16px, 2.4vw, 32px);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--ros-warning) 52%, var(--ros-border));
+  background: color-mix(in srgb, var(--ros-warning) 14%, var(--ros-surface));
+  box-shadow: 0 10px 30px -24px var(--ros-ink);
+  color: var(--ros-ink);
+}
+
+.ros-support-session-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.ros-support-session-copy :is(strong, span, small) {
+  display: block;
+}
+
+.ros-support-session-copy strong {
+  font: 700 13px/1.2 var(--ros-font-ui, sans-serif);
+}
+
+.ros-support-session-copy span,
+.ros-support-session-copy small {
+  overflow: hidden;
+  color: var(--ros-text-soft);
+  font: 600 11px/1.3 var(--ros-font-ui, sans-serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ros-support-session-copy small {
+  color: var(--ros-danger);
+}
+
+.ros-support-session-banner > button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid
+    color-mix(in srgb, var(--ros-warning) 45%, var(--ros-border));
+  border-radius: 10px;
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font: 700 12px/1 var(--ros-font-ui, sans-serif);
+  cursor: pointer;
+}
+
+.ros-support-session-banner > button:disabled {
+  cursor: wait;
+  opacity: 0.64;
+}
+
+.ros-operations-shell.has-support-session .ros-rail,
+.ros-operations-shell.has-support-session .ros-sidebar {
+  top: var(--ros-support-banner-height);
+  height: calc(100dvh - var(--ros-support-banner-height));
+}
+
+.ros-operations-shell.has-support-session .app-topbar {
+  top: var(--ros-support-banner-height);
+}
+
+@media (max-width: 760px) {
+  [data-ui-version="2"].ros-operations-shell.has-support-session {
+    --ros-support-banner-height: 82px;
+  }
+
+  .ros-support-session-banner {
+    align-items: stretch;
+    gap: 8px;
+    padding-block: 8px;
+  }
+
+  .ros-support-session-banner > svg {
+    display: none;
+  }
+
+  .ros-support-session-banner > button {
+    max-width: 144px;
+  }
+}
+
 /* ============================ SIDEBAR ============================ */
 .ros-operations-shell .ros-sidebar {
   position: sticky;
@@ -57,7 +151,8 @@
   border: 0;
   border-radius: 13px;
   background: var(--ros-accent);
-  box-shadow: 0 8px 18px -7px color-mix(in srgb, var(--ros-accent) 55%, transparent);
+  box-shadow: 0 8px 18px -7px
+    color-mix(in srgb, var(--ros-accent) 55%, transparent);
   color: #fff;
 }
 
@@ -598,7 +693,8 @@
   border: 1px solid color-mix(in srgb, var(--ros-accent) 55%, transparent);
   border-radius: 999px;
   background: var(--ros-accent);
-  box-shadow: 0 18px 40px -16px color-mix(in srgb, var(--ros-accent) 50%, transparent);
+  box-shadow: 0 18px 40px -16px
+    color-mix(in srgb, var(--ros-accent) 50%, transparent);
   color: #fff;
 }
 
@@ -686,7 +782,9 @@
   margin-inline: auto;
   border-radius: 12px;
 }
-.ros-operations-shell.is-sidebar-collapsed .app-nav-link.is-active .app-nav-icon {
+.ros-operations-shell.is-sidebar-collapsed
+  .app-nav-link.is-active
+  .app-nav-icon {
   background: var(--ros-brand-soft);
 }
 .ros-operations-shell.is-sidebar-collapsed .app-nav-link:hover {
@@ -1183,7 +1281,9 @@
   /* Bloco legado do off-canvas: NAO deve tocar o shell v3 (que mantem o rail
      ate 760px e so entao troca para a barra inferior). */
   [data-ui-version="2"].ros-operations-shell:not(.ros-nav-v3),
-  [data-ui-version="2"].ros-operations-shell.is-sidebar-collapsed:not(.ros-nav-v3) {
+  [data-ui-version="2"].ros-operations-shell.is-sidebar-collapsed:not(
+      .ros-nav-v3
+    ) {
     display: block;
   }
   .ros-operations-shell .ros-topbar-context {
@@ -1566,7 +1666,9 @@
   background: transparent;
   color: var(--ros-text-soft);
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
 }
 
 .ros-nav-v3 .ros-rail-link:hover,
@@ -1629,7 +1731,9 @@
   opacity: 0;
   transform: translateY(-50%) translateX(-4px);
   pointer-events: none;
-  transition: opacity 120ms ease 0ms, transform 120ms ease 0ms;
+  transition:
+    opacity 120ms ease 0ms,
+    transform 120ms ease 0ms;
   z-index: 90;
 }
 
@@ -1661,7 +1765,8 @@
   color: var(--ros-info);
 }
 
-.ros-nav-v3 :is(.ros-rail-link, .ros-rail-btn):is(:hover, :focus-visible)
+.ros-nav-v3
+  :is(.ros-rail-link, .ros-rail-btn):is(:hover, :focus-visible)
   .ros-rail-tip {
   opacity: 1;
   transform: translateY(-50%) translateX(0);
@@ -1918,7 +2023,9 @@
   border-radius: 11px;
   color: var(--ros-text-soft);
   text-decoration: none;
-  transition: background 120ms ease, color 120ms ease;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
 }
 
 .ros-nav-v3 .ros-flyout-link:hover {
@@ -2403,7 +2510,9 @@
   background: var(--ros-surface);
   color: var(--ros-text-soft);
   cursor: pointer;
-  transition: color 120ms ease, border-color 120ms ease;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease;
 }
 
 .ros-nav-v3 .ros-theme-toggle:hover {
@@ -2556,13 +2665,15 @@
 }
 
 .ros-nav-v3 .ros-theme-glyph .ros-theme-mask-dot {
-  transition: cx 480ms cubic-bezier(0.34, 1.35, 0.44, 1),
+  transition:
+    cx 480ms cubic-bezier(0.34, 1.35, 0.44, 1),
     cy 480ms cubic-bezier(0.34, 1.35, 0.44, 1);
 }
 
 .ros-nav-v3 .ros-theme-glyph .ros-theme-rays {
   transform-origin: 12px 12px;
-  transition: transform 420ms cubic-bezier(0.34, 1.35, 0.44, 1),
+  transition:
+    transform 420ms cubic-bezier(0.34, 1.35, 0.44, 1),
     opacity 260ms ease;
 }
 
@@ -2580,7 +2691,10 @@
   opacity: 0;
 }
 
-.ros-nav-v3 .ros-theme-toggle:hover .ros-theme-glyph:not(.is-dark) .ros-theme-rays {
+.ros-nav-v3
+  .ros-theme-toggle:hover
+  .ros-theme-glyph:not(.is-dark)
+  .ros-theme-rays {
   transform: rotate(18deg);
 }
 

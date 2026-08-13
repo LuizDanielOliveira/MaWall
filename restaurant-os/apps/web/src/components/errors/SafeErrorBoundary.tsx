@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import {
   reportClientError,
   type ClientErrorDiagnostic,
@@ -12,8 +13,11 @@ type SafeFailureScreenProps = {
   bootstrap?: boolean;
 };
 
-function releaseLabel(diagnostic?: ClientErrorDiagnostic | null): string {
-  if (!diagnostic || diagnostic.releaseSha === "local") return "build local";
+function releaseLabel(
+  diagnostic: ClientErrorDiagnostic | null | undefined,
+  localBuild: string,
+): string {
+  if (!diagnostic || diagnostic.releaseSha === "local") return localBuild;
   return diagnostic.releaseSha.slice(0, 12);
 }
 
@@ -23,28 +27,46 @@ export function SafeFailureScreen({
   contactHref = "/app/help",
   bootstrap = false,
 }: SafeFailureScreenProps) {
+  const { t } = useTranslation();
   return (
     <main className="ros-safe-error" role="alert" data-bootstrap={bootstrap}>
       <section className="ros-safe-error__card">
-        <p className="ros-safe-error__eyebrow">Restaurant OS · modo seguro</p>
-        <h1>Esta tela encontrou uma falha</h1>
+        <p className="ros-safe-error__eyebrow">
+          {t("safeError.eyebrow", {
+            defaultValue: "Restaurant OS · safe mode",
+          })}
+        </p>
+        <h1>
+          {t("safeError.title", {
+            defaultValue: "This screen encountered a failure",
+          })}
+        </h1>
         <p>
-          O conteúdo foi interrompido antes de executar novas ações. A sessão e
-          os dados já digitados não foram apagados.
+          {t("safeError.body", {
+            defaultValue:
+              "The screen stopped before running new actions. Server-confirmed data remains preserved; review local drafts after trying again.",
+          })}
         </p>
         <div className="ros-safe-error__actions">
           <button type="button" onClick={onRetry}>
-            Tentar novamente
+            {t("safeError.retry", { defaultValue: "Try again" })}
           </button>
-          <a href={contactHref}>Abrir ajuda e suporte</a>
+          <a href={contactHref}>
+            {t("safeError.help", { defaultValue: "Open help and support" })}
+          </a>
         </div>
         <dl className="ros-safe-error__reference">
           <div>
-            <dt>Versão</dt>
-            <dd>{releaseLabel(diagnostic)}</dd>
+            <dt>{t("safeError.version", { defaultValue: "Version" })}</dt>
+            <dd>
+              {releaseLabel(
+                diagnostic,
+                t("safeError.localBuild", { defaultValue: "local build" }),
+              )}
+            </dd>
           </div>
           <div>
-            <dt>Referência</dt>
+            <dt>{t("safeError.reference", { defaultValue: "Reference" })}</dt>
             <dd>{diagnostic?.fingerprint ?? "bootstrap"}</dd>
           </div>
         </dl>
@@ -59,6 +81,7 @@ type SafeErrorBoundaryProps = {
   resetKey?: string;
   contactHref?: string;
   bootstrap?: boolean;
+  onRetry?: () => void;
 };
 
 type SafeErrorBoundaryState = {
@@ -94,7 +117,13 @@ export class SafeErrorBoundary extends Component<
     }
   }
 
-  private retry = () => this.setState(INITIAL_STATE);
+  private retry = () => {
+    if (this.props.onRetry) {
+      this.props.onRetry();
+      return;
+    }
+    this.setState(INITIAL_STATE);
+  };
 
   render() {
     if (this.state.failed) {

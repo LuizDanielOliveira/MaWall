@@ -5,6 +5,7 @@ import test from "node:test";
 const [
   dashboardSource,
   profileSource,
+  sectionAccessSource,
   deliverySource,
   courierSource,
   orderIntakeSource,
@@ -14,6 +15,7 @@ const [
     "utf8",
   ),
   readFile(new URL("../pages/operational-shared.ts", import.meta.url), "utf8"),
+  readFile(new URL("./section-access.js", import.meta.url), "utf8"),
   readFile(
     new URL("../components/delivery/RoutesDeliveries.tsx", import.meta.url),
     "utf8",
@@ -32,30 +34,49 @@ const [
 ]);
 
 test("dashboard navigation uses the same floor and delivery permissions as the API", () => {
-  assert.match(dashboardSource, /delivery: \["delivery\.view"\]/);
+  const deliveryContract = sectionAccessSource.slice(
+    sectionAccessSource.indexOf("  delivery: section({"),
+    sectionAccessSource.indexOf("  ai: section({"),
+  );
+  assert.match(
+    sectionAccessSource,
+    /floor: section\(\{[\s\S]*?allOf: \["floor_map\.view", "table\.view"\]/,
+  );
+  assert.match(
+    sectionAccessSource,
+    /delivery: section\(\{[\s\S]*?allOf: \["delivery\.view"\]/,
+  );
   assert.match(
     dashboardSource,
-    /canEditMap=\{permissions\.includes\("floor_map\.edit"\)\}/,
+    /canEditMap=\{\s*tablesRemoteState === "ready" \|\|\s*tablesRemoteState === "ready-empty"\s*\? sectionAllowsAction\(\s*"floor",\s*"floor-map-edit",\s*sectionAccessContext,\s*\)\s*: false\s*\}/,
   );
-  assert.doesNotMatch(dashboardSource, /delivery: \["report\.view"\]/);
-  assert.doesNotMatch(
-    dashboardSource,
-    /canEditMap=\{permissions\.includes\("table\.manage"\)\}/,
-  );
+  assert.doesNotMatch(deliveryContract, /report\.view/);
 });
 
 test("custom profiles derive all operational sections from explicit permissions", () => {
-  for (const permission of [
-    "kitchen.queue.view",
-    "bar.queue.view",
-    "product.view",
-    "customer.view",
-    "alert.view",
-    "delivery.view",
+  assert.match(
+    profileSource,
+    /DASHBOARD_SECTION_IDS\.filter\(\(section\) =>\s*isSectionPermissionAllowed\(section, permissions\)/,
+  );
+  assert.doesNotMatch(profileSource, /SECTION_PERMISSIONS|sectionPermissions/);
+  for (const role of [
+    "owner",
+    "kitchen",
+    "bar",
+    "cashier",
+    "waiter",
+    "stock",
   ]) {
-    assert.match(profileSource, new RegExp(permission.replaceAll(".", "\\.")));
+    const start = profileSource.indexOf(`roles.includes("${role}")`);
+    const nextBranch = profileSource.indexOf("\n  if (", start + 1);
+    const branch = profileSource.slice(
+      start,
+      nextBranch === -1 ? profileSource.length : nextBranch,
+    );
+    assert.ok(start >= 0, `ramo de ${role} precisa existir`);
+    assert.match(branch, /return profile\(/);
+    assert.doesNotMatch(branch, /sections:\s*\[/);
   }
-  assert.match(profileSource, /\["delivery", \["delivery\.view"\]\]/);
 });
 
 test("delivery commands are rendered only behind their granular permissions", () => {
@@ -76,6 +97,6 @@ test("delivery commands are rendered only behind their granular permissions", ()
   assert.match(orderIntakeSource, /canOpenDelivery &&/);
   assert.match(
     dashboardSource,
-    /canCreateDelivery=\{permissions\.includes\("delivery\.create"\)\}/,
+    /canCreateDelivery=\{sectionAllowsAction\(\s*"orders",\s*"order-create-delivery",\s*sectionAccessContext,\s*\)\}/,
   );
 });

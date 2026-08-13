@@ -12,15 +12,27 @@ test("bootstrap trata falha de initI18n em tela segura", async () => {
 });
 
 test("boundary global e lazy-route impedem branco por render ou chunk", async () => {
-  const [main, app, boundary] = await Promise.all([
+  const [main, app, boundary, ptBr, enUs] = await Promise.all([
     read("../main.tsx"),
     read("../app/App.tsx"),
     read("../components/errors/SafeErrorBoundary.tsx"),
+    read("../i18n/locales/pt-BR.ts"),
+    read("../i18n/locales/en-US.ts"),
   ]);
   assert.match(main, /SafeErrorBoundary surface="application"/);
-  assert.match(app, /SafeErrorBoundary surface="lazy-route"/);
+  assert.match(app, /<SafeErrorBoundary\s+surface="lazy-route"/);
+  assert.match(app, /retryLazyState\(current, loader\)/);
+  assert.doesNotMatch(app, /location\.reload/);
   assert.match(boundary, /componentDidCatch/);
-  assert.match(boundary, /dados já digitados não foram apagados/);
+  assert.match(boundary, /t\("safeError\.body"/);
+  assert.match(
+    ptBr,
+    /body: "[^"]*confirmados no servidor permanecem preservados; revise rascunhos locais[^"]*"/,
+  );
+  assert.match(
+    enUs,
+    /body: "[^"]*Server-confirmed data remains preserved; review local drafts[^"]*"/,
+  );
   assert.match(boundary, /diagnostic\?\.fingerprint/);
 });
 

@@ -1,0 +1,519 @@
+import { DASHBOARD_SECTION_IDS } from "./dashboard-route.js";
+
+const noRequirements = Object.freeze({
+  allOf: Object.freeze([]),
+  anyOf: Object.freeze([]),
+});
+
+const rule = ({ allOf = [], anyOf = [] } = {}) =>
+  Object.freeze({
+    allOf: Object.freeze([...allOf]),
+    anyOf: Object.freeze([...anyOf]),
+  });
+
+const query = (id, requirements = noRequirements) =>
+  Object.freeze({ id, ...rule(requirements) });
+
+const action = (id, requirements = noRequirements) =>
+  Object.freeze({ id, ...rule(requirements) });
+
+const releaseCapability = (key, allowed) =>
+  Object.freeze({
+    source: "release",
+    key,
+    allowed: Object.freeze([...allowed]),
+  });
+
+const featureFlagCapability = (key) =>
+  Object.freeze({
+    source: "feature-flag",
+    key,
+    allowed: Object.freeze([true]),
+  });
+
+const section = ({
+  id,
+  allOf = [],
+  anyOf = [],
+  capability = null,
+  mobile = "block",
+  loader,
+  queries = [],
+  actions = [],
+}) =>
+  Object.freeze({
+    id,
+    route: `/app/${id}`,
+    ...rule({ allOf, anyOf }),
+    capability,
+    mobile,
+    loader,
+    queries: Object.freeze([...queries]),
+    actions: Object.freeze([...actions]),
+    telemetry: `dashboard.section.${id}`,
+  });
+
+/**
+ * Manifesto canônico das 21 seções autenticadas.
+ *
+ * `allOf`/`anyOf` descrevem a autoridade mínima para sequer montar a seção.
+ * `queries` e `actions` refinam recursos internos sem ampliar essa autoridade.
+ * Uma capability é sempre a decisão efetiva devolvida pelo servidor; ausência,
+ * erro e valor desconhecido falham fechados.
+ */
+export const SECTION_ACCESS = Object.freeze({
+  overview: section({
+    id: "overview",
+    allOf: ["system.access"],
+    loader: () => import("../features/overview/OverviewSection"),
+    queries: [
+      query("tables", { allOf: ["table.view"] }),
+      query("sessions", { allOf: ["table.view"] }),
+      query("kitchen-tickets", { allOf: ["kitchen.queue.view"] }),
+      query("bar-tickets", { allOf: ["bar.queue.view"] }),
+      query("cash-current", { allOf: ["cash_register.view"] }),
+      query("cash-history", { allOf: ["cash_register.view"] }),
+      query("products", { allOf: ["product.view"] }),
+      query("delivery-overview", { allOf: ["delivery.view"] }),
+    ],
+    actions: [
+      action("navigate-floor", { allOf: ["table.view", "floor_map.view"] }),
+      action("navigate-kitchen", { allOf: ["kitchen.queue.view"] }),
+      action("navigate-billing", { allOf: ["bill.view"] }),
+      action("navigate-cash", { allOf: ["cash_register.view"] }),
+      action("navigate-delivery", { allOf: ["delivery.view"] }),
+    ],
+  }),
+  sell: section({
+    id: "sell",
+    // A tela cria pedido E consulta o catálogo. order.create sozinho não
+    // autoriza GET /products, portanto nunca pode montar uma venda sem itens.
+    allOf: ["order.create", "product.view"],
+    mobile: "allow",
+    loader: () => import("../components/sell/SellCenter"),
+    queries: [query("products", { allOf: ["product.view"] })],
+    actions: [action("order-create", { allOf: ["order.create"] })],
+  }),
+  floor: section({
+    id: "floor",
+    // O mapa e o snapshot das mesas são APIs distintas e ambas são
+    // essenciais para a tela. Um OR aqui criava uma porta pintada.
+    allOf: ["floor_map.view", "table.view"],
+    loader: () => import("../features/floor/FloorSection"),
+    queries: [
+      query("tables", { allOf: ["table.view"] }),
+      query("table-session", { allOf: ["table.view"] }),
+      query("products", { allOf: ["product.view"] }),
+      query("customers", { allOf: ["customer.view"] }),
+    ],
+    actions: [
+      action("table-open", { allOf: ["table.session.open"] }),
+      action("table-status-update", { allOf: ["table.manage"] }),
+      action("floor-map-edit", { allOf: ["floor_map.edit"] }),
+      action("reservation-manage", { allOf: ["reservation.manage"] }),
+      action("order-create", { allOf: ["order.create"] }),
+      action("order-item-add", { allOf: ["order.item.add"] }),
+      action("order-item-cancel", { allOf: ["order.item.cancel"] }),
+      action("order-send", { allOf: ["order.send_to_kitchen"] }),
+      action("bill-request", { allOf: ["bill.request_payment"] }),
+      action("bill-payment", { allOf: ["bill.payment.register"] }),
+      action("bill-close", { allOf: ["bill.close"] }),
+      action("table-session-close", { allOf: ["table.session.close"] }),
+      action("session-customer", {
+        allOf: ["table.session.open", "customer.view"],
+      }),
+      action("deliver-kitchen", { allOf: ["kitchen.item.ready"] }),
+      action("deliver-bar", { allOf: ["bar.item.ready"] }),
+    ],
+  }),
+  tables: section({
+    id: "tables",
+    allOf: ["table.view"],
+    loader: () => import("../features/operations/TablesSection"),
+    queries: [
+      query("tables", { allOf: ["table.view"] }),
+      query("table-session", { allOf: ["table.view"] }),
+      query("products", { allOf: ["product.view"] }),
+      query("customers", { allOf: ["customer.view"] }),
+    ],
+    actions: [
+      action("table-open", { allOf: ["table.session.open"] }),
+      action("table-status-update", { allOf: ["table.manage"] }),
+      action("reservation-manage", { allOf: ["reservation.manage"] }),
+      action("order-create", { allOf: ["order.create"] }),
+      action("order-item-add", { allOf: ["order.item.add"] }),
+      action("order-item-cancel", { allOf: ["order.item.cancel"] }),
+      action("order-send", { allOf: ["order.send_to_kitchen"] }),
+      action("bill-request", { allOf: ["bill.request_payment"] }),
+      action("bill-payment", { allOf: ["bill.payment.register"] }),
+      action("bill-close", { allOf: ["bill.close"] }),
+      action("table-session-close", { allOf: ["table.session.close"] }),
+      action("session-customer", {
+        allOf: ["table.session.open", "customer.view"],
+      }),
+      action("deliver-kitchen", { allOf: ["kitchen.item.ready"] }),
+      action("deliver-bar", { allOf: ["bar.item.ready"] }),
+    ],
+  }),
+  kitchen: section({
+    id: "kitchen",
+    allOf: ["kitchen.queue.view"],
+    loader: () => import("../kds/KdsSection"),
+    queries: [query("kitchen-tickets", { allOf: ["kitchen.queue.view"] })],
+    actions: [
+      action("kitchen-start", { allOf: ["kitchen.item.start"] }),
+      action("kitchen-ready", { allOf: ["kitchen.item.ready"] }),
+      action("kitchen-notify", { allOf: ["order.notify_ready"] }),
+    ],
+  }),
+  bar: section({
+    id: "bar",
+    allOf: ["bar.queue.view"],
+    loader: () => import("../kds/KdsSection"),
+    queries: [query("bar-tickets", { allOf: ["bar.queue.view"] })],
+    actions: [
+      action("bar-start", { allOf: ["bar.item.start"] }),
+      action("bar-ready", { allOf: ["bar.item.ready"] }),
+      action("bar-notify", { allOf: ["order.notify_ready"] }),
+    ],
+  }),
+  orders: section({
+    id: "orders",
+    allOf: ["order.view"],
+    loader: () => import("../components/orders/OrdersCenter"),
+    queries: [
+      query("orders", { allOf: ["order.view"] }),
+      query("storefront-inbox", {
+        allOf: ["order.view", "order.create"],
+      }),
+    ],
+    actions: [
+      action("order-create", {
+        allOf: ["order.create", "product.view"],
+      }),
+      action("order-create-delivery", {
+        allOf: ["delivery.create", "product.view"],
+      }),
+      action("order-cancel", { allOf: ["order.item.cancel"] }),
+      action("order-send", { allOf: ["order.send_to_kitchen"] }),
+      action("order-notify", { allOf: ["order.notify_ready"] }),
+      action("channel-delivery-confirm", { allOf: ["delivery.deliver"] }),
+    ],
+  }),
+  billing: section({
+    id: "billing",
+    allOf: ["bill.view"],
+    loader: () => import("../components/billing/BillingCenter"),
+    queries: [
+      query("bills", { allOf: ["bill.view"] }),
+      query("tables", { allOf: ["table.view"] }),
+      query("cash-current", { allOf: ["cash_register.view"] }),
+    ],
+    actions: [
+      action("bill-request", { allOf: ["bill.request_payment"] }),
+      action("bill-payment", { allOf: ["bill.payment.register"] }),
+      action("bill-discount", { allOf: ["bill.discount.apply"] }),
+      action("bill-reverse", { allOf: ["bill.payment.reverse"] }),
+      action("bill-close", { allOf: ["bill.close"] }),
+      action("table-session-close", { allOf: ["table.session.close"] }),
+    ],
+  }),
+  cash: section({
+    id: "cash",
+    allOf: ["cash_register.view"],
+    loader: () => import("../components/cash/CashCenter"),
+    queries: [
+      query("cash-current", { allOf: ["cash_register.view"] }),
+      query("cash-history", { allOf: ["cash_register.view"] }),
+      query("shifts", { allOf: ["shift.view"] }),
+    ],
+    actions: [
+      action("cash-manage", { allOf: ["cash_register.manage"] }),
+      action("cash-withdraw", { allOf: ["cash_register.withdraw"] }),
+      action("cash-adjust", { allOf: ["cash_register.adjust"] }),
+      action("shift-manage", { allOf: ["shift.manage"] }),
+    ],
+  }),
+  menu: section({
+    id: "menu",
+    // category.view nunca existiu na API; produtos e categorias são ambos
+    // protegidos por product.view no backend.
+    allOf: ["product.view"],
+    loader: () => import("../components/menu/MenuCenter"),
+    queries: [
+      query("products", { allOf: ["product.view"] }),
+      query("inventory", { allOf: ["inventory.view"] }),
+    ],
+    actions: [
+      action("product-manage", { allOf: ["product.manage"] }),
+      action("inventory-manage", { allOf: ["inventory.manage"] }),
+    ],
+  }),
+  inventory: section({
+    id: "inventory",
+    // ingredient.view também nunca existiu na API; todas as leituras de
+    // insumo/estoque exigem inventory.view.
+    allOf: ["inventory.view"],
+    loader: () => import("../components/inventory/InventoryCenter"),
+    queries: [
+      query("inventory", { allOf: ["inventory.view"] }),
+      query("products", { allOf: ["product.view"] }),
+    ],
+    actions: [
+      action("inventory-manage", { allOf: ["inventory.manage"] }),
+      action("supplier-manage", { allOf: ["supplier.manage"] }),
+    ],
+  }),
+  customers: section({
+    id: "customers",
+    allOf: ["customer.view"],
+    mobile: "allow",
+    loader: () => import("../components/customers/CustomersCenter"),
+    queries: [query("customers", { allOf: ["customer.view"] })],
+    actions: [action("customer-manage", { allOf: ["customer.manage"] })],
+  }),
+  reservations: section({
+    id: "reservations",
+    // A tela pode operar agenda ou fila de forma independente. Cada subfonte
+    // continua fechada pela permissão que o respectivo controller cobra.
+    anyOf: ["reservation.manage", "waitlist.manage"],
+    loader: () => import("../components/reservations/ReservationsCenter"),
+    queries: [
+      query("reservations", { allOf: ["reservation.manage"] }),
+      query("waitlist", { allOf: ["waitlist.manage"] }),
+      query("tables", { allOf: ["table.view"] }),
+    ],
+    actions: [
+      action("reservation-manage", { allOf: ["reservation.manage"] }),
+      action("waitlist-manage", { allOf: ["waitlist.manage"] }),
+    ],
+  }),
+  alerts: section({
+    id: "alerts",
+    allOf: ["alert.view"],
+    loader: () => import("../components/alerts/AlertsCenter"),
+    queries: [
+      query("alerts", { allOf: ["alert.view"] }),
+      query("shift-current", { allOf: ["shift.view"] }),
+      query("assignable-users", { allOf: ["alert.manage"] }),
+    ],
+    actions: [action("alert-manage", { allOf: ["alert.manage"] })],
+  }),
+  reports: section({
+    id: "reports",
+    allOf: ["report.view"],
+    mobile: "allow",
+    loader: () => import("../components/reports/ReportsCenter"),
+    queries: [query("reports", { allOf: ["report.view"] })],
+    actions: [action("report-export", { allOf: ["report.export"] })],
+  }),
+  integrations: section({
+    id: "integrations",
+    allOf: ["settings.manage"],
+    capability: releaseCapability("INTEGRATION_WRITES_ENABLED", [true]),
+    loader: () => import("../components/integrations/IntegrationCenter"),
+    queries: [query("integrations", { allOf: ["settings.manage"] })],
+    actions: [
+      action("integration-manage", { allOf: ["settings.manage"] }),
+      action("catalog-publish", {
+        allOf: ["menu.manage", "product.view"],
+      }),
+    ],
+  }),
+  onboarding: section({
+    id: "onboarding",
+    allOf: ["settings.manage"],
+    loader: () => import("../components/onboarding/OnboardingChecklist"),
+    queries: [query("onboarding", { allOf: ["settings.manage"] })],
+    actions: [action("onboarding-manage", { allOf: ["settings.manage"] })],
+  }),
+  delivery: section({
+    id: "delivery",
+    allOf: ["delivery.view"],
+    capability: releaseCapability("DELIVERY_ENABLED", [true]),
+    loader: () => import("../components/delivery/RoutesDeliveries"),
+    queries: [query("delivery-overview", { allOf: ["delivery.view"] })],
+    actions: [
+      action("delivery-assign", { allOf: ["delivery.assign"] }),
+      action("delivery-dispatch", { allOf: ["delivery.dispatch"] }),
+      action("delivery-confirm", { allOf: ["delivery.deliver"] }),
+      action("delivery-return", { allOf: ["delivery.return"] }),
+      action("delivery-courier-manage", {
+        allOf: ["delivery.courier.manage"],
+      }),
+      action("delivery-driver-manage", { allOf: ["delivery.manage"] }),
+      action("delivery-optimize", { allOf: ["delivery.dispatch"] }),
+    ],
+  }),
+  ai: section({
+    id: "ai",
+    allOf: ["report.view"],
+    capability: releaseCapability("AI_MODE", ["read-only", "autonomous"]),
+    loader: () => import("../components/brain/BrainCenter"),
+    queries: [
+      query("brain", { allOf: ["report.view"] }),
+      query("branch-current", { allOf: ["system.access"] }),
+    ],
+    actions: [
+      action("brain-command", { allOf: ["report.view"] }),
+      action("initiative-manage", { allOf: ["settings.manage"] }),
+      action("autopilot-manage", { allOf: ["table.manage"] }),
+    ],
+  }),
+  settings: section({
+    id: "settings",
+    anyOf: [
+      "settings.view",
+      "user.view",
+      "role.view",
+      "delivery.config.manage",
+      "alert.view",
+    ],
+    mobile: "allow",
+    loader: () => import("../components/settings/SettingsCenter"),
+    queries: [
+      query("branch-settings", { allOf: ["settings.view"] }),
+      query("users", { allOf: ["user.view"] }),
+      query("roles", { allOf: ["role.view"] }),
+      query("delivery-config", { allOf: ["delivery.view"] }),
+      query("storefront-config", { allOf: ["branch.manage"] }),
+      query("alert-delivery", { allOf: ["alert.view"] }),
+    ],
+    actions: [
+      action("settings-manage", { allOf: ["settings.manage"] }),
+      action("users-manage", { allOf: ["user.manage"] }),
+      action("roles-manage", { allOf: ["role.manage"] }),
+      action("storefront-manage", { allOf: ["branch.manage"] }),
+      action("delivery-config-manage", {
+        allOf: ["delivery.config.manage"],
+      }),
+      action("tenant-manage", { allOf: ["tenant.manage"] }),
+    ],
+  }),
+  help: section({
+    id: "help",
+    allOf: ["system.access"],
+    capability: featureFlagCapability("HELP_CENTER_ENABLED"),
+    mobile: "direct",
+    loader: () => import("../components/help/HelpCenter"),
+    queries: [],
+    actions: [],
+  }),
+});
+
+const manifestIds = Object.keys(SECTION_ACCESS);
+if (
+  manifestIds.length !== DASHBOARD_SECTION_IDS.length ||
+  DASHBOARD_SECTION_IDS.some((id) => !SECTION_ACCESS[id])
+) {
+  throw new Error(
+    "SECTION_ACCESS must define every dashboard section exactly once",
+  );
+}
+
+function requirementsAllow(requirements, permissionSet) {
+  const allAllowed = requirements.allOf.every((permission) =>
+    permissionSet.has(permission),
+  );
+  const anyAllowed =
+    requirements.anyOf.length === 0 ||
+    requirements.anyOf.some((permission) => permissionSet.has(permission));
+  return allAllowed && anyAllowed;
+}
+
+function capabilityAllows(capability, context) {
+  if (!capability) return true;
+  const source =
+    capability.source === "feature-flag"
+      ? context.featureFlags
+      : context.releaseCapabilities;
+  return capability.allowed.includes(source?.[capability.key]);
+}
+
+export function sectionCapabilityAllows(sectionId, context = {}) {
+  const definition = SECTION_ACCESS[sectionId];
+  return Boolean(
+    definition && capabilityAllows(definition.capability, context),
+  );
+}
+
+export function sectionAccessDecision(sectionId, context = {}) {
+  const definition = SECTION_ACCESS[sectionId];
+  if (!definition) {
+    return Object.freeze({ allowed: false, reason: "unknown-section" });
+  }
+
+  const permissionSet = new Set(context.permissions ?? []);
+  if (!requirementsAllow(definition, permissionSet)) {
+    return Object.freeze({ allowed: false, reason: "permission" });
+  }
+  if (!sectionCapabilityAllows(sectionId, context)) {
+    return Object.freeze({ allowed: false, reason: "capability" });
+  }
+  return Object.freeze({ allowed: true, reason: null });
+}
+
+export function isSectionPermissionAllowed(sectionId, permissions = []) {
+  const definition = SECTION_ACCESS[sectionId];
+  return Boolean(
+    definition && requirementsAllow(definition, new Set(permissions)),
+  );
+}
+
+export function authorizedDashboardSections(context = {}, candidates) {
+  const source = candidates ?? DASHBOARD_SECTION_IDS;
+  return source.filter(
+    (sectionId) => sectionAccessDecision(sectionId, context).allowed,
+  );
+}
+
+export function authorizedMobileSections(context = {}) {
+  return authorizedDashboardSections(context).filter(
+    (sectionId) => SECTION_ACCESS[sectionId].mobile === "allow",
+  );
+}
+
+export function sectionAllowsQuery(sectionId, queryId, context = {}) {
+  if (!sectionAccessDecision(sectionId, context).allowed) return false;
+  const definition = SECTION_ACCESS[sectionId];
+  const queryDefinition = definition.queries.find(({ id }) => id === queryId);
+  return Boolean(
+    queryDefinition &&
+    requirementsAllow(queryDefinition, new Set(context.permissions ?? [])),
+  );
+}
+
+export function sectionsAllowQuery(sectionIds, queryId, context = {}) {
+  return sectionIds.some((sectionId) =>
+    sectionAllowsQuery(sectionId, queryId, context),
+  );
+}
+
+export function sectionAllowsAction(sectionId, actionId, context = {}) {
+  if (!sectionAccessDecision(sectionId, context).allowed) return false;
+  const definition = SECTION_ACCESS[sectionId];
+  const actionDefinition = definition.actions.find(({ id }) => id === actionId);
+  return Boolean(
+    actionDefinition &&
+    requirementsAllow(actionDefinition, new Set(context.permissions ?? [])),
+  );
+}
+
+export function sectionRequiresCapability(sectionId) {
+  return Boolean(SECTION_ACCESS[sectionId]?.capability);
+}
+
+export function sectionPermissionSnapshot(sectionId, context = {}) {
+  if (!sectionAccessDecision(sectionId, context).allowed) return [];
+  return [...(context.permissions ?? [])];
+}
+
+export function loadSectionModule(sectionId, context, loaderOverride) {
+  const definition = SECTION_ACCESS[sectionId];
+  if (!definition)
+    return Promise.reject(new Error("Unknown dashboard section"));
+  if (context && !sectionAccessDecision(sectionId, context).allowed) {
+    return Promise.reject(new Error("Forbidden dashboard section"));
+  }
+  return (loaderOverride ?? definition.loader)();
+}

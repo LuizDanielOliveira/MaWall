@@ -22,6 +22,7 @@ import {
   type ProductModifierGroup,
 } from "../../lib/api";
 import { haptic } from "../../lib/haptics";
+import { getActiveFormatting } from "../../ui/formatters";
 import {
   executeOfflineMutation,
   isNetworkError,
@@ -52,6 +53,7 @@ export function WaiterOrder() {
   const { tableId } = useParams();
   const navigate = useNavigate();
   const { token, user } = useAuth();
+  const locale = getActiveFormatting().locale;
   const { demoMode } = useWaiterDemo();
   const canCreateOrder = Boolean(user?.permissions.includes("order.create"));
   const canAddItem = Boolean(user?.permissions.includes("order.item.add"));
@@ -585,9 +587,9 @@ export function WaiterOrder() {
       .sort(
         (a, b) =>
           Number(b.isAvailable) - Number(a.isAvailable) ||
-          a.name.localeCompare(b.name, "pt-BR"),
+          a.name.localeCompare(b.name, locale),
       );
-  }, [products, categoryId, search, demoMode, t]);
+  }, [products, categoryId, search, demoMode, locale, t]);
 
   const recentProducts = useMemo(
     () =>

@@ -11,6 +11,7 @@ import {
   createRetryGate,
   type RemoteDataState,
 } from "../../lib/remote-data-state";
+import { formatDateTime } from "../../ui/formatters";
 import "./remote-data-boundary.css";
 
 export function useOnlineStatus(): boolean {
@@ -32,16 +33,9 @@ export function useOnlineStatus(): boolean {
   return online;
 }
 
-function formatUpdatedAt(value: number, locale: string): string | null {
+function formatUpdatedAt(value: number): string | null {
   if (!value || !Number.isFinite(value)) return null;
-  try {
-    return new Intl.DateTimeFormat(locale, {
-      dateStyle: "short",
-      timeStyle: "medium",
-    }).format(new Date(value));
-  } catch {
-    return new Date(value).toLocaleString();
-  }
+  return formatDateTime(value);
 }
 
 export function RemoteDataBoundary({
@@ -61,10 +55,10 @@ export function RemoteDataBoundary({
   blockInteractionWhenStale?: boolean;
   children: ReactNode;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const gate = useRef(createRetryGate());
   const [retrying, setRetrying] = useState(false);
-  const timestamp = formatUpdatedAt(updatedAt, i18n.language);
+  const timestamp = formatUpdatedAt(updatedAt);
   const stale = state === "stale-refetch" || state === "offline-stale";
 
   async function retry() {
@@ -84,9 +78,7 @@ export function RemoteDataBoundary({
         aria-hidden="true"
         className={retrying ? "is-spinning" : undefined}
       />
-      {retrying
-        ? t("remoteData.retrying", { defaultValue: "Atualizando…" })
-        : t("common.retry", { defaultValue: "Tentar novamente" })}
+      {retrying ? t("remoteData.retrying") : t("common.retry")}
     </button>
   ) : null;
 
@@ -101,14 +93,8 @@ export function RemoteDataBoundary({
       >
         <LoaderCircle className="is-spinning" size={21} aria-hidden="true" />
         <div>
-          <strong>
-            {t("remoteData.loading", { defaultValue: "Carregando dados…" })}
-          </strong>
-          <span>
-            {t("remoteData.loadingBody", {
-              defaultValue: "Aguardando uma resposta confirmada do servidor.",
-            })}
-          </span>
+          <strong>{t("remoteData.loading")}</strong>
+          <span>{t("remoteData.loadingBody")}</span>
         </div>
       </div>
     );
@@ -130,23 +116,13 @@ export function RemoteDataBoundary({
         <div>
           <strong>
             {state === "unavailable"
-              ? t("remoteData.unavailable", {
-                  defaultValue: "Dados indisponíveis agora",
-                })
-              : t("remoteData.failed", {
-                  defaultValue: "Não foi possível carregar os dados",
-                })}
+              ? t("remoteData.unavailable")
+              : t("remoteData.failed")}
           </strong>
           <span>
             {state === "unavailable"
-              ? t("remoteData.unavailableBody", {
-                  defaultValue:
-                    "A tela não vai substituir a falha por valores vazios.",
-                })
-              : t("remoteData.failedBody", {
-                  defaultValue:
-                    "Nenhum resultado foi confirmado; revise o acesso ou tente novamente.",
-                })}
+              ? t("remoteData.unavailableBody")
+              : t("remoteData.failedBody")}
           </span>
         </div>
         {retryButton}
@@ -174,29 +150,15 @@ export function RemoteDataBoundary({
           <div>
             <strong>
               {state === "offline-stale"
-                ? t("remoteData.offlineStale", {
-                    defaultValue: "Sem rede — exibindo o último dado conhecido",
-                  })
-                : t("remoteData.staleRefetch", {
-                    defaultValue:
-                      "Atualização pendente — dado anterior preservado",
-                  })}
+                ? t("remoteData.offlineStale")
+                : t("remoteData.staleRefetch")}
             </strong>
             <span>
               {timestamp
-                ? t("remoteData.lastUpdated", {
-                    defaultValue: "Última confirmação: {{timestamp}}.",
-                    timestamp,
-                  })
-                : t("remoteData.lastUpdatedUnknown", {
-                    defaultValue:
-                      "O horário da última confirmação não está disponível.",
-                  })}
+                ? t("remoteData.lastUpdated", { timestamp })
+                : t("remoteData.lastUpdatedUnknown")}
               {blockInteractionWhenStale
-                ? ` ${t("remoteData.authorityBlocked", {
-                    defaultValue:
-                      "Comandos ficam bloqueados até a autoridade ser confirmada.",
-                  })}`
+                ? ` ${t("remoteData.authorityBlocked")}`
                 : ""}
             </span>
           </div>

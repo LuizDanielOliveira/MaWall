@@ -1,3 +1,5 @@
+import { sectionCapabilityAllows } from "./section-access.js";
+
 export const EFFECTIVE_FEATURE_FLAG_KEYS = Object.freeze([
   "AI_OPENAI_ENABLED",
   "AI_CONVERSATIONS_V2_ENABLED",
@@ -128,17 +130,5 @@ export function releaseCapabilitiesAllowDashboardSection(
   section,
   releaseCapabilities,
 ) {
-  switch (section) {
-    case "ai":
-      return (
-        releaseCapabilities.AI_MODE === "read-only" ||
-        releaseCapabilities.AI_MODE === "autonomous"
-      );
-    case "delivery":
-      return releaseCapabilities.DELIVERY_ENABLED === true;
-    case "integrations":
-      return releaseCapabilities.INTEGRATION_WRITES_ENABLED === true;
-    default:
-      return true;
-  }
+  return sectionCapabilityAllows(section, { releaseCapabilities });
 }

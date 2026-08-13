@@ -136,7 +136,7 @@ test("salon map exposes bounded zoom, fit and keyboard-safe navigation", () => {
   assert.match(floorCameraSource, /FLOOR_CAMERA_FIT_RATIO = 0\.88/);
   assert.match(
     useFloorCameraSource,
-    /fitFloorCamera\(\{[\s\S]+content:\s*input\.contentBounds,[\s\S]+viewport,[\s\S]+insets:\s*input\.safeInsets/,
+    /fitFloorCamera\(\{[\s\S]+content:\s*contentBounds,[\s\S]+viewport,[\s\S]+insets:\s*safeInsets/,
   );
   assert.match(useFloorCameraSource, /new ResizeObserver\(queueMeasure\)/);
   assert.match(

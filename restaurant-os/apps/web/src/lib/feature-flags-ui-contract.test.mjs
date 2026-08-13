@@ -25,7 +25,10 @@ test("effective flags provider is authenticated, identity-scoped and fail-closed
     "resolveEffectiveFeatureFlagsState",
     'status === "ready"',
   ]) {
-    assert.ok(provider.includes(marker), `missing provider contract: ${marker}`);
+    assert.ok(
+      provider.includes(marker),
+      `missing provider contract: ${marker}`,
+    );
   }
   assert.doesNotMatch(provider, /localStorage|sessionStorage/);
 });
@@ -57,24 +60,27 @@ test("pre-authentication pages expose no Help entry point", async () => {
 
 test("flag-routed Help and Integration surfaces wait for the server decision", async () => {
   const app = await source("app/App.tsx");
-  const pendingGuard = app.indexOf('path === "/app/help"');
-  const dashboardMount = app.indexOf("<OperationalDashboard />");
+  const pendingGuard = app.indexOf(
+    "sectionRequiresCapability(dashboardRoute.section)",
+  );
+  const authorizationGuard = app.indexOf("sectionAccessDecision(");
+  const dashboardMount = app.indexOf("loader={loadOperationalDashboard}");
 
-  assert.ok(pendingGuard >= 0, "missing /app/help pending guard");
-  assert.ok(app.includes('path.startsWith("/app/integrations")'));
+  assert.ok(pendingGuard >= 0, "missing manifest capability pending guard");
   assert.ok(app.includes('effectiveFeatureFlags.status === "pending"'));
   assert.ok(
-    pendingGuard < dashboardMount,
-    "pending Help guard must run before the dashboard router mounts",
+    pendingGuard < authorizationGuard && authorizationGuard < dashboardMount,
+    "capability and authorization guards must run before the dashboard router mounts",
   );
 });
 
 test("mobile Help opens directly only for a ready server-authoritative flag", async () => {
   const app = await source("app/App.tsx");
-  const pendingGuard = app.indexOf('path === "/app/help"');
-  const readyGuard = app.indexOf(
-    'effectiveFeatureFlags.status === "ready"',
+  const pendingGuard = app.indexOf(
+    "sectionRequiresCapability(dashboardRoute.section)",
   );
+  const authorizationGuard = app.indexOf("sectionAccessDecision(");
+  const readyGuard = app.indexOf('effectiveFeatureFlags.status === "ready"');
   const flagGuard = app.indexOf(
     'effectiveFeatureFlags.isEnabled("HELP_CENTER_ENABLED")',
   );
@@ -82,9 +88,10 @@ test("mobile Help opens directly only for a ready server-authoritative flag", as
     "if (mobileHelpConsultation && helpEnabled)",
   );
   const viewportGate = app.indexOf("if (!access.allowed)");
-  const dashboardMount = app.indexOf("<OperationalDashboard />");
+  const dashboardMount = app.indexOf("loader={loadOperationalDashboard}");
 
-  assert.ok(pendingGuard >= 0 && pendingGuard < readyGuard);
+  assert.ok(pendingGuard >= 0 && pendingGuard < authorizationGuard);
+  assert.ok(authorizationGuard >= 0 && authorizationGuard < readyGuard);
   assert.ok(readyGuard >= 0 && readyGuard < directBranch);
   assert.ok(flagGuard >= 0 && flagGuard < directBranch);
   assert.ok(directBranch >= 0 && directBranch < viewportGate);
@@ -93,7 +100,7 @@ test("mobile Help opens directly only for a ready server-authoritative flag", as
   const mobileHelpBlock = app.slice(directBranch, viewportGate);
   assert.match(
     mobileHelpBlock,
-    /<HelpCenter[\s\S]*permissions=\{user\.permissions[\s\S]*headingLevel="h1"/,
+    /<HelpCenter[\s\S]*permissions=\{sectionPermissionSnapshot\([\s\S]*"help"[\s\S]*sectionAccessContext[\s\S]*headingLevel="h1"/,
   );
   assert.doesNotMatch(
     mobileHelpBlock,

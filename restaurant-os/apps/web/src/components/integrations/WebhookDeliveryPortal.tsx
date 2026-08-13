@@ -34,6 +34,7 @@ import {
   type WebhookEndpointStatus,
   type WebhookOneTimeSecret,
 } from "../../lib/api";
+import { formatDateTime as formatBranchDateTime } from "../../ui/formatters";
 import {
   PUBLIC_WEBHOOK_EVENTS,
   buildWebhookEndpointPayload,
@@ -1152,8 +1153,5 @@ function shortId(value: string) {
   return value.length > 14 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value;
 }
 function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(new Date(value));
+  return formatBranchDateTime(value);
 }

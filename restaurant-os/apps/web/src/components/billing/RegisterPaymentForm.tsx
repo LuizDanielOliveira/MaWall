@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import type { PaymentMethod } from '../../lib/api';
 import {
   formatMoney,
-  parseMoneyToCents,
+  moneyInputErrorKey,
+  parseMoneyInput,
   paymentMethodLabel,
 } from './billing.utils';
 
@@ -42,18 +43,23 @@ export function RegisterPaymentForm({
     (m) => m !== 'COURTESY' || allowCourtesy,
   );
   const [method, setMethod] = useState<PaymentMethod>('CREDIT_MACHINE');
-  const [amount, setAmount] = useState((remainingCents / 100).toFixed(2).replace('.', ','));
+  const [amount, setAmount] = useState(() => formatMoney(remainingCents));
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [confirmedMethod, setConfirmedMethod] =
     useState<PaymentMethod | null>(null);
 
   useEffect(() => {
-    setAmount((remainingCents / 100).toFixed(2).replace('.', ','));
+    setAmount(formatMoney(remainingCents));
   }, [remainingCents]);
 
   async function submit() {
-    const amountCents = parseMoneyToCents(amount);
+    const parsed = parseMoneyInput(amount);
+    if (!parsed.ok) {
+      setError(t(moneyInputErrorKey(parsed.code)));
+      return;
+    }
+    const amountCents = parsed.cents;
 
     if (amountCents <= 0) {
       setError(t('billing.paymentForm.errorAmount'));
@@ -86,8 +92,9 @@ export function RegisterPaymentForm({
     }
   }
 
-  const enteredCents = parseMoneyToCents(amount);
-  const changeCents = method === 'CASH' && allowOverpayment
+  const entered = parseMoneyInput(amount);
+  const enteredCents = entered.ok ? entered.cents : null;
+  const changeCents = method === 'CASH' && allowOverpayment && enteredCents !== null
     ? Math.max(0, enteredCents - remainingCents)
     : 0;
 
@@ -130,7 +137,11 @@ export function RegisterPaymentForm({
             inputMode="decimal"
             value={amount}
             disabled={disabled || busy}
-            onChange={(event) => setAmount(event.target.value)}
+            aria-invalid={Boolean(error)}
+            onChange={(event) => {
+              setAmount(event.target.value);
+              setError(null);
+            }}
           />
         </label>
       </div>
@@ -156,7 +167,7 @@ export function RegisterPaymentForm({
           )}
         </div>
       )}
-      {changeCents > 0 && (
+      {changeCents > 0 && enteredCents !== null && (
         <div className="payment-form-change" role="status">
           <span>
             {t('billing.paymentForm.received', {
@@ -176,9 +187,7 @@ export function RegisterPaymentForm({
         <button
           type="button"
           disabled={disabled || busy}
-          onClick={() =>
-            setAmount((remainingCents / 100).toFixed(2).replace('.', ','))
-          }
+          onClick={() => setAmount(formatMoney(remainingCents))}
         >
           {t('billing.paymentForm.useRemaining')}
         </button>

@@ -19,6 +19,13 @@ import {
   type DeliveryCourier,
 } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import {
+  formatCurrency,
+  formatDateTime,
+  formatTime,
+  moneyInputErrorKey,
+  parseMoneyInput,
+} from "../../ui/formatters";
 
 type Tab = "team" | "summary";
 type FormState = {
@@ -58,14 +65,7 @@ const emptyForm: FormState = {
   payZones: [],
 };
 
-/** Texto do formulario → centavos. Vazio continua vazio (undefined). */
-function paraCentavos(texto: string): number | undefined {
-  const limpo = texto.trim().replace(/\./g, "").replace(",", ".");
-  if (limpo === "") return undefined;
-  const valor = Number(limpo);
-  if (!Number.isFinite(valor) || valor < 0) return undefined;
-  return Math.round(valor * 100);
-}
+const COURIER_PAY_MAX_CENTS = 100_000;
 
 /** Texto "12,5" → 1250 pontos-base. Inteiro, porque dinheiro nao usa float. */
 function paraPontosBase(texto: string): number | undefined {
@@ -77,10 +77,9 @@ function paraPontosBase(texto: string): number | undefined {
 }
 
 const centavosParaTexto = (cents: number | null | undefined) =>
-  cents == null ? "" : (cents / 100).toFixed(2).replace(".", ",");
+  cents == null ? "" : formatCurrency(cents);
 
-const money = (value: number) =>
-  (value / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const money = formatCurrency;
 // Chaves de traducao por metodo de pagamento (nao avaliadas no import).
 const paymentLabelKey: Record<string, string> = {
   CASH: "delivery.payment.cash",
@@ -241,6 +240,22 @@ export function CourierOperationsModal({
 
   const sessions = useMemo(() => cashQuery.data?.data ?? [], [cashQuery.data]);
   const summary = summaryQuery.data;
+  const fixedResult = parseMoneyInput(form.payFixed, {
+    minCents: 0,
+    maxCents: COURIER_PAY_MAX_CENTS,
+  });
+  const perKmResult = parseMoneyInput(form.payPerKm, {
+    minCents: 0,
+    maxCents: COURIER_PAY_MAX_CENTS,
+  });
+  const activePayZones =
+    form.payZones.length > 0 ? form.payZones : ["", "", ""];
+  const zoneResults = activePayZones.map((value) =>
+    parseMoneyInput(value, {
+      minCents: 0,
+      maxCents: COURIER_PAY_MAX_CENTS,
+    }),
+  );
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -252,15 +267,29 @@ export function CourierOperationsModal({
      */
     const pagamento: CourierPayFields = { payModel: form.payModel };
     if (form.payModel === "FIXED_PER_DELIVERY") {
-      pagamento.payFixedCents = paraCentavos(form.payFixed);
+      if (!fixedResult.ok) {
+        setMessage(t(moneyInputErrorKey(fixedResult.code)));
+        return;
+      }
+      pagamento.payFixedCents = fixedResult.cents;
     } else if (form.payModel === "PER_KM") {
-      pagamento.payPerKmCents = paraCentavos(form.payPerKm);
+      if (!perKmResult.ok) {
+        setMessage(t(moneyInputErrorKey(perKmResult.code)));
+        return;
+      }
+      pagamento.payPerKmCents = perKmResult.cents;
     } else if (form.payModel === "PERCENT_OF_FEE") {
       pagamento.payPercentBps = paraPontosBase(form.payPercent);
     } else if (form.payModel === "PER_ZONE") {
-      pagamento.payZoneCents = form.payZones.map(
-        (texto) => paraCentavos(texto) ?? 0,
-      );
+      const invalidZone = zoneResults.find((result) => !result.ok);
+      if (invalidZone && !invalidZone.ok) {
+        setMessage(t(moneyInputErrorKey(invalidZone.code)));
+        return;
+      }
+      pagamento.payZoneCents = zoneResults.map((result) => {
+        if (!result.ok) throw new Error("UNREACHABLE_INVALID_MONEY");
+        return result.cents;
+      });
     }
 
     saveMut.mutate({
@@ -473,12 +502,21 @@ export function CourierOperationsModal({
                       {t("delivery.couriers.pay.fixed")}
                       <input
                         inputMode="decimal"
-                        placeholder="0,00"
+                        placeholder={formatCurrency(0)}
                         value={form.payFixed}
+                        aria-invalid={!fixedResult.ok}
                         onChange={(e) =>
-                          setForm({ ...form, payFixed: e.target.value })
+                          setForm({
+                            ...form,
+                            payFixed: e.target.value.slice(0, 128),
+                          })
                         }
                       />
+                      {!fixedResult.ok && (
+                        <small role="alert">
+                          {t(moneyInputErrorKey(fixedResult.code))}
+                        </small>
+                      )}
                     </label>
                   )}
 
@@ -490,12 +528,21 @@ export function CourierOperationsModal({
                           parte do trabalho. */}
                       <input
                         inputMode="decimal"
-                        placeholder="0,00"
+                        placeholder={formatCurrency(0)}
                         value={form.payPerKm}
+                        aria-invalid={!perKmResult.ok}
                         onChange={(e) =>
-                          setForm({ ...form, payPerKm: e.target.value })
+                          setForm({
+                            ...form,
+                            payPerKm: e.target.value.slice(0, 128),
+                          })
                         }
                       />
+                      {!perKmResult.ok && (
+                        <small role="alert">
+                          {t(moneyInputErrorKey(perKmResult.code))}
+                        </small>
+                      )}
                     </label>
                   )}
 
@@ -516,30 +563,38 @@ export function CourierOperationsModal({
                   {form.payModel === "PER_ZONE" && (
                     <div className="rd-pay-zones">
                       <span>{t("delivery.couriers.pay.zonesHint")}</span>
-                      {(form.payZones.length > 0
-                        ? form.payZones
-                        : ["", "", ""]
-                      ).map((valor, indice) => (
-                        <label key={indice}>
+                      {activePayZones.map((valor, indice) => {
+                        const zoneResult = zoneResults[indice];
+                        return (
+                          <label key={indice}>
                           {t("delivery.couriers.pay.zone", {
                             numero: indice + 1,
                           })}
                           <input
                             inputMode="decimal"
-                            placeholder="0,00"
+                            placeholder={formatCurrency(0)}
                             value={valor}
+                            aria-invalid={Boolean(
+                              zoneResult && !zoneResult.ok,
+                            )}
                             onChange={(e) => {
                               const zonas = [
-                                ...(form.payZones.length > 0
-                                  ? form.payZones
-                                  : ["", "", ""]),
+                                ...activePayZones,
                               ];
-                              zonas[indice] = e.target.value;
+                              zonas[indice] = e.target.value.slice(0, 128);
                               setForm({ ...form, payZones: zonas });
                             }}
                           />
+                          {zoneResult && !zoneResult.ok && (
+                              <small role="alert">
+                                {t(
+                                  moneyInputErrorKey(zoneResult.code),
+                                )}
+                              </small>
+                            )}
                         </label>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </fieldset>
@@ -679,9 +734,7 @@ export function CourierOperationsModal({
                         value={entry.cashRegister.id}
                       >
                         {entry.cashRegister.name} ·{" "}
-                        {new Date(entry.period.openedAt).toLocaleString(
-                          "pt-BR",
-                        )}{" "}
+                        {formatDateTime(entry.period.openedAt)}{" "}
                         {entry.period.closedAt
                           ? `· ${t("delivery.couriers.summary.closed")}`
                           : `· ${t("delivery.couriers.summary.open")}`}
@@ -691,7 +744,7 @@ export function CourierOperationsModal({
                 </label>
                 <span>
                   {summary
-                    ? `${new Date(summary.from).toLocaleString("pt-BR")} — ${new Date(summary.to).toLocaleString("pt-BR")}`
+                    ? `${formatDateTime(summary.from)} — ${formatDateTime(summary.to)}`
                     : t("delivery.couriers.summary.loadingPeriod")}
                 </span>
               </div>
@@ -958,12 +1011,7 @@ export function CourierOperationsModal({
                                         ? "—"
                                         : `${delivery.travelMinutes} min`}
                                       <small>
-                                        {new Date(
-                                          delivery.deliveredAt,
-                                        ).toLocaleTimeString("pt-BR", {
-                                          hour: "2-digit",
-                                          minute: "2-digit",
-                                        })}
+                                        {formatTime(delivery.deliveredAt)}
                                       </small>
                                     </td>
                                     <td>

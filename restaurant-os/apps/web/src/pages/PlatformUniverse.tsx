@@ -337,7 +337,13 @@ function CrystalMesh({ id, activityRef, shared }: { id: string; activityRef: Mut
   return (
     <group ref={grp}>
       {bars.map((b, i) => (
-        <mesh key={i} position={[b.x, 0, b.z]} ref={(el) => { barRefs.current[i] = el; }}>
+        <mesh
+          key={i}
+          position={[b.x, 0, b.z]}
+          ref={(el: THREE.Mesh | null) => {
+            barRefs.current[i] = el;
+          }}
+        >
           <boxGeometry args={[0.06, 1, 0.06]} />
           <meshBasicMaterial color={CYAN} transparent opacity={0.95} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
         </mesh>

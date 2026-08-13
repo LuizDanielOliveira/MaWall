@@ -69,41 +69,52 @@ test("stale and failed logistics can never authorize delivery verification", () 
   assert.match(center, /remoteAuthorityKnown=\{orderAuthorityKnown\}/);
   assert.match(
     detail,
-    /disabled=\{[\s\S]*?!channelCommandAuthorityKnown[\s\S]*?dropVerify\.isPending/,
+    /deliveryConfirmAuthorityRef\.current =\s*canConfirmDelivery && channelCommandAuthorityKnown/,
   );
   assert.match(
     detail,
-    /if \(!channelCommandAuthorityKnown\) return;\s*dropVerify\.mutate/,
+    /disabled=\{[\s\S]*?!deliveryConfirmAuthorityRef\.current[\s\S]*?dropVerify\.isPending/,
+  );
+  assert.match(
+    detail,
+    /if \(\s*!deliveryConfirmAuthorityRef\.current\s*\)\s*return;\s*dropVerify\.mutate/,
   );
 });
 
 test("channel mutations and tracking are guarded at execution time", () => {
-  for (const apiCall of [
-    "api.validatePickupCode",
-    "api.verifyDeliveryCode",
-    "api.respondChannelDispute",
-    "api.notifyChannelOrderReady",
+  for (const [apiCall, authorityRef] of [
+    ["api.validatePickupCode", "channelAuthorityRef"],
+    ["api.verifyDeliveryCode", "deliveryConfirmAuthorityRef"],
+    ["api.notifyChannelOrderReady", "readyAuthorityRef"],
   ]) {
     const callAt = detail.indexOf(apiCall);
     assert.notEqual(callAt, -1, apiCall);
     assert.match(
       detail.slice(Math.max(0, callAt - 260), callAt),
-      /if \(!channelCommandAuthorityKnown\)/,
+      new RegExp(`if \\(!${authorityRef}\\.current\\)`),
       apiCall,
     );
   }
 
+  const disputeCallAt = detail.indexOf("api.respondChannelDispute");
+  assert.notEqual(disputeCallAt, -1, "api.respondChannelDispute");
+  assert.match(
+    detail.slice(Math.max(0, disputeCallAt - 300), disputeCallAt),
+    /if \(!cancelAuthorityRef\.current\)/,
+    "api.respondChannelDispute",
+  );
+
   assert.match(
     detail,
-    /const trackingQuery = useQuery\([\s\S]*?queryFn: \(\) => \{\s*if \(!channelCommandAuthorityKnown\)[\s\S]*?api\.fetchChannelOrderTracking/,
+    /const trackingQuery = useQuery\([\s\S]*?queryFn: \(\) => \{\s*if \(!channelAuthorityRef\.current\)[\s\S]*?api\.fetchChannelOrderTracking/,
   );
   assert.match(
     detail,
-    /onClick=\{\(\) => \{\s*if \(!channelCommandAuthorityKnown\) return;[\s\S]*?setTrackingRequested/,
+    /onClick=\{\(\) => \{\s*if \(!channelAuthorityRef\.current\) return;[\s\S]*?setTrackingRequested/,
   );
   assert.match(
     detail,
-    /function respondDispute[\s\S]*?if \(!channelCommandAuthorityKnown/,
+    /function respondDispute[\s\S]*?if \(!cancelAuthorityRef\.current/,
   );
   assert.match(
     detail,

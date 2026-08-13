@@ -100,12 +100,54 @@ const enUS: TranslationResource = {
     realtimeOffline: "Real time off",
   },
   common: {
+    moneyInput: {
+      empty: "Enter a monetary amount.",
+      negative: "The amount cannot be negative.",
+      fraction: "Use no more than the branch currency decimal places.",
+      range: "The amount exceeds the allowed limit.",
+      format: "Use the monetary format configured for this branch.",
+    },
     save: "Save changes",
     saving: "Saving…",
     discard: "Discard",
     unsavedChanges: "Unsaved changes",
     loading: "Loading…",
     accessRestricted: "Access restricted",
+    section: "Area",
+    retry: "Try again",
+  },
+  supportSession: {
+    bannerLabel: "Read-only support session",
+    readOnlyTitle: "Support access is active",
+    subject: "Viewing {{name}} ({{email}}) · ticket {{ticket}}",
+    stopping: "Stopping…",
+    stop: "End support access",
+    stopError: "Could not end support access.",
+  },
+  safeError: {
+    eyebrow: "Restaurant OS · safe mode",
+    title: "This screen encountered a failure",
+    body: "The screen stopped before running new actions. Server-confirmed data remains preserved; review local drafts after trying again.",
+    retry: "Try again",
+    help: "Open help and support",
+    version: "Version",
+    reference: "Reference",
+    localBuild: "local build",
+  },
+  remoteData: {
+    retrying: "Updating…",
+    loading: "Loading data…",
+    loadingBody: "Waiting for a confirmed server response.",
+    unavailable: "Data is currently unavailable",
+    failed: "Could not load the data",
+    unavailableBody:
+      "The screen will not replace the failure with empty values.",
+    failedBody: "No result was confirmed; review access or try again.",
+    offlineStale: "Offline — showing the last known data",
+    staleRefetch: "Update pending — previous data preserved",
+    lastUpdated: "Last confirmed: {{timestamp}}.",
+    lastUpdatedUnknown: "The last confirmation time is unavailable.",
+    authorityBlocked: "Commands remain blocked until authority is confirmed.",
   },
   help: {
     open: "Help",
@@ -240,7 +282,7 @@ const enUS: TranslationResource = {
       minOrder: "Minimum order",
       prepMin: "Prep time — minimum",
       prepMax: "Prep time — maximum",
-      unitCurrency: "$",
+      unitCurrency: "currency",
       unitMinutes: "min",
       notice: {
         label: "Notice on top of the store",
@@ -347,7 +389,7 @@ const enUS: TranslationResource = {
           },
           hourlyValueCapCents: {
             label: "Money per hour",
-            unit: "$",
+            unit: "currency",
             does: "How much food the link may commit in one hour.",
             closes:
               "Once full the next order is refused even though it fits the single-order cap.",
@@ -355,7 +397,7 @@ const enUS: TranslationResource = {
           },
           changeHourlyCapCents: {
             label: "Change per hour",
-            unit: "$",
+            unit: "currency",
             does: "How much cash goes out on the street in an hour, across every order.",
             closes:
               "Once full, whoever asks for change hears the store cannot guarantee change now and pays exact or by card.",
@@ -363,11 +405,11 @@ const enUS: TranslationResource = {
           },
           maxOrderCents: {
             label: "Value of one order",
-            unit: "$",
+            unit: "currency",
             does: "The largest basket the link takes, counting food only — the delivery fee stays out.",
             closes:
               "A basket above this is refused before it becomes a ticket.",
-            zero: "$ 0 does NOT turn this cap off: at zero no basket gets through and the link stops selling.",
+            zero: "{{zero}} does NOT turn this cap off: at zero no basket gets through and the link stops selling.",
           },
           maxItems: {
             label: "Items in one order",
@@ -379,11 +421,11 @@ const enUS: TranslationResource = {
           },
           maxChangeCents: {
             label: "Change on one order",
-            unit: "$",
+            unit: "currency",
             does: "The largest change the courier carries.",
             closes:
               "Whoever asks for more change than this picks another way to pay before checking out.",
-            zero: "$ 0 does NOT turn this cap off: at zero the store carries no change at all — exact cash, card or Pix only.",
+            zero: "{{zero}} does NOT turn this cap off: at zero the store carries no change at all — exact cash, card or Pix only.",
           },
           quoteHourlyCap: {
             label: "Address lookups per hour",
@@ -2922,6 +2964,7 @@ const enUS: TranslationResource = {
       title: "Channel logistics",
       loading: "Loading logistics...",
       loadError: "Could not load this order's logistics right now.",
+      empty: "No logistics data was confirmed for this order.",
       pickupCodeLabel: "Pickup code",
       pickupCodeHint:
         "The courier states this code at pickup — check it before handing over the bag.",
@@ -4032,6 +4075,27 @@ const enUS: TranslationResource = {
     profileFallback: "Operation",
     skipToContent: "Skip to main content",
     navAria: "Main navigation",
+    signals: {
+      aria: "Independent network, event and data health",
+      network: "Network",
+      networkOnline: "Available",
+      networkOffline: "Offline",
+      events: "Events",
+      eventsConnected: "Connected",
+      eventsSyncing: "Connecting",
+      eventsDegraded: "Degraded",
+      eventsOffline: "Offline",
+      eventsError: "Failed",
+      data: "Data",
+      dataLoading: "Loading",
+      dataConfirmed: "Confirmed",
+      dataStale: "Out of date",
+      dataOfflineCache: "Offline cache",
+      dataFailed: "Failed",
+      dataUnavailable: "Unavailable",
+      dataUnknown: "Not observed",
+      dataUpdatedAt: "Data confirmed at {{timestamp}}",
+    },
     rail: {
       pinsAria: "Pinned modules",
       tipCount_one: "{{count}} open",
@@ -5884,6 +5948,8 @@ const enUS: TranslationResource = {
     },
     form: {
       subtitle: "Time, party size and suggested table",
+      invalidTime:
+        "Choose a valid date and time in the branch time zone. Missing or ambiguous times are not accepted.",
     },
     waitlistForm: {
       subtitle: "Contact, party size and estimated wait",

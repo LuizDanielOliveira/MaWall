@@ -26,9 +26,11 @@ import {
   type PaymentMethod,
 } from "../../lib/api";
 import {
+  MAX_MONEY_INPUT_CENTS,
   formatCurrency,
   formatTime,
-  parseMoneyToCents,
+  moneyInputErrorKey,
+  parseMoneyInput,
 } from "../../ui/formatters";
 import "./payment-panel.css";
 
@@ -69,12 +71,12 @@ function unitPriceOf(item: BillItem): number {
   return Math.round(item.totalCents / Math.max(1, item.quantity));
 }
 
-function sanitizeMoneyText(raw: string): string {
-  return raw.replace(/[^\d.,]/g, "").slice(0, 12);
+function limitMoneyText(raw: string): string {
+  return raw.slice(0, 128);
 }
 
 function centsToInput(cents: number): string {
-  return (Math.max(0, cents) / 100).toFixed(2).replace(".", ",");
+  return formatCurrency(Math.max(0, cents));
 }
 
 function Stepper({
@@ -204,7 +206,11 @@ export function PaymentPanel({
     targetRemaining > 0
       ? Math.min(targetRemaining, Math.ceil(targetRemaining / evenCount))
       : 0;
-  const customCents = parseMoneyToCents(customText);
+  const customResult = parseMoneyInput(customText, {
+    minCents: 1,
+    maxCents: MAX_MONEY_INPUT_CENTS,
+  });
+  const customCents = customResult.ok ? customResult.cents : null;
   const amountCents =
     amountMode === "REMAINING"
       ? targetRemaining
@@ -212,10 +218,23 @@ export function PaymentPanel({
         ? evenShare
         : customCents;
 
-  const receivedCents = method === "CASH" ? parseMoneyToCents(receivedText) : 0;
-  const changeCents = Math.max(0, receivedCents - amountCents);
+  const receivedResult =
+    method === "CASH" && receivedText.trim()
+      ? parseMoneyInput(receivedText, {
+          minCents: 1,
+          maxCents: MAX_MONEY_INPUT_CENTS,
+        })
+      : null;
+  const receivedCents = receivedResult?.ok ? receivedResult.cents : null;
+  const changeCents =
+    receivedCents !== null && amountCents !== null
+      ? Math.max(0, receivedCents - amountCents)
+      : 0;
   const cashShortfall =
-    method === "CASH" && receivedCents > 0 && receivedCents < amountCents;
+    method === "CASH" &&
+    receivedCents !== null &&
+    amountCents !== null &&
+    receivedCents < amountCents;
 
   const locked = Boolean(disabled) || busy || !token;
   const disabledHint = disabled
@@ -291,6 +310,25 @@ export function PaymentPanel({
       );
       return;
     }
+    if (amountCents === null) {
+      onNotify(
+        t(
+          moneyInputErrorKey(
+            customResult.ok ? "INVALID_FORMAT" : customResult.code,
+          ),
+        ),
+        "danger",
+      );
+      return;
+    }
+    if (
+      method === "CASH" &&
+      receivedResult !== null &&
+      !receivedResult.ok
+    ) {
+      onNotify(t(moneyInputErrorKey(receivedResult.code)), "danger");
+      return;
+    }
     if (amountCents <= 0) {
       onNotify(
         t(
@@ -313,14 +351,14 @@ export function PaymentPanel({
       onNotify(
         t("tableOps.paypanel.shortfall", {
           defaultValue: "Falta {{amount}} para o valor selecionado.",
-          amount: formatCurrency(amountCents - receivedCents),
+          amount: formatCurrency(amountCents - (receivedCents ?? 0)),
         }),
       );
       return;
     }
 
     const note =
-      method === "CASH" && receivedCents > 0
+      method === "CASH" && receivedCents !== null
         ? t("tableOps.paypanel.cashNote", {
             defaultValue: "Recebido {{received}} · troco {{change}}",
             received: formatCurrency(receivedCents),
@@ -503,22 +541,33 @@ export function PaymentPanel({
           "tableOps.paypanel.pickSplit",
           "Selecione um quinhão da divisão para registrar o pagamento.",
         )
-      : amountCents <= 0
-      ? t(
-          "tableOps.paypanel.invalidAmount",
-          "Informe um valor válido para registrar.",
-        )
-      : amountCents > targetRemaining
-        ? t("tableOps.paypanel.overRemaining", {
-            defaultValue: "O valor não pode passar do restante ({{amount}}).",
-            amount: formatCurrency(targetRemaining),
-          })
-        : cashShortfall
-          ? t("tableOps.paypanel.shortfall", {
-              defaultValue: "Falta {{amount}} para o valor selecionado.",
-              amount: formatCurrency(amountCents - receivedCents),
-            })
-          : undefined;
+      : amountCents === null
+        ? t(
+            moneyInputErrorKey(
+              customResult.ok ? "INVALID_FORMAT" : customResult.code,
+            ),
+          )
+        : amountCents <= 0
+          ? t(
+              "tableOps.paypanel.invalidAmount",
+              "Informe um valor válido para registrar.",
+            )
+          : amountCents > targetRemaining
+            ? t("tableOps.paypanel.overRemaining", {
+                defaultValue:
+                  "O valor não pode passar do restante ({{amount}}).",
+                amount: formatCurrency(targetRemaining),
+              })
+            : cashShortfall
+              ? t("tableOps.paypanel.shortfall", {
+                  defaultValue: "Falta {{amount}} para o valor selecionado.",
+                  amount: formatCurrency(
+                    amountCents - (receivedCents ?? 0),
+                  ),
+                })
+              : receivedResult && !receivedResult.ok
+                ? t(moneyInputErrorKey(receivedResult.code))
+                : undefined;
 
   const historyList = (
     <section className="paypanel-card paypanel-history">
@@ -1051,13 +1100,19 @@ export function PaymentPanel({
                 inputMode="decimal"
                 autoComplete="off"
                 value={customText}
-                placeholder={t("tableOps.paypanel.customPlaceholder", "0,00")}
+                placeholder={formatCurrency(0)}
                 disabled={locked}
                 title={disabledHint}
+                aria-invalid={!customResult.ok}
                 onChange={(event) =>
-                  setCustomText(sanitizeMoneyText(event.target.value))
+                  setCustomText(limitMoneyText(event.target.value))
                 }
               />
+              {!customResult.ok && customText && (
+                <small role="alert">
+                  {t(moneyInputErrorKey(customResult.code))}
+                </small>
+              )}
             </label>
           )}
 
@@ -1069,13 +1124,19 @@ export function PaymentPanel({
                   inputMode="decimal"
                   autoComplete="off"
                   value={receivedText}
-                  placeholder={t("tableOps.paypanel.customPlaceholder", "0,00")}
+                  placeholder={formatCurrency(0)}
                   disabled={locked}
                   title={disabledHint}
+                  aria-invalid={Boolean(receivedResult && !receivedResult.ok)}
                   onChange={(event) =>
-                    setReceivedText(sanitizeMoneyText(event.target.value))
+                    setReceivedText(limitMoneyText(event.target.value))
                   }
                 />
+                {receivedResult && !receivedResult.ok && (
+                  <small role="alert">
+                    {t(moneyInputErrorKey(receivedResult.code))}
+                  </small>
+                )}
               </label>
               <div className="paypanel-change">
                 <span>{t("tableOps.paypanel.changeLabel", "Troco")}</span>
@@ -1088,7 +1149,9 @@ export function PaymentPanel({
             <p className="paypanel-hint is-warning">
               {t("tableOps.paypanel.shortfall", {
                 defaultValue: "Falta {{amount}} para o valor selecionado.",
-                amount: formatCurrency(amountCents - receivedCents),
+                amount: formatCurrency(
+                  (amountCents ?? 0) - (receivedCents ?? 0),
+                ),
               })}
               <button
                 type="button"
@@ -1096,7 +1159,7 @@ export function PaymentPanel({
                 disabled={locked}
                 onClick={() => {
                   setAmountMode("CUSTOM");
-                  setCustomText(centsToInput(receivedCents));
+                  setCustomText(centsToInput(receivedCents ?? 0));
                 }}
               >
                 {t("tableOps.paypanel.useReceived", "Usar recebido")}
@@ -1110,6 +1173,7 @@ export function PaymentPanel({
             disabled={
               locked ||
               wholeBillLocked ||
+              amountCents === null ||
               amountCents <= 0 ||
               amountCents > targetRemaining ||
               cashShortfall
@@ -1127,7 +1191,11 @@ export function PaymentPanel({
                 ? t("tableOps.paypanel.registerBusy", "Registrando…")
                 : t("tableOps.paypanel.registerCta", "Registrar pagamento")}
             </span>
-            <b>{formatCurrency(Math.max(0, amountCents))}</b>
+            <b>
+              {amountCents === null
+                ? "—"
+                : formatCurrency(Math.max(0, amountCents))}
+            </b>
           </button>
         </section>
       ) : (

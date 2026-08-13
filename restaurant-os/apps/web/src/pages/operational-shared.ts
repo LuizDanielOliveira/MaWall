@@ -1,5 +1,7 @@
 import type { TFunction } from "i18next";
 import type { AppSection } from "../components/layout/AppShell";
+import { DASHBOARD_SECTION_IDS } from "../lib/dashboard-route";
+import { isSectionPermissionAllowed } from "../lib/section-access";
 import { formatCurrency } from "../ui/formatters";
 
 export const tableStatusKey: Record<string, string> = {
@@ -42,27 +44,13 @@ const STREET_SECTIONS: AppSection[] = [
 ];
 
 /**
- * Permissao minima de cada secao da visao de rua.
+ * O recorte STREET consulta o mesmo SECTION_ACCESS das rotas.
  *
  * Existe para a INTERSECAO: a visao recorta a navegacao, mas quem decide o que
  * a pessoa pode ver continua sendo o RBAC. Sem este filtro, ligar a visao num
  * usuario sem `cash_register.view` faria aparecer um Caixa que a API recusa —
- * uma porta pintada na parede. Espelha `sectionPermissions` do
- * OperationalDashboard de proposito: se as duas divergirem, o menu passa a
- * mentir, e o teste de contrato do perfil reprova.
+ * uma porta pintada na parede. Nao ha uma segunda matriz local para divergir.
  */
-const STREET_SECTION_PERMISSIONS: Record<string, string[]> = {
-  sell: ["order.create"],
-  orders: ["order.view"],
-  menu: ["product.view", "category.view"],
-  inventory: ["inventory.view", "ingredient.view"],
-  customers: ["customer.view"],
-  billing: ["bill.view"],
-  cash: ["cash_register.view"],
-  reports: ["report.view"],
-  settings: ["settings.view", "user.view", "role.view"],
-};
-
 export function getOperationalProfile(
   roles: string[],
   permissions: string[],
@@ -74,6 +62,26 @@ export function getOperationalProfile(
   sections: AppSection[];
   focused: boolean;
 } {
+  // Cargo escolhe apenas apresentacao e destino preferido. A lista navegavel
+  // vem sempre do manifesto; nomes de cargo nunca concedem nem restringem uma
+  // secao que as permissoes efetivas autorizam.
+  const permissionSections = DASHBOARD_SECTION_IDS.filter((section) =>
+    isSectionPermissionAllowed(section, permissions),
+  );
+  const profile = (
+    label: string,
+    preferredSection: AppSection,
+    focused: boolean,
+    sections: AppSection[] = permissionSections,
+  ) => ({
+    label,
+    defaultSection: sections.includes(preferredSection)
+      ? preferredSection
+      : (sections[0] ?? "overview"),
+    sections,
+    focused,
+  });
+
   // ANTES de qualquer ramo por cargo, de proposito.
   //
   // A visao e um eixo proprio: o dono liga ou desliga em usuario JA ATIVO sem
@@ -84,134 +92,41 @@ export function getOperationalProfile(
   // O que sai daqui e SEMPRE um subconjunto do que as permissoes ja permitiam:
   // a visao nunca concede.
   if (operationalView === "STREET") {
-    const sections = STREET_SECTIONS.filter((section) => {
-      const required = STREET_SECTION_PERMISSIONS[section];
-      if (!required || required.length === 0) return true;
-      return required.some((permission) => permissions.includes(permission));
-    });
-    return {
-      label: t("overview.profile.street"),
-      // Cair direto em "vender" e o ponto da visao: quem esta na rua abre o
-      // celular para cobrar, nao para navegar. Se a pessoa nao pode criar
-      // pedido, a primeira secao que ela realmente tem vira a inicial.
-      defaultSection: sections[0] ?? "settings",
-      sections,
-      focused: true,
-    };
+    const sections = STREET_SECTIONS.filter((section) =>
+      permissionSections.includes(section),
+    );
+    // Cair direto em "vender" e o ponto da visao: quem esta na rua abre o
+    // celular para cobrar, nao para navegar. Se a pessoa nao pode criar
+    // pedido, a primeira secao que ela realmente tem vira a inicial.
+    return profile(t("overview.profile.street"), "sell", true, sections);
   }
 
   if (roles.includes("owner") || roles.includes("manager")) {
-    return {
-      label: t("overview.profile.management"),
-      defaultSection: "floor",
-      sections: [
-        "overview",
-        "floor",
-        "tables",
-        "kitchen",
-        "bar",
-        "orders",
-        "billing",
-        "cash",
-        "menu",
-        "inventory",
-        "customers",
-        "reservations",
-        "alerts",
-        "reports",
-        "integrations",
-        "onboarding",
-        "delivery",
-        "ai",
-        "settings",
-      ],
-      focused: false,
-    };
+    return profile(t("overview.profile.management"), "floor", false);
   }
 
   if (roles.includes("kitchen")) {
-    return {
-      label: t("overview.profile.kitchen"),
-      defaultSection: "kitchen",
-      sections: ["kitchen"],
-      focused: true,
-    };
+    return profile(t("overview.profile.kitchen"), "kitchen", true);
   }
 
   if (roles.includes("bar")) {
-    return {
-      label: t("overview.profile.bar"),
-      defaultSection: "bar",
-      sections: ["bar"],
-      focused: true,
-    };
+    return profile(t("overview.profile.bar"), "bar", true);
   }
 
   if (roles.includes("cashier")) {
-    return {
-      label: t("overview.profile.cashier"),
-      defaultSection: "billing",
-      sections: ["billing", "cash"],
-      focused: true,
-    };
+    return profile(t("overview.profile.cashier"), "billing", true);
   }
 
   if (roles.includes("waiter")) {
-    return {
-      label: t("overview.profile.waiter"),
-      defaultSection: "tables",
-      sections: ["tables", "floor", "orders"],
-      focused: true,
-    };
+    return profile(t("overview.profile.waiter"), "tables", true);
   }
 
   if (roles.includes("stock")) {
-    return {
-      label: t("overview.profile.stock"),
-      defaultSection: "inventory",
-      sections: ["inventory", "menu"],
-      focused: true,
-    };
+    return profile(t("overview.profile.stock"), "inventory", true);
   }
 
-  // Perfis customizados nao podem depender do nome do cargo. Derivamos toda a
-  // navegacao das mesmas permissoes cobradas pelas APIs para que um perfil
-  // legitimo nao perca telas (e uma permissao generica nao abra outra area).
-  const rules: Array<[AppSection, string[]]> = [
-    ["floor", ["floor_map.view"]],
-    ["tables", ["table.view"]],
-    ["kitchen", ["kitchen.queue.view"]],
-    ["bar", ["bar.queue.view"]],
-    ["orders", ["order.view"]],
-    ["billing", ["bill.view"]],
-    ["cash", ["cash_register.view"]],
-    ["menu", ["product.view", "category.view"]],
-    ["inventory", ["inventory.view", "ingredient.view"]],
-    ["customers", ["customer.view"]],
-    ["reservations", ["reservation.manage", "waitlist.manage"]],
-    ["alerts", ["alert.view"]],
-    ["reports", ["report.view"]],
-    ["integrations", ["settings.manage"]],
-    ["onboarding", ["settings.manage"]],
-    ["delivery", ["delivery.view"]],
-    ["ai", ["report.view"]],
-    [
-      "settings",
-      ["settings.view", "user.view", "role.view", "delivery.config.manage"],
-    ],
-  ];
-  const sections: AppSection[] = rules
-    .filter(([, required]) =>
-      required.some((permission) => permissions.includes(permission)),
-    )
-    .map(([section]) => section);
-
-  return {
-    label: t("overview.profile.operation"),
-    defaultSection: sections[0] ?? "overview",
-    sections: sections.length > 0 ? sections : ["overview"],
-    focused: true,
-  };
+  // Perfis customizados seguem exatamente o mesmo caminho dos cargos nativos.
+  return profile(t("overview.profile.operation"), "overview", true);
 }
 
 export function formatMoney(value: number) {

@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -8,6 +7,7 @@ import {
   useState,
   useTransition,
 } from "react";
+import { retryableLazyComponent } from "../lib/retryable-lazy";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/auth-context";
 import {
@@ -36,152 +36,164 @@ import {
 } from "../lib/dashboard-route";
 import { enabledHelpFlags } from "../components/help/help-feature";
 import { useEffectiveFeatureFlags } from "../app/feature-flags-context";
-import { releaseCapabilitiesAllowDashboardSection } from "../lib/effective-feature-flags";
 import {
   deriveRemoteDataState,
+  type RemoteDataSourceState,
   type RemoteDataState,
 } from "../lib/remote-data-state";
-import { FloorSection } from "../features/floor/FloorSection";
-import { TablesSection } from "../features/operations/TablesSection";
-import { OverviewSection } from "../features/overview/OverviewSection";
-import { SellCenter } from "../components/sell/SellCenter";
+import {
+  authorizedDashboardSections,
+  loadSectionModule,
+  sectionAccessDecision,
+  sectionAllowsAction,
+  sectionAllowsQuery,
+  sectionPermissionSnapshot,
+  sectionsAllowQuery,
+  type SectionAccessContext,
+} from "../lib/section-access";
+import { SectionAccessDenied } from "../components/errors/SectionAccessDenied";
+import { RemoteDataBoundary } from "../components/remote-data/RemoteDataBoundary";
 import { getOperationalProfile } from "./operational-shared";
 import { LoadingPanel } from "./LoadingPanel";
 import "../features/overview/overview-v2.css";
 import "../features/operations/operations-v2.css";
 
-// KDS dual-mode — telas gêmeas: a mesma seção serve Cozinha e Bar.
-const KdsSection = lazy(() =>
-  import("../kds/KdsSection").then((module) => ({
-    default: module.KdsSection,
-  })),
+const OverviewSection = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../features/overview/OverviewSection")>(
+    "overview",
+  ).then(({ OverviewSection }) => ({ default: OverviewSection })),
+);
+const SellCenter = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../components/sell/SellCenter")>(
+    "sell",
+  ).then(({ SellCenter }) => ({ default: SellCenter })),
+);
+const FloorSection = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../features/floor/FloorSection")>(
+    "floor",
+  ).then(({ FloorSection }) => ({ default: FloorSection })),
+);
+const TablesSection = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../features/operations/TablesSection")>(
+    "tables",
+  ).then(({ TablesSection }) => ({ default: TablesSection })),
 );
 
-const BillingCenter = lazy(() =>
-  import("../components/billing/BillingCenter").then(({ BillingCenter }) => ({
-    default: BillingCenter,
+// KDS dual-mode — telas gêmeas: a mesma seção serve Cozinha e Bar.
+const KitchenSection = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../kds/KdsSection")>("kitchen").then(
+    (module) => ({ default: module.KdsSection }),
+  ),
+);
+const BarSection = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../kds/KdsSection")>("bar").then(
+    (module) => ({ default: module.KdsSection }),
+  ),
+);
+
+const BillingCenter = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../components/billing/BillingCenter")>(
+    "billing",
+  ).then(({ BillingCenter }) => ({ default: BillingCenter })),
+);
+const CashCenter = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../components/cash/CashCenter")>(
+    "cash",
+  ).then(({ CashCenter }) => ({ default: CashCenter })),
+);
+const CustomersCenter = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../components/customers/CustomersCenter")>(
+    "customers",
+  ).then(({ CustomersCenter }) => ({ default: CustomersCenter })),
+);
+const ReservationsCenter = retryableLazyComponent(() =>
+  loadSectionModule<
+    typeof import("../components/reservations/ReservationsCenter")
+  >("reservations").then(({ ReservationsCenter }) => ({
+    default: ReservationsCenter,
   })),
 );
-const CashCenter = lazy(() =>
-  import("../components/cash/CashCenter").then(({ CashCenter }) => ({
-    default: CashCenter,
-  })),
-);
-const CustomersCenter = lazy(() =>
-  import("../components/customers/CustomersCenter").then(
-    ({ CustomersCenter }) => ({ default: CustomersCenter }),
-  ),
-);
-const ReservationsCenter = lazy(() =>
-  import("../components/reservations/ReservationsCenter").then(
-    ({ ReservationsCenter }) => ({ default: ReservationsCenter }),
-  ),
-);
-const SettingsCenter = lazy(() =>
-  import("../components/settings/SettingsCenter").then(
-    ({ SettingsCenter }) => ({ default: SettingsCenter }),
-  ),
+const SettingsCenter = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../components/settings/SettingsCenter")>(
+    "settings",
+  ).then(({ SettingsCenter }) => ({ default: SettingsCenter })),
 );
 // Ver `withLocalePart`: a parte do catalogo viaja com o chunk da rota.
-const ReportsCenter = lazy(
+const ReportsCenter = retryableLazyComponent(
   withLocalePart("reports", () =>
-    import("../components/reports/ReportsCenter").then(({ ReportsCenter }) => ({
-      default: ReportsCenter,
+    loadSectionModule<typeof import("../components/reports/ReportsCenter")>(
+      "reports",
+    ).then(({ ReportsCenter }) => ({ default: ReportsCenter })),
+  ),
+);
+const IntegrationCenter = retryableLazyComponent(
+  withLocalePart("integrations", () =>
+    loadSectionModule<
+      typeof import("../components/integrations/IntegrationCenter")
+    >("integrations").then(({ IntegrationCenter }) => ({
+      default: IntegrationCenter,
     })),
   ),
 );
-const IntegrationCenter = lazy(
-  withLocalePart("integrations", () =>
-    import("../components/integrations/IntegrationCenter").then(
-      ({ IntegrationCenter }) => ({ default: IntegrationCenter }),
-    ),
-  ),
-);
-const OnboardingChecklist = lazy(() =>
-  import("../components/onboarding/OnboardingChecklist").then(
-    ({ OnboardingChecklist }) => ({ default: OnboardingChecklist }),
-  ),
-);
-const AlertsCenter = lazy(() =>
-  import("../components/alerts/AlertsCenter").then(({ AlertsCenter }) => ({
-    default: AlertsCenter,
+const OnboardingChecklist = retryableLazyComponent(() =>
+  loadSectionModule<
+    typeof import("../components/onboarding/OnboardingChecklist")
+  >("onboarding").then(({ OnboardingChecklist }) => ({
+    default: OnboardingChecklist,
   })),
 );
-const InventoryCenter = lazy(() =>
-  import("../components/inventory/InventoryCenter").then(
-    ({ InventoryCenter }) => ({ default: InventoryCenter }),
-  ),
+const AlertsCenter = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../components/alerts/AlertsCenter")>(
+    "alerts",
+  ).then(({ AlertsCenter }) => ({ default: AlertsCenter })),
 );
-const MenuCenter = lazy(() =>
-  import("../components/menu/MenuCenter").then(({ MenuCenter }) => ({
-    default: MenuCenter,
-  })),
+const InventoryCenter = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../components/inventory/InventoryCenter")>(
+    "inventory",
+  ).then(({ InventoryCenter }) => ({ default: InventoryCenter })),
+);
+const MenuCenter = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../components/menu/MenuCenter")>(
+    "menu",
+  ).then(({ MenuCenter }) => ({ default: MenuCenter })),
 );
 import { StorefrontInbox } from "../features/commerce/StorefrontInbox";
 import { StorefrontAlert } from "../features/commerce/StorefrontAlert";
 
-const OrdersCenter = lazy(() =>
-  import("../components/orders/OrdersCenter").then(({ OrdersCenter }) => ({
-    default: OrdersCenter,
+const OrdersCenter = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../components/orders/OrdersCenter")>(
+    "orders",
+  ).then(({ OrdersCenter }) => ({ default: OrdersCenter })),
+);
+const BrainCenter = retryableLazyComponent(
+  withLocalePart("brain", () =>
+    loadSectionModule<typeof import("../components/brain/BrainCenter")>(
+      "ai",
+    ).then(({ BrainCenter }) => ({ default: BrainCenter })),
+  ),
+);
+const RoutesDeliveries = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../components/delivery/RoutesDeliveries")>(
+    "delivery",
+  ).then(({ RoutesDeliveries }) => ({
+    default: RoutesDeliveries,
   })),
 );
-const BrainCenter = lazy(
-  withLocalePart("brain", () =>
-    import("../components/brain/BrainCenter").then(({ BrainCenter }) => ({
-      default: BrainCenter,
-    })),
-  ),
-);
-const RoutesDeliveries = lazy(() =>
-  import("../components/delivery/RoutesDeliveries").then(
-    ({ RoutesDeliveries }) => ({ default: RoutesDeliveries }),
-  ),
-);
-const TableOperationModal = lazy(() =>
+const TableOperationModal = retryableLazyComponent(() =>
   import("../components/table-action/TableOperationModal").then(
     ({ TableOperationModal }) => ({ default: TableOperationModal }),
   ),
 );
-const HelpCenter = lazy(() =>
-  import("../components/help/HelpCenter").then(({ HelpCenter }) => ({
-    default: HelpCenter,
-  })),
+const HelpCenter = retryableLazyComponent(() =>
+  loadSectionModule<typeof import("../components/help/HelpCenter")>(
+    "help",
+  ).then(({ HelpCenter }) => ({ default: HelpCenter })),
 );
-const HelpDrawer = lazy(() =>
+const HelpDrawer = retryableLazyComponent(() =>
   import("../components/help/HelpDrawer").then(({ HelpDrawer }) => ({
     default: HelpDrawer,
   })),
 );
-
-const sectionModuleLoaders: Partial<
-  Record<AppSection, () => Promise<unknown>>
-> = {
-  kitchen: () => import("../kds/KdsSection"),
-  bar: () => import("../kds/KdsSection"),
-  orders: () => import("../components/orders/OrdersCenter"),
-  billing: () => import("../components/billing/BillingCenter"),
-  cash: () => import("../components/cash/CashCenter"),
-  menu: () => import("../components/menu/MenuCenter"),
-  inventory: () => import("../components/inventory/InventoryCenter"),
-  customers: () => import("../components/customers/CustomersCenter"),
-  reservations: () => import("../components/reservations/ReservationsCenter"),
-  // Estes tres tem parte propria de catalogo: o prefetch precisa trazer o texto
-  // junto, senao a rota abre instantanea e o texto chega depois.
-  ai: withLocalePart("brain", () => import("../components/brain/BrainCenter")),
-  delivery: () => import("../components/delivery/RoutesDeliveries"),
-  alerts: () => import("../components/alerts/AlertsCenter"),
-  reports: withLocalePart(
-    "reports",
-    () => import("../components/reports/ReportsCenter"),
-  ),
-  integrations: withLocalePart(
-    "integrations",
-    () => import("../components/integrations/IntegrationCenter"),
-  ),
-  onboarding: () => import("../components/onboarding/OnboardingChecklist"),
-  settings: () => import("../components/settings/SettingsCenter"),
-  help: () => import("../components/help/HelpCenter"),
-};
 
 const warmedSectionModules = new Set<AppSection>();
 
@@ -198,10 +210,12 @@ function shouldWarmSectionModules() {
   );
 }
 
-function warmSectionModule(section: AppSection) {
-  const load = sectionModuleLoaders[section];
+function warmSectionModule(
+  section: AppSection,
+  accessContext: SectionAccessContext,
+) {
   if (
-    !load ||
+    !sectionAccessDecision(section, accessContext).allowed ||
     warmedSectionModules.has(section) ||
     !shouldWarmSectionModules()
   ) {
@@ -209,38 +223,10 @@ function warmSectionModule(section: AppSection) {
   }
 
   warmedSectionModules.add(section);
-  void load().catch(() => {
+  void loadSectionModule(section, accessContext).catch(() => {
     warmedSectionModules.delete(section);
   });
 }
-
-// Permissions that unlock each sidebar section (any one is enough).
-const sectionPermissions: Partial<Record<AppSection, string[]>> = {
-  // Vender exige criar pedido, nao so ver: a tela existe para registrar venda.
-  sell: ["order.create"],
-  floor: ["floor_map.view", "table.view"],
-  tables: ["table.view"],
-  kitchen: ["kitchen.queue.view"],
-  bar: ["bar.queue.view"],
-  orders: ["order.view"],
-  billing: ["bill.view"],
-  cash: ["cash_register.view"],
-  menu: ["product.view", "category.view"],
-  inventory: ["inventory.view", "ingredient.view"],
-  customers: ["customer.view"],
-  reservations: ["reservation.manage", "reservation.view"],
-  alerts: ["alert.view"],
-  reports: ["report.view"],
-  integrations: ["settings.manage"],
-  onboarding: ["settings.manage"],
-  delivery: ["delivery.view"],
-  settings: [
-    "settings.view",
-    "user.view",
-    "role.view",
-    "delivery.config.manage",
-  ],
-};
 
 export function OperationalDashboard() {
   const { t } = useTranslation();
@@ -285,6 +271,14 @@ export function OperationalDashboard() {
     "INTEGRATION_HUB_V2_ENABLED",
   );
   const releaseCapabilities = effectiveFlags.releaseCapabilities;
+  const sectionAccessContext = useMemo<SectionAccessContext>(
+    () => ({
+      permissions,
+      featureFlags: effectiveFlags.flags,
+      releaseCapabilities,
+    }),
+    [effectiveFlags.flags, permissions, releaseCapabilities],
+  );
   const operationalProfile = useMemo(
     () =>
       getOperationalProfile(
@@ -300,46 +294,38 @@ export function OperationalDashboard() {
     [],
   );
 
-  // Visual gating: each section only appears if the user has one of its permissions.
+  // Uma unica decisao protege menu, deep link, prefetch, queries e componente.
+  // O perfil apenas restringe o produto; nunca concede autoridade.
   const visibleSections = useMemo(() => {
-    const allowed = operationalProfile.sections.filter((section) => {
-      if (
-        !releaseCapabilitiesAllowDashboardSection(section, releaseCapabilities)
-      ) {
-        return false;
-      }
-      const required = sectionPermissions[section];
-      if (!required || required.length === 0) return true;
-      return required.some((permission) => permissions.includes(permission));
-    });
-    return helpEnabled && !allowed.includes("help")
-      ? [...allowed, "help" as const]
-      : allowed;
-  }, [
-    helpEnabled,
-    operationalProfile.sections,
-    permissions,
-    releaseCapabilities,
-  ]);
+    const candidates = helpEnabled
+      ? ([...operationalProfile.sections, "help"] as AppSection[])
+      : operationalProfile.sections;
+    return authorizedDashboardSections(sectionAccessContext, [
+      ...new Set(candidates),
+    ]);
+  }, [helpEnabled, operationalProfile.sections, sectionAccessContext]);
 
   const fallbackSection = visibleSections.includes(
     operationalProfile.defaultSection,
   )
     ? operationalProfile.defaultSection
-    : (visibleSections[0] ?? "overview");
+    : (visibleSections[0] ?? null);
+  const canUseHelp = visibleSections.includes("help");
   const initialRouteAllowed = Boolean(
     initialRoute && visibleSections.includes(initialRoute.section),
   );
 
   const [activeSection, setActiveSectionState] = useState<AppSection>(
-    initialRouteAllowed && initialRoute
-      ? initialRoute.section
-      : fallbackSection,
+    initialRoute ? initialRoute.section : (fallbackSection ?? "overview"),
   );
   const [reportedRemoteState, setReportedRemoteState] = useState<{
     section: AppSection;
     state: RemoteDataState;
     updatedAt: number;
+  } | null>(null);
+  const [reportedRemoteSources, setReportedRemoteSources] = useState<{
+    section: AppSection;
+    sources: RemoteDataSourceState[];
   } | null>(null);
   const reportRemoteState = useCallback(
     (section: AppSection, state: RemoteDataState, updatedAt: number) => {
@@ -372,6 +358,52 @@ export function OperationalDashboard() {
     (state: RemoteDataState, updatedAt: number) =>
       reportRemoteState("alerts", state, updatedAt),
     [reportRemoteState],
+  );
+  const reportSellRemoteState = useCallback(
+    (state: RemoteDataState, updatedAt: number) =>
+      reportRemoteState("sell", state, updatedAt),
+    [reportRemoteState],
+  );
+  const reportMenuRemoteState = useCallback(
+    (state: RemoteDataState, updatedAt: number) =>
+      reportRemoteState("menu", state, updatedAt),
+    [reportRemoteState],
+  );
+  const reportInventoryRemoteState = useCallback(
+    (state: RemoteDataState, updatedAt: number) =>
+      reportRemoteState("inventory", state, updatedAt),
+    [reportRemoteState],
+  );
+  const reportCustomersRemoteState = useCallback(
+    (state: RemoteDataState, updatedAt: number) =>
+      reportRemoteState("customers", state, updatedAt),
+    [reportRemoteState],
+  );
+  const reportReservationsRemoteState = useCallback(
+    (state: RemoteDataState, updatedAt: number) =>
+      reportRemoteState("reservations", state, updatedAt),
+    [reportRemoteState],
+  );
+  const reportReportsRemoteState = useCallback(
+    (state: RemoteDataState, updatedAt: number) =>
+      reportRemoteState("reports", state, updatedAt),
+    [reportRemoteState],
+  );
+  const reportOnboardingRemoteState = useCallback(
+    (state: RemoteDataState, updatedAt: number) =>
+      reportRemoteState("onboarding", state, updatedAt),
+    [reportRemoteState],
+  );
+  const reportSettingsRemoteState = useCallback(
+    (state: RemoteDataState, updatedAt: number) =>
+      reportRemoteState("settings", state, updatedAt),
+    [reportRemoteState],
+  );
+  const reportFloorRemoteSources = useCallback(
+    (sources: RemoteDataSourceState[]) => {
+      setReportedRemoteSources({ section: "floor", sources });
+    },
+    [],
   );
   const [integrationRoute, setIntegrationRoute] = useState<{
     id: string;
@@ -409,6 +441,12 @@ export function OperationalDashboard() {
       section: AppSection,
       options: { tableId?: string; replace?: boolean } = {},
     ) => {
+      if (
+        !visibleSections.includes(section) ||
+        !sectionAccessDecision(section, sectionAccessContext).allowed
+      ) {
+        return;
+      }
       const nextPath = options.tableId
         ? dashboardTablePath(section, options.tableId)
         : dashboardSectionPath(section);
@@ -421,7 +459,7 @@ export function OperationalDashboard() {
         setActiveSectionState(section);
       });
     },
-    [],
+    [sectionAccessContext, visibleSections],
   );
 
   useEffect(() => {
@@ -445,8 +483,8 @@ export function OperationalDashboard() {
   }, [effectiveFlags.status, integrationHubV2Enabled, integrationRoute]);
 
   useEffect(() => {
-    if (!helpEnabled && helpDrawerOpen) setHelpDrawerOpen(false);
-  }, [helpDrawerOpen, helpEnabled]);
+    if (!canUseHelp && helpDrawerOpen) setHelpDrawerOpen(false);
+  }, [canUseHelp, helpDrawerOpen]);
 
   const setActiveSection = useCallback(
     (section: AppSection) => {
@@ -457,9 +495,12 @@ export function OperationalDashboard() {
     [navigateDashboard],
   );
 
-  const handleSectionIntent = useCallback((section: AppSection) => {
-    warmSectionModule(section);
-  }, []);
+  const handleSectionIntent = useCallback(
+    (section: AppSection) => {
+      warmSectionModule(section, sectionAccessContext);
+    },
+    [sectionAccessContext],
+  );
 
   useEffect(() => {
     const candidates = (["kitchen", "orders"] as AppSection[]).filter(
@@ -476,7 +517,9 @@ export function OperationalDashboard() {
       ) => number;
     };
     const warmFrequentDestinations = () => {
-      for (const section of candidates) warmSectionModule(section);
+      for (const section of candidates) {
+        warmSectionModule(section, sectionAccessContext);
+      }
     };
 
     if (idleWindow.requestIdleCallback) {
@@ -488,59 +531,93 @@ export function OperationalDashboard() {
 
     const timer = window.setTimeout(warmFrequentDestinations, 900);
     return () => window.clearTimeout(timer);
-  }, [activeSection, visibleSections]);
+  }, [activeSection, sectionAccessContext, visibleSections]);
 
   const overviewActive = activeSection === "overview";
   const productDataRequired =
     tableServiceOpen || ["overview", "floor", "tables"].includes(activeSection);
+  const canQueryTables = sectionsAllowQuery(
+    visibleSections,
+    "tables",
+    sectionAccessContext,
+  );
+  const canQueryProducts =
+    visibleSections.includes(activeSection) &&
+    sectionAllowsQuery(activeSection, "products", sectionAccessContext);
+  const canQuerySessions =
+    visibleSections.includes("overview") &&
+    sectionAllowsQuery("overview", "sessions", sectionAccessContext);
+  const canQueryKitchen = sectionsAllowQuery(
+    visibleSections,
+    "kitchen-tickets",
+    sectionAccessContext,
+  );
+  const canQueryBar = sectionsAllowQuery(
+    visibleSections,
+    "bar-tickets",
+    sectionAccessContext,
+  );
+  const canQueryOverviewCash =
+    visibleSections.includes("overview") &&
+    sectionAllowsQuery("overview", "cash-current", sectionAccessContext);
+  const canQueryOverviewCashHistory =
+    visibleSections.includes("overview") &&
+    sectionAllowsQuery("overview", "cash-history", sectionAccessContext);
+  const canQueryDelivery = sectionsAllowQuery(
+    visibleSections,
+    "delivery-overview",
+    sectionAccessContext,
+  );
+  const canQueryAlerts = sectionsAllowQuery(
+    visibleSections,
+    "alerts",
+    sectionAccessContext,
+  );
+  const canQueryReservationBadge =
+    visibleSections.includes("reservations") &&
+    sectionAllowsQuery("reservations", "reservations", sectionAccessContext);
 
   const tablesQuery = useQuery({
     queryKey: ["tables"],
     queryFn: () => api.tables(token as string),
     // Mesas alimentam o badge operacional de cobrança em todas as rotas.
     // O fetch segue em background; apenas floor/tables aguardam seu loading.
-    enabled: Boolean(token && permissions.includes("table.view")),
+    enabled: Boolean(token && canQueryTables),
     refetchInterval: connected ? false : 3_000,
   });
 
   const productsQuery = useQuery({
     queryKey: ["products"],
     queryFn: () => api.products(token as string),
-    enabled: Boolean(
-      token && permissions.includes("product.view") && productDataRequired,
-    ),
+    enabled: Boolean(token && productDataRequired && canQueryProducts),
     staleTime: 1000 * 60 * 5,
   });
 
   const sessionsQuery = useQuery({
     queryKey: ["table-sessions", "open"],
     queryFn: () => api.openSessions(token as string),
-    enabled: Boolean(
-      token && permissions.includes("table.view") && overviewActive,
-    ),
+    enabled: Boolean(token && overviewActive && canQuerySessions),
     refetchInterval: connected ? false : 3_000,
   });
 
   const kitchenQuery = useQuery({
     queryKey: ["kitchen", "tickets"],
     queryFn: () => api.kitchenTickets(token as string),
-    enabled: Boolean(token && permissions.includes("kitchen.queue.view")),
+    enabled: Boolean(token && canQueryKitchen),
     refetchInterval: connected ? false : 3_000,
   });
 
   const barQuery = useQuery({
     queryKey: ["bar", "tickets"],
     queryFn: () => api.barTickets(token as string),
-    enabled: Boolean(token && permissions.includes("bar.queue.view")),
+    enabled: Boolean(token && canQueryBar),
     refetchInterval: connected ? false : 3_000,
   });
 
   const cashCurrentQuery = useQuery({
     queryKey: ["cash-register-current"],
     queryFn: () => api.cashRegisterCurrent(token as string),
-    enabled: Boolean(
-      token && permissions.includes("cash_register.view") && overviewActive,
-    ),
+    enabled: Boolean(token && overviewActive && canQueryOverviewCash),
     refetchInterval: connected ? false : 5_000,
   });
 
@@ -552,9 +629,7 @@ export function OperationalDashboard() {
         page: 1,
         limit: 1,
       }),
-    enabled: Boolean(
-      token && permissions.includes("cash_register.view") && overviewActive,
-    ),
+    enabled: Boolean(token && overviewActive && canQueryOverviewCashHistory),
     staleTime: 1000 * 60,
     refetchInterval: connected ? false : 10_000,
   });
@@ -562,11 +637,7 @@ export function OperationalDashboard() {
   const deliveryQuery = useQuery({
     queryKey: ["delivery", "overview"],
     queryFn: () => api.deliveryOverview(token as string),
-    enabled: Boolean(
-      token &&
-      releaseCapabilities.DELIVERY_ENABLED &&
-      permissions.includes("delivery.view"),
-    ),
+    enabled: Boolean(token && canQueryDelivery),
     refetchInterval: connected ? 30_000 : 20_000,
   });
 
@@ -574,25 +645,26 @@ export function OperationalDashboard() {
   const alertSummaryQuery = useQuery({
     queryKey: ["operational-alerts-summary"],
     queryFn: () => api.alertSummary(token as string),
-    enabled: Boolean(token && permissions.includes("alert.view")),
+    enabled: Boolean(token && canQueryAlerts),
     refetchInterval: 30_000,
   });
 
   const reservationsBadgeQuery = useQuery({
     queryKey: ["floor-reservations"],
     queryFn: () => api.reservations(token as string, { status: "CONFIRMED" }),
-    enabled: Boolean(token && permissions.includes("reservation.manage")),
+    enabled: Boolean(token && canQueryReservationBadge),
     staleTime: 60_000,
   });
 
   useEffect(() => {
     if (
       visibleSections.length > 0 &&
-      !visibleSections.includes(activeSection)
+      !visibleSections.includes(activeSection) &&
+      !parseDashboardRoute(window.location.pathname)
     ) {
       setTableServiceOpen(false);
       setTableServiceAiDecisionId(null);
-      navigateDashboard(fallbackSection, { replace: true });
+      navigateDashboard(fallbackSection as AppSection, { replace: true });
     }
   }, [activeSection, fallbackSection, navigateDashboard, visibleSections]);
 
@@ -610,8 +682,7 @@ export function OperationalDashboard() {
       const routeAllowed = Boolean(
         route && visibleSections.includes(route.section),
       );
-      const nextSection =
-        routeAllowed && route ? route.section : fallbackSection;
+      const nextSection = route?.section ?? fallbackSection ?? activeSection;
       startSectionTransition(() => {
         setActiveSectionState(nextSection);
       });
@@ -629,44 +700,88 @@ export function OperationalDashboard() {
           ? { id: route.entity.id, tab: route.entity.tab }
           : null,
       );
-
-      if (!routeAllowed) {
-        navigateDashboard(fallbackSection, { replace: true });
-      }
     };
 
     window.addEventListener("popstate", syncFromBrowserHistory);
     return () => window.removeEventListener("popstate", syncFromBrowserHistory);
-  }, [fallbackSection, navigateDashboard, visibleSections]);
+  }, [activeSection, fallbackSection, visibleSections]);
 
-  const tables = useMemo(() => tablesQuery.data ?? [], [tablesQuery.data]);
-  const products = productsQuery.data ?? [];
-  const sessions = sessionsQuery.data ?? [];
-  const kitchenTickets = useMemo(
-    () => kitchenQuery.data ?? [],
-    [kitchenQuery.data],
+  const tables = useMemo(
+    () => (canQueryTables ? (tablesQuery.data ?? []) : []),
+    [canQueryTables, tablesQuery.data],
   );
-  const barTickets = useMemo(() => barQuery.data ?? [], [barQuery.data]);
+  const products = canQueryProducts ? (productsQuery.data ?? []) : [];
+  const sessions = canQuerySessions ? (sessionsQuery.data ?? []) : [];
+  const kitchenTickets = useMemo(
+    () => (canQueryKitchen ? (kitchenQuery.data ?? []) : []),
+    [canQueryKitchen, kitchenQuery.data],
+  );
+  const barTickets = useMemo(
+    () => (canQueryBar ? (barQuery.data ?? []) : []),
+    [barQuery.data, canQueryBar],
+  );
+  const cashCurrent = canQueryOverviewCash ? cashCurrentQuery.data : undefined;
+  const cashHistory = canQueryOverviewCashHistory
+    ? cashHistoryQuery.data
+    : undefined;
+  const deliveryOverview = canQueryDelivery ? deliveryQuery.data : undefined;
+  const alertSummary = canQueryAlerts ? alertSummaryQuery.data : undefined;
+  const reservationBadgeData = canQueryReservationBadge
+    ? (reservationsBadgeQuery.data ?? [])
+    : [];
   const kitchenRemoteState = deriveRemoteDataState({
     signals: [kitchenQuery],
-    hasData: kitchenQuery.data !== undefined,
-    isEmpty: kitchenQuery.data !== undefined && kitchenTickets.length === 0,
+    hasData: canQueryKitchen && kitchenQuery.data !== undefined,
+    isEmpty:
+      canQueryKitchen &&
+      kitchenQuery.data !== undefined &&
+      kitchenTickets.length === 0,
     online: browserOnline,
+    staleAfterMs: 30_000,
   });
   const barRemoteState = deriveRemoteDataState({
     signals: [barQuery],
-    hasData: barQuery.data !== undefined,
-    isEmpty: barQuery.data !== undefined && barTickets.length === 0,
+    hasData: canQueryBar && barQuery.data !== undefined,
+    isEmpty:
+      canQueryBar && barQuery.data !== undefined && barTickets.length === 0,
     online: browserOnline,
+    staleAfterMs: 30_000,
+  });
+  const tablesRemoteState = deriveRemoteDataState({
+    signals: [tablesQuery],
+    hasData: canQueryTables && tablesQuery.data !== undefined,
+    isEmpty:
+      canQueryTables && tablesQuery.data !== undefined && tables.length === 0,
+    online: browserOnline,
+    unavailable: !canQueryTables,
+    staleAfterMs: 30_000,
   });
   const activeRemoteState =
     activeSection === "kitchen"
       ? { state: kitchenRemoteState, updatedAt: kitchenQuery.dataUpdatedAt }
       : activeSection === "bar"
         ? { state: barRemoteState, updatedAt: barQuery.dataUpdatedAt }
+        : activeSection === "floor" || activeSection === "tables"
+          ? { state: tablesRemoteState, updatedAt: tablesQuery.dataUpdatedAt }
         : reportedRemoteState?.section === activeSection
           ? reportedRemoteState
           : null;
+  const activeRemoteSources: RemoteDataSourceState[] =
+    activeSection === "floor"
+      ? [
+          { state: tablesRemoteState, updatedAt: tablesQuery.dataUpdatedAt },
+          ...(reportedRemoteSources?.section === "floor"
+            ? reportedRemoteSources.sources
+            : []),
+        ]
+      : activeRemoteState
+        ? [
+            {
+              state: activeRemoteState.state,
+              updatedAt: activeRemoteState.updatedAt,
+            },
+          ]
+        : [];
 
   useEffect(() => {
     const reconciliation = reconcileDashboardTableSelection({
@@ -698,6 +813,17 @@ export function OperationalDashboard() {
   const selectedTable = useMemo(() => {
     return tables.find((table) => table.id === selectedTableId) ?? null;
   }, [tables, selectedTableId]);
+  const tableServiceSection = activeSection === "tables" ? "tables" : "floor";
+  const tableServiceAuthorized =
+    visibleSections.includes(tableServiceSection) &&
+    sectionAccessDecision(tableServiceSection, sectionAccessContext).allowed &&
+    sectionAllowsQuery(tableServiceSection, "tables", sectionAccessContext);
+
+  useEffect(() => {
+    if (!tableServiceOpen || tableServiceAuthorized) return;
+    setTableServiceOpen(false);
+    setTableServiceAiDecisionId(null);
+  }, [tableServiceAuthorized, tableServiceOpen]);
 
   const tableStats = useMemo(() => {
     return {
@@ -729,15 +855,15 @@ export function OperationalDashboard() {
       tablesNeedingAction,
       openSessions: sessions.length,
       menuItems: products.length,
-      cashOpen: Boolean(cashCurrentQuery.data),
-      expectedCashCents: cashCurrentQuery.data?.cash.expectedCashCents ?? null,
+      cashOpen: Boolean(cashCurrent),
+      expectedCashCents: cashCurrent?.cash.expectedCashCents ?? null,
       lastCashDifferenceCents:
-        cashHistoryQuery.data?.data[0]?.cash.differenceCents ?? null,
+        cashHistory?.data[0]?.cash.differenceCents ?? null,
     };
   }, [
     barTickets,
-    cashCurrentQuery.data,
-    cashHistoryQuery.data,
+    cashCurrent,
+    cashHistory,
     kitchenTickets,
     products.length,
     sessions.length,
@@ -777,17 +903,14 @@ export function OperationalDashboard() {
         tone: hasLate(barTickets) ? "critical" : "normal",
       };
     }
-    const alertsOpen = alertSummaryQuery.data?.totalOpen ?? 0;
+    const alertsOpen = alertSummary?.totalOpen ?? 0;
     if (alertsOpen > 0) {
       badges.alerts = {
         count: alertsOpen,
-        tone:
-          (alertSummaryQuery.data?.totalCritical ?? 0) > 0
-            ? "critical"
-            : "warning",
+        tone: (alertSummary?.totalCritical ?? 0) > 0 ? "critical" : "warning",
       };
     }
-    const deliveryStats = deliveryQuery.data?.stats;
+    const deliveryStats = deliveryOverview?.stats;
     const deliveriesMoving =
       (deliveryStats?.pending ?? 0) +
       (deliveryStats?.assigned ?? 0) +
@@ -796,19 +919,15 @@ export function OperationalDashboard() {
       badges.delivery = {
         count: deliveriesMoving,
         tone:
-          (deliveryQuery.data?.intel?.late?.length ?? 0) > 0
+          (deliveryOverview?.intel?.late?.length ?? 0) > 0
             ? "critical"
             : "info",
       };
     }
-    const soonReservations = (reservationsBadgeQuery.data ?? []).filter(
-      (reservation) => {
-        const startsAt = new Date(reservation.startsAt).getTime();
-        return (
-          startsAt >= now - 15 * 60_000 && startsAt <= now + 2 * 60 * 60_000
-        );
-      },
-    ).length;
+    const soonReservations = reservationBadgeData.filter((reservation) => {
+      const startsAt = new Date(reservation.startsAt).getTime();
+      return startsAt >= now - 15 * 60_000 && startsAt <= now + 2 * 60 * 60_000;
+    }).length;
     if (soonReservations > 0) {
       badges.reservations = { count: soonReservations, tone: "info" };
     }
@@ -817,12 +936,12 @@ export function OperationalDashboard() {
     }
     return badges;
   }, [
-    alertSummaryQuery.data,
+    alertSummary,
     barTickets,
-    deliveryQuery.data,
+    deliveryOverview,
     kitchenTickets,
     lateThresholdMinutes,
-    reservationsBadgeQuery.data,
+    reservationBadgeData,
     tableStats.payment,
   ]);
 
@@ -859,7 +978,16 @@ export function OperationalDashboard() {
     table: RestaurantTable,
     status: TableStatus,
   ) {
-    if (!token) return;
+    if (
+      !token ||
+      !sectionAllowsAction(
+        activeSection === "tables" ? "tables" : "floor",
+        "table-status-update",
+        sectionAccessContext,
+      )
+    ) {
+      return;
+    }
 
     await api.updateTableStatus(
       token,
@@ -872,15 +1000,26 @@ export function OperationalDashboard() {
   }
 
   function openTableService(tableId: string, ai?: { decisionId: string }) {
+    const destination = activeSection === "tables" ? "tables" : "floor";
+    if (
+      !visibleSections.includes(destination) ||
+      !sectionAccessDecision(destination, sectionAccessContext).allowed
+    ) {
+      return;
+    }
     setSelectedTableId(tableId);
     setTableServiceAiDecisionId(ai?.decisionId ?? null);
     setTableServiceOpen(true);
-    navigateDashboard(activeSection === "tables" ? "tables" : "floor", {
-      tableId,
-    });
+    navigateDashboard(destination, { tableId });
   }
 
   function openOperationalTarget(target: OperationalAlertTarget) {
+    if (
+      !visibleSections.includes(target.section) ||
+      !sectionAccessDecision(target.section, sectionAccessContext).allowed
+    ) {
+      return;
+    }
     setOperationTarget(target);
     setFocusedAlertId(null);
     if (target.section === "floor" && target.entityId) {
@@ -893,8 +1032,18 @@ export function OperationalDashboard() {
   }
 
   function renderActiveSection() {
+    const access = sectionAccessDecision(activeSection, sectionAccessContext);
+    if (!access.allowed || !visibleSections.includes(activeSection)) {
+      return (
+        <SectionAccessDenied
+          section={activeSection}
+          reason={access.allowed ? "profile" : access.reason}
+        />
+      );
+    }
+
     if (
-      permissions.includes("table.view") &&
+      sectionAllowsQuery(activeSection, "tables", sectionAccessContext) &&
       tablesQuery.isLoading &&
       (activeSection === "floor" || activeSection === "tables")
     ) {
@@ -907,10 +1056,14 @@ export function OperationalDashboard() {
           <OverviewSection
             tables={tables}
             operationalHealth={operationalHealth}
-            cashSummary={cashCurrentQuery.data ?? null}
-            deliveryOverview={deliveryQuery.data ?? null}
+            cashSummary={cashCurrent ?? null}
+            deliveryOverview={deliveryOverview ?? null}
             sourceStates={{
-              floor: !permissions.includes("table.view")
+              floor: !sectionAllowsQuery(
+                "overview",
+                "tables",
+                sectionAccessContext,
+              )
                 ? "unavailable"
                 : tablesQuery.isLoading
                   ? "loading"
@@ -918,22 +1071,38 @@ export function OperationalDashboard() {
                     ? "error"
                     : "ready",
               production:
-                !permissions.includes("kitchen.queue.view") &&
-                !permissions.includes("bar.queue.view")
+                !sectionAllowsQuery(
+                  "overview",
+                  "kitchen-tickets",
+                  sectionAccessContext,
+                ) &&
+                !sectionAllowsQuery(
+                  "overview",
+                  "bar-tickets",
+                  sectionAccessContext,
+                )
                   ? "unavailable"
                   : kitchenQuery.isLoading || barQuery.isLoading
                     ? "loading"
                     : kitchenQuery.isError || barQuery.isError
                       ? "error"
                       : "ready",
-              cash: !permissions.includes("cash_register.view")
+              cash: !sectionAllowsQuery(
+                "overview",
+                "cash-current",
+                sectionAccessContext,
+              )
                 ? "unavailable"
                 : cashCurrentQuery.isLoading
                   ? "loading"
                   : cashCurrentQuery.isError
                     ? "error"
                     : "ready",
-              delivery: !permissions.includes("delivery.view")
+              delivery: !sectionAllowsQuery(
+                "overview",
+                "delivery-overview",
+                sectionAccessContext,
+              )
                 ? "unavailable"
                 : deliveryQuery.isLoading
                   ? "loading"
@@ -958,43 +1127,92 @@ export function OperationalDashboard() {
 
       case "floor":
         return (
-          <FloorSection
-            tables={tables}
-            selectedTableId={selectedTableId}
-            token={token}
-            canEditMap={permissions.includes("floor_map.edit")}
-            onSelectTable={setSelectedTableId}
-            onOpenTable={openTableService}
-            onChangeStatus={changeTableStatus}
-            onRefresh={refreshOperationalData}
-          />
+          <RemoteDataBoundary
+            state={tablesRemoteState}
+            updatedAt={tablesQuery.dataUpdatedAt}
+            surface="floor-tables"
+            onRetry={() => tablesQuery.refetch()}
+            blockInteractionWhenStale
+          >
+            <FloorSection
+              tables={tables}
+              selectedTableId={selectedTableId}
+              token={token}
+              canEditMap={
+                tablesRemoteState === "ready" ||
+                tablesRemoteState === "ready-empty"
+                  ? sectionAllowsAction(
+                      "floor",
+                      "floor-map-edit",
+                      sectionAccessContext,
+                    )
+                  : false
+              }
+              onSelectTable={setSelectedTableId}
+              onOpenTable={openTableService}
+              onChangeStatus={changeTableStatus}
+              onRefresh={refreshOperationalData}
+              onRemoteSourcesChange={reportFloorRemoteSources}
+            />
+          </RemoteDataBoundary>
         );
 
       case "tables":
         return (
-          <TablesSection
-            tables={tables}
-            permissions={permissions}
-            selectedTableId={selectedTableId}
-            onSelectTable={openTableService}
-            onChangeStatus={changeTableStatus}
-          />
+          <RemoteDataBoundary
+            state={tablesRemoteState}
+            updatedAt={tablesQuery.dataUpdatedAt}
+            surface="tables-directory"
+            onRetry={() => tablesQuery.refetch()}
+            blockInteractionWhenStale
+          >
+            <TablesSection
+              tables={tables}
+              permissions={sectionPermissionSnapshot(
+                "tables",
+                sectionAccessContext,
+              )}
+              selectedTableId={selectedTableId}
+              onSelectTable={openTableService}
+              onChangeStatus={changeTableStatus}
+            />
+          </RemoteDataBoundary>
         );
 
       case "kitchen":
         return (
-          <KdsSection
+          <KitchenSection
             kind="kitchen"
             token={token}
             tickets={kitchenTickets}
             dataUpdatedAt={kitchenQuery.dataUpdatedAt}
             remoteState={kitchenRemoteState}
             permissions={{
-              canView: permissions.includes("kitchen.queue.view"),
-              canStart: permissions.includes("kitchen.item.start"),
-              canReady: permissions.includes("kitchen.item.ready"),
-              canDeliver: permissions.includes("kitchen.item.ready"),
-              canSignalReady: permissions.includes("order.notify_ready"),
+              canView: sectionAllowsQuery(
+                "kitchen",
+                "kitchen-tickets",
+                sectionAccessContext,
+              ),
+              canStart: sectionAllowsAction(
+                "kitchen",
+                "kitchen-start",
+                sectionAccessContext,
+              ),
+              canReady: sectionAllowsAction(
+                "kitchen",
+                "kitchen-ready",
+                sectionAccessContext,
+              ),
+              canDeliver: sectionAllowsAction(
+                "kitchen",
+                "kitchen-ready",
+                sectionAccessContext,
+              ),
+              canSignalReady: sectionAllowsAction(
+                "kitchen",
+                "kitchen-notify",
+                sectionAccessContext,
+              ),
             }}
             onRefresh={refreshOperationalData}
             focusedTicketId={
@@ -1007,18 +1225,38 @@ export function OperationalDashboard() {
 
       case "bar":
         return (
-          <KdsSection
+          <BarSection
             kind="bar"
             token={token}
             tickets={barTickets}
             dataUpdatedAt={barQuery.dataUpdatedAt}
             remoteState={barRemoteState}
             permissions={{
-              canView: permissions.includes("bar.queue.view"),
-              canStart: permissions.includes("bar.item.start"),
-              canReady: permissions.includes("bar.item.ready"),
-              canDeliver: permissions.includes("bar.item.ready"),
-              canSignalReady: permissions.includes("order.notify_ready"),
+              canView: sectionAllowsQuery(
+                "bar",
+                "bar-tickets",
+                sectionAccessContext,
+              ),
+              canStart: sectionAllowsAction(
+                "bar",
+                "bar-start",
+                sectionAccessContext,
+              ),
+              canReady: sectionAllowsAction(
+                "bar",
+                "bar-ready",
+                sectionAccessContext,
+              ),
+              canDeliver: sectionAllowsAction(
+                "bar",
+                "bar-ready",
+                sectionAccessContext,
+              ),
+              canSignalReady: sectionAllowsAction(
+                "bar",
+                "bar-notify",
+                sectionAccessContext,
+              ),
             }}
             onRefresh={refreshOperationalData}
             focusedTicketId={
@@ -1030,7 +1268,12 @@ export function OperationalDashboard() {
         );
 
       case "sell":
-        return <SellCenter token={token} />;
+        return (
+          <SellCenter
+            token={token}
+            onRemoteStateChange={reportSellRemoteState}
+          />
+        );
       case "orders":
         return (
           <>
@@ -1039,20 +1282,50 @@ export function OperationalDashboard() {
                 esperando sem resposta. */}
             <StorefrontInbox
               token={token}
-              canReview={
-                permissions.includes("order.view") &&
-                permissions.includes("order.create")
-              }
+              canReview={sectionAllowsQuery(
+                "orders",
+                "storefront-inbox",
+                sectionAccessContext,
+              )}
             />
             <OrdersCenter
               token={token}
               tables={tables}
-              canView={permissions.includes("order.view")}
-              canCreate={permissions.includes("order.create")}
-              canCreateDelivery={permissions.includes("delivery.create")}
-              canCancel={permissions.includes("order.item.cancel")}
-              canReview={permissions.includes("order.send_to_kitchen")}
-              canSignalReady={permissions.includes("order.notify_ready")}
+              canView={sectionAllowsQuery(
+                "orders",
+                "orders",
+                sectionAccessContext,
+              )}
+              canCreate={sectionAllowsAction(
+                "orders",
+                "order-create",
+                sectionAccessContext,
+              )}
+              canCreateDelivery={sectionAllowsAction(
+                "orders",
+                "order-create-delivery",
+                sectionAccessContext,
+              )}
+              canCancel={sectionAllowsAction(
+                "orders",
+                "order-cancel",
+                sectionAccessContext,
+              )}
+              canReview={sectionAllowsAction(
+                "orders",
+                "order-send",
+                sectionAccessContext,
+              )}
+              canSignalReady={sectionAllowsAction(
+                "orders",
+                "order-notify",
+                sectionAccessContext,
+              )}
+              canConfirmDelivery={sectionAllowsAction(
+                "orders",
+                "channel-delivery-confirm",
+                sectionAccessContext,
+              )}
               realtimeActive={connected}
               onOpenTable={(tableId) => {
                 setSelectedTableId(tableId);
@@ -1073,7 +1346,10 @@ export function OperationalDashboard() {
           <BillingCenter
             token={token}
             tables={tables}
-            permissions={permissions}
+            permissions={sectionPermissionSnapshot(
+              "billing",
+              sectionAccessContext,
+            )}
             realtimeActive={connected}
             onOpenTable={(tableId) => {
               setSelectedTableId(tableId);
@@ -1088,12 +1364,36 @@ export function OperationalDashboard() {
         return (
           <CashCenter
             token={token}
-            canView={permissions.includes("cash_register.view")}
-            canManage={permissions.includes("cash_register.manage")}
-            canWithdraw={permissions.includes("cash_register.withdraw")}
-            canAdjust={permissions.includes("cash_register.adjust")}
-            canViewShifts={permissions.includes("shift.view")}
-            canManageShifts={permissions.includes("shift.manage")}
+            canView={sectionAllowsQuery(
+              "cash",
+              "cash-current",
+              sectionAccessContext,
+            )}
+            canManage={sectionAllowsAction(
+              "cash",
+              "cash-manage",
+              sectionAccessContext,
+            )}
+            canWithdraw={sectionAllowsAction(
+              "cash",
+              "cash-withdraw",
+              sectionAccessContext,
+            )}
+            canAdjust={sectionAllowsAction(
+              "cash",
+              "cash-adjust",
+              sectionAccessContext,
+            )}
+            canViewShifts={sectionAllowsQuery(
+              "cash",
+              "shifts",
+              sectionAccessContext,
+            )}
+            canManageShifts={sectionAllowsAction(
+              "cash",
+              "shift-manage",
+              sectionAccessContext,
+            )}
             realtimeActive={connected}
             focusedCashRegisterId={
               operationTarget?.section === "cash"
@@ -1108,11 +1408,28 @@ export function OperationalDashboard() {
         return (
           <MenuCenter
             token={token}
-            canView={permissions.includes("product.view")}
-            canManage={permissions.includes("product.manage")}
-            canViewInventory={permissions.includes("inventory.view")}
-            canManageInventory={permissions.includes("inventory.manage")}
+            canView={sectionAllowsQuery(
+              "menu",
+              "products",
+              sectionAccessContext,
+            )}
+            canManage={sectionAllowsAction(
+              "menu",
+              "product-manage",
+              sectionAccessContext,
+            )}
+            canViewInventory={sectionAllowsQuery(
+              "menu",
+              "inventory",
+              sectionAccessContext,
+            )}
+            canManageInventory={sectionAllowsAction(
+              "menu",
+              "inventory-manage",
+              sectionAccessContext,
+            )}
             realtimeActive={connected}
+            onRemoteStateChange={reportMenuRemoteState}
           />
         );
 
@@ -1120,16 +1437,33 @@ export function OperationalDashboard() {
         return (
           <InventoryCenter
             token={token}
-            canView={permissions.includes("inventory.view")}
-            canViewProducts={permissions.includes("product.view")}
-            canManage={permissions.includes("inventory.manage")}
-            canManageSuppliers={permissions.includes("supplier.manage")}
+            canView={sectionAllowsQuery(
+              "inventory",
+              "inventory",
+              sectionAccessContext,
+            )}
+            canViewProducts={sectionAllowsQuery(
+              "inventory",
+              "products",
+              sectionAccessContext,
+            )}
+            canManage={sectionAllowsAction(
+              "inventory",
+              "inventory-manage",
+              sectionAccessContext,
+            )}
+            canManageSuppliers={sectionAllowsAction(
+              "inventory",
+              "supplier-manage",
+              sectionAccessContext,
+            )}
             realtimeActive={connected}
             focusedIngredientId={
               operationTarget?.section === "inventory"
                 ? operationTarget.entityId
                 : null
             }
+            onRemoteStateChange={reportInventoryRemoteState}
           />
         );
 
@@ -1137,9 +1471,18 @@ export function OperationalDashboard() {
         return (
           <CustomersCenter
             token={token}
-            canView={permissions.includes("customer.view")}
-            canManage={permissions.includes("customer.manage")}
+            canView={sectionAllowsQuery(
+              "customers",
+              "customers",
+              sectionAccessContext,
+            )}
+            canManage={sectionAllowsAction(
+              "customers",
+              "customer-manage",
+              sectionAccessContext,
+            )}
             realtimeActive={connected}
+            onRemoteStateChange={reportCustomersRemoteState}
           />
         );
 
@@ -1147,13 +1490,28 @@ export function OperationalDashboard() {
         return (
           <ReservationsCenter
             token={token}
-            canManage={permissions.includes("reservation.manage")}
+            canManageReservations={sectionAllowsAction(
+              "reservations",
+              "reservation-manage",
+              sectionAccessContext,
+            )}
+            canManageWaitlist={sectionAllowsAction(
+              "reservations",
+              "waitlist-manage",
+              sectionAccessContext,
+            )}
+            canViewTables={sectionAllowsQuery(
+              "reservations",
+              "tables",
+              sectionAccessContext,
+            )}
             realtimeActive={connected}
             focusedEntity={
               operationTarget?.section === "reservations"
                 ? operationTarget
                 : null
             }
+            onRemoteStateChange={reportReservationsRemoteState}
           />
         );
 
@@ -1162,6 +1520,21 @@ export function OperationalDashboard() {
           <BrainCenter
             token={token}
             realtimeActive={connected}
+            canManageInitiative={sectionAllowsAction(
+              "ai",
+              "initiative-manage",
+              sectionAccessContext,
+            )}
+            canManageAutopilot={sectionAllowsAction(
+              "ai",
+              "autopilot-manage",
+              sectionAccessContext,
+            )}
+            canViewBranch={sectionAllowsQuery(
+              "ai",
+              "branch-current",
+              sectionAccessContext,
+            )}
             openChatSignal={sinapseChatNonce}
             onOpenTable={(tableId) => {
               setActiveSection("floor");
@@ -1176,7 +1549,10 @@ export function OperationalDashboard() {
           <RoutesDeliveries
             token={token}
             realtimeActive={connected}
-            permissions={permissions}
+            permissions={sectionPermissionSnapshot(
+              "delivery",
+              sectionAccessContext,
+            )}
           />
         );
 
@@ -1184,8 +1560,21 @@ export function OperationalDashboard() {
         return (
           <AlertsCenter
             token={token}
-            canView={permissions.includes("alert.view")}
-            canManage={permissions.includes("alert.manage")}
+            canView={sectionAllowsQuery(
+              "alerts",
+              "alerts",
+              sectionAccessContext,
+            )}
+            canManage={sectionAllowsAction(
+              "alerts",
+              "alert-manage",
+              sectionAccessContext,
+            )}
+            canViewShift={sectionAllowsQuery(
+              "alerts",
+              "shift-current",
+              sectionAccessContext,
+            )}
             focusedAlertId={focusedAlertId}
             onNavigate={openOperationalTarget}
             onRemoteStateChange={reportAlertsRemoteState}
@@ -1196,8 +1585,17 @@ export function OperationalDashboard() {
         return (
           <ReportsCenter
             token={token}
-            canView={permissions.includes("report.view")}
-            canExport={permissions.includes("report.export")}
+            canView={sectionAllowsQuery(
+              "reports",
+              "reports",
+              sectionAccessContext,
+            )}
+            canExport={sectionAllowsAction(
+              "reports",
+              "report-export",
+              sectionAccessContext,
+            )}
+            onRemoteStateChange={reportReportsRemoteState}
           />
         );
 
@@ -1205,15 +1603,20 @@ export function OperationalDashboard() {
         return (
           <IntegrationCenter
             token={token}
-            canManage={permissions.includes("settings.manage")}
+            canManage={sectionAllowsAction(
+              "integrations",
+              "integration-manage",
+              sectionAccessContext,
+            )}
             experience={integrationHubV2Enabled ? "hub-v2" : "legacy"}
             // Publicar cardapio exige autoridade de CARDAPIO, o mesmo par que
             // o servidor cobra no publish (menu.manage + product.view).
             // `settings.manage` sozinho nao publica.
-            canPublishMenu={
-              permissions.includes("menu.manage") &&
-              permissions.includes("product.view")
-            }
+            canPublishMenu={sectionAllowsAction(
+              "integrations",
+              "catalog-publish",
+              sectionAccessContext,
+            )}
             initialIntegrationPublicId={
               integrationHubV2Enabled ? (integrationRoute?.id ?? null) : null
             }
@@ -1242,7 +1645,12 @@ export function OperationalDashboard() {
         return (
           <OnboardingChecklist
             token={token}
-            canManage={permissions.includes("settings.manage")}
+            canManage={sectionAllowsAction(
+              "onboarding",
+              "onboarding-manage",
+              sectionAccessContext,
+            )}
+            onRemoteStateChange={reportOnboardingRemoteState}
           />
         );
 
@@ -1250,21 +1658,74 @@ export function OperationalDashboard() {
         return (
           <SettingsCenter
             token={token}
-            canView={permissions.includes("settings.view")}
-            canManage={permissions.includes("settings.manage")}
-            canManageStorefront={permissions.includes("branch.manage")}
-            canViewUsers={permissions.includes("user.view")}
-            canManageUsers={permissions.includes("user.manage")}
-            canViewRoles={permissions.includes("role.view")}
-            canManageRoles={permissions.includes("role.manage")}
-            canViewDelivery={permissions.includes("delivery.view")}
-            canManageDelivery={permissions.includes("delivery.config.manage")}
-            canManageTenant={permissions.includes("tenant.manage")}
+            canView={sectionAllowsQuery(
+              "settings",
+              "branch-settings",
+              sectionAccessContext,
+            )}
+            canManage={sectionAllowsAction(
+              "settings",
+              "settings-manage",
+              sectionAccessContext,
+            )}
+            canManageStorefront={sectionAllowsAction(
+              "settings",
+              "storefront-manage",
+              sectionAccessContext,
+            )}
+            canViewUsers={sectionAllowsQuery(
+              "settings",
+              "users",
+              sectionAccessContext,
+            )}
+            canManageUsers={sectionAllowsAction(
+              "settings",
+              "users-manage",
+              sectionAccessContext,
+            )}
+            canViewRoles={sectionAllowsQuery(
+              "settings",
+              "roles",
+              sectionAccessContext,
+            )}
+            canManageRoles={sectionAllowsAction(
+              "settings",
+              "roles-manage",
+              sectionAccessContext,
+            )}
+            canViewDelivery={sectionAllowsQuery(
+              "settings",
+              "delivery-config",
+              sectionAccessContext,
+            )}
+            canManageDelivery={sectionAllowsAction(
+              "settings",
+              "delivery-config-manage",
+              sectionAccessContext,
+            )}
+            canViewAlerts={sectionAllowsQuery(
+              "settings",
+              "alert-delivery",
+              sectionAccessContext,
+            )}
+            canManageTenant={sectionAllowsAction(
+              "settings",
+              "tenant-manage",
+              sectionAccessContext,
+            )}
+            onRemoteStateChange={reportSettingsRemoteState}
           />
         );
 
       case "help":
-        return <HelpCenter permissions={permissions} />;
+        return (
+          <HelpCenter
+            permissions={sectionPermissionSnapshot(
+              "help",
+              sectionAccessContext,
+            )}
+          />
+        );
 
       default:
         return null;
@@ -1275,15 +1736,23 @@ export function OperationalDashboard() {
     <>
       {/* Fora do AppShell de propósito: o aviso precisa alcançar QUALQUER
           seção, inclusive as que renderizam em tela cheia. */}
-      <StorefrontAlert
-        token={token}
-        canReview={
-          permissions.includes("order.view") &&
-          permissions.includes("order.create")
-        }
-        canAcceptChannel={permissions.includes("order.send_to_kitchen")}
-        onOpenInbox={() => setActiveSection("orders")}
-      />
+      {visibleSections.includes("orders") &&
+      sectionAllowsQuery("orders", "storefront-inbox", sectionAccessContext) ? (
+        <StorefrontAlert
+          token={token}
+          canReview={sectionAllowsQuery(
+            "orders",
+            "storefront-inbox",
+            sectionAccessContext,
+          )}
+          canAcceptChannel={sectionAllowsAction(
+            "orders",
+            "order-send",
+            sectionAccessContext,
+          )}
+          onOpenInbox={() => setActiveSection("orders")}
+        />
+      ) : null}
       <AppShell
         activeSection={activeSection}
         onSectionChange={setActiveSection}
@@ -1298,26 +1767,42 @@ export function OperationalDashboard() {
         networkOnline={browserOnline}
         dataState={activeRemoteState?.state}
         dataUpdatedAt={activeRemoteState?.updatedAt ?? 0}
+        dataSources={activeRemoteSources}
         realtimeTransport={transport}
         realtimeLastEventAt={lastEventAt}
         realtimeDisconnectReason={lastDisconnectReason}
-        canViewShift={permissions.includes("shift.view")}
-        canCloseShift={permissions.includes("shift.manage")}
+        canViewShift={
+          visibleSections.includes("cash") &&
+          sectionAllowsQuery("cash", "shifts", sectionAccessContext)
+        }
+        canCloseShift={
+          visibleSections.includes("cash") &&
+          sectionAllowsAction("cash", "shift-manage", sectionAccessContext)
+        }
         onRefresh={() => refreshOperationalData()}
         onReconnect={reconnect}
         onOpenTable={(tableId) => openTableService(tableId)}
         onLogout={logout}
-        onOpenAlerts={(alertId) => {
-          setFocusedAlertId(alertId ?? null);
-          setActiveSection("alerts");
-        }}
-        onAskSinapse={() => {
-          setActiveSection("ai");
-          setSinapseChatNonce((n) => n + 1);
-        }}
-        helpEnabled={helpEnabled}
+        canViewAlerts={visibleSections.includes("alerts")}
+        onOpenAlerts={
+          visibleSections.includes("alerts")
+            ? (alertId) => {
+                setFocusedAlertId(alertId ?? null);
+                setActiveSection("alerts");
+              }
+            : undefined
+        }
+        onAskSinapse={
+          visibleSections.includes("ai")
+            ? () => {
+                setActiveSection("ai");
+                setSinapseChatNonce((n) => n + 1);
+              }
+            : undefined
+        }
+        helpEnabled={canUseHelp}
         helpOpen={helpDrawerOpen}
-        onOpenHelp={() => setHelpDrawerOpen(true)}
+        onOpenHelp={canUseHelp ? () => setHelpDrawerOpen(true) : undefined}
       >
         <Suspense
           fallback={<LoadingPanel label={t("overview.loading.area")} />}
@@ -1332,7 +1817,7 @@ export function OperationalDashboard() {
         </Suspense>
       </AppShell>
 
-      {helpEnabled && helpDrawerOpen ? (
+      {canUseHelp && helpDrawerOpen ? (
         <Suspense fallback={null}>
           <HelpDrawer
             open
@@ -1359,12 +1844,16 @@ export function OperationalDashboard() {
         </Suspense>
       ) : null}
 
-      {tableServiceOpen && selectedTable && (
+      {tableServiceOpen && tableServiceAuthorized && selectedTable && (
         <Suspense fallback={null}>
           <TableOperationModal
             token={token}
             table={selectedTable}
             products={products}
+            permissions={sectionPermissionSnapshot(
+              tableServiceSection,
+              sectionAccessContext,
+            )}
             aiDecisionId={tableServiceAiDecisionId}
             onClose={() => {
               setTableServiceOpen(false);

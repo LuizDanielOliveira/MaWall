@@ -24,12 +24,8 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import {
-  api,
-  type OrderStatus,
-  type TableStatus,
-} from "../../lib/api";
-import { formatCurrency } from "../../ui/formatters";
+import { api, type OrderStatus, type TableStatus } from "../../lib/api";
+import { formatCurrency, getActiveFormatting } from "../../ui/formatters";
 import { acquireBodyScrollLock } from "../../ui/dialog-lifecycle";
 import "./command-palette.css";
 
@@ -39,7 +35,8 @@ export type CommandSectionEntry = {
   desc: string; // já traduzido
 };
 
-type PaletteGroupId = "navigation" | "tables" | "orders" | "customers" | "actions";
+type PaletteGroupId =
+  "navigation" | "tables" | "orders" | "customers" | "actions";
 
 type PaletteItem = {
   id: string;
@@ -58,12 +55,12 @@ const GROUP_ORDER: PaletteGroupId[] = [
   "actions",
 ];
 
-/** Casefold com remoção de acentos para busca tolerante (pt-BR). */
+/** Casefold com remocao de acentos no locale autoritativo da filial. */
 function normalize(value: string): string {
   return value
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
-    .toLocaleLowerCase("pt-BR");
+    .toLocaleLowerCase(getActiveFormatting().locale);
 }
 
 const TABLE_STATUS_FALLBACK: Record<TableStatus, string> = {

@@ -54,7 +54,6 @@ import {
   formatTimeWithSeconds,
   minutesSince,
 } from "../../ui/formatters";
-import { usePermissions } from "../../auth/permissions";
 import { useRealtime } from "../../realtime/RealtimeProvider";
 import { ModifierSelector } from "../modifiers/ModifierSelector";
 import { ModifierSummary } from "../modifiers/ModifierSummary";
@@ -99,6 +98,7 @@ type TableOperationModalProps = {
   token: string | null;
   table: RestaurantTable;
   products: Product[];
+  permissions: readonly string[];
   /** Decisao da IA que trouxe o operador ate aqui → acao concluida vira ACCEPTED. */
   aiDecisionId?: string | null;
   onClose: () => void;
@@ -129,19 +129,23 @@ const statusToneVar: Record<TableStatus, string> = {
   BLOCKED: "var(--ros-table-blocked)",
 };
 
-
 export function TableOperationModal({
   token,
   table,
   products,
+  permissions,
   aiDecisionId = null,
   onClose,
   onRefresh,
 }: TableOperationModalProps) {
   const queryClient = useQueryClient();
   const { t } = useTranslation();
-  const { can } = usePermissions();
   const { connected: realtimeConnected } = useRealtime();
+  const permissionsRef = useRef(permissions);
+  permissionsRef.current = permissions;
+  const can = (permission: string) => permissions.includes(permission);
+  const canNow = (permission: string) =>
+    permissionsRef.current.includes(permission);
 
   // Offline real do navegador: acoes financeiras ficam travadas ate voltar.
   const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
@@ -223,7 +227,7 @@ export function TableOperationModal({
   const sessionQuery = useQuery({
     queryKey: ["table-session-detail", tableSessionId],
     queryFn: () => api.tableSession(token as string, tableSessionId as string),
-    enabled: Boolean(token && tableSessionId),
+    enabled: Boolean(token && tableSessionId && can("table.view")),
     refetchInterval: realtimeConnected ? false : 3_000,
   });
 
@@ -277,13 +281,25 @@ export function TableOperationModal({
     Boolean(session?.id) &&
     session?.status === "OPEN" &&
     !hasConsumption &&
-    !productionPending;
+    !productionPending &&
+    can("table.session.close");
   const canAddItems =
     hasSession &&
     billStatus === "OPEN" &&
     !paymentStage &&
     table.status !== "BLOCKED" &&
-    table.status !== "DIRTY";
+    table.status !== "DIRTY" &&
+    can("product.view") &&
+    can("order.item.add") &&
+    (Boolean(draftOrder) || can("order.create"));
+  const canOpenSession = can("table.session.open");
+  const canManageTable = can("table.manage");
+  const canManageReservations = can("reservation.manage");
+  const canEditDraft = can("order.item.add");
+  const canCancelDraft = can("order.item.cancel");
+  const canSendDraft = can("order.send_to_kitchen");
+  const canSetSessionCustomer =
+    can("table.session.open") && can("customer.view");
   const canDeliverReadyTickets =
     readyProductionTickets.length > 0 &&
     readyProductionTickets.every((ticket) =>
@@ -357,9 +373,15 @@ export function TableOperationModal({
   const customizingQuery = useQuery({
     queryKey: ["product-detail", customizingProductId],
     queryFn: () => api.product(token as string, customizingProductId as string),
-    enabled: Boolean(token && customizingProductId),
+    enabled: Boolean(
+      token && customizingProductId && canAddItems && can("product.view"),
+    ),
   });
   const customizingProduct = customizingQuery.data ?? null;
+  useEffect(() => {
+    if (!canManageReservations) setReserveOpen(false);
+    if (!canAddItems) setCustomizingProductId(null);
+  }, [canAddItems, canManageReservations]);
   const modifierGroups = getActiveProductModifierGroups(
     customizingProduct?.modifierGroups,
   ).sort(
@@ -426,7 +448,10 @@ export function TableOperationModal({
   const sessionId = session?.id ?? null;
   useEffect(() => {
     if (!sessionId) return undefined;
-    const id = window.setInterval(() => setClockTick((tick) => tick + 1), 30_000);
+    const id = window.setInterval(
+      () => setClockTick((tick) => tick + 1),
+      30_000,
+    );
     return () => window.clearInterval(id);
   }, [sessionId]);
 
@@ -535,9 +560,16 @@ export function TableOperationModal({
     }
   }
 
+  function hasCurrentAuthority(...required: string[]) {
+    const allowed = Boolean(token) && required.every(canNow);
+    if (!allowed) toast.warning(t("common.accessRestricted"));
+    return allowed;
+  }
+
   /* ----- Acoes: abrir / reservar / bloquear / limpar ----------------------- */
 
   async function openSession() {
+    if (!hasCurrentAuthority("table.session.open")) return;
     const created = await runAction(() =>
       api.openTableSession(token as string, {
         tableId: table.id,
@@ -553,6 +585,7 @@ export function TableOperationModal({
   }
 
   async function createReservationForTable() {
+    if (!hasCurrentAuthority("reservation.manage")) return;
     if (!reserveDraft.name.trim()) {
       toast.warning(t("tableOp.reserve.nameRequired"));
       return;
@@ -576,6 +609,7 @@ export function TableOperationModal({
   }
 
   async function updateTableStatus(status: TableStatus, message: string) {
+    if (!hasCurrentAuthority("table.manage")) return;
     if (
       status === "BLOCKED" &&
       !window.confirm(t("tableOp.confirm.blockTable"))
@@ -600,7 +634,13 @@ export function TableOperationModal({
 
   async function ensureDraftOrder(): Promise<Order | null> {
     if (draftOrder) return draftOrder;
-    if (!tableSessionId || !canAddItems) return null;
+    if (
+      !tableSessionId ||
+      !canAddItems ||
+      !hasCurrentAuthority("order.create", "order.item.add", "product.view")
+    ) {
+      return null;
+    }
     return runAction(() => api.createOrder(token as string, tableSessionId));
   }
 
@@ -651,7 +691,14 @@ export function TableOperationModal({
 
   async function garantirRascunhoId(): Promise<string | null> {
     if (rascunhoIdRef.current) return rascunhoIdRef.current;
-    if (!tableSessionId || !canAddItems || !token) return null;
+    if (
+      !tableSessionId ||
+      !canAddItems ||
+      !token ||
+      !hasCurrentAuthority("order.create", "order.item.add", "product.view")
+    ) {
+      return null;
+    }
     const criado = await api.createOrder(token, tableSessionId);
     rascunhoIdRef.current = criado.id;
     return criado.id;
@@ -660,6 +707,9 @@ export function TableOperationModal({
   function enfileirar(entrada: LinhaPendente) {
     filaRef.current = filaRef.current.then(async () => {
       try {
+        if (!canNow("order.item.add") || !canNow("product.view")) {
+          throw new Error("authorization_revoked");
+        }
         const orderId = await garantirRascunhoId();
         if (!orderId) throw new Error("sem_rascunho");
         await api.addOrderItem(token as string, orderId, {
@@ -668,7 +718,9 @@ export function TableOperationModal({
           notes: entrada.notes,
           modifiers: entrada.modifiers,
         });
-        setPendentes((lista) => lista.filter((item) => item.key !== entrada.key));
+        setPendentes((lista) =>
+          lista.filter((item) => item.key !== entrada.key),
+        );
         agendarAtualizacao();
       } catch {
         // Falhou: a linha CONTINUA na tela, marcada. Some-la faria o item
@@ -714,6 +766,7 @@ export function TableOperationModal({
    * ja deixou de depender da rede.
    */
   function lancarRapido(product: Product) {
+    if (!canAddItems) return;
     const exigeEscolha = Boolean(
       product.modifierGroups?.some(
         ({ modifierGroup }) =>
@@ -754,10 +807,13 @@ export function TableOperationModal({
   }
 
   function repetirPendente(key: string) {
+    if (!canAddItems || !canNow("order.item.add")) return;
     const alvo = pendentes.find((item) => item.key === key);
     if (!alvo) return;
     setPendentes((lista) =>
-      lista.map((item) => (item.key === key ? { ...item, failed: false } : item)),
+      lista.map((item) =>
+        item.key === key ? { ...item, failed: false } : item,
+      ),
     );
     enfileirar({ ...alvo, failed: false });
   }
@@ -767,6 +823,7 @@ export function TableOperationModal({
   }
 
   async function addCustomizedItem() {
+    if (!hasCurrentAuthority("order.item.add", "product.view")) return;
     setSelectionsTouched(true);
     if (!customizingProduct || modifierErrors.length > 0) return;
     const order = await ensureDraftOrder();
@@ -789,11 +846,13 @@ export function TableOperationModal({
     if (!draftOrder) return;
     const next = item.quantity + delta;
     if (next <= 0) {
+      if (!hasCurrentAuthority("order.item.cancel")) return;
       await runAction(() =>
         api.removeOrderItem(token as string, draftOrder.id, item.id),
       );
       return;
     }
+    if (!hasCurrentAuthority("order.item.add")) return;
     await runAction(() =>
       api.updateOrderItem(token as string, draftOrder.id, item.id, {
         quantity: next,
@@ -816,6 +875,7 @@ export function TableOperationModal({
   }
 
   async function clearDraft() {
+    if (!hasCurrentAuthority("order.item.cancel")) return;
     await aguardarFila();
     setPendentes([]);
     if (!draftOrder) return;
@@ -837,6 +897,7 @@ export function TableOperationModal({
   }
 
   async function sendDraft() {
+    if (!hasCurrentAuthority("order.send_to_kitchen")) return;
     await aguardarFila();
     if (!draftOrder || (draftOrder.items ?? []).length === 0) return;
     const roundNumber = String(sentOrders.length + 1).padStart(2, "0");
@@ -867,7 +928,16 @@ export function TableOperationModal({
   }
 
   async function deliverReadyItems() {
-    if (!canDeliverReadyTickets) return;
+    if (
+      !canDeliverReadyTickets ||
+      readyProductionTickets.some((ticket) =>
+        ticket.kitchenStation?.type === "BAR"
+          ? !canNow("bar.item.ready")
+          : !canNow("kitchen.item.ready"),
+      )
+    ) {
+      return;
+    }
     const delivered = await runAction(async () => {
       await Promise.all(
         readyProductionTickets.map((ticket) =>
@@ -887,7 +957,7 @@ export function TableOperationModal({
   }
 
   async function cancelEmptySession() {
-    if (!session?.id) return;
+    if (!session?.id || !hasCurrentAuthority("table.session.close")) return;
     if (!window.confirm(t("tableOp.confirm.cancelEmptySession"))) {
       return;
     }
@@ -904,7 +974,7 @@ export function TableOperationModal({
   /* ----- Acoes: conta -------------------------------------------------------- */
 
   async function requestBill() {
-    if (!bill?.id) return;
+    if (!bill?.id || !hasCurrentAuthority("bill.request_payment")) return;
     const updated = await runAction(() =>
       api.requestBill(token as string, bill.id, {
         note: t("tableOp.reasons.billRequested"),
@@ -917,7 +987,7 @@ export function TableOperationModal({
   }
 
   async function resumeBill() {
-    if (!bill?.id) return;
+    if (!bill?.id || !hasCurrentAuthority("bill.request_payment")) return;
     const updated = await runAction(() =>
       api.resumeBill(token as string, bill.id),
     );
@@ -931,6 +1001,10 @@ export function TableOperationModal({
   // enviando a mesa para limpeza (status DIRTY vem do backend).
   async function closeAttendance() {
     if (!bill?.id || !session?.id) return;
+    const required = billClosed
+      ? ["table.session.close"]
+      : ["bill.close", "table.session.close"];
+    if (!hasCurrentAuthority(...required)) return;
     const done = await runAction(async () => {
       if (!billClosed) {
         await api.closeBill(token as string, bill.id);
@@ -952,7 +1026,7 @@ export function TableOperationModal({
   }
 
   async function closeBill() {
-    if (!bill?.id) return;
+    if (!bill?.id || !hasCurrentAuthority("bill.close")) return;
     const updated = await runAction(() =>
       api.closeBill(token as string, bill.id),
     );
@@ -963,7 +1037,12 @@ export function TableOperationModal({
   }
 
   async function setSessionCustomer(customerId: string | null) {
-    if (!tableSessionId) return;
+    if (
+      !tableSessionId ||
+      !hasCurrentAuthority("table.session.open", "customer.view")
+    ) {
+      return;
+    }
     const updated = await runAction(() =>
       api.setTableSessionCustomer(token as string, tableSessionId, customerId),
     );
@@ -1005,8 +1084,7 @@ export function TableOperationModal({
   // Roteamento do rascunho por estacao (cozinha / bar / direto na conta).
   const stationOfItem = (item: { productId: string; product?: Product }) => {
     const product =
-      productsById.get(item.productId) ??
-      (item.product as Product | undefined);
+      productsById.get(item.productId) ?? (item.product as Product | undefined);
     return {
       station: product?.kitchenStation ?? null,
       hasStation: Boolean(product?.kitchenStationId ?? product?.kitchenStation),
@@ -1317,47 +1395,53 @@ export function TableOperationModal({
               </div>
             </div>
 
-            <button
-              type="button"
-              className="ds-btn ds-btn-primary ds-btn-lg table-operation-v2-primary-action"
-              disabled={submitting}
-              onClick={() => void openSession()}
-            >
-              <ArrowRight size={18} />
-              {t("tableOp.open.openAndOrder")}
-            </button>
+            {canOpenSession && (
+              <button
+                type="button"
+                className="ds-btn ds-btn-primary ds-btn-lg table-operation-v2-primary-action"
+                disabled={submitting}
+                onClick={() => void openSession()}
+              >
+                <ArrowRight size={18} />
+                {t("tableOp.open.openAndOrder")}
+              </button>
+            )}
 
             <div className="salon-abrir-secondary">
-              <button
-                type="button"
-                className="ds-btn ds-btn-ghost ds-btn-md"
-                disabled={submitting}
-                aria-expanded={reserveOpen}
-                aria-controls="table-operation-reservation"
-                onClick={() => setReserveOpen((open) => !open)}
-              >
-                <CalendarClock size={15} />
-                {reserveOpen
-                  ? t("tableOp.reserve.closeForm")
-                  : t("tableOp.reserve.open")}
-              </button>
-              <button
-                type="button"
-                className="ds-btn ds-btn-ghost ds-btn-md"
-                disabled={submitting}
-                onClick={() =>
-                  void updateTableStatus(
-                    "BLOCKED",
-                    t("tableOp.toasts.tableBlocked"),
-                  )
-                }
-              >
-                <Lock size={15} />
-                {t("tableOp.actions.blockTable")}
-              </button>
+              {canManageReservations && (
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-ghost ds-btn-md"
+                  disabled={submitting}
+                  aria-expanded={reserveOpen}
+                  aria-controls="table-operation-reservation"
+                  onClick={() => setReserveOpen((open) => !open)}
+                >
+                  <CalendarClock size={15} />
+                  {reserveOpen
+                    ? t("tableOp.reserve.closeForm")
+                    : t("tableOp.reserve.open")}
+                </button>
+              )}
+              {canManageTable && (
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-ghost ds-btn-md"
+                  disabled={submitting}
+                  onClick={() =>
+                    void updateTableStatus(
+                      "BLOCKED",
+                      t("tableOp.toasts.tableBlocked"),
+                    )
+                  }
+                >
+                  <Lock size={15} />
+                  {t("tableOp.actions.blockTable")}
+                </button>
+              )}
             </div>
 
-            {reserveOpen && (
+            {canManageReservations && reserveOpen && (
               <div
                 id="table-operation-reservation"
                 className="salon-reserve-form"
@@ -1477,23 +1561,25 @@ export function TableOperationModal({
                 ? t("tableOp.state.dirtyBody")
                 : t("tableOp.state.blockedBody")}
             </p>
-            <button
-              type="button"
-              className="ds-btn ds-btn-primary ds-btn-lg"
-              disabled={submitting}
-              onClick={() =>
-                void updateTableStatus(
-                  "AVAILABLE",
-                  view === "suja"
-                    ? t("tableOp.toasts.tableCleaned")
-                    : t("tableOp.toasts.tableUnblocked"),
-                )
-              }
-            >
-              {view === "suja"
-                ? t("tableOp.actions.markClean")
-                : t("tableOp.actions.unblockTable")}
-            </button>
+            {canManageTable && (
+              <button
+                type="button"
+                className="ds-btn ds-btn-primary ds-btn-lg"
+                disabled={submitting}
+                onClick={() =>
+                  void updateTableStatus(
+                    "AVAILABLE",
+                    view === "suja"
+                      ? t("tableOp.toasts.tableCleaned")
+                      : t("tableOp.toasts.tableUnblocked"),
+                  )
+                }
+              >
+                {view === "suja"
+                  ? t("tableOp.actions.markClean")
+                  : t("tableOp.actions.unblockTable")}
+              </button>
+            )}
           </div>
         )}
 
@@ -1645,17 +1731,22 @@ export function TableOperationModal({
                     draftLines={padDraftLines}
                     pendingLines={padPendingLines}
                     onQuickAdd={lancarRapido}
-                    onCustomize={(product) => setCustomizingProductId(product.id)}
+                    onCustomize={(product) =>
+                      setCustomizingProductId(product.id)
+                    }
                     onChangeQty={(item, delta) =>
                       void changeDraftItemQty(item, delta)
                     }
                     onRetryPending={repetirPendente}
                     onDiscardPending={descartarPendente}
                     onClearDraft={() => void clearDraft()}
+                    canEditDraft={canEditDraft}
+                    canCancelDraft={canCancelDraft}
                     totalCents={padTotalCents}
                     itemCount={padItemCount}
                     routingLabel={routingLabel}
                     onSend={() => void sendDraft()}
+                    canSend={canSendDraft}
                     sending={submitting}
                     lockedReason={
                       canAddItems
@@ -1691,125 +1782,121 @@ export function TableOperationModal({
                     }
                   />
                 </div>
-                  {/* Personalizacao (modificadores/observacao) */}
-                  {customizingProductId && (
-                    <div
-                      ref={customizerRef}
-                      className="salon-customizer"
-                      role="dialog"
-                      aria-modal="true"
-                      aria-labelledby="table-operation-customizer-title"
-                      tabIndex={-1}
-                    >
-                      <div className="salon-customizer-head">
-                        <button
-                          type="button"
-                          className="salon-modal-close"
-                          style={{ marginLeft: 0 }}
-                          onClick={() => setCustomizingProductId(null)}
-                          aria-label={t("tableOp.customizer.backToMenu")}
-                        >
-                          <X size={15} />
-                        </button>
-                        <div>
-                          <strong id="table-operation-customizer-title">
-                            {customizingProduct?.name ??
-                              t("tableOp.customizer.loading")}
-                          </strong>{" "}
-                          <small>
-                            {customizingProduct
-                              ? formatCurrency(customUnitCents)
-                              : ""}
-                          </small>
-                        </div>
-                      </div>
-                      <div className="salon-customizer-body">
-                        {customizingQuery.isLoading ? (
-                          <div className="salon-menu-empty">
-                            {t("tableOp.customizer.loadingOptions")}
-                          </div>
-                        ) : customizingQuery.isError || !customizingProduct ? (
-                          <div className="salon-menu-empty">
-                            {t("tableOp.customizer.loadError")}
-                          </div>
-                        ) : (
-                          <>
-                            <ModifierSelector
-                              groups={modifierGroups}
-                              selections={selections}
-                              touched={selectionsTouched}
-                              onChange={setSelections}
-                            />
-                            <label className="ds-field">
-                              <span className="ds-field-label">
-                                {t("tableOp.customizer.notes")}
-                              </span>
-                              <textarea
-                                className="ds-textarea"
-                                rows={2}
-                                value={customNotes}
-                                onChange={(event) =>
-                                  setCustomNotes(event.target.value)
-                                }
-                                placeholder={t(
-                                  "tableOp.customizer.notesPlaceholder",
-                                )}
-                              />
-                            </label>
-                            {modifierErrors.length > 0 && selectionsTouched && (
-                              <span className="ds-field-error">
-                                {t("tableOp.customizer.requiredHint")}
-                              </span>
-                            )}
-                          </>
-                        )}
-                      </div>
-                      <div className="salon-customizer-foot">
-                        <div className="salon-qty">
-                          <button
-                            type="button"
-                            disabled={customQty <= 1}
-                            onClick={() =>
-                              setCustomQty((current) =>
-                                Math.max(1, current - 1),
-                              )
-                            }
-                            aria-label={t("tableOp.customizer.decreaseQty")}
-                          >
-                            <Minus size={14} />
-                          </button>
-                          <strong>{customQty}</strong>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCustomQty((current) =>
-                                Math.min(99, current + 1),
-                              )
-                            }
-                            aria-label={t("tableOp.customizer.increaseQty")}
-                          >
-                            <Plus size={14} />
-                          </button>
-                        </div>
-                        <button
-                          type="button"
-                          className="ds-btn ds-btn-primary ds-btn-md"
-                          disabled={
-                            submitting ||
-                            customizingQuery.isLoading ||
-                            !customizingProduct ||
-                            modifierErrors.length > 0
-                          }
-                          onClick={() => void addCustomizedItem()}
-                        >
-                          <Check size={15} />
-                          {t("tableOp.customizer.addWithPrice", {
-                            price: formatCurrency(customUnitCents * customQty),
-                          })}
-                        </button>
+                {/* Personalizacao (modificadores/observacao) */}
+                {customizingProductId && (
+                  <div
+                    ref={customizerRef}
+                    className="salon-customizer"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="table-operation-customizer-title"
+                    tabIndex={-1}
+                  >
+                    <div className="salon-customizer-head">
+                      <button
+                        type="button"
+                        className="salon-modal-close"
+                        style={{ marginLeft: 0 }}
+                        onClick={() => setCustomizingProductId(null)}
+                        aria-label={t("tableOp.customizer.backToMenu")}
+                      >
+                        <X size={15} />
+                      </button>
+                      <div>
+                        <strong id="table-operation-customizer-title">
+                          {customizingProduct?.name ??
+                            t("tableOp.customizer.loading")}
+                        </strong>{" "}
+                        <small>
+                          {customizingProduct
+                            ? formatCurrency(customUnitCents)
+                            : ""}
+                        </small>
                       </div>
                     </div>
-                  )}
+                    <div className="salon-customizer-body">
+                      {customizingQuery.isLoading ? (
+                        <div className="salon-menu-empty">
+                          {t("tableOp.customizer.loadingOptions")}
+                        </div>
+                      ) : customizingQuery.isError || !customizingProduct ? (
+                        <div className="salon-menu-empty">
+                          {t("tableOp.customizer.loadError")}
+                        </div>
+                      ) : (
+                        <>
+                          <ModifierSelector
+                            groups={modifierGroups}
+                            selections={selections}
+                            touched={selectionsTouched}
+                            onChange={setSelections}
+                          />
+                          <label className="ds-field">
+                            <span className="ds-field-label">
+                              {t("tableOp.customizer.notes")}
+                            </span>
+                            <textarea
+                              className="ds-textarea"
+                              rows={2}
+                              value={customNotes}
+                              onChange={(event) =>
+                                setCustomNotes(event.target.value)
+                              }
+                              placeholder={t(
+                                "tableOp.customizer.notesPlaceholder",
+                              )}
+                            />
+                          </label>
+                          {modifierErrors.length > 0 && selectionsTouched && (
+                            <span className="ds-field-error">
+                              {t("tableOp.customizer.requiredHint")}
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    <div className="salon-customizer-foot">
+                      <div className="salon-qty">
+                        <button
+                          type="button"
+                          disabled={customQty <= 1}
+                          onClick={() =>
+                            setCustomQty((current) => Math.max(1, current - 1))
+                          }
+                          aria-label={t("tableOp.customizer.decreaseQty")}
+                        >
+                          <Minus size={14} />
+                        </button>
+                        <strong>{customQty}</strong>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCustomQty((current) => Math.min(99, current + 1))
+                          }
+                          aria-label={t("tableOp.customizer.increaseQty")}
+                        >
+                          <Plus size={14} />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        className="ds-btn ds-btn-primary ds-btn-md"
+                        disabled={
+                          submitting ||
+                          customizingQuery.isLoading ||
+                          !customizingProduct ||
+                          modifierErrors.length > 0
+                        }
+                        onClick={() => void addCustomizedItem()}
+                      >
+                        <Check size={15} />
+                        {t("tableOp.customizer.addWithPrice", {
+                          price: formatCurrency(customUnitCents * customQty),
+                        })}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div
@@ -1887,43 +1974,48 @@ export function TableOperationModal({
                       <div className="salon-docs-body">
                         <div className="salon-docs-row">
                           <PrintButton
-                        load={(printToken) =>
-                          api.documents.preBill(printToken, bill.id)
-                        }
-                        escposPath={`bills/${bill.id}/pre-bill`}
-                        reference={{ type: "bill", id: bill.id }}
-                        permission="document.print_bill"
-                        label={t("tableOp.conta.preBill")}
-                        icon={<ReceiptText size={15} />}
-                      />
-                      {finalReady && (
-                        <PrintButton
-                          load={(printToken) =>
-                            api.documents.finalBill(printToken, bill.id)
-                          }
-                          escposPath={`bills/${bill.id}/final-bill`}
-                          reference={{ type: "bill", id: bill.id }}
-                          permission="document.print_bill"
-                          label={t("tableOp.conta.finalBill")}
-                          variant="primary"
-                          icon={<FileText size={15} />}
-                        />
-                      )}
-                      {(bill.payments ?? []).map((payment) => (
-                        <PrintButton
-                          key={payment.id}
-                          load={(printToken) =>
-                            api.documents.paymentReceipt(printToken, payment.id)
-                          }
-                          escposPath={`payments/${payment.id}/receipt`}
-                          reference={{ type: "payment", id: payment.id }}
-                          permission="document.print_bill"
-                          label={t("tableOp.conta.receipt", {
-                            method: documentPaymentMethodLabel(payment.method),
-                          })}
-                          variant="chip"
-                        />
-                      ))}
+                            load={(printToken) =>
+                              api.documents.preBill(printToken, bill.id)
+                            }
+                            escposPath={`bills/${bill.id}/pre-bill`}
+                            reference={{ type: "bill", id: bill.id }}
+                            permission="document.print_bill"
+                            label={t("tableOp.conta.preBill")}
+                            icon={<ReceiptText size={15} />}
+                          />
+                          {finalReady && (
+                            <PrintButton
+                              load={(printToken) =>
+                                api.documents.finalBill(printToken, bill.id)
+                              }
+                              escposPath={`bills/${bill.id}/final-bill`}
+                              reference={{ type: "bill", id: bill.id }}
+                              permission="document.print_bill"
+                              label={t("tableOp.conta.finalBill")}
+                              variant="primary"
+                              icon={<FileText size={15} />}
+                            />
+                          )}
+                          {(bill.payments ?? []).map((payment) => (
+                            <PrintButton
+                              key={payment.id}
+                              load={(printToken) =>
+                                api.documents.paymentReceipt(
+                                  printToken,
+                                  payment.id,
+                                )
+                              }
+                              escposPath={`payments/${payment.id}/receipt`}
+                              reference={{ type: "payment", id: payment.id }}
+                              permission="document.print_bill"
+                              label={t("tableOp.conta.receipt", {
+                                method: documentPaymentMethodLabel(
+                                  payment.method,
+                                ),
+                              })}
+                              variant="chip"
+                            />
+                          ))}
                         </div>
                       </div>
                     </details>
@@ -1967,7 +2059,7 @@ export function TableOperationModal({
                       <b>{formatCurrency(remainingCents)}</b>
                     </div>
 
-                    {hasSession && token && (
+                    {hasSession && token && canSetSessionCustomer && (
                       <div className="salon-customer-block">
                         <span>{t("tableOp.conta.customer")}</span>
                         <SessionCustomerPicker
@@ -1983,9 +2075,12 @@ export function TableOperationModal({
                   </div>
 
                   {bill &&
-                    ["PAYMENT_REQUESTED", "PARTIALLY_PAID", "PAID", "CLOSED"].includes(
-                      billStatus,
-                    ) && (
+                    [
+                      "PAYMENT_REQUESTED",
+                      "PARTIALLY_PAID",
+                      "PAID",
+                      "CLOSED",
+                    ].includes(billStatus) && (
                       <PaymentPanel
                         token={token}
                         bill={bill}
@@ -2047,7 +2142,10 @@ export function TableOperationModal({
                         onClick={() => void resumeBill()}
                       >
                         <RefreshCcw size={15} />
-                        {t("tableOp.actions.resumeConsumption", "Retomar consumo")}
+                        {t(
+                          "tableOp.actions.resumeConsumption",
+                          "Retomar consumo",
+                        )}
                       </button>
                     )}
                   </div>
@@ -2057,12 +2155,10 @@ export function TableOperationModal({
           </>
         )}
       </div>
-
     </div>,
     document.body,
   );
 }
-
 
 function localDateString() {
   const now = new Date();

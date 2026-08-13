@@ -18,6 +18,11 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  formatDateTime as formatCanonicalDateTime,
+  formatMoney as formatCanonicalMoney,
+  parseExplicitInstant,
+} from "@restaurant-os/money-core";
 import { UsageMeter } from "../commercial/SubscriptionPanel";
 import {
   ApiError,
@@ -33,26 +38,42 @@ type Translator = (key: string, options?: Record<string, unknown>) => string;
 
 type BaseProps = { token: string; tenantId: string };
 
-export function PlatformTenantPlanPanel({ token, tenantId, tenantLabel = tenantId }: BaseProps & { tenantLabel?: string }) {
-  const { t } = useTranslation();
+export function PlatformTenantPlanPanel({
+  token,
+  tenantId,
+  tenantLabel = tenantId,
+}: BaseProps & { tenantLabel?: string }) {
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const [editor, setEditor] = useState<"assign" | "status" | "override" | null>(null);
+  const [editor, setEditor] = useState<"assign" | "status" | "override" | null>(
+    null,
+  );
   const [actionError, setActionError] = useState<string | null>(null);
   const [planCode, setPlanCode] = useState("");
   const [planVersion, setPlanVersion] = useState("");
-  const [assignStatus, setAssignStatus] = useState<"TRIAL" | "ACTIVE">("ACTIVE");
+  const [assignStatus, setAssignStatus] = useState<"TRIAL" | "ACTIVE">(
+    "ACTIVE",
+  );
   const [periodStart, setPeriodStart] = useState(todayInput());
   const [periodEnd, setPeriodEnd] = useState(daysFromNowInput(30));
   const [trialEnd, setTrialEnd] = useState(daysFromNowInput(14));
-  const [nextStatus, setNextStatus] = useState<"TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED">("ACTIVE");
+  const [nextStatus, setNextStatus] = useState<
+    "TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED"
+  >("ACTIVE");
   const [graceEnd, setGraceEnd] = useState(daysFromNowInput(7));
   const [capability, setCapability] = useState("");
-  const [overrideEnabled, setOverrideEnabled] = useState<"unchanged" | "true" | "false">("unchanged");
+  const [overrideEnabled, setOverrideEnabled] = useState<
+    "unchanged" | "true" | "false"
+  >("unchanged");
   const [overrideLimit, setOverrideLimit] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
   const [overrideExpiry, setOverrideExpiry] = useState("");
-  const [assignOperationKey, setAssignOperationKey] = useState(() => operationKey("subscription"));
-  const [overrideOperationKey, setOverrideOperationKey] = useState(() => operationKey("override"));
+  const [assignOperationKey, setAssignOperationKey] = useState(() =>
+    operationKey("subscription"),
+  );
+  const [overrideOperationKey, setOverrideOperationKey] = useState(() =>
+    operationKey("override"),
+  );
 
   const subscription = useQuery({
     queryKey: ["platform-tenant", tenantId, "commercial", "subscription"],
@@ -70,54 +91,91 @@ export function PlatformTenantPlanPanel({ token, tenantId, tenantLabel = tenantI
     staleTime: 5 * 60_000,
   });
   const invalidateCommercial = () => {
-    void queryClient.invalidateQueries({ queryKey: ["platform-tenant", tenantId, "commercial"] });
+    void queryClient.invalidateQueries({
+      queryKey: ["platform-tenant", tenantId, "commercial"],
+    });
   };
   const assign = useMutation({
-    mutationFn: () => api.platformAssignTenantSubscription(token, tenantId, {
-      planCode,
-      planVersion: Number(planVersion),
-      status: assignStatus,
-      startsAt: inputDateIso(periodStart),
-      currentPeriodStart: inputDateIso(periodStart),
-      currentPeriodEnd: inputDateIso(periodEnd),
-      ...(assignStatus === "TRIAL" ? { trialEndsAt: inputDateIso(trialEnd) } : {}),
-      idempotencyKey: assignOperationKey,
-    }),
-    onSuccess: () => { setEditor(null); setActionError(null); invalidateCommercial(); },
+    mutationFn: () =>
+      api.platformAssignTenantSubscription(token, tenantId, {
+        planCode,
+        planVersion: Number(planVersion),
+        status: assignStatus,
+        startsAt: inputDateIso(periodStart),
+        currentPeriodStart: inputDateIso(periodStart),
+        currentPeriodEnd: inputDateIso(periodEnd),
+        ...(assignStatus === "TRIAL"
+          ? { trialEndsAt: inputDateIso(trialEnd) }
+          : {}),
+        idempotencyKey: assignOperationKey,
+      }),
+    onSuccess: () => {
+      setEditor(null);
+      setActionError(null);
+      invalidateCommercial();
+    },
     onError: showActionError,
   });
   const updateStatus = useMutation({
-    mutationFn: () => api.platformUpdateTenantSubscription(token, tenantId, {
-      status: nextStatus,
-      ...(nextStatus === "PAST_DUE" ? { graceEndsAt: inputDateIso(graceEnd) } : {}),
-    }),
-    onSuccess: () => { setEditor(null); setActionError(null); invalidateCommercial(); },
+    mutationFn: () =>
+      api.platformUpdateTenantSubscription(token, tenantId, {
+        status: nextStatus,
+        ...(nextStatus === "PAST_DUE"
+          ? { graceEndsAt: inputDateIso(graceEnd) }
+          : {}),
+      }),
+    onSuccess: () => {
+      setEditor(null);
+      setActionError(null);
+      invalidateCommercial();
+    },
     onError: showActionError,
   });
   const grantOverride = useMutation({
-    mutationFn: () => api.platformGrantTenantOverride(token, tenantId, {
-      operationKey: overrideOperationKey,
-      capability: capability.trim(),
-      ...(overrideEnabled === "unchanged" ? {} : { enabled: overrideEnabled === "true" }),
-      ...(overrideLimit.trim() ? { limit: Number(overrideLimit) } : {}),
-      reason: overrideReason.trim(),
-      ...(overrideExpiry ? { expiresAt: inputDateIso(overrideExpiry) } : {}),
-    }),
-    onSuccess: () => { setEditor(null); setActionError(null); invalidateCommercial(); },
+    mutationFn: () =>
+      api.platformGrantTenantOverride(token, tenantId, {
+        operationKey: overrideOperationKey,
+        capability: capability.trim(),
+        ...(overrideEnabled === "unchanged"
+          ? {}
+          : { enabled: overrideEnabled === "true" }),
+        ...(overrideLimit.trim() ? { limit: Number(overrideLimit) } : {}),
+        reason: overrideReason.trim(),
+        ...(overrideExpiry ? { expiresAt: inputDateIso(overrideExpiry) } : {}),
+      }),
+    onSuccess: () => {
+      setEditor(null);
+      setActionError(null);
+      invalidateCommercial();
+    },
     onError: showActionError,
   });
   const revokeOverride = useMutation({
-    mutationFn: (overrideId: string) => api.platformRevokeTenantOverride(token, tenantId, overrideId),
-    onSuccess: () => { setActionError(null); invalidateCommercial(); },
+    mutationFn: (overrideId: string) =>
+      api.platformRevokeTenantOverride(token, tenantId, overrideId),
+    onSuccess: () => {
+      setActionError(null);
+      invalidateCommercial();
+    },
     onError: showActionError,
   });
-  const refresh = () => { void subscription.refetch(); void usage.refetch(); void plans.refetch(); };
+  const refresh = () => {
+    void subscription.refetch();
+    void usage.refetch();
+    void plans.refetch();
+  };
 
   function showActionError(error: unknown) {
-    setActionError(error instanceof ApiError ? error.message : t("platformPage.tenant.plan.actionError"));
+    setActionError(
+      error instanceof ApiError
+        ? error.message
+        : t("platformPage.tenant.plan.actionError"),
+    );
   }
   function openAssign() {
-    const plan = plans.data?.find((item) => item.isActive && item.versions.length > 0);
+    const plan = plans.data?.find(
+      (item) => item.isActive && item.versions.length > 0,
+    );
     setPlanCode(plan?.code ?? "");
     setPlanVersion(String(plan?.versions[0]?.version ?? ""));
     setAssignStatus("ACTIVE");
@@ -136,84 +194,414 @@ export function PlatformTenantPlanPanel({ token, tenantId, tenantLabel = tenantI
     setEditor("override");
   }
 
-  if (subscription.isLoading || usage.isLoading) return <PanelState text={t("platformPage.tenant.plan.loading")} />;
-  if (subscription.isError || usage.isError || !subscription.data || !usage.data) {
-    return <PanelError text={t("platformPage.tenant.plan.loadError")} onRetry={refresh} />;
+  if (subscription.isLoading || usage.isLoading)
+    return <PanelState text={t("platformPage.tenant.plan.loading")} />;
+  if (
+    subscription.isError ||
+    usage.isError ||
+    !subscription.data ||
+    !usage.data
+  ) {
+    return (
+      <PanelError
+        text={t("platformPage.tenant.plan.loadError")}
+        onRetry={refresh}
+      />
+    );
   }
 
   const current = subscription.data.subscription;
   return (
     <section className="pt-panel" aria-labelledby="pt-plan-title">
-      <PanelHead kicker={t("platformPage.tenant.plan.kicker")} title={t("platformPage.tenant.plan.title")} id="pt-plan-title" onRefresh={refresh} fetching={subscription.isFetching || usage.isFetching} />
-      <div className="pt-admin-actions" aria-label={t("platformPage.tenant.plan.adminActionsAria")}>
-        <button type="button" onClick={openAssign} disabled={plans.isLoading || plans.isError}><Plus size={13} /> {t("platformPage.tenant.plan.assign")}</button>
-        {current && <button type="button" onClick={() => { setNextStatus(current.status); setActionError(null); setEditor("status"); }}><ShieldCheck size={13} /> {t("platformPage.tenant.plan.changeStatus")}</button>}
-        <button type="button" onClick={openOverride}><ShieldAlert size={13} /> {t("platformPage.tenant.plan.newOverride")}</button>
+      <PanelHead
+        kicker={t("platformPage.tenant.plan.kicker")}
+        title={t("platformPage.tenant.plan.title")}
+        id="pt-plan-title"
+        onRefresh={refresh}
+        fetching={subscription.isFetching || usage.isFetching}
+      />
+      <div
+        className="pt-admin-actions"
+        aria-label={t("platformPage.tenant.plan.adminActionsAria")}
+      >
+        <button
+          type="button"
+          onClick={openAssign}
+          disabled={plans.isLoading || plans.isError}
+        >
+          <Plus size={13} /> {t("platformPage.tenant.plan.assign")}
+        </button>
+        {current && (
+          <button
+            type="button"
+            onClick={() => {
+              setNextStatus(current.status);
+              setActionError(null);
+              setEditor("status");
+            }}
+          >
+            <ShieldCheck size={13} />{" "}
+            {t("platformPage.tenant.plan.changeStatus")}
+          </button>
+        )}
+        <button type="button" onClick={openOverride}>
+          <ShieldAlert size={13} /> {t("platformPage.tenant.plan.newOverride")}
+        </button>
         <small>{t("platformPage.tenant.plan.mfaNote")}</small>
       </div>
-      {plans.isError && <div className="pt-inline-error" role="alert">{t("platformPage.tenant.plan.catalogUnavailable")}</div>}
-      {actionError && <div className="pt-inline-error" role="alert">{actionError}</div>}
+      {plans.isError && (
+        <div className="pt-inline-error" role="alert">
+          {t("platformPage.tenant.plan.catalogUnavailable")}
+        </div>
+      )}
+      {actionError && (
+        <div className="pt-inline-error" role="alert">
+          {actionError}
+        </div>
+      )}
 
       {editor === "assign" && (
-        <form className="pt-admin-form" onSubmit={(event) => {
-          event.preventDefault();
-          const chosen = plans.data?.find((item) => item.code === planCode);
-          if (!chosen || !planVersion || periodEnd <= periodStart || (assignStatus === "TRIAL" && trialEnd <= periodStart)) return;
-          if (window.confirm(t("platformPage.tenant.plan.confirmAssign", { plan: chosen.name, code: planCode, version: planVersion, status: assignStatus, tenant: tenantLabel }))) assign.mutate();
-        }}>
-          <AdminFormHead title={t("platformPage.tenant.plan.assign")} onClose={() => setEditor(null)} />
-          <label>{t("platformPage.tenant.plan.planLabel")}<select value={planCode} onChange={(event) => { const code = event.target.value; setPlanCode(code); setPlanVersion(String(plans.data?.find((item) => item.code === code)?.versions[0]?.version ?? "")); }} required>
-            <option value="">{t("platformPage.tenant.plan.select")}</option>
-            {plans.data?.filter((plan) => plan.isActive).map((plan) => <option key={plan.id} value={plan.code}>{plan.name} · {plan.code}</option>)}
-          </select></label>
-          <label>{t("platformPage.tenant.plan.versionLabel")}<select value={planVersion} onChange={(event) => setPlanVersion(event.target.value)} required>
-            <option value="">{t("platformPage.tenant.plan.select")}</option>
-            {plans.data?.find((plan) => plan.code === planCode)?.versions.map((version) => <option key={version.id} value={version.version}>v{version.version} · {formatMoney(version.monthlyPriceCents, version.currency)}</option>)}
-          </select></label>
-          <label>{t("platformPage.tenant.plan.statusLabel")}<select value={assignStatus} onChange={(event) => setAssignStatus(event.target.value as "TRIAL" | "ACTIVE")}><option value="ACTIVE">{t("platformPage.tenant.plan.statusActive")}</option><option value="TRIAL">{t("platformPage.tenant.plan.statusTrial")}</option></select></label>
-          <label>{t("platformPage.tenant.plan.startLabel")}<input type="date" value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} required /></label>
-          <label>{t("platformPage.tenant.plan.periodEndLabel")}<input type="date" value={periodEnd} min={periodStart} onChange={(event) => setPeriodEnd(event.target.value)} required /></label>
-          {assignStatus === "TRIAL" && <label>{t("platformPage.tenant.plan.trialEndLabel")}<input type="date" value={trialEnd} min={periodStart} onChange={(event) => setTrialEnd(event.target.value)} required /></label>}
-          <button className="pt-sensitive" type="submit" disabled={assign.isPending || !planCode || !planVersion}>{assign.isPending ? t("platformPage.tenant.plan.assigning") : t("platformPage.tenant.plan.confirmAssignCta")}</button>
+        <form
+          className="pt-admin-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const chosen = plans.data?.find((item) => item.code === planCode);
+            if (
+              !chosen ||
+              !planVersion ||
+              periodEnd <= periodStart ||
+              (assignStatus === "TRIAL" && trialEnd <= periodStart)
+            )
+              return;
+            if (
+              window.confirm(
+                t("platformPage.tenant.plan.confirmAssign", {
+                  plan: chosen.name,
+                  code: planCode,
+                  version: planVersion,
+                  status: assignStatus,
+                  tenant: tenantLabel,
+                }),
+              )
+            )
+              assign.mutate();
+          }}
+        >
+          <AdminFormHead
+            title={t("platformPage.tenant.plan.assign")}
+            onClose={() => setEditor(null)}
+          />
+          <label>
+            {t("platformPage.tenant.plan.planLabel")}
+            <select
+              value={planCode}
+              onChange={(event) => {
+                const code = event.target.value;
+                setPlanCode(code);
+                setPlanVersion(
+                  String(
+                    plans.data?.find((item) => item.code === code)?.versions[0]
+                      ?.version ?? "",
+                  ),
+                );
+              }}
+              required
+            >
+              <option value="">{t("platformPage.tenant.plan.select")}</option>
+              {plans.data
+                ?.filter((plan) => plan.isActive)
+                .map((plan) => (
+                  <option key={plan.id} value={plan.code}>
+                    {plan.name} · {plan.code}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            {t("platformPage.tenant.plan.versionLabel")}
+            <select
+              value={planVersion}
+              onChange={(event) => setPlanVersion(event.target.value)}
+              required
+            >
+              <option value="">{t("platformPage.tenant.plan.select")}</option>
+              {plans.data
+                ?.find((plan) => plan.code === planCode)
+                ?.versions.map((version) => (
+                  <option key={version.id} value={version.version}>
+                    v{version.version} ·{" "}
+                    {formatPlatformMoney(
+                      version.monthlyPriceCents,
+                      version.currency,
+                      i18n.resolvedLanguage ?? i18n.language,
+                    )}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            {t("platformPage.tenant.plan.statusLabel")}
+            <select
+              value={assignStatus}
+              onChange={(event) =>
+                setAssignStatus(event.target.value as "TRIAL" | "ACTIVE")
+              }
+            >
+              <option value="ACTIVE">
+                {t("platformPage.tenant.plan.statusActive")}
+              </option>
+              <option value="TRIAL">
+                {t("platformPage.tenant.plan.statusTrial")}
+              </option>
+            </select>
+          </label>
+          <label>
+            {t("platformPage.tenant.plan.startLabel")}
+            <input
+              type="date"
+              value={periodStart}
+              onChange={(event) => setPeriodStart(event.target.value)}
+              required
+            />
+          </label>
+          <label>
+            {t("platformPage.tenant.plan.periodEndLabel")}
+            <input
+              type="date"
+              value={periodEnd}
+              min={periodStart}
+              onChange={(event) => setPeriodEnd(event.target.value)}
+              required
+            />
+          </label>
+          {assignStatus === "TRIAL" && (
+            <label>
+              {t("platformPage.tenant.plan.trialEndLabel")}
+              <input
+                type="date"
+                value={trialEnd}
+                min={periodStart}
+                onChange={(event) => setTrialEnd(event.target.value)}
+                required
+              />
+            </label>
+          )}
+          <button
+            className="pt-sensitive"
+            type="submit"
+            disabled={assign.isPending || !planCode || !planVersion}
+          >
+            {assign.isPending
+              ? t("platformPage.tenant.plan.assigning")
+              : t("platformPage.tenant.plan.confirmAssignCta")}
+          </button>
         </form>
       )}
 
       {editor === "status" && current && (
-        <form className="pt-admin-form" onSubmit={(event) => {
-          event.preventDefault();
-          if (window.confirm(t("platformPage.tenant.plan.confirmStatusChange", { plan: current.planCode, tenant: tenantLabel, from: current.status, to: nextStatus }))) updateStatus.mutate();
-        }}>
-          <AdminFormHead title={t("platformPage.tenant.plan.changeStatus")} onClose={() => setEditor(null)} />
-          <label>{t("platformPage.tenant.plan.newStatusLabel")}<select value={nextStatus} onChange={(event) => setNextStatus(event.target.value as typeof nextStatus)}>{allowedStatuses(current.status).map((status) => <option key={status} value={status}>{subscriptionStatus(t, status)}</option>)}</select></label>
-          {nextStatus === "PAST_DUE" && <label>{t("platformPage.tenant.plan.graceEndLabel")}<input type="date" value={graceEnd} min={todayInput()} onChange={(event) => setGraceEnd(event.target.value)} required /></label>}
-          <button className="pt-sensitive" type="submit" disabled={updateStatus.isPending || nextStatus === current.status}>{updateStatus.isPending ? t("platformPage.tenant.plan.updating") : t("platformPage.tenant.plan.confirmChangeCta")}</button>
+        <form
+          className="pt-admin-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (
+              window.confirm(
+                t("platformPage.tenant.plan.confirmStatusChange", {
+                  plan: current.planCode,
+                  tenant: tenantLabel,
+                  from: current.status,
+                  to: nextStatus,
+                }),
+              )
+            )
+              updateStatus.mutate();
+          }}
+        >
+          <AdminFormHead
+            title={t("platformPage.tenant.plan.changeStatus")}
+            onClose={() => setEditor(null)}
+          />
+          <label>
+            {t("platformPage.tenant.plan.newStatusLabel")}
+            <select
+              value={nextStatus}
+              onChange={(event) =>
+                setNextStatus(event.target.value as typeof nextStatus)
+              }
+            >
+              {allowedStatuses(current.status).map((status) => (
+                <option key={status} value={status}>
+                  {subscriptionStatus(t, status)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {nextStatus === "PAST_DUE" && (
+            <label>
+              {t("platformPage.tenant.plan.graceEndLabel")}
+              <input
+                type="date"
+                value={graceEnd}
+                min={todayInput()}
+                onChange={(event) => setGraceEnd(event.target.value)}
+                required
+              />
+            </label>
+          )}
+          <button
+            className="pt-sensitive"
+            type="submit"
+            disabled={updateStatus.isPending || nextStatus === current.status}
+          >
+            {updateStatus.isPending
+              ? t("platformPage.tenant.plan.updating")
+              : t("platformPage.tenant.plan.confirmChangeCta")}
+          </button>
         </form>
       )}
 
       {editor === "override" && (
-        <form className="pt-admin-form" onSubmit={(event) => {
-          event.preventDefault();
-          if ((!overrideLimit.trim() && overrideEnabled === "unchanged") || overrideReason.trim().length < 3) return;
-          const change = [overrideEnabled !== "unchanged" ? `enabled=${overrideEnabled}` : "", overrideLimit.trim() ? `limit=${overrideLimit}` : ""].filter(Boolean).join(", ");
-          if (window.confirm(t("platformPage.tenant.plan.confirmGrantOverride", { capability, change, tenant: tenantLabel, reason: overrideReason.trim() }))) grantOverride.mutate();
-        }}>
-          <AdminFormHead title={t("platformPage.tenant.plan.newOverride")} onClose={() => setEditor(null)} />
-          <label>{t("platformPage.tenant.plan.capabilityLabel")}<input list="pt-capabilities" value={capability} onChange={(event) => setCapability(event.target.value)} pattern="[a-z][a-z0-9_.-]{2,120}" required /><datalist id="pt-capabilities">{subscription.data.entitlements.map((item) => <option key={item.capability} value={item.capability} />)}</datalist></label>
-          <label>{t("platformPage.tenant.plan.availabilityLabel")}<select value={overrideEnabled} onChange={(event) => setOverrideEnabled(event.target.value as typeof overrideEnabled)}><option value="unchanged">{t("platformPage.tenant.plan.unchanged")}</option><option value="true">{t("platformPage.tenant.plan.enable")}</option><option value="false">{t("platformPage.tenant.plan.disable")}</option></select></label>
-          <label>{t("platformPage.tenant.plan.optionalLimitLabel")}<input type="number" min="0" step="1" value={overrideLimit} onChange={(event) => setOverrideLimit(event.target.value)} /></label>
-          <label>{t("platformPage.tenant.plan.optionalExpiryLabel")}<input type="date" min={daysFromNowInput(1)} value={overrideExpiry} onChange={(event) => setOverrideExpiry(event.target.value)} /></label>
-          <label className="is-wide">{t("platformPage.tenant.plan.reasonLabel")}<textarea value={overrideReason} minLength={3} maxLength={500} onChange={(event) => setOverrideReason(event.target.value)} required /></label>
-          <button className="pt-sensitive" type="submit" disabled={grantOverride.isPending || !capability.trim() || overrideReason.trim().length < 3 || (!overrideLimit.trim() && overrideEnabled === "unchanged")}>{grantOverride.isPending ? t("platformPage.tenant.plan.granting") : t("platformPage.tenant.plan.confirmOverrideCta")}</button>
+        <form
+          className="pt-admin-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (
+              (!overrideLimit.trim() && overrideEnabled === "unchanged") ||
+              overrideReason.trim().length < 3
+            )
+              return;
+            const change = [
+              overrideEnabled !== "unchanged"
+                ? `enabled=${overrideEnabled}`
+                : "",
+              overrideLimit.trim() ? `limit=${overrideLimit}` : "",
+            ]
+              .filter(Boolean)
+              .join(", ");
+            if (
+              window.confirm(
+                t("platformPage.tenant.plan.confirmGrantOverride", {
+                  capability,
+                  change,
+                  tenant: tenantLabel,
+                  reason: overrideReason.trim(),
+                }),
+              )
+            )
+              grantOverride.mutate();
+          }}
+        >
+          <AdminFormHead
+            title={t("platformPage.tenant.plan.newOverride")}
+            onClose={() => setEditor(null)}
+          />
+          <label>
+            {t("platformPage.tenant.plan.capabilityLabel")}
+            <input
+              list="pt-capabilities"
+              value={capability}
+              onChange={(event) => setCapability(event.target.value)}
+              pattern="[a-z][a-z0-9_.-]{2,120}"
+              required
+            />
+            <datalist id="pt-capabilities">
+              {subscription.data.entitlements.map((item) => (
+                <option key={item.capability} value={item.capability} />
+              ))}
+            </datalist>
+          </label>
+          <label>
+            {t("platformPage.tenant.plan.availabilityLabel")}
+            <select
+              value={overrideEnabled}
+              onChange={(event) =>
+                setOverrideEnabled(event.target.value as typeof overrideEnabled)
+              }
+            >
+              <option value="unchanged">
+                {t("platformPage.tenant.plan.unchanged")}
+              </option>
+              <option value="true">
+                {t("platformPage.tenant.plan.enable")}
+              </option>
+              <option value="false">
+                {t("platformPage.tenant.plan.disable")}
+              </option>
+            </select>
+          </label>
+          <label>
+            {t("platformPage.tenant.plan.optionalLimitLabel")}
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={overrideLimit}
+              onChange={(event) => setOverrideLimit(event.target.value)}
+            />
+          </label>
+          <label>
+            {t("platformPage.tenant.plan.optionalExpiryLabel")}
+            <input
+              type="date"
+              min={daysFromNowInput(1)}
+              value={overrideExpiry}
+              onChange={(event) => setOverrideExpiry(event.target.value)}
+            />
+          </label>
+          <label className="is-wide">
+            {t("platformPage.tenant.plan.reasonLabel")}
+            <textarea
+              value={overrideReason}
+              minLength={3}
+              maxLength={500}
+              onChange={(event) => setOverrideReason(event.target.value)}
+              required
+            />
+          </label>
+          <button
+            className="pt-sensitive"
+            type="submit"
+            disabled={
+              grantOverride.isPending ||
+              !capability.trim() ||
+              overrideReason.trim().length < 3 ||
+              (!overrideLimit.trim() && overrideEnabled === "unchanged")
+            }
+          >
+            {grantOverride.isPending
+              ? t("platformPage.tenant.plan.granting")
+              : t("platformPage.tenant.plan.confirmOverrideCta")}
+          </button>
         </form>
       )}
       {current ? (
         <div className={`pt-plan-card is-${current.status.toLowerCase()}`}>
-          <div><span>{t("platformPage.tenant.plan.effectivePlan")}</span><strong>{current.planCode}</strong></div>
-          <span className="pt-chip">{subscriptionStatus(t, current.status)}</span>
-          <small>{formatDate(current.periodStart)} — {formatDate(current.periodEnd)}</small>
+          <div>
+            <span>{t("platformPage.tenant.plan.effectivePlan")}</span>
+            <strong>{current.planCode}</strong>
+          </div>
+          <span className="pt-chip">
+            {subscriptionStatus(t, current.status)}
+          </span>
+          <small>
+            {formatPlatformDate(
+              current.periodStart,
+              i18n.resolvedLanguage ?? i18n.language,
+            )}{" "}
+            —{" "}
+            {formatPlatformDate(
+              current.periodEnd,
+              i18n.resolvedLanguage ?? i18n.language,
+            )}
+          </small>
         </div>
       ) : (
-        <div className="pt-empty"><ShieldAlert size={20} /><span><strong>{t("platformPage.tenant.plan.noSubscriptionTitle")}</strong>{t("platformPage.tenant.plan.noSubscriptionBody")}</span></div>
+        <div className="pt-empty">
+          <ShieldAlert size={20} />
+          <span>
+            <strong>{t("platformPage.tenant.plan.noSubscriptionTitle")}</strong>
+            {t("platformPage.tenant.plan.noSubscriptionBody")}
+          </span>
+        </div>
       )}
 
       <div className="pt-usage-grid">
@@ -222,20 +610,63 @@ export function PlatformTenantPlanPanel({ token, tenantId, tenantLabel = tenantI
             key={entitlement.capability}
             entitlement={entitlement}
             consumed={usageFor(entitlement, usage.data.metrics, "consumed")}
-            reserved={usageFor(entitlement, usage.data.metrics, "activeReserved")}
+            reserved={usageFor(
+              entitlement,
+              usage.data.metrics,
+              "activeReserved",
+            )}
           />
         ))}
-        {subscription.data.entitlements.length === 0 && <div className="pt-empty">{t("platformPage.tenant.plan.noCapabilities")}</div>}
+        {subscription.data.entitlements.length === 0 && (
+          <div className="pt-empty">
+            {t("platformPage.tenant.plan.noCapabilities")}
+          </div>
+        )}
       </div>
 
       {subscription.data.overrides.length > 0 && (
         <section className="pt-overrides" aria-labelledby="pt-overrides-title">
-          <h4 id="pt-overrides-title">{t("platformPage.tenant.plan.overridesTitle")}</h4>
-          <ul>{subscription.data.overrides.map((override) => <li key={override.id}><span><strong>{override.capability}</strong>{override.reason} · {override.enabled === null ? t("platformPage.tenant.plan.enabledInherited") : override.enabled ? t("platformPage.tenant.plan.enabled") : t("platformPage.tenant.plan.disabled")}{override.limit === null ? "" : ` · ${t("platformPage.tenant.plan.limit", { value: override.limit })}`}</span><button type="button" onClick={() => window.confirm(t("platformPage.tenant.plan.confirmRevoke", { capability: override.capability, tenant: tenantLabel })) && revokeOverride.mutate(override.id)} disabled={revokeOverride.isPending}><Trash2 size={12} /> {t("platformPage.tenant.plan.revoke")}</button></li>)}</ul>
+          <h4 id="pt-overrides-title">
+            {t("platformPage.tenant.plan.overridesTitle")}
+          </h4>
+          <ul>
+            {subscription.data.overrides.map((override) => (
+              <li key={override.id}>
+                <span>
+                  <strong>{override.capability}</strong>
+                  {override.reason} ·{" "}
+                  {override.enabled === null
+                    ? t("platformPage.tenant.plan.enabledInherited")
+                    : override.enabled
+                      ? t("platformPage.tenant.plan.enabled")
+                      : t("platformPage.tenant.plan.disabled")}
+                  {override.limit === null
+                    ? ""
+                    : ` · ${t("platformPage.tenant.plan.limit", { value: override.limit })}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.confirm(
+                      t("platformPage.tenant.plan.confirmRevoke", {
+                        capability: override.capability,
+                        tenant: tenantLabel,
+                      }),
+                    ) && revokeOverride.mutate(override.id)
+                  }
+                  disabled={revokeOverride.isPending}
+                >
+                  <Trash2 size={12} /> {t("platformPage.tenant.plan.revoke")}
+                </button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
-      <footer className="pt-foot"><Gauge size={13} /> {t("platformPage.tenant.plan.footer")}</footer>
+      <footer className="pt-foot">
+        <Gauge size={13} /> {t("platformPage.tenant.plan.footer")}
+      </footer>
     </section>
   );
 }
@@ -247,61 +678,142 @@ export function PlatformTenantOnboardingPanel({ token, tenantId }: BaseProps) {
     queryFn: () => api.platformTenantOnboarding(token, tenantId),
     staleTime: 30_000,
   });
-  if (query.isLoading) return <PanelState text={t("platformPage.tenant.onboarding.loading")} />;
-  if (query.isError || !query.data) return <PanelError text={t("platformPage.tenant.onboarding.loadError")} onRetry={() => void query.refetch()} />;
+  if (query.isLoading)
+    return <PanelState text={t("platformPage.tenant.onboarding.loading")} />;
+  if (query.isError || !query.data)
+    return (
+      <PanelError
+        text={t("platformPage.tenant.onboarding.loadError")}
+        onRetry={() => void query.refetch()}
+      />
+    );
   return (
     <section className="pt-panel" aria-labelledby="pt-onboarding-title">
-      <PanelHead kicker={t("platformPage.tenant.onboarding.kicker")} title={t("platformPage.tenant.onboarding.title")} id="pt-onboarding-title" onRefresh={() => void query.refetch()} fetching={query.isFetching} />
+      <PanelHead
+        kicker={t("platformPage.tenant.onboarding.kicker")}
+        title={t("platformPage.tenant.onboarding.title")}
+        id="pt-onboarding-title"
+        onRefresh={() => void query.refetch()}
+        fetching={query.isFetching}
+      />
       {query.data.length === 0 ? (
-        <div className="pt-empty"><ListChecks size={20} /><span><strong>{t("platformPage.tenant.onboarding.emptyTitle")}</strong>{t("platformPage.tenant.onboarding.emptyBody")}</span></div>
+        <div className="pt-empty">
+          <ListChecks size={20} />
+          <span>
+            <strong>{t("platformPage.tenant.onboarding.emptyTitle")}</strong>
+            {t("platformPage.tenant.onboarding.emptyBody")}
+          </span>
+        </div>
       ) : (
         <ol className="pt-run-list">
-          {query.data.map((run) => <OnboardingRunCard key={run.id} run={run} />)}
+          {query.data.map((run) => (
+            <OnboardingRunCard key={run.id} run={run} />
+          ))}
         </ol>
       )}
     </section>
   );
 }
 
-export function PlatformTenantIntegrationPanel({ token, tenantId, detailed = false }: BaseProps & { detailed?: boolean }) {
+export function PlatformTenantIntegrationPanel({
+  token,
+  tenantId,
+  detailed = false,
+}: BaseProps & { detailed?: boolean }) {
   const { t } = useTranslation();
   const query = useQuery({
     queryKey: ["platform-tenant", tenantId, "integrations", "data-health"],
     queryFn: () => api.platformTenantIntegrationDataHealth(token, tenantId),
     staleTime: 20_000,
   });
-  if (query.isLoading) return <PanelState text={t("platformPage.tenant.integrations.loading")} />;
-  if (query.isError || !query.data) return <PanelError text={t("platformPage.tenant.integrations.loadError")} onRetry={() => void query.refetch()} />;
+  if (query.isLoading)
+    return <PanelState text={t("platformPage.tenant.integrations.loading")} />;
+  if (query.isError || !query.data)
+    return (
+      <PanelError
+        text={t("platformPage.tenant.integrations.loadError")}
+        onRetry={() => void query.refetch()}
+      />
+    );
   const data = query.data;
   return (
     <section className="pt-panel" aria-labelledby="pt-integrations-title">
       <PanelHead
-        kicker={detailed ? t("platformPage.tenant.integrations.kickerQuality") : t("platformPage.tenant.integrations.kickerGateway")}
-        title={detailed ? t("platformPage.tenant.integrations.titleDetailed") : t("platformPage.tenant.integrations.title")}
+        kicker={
+          detailed
+            ? t("platformPage.tenant.integrations.kickerQuality")
+            : t("platformPage.tenant.integrations.kickerGateway")
+        }
+        title={
+          detailed
+            ? t("platformPage.tenant.integrations.titleDetailed")
+            : t("platformPage.tenant.integrations.title")
+        }
         id="pt-integrations-title"
         onRefresh={() => void query.refetch()}
         fetching={query.isFetching}
       />
-      <div className="pt-health-kpis" aria-label={t("platformPage.tenant.integrations.summaryAria")}>
-        <Metric icon={Building2} label={t("platformPage.tenant.integrations.metricBranches")} value={data.totals.branches} />
-        <Metric icon={Link2} label={t("platformPage.tenant.integrations.metricConnections")} value={data.totals.connections} />
-        <Metric icon={AlertTriangle} label={t("platformPage.tenant.integrations.metricOpenIssues")} value={data.totals.openIssues} warning={data.totals.openIssues > 0} />
+      <div
+        className="pt-health-kpis"
+        aria-label={t("platformPage.tenant.integrations.summaryAria")}
+      >
+        <Metric
+          icon={Building2}
+          label={t("platformPage.tenant.integrations.metricBranches")}
+          value={data.totals.branches}
+        />
+        <Metric
+          icon={Link2}
+          label={t("platformPage.tenant.integrations.metricConnections")}
+          value={data.totals.connections}
+        />
+        <Metric
+          icon={AlertTriangle}
+          label={t("platformPage.tenant.integrations.metricOpenIssues")}
+          value={data.totals.openIssues}
+          warning={data.totals.openIssues > 0}
+        />
       </div>
       {data.branches.length === 0 ? (
-        <div className="pt-empty"><Database size={20} /><span><strong>{t("platformPage.tenant.integrations.emptyTitle")}</strong>{t("platformPage.tenant.integrations.emptyBody")}</span></div>
+        <div className="pt-empty">
+          <Database size={20} />
+          <span>
+            <strong>{t("platformPage.tenant.integrations.emptyTitle")}</strong>
+            {t("platformPage.tenant.integrations.emptyBody")}
+          </span>
+        </div>
       ) : (
         <div className="pt-branch-list">
           {data.branches.map((branch) => (
             <article key={branch.branchId}>
-              <header><strong>{t("platformPage.tenant.integrations.branch", { id: branch.branchId })}</strong><span>{t("platformPage.tenant.integrations.connections", { count: branch.connections.length })}</span></header>
+              <header>
+                <strong>
+                  {t("platformPage.tenant.integrations.branch", {
+                    id: branch.branchId,
+                  })}
+                </strong>
+                <span>
+                  {t("platformPage.tenant.integrations.connections", {
+                    count: branch.connections.length,
+                  })}
+                </span>
+              </header>
               <div>
-                {branch.connections.map((connection) => <ConnectionHealth key={connection.publicId} connection={connection} detailed={detailed} />)}
+                {branch.connections.map((connection) => (
+                  <ConnectionHealth
+                    key={connection.publicId}
+                    connection={connection}
+                    detailed={detailed}
+                  />
+                ))}
               </div>
             </article>
           ))}
         </div>
       )}
-      <footer className="pt-foot"><Database size={13} /> {t("platformPage.tenant.integrations.footer")}</footer>
+      <footer className="pt-foot">
+        <Database size={13} /> {t("platformPage.tenant.integrations.footer")}
+      </footer>
     </section>
   );
 }
@@ -312,109 +824,309 @@ export function PlatformTenantImpactPanel() {
     <section className="pt-panel" aria-labelledby="pt-impact-title">
       <div className="pt-impact-lock">
         <BarChart3 size={30} aria-hidden="true" />
-        <span className="cc-kicker">{t("platformPage.tenant.impact.kicker")}</span>
+        <span className="cc-kicker">
+          {t("platformPage.tenant.impact.kicker")}
+        </span>
         <h3 id="pt-impact-title">{t("platformPage.tenant.impact.title")}</h3>
         <p>{t("platformPage.tenant.impact.body")}</p>
-        <div><ShieldAlert size={15} /> {t("platformPage.tenant.impact.note")}</div>
+        <div>
+          <ShieldAlert size={15} /> {t("platformPage.tenant.impact.note")}
+        </div>
       </div>
     </section>
   );
 }
 
-function PanelHead({ kicker, title, id, onRefresh, fetching }: { kicker: string; title: string; id: string; onRefresh: () => void; fetching: boolean }) {
+function PanelHead({
+  kicker,
+  title,
+  id,
+  onRefresh,
+  fetching,
+}: {
+  kicker: string;
+  title: string;
+  id: string;
+  onRefresh: () => void;
+  fetching: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <header className="pt-panel-head">
-      <div><span className="cc-kicker">{kicker}</span><h3 id={id}>{title}</h3></div>
-      <button type="button" onClick={onRefresh} disabled={fetching}><RefreshCcw size={13} /> {fetching ? t("platformPage.common.refreshing") : t("platformPage.common.refresh")}</button>
+      <div>
+        <span className="cc-kicker">{kicker}</span>
+        <h3 id={id}>{title}</h3>
+      </div>
+      <button type="button" onClick={onRefresh} disabled={fetching}>
+        <RefreshCcw size={13} />{" "}
+        {fetching
+          ? t("platformPage.common.refreshing")
+          : t("platformPage.common.refresh")}
+      </button>
     </header>
   );
 }
 
-function PanelState({ text }: { text: string }) { return <div className="pt-state" role="status">{text}</div>; }
+function PanelState({ text }: { text: string }) {
+  return (
+    <div className="pt-state" role="status">
+      {text}
+    </div>
+  );
+}
 function PanelError({ text, onRetry }: { text: string; onRetry: () => void }) {
   const { t } = useTranslation();
-  return <div className="pt-state is-error" role="alert"><AlertTriangle size={19} /><strong>{text}</strong><button type="button" onClick={onRetry}>{t("platformPage.common.retry")}</button></div>;
+  return (
+    <div className="pt-state is-error" role="alert">
+      <AlertTriangle size={19} />
+      <strong>{text}</strong>
+      <button type="button" onClick={onRetry}>
+        {t("platformPage.common.retry")}
+      </button>
+    </div>
+  );
 }
 
-function AdminFormHead({ title, onClose }: { title: string; onClose: () => void }) {
+function AdminFormHead({
+  title,
+  onClose,
+}: {
+  title: string;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
-  return <header><strong>{title}</strong><button type="button" onClick={onClose} aria-label={t("platformPage.tenant.closeForm", { title })}><X size={14} /></button></header>;
+  return (
+    <header>
+      <strong>{title}</strong>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={t("platformPage.tenant.closeForm", { title })}
+      >
+        <X size={14} />
+      </button>
+    </header>
+  );
 }
 
-function Metric({ icon: Icon, label, value, warning = false }: { icon: typeof Link2; label: string; value: number; warning?: boolean }) {
-  return <article className={warning ? "is-warning" : ""}><Icon size={17} /><span>{label}<strong>{value}</strong></span></article>;
+function Metric({
+  icon: Icon,
+  label,
+  value,
+  warning = false,
+}: {
+  icon: typeof Link2;
+  label: string;
+  value: number;
+  warning?: boolean;
+}) {
+  return (
+    <article className={warning ? "is-warning" : ""}>
+      <Icon size={17} />
+      <span>
+        {label}
+        <strong>{value}</strong>
+      </span>
+    </article>
+  );
 }
 
 function OnboardingRunCard({ run }: { run: OnboardingRun }) {
-  const { t } = useTranslation();
-  const complete = run.steps.filter((step) => step.status === "COMPLETED").length;
-  const percent = run.steps.length ? Math.round((complete / run.steps.length) * 100) : 0;
+  const { t, i18n } = useTranslation();
+  const complete = run.steps.filter(
+    (step) => step.status === "COMPLETED",
+  ).length;
+  const percent = run.steps.length
+    ? Math.round((complete / run.steps.length) * 100)
+    : 0;
   return (
     <li>
-      <div className="pt-run-icon">{run.status === "COMPLETED" ? <CheckCircle2 size={18} /> : <CircleDot size={18} />}</div>
-      <div><strong>{run.branchId ? t("platformPage.tenant.onboarding.branchScope", { id: run.branchId }) : t("platformPage.tenant.onboarding.tenantScope")}</strong><span>{runStatus(t, run.status)} · {t("platformPage.tenant.onboarding.stepsCount", { complete, total: run.steps.length })}</span></div>
-      <div className="pt-mini-progress" role="progressbar" aria-label={t("platformPage.tenant.onboarding.progressAria")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${percent}%` }} /></div>
-      <time>{formatDate(run.updatedAt)}</time>
+      <div className="pt-run-icon">
+        {run.status === "COMPLETED" ? (
+          <CheckCircle2 size={18} />
+        ) : (
+          <CircleDot size={18} />
+        )}
+      </div>
+      <div>
+        <strong>
+          {run.branchId
+            ? t("platformPage.tenant.onboarding.branchScope", {
+                id: run.branchId,
+              })
+            : t("platformPage.tenant.onboarding.tenantScope")}
+        </strong>
+        <span>
+          {runStatus(t, run.status)} ·{" "}
+          {t("platformPage.tenant.onboarding.stepsCount", {
+            complete,
+            total: run.steps.length,
+          })}
+        </span>
+      </div>
+      <div
+        className="pt-mini-progress"
+        role="progressbar"
+        aria-label={t("platformPage.tenant.onboarding.progressAria")}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+      >
+        <span style={{ width: `${percent}%` }} />
+      </div>
+      <time>
+        {formatPlatformDate(
+          run.updatedAt,
+          i18n.resolvedLanguage ?? i18n.language,
+        )}
+      </time>
     </li>
   );
 }
 
-function ConnectionHealth({ connection, detailed }: { connection: IntegrationDataHealth; detailed: boolean }) {
-  const { t } = useTranslation();
-  const stale = !connection.lastSuccessfulSyncAt || Date.now() - new Date(connection.lastSuccessfulSyncAt).getTime() > 86_400_000;
+function ConnectionHealth({
+  connection,
+  detailed,
+}: {
+  connection: IntegrationDataHealth;
+  detailed: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const stale =
+    !connection.lastSuccessfulSyncAt ||
+    Date.now() - new Date(connection.lastSuccessfulSyncAt).getTime() >
+      86_400_000;
   return (
     <div className={`pt-connection is-${connection.status.toLowerCase()}`}>
       <span className="pt-connection-dot" />
-      <div><strong>{connection.displayName}</strong><small>{connection.provider} · {connection.status}</small></div>
+      <div>
+        <strong>{connection.displayName}</strong>
+        <small>
+          {connection.provider} · {connection.status}
+        </small>
+      </div>
       <dl>
-        <div><dt>{t("platformPage.tenant.integrations.records")}</dt><dd>{connection.records}</dd></div>
-        <div><dt>{t("platformPage.tenant.integrations.openIssues")}</dt><dd>{connection.openIssues}</dd></div>
-        {detailed && <div><dt>{t("platformPage.tenant.integrations.lastSync")}</dt><dd>{connection.lastSuccessfulSyncAt ? formatDateTime(connection.lastSuccessfulSyncAt) : t("platformPage.tenant.integrations.never")}</dd></div>}
-        {detailed && <div><dt>{t("platformPage.tenant.integrations.readLabel")}</dt><dd>{stale ? t("platformPage.tenant.integrations.stale") : t("platformPage.tenant.integrations.fresh")}</dd></div>}
+        <div>
+          <dt>{t("platformPage.tenant.integrations.records")}</dt>
+          <dd>{connection.records}</dd>
+        </div>
+        <div>
+          <dt>{t("platformPage.tenant.integrations.openIssues")}</dt>
+          <dd>{connection.openIssues}</dd>
+        </div>
+        {detailed && (
+          <div>
+            <dt>{t("platformPage.tenant.integrations.lastSync")}</dt>
+            <dd>
+              {connection.lastSuccessfulSyncAt
+                ? formatPlatformDateTime(
+                    connection.lastSuccessfulSyncAt,
+                    i18n.resolvedLanguage ?? i18n.language,
+                  )
+                : t("platformPage.tenant.integrations.never")}
+            </dd>
+          </div>
+        )}
+        {detailed && (
+          <div>
+            <dt>{t("platformPage.tenant.integrations.readLabel")}</dt>
+            <dd>
+              {stale
+                ? t("platformPage.tenant.integrations.stale")
+                : t("platformPage.tenant.integrations.fresh")}
+            </dd>
+          </div>
+        )}
       </dl>
     </div>
   );
 }
 
-function usageFor(entitlement: CommercialEntitlement, metrics: Array<{ metric: string; consumed: number; activeReserved: number }>, field: "consumed" | "activeReserved") {
-  const metric = metrics.find((item) => item.metric === entitlement.capability)
-    ?? metrics.find((item) => item.metric === entitlement.capability.replace(/\.monthly$/, ""));
+function usageFor(
+  entitlement: CommercialEntitlement,
+  metrics: Array<{ metric: string; consumed: number; activeReserved: number }>,
+  field: "consumed" | "activeReserved",
+) {
+  const metric =
+    metrics.find((item) => item.metric === entitlement.capability) ??
+    metrics.find(
+      (item) =>
+        item.metric === entitlement.capability.replace(/\.monthly$/, ""),
+    );
   return metric?.[field] ?? 0;
 }
 function subscriptionStatus(t: Translator, value: string) {
-  const key = ({
-    TRIAL: "platformPage.tenant.subscriptionStatus.trial",
-    ACTIVE: "platformPage.tenant.subscriptionStatus.active",
-    PAST_DUE: "platformPage.tenant.subscriptionStatus.pastDue",
-    SUSPENDED: "platformPage.tenant.subscriptionStatus.suspended",
-    CANCELLED: "platformPage.tenant.subscriptionStatus.cancelled",
-  } as Record<string, string>)[value];
+  const key = (
+    {
+      TRIAL: "platformPage.tenant.subscriptionStatus.trial",
+      ACTIVE: "platformPage.tenant.subscriptionStatus.active",
+      PAST_DUE: "platformPage.tenant.subscriptionStatus.pastDue",
+      SUSPENDED: "platformPage.tenant.subscriptionStatus.suspended",
+      CANCELLED: "platformPage.tenant.subscriptionStatus.cancelled",
+    } as Record<string, string>
+  )[value];
   return key ? t(key) : value;
 }
-function allowedStatuses(value: string): Array<"TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED"> {
-  return ({
-    TRIAL: ["TRIAL", "ACTIVE", "SUSPENDED", "CANCELLED"],
-    ACTIVE: ["ACTIVE", "PAST_DUE", "SUSPENDED", "CANCELLED"],
-    PAST_DUE: ["PAST_DUE", "ACTIVE", "SUSPENDED", "CANCELLED"],
-    SUSPENDED: ["SUSPENDED", "ACTIVE", "CANCELLED"],
-    CANCELLED: ["CANCELLED"],
-  } as Record<string, Array<"TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED">>)[value] ?? ["CANCELLED"];
+function allowedStatuses(
+  value: string,
+): Array<"TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED"> {
+  return (
+    (
+      {
+        TRIAL: ["TRIAL", "ACTIVE", "SUSPENDED", "CANCELLED"],
+        ACTIVE: ["ACTIVE", "PAST_DUE", "SUSPENDED", "CANCELLED"],
+        PAST_DUE: ["PAST_DUE", "ACTIVE", "SUSPENDED", "CANCELLED"],
+        SUSPENDED: ["SUSPENDED", "ACTIVE", "CANCELLED"],
+        CANCELLED: ["CANCELLED"],
+      } as Record<
+        string,
+        Array<"TRIAL" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELLED">
+      >
+    )[value] ?? ["CANCELLED"]
+  );
 }
-function todayInput() { return new Date().toISOString().slice(0, 10); }
-function daysFromNowInput(days: number) { const value = new Date(); value.setUTCDate(value.getUTCDate() + days); return value.toISOString().slice(0, 10); }
-function inputDateIso(value: string) { return new Date(`${value}T00:00:00.000Z`).toISOString(); }
-function operationKey(scope: string) { return `platform-ui:${scope}:${globalThis.crypto.randomUUID()}`; }
-function formatMoney(cents: number, currency: string) { return new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(cents / 100); }
+function todayInput() {
+  return new Date().toISOString().slice(0, 10);
+}
+function daysFromNowInput(days: number) {
+  const value = new Date();
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+function inputDateIso(value: string) {
+  return new Date(`${value}T00:00:00.000Z`).toISOString();
+}
+function operationKey(scope: string) {
+  return `platform-ui:${scope}:${globalThis.crypto.randomUUID()}`;
+}
+function formatPlatformMoney(cents: number, currency: string, locale: string) {
+  return formatCanonicalMoney(cents, { locale, currency });
+}
 function runStatus(t: Translator, value: OnboardingRun["status"]) {
-  return t(({
-    NOT_STARTED: "platformPage.tenant.runStatus.notStarted",
-    IN_PROGRESS: "platformPage.tenant.runStatus.inProgress",
-    BLOCKED: "platformPage.tenant.runStatus.blocked",
-    READY: "platformPage.tenant.runStatus.ready",
-    COMPLETED: "platformPage.tenant.runStatus.completed",
-    CANCELLED: "platformPage.tenant.runStatus.cancelled",
-  } as const)[value]);
+  return t(
+    (
+      {
+        NOT_STARTED: "platformPage.tenant.runStatus.notStarted",
+        IN_PROGRESS: "platformPage.tenant.runStatus.inProgress",
+        BLOCKED: "platformPage.tenant.runStatus.blocked",
+        READY: "platformPage.tenant.runStatus.ready",
+        COMPLETED: "platformPage.tenant.runStatus.completed",
+        CANCELLED: "platformPage.tenant.runStatus.cancelled",
+      } as const
+    )[value],
+  );
 }
-function formatDate(value: string) { return new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(new Date(value)); }
-function formatDateTime(value: string) { return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value)); }
+function formatPlatformDate(value: string, locale: string) {
+  return formatCanonicalDateTime(
+    parseExplicitInstant(value),
+    { locale, timeZone: "UTC" },
+    { dateStyle: "medium" },
+  );
+}
+function formatPlatformDateTime(value: string, locale: string) {
+  return formatCanonicalDateTime(
+    parseExplicitInstant(value),
+    { locale, timeZone: "UTC" },
+    { dateStyle: "short", timeStyle: "short", timeZoneName: "short" },
+  );
+}

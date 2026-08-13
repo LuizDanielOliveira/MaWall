@@ -1,5 +1,9 @@
 import { ApiError, type CashMovementType, type PaymentMethod } from "../../lib/api";
-import { formatDateTime } from "../../ui/formatters";
+import {
+  formatCurrency,
+  formatDateTime,
+  parseMoneyInput,
+} from "../../ui/formatters";
 
 export { formatCurrency as formatCashMoney } from "../../ui/formatters";
 
@@ -39,17 +43,12 @@ export function cashMovementLabel(t: Translator, type: CashMovementType) {
 }
 
 export function cashMoneyInput(valueCents = 0) {
-  return (valueCents / 100).toFixed(2).replace(".", ",");
+  return formatCurrency(valueCents);
 }
 
-export function parseCashMoney(value: string) {
-  const normalized = value
-    .trim()
-    .replace(/\s/g, "")
-    .replace(/\./g, "")
-    .replace(",", ".");
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) : -1;
+export function parseCashMoney(value: string): number | null {
+  const parsed = parseMoneyInput(value);
+  return parsed.ok ? parsed.cents : null;
 }
 
 export function formatCashDate(t: Translator, value?: string | null) {

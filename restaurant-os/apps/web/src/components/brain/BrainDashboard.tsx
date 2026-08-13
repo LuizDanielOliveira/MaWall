@@ -69,14 +69,13 @@ import {
   type StockForecast,
 } from "../../lib/api";
 import { usePermissions } from "../../auth/permissions";
-import { formatCurrency } from "../../ui/formatters";
 import {
-  Badge,
-  Button,
-  EmptyState,
-  Modal,
-  Toggle,
-} from "../../ui/components";
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatTimeWithSeconds,
+} from "../../ui/formatters";
+import { Badge, Button, EmptyState, Modal, Toggle } from "../../ui/components";
 import { Benchmark } from "./Benchmark";
 import { DailySummary } from "./DailySummary";
 import { Discoveries } from "./Discoveries";
@@ -96,12 +95,7 @@ import {
 import "./sinapse-command-center.css";
 
 export type SinapseTab =
-  | "now"
-  | "forecast"
-  | "memory"
-  | "autonomy"
-  | "health"
-  | "audit";
+  "now" | "forecast" | "memory" | "autonomy" | "health" | "audit";
 
 type ModalKey =
   | "council"
@@ -159,6 +153,7 @@ type BrainDashboardProps = {
   onActiveTabChange: (tab: SinapseTab) => void;
   token: string | null;
   realtimeActive: boolean;
+  canViewBranch: boolean;
   brain: BrainState | null;
   briefing: AssistantBriefing | null;
   learning: AssistantLearning | null;
@@ -183,13 +178,15 @@ type BrainDashboardProps = {
   hypotheses: HypothesisSet | null;
   initiative: InitiativeState | null;
   initiativeBusy: boolean;
-  onInitiativeConfig: (patch: Partial<InitiativeState["config"]>) => void;
+  canManageInitiative: boolean;
+  onInitiativeConfig?: (patch: Partial<InitiativeState["config"]>) => void;
   learningArms: LearningArm[];
   observedAssociationArms: ObservedAssociationArm[];
   economics: EconomicsImpact | null;
   autonomy: AutonomyLadder | null;
   onOpenTable?: (tableId: string) => void;
   autopilot: AutopilotGovernance | null;
+  canManageAutopilot: boolean;
   autopilotBusy: boolean;
   autopilotError: string | null;
   onToggleAutopilot: (actionKey: string, enabled: boolean) => void;
@@ -253,11 +250,7 @@ function validTime(value?: string | null): number {
 
 function formatMoment(value?: string | null): string {
   if (!value || validTime(value) === 0) return "—";
-  return new Date(value).toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+  return formatTimeWithSeconds(value);
 }
 
 function formatRelative(value?: string | null): string {
@@ -266,12 +259,7 @@ function formatRelative(value?: string | null): string {
   const elapsed = Math.max(0, Date.now() - timestamp);
   if (elapsed < 60_000) return "agora";
   if (elapsed < 3_600_000) return `há ${Math.floor(elapsed / 60_000)} min`;
-  return new Date(timestamp).toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatDateTime(timestamp);
 }
 
 function RelativeTime({ value }: { value?: string | null }) {
@@ -303,6 +291,7 @@ export function BrainDashboard(props: BrainDashboardProps) {
     onActiveTabChange,
     token,
     realtimeActive,
+    canViewBranch,
     brain,
     briefing,
     learning,
@@ -326,6 +315,7 @@ export function BrainDashboard(props: BrainDashboardProps) {
     hypotheses,
     initiative,
     initiativeBusy,
+    canManageInitiative,
     onInitiativeConfig,
     learningArms,
     observedAssociationArms,
@@ -333,6 +323,7 @@ export function BrainDashboard(props: BrainDashboardProps) {
     autonomy,
     onOpenTable,
     autopilot,
+    canManageAutopilot,
     autopilotBusy,
     autopilotError,
     onToggleAutopilot,
@@ -355,11 +346,10 @@ export function BrainDashboard(props: BrainDashboardProps) {
   const setActiveTab = onActiveTabChange;
   const [activeModal, setActiveModal] = useState<ModalKey | null>(null);
   const [showAllAgents, setShowAllAgents] = useState(false);
-
   const branchQuery = useQuery({
     queryKey: ["branch", "current"],
     queryFn: () => api.branchesCurrent(token as string),
-    enabled: Boolean(token),
+    enabled: Boolean(token && canViewBranch),
     staleTime: 5 * 60_000,
   });
   const laborQuery = useQuery({
@@ -525,17 +515,13 @@ export function BrainDashboard(props: BrainDashboardProps) {
         source:
           briefing?.source === "llm"
             ? t("brain.sinapse.source.llm", "Motor de linguagem")
-            : t(
-                "brain.sinapse.source.deterministic",
-                "Regras determinísticas",
-              ),
+            : t("brain.sinapse.source.deterministic", "Regras determinísticas"),
         refs: recommendation.evidenceRefs,
         actionable: index === 0 && !givenVerdict,
       });
     }
     for (const action of pendingActions) {
-      const permission =
-        ACTION_PERMISSION[action.actionKey] ?? "report.view";
+      const permission = ACTION_PERMISSION[action.actionKey] ?? "report.view";
       events.push({
         id: `action:${action.id}`,
         at: action.createdAt,
@@ -621,8 +607,7 @@ export function BrainDashboard(props: BrainDashboardProps) {
 
   const attentionItems = useMemo<AttentionItem[]>(() => {
     const items: AttentionItem[] = pendingActions.map((action) => {
-      const permission =
-        ACTION_PERMISSION[action.actionKey] ?? "report.view";
+      const permission = ACTION_PERMISSION[action.actionKey] ?? "report.view";
       return {
         id: `action:${action.id}`,
         tone: "warning",
@@ -790,14 +775,11 @@ export function BrainDashboard(props: BrainDashboardProps) {
                   t("brain.sinapse.engine.fallback", "Fallback determinístico"))
                 : briefing?.source === "llm"
                   ? t("brain.sinapse.engine.connected", "LLM conectado")
-                  : t(
-                      "brain.sinapse.engine.observing",
-                      "Motor em observação",
-                    )}
+                  : t("brain.sinapse.engine.observing", "Motor em observação")}
             </span>
             <span>
               <Database size={13} aria-hidden="true" />
-              {branchQuery.data?.name ??
+              {(canViewBranch ? branchQuery.data?.name : null) ??
                 t("brain.sinapse.branchFallback", "Unidade atual")}
             </span>
           </div>
@@ -823,10 +805,7 @@ export function BrainDashboard(props: BrainDashboardProps) {
           </Button>
           <details className="syn-more">
             <summary
-              aria-label={t(
-                "brain.sinapse.more",
-                "Mais áreas da inteligência",
-              )}
+              aria-label={t("brain.sinapse.more", "Mais áreas da inteligência")}
             >
               <MoreHorizontal size={18} aria-hidden="true" />
             </summary>
@@ -885,10 +864,7 @@ export function BrainDashboard(props: BrainDashboardProps) {
               )}
               <MenuAction
                 icon={<FileClock size={15} />}
-                label={t(
-                  "brain.sinapse.menu.audit",
-                  "Histórico e auditoria",
-                )}
+                label={t("brain.sinapse.menu.audit", "Histórico e auditoria")}
                 onClick={() => setActiveTab("audit")}
               />
               {menu && (
@@ -908,7 +884,10 @@ export function BrainDashboard(props: BrainDashboardProps) {
               {benchmark && benchmark.branches > 1 && (
                 <MenuAction
                   icon={<BarChart3 size={15} />}
-                  label={t("brain.sinapse.menu.benchmark", "Benchmark de unidades")}
+                  label={t(
+                    "brain.sinapse.menu.benchmark",
+                    "Benchmark de unidades",
+                  )}
                   onClick={() => setActiveModal("benchmark")}
                 />
               )}
@@ -971,10 +950,7 @@ export function BrainDashboard(props: BrainDashboardProps) {
       {indicators.length > 0 ? (
         <section
           className="syn-metrics"
-          aria-label={t(
-            "brain.sinapse.metricsAria",
-            "Indicadores da Sinapse",
-          )}
+          aria-label={t("brain.sinapse.metricsAria", "Indicadores da Sinapse")}
         >
           {indicators.map((indicator) => (
             <article key={indicator.id}>
@@ -1199,6 +1175,7 @@ export function BrainDashboard(props: BrainDashboardProps) {
           <AutonomyPanel
             autonomy={autonomy}
             autopilot={autopilot}
+            canManageAutopilot={canManageAutopilot}
             autopilotBusy={autopilotBusy}
             autopilotError={autopilotError}
             can={can}
@@ -1347,10 +1324,7 @@ export function BrainDashboard(props: BrainDashboardProps) {
       )}
       {activeModal === "metacognition" && metacognition && (
         <Modal
-          title={t(
-            "brain.sinapse.menu.confidence",
-            "Confiança e limites",
-          )}
+          title={t("brain.sinapse.menu.confidence", "Confiança e limites")}
           subtitle={t(
             "brain.sinapse.health.detailsSubtitle",
             "O que a Sinapse sabe, o que não sabe e por quê.",
@@ -1375,10 +1349,7 @@ export function BrainDashboard(props: BrainDashboardProps) {
       )}
       {activeModal === "initiative" && initiative && (
         <Modal
-          title={t(
-            "brain.sinapse.menu.autonomyAlerts",
-            "Autonomia e alertas",
-          )}
+          title={t("brain.sinapse.menu.autonomyAlerts", "Autonomia e alertas")}
           subtitle={t(
             "brain.sinapse.autonomy.alertsSubtitle",
             "Limites, horários e critérios para a Sinapse interromper uma pessoa.",
@@ -1390,6 +1361,7 @@ export function BrainDashboard(props: BrainDashboardProps) {
           <Initiative
             data={initiative}
             busy={initiativeBusy}
+            canManage={canManageInitiative}
             onConfig={onInitiativeConfig}
           />
         </Modal>
@@ -1691,10 +1663,7 @@ function NowPanel({
                     >
                       {item.allowed
                         ? t("brain.sinapse.approve", "Aprovar")
-                        : t(
-                            "brain.sinapse.blocked",
-                            "Bloqueada por permissão",
-                          )}
+                        : t("brain.sinapse.blocked", "Bloqueada por permissão")}
                     </Button>
                   )}
                   {item.kind === "briefing" && (
@@ -1707,11 +1676,7 @@ function NowPanel({
                       {t("brain.sinapse.approve", "Aprovar")}
                     </Button>
                   )}
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={onAdjust}
-                  >
+                  <Button variant="secondary" size="sm" onClick={onAdjust}>
                     {t("brain.sinapse.adjust", "Ajustar")}
                   </Button>
                   {item.kind === "action" && item.actionId && (
@@ -1812,7 +1777,10 @@ function ForecastPanel({
               <small>{t("brain.sinapse.forecast.horizon", "Horizonte")}</small>
               <strong>
                 {forecast.fillsInMin == null
-                  ? t("brain.sinapse.forecast.noPressure", "Sem pressão prevista")
+                  ? t(
+                      "brain.sinapse.forecast.noPressure",
+                      "Sem pressão prevista",
+                    )
                   : t("brain.sinapse.forecast.pressureIn", {
                       defaultValue: "{{minutes}} min",
                       minutes: forecast.fillsInMin,
@@ -1824,7 +1792,9 @@ function ForecastPanel({
               </span>
             </article>
             <article>
-              <small>{t("brain.sinapse.forecast.sample", "Base histórica")}</small>
+              <small>
+                {t("brain.sinapse.forecast.sample", "Base histórica")}
+              </small>
               <strong>{profile?.sessionsSampled ?? "—"}</strong>
               <span>
                 {profile
@@ -1839,7 +1809,9 @@ function ForecastPanel({
               </span>
             </article>
             <article>
-              <small>{t("brain.sinapse.forecast.updated", "Atualização")}</small>
+              <small>
+                {t("brain.sinapse.forecast.updated", "Atualização")}
+              </small>
               <strong>{formatMoment(forecast.generatedAt)}</strong>
               <span>
                 {forecast.accuracy?.samples
@@ -1920,7 +1892,9 @@ function ForecastPanel({
           <button type="button" onClick={onOpenStock}>
             <Boxes size={16} />
             <span>
-              <strong>{t("brain.sinapse.menu.stock", "Risco de estoque")}</strong>
+              <strong>
+                {t("brain.sinapse.menu.stock", "Risco de estoque")}
+              </strong>
               <small>
                 {t("brain.sinapse.forecast.stockRisk", {
                   defaultValue: "{{count}} itens em risco",
@@ -1996,22 +1970,30 @@ function MemoryPanel({
         <article>
           <Database size={16} />
           <strong>{learning?.memorySize ?? episodes.length}</strong>
-          <span>{t("brain.sinapse.memory.episodes", "episódios registrados")}</span>
+          <span>
+            {t("brain.sinapse.memory.episodes", "episódios registrados")}
+          </span>
         </article>
         <article>
           <History size={16} />
           <strong>{recall.length}</strong>
-          <span>{t("brain.sinapse.memory.recalled", "casos recuperados agora")}</span>
+          <span>
+            {t("brain.sinapse.memory.recalled", "casos recuperados agora")}
+          </span>
         </article>
         <article>
           <Check size={16} />
           <strong>{economics?.resolved ?? 0}</strong>
-          <span>{t("brain.sinapse.memory.confirmed", "resultados confirmados")}</span>
+          <span>
+            {t("brain.sinapse.memory.confirmed", "resultados confirmados")}
+          </span>
         </article>
       </div>
       <div className="syn-memory-grid">
         <div>
-          <h3>{t("brain.sinapse.memory.recalledTitle", "Contexto recuperado")}</h3>
+          <h3>
+            {t("brain.sinapse.memory.recalledTitle", "Contexto recuperado")}
+          </h3>
           {recall.length > 0 ? (
             recall.slice(0, 4).map(({ episode, similarity }) => (
               <article key={episode.id}>
@@ -2020,7 +2002,7 @@ function MemoryPanel({
                   <strong>{episode.trigger}</strong>
                   <p>{episode.context.note}</p>
                   <small>
-                    {new Date(episode.at).toLocaleDateString("pt-BR")} ·{" "}
+                    {formatDate(episode.at)} ·{" "}
                     {episode.context.evidenceRefs.length} evidências
                   </small>
                 </div>
@@ -2036,7 +2018,9 @@ function MemoryPanel({
           )}
         </div>
         <div>
-          <h3>{t("brain.sinapse.memory.learningTitle", "Aprendizado medido")}</h3>
+          <h3>
+            {t("brain.sinapse.memory.learningTitle", "Aprendizado medido")}
+          </h3>
           {learningArms.length > 0 ? (
             learningArms.slice(0, 5).map((arm) => (
               <article key={arm.key}>
@@ -2079,6 +2063,7 @@ function MemoryPanel({
 function AutonomyPanel({
   autonomy,
   autopilot,
+  canManageAutopilot,
   autopilotBusy,
   autopilotError,
   can,
@@ -2088,6 +2073,7 @@ function AutonomyPanel({
 }: {
   autonomy: AutonomyLadder | null;
   autopilot: AutopilotGovernance | null;
+  canManageAutopilot: boolean;
   autopilotBusy: boolean;
   autopilotError: string | null;
   can: (permission: string) => boolean;
@@ -2096,9 +2082,9 @@ function AutonomyPanel({
   onResume: () => void;
 }) {
   const { t } = useTranslation();
-  const enabledActions = autopilot?.actions.filter((action) => action.enabled) ?? [];
+  const enabledActions =
+    autopilot?.actions.filter((action) => action.enabled) ?? [];
   const emergencyStopped = autopilot?.emergencyStopped ?? false;
-  const canManageAutopilot = can("table.manage");
   return (
     <section className="syn-secondary-panel">
       <header className="syn-section-head">
@@ -2119,9 +2105,7 @@ function AutonomyPanel({
         <Button
           variant="secondary"
           size="sm"
-          icon={
-            emergencyStopped ? <LockKeyhole size={14} /> : <X size={14} />
-          }
+          icon={emergencyStopped ? <LockKeyhole size={14} /> : <X size={14} />}
           disabled={
             autopilotBusy ||
             !canManageAutopilot ||
@@ -2130,10 +2114,7 @@ function AutonomyPanel({
           onClick={emergencyStopped ? onResume : onEmergencyStop}
         >
           {emergencyStopped
-            ? t(
-                "brain.sinapse.autonomy.releaseStop",
-                "Liberar reativação",
-              )
+            ? t("brain.sinapse.autonomy.releaseStop", "Liberar reativação")
             : t("brain.sinapse.autonomy.stop", "Parada imediata")}
         </Button>
       </header>
@@ -2174,7 +2155,10 @@ function AutonomyPanel({
                   <strong>{rung.label}</strong>
                   <small>{rung.reason}</small>
                 </div>
-                <div className="syn-autonomy-levels" aria-label={rung.levelLabel}>
+                <div
+                  className="syn-autonomy-levels"
+                  aria-label={rung.levelLabel}
+                >
                   {AUTONOMY_ORDER.map((level) => (
                     <i
                       key={level}
@@ -2210,13 +2194,10 @@ function AutonomyPanel({
                   {governance ? (
                     <Toggle
                       checked={governance.enabled}
-                      ariaLabel={t(
-                        "brain.sinapse.autonomy.toggleLabel",
-                        {
-                          defaultValue: "Automação para {{capability}}",
-                          capability: rung.label,
-                        },
-                      )}
+                      ariaLabel={t("brain.sinapse.autonomy.toggleLabel", {
+                        defaultValue: "Automação para {{capability}}",
+                        capability: rung.label,
+                      })}
                       disabled={
                         !allowed ||
                         !governance.eligible ||
@@ -2303,7 +2284,9 @@ function HealthPanel({
       <div className="syn-health-cards">
         <article className={realtimeActive ? "is-ok" : "is-warning"}>
           <Activity size={17} />
-          <small>{t("brain.sinapse.health.realtime", "Transporte realtime")}</small>
+          <small>
+            {t("brain.sinapse.health.realtime", "Transporte realtime")}
+          </small>
           <strong>
             {realtimeActive
               ? t("brain.sinapse.health.connected", "Conectado")
@@ -2312,7 +2295,9 @@ function HealthPanel({
         </article>
         <article className={degraded ? "is-warning" : "is-ok"}>
           <BrainCircuit size={17} />
-          <small>{t("brain.sinapse.health.engine", "Motor de linguagem")}</small>
+          <small>
+            {t("brain.sinapse.health.engine", "Motor de linguagem")}
+          </small>
           <strong>
             {degraded
               ? (briefing?.engine?.reasonShort ??
@@ -2324,14 +2309,18 @@ function HealthPanel({
         </article>
         <article>
           <Clock3 size={17} />
-          <small>{t("brain.sinapse.health.freshness", "Frescor da leitura")}</small>
+          <small>
+            {t("brain.sinapse.health.freshness", "Frescor da leitura")}
+          </small>
           <strong>
             <RelativeTime value={lastRead} />
           </strong>
         </article>
         <article>
           <Gauge size={17} />
-          <small>{t("brain.sinapse.health.confidence", "Confiança geral")}</small>
+          <small>
+            {t("brain.sinapse.health.confidence", "Confiança geral")}
+          </small>
           <strong>{percentage(metacognition?.overallConfidence)}</strong>
         </article>
       </div>
@@ -2420,11 +2409,7 @@ function AuditPanel({
         </div>
       </header>
       <div className="syn-audit-links">
-        <button
-          type="button"
-          disabled={councilLoading}
-          onClick={onOpenCouncil}
-        >
+        <button type="button" disabled={councilLoading} onClick={onOpenCouncil}>
           <Users size={17} />
           <span>
             <strong>{t("brain.sinapse.menu.council", "Conselho")}</strong>
@@ -2434,11 +2419,11 @@ function AuditPanel({
                     "brain.sinapse.audit.councilLoading",
                     "Deliberação em andamento…",
                   )
-                : council?.conclusion ??
+                : (council?.conclusion ??
                   t(
                     "brain.sinapse.audit.councilEmpty",
                     "Ainda não materializado · gerar agora",
-                  )}
+                  ))}
             </small>
           </span>
           <ArrowRight size={15} />
@@ -2449,10 +2434,7 @@ function AuditPanel({
             <strong>{t("brain.sinapse.menu.daily", "Resumo do dia")}</strong>
             <small>
               {dailyLoading
-                ? t(
-                    "brain.sinapse.audit.dailyLoading",
-                    "Resumo em preparação…",
-                  )
+                ? t("brain.sinapse.audit.dailyLoading", "Resumo em preparação…")
                 : daily
                   ? `${daily.ai.decisions} decisões · ${formatCurrency(daily.ai.costCents)}`
                   : t(
@@ -2466,7 +2448,9 @@ function AuditPanel({
         <button type="button" onClick={onOpenMemory}>
           <Database size={17} />
           <span>
-            <strong>{t("brain.sinapse.memory.title", "Memória operacional")}</strong>
+            <strong>
+              {t("brain.sinapse.memory.title", "Memória operacional")}
+            </strong>
             <small>
               {t("brain.sinapse.audit.episodes", {
                 defaultValue: "{{count}} episódios disponíveis",
@@ -2496,7 +2480,9 @@ function AuditPanel({
             </article>
             <article>
               <strong>{percentage(economics.hitRate)}</strong>
-              <span>{t("brain.sinapse.audit.hitRate", "taxa de realização")}</span>
+              <span>
+                {t("brain.sinapse.audit.hitRate", "taxa de realização")}
+              </span>
             </article>
           </div>
           <p>
@@ -2519,9 +2505,7 @@ function CouncilBody({
   onOpenTable?: (tableId: string) => void;
 }) {
   const { t } = useTranslation();
-  const evidence = compactEvidence(
-    council.steps.flatMap((step) => step.refs),
-  );
+  const evidence = compactEvidence(council.steps.flatMap((step) => step.refs));
   const disagreements = council.steps.filter(
     (step) => step.act === "questiona" || step.act === "protege",
   );
@@ -2546,13 +2530,17 @@ function CouncilBody({
           <strong>{evidence.length}</strong>
         </article>
         <article>
-          <small>{t("brain.sinapse.council.disagreements", "Contrapontos")}</small>
+          <small>
+            {t("brain.sinapse.council.disagreements", "Contrapontos")}
+          </small>
           <strong>{disagreements.length}</strong>
         </article>
       </div>
       {evidence.length > 0 && (
         <div className="syn-council-evidence">
-          <strong>{t("brain.sinapse.council.evidenceUsed", "Evidências usadas")}</strong>
+          <strong>
+            {t("brain.sinapse.council.evidenceUsed", "Evidências usadas")}
+          </strong>
           {evidence.map((ref) => {
             const tableId = ref.startsWith("table:")
               ? ref.slice("table:".length)
@@ -2581,8 +2569,7 @@ function CouncilBody({
         <ol>
           {council.steps.map((step, index) => {
             const Icon = AGENT_ICON[step.agentKey] ?? AGENT_FALLBACK_ICON;
-            const color =
-              AGENT_COLOR[step.tone] ?? "var(--ros-brand-action)";
+            const color = AGENT_COLOR[step.tone] ?? "var(--ros-brand-action)";
             return (
               <li
                 key={`${step.agentKey}:${index}`}

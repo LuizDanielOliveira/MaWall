@@ -3,6 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { MapPin, Loader2, Check, Plus, Trash2, CircleDollarSign } from "lucide-react";
 import { api, type DeliveryZone } from "../../lib/api";
+import {
+  MAX_PUBLIC_ORDER_CENTS,
+  formatCurrency,
+  moneyInputErrorKey,
+  parseMoneyInput,
+} from "../../ui/formatters";
 
 /**
  * Configuracoes → Localizacao da entrega. O operador digita o endereco REAL da
@@ -52,6 +58,9 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
   }, [configQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [zoneOk, setZoneOk] = useState(false);
+  const [invalidFeeIndexes, setInvalidFeeIndexes] = useState<Set<number>>(
+    () => new Set(),
+  );
   const saveZones = useMutation({
     mutationFn: () => api.deliverySetConfig(token, { maxKm, zones: zones ?? [] }),
     onSuccess: (cfg) => {
@@ -66,7 +75,17 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
     setZones((z) => (z ?? []).map((zone, idx) => (idx === i ? { ...zone, ...patch } : zone)));
   const addZone = () =>
     setZones((z) => [...(z ?? []), { maxKm: ((z ?? []).at(-1)?.maxKm ?? 0) + 3, feeCents: 1000 }]);
-  const removeZone = (i: number) => setZones((z) => (z ?? []).filter((_, idx) => idx !== i));
+  const removeZone = (i: number) => {
+    setZones((z) => (z ?? []).filter((_, idx) => idx !== i));
+    setInvalidFeeIndexes(new Set());
+  };
+  const setFeeValidity = (index: number, valid: boolean) =>
+    setInvalidFeeIndexes((current) => {
+      const next = new Set(current);
+      if (valid) next.delete(index);
+      else next.add(index);
+      return next;
+    });
 
   return (
     <section className="dloc-card">
@@ -132,15 +151,12 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
               />
               <span>km</span>
               <span className="dloc-zone-arrow">→</span>
-              <span>R$</span>
-              <input
-                type="number"
-                min={0}
-                step={0.5}
-                value={(z.feeCents / 100).toFixed(2)}
+              <ZoneFeeInput
+                index={i}
+                feeCents={z.feeCents}
                 disabled={!canManage}
-                aria-label={t("delivery.location.zoneFeeAria", { index: i + 1 })}
-                onChange={(e) => updateZone(i, { feeCents: Math.round(Number(e.target.value) * 100) })}
+                onChange={(feeCents) => updateZone(i, { feeCents })}
+                onValidityChange={setFeeValidity}
               />
               {canManage && (
                 <button
@@ -158,7 +174,7 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
         {canManage && (
           <div className="dloc-zone-actions">
             <button className="dloc-zone-add" onClick={addZone}><Plus size={13} /> {t("delivery.location.addZone")}</button>
-            <button className="dloc-save" disabled={saveZones.isPending} onClick={() => saveZones.mutate()}>
+            <button className="dloc-save" disabled={saveZones.isPending || invalidFeeIndexes.size > 0} onClick={() => saveZones.mutate()}>
               {saveZones.isPending ? <Loader2 size={13} className="dloc-spin" /> : zoneOk ? <Check size={13} /> : <CircleDollarSign size={13} />}
               {saveZones.isPending ? t("delivery.location.savingZones") : zoneOk ? t("delivery.location.saved") : t("delivery.location.saveZones")}
             </button>
@@ -166,5 +182,52 @@ export function DeliveryLocationCard({ token, canManage }: { token: string; canM
         )}
       </div>
     </section>
+  );
+}
+
+function ZoneFeeInput({
+  index,
+  feeCents,
+  disabled,
+  onChange,
+  onValidityChange,
+}: {
+  index: number;
+  feeCents: number;
+  disabled: boolean;
+  onChange: (feeCents: number) => void;
+  onValidityChange: (index: number, valid: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(() => formatCurrency(feeCents));
+  const parsed = parseMoneyInput(draft, {
+    minCents: 0,
+    maxCents: MAX_PUBLIC_ORDER_CENTS,
+  });
+
+  return (
+    <div className="dloc-zone-fee">
+      <input
+        type="text"
+        inputMode="decimal"
+        value={draft}
+        disabled={disabled}
+        aria-invalid={!parsed.ok}
+        aria-label={t("delivery.location.zoneFeeAria", { index: index + 1 })}
+        onChange={(event) => {
+          const next = event.target.value.slice(0, 128);
+          setDraft(next);
+          const result = parseMoneyInput(next, {
+            minCents: 0,
+            maxCents: MAX_PUBLIC_ORDER_CENTS,
+          });
+          onValidityChange(index, result.ok);
+          if (result.ok) onChange(result.cents);
+        }}
+      />
+      {!parsed.ok && (
+        <small role="alert">{t(moneyInputErrorKey(parsed.code))}</small>
+      )}
+    </div>
   );
 }
