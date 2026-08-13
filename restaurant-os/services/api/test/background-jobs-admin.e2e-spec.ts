@@ -249,16 +249,14 @@ describe('BackgroundJobsAdminController (e2e)', () => {
   async function seedIdentities() {
     // Guard enforce: a fixture cria o tenant-raiz e usuarios, entao entra
     // pelo SystemScope allowlisted de fixtures antes de tocar o banco.
-    await app
-      .get(TenantContextService)
-      .runWithSystemScope(
-        {
-          name: 'test-fixture',
-          owner: 'TenantIsolationTestHarness',
-          reason: 'Semear identidades do e2e de admin de jobs',
-        },
-        () => seedIdentityRecords(),
-      );
+    await app.get(TenantContextService).runWithSystemScope(
+      {
+        name: 'test-fixture',
+        owner: 'TenantIsolationTestHarness',
+        reason: 'Semear identidades do e2e de admin de jobs',
+      },
+      () => seedIdentityRecords(),
+    );
   }
 
   async function seedIdentityRecords() {

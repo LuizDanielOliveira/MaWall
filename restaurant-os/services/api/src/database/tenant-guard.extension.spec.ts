@@ -1219,7 +1219,9 @@ describe('tenant-guard', () => {
       expect(
         resolveTenantRawSqlIntent(
           '$queryRaw',
-          [Prisma.sql`SELECT set_config('statement_timeout', ${'2000ms'}, false)`],
+          [
+            Prisma.sql`SELECT set_config('statement_timeout', ${'2000ms'}, false)`,
+          ],
           'tenant-a',
         ),
       ).toBeNull();

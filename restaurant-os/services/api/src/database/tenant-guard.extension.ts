@@ -681,9 +681,7 @@ export function withInheritedTenantScopedUniqueWhere(
 type RawSqlStatement = { text: string; values: unknown[] };
 
 export type TenantRawSqlIntent =
-  | 'advisory-lock'
-  | 'local-statement-timeout'
-  | 'tenant-predicate';
+  'advisory-lock' | 'local-statement-timeout' | 'tenant-predicate';
 
 function rawSqlStatement(
   operation: string,
