@@ -383,6 +383,10 @@ export function createFakeDeadLetterWorld(
         BACKGROUND_JOBS_TOPOLOGY: 'lanes',
         BACKGROUND_JOBS_REDRIVE_ENABLED: 'true',
         BACKGROUND_JOBS_DISCARD_ENABLED: 'true',
+        // JOB-01: sem Redis declarado o runtime resolve producer=false em
+        // producao e assertOperationalQueue recusaria o redrive. O valor
+        // nunca e discado — todas as filas deste mundo sao fakes acima.
+        REDIS_URL: 'redis://localhost:6379',
         ...options.config,
       };
       return values[key] ?? fallback;

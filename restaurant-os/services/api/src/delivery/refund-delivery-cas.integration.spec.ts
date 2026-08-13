@@ -314,7 +314,8 @@ describe('PX-02 + DL-01 durable refund and delivery CAS', () => {
       });
       expect(delivery.courierId).toBe(fixture.courierBId);
       expect(delivery.version).toBe(2);
-      const auditPayload = built.audit.createWithin.mock.calls.at(0)?.at(1);
+      // O assign do setup e a chamada 0; o reassign sob prova e a ULTIMA.
+      const auditPayload = built.audit.createWithin.mock.calls.at(-1)?.at(1);
       expect(auditPayload?.action).toBe('delivery.reassigned');
       expect(auditPayload?.metadata).toMatchObject({
         fromCourierId: fixture.courierAId,
