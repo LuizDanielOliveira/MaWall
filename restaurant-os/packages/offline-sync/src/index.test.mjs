@@ -75,7 +75,7 @@ const {
   hasOnlyKeys,
   isRecord,
   isSafeText,
-} = await import("./index.ts");
+} = await import("@restaurant-os/offline-sync");
 
 class HttpError extends Error {
   constructor(status, retryAfterMs = null) {

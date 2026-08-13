@@ -12,6 +12,8 @@ packages:
   - "!apps/bar"
   - "services/*"
   - "packages/*"
+syncInjectedDepsAfterScripts:
+  - build
 overrides:
   "@hono/node-server": 2.0.10
   body-parser: 2.3.0

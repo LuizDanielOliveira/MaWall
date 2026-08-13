@@ -49,12 +49,18 @@ importers:
       '@fontsource-variable/space-grotesk':
         specifier: ^5.2.10
         version: 5.2.10
+      '@restaurant-os/money-core':
+        specifier: workspace:*
+        version: file:packages/money-core
       react:
         specifier: ^19.0.0
         version: 19.2.7
       react-dom:
         specifier: ^19.0.0
         version: 19.2.7(react@19.2.7)
+    dependenciesMeta:
+      '@restaurant-os/money-core':
+        injected: true
     devDependencies:
       '@types/react':
         specifier: ^19.0.0
@@ -98,9 +104,12 @@ importers:
       '@react-three/fiber':
         specifier: ^9.6.1
         version: 9.6.1(@types/react@19.2.16)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(three@0.184.0)
+      '@restaurant-os/money-core':
+        specifier: workspace:*
+        version: file:packages/money-core
       '@restaurant-os/offline-sync':
         specifier: workspace:*
-        version: link:../../packages/offline-sync
+        version: file:packages/offline-sync
       '@tanstack/react-query':
         specifier: ^5.0.0
         version: 5.101.0(react@19.2.7)
@@ -137,6 +146,11 @@ importers:
       three:
         specifier: ^0.184.0
         version: 0.184.0
+    dependenciesMeta:
+      '@restaurant-os/money-core':
+        injected: true
+      '@restaurant-os/offline-sync':
+        injected: true
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -185,11 +199,16 @@ importers:
     dependencies:
       '@restaurant-os/contracts':
         specifier: workspace:*
-        version: link:../contracts
+        version: file:packages/contracts
+    dependenciesMeta:
+      '@restaurant-os/contracts':
+        injected: true
 
   packages/contracts: {}
 
   packages/help-catalog: {}
+
+  packages/money-core: {}
 
   packages/offline-sync: {}
 
@@ -257,7 +276,13 @@ importers:
         version: 7.8.0(prisma@7.8.0(@types/react-dom@19.2.3(@types/react@19.2.16))(@types/react@19.2.16)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(typescript@5.9.3))(typescript@5.9.3)
       '@restaurant-os/contracts':
         specifier: workspace:*
-        version: link:../../packages/contracts
+        version: file:packages/contracts
+      '@restaurant-os/help-catalog':
+        specifier: workspace:*
+        version: file:packages/help-catalog
+      '@restaurant-os/money-core':
+        specifier: workspace:*
+        version: file:packages/money-core
       '@socket.io/redis-adapter':
         specifier: ^8.3.0
         version: 8.3.0(socket.io-adapter@2.5.7)
@@ -339,6 +364,15 @@ importers:
       zod:
         specifier: ^4.4.3
         version: 4.4.3
+    dependenciesMeta:
+      '@restaurant-os/contracts':
+        injected: true
+      '@restaurant-os/help-catalog':
+        injected: true
+      '@restaurant-os/money-core':
+        injected: true
+      '@restaurant-os/offline-sync':
+        injected: true
     devDependencies:
       '@eslint/eslintrc':
         specifier: ^3.2.0
@@ -357,7 +391,7 @@ importers:
         version: 11.1.24(@nestjs/common@11.1.24(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.1.24)(@nestjs/platform-express@11.1.24)
       '@restaurant-os/offline-sync':
         specifier: workspace:*
-        version: link:../../packages/offline-sync
+        version: file:packages/offline-sync
       '@types/compression':
         specifier: ^1.8.1
         version: 1.8.1
@@ -397,6 +431,9 @@ importers:
       eslint-plugin-prettier:
         specifier: ^5.2.2
         version: 5.5.6(@types/eslint@9.6.1)(eslint-config-prettier@10.1.8(eslint@9.39.4(jiti@2.7.0)))(eslint@9.39.4(jiti@2.7.0))(prettier@3.9.6)
+      express:
+        specifier: 5.2.1
+        version: 5.2.1
       globals:
         specifier: ^17.0.0
         version: 17.6.0
@@ -436,6 +473,8 @@ importers:
       typescript-eslint:
         specifier: ^8.66.0
         version: 8.66.0(eslint@9.39.4(jiti@2.7.0))(typescript@5.9.3)
+
+  services/external-watchdog: {}
 
 packages:
 
@@ -2342,6 +2381,18 @@ packages:
         optional: true
       react-native:
         optional: true
+
+  '@restaurant-os/contracts@file:packages/contracts':
+    resolution: {directory: packages/contracts, type: directory}
+
+  '@restaurant-os/help-catalog@file:packages/help-catalog':
+    resolution: {directory: packages/help-catalog, type: directory}
+
+  '@restaurant-os/money-core@file:packages/money-core':
+    resolution: {directory: packages/money-core, type: directory}
+
+  '@restaurant-os/offline-sync@file:packages/offline-sync':
+    resolution: {directory: packages/offline-sync, type: directory}
 
   '@rolldown/pluginutils@1.0.0-rc.3':
     resolution: {integrity: sha512-eybk3TjzzzV97Dlj5c+XrBFW57eTNhzod66y9HrBlzJ6NsCrWCp/2kaPS3K9wJmurBC0Tdw4yPjXKZqlznim3Q==}
@@ -8932,6 +8983,14 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
       - immer
+
+  '@restaurant-os/contracts@file:packages/contracts': {}
+
+  '@restaurant-os/help-catalog@file:packages/help-catalog': {}
+
+  '@restaurant-os/money-core@file:packages/money-core': {}
+
+  '@restaurant-os/offline-sync@file:packages/offline-sync': {}
 
   '@rolldown/pluginutils@1.0.0-rc.3': {}
 

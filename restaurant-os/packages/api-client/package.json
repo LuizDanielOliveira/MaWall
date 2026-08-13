@@ -12,6 +12,11 @@
   "dependencies": {
     "@restaurant-os/contracts": "workspace:*"
   },
+  "dependenciesMeta": {
+    "@restaurant-os/contracts": {
+      "injected": true
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "pretypecheck": "pnpm --filter @restaurant-os/contracts build",

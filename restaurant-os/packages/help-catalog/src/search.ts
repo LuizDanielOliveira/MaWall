@@ -35,8 +35,22 @@ export function canAccessHelpPage(
   page: HelpPage,
   context: HelpAccessContext = {},
 ): boolean {
-  if (context.audience && !page.audiences.includes(context.audience)) return false;
-  if (!permits(page.requiredPermissions, page.permissionMode, context.permissions)) {
+  if (
+    page.contentStatus !== "REVIEWED" ||
+    page.procedures.some(
+      (procedure) => procedure.contentStatus !== "REVIEWED",
+    ) ||
+    page.surfaces.some((surface) =>
+      surface.actions.some((action) => action.contentStatus !== "REVIEWED"),
+    )
+  ) {
+    return false;
+  }
+  if (context.audience && !page.audiences.includes(context.audience))
+    return false;
+  if (
+    !permits(page.requiredPermissions, page.permissionMode, context.permissions)
+  ) {
     return false;
   }
   const flags = new Set(context.flags ?? []);
@@ -47,14 +61,24 @@ export function canAccessHelpAction(
   action: HelpAction,
   context: HelpAccessContext,
 ): boolean {
-  if (!permits(action.requiredPermissions, action.permissionMode, context.permissions)) {
+  if (action.contentStatus !== "REVIEWED") return false;
+  if (
+    !permits(
+      action.requiredPermissions,
+      action.permissionMode,
+      context.permissions,
+    )
+  ) {
     return false;
   }
   const flags = new Set(context.flags ?? []);
   return action.requiredFlags.every((flag) => flags.has(flag));
 }
 
-function scoreFields(query: string, fields: readonly string[]): {
+function scoreFields(
+  query: string,
+  fields: readonly string[],
+): {
   score: number;
   matchedBy: string[];
 } {
@@ -149,7 +173,9 @@ export function searchHelp(
       (a, b) =>
         b.score - a.score ||
         a.page.pageId.localeCompare(b.page.pageId) ||
-        (a.surface?.surfaceId ?? "").localeCompare(b.surface?.surfaceId ?? "") ||
+        (a.surface?.surfaceId ?? "").localeCompare(
+          b.surface?.surfaceId ?? "",
+        ) ||
         (a.action?.actionId ?? "").localeCompare(b.action?.actionId ?? ""),
     )
     .slice(0, limit);
@@ -165,7 +191,8 @@ function patternMatches(pattern: string, pathname: string): boolean {
   const pathSegments = cleanPath(pathname).split("/").filter(Boolean);
   if (patternSegments.length !== pathSegments.length) return false;
   return patternSegments.every(
-    (segment, index) => segment.startsWith(":") || segment === pathSegments[index],
+    (segment, index) =>
+      segment.startsWith(":") || segment === pathSegments[index],
   );
 }
 
@@ -186,10 +213,16 @@ export function getHelpPage(
 export function getHelpAction(
   actionId: string,
   catalog: HelpCatalog = HELP_CATALOG,
-): Readonly<{ page: HelpPage; surface: HelpSurface; action: HelpAction }> | null {
+): Readonly<{
+  page: HelpPage;
+  surface: HelpSurface;
+  action: HelpAction;
+}> | null {
   for (const page of catalog.pages) {
     for (const surface of page.surfaces) {
-      const action = surface.actions.find((candidate) => candidate.actionId === actionId);
+      const action = surface.actions.find(
+        (candidate) => candidate.actionId === actionId,
+      );
       if (action) return { page, surface, action };
     }
   }
@@ -208,7 +241,8 @@ export function matchHelpPage(
   return (
     candidates.sort(
       (a, b) =>
-        b.specificity - a.specificity || a.page.pageId.localeCompare(b.page.pageId),
+        b.specificity - a.specificity ||
+        a.page.pageId.localeCompare(b.page.pageId),
     )[0]?.page ?? null
   );
 }

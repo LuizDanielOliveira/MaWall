@@ -3,15 +3,23 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/types/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
-      "default": "./src/index.ts"
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js",
+      "default": "./dist/esm/index.js"
     }
   },
   "scripts": {
+    "prebuild": "node ./scripts/clean-dist.mjs",
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.cjs.json && node ./scripts/finalize-dist.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test ./src/index.test.mjs",
+    "pretest": "pnpm run build",
+    "test": "node --test ./src/index.test.mjs ./test/injected-runtime.test.mjs",
     "lint": "tsc --noEmit -p tsconfig.json"
   }
 }

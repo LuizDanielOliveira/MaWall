@@ -18,6 +18,11 @@ function permits(required, mode, available) {
         : required.some((item) => set.has(item));
 }
 export function canAccessHelpPage(page, context = {}) {
+    if (page.contentStatus !== "REVIEWED" ||
+        page.procedures.some((procedure) => procedure.contentStatus !== "REVIEWED") ||
+        page.surfaces.some((surface) => surface.actions.some((action) => action.contentStatus !== "REVIEWED"))) {
+        return false;
+    }
     if (context.audience && !page.audiences.includes(context.audience))
         return false;
     if (!permits(page.requiredPermissions, page.permissionMode, context.permissions)) {
@@ -27,6 +32,8 @@ export function canAccessHelpPage(page, context = {}) {
     return page.requiredFlags.every((flag) => flags.has(flag));
 }
 export function canAccessHelpAction(action, context) {
+    if (action.contentStatus !== "REVIEWED")
+        return false;
     if (!permits(action.requiredPermissions, action.permissionMode, context.permissions)) {
         return false;
     }
@@ -157,7 +164,8 @@ export function matchHelpPage(pathname, catalog = HELP_CATALOG) {
     const candidates = catalog.pages.flatMap((page) => page.routePatterns
         .filter((pattern) => patternMatches(pattern, pathname))
         .map((pattern) => ({ page, specificity: patternSpecificity(pattern) })));
-    return (candidates.sort((a, b) => b.specificity - a.specificity || a.page.pageId.localeCompare(b.page.pageId))[0]?.page ?? null);
+    return (candidates.sort((a, b) => b.specificity - a.specificity ||
+        a.page.pageId.localeCompare(b.page.pageId))[0]?.page ?? null);
 }
 export function helpText(value, locale) {
     return value[locale] ?? value["pt-BR"] ?? "";
