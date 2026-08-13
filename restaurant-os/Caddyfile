@@ -38,7 +38,32 @@
 
 :{$PORT:80} {
 	log {
-		format json
+		# Caddy ja mascara Cookie/Authorization por padrao. Os segredos que podem
+		# chegar em query (inclusive convites legados `?token=`) sao removidos
+		# antes da serializacao; rota/status/latencia continuam observaveis.
+		format filter {
+			# Go canonicaliza MIME headers antes de o encoder receber o mapa.
+			# Estes quatro nao fazem parte da redacao default do Caddy.
+			request>headers>X-Api-Key delete
+			request>headers>X-Csrf-Token delete
+			request>headers>X-Ifood-Signature delete
+			request>headers>X-Restaurant-Os-Signature delete
+			request>uri query {
+				delete token
+				delete secret
+				delete code
+				delete access_token
+				delete refresh_token
+				delete id_token
+				delete api_key
+				delete key
+				delete signature
+				delete sig
+				delete client_secret
+				delete password
+			}
+			wrap json
+		}
 	}
 
 	header {
@@ -169,10 +194,24 @@
 	# upgrade WebSocket do Socket.IO. O upstream e uma variavel SOMENTE de runtime
 	# do servico web; nunca recebe o prefixo VITE_ e nao entra no bundle.
 	@session_backend path /api /api/* /socket.io /socket.io/*
+	# O bearer do acompanhamento vive no path da API. Suprimir SOMENTE essas
+	# rotas impede vazamento sem apagar 401/403/429/5xx do restante da borda.
+	# A API continua emitindo a classe estavel `/s/:slug/t/:trackingToken` em sua
+	# telemetria, jamais o caminho bruto.
+	@sensitive_api_path path_regexp sensitive_api ^/api/public/v1/s/[^/]+/t/[^/]+(?:/cancel)?/?$
+	log_skip @sensitive_api_path
+	# A politica global preserva Referer para o Mapbox do app administrativo; o
+	# bearer de tracking exige a excecao oposta. A borda repete os headers da API
+	# para que nenhum proxy/rewrite reabra crawler, cache ou referrer nessa rota.
+	header @sensitive_api_path {
+		Cache-Control "no-store"
+		Referrer-Policy "no-referrer"
+		X-Robots-Tag "noindex, nofollow, noarchive"
+	}
 	handle @session_backend {
 		reverse_proxy {$API_PROXY_UPSTREAM} {
-			# A API usa TRUST_PROXY=1: entregue exatamente um salto canonico. Isso
-			# remove prefixos XFF forjados e preserva rate limit/auditoria por cliente.
+			# A API confia somente na allowlist medida de peers: entregue um XFF
+			# canonico e remova prefixos forjados antes do upstream privado.
 			header_up X-Forwarded-For {client_ip}
 			header_up X-Real-IP {client_ip}
 		}

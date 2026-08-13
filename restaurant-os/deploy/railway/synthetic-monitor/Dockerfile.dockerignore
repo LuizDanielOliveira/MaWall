@@ -1,0 +1,10 @@
+**
+!services/
+!services/synthetic-monitor/
+!services/synthetic-monitor/src/
+!services/synthetic-monitor/src/*.mjs
+!deploy/
+!deploy/railway/
+!deploy/railway/synthetic-monitor/
+!deploy/railway/synthetic-monitor/Dockerfile
+!deploy/railway/synthetic-monitor/entrypoint.sh

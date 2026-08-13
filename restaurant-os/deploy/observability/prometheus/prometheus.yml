@@ -161,4 +161,17 @@ scrape_configs:
 #         target_label: instance
 #       - target_label: __address__
 #         replacement: blackbox:9115
+#
+#   - job_name: mawall-external-watchdog
+#     scheme: https
+#     metrics_path: /metrics
+#     scrape_interval: 60s
+#     authorization:
+#       type: Bearer
+#       credentials_file: /run/secrets/watchdog_ingest_token
+#     static_configs:
+#       - targets:
+#           - WATCHDOG_WORKER_HOST
+#         labels:
+#           environment: production
 # ----------------------------------------------------------------------------

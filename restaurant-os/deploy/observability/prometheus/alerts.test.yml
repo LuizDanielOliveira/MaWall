@@ -4,6 +4,92 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
+  - name: postgres critical capacity signals fire without duplicate warnings
+    interval: 1m
+    input_series:
+      - series: restaurant_os_postgres_observability_ready
+        values: "0x10"
+      - series: restaurant_os_postgres_storage_usage_ratio
+        values: "0.91x10"
+      - series: restaurant_os_postgres_connection_usage_ratio
+        values: "0.91x10"
+      - series: restaurant_os_postgres_pool_waiting_requests
+        values: "2x10"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: MaWallPostgresObservabilityBlind
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall PostgreSQL capacity monitoring is blind
+              description: The database capacity snapshot is missing, stale or failing; storage and connection exhaustion can no longer be detected.
+              runbook: docs/resposta-a-incidentes.md#mawallpostgresobservabilityblind
+      - eval_time: 6m
+        alertname: MaWallPostgresStorageCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall PostgreSQL storage is above ninety percent
+              description: Database size is close to the configured provider limit; freeze growth-producing changes and expand or reclaim storage.
+              runbook: docs/resposta-a-incidentes.md#mawallpostgresstoragecritical
+      - eval_time: 6m
+        alertname: MaWallPostgresConnectionsCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall PostgreSQL connections are above ninety percent
+              description: PostgreSQL is close to refusing new sessions; reduce concurrency or expand the connection budget immediately.
+              runbook: docs/resposta-a-incidentes.md#mawallpostgresconnectionscritical
+      - eval_time: 6m
+        alertname: MaWallPostgresPoolWaiting
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: MaWall API requests are waiting for a PostgreSQL pool slot
+              description: The API pool has queued requests for two minutes; latency and readiness can cascade into restarts.
+              runbook: docs/resposta-a-incidentes.md#mawallpostgrespoolwaiting
+      - eval_time: 6m
+        alertname: MaWallPostgresStorageHigh
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: MaWallPostgresConnectionsHigh
+        exp_alerts: []
+
+  - name: postgres warning bands fire before critical capacity
+    interval: 1m
+    input_series:
+      - series: restaurant_os_postgres_observability_ready
+        values: "1x20"
+      - series: restaurant_os_postgres_storage_usage_ratio
+        values: "0.82x20"
+      - series: restaurant_os_postgres_connection_usage_ratio
+        values: "0.82x20"
+      - series: restaurant_os_postgres_pool_waiting_requests
+        values: "0x20"
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: MaWallPostgresStorageHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: MaWall PostgreSQL storage is above eighty percent
+              description: Database size has remained above eighty percent of the configured provider limit for fifteen minutes.
+              runbook: docs/resposta-a-incidentes.md#mawallpostgresstoragehigh
+      - eval_time: 16m
+        alertname: MaWallPostgresConnectionsHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: MaWall PostgreSQL connections are above eighty percent
+              description: Server connections have remained above eighty percent of max_connections and may exhaust during traffic or rollout overlap.
+              runbook: docs/resposta-a-incidentes.md#mawallpostgresconnectionshigh
+
   # O dead-man switch e o unico alerta cujo teste precisa provar que ele
   # DISPARA — e que continua disparando. Um Watchdog quebrado nao produz erro:
   # produz silencio permanente, que o destino externo leria como "pipeline
@@ -346,6 +432,39 @@ tests:
               description: The outbox relay is enabled but its consolidated readiness signal has remained unhealthy or absent for one minute.
               runbook: docs/resposta-a-incidentes.md#mawalloutboxnotready
 
+  # Duplicata isolada e a idempotencia FUNCIONANDO: o reenvio do parceiro
+  # morre na Inbox sem efeito. Um gotejo continuo (1/min) fica quieto; so a
+  # tempestade no mesmo consumidor paga, porque e ela que esconde o evento
+  # novo parado atras das reentregas.
+  - name: a duplicate delivery trickle is idempotency working and stays quiet
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_inbox_deliveries_total{consumer="channel-events",outcome="duplicate"}'
+        values: "0+1x24"
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: MaWallInboxDuplicateStorm
+        exp_alerts: []
+
+  - name: a duplicate storm on one inbox consumer raises the idempotency warning
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_inbox_deliveries_total{consumer="channel-events",outcome="duplicate"}'
+        values: "0+5x24"
+      - series: 'restaurant_os_inbox_deliveries_total{consumer="quiet-consumer",outcome="duplicate"}'
+        values: "0x24"
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: MaWallInboxDuplicateStorm
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              consumer: channel-events
+            exp_annotations:
+              summary: MaWall inbox is absorbing a storm of duplicate deliveries
+              description: More than thirty duplicate deliveries hit the same inbox consumer within fifteen minutes. Idempotency is holding, but a partner redelivery loop or a stuck acknowledgement is flooding the channel and may be delaying fresh events.
+              runbook: docs/resposta-a-incidentes.md#mawallinboxduplicatestorm
+
   - name: a single tenant isolation violation pages immediately
     interval: 1m
     input_series:
@@ -602,6 +721,95 @@ tests:
       - eval_time: 11m
         alertname: MaWallHttpErrorRateHigh
         exp_alerts: []
+
+  - name: sustained customer cancellation spike raises a storefront warning
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_public_order_tickets_total{outcome="cancelled"}'
+        values: "0+2x12"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MaWallPublicOrderCancellationSpike
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: MaWallPublicOrderCancellationSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Public-order cancellations are elevated
+              description: More than five customer cancellations were observed in fifteen minutes; verify storefront truth, menu availability and fulfillment promises.
+              runbook: docs/resposta-a-incidentes.md#mawallpublicordercancellationspike
+
+  - name: fail-closed rate limiting pages after Redis denies a critical request
+    interval: 1m
+    input_series:
+      - series: restaurant_os_rate_limit_dependency_denied_total
+        values: "0+1x6"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: MaWallRateLimitDependencyDenied
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: Critical requests are being denied because shared rate limiting is unavailable
+              description: Redis-backed rate limiting failed closed for at least one protected request; authenticate and order mutations may be unavailable.
+              runbook: docs/resposta-a-incidentes.md#mawallratelimitdependencydenied
+
+  - name: external watchdog and its bounded freshness signals page independently
+    interval: 1m
+    input_series:
+      - series: 'up{job="mawall-external-watchdog",environment="production"}'
+        values: "0x8"
+      - series: 'mawall_external_check_healthy{environment="production",check="api-ready",status="alerting"}'
+        values: "0x8"
+      - series: 'mawall_backup_age_seconds{environment="production",check="backup",status="alerting"}'
+        values: "108100x8"
+      - series: 'mawall_synthetic_last_success_age_seconds{environment="production",check="synthetic-monitor",status="alerting"}'
+        values: "90100x8"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: MaWallExternalWatchdogDown
+        exp_alerts:
+          - exp_labels:
+              environment: production
+              severity: critical
+            exp_annotations:
+              summary: The external watchdog metrics endpoint is unreachable
+              description: Prometheus has been unable to scrape the independent watchdog for five minutes; use the Cloudflare-side notification as the second-zone check.
+              runbook: docs/resposta-a-incidentes.md#mawallexternalwatchdogdown
+      - eval_time: 6m
+        alertname: MaWallExternalCheckUnhealthy
+        exp_alerts:
+          - exp_labels:
+              environment: production
+              check: api-ready
+              severity: critical
+            exp_annotations:
+              summary: An external watchdog check is unhealthy
+              description: The independent watchdog has retained an unhealthy phase for this bounded check; inspect its sanitized code and the service runbook.
+              runbook: docs/resposta-a-incidentes.md#mawallexternalcheckunhealthy
+      - eval_time: 6m
+        alertname: MaWallBackupStaleExternal
+        exp_alerts:
+          - exp_labels:
+              environment: production
+              severity: critical
+            exp_annotations:
+              summary: The latest externally verified backup is older than thirty hours
+              description: The Cloudflare-side manifest and ciphertext probe reports an RPO breach; freeze release and follow the backup recovery runbook.
+              runbook: docs/resposta-a-incidentes.md#mawallbackupstaleexternal
+      - eval_time: 6m
+        alertname: MaWallSyntheticStaleExternal
+        exp_alerts:
+          - exp_labels:
+              environment: production
+              severity: critical
+            exp_annotations:
+              summary: No healthy synthetic storefront journey was recorded within the daily deadman window
+              description: The Railway synthetic monitor has not reported a successful create-track-cancel journey to the independent watchdog.
+              runbook: docs/resposta-a-incidentes.md#mawallsyntheticstaleexternal
 
   - name: the collector losing spans raises its delivery alert
     interval: 1m

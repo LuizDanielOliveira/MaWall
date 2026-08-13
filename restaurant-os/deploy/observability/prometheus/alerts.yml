@@ -224,6 +224,135 @@ groups:
           description: The non-probe HTTP error ratio has exceeded two percent for ten minutes.
           runbook: docs/resposta-a-incidentes.md#mawallhttperrorratehigh
 
+  - name: mawall-public-storefront
+    interval: 30s
+    rules:
+      - alert: MaWallPublicOrderCancellationSpike
+        expr: sum(increase(restaurant_os_public_order_tickets_total{outcome="cancelled"}[15m])) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Public-order cancellations are elevated
+          description: More than five customer cancellations were observed in fifteen minutes; verify storefront truth, menu availability and fulfillment promises.
+          runbook: docs/resposta-a-incidentes.md#mawallpublicordercancellationspike
+
+      - alert: MaWallRateLimitDependencyDenied
+        expr: sum(increase(restaurant_os_rate_limit_dependency_denied_total[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Critical requests are being denied because shared rate limiting is unavailable
+          description: Redis-backed rate limiting failed closed for at least one protected request; authenticate and order mutations may be unavailable.
+          runbook: docs/resposta-a-incidentes.md#mawallratelimitdependencydenied
+
+  - name: mawall-external-watchdog
+    interval: 30s
+    rules:
+      - alert: MaWallExternalWatchdogDown
+        expr: (max by (environment) (up{job="mawall-external-watchdog"}) == 0) or absent(up{job="mawall-external-watchdog"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The external watchdog metrics endpoint is unreachable
+          description: Prometheus has been unable to scrape the independent watchdog for five minutes; use the Cloudflare-side notification as the second-zone check.
+          runbook: docs/resposta-a-incidentes.md#mawallexternalwatchdogdown
+
+      - alert: MaWallExternalCheckUnhealthy
+        expr: (min by (environment, check) (mawall_external_check_healthy) == 0) or absent(mawall_external_check_healthy)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: An external watchdog check is unhealthy
+          description: The independent watchdog has retained an unhealthy phase for this bounded check; inspect its sanitized code and the service runbook.
+          runbook: docs/resposta-a-incidentes.md#mawallexternalcheckunhealthy
+
+      - alert: MaWallBackupStaleExternal
+        expr: (max by (environment) (mawall_backup_age_seconds) > 108000) or absent(mawall_backup_age_seconds)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The latest externally verified backup is older than thirty hours
+          description: The Cloudflare-side manifest and ciphertext probe reports an RPO breach; freeze release and follow the backup recovery runbook.
+          runbook: docs/resposta-a-incidentes.md#mawallbackupstaleexternal
+
+      - alert: MaWallSyntheticStaleExternal
+        expr: (max by (environment) (mawall_synthetic_last_success_age_seconds) > 90000) or absent(mawall_synthetic_last_success_age_seconds)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: No healthy synthetic storefront journey was recorded within the daily deadman window
+          description: The Railway synthetic monitor has not reported a successful create-track-cancel journey to the independent watchdog.
+          runbook: docs/resposta-a-incidentes.md#mawallsyntheticstaleexternal
+
+  - name: mawall-postgres-capacity
+    interval: 30s
+    rules:
+      - alert: MaWallPostgresObservabilityBlind
+        expr: (max(restaurant_os_postgres_observability_ready) or vector(0)) < 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall PostgreSQL capacity monitoring is blind
+          description: The database capacity snapshot is missing, stale or failing; storage and connection exhaustion can no longer be detected.
+          runbook: docs/resposta-a-incidentes.md#mawallpostgresobservabilityblind
+
+      - alert: MaWallPostgresStorageHigh
+        expr: (max(restaurant_os_postgres_storage_usage_ratio) >= 0.80) and (max(restaurant_os_postgres_storage_usage_ratio) < 0.90)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: MaWall PostgreSQL storage is above eighty percent
+          description: Database size has remained above eighty percent of the configured provider limit for fifteen minutes.
+          runbook: docs/resposta-a-incidentes.md#mawallpostgresstoragehigh
+
+      - alert: MaWallPostgresStorageCritical
+        expr: max(restaurant_os_postgres_storage_usage_ratio) >= 0.90
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall PostgreSQL storage is above ninety percent
+          description: Database size is close to the configured provider limit; freeze growth-producing changes and expand or reclaim storage.
+          runbook: docs/resposta-a-incidentes.md#mawallpostgresstoragecritical
+
+      - alert: MaWallPostgresConnectionsHigh
+        expr: (max(restaurant_os_postgres_connection_usage_ratio) >= 0.80) and (max(restaurant_os_postgres_connection_usage_ratio) < 0.90)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: MaWall PostgreSQL connections are above eighty percent
+          description: Server connections have remained above eighty percent of max_connections and may exhaust during traffic or rollout overlap.
+          runbook: docs/resposta-a-incidentes.md#mawallpostgresconnectionshigh
+
+      - alert: MaWallPostgresConnectionsCritical
+        expr: max(restaurant_os_postgres_connection_usage_ratio) >= 0.90
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall PostgreSQL connections are above ninety percent
+          description: PostgreSQL is close to refusing new sessions; reduce concurrency or expand the connection budget immediately.
+          runbook: docs/resposta-a-incidentes.md#mawallpostgresconnectionscritical
+
+      - alert: MaWallPostgresPoolWaiting
+        expr: max(restaurant_os_postgres_pool_waiting_requests) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: MaWall API requests are waiting for a PostgreSQL pool slot
+          description: The API pool has queued requests for two minutes; latency and readiness can cascade into restarts.
+          runbook: docs/resposta-a-incidentes.md#mawallpostgrespoolwaiting
+
   - name: mawall-outbox
     interval: 30s
     rules:
@@ -266,6 +395,31 @@ groups:
           summary: MaWall outbox backlog is older than two minutes
           description: The oldest unpublished integration event has remained in the outbox for more than two minutes across five minutes.
           runbook: docs/resposta-a-incidentes.md#mawalloutboxbacklogold
+
+  - name: mawall-inbox-idempotency
+    interval: 30s
+    rules:
+      # Duplicata na Inbox e o contrato de idempotencia CUMPRIDO: o webhook
+      # reentregue e o retry do parceiro DEVEM terminar em outcome="duplicate"
+      # sem efeito colateral. Por isso nao existe alerta de "duplicata > 0" —
+      # ele treinaria o plantao a silenciar o canal. O sinal caro e a
+      # TEMPESTADE: um parceiro reenviando em loop ou uma confirmacao que parou
+      # de andar produz dezenas de duplicatas por minuto no MESMO consumidor e
+      # esconde atras delas o evento novo que nao esta sendo processado.
+      #
+      # Sem ramo absent(), deliberadamente: a serie so nasce na primeira
+      # entrega de cada consumidor, e uma instalacao sem canal externo nunca a
+      # emite. Ausencia aqui significa "nunca houve entrega", nao "sonda cega" —
+      # quem vigia a sonda dos canais e o MaWallIntegrationProbeNotReady.
+      - alert: MaWallInboxDuplicateStorm
+        expr: sum by (consumer) (increase(restaurant_os_inbox_deliveries_total{outcome="duplicate"}[15m])) > 30
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: MaWall inbox is absorbing a storm of duplicate deliveries
+          description: More than thirty duplicate deliveries hit the same inbox consumer within fifteen minutes. Idempotency is holding, but a partner redelivery loop or a stuck acknowledgement is flooding the channel and may be delaying fresh events.
+          runbook: docs/resposta-a-incidentes.md#mawallinboxduplicatestorm
 
   - name: mawall-tenant-isolation
     interval: 30s

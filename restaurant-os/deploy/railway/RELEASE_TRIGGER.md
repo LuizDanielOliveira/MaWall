@@ -1,6 +1,6 @@
 # Railway coordinated release
 
-Release: `2026-08-11-planos-irmaos-fechados`
+Release: `2026-08-13-rel-00-beta-candidate`
 
 Updating the release identifier requests a coordinated build of the same Git
 commit across every service listed below as a watcher.
@@ -44,8 +44,18 @@ the API on 2026-08-07.
   not change with an application release, and restarting it drags the event
   transport down for a rollout that would not touch a single byte of the broker
   image. It ships only when `deploy/railway/redpanda/**` changes.
+- `synthetic-monitor` — cron funcional independente do rollout. Ele cria e
+  cancela um pedido somente na filial sandbox explicitamente atestada, observa
+  apenas `services/synthetic-monitor/src/**` e sua imagem, e nao deve executar
+  uma transacao extra porque o marcador comum de release mudou.
 
 ## Historico de gatilhos
+
+- 2026-08-13: release trigger — candidato REL-00 consolidado no schema de 195
+  migrations (`20260813020000_ai01_ai02_private_chat`), com saga duravel de
+  estorno, CAS de delivery e conversas privadas da IA. O perfil beta permanece
+  fail-closed: IA, delivery publico, Pix online, cupons, mapa de endereco,
+  iFood, escritas de integracao e impersonacao continuam desligados.
 
 - 2026-08-10 (2): release trigger — plano da loja publica confiavel inteiro:
   antifraude com admissao atomica e tetos gravaveis, pre-pagamento Pix destravado

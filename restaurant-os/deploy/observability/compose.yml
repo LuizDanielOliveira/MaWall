@@ -92,6 +92,7 @@ services:
       - alert_webhook_url
       - alert_webhook_url_critical
       - alert_heartbeat_url
+      - watchdog_ingest_token
     tmpfs:
       - /tmp:size=16m,mode=1777
     networks:
@@ -172,6 +173,7 @@ services:
       - prometheus_data:/prometheus
     secrets:
       - metrics_token
+      - watchdog_ingest_token
     tmpfs:
       - /tmp:size=32m,mode=1777
     networks:
@@ -267,3 +269,7 @@ secrets:
   # uma sonda externa que alarma quando o POST para de chegar.
   alert_heartbeat_url:
     file: ${ALERT_HEARTBEAT_URL_FILE:-./secrets/alert-heartbeat-url.dev}
+  # Bearer compartilhado somente entre Prometheus/Alertmanager e o Worker.
+  # O valor real fica fora do Git e deve coincidir com WATCHDOG_INGEST_TOKEN.
+  watchdog_ingest_token:
+    file: ${WATCHDOG_INGEST_TOKEN_FILE:-./secrets/watchdog-ingest-token.dev}

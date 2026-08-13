@@ -65,8 +65,8 @@ e analytics permanecem com Kafka/relay desligados. No rollback, desligue a API
 primeiro para remover o scheduler e somente depois drene/desligue o outbound.
 
 O frontend existente usa `deploy/railway/web/railway.json`, com build do
-workspace web, watch paths completos, healthcheck `/` e Node `22.23.1` fixado
-no `package.json`. Aplique esse config file ao servico `MaWall` antes do
+workspace web, watch paths completos, healthcheck `/healthz` e Node `22.23.1`
+fixado no `package.json`. Aplique esse config file ao servico `web` antes do
 canario visual para remover a dependencia de configuracao manual do dashboard.
 
 Rollback operacional: volte somente a API para

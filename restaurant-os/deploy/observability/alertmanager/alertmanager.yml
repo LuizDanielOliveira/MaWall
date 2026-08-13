@@ -92,6 +92,10 @@ receivers:
       - send_resolved: true
         url_file: /run/secrets/alert_webhook_url
         max_alerts: 20
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /run/secrets/watchdog_ingest_token
 
   # Gravidade alta. Destino SEPARADO de proposito: e o unico que justifica
   # acordar alguem, e separa-lo permite que o dono escolha um canal mais
@@ -103,6 +107,10 @@ receivers:
         # Teto menor que o do plantao padrao: numa tempestade de alertas
         # criticos, entregar 5 rapido vale mais que montar um lote de 20.
         max_alerts: 5
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /run/secrets/watchdog_ingest_token
 
   # Batimento. NAO e canal de plantao: quem recebe aqui e um monitor externo
   # que alarma quando o POST PARA de chegar. Ver docs/resposta-a-incidentes.md#watchdog.
@@ -113,6 +121,10 @@ receivers:
       - send_resolved: false
         url_file: /run/secrets/alert_heartbeat_url
         max_alerts: 1
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /run/secrets/watchdog_ingest_token
 
   # Falha de entrega, em difusao. Os dois canais de plantao de proposito: o
   # alerta esta dizendo que ALGUM destino parou de aceitar POST, e mandar essa
@@ -123,9 +135,17 @@ receivers:
       - send_resolved: true
         url_file: /run/secrets/alert_webhook_url_critical
         max_alerts: 5
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /run/secrets/watchdog_ingest_token
       - send_resolved: true
         url_file: /run/secrets/alert_webhook_url
         max_alerts: 5
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /run/secrets/watchdog_ingest_token
 
 # Nao existe receiver mudo aqui de proposito. Um `- name: null-local` sem
 # integracao e sintaxe valida que entrega ZERO, e apontar a rota-pai para ele

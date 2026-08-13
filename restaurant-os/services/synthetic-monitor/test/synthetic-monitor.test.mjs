@@ -1,0 +1,349 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import { readSyntheticConfig, targetProof } from "../src/config.mjs";
+import { executeSyntheticMonitor } from "../src/core.mjs";
+
+const FIRST_ID = "11111111-2222-4333-8444-555555555555";
+const CANCEL_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+function config() {
+  return {
+    enabled: true,
+    apiOrigin: "https://api.example.invalid",
+    storeSlug: "synthetic-sandbox",
+    productId: "12345678-1234-4234-8234-123456789012",
+    expectedStoreName: "MaWall Synthetic Sandbox",
+    environment: "staging",
+    quantity: 1,
+    maxTotalCents: 5_000,
+    timeoutMs: 10_000,
+    stateFile: "/state/pending.json",
+    watchdogUrl: "https://watchdog.example.invalid/heartbeat",
+    watchdogToken: "x".repeat(32),
+    releaseSha: "a".repeat(40),
+  };
+}
+
+class FakeAdapter {
+  constructor() {
+    this.state = null;
+    this.posts = [];
+    this.heartbeats = [];
+    this.cancelled = false;
+  }
+
+  async readState() {
+    return this.state;
+  }
+
+  async writeState(_path, value) {
+    this.state = structuredClone(value);
+  }
+
+  async clearState() {
+    this.state = null;
+  }
+
+  async sendHeartbeat(value) {
+    this.heartbeats.push(value);
+  }
+
+  async getJson(path) {
+    if (path.endsWith("/status")) {
+      return {
+        open: true,
+        reason: null,
+        nextOpenAt: null,
+        serverNow: "2026-08-12T12:00:00.000Z",
+        staleAfter: "2026-08-12T12:01:00.000Z",
+      };
+    }
+    if (path.endsWith("/menu")) {
+      return [
+        {
+          id: "category",
+          items: [
+            {
+              id: config().productId,
+              available: true,
+              priceCents: 1_500,
+              modifierGroups: [],
+            },
+          ],
+        },
+      ];
+    }
+    if (path.includes("/t/")) {
+      return {
+        journeyStep: this.cancelled ? "CANCELADO" : "PENDING_REVIEW",
+        fulfillment: "PICKUP",
+        totalCents: 1_500,
+        serverNow: "2026-08-12T12:00:01.000Z",
+        placedAt: "2026-08-12T12:00:00.000Z",
+      };
+    }
+    return {
+      name: config().expectedStoreName,
+      slug: config().storeSlug,
+      minOrderCents: 0,
+      maxOrderCents: 5_000,
+      fulfillment: { pickup: true, delivery: false },
+      onlinePayment: { pix: "disabled", requiredAboveCents: 0 },
+    };
+  }
+
+  async postJson(path, body, headers) {
+    this.posts.push({ path, body, headers });
+    if (path.endsWith("/cancel")) {
+      this.cancelled = true;
+      return { status: "CANCELADO" };
+    }
+    return {
+      trackingToken: "t".repeat(43),
+      status: "PENDING_REVIEW",
+      totalCents: 1_500,
+      payment: null,
+    };
+  }
+}
+
+test("disabled monitor is inert", async () => {
+  assert.deepEqual(readSyntheticConfig({}), { enabled: false });
+  assert.deepEqual(
+    await executeSyntheticMonitor({
+      config: { enabled: false },
+      adapter: null,
+    }),
+    { status: "DISABLED" },
+  );
+});
+
+test("enabled config requires an exact sandbox proof and effects acknowledgement", () => {
+  const base = {
+    SYNTHETIC_MONITOR_ENABLED: "true",
+    SYNTHETIC_API_ORIGIN: config().apiOrigin,
+    SYNTHETIC_STORE_SLUG: config().storeSlug,
+    SYNTHETIC_PRODUCT_ID: config().productId,
+    SYNTHETIC_EXPECTED_STORE_NAME: config().expectedStoreName,
+    SYNTHETIC_ENVIRONMENT: "staging",
+    SYNTHETIC_WATCHDOG_URL: config().watchdogUrl,
+    SYNTHETIC_WATCHDOG_TOKEN: "x".repeat(32),
+    APP_GIT_SHA: "a".repeat(40),
+    RAILWAY_VOLUME_MOUNT_PATH: "/var/lib/mawall-synthetic",
+  };
+  assert.throws(() => readSyntheticConfig(base), {
+    code: "SYNTHETIC_SANDBOX_PROOF_INVALID",
+  });
+  const proof = targetProof({
+    apiOrigin: base.SYNTHETIC_API_ORIGIN,
+    storeSlug: base.SYNTHETIC_STORE_SLUG,
+    productId: base.SYNTHETIC_PRODUCT_ID,
+    expectedStoreName: base.SYNTHETIC_EXPECTED_STORE_NAME,
+  });
+  assert.throws(
+    () => readSyntheticConfig({ ...base, SYNTHETIC_SANDBOX_PROOF: proof }),
+    { code: "SYNTHETIC_EFFECTS_ACK_REQUIRED" },
+  );
+  const parsed = readSyntheticConfig({
+    ...base,
+    SYNTHETIC_SANDBOX_PROOF: proof,
+    SYNTHETIC_EFFECTS_ACK: "CREATE_AND_CANCEL_SANDBOX_ORDER",
+  });
+  assert.equal(parsed.expectedProof, proof);
+  assert.equal(
+    parsed.stateFile,
+    "/var/lib/mawall-synthetic/pending.json",
+    "the runtime default must stay inside the Railway requiredMountPath",
+  );
+});
+
+test("enabled config fails closed when the Railway volume is missing or mounted elsewhere", () => {
+  const enabled = { SYNTHETIC_MONITOR_ENABLED: "true" };
+  assert.throws(() => readSyntheticConfig(enabled), {
+    code: "SYNTHETIC_REQUIRED_VOLUME_MISSING",
+  });
+  assert.throws(
+    () =>
+      readSyntheticConfig({
+        ...enabled,
+        RAILWAY_VOLUME_MOUNT_PATH: "/tmp/ephemeral",
+      }),
+    { code: "SYNTHETIC_REQUIRED_VOLUME_INVALID" },
+  );
+});
+
+test("deployment bootstrap owns only the required mount and drops privileges before Node", async () => {
+  const [manifest, dockerfile, dockerignore, entrypoint] = await Promise.all([
+    readFile(
+      new URL(
+        "../../../deploy/railway/synthetic-monitor/railway.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ).then(JSON.parse),
+    readFile(
+      new URL(
+        "../../../deploy/railway/synthetic-monitor/Dockerfile",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL(
+        "../../../deploy/railway/synthetic-monitor/Dockerfile.dockerignore",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL(
+        "../../../deploy/railway/synthetic-monitor/entrypoint.sh",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ]);
+
+  assert.equal(manifest.deploy.requiredMountPath, "/var/lib/mawall-synthetic");
+  assert.match(dockerfile, /RUN command -v setpriv >\/dev\/null/u);
+  assert.match(
+    dockerfile,
+    /ENTRYPOINT \["\/usr\/local\/bin\/mawall-synthetic-entrypoint"\]/u,
+  );
+  assert.match(
+    dockerfile,
+    /CMD \["\/usr\/local\/bin\/node", "\/opt\/mawall-synthetic\/src\/cli\.mjs"\]/u,
+  );
+  assert.doesNotMatch(dockerfile, /^USER\s+/mu);
+  assert.match(
+    dockerignore,
+    /!deploy\/railway\/synthetic-monitor\/entrypoint\.sh/u,
+  );
+  assert.match(entrypoint, /RAILWAY_VOLUME_MOUNT_PATH/u);
+  assert.match(entrypoint, /chown "\$\{runtime_uid\}:\$\{runtime_gid\}"/u);
+  assert.match(entrypoint, /chmod 0700/u);
+  assert.match(entrypoint, /exec setpriv/u);
+  assert.match(entrypoint, /--clear-groups/u);
+  assert.match(entrypoint, /--no-new-privs/u);
+  assert.match(entrypoint, /-- "\$@"/u);
+  assert.doesNotMatch(entrypoint, /\benv\b|set -x|printenv/u);
+});
+
+test("creates, tracks and cancels one pickup/cash sandbox order", async () => {
+  const adapter = new FakeAdapter();
+  const ids = [FIRST_ID, CANCEL_ID];
+  const result = await executeSyntheticMonitor({
+    config: config(),
+    adapter,
+    clock: () => new Date("2026-08-12T12:00:00.000Z"),
+    createId: () => ids.shift(),
+  });
+
+  assert.equal(result.status, "HEALTHY");
+  assert.equal(adapter.state, null);
+  assert.equal(adapter.posts.length, 2);
+  const submit = adapter.posts[0];
+  assert.equal(submit.headers["Idempotency-Key"], FIRST_ID);
+  assert.equal(JSON.parse(submit.body).clientRequestId, FIRST_ID);
+  assert.equal(JSON.parse(submit.body).paymentIntent, "CASH_ON_DELIVERY");
+  assert.equal(JSON.parse(submit.body).fulfillment, "PICKUP");
+  assert.equal(adapter.posts[1].headers["Idempotency-Key"], CANCEL_ID);
+  assert.equal(adapter.heartbeats.at(-1).status, "healthy");
+});
+
+test("persists before submit and replays byte-identical state after unknown outcome", async () => {
+  const adapter = new FakeAdapter();
+  const originalPost = adapter.postJson.bind(adapter);
+  let failOnce = true;
+  adapter.postJson = async (path, body, headers) => {
+    if (!path.endsWith("/cancel") && failOnce) {
+      failOnce = false;
+      adapter.posts.push({ path, body, headers });
+      throw Object.assign(new Error("network secret must not escape"), {
+        code: "SYNTHETIC_HTTP_UNAVAILABLE",
+      });
+    }
+    return originalPost(path, body, headers);
+  };
+  const ids = [FIRST_ID, CANCEL_ID];
+  await executeSyntheticMonitor({
+    config: config(),
+    adapter,
+    createId: () => ids.shift(),
+  });
+  assert.equal(adapter.posts[0].body, adapter.posts[1].body);
+  assert.equal(
+    adapter.posts[0].headers["Idempotency-Key"],
+    adapter.posts[1].headers["Idempotency-Key"],
+  );
+});
+
+test("keeps recovery state and emits only a safe failure code", async () => {
+  const adapter = new FakeAdapter();
+  adapter.getJson = async (path) => {
+    if (path.endsWith("/status")) {
+      return {
+        open: false,
+        reason: "secret opening note",
+        nextOpenAt: null,
+        serverNow: "2026-08-12T12:00:00.000Z",
+        staleAfter: "2026-08-12T12:01:00.000Z",
+      };
+    }
+    throw new Error("unexpected");
+  };
+  await assert.rejects(executeSyntheticMonitor({ config: config(), adapter }), {
+    code: "SYNTHETIC_STOREFRONT_NOT_OPEN",
+  });
+  const heartbeat = adapter.heartbeats.at(-1);
+  assert.deepEqual(
+    { ...heartbeat, observedAt: "<iso>" },
+    {
+      source: "synthetic-monitor",
+      environment: "staging",
+      observedAt: "<iso>",
+      status: "failed",
+      releaseSha: "a".repeat(40),
+      code: "SYNTHETIC_STOREFRONT_NOT_OPEN",
+      stage: "state-recovery",
+    },
+  );
+  assert.match(heartbeat.observedAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(
+    JSON.stringify(adapter.heartbeats).includes("secret opening note"),
+    false,
+  );
+});
+
+test("reconciles a prior journal before making a new order", async () => {
+  const adapter = new FakeAdapter();
+  const snapshot = JSON.stringify({
+    clientRequestId: FIRST_ID,
+    customerName: "MaWall Synthetic Monitor",
+    customerPhone: "11900000000",
+    items: [{ productId: config().productId, quantity: 1 }],
+    fulfillment: "PICKUP",
+    paymentIntent: "CASH_ON_DELIVERY",
+    elapsedMs: 5_000,
+  });
+  adapter.state = {
+    version: 1,
+    storeSlug: config().storeSlug,
+    key: FIRST_ID,
+    cancelKey: CANCEL_ID,
+    snapshot,
+    totalCents: 1_500,
+    preparedAt: "2026-08-12T11:45:00.000Z",
+  };
+  const result = await executeSyntheticMonitor({
+    config: config(),
+    adapter,
+    createId: () => {
+      throw new Error("must not create a second transaction");
+    },
+  });
+  assert.equal(result.recovered, true);
+  assert.equal(adapter.state, null);
+});
