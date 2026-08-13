@@ -148,9 +148,9 @@ Os títulos abaixo são âncoras estáveis usadas pelas regras Prometheus.
 
 **Este alerta não é um incidente. O incidente é a ausência dele.**
 
-O `Watchdog` dispara sempre (`expr: vector(1)`, sem `for:`) e sai por rota e
-destino próprios, repetindo a cada 1 minuto. Ele não mede nada do MaWall. Se
-você **recebeu** um Watchdog, não faça nada.
+O `Watchdog` dispara sempre (`expr: vector(1)`, sem `for:`) e sai por rota lógica
+própria, repetindo a cada 1 minuto. Ele não mede nada do MaWall. O Worker o
+consome apenas como heartbeat e **não o retransmite para uma pessoa**.
 
 Todos os outros alertas deste arquivo dependem exatamente das peças que o
 Watchdog vigia. Quando elas morrem, nenhum alerta dispara — e uma caixa de
@@ -159,39 +159,34 @@ Watchdog existe para quebrar essa ambiguidade invertendo o sinal.
 
 #### O que o batimento prova — e o que ele NÃO prova
 
-Leia esta tabela antes de confiar no verde da sonda. O Watchdog percorre uma
-rota (`heartbeat-watchdog`) e um destino (`alert_heartbeat_url`) que **nenhum
-alerta de incidente usa**: o SEV0 sai por `plantao-critico`
-(`alert_webhook_url_critical`) e o warning por `plantao-webhook`
-(`alert_webhook_url`). São três receivers e três URLs.
+Leia esta tabela antes de confiar no verde. O Watchdog percorre a rota lógica
+`heartbeat-watchdog`; SEV0 e warning usam `plantao-critico` e
+`plantao-webhook`. Os três nomes preservam políticas de repetição diferentes,
+mas seus URLs apontam ao mesmo `/alerts` autenticado do Worker.
 
-| O batimento prova                               | O batimento NÃO prova                        |
-| ----------------------------------------------- | -------------------------------------------- |
-| Prometheus está avaliando o arquivo de regras   | que a URL do canal crítico ainda aceita POST |
-| Alertmanager está de pé e roteando              | que a URL do canal padrão ainda aceita POST  |
-| a rota **do heartbeat** entrega no destino dela | que alguém do outro lado lê o que chegou     |
+| O batimento prova                               | O batimento NÃO prova                         |
+| ----------------------------------------------- | --------------------------------------------- |
+| Prometheus está avaliando o arquivo de regras   | que Discord/Telegram entrega ao telefone      |
+| Alertmanager está de pé, roteando e autenticado | que uma pessoa reconheceu/escalou o incidente |
+| o Worker recebeu uma chamada válida             | que a própria Cloudflare está sob SLA         |
 
-O modo de falha concreto: alguém rotaciona `alert-webhook-url-critical` com um
-typo (ou o provedor expira o token). Todo POST de severidade crítica passa a dar
-404, a sonda externa continua recebendo o batimento **e fica verde**, e a falha
-só existe no log do container — que é onde as coisas vão para não serem lidas.
-Quem cobre esse buraco é o [`MaWallAlertDeliveryFailing`](#mawallalertdeliveryfailing),
-e é por isso que ele existe: o batimento prova que o cano está aberto, ele prova
-que tem alguém do outro lado.
+O modo de falha concreto agora é uma rotação divergente entre URL e Bearer: o
+Worker recusa 401, o contador de delivery cresce e o deadman deixa de renovar.
+`MaWallAlertDeliveryFailing` cobre a falha parcial e o deadman cobre o silêncio
+total; o drill humano ainda precisa provar que o canal foi lido.
 
 #### Como o destino externo deve interpretar (heartbeat)
 
 O endpoint apontado por `ALERT_HEARTBEAT_URL_FILE` **não** é uma caixa de
-plantão: é uma sonda externa de heartbeat (dead man's switch) — Healthchecks.io,
-Dead Man's Snitch, Better Stack, Grafana Cloud ou equivalente. A regra de
-configuração dela é uma só:
+plantão: é `/alerts` do Worker externo. A regra constante renova o deadman sem
+acionar o canal humano:
 
-| Parâmetro           | Valor                          | Porquê                                                       |
-| ------------------- | ------------------------------ | ------------------------------------------------------------ |
-| Período esperado    | 1 min                          | igual ao `repeat_interval` da rota `heartbeat-watchdog`      |
-| Tolerância (grace)  | 5 min                          | absorve reinício de deploy e atraso de rede sem alarme falso |
-| Ação ao **expirar** | **acorda o plantão como SEV1** | ninguém está sendo avisado de nada                           |
-| Ação ao **receber** | nenhuma                        | o POST é o sinal de saúde, não um evento                     |
+| Parâmetro           | Valor                          | Porquê                                                  |
+| ------------------- | ------------------------------ | ------------------------------------------------------- |
+| Período esperado    | 1 min                          | igual ao `repeat_interval` da rota `heartbeat-watchdog` |
+| Tolerância (grace)  | 25 h                           | deadman diário definido no Worker                       |
+| Ação ao **expirar** | **acorda o plantão como SEV1** | ninguém está sendo avisado de nada                      |
+| Ação ao **receber** | nenhuma                        | o POST é o sinal de saúde, não um incidente             |
 
 A sonda tem que viver **fora** desta infraestrutura. Uma sonda hospedada no
 mesmo Prometheus/Railway que ela vigia morre junto com o que deveria denunciar,
@@ -212,10 +207,153 @@ curso está invisível. Confirme na ordem — é do fim para o começo da corren
 Enquanto estiver cego, **suba a vigilância manual**: confira a saúde da API,
 da fila e da DLQ pelas telas operacionais antes de encerrar o plantão.
 
-**Parede externa (BLK-ALERT-OWNER-001):** o endereço real da sonda depende de
-conta de provedor, que é decisão do dono. O alerta, a rota, o receiver e o teste
-`promtool` estão completos; o placeholder aponta para `127.0.0.1:5001`, que não
-existe dentro do container — a entrega falha **alto** no log em vez de sumir.
+**Parede externa (BLK-ALERT-OWNER-001):** route/KV/R2 e secrets do Worker, além
+do canal Discord ou Telegram, dependem das contas do dono. Código, receiver,
+Bearer, testes e placeholders estão completos; sem esses valores a entrega
+falha **alto** em vez de fingir que existe plantão.
+
+### MaWallPublicOrderCancellationSpike
+
+Trate inicialmente como **SEV2**. O sinal conta somente cancelamentos que
+venceram o CAS e foram confirmados pelo cliente; retries não aumentam o
+contador. Confirme a taxa no funil `created → accepted/cancelled/rejected`, a
+saúde da vitrine e a coerência de preço, disponibilidade, horário e promessa.
+Não procure clientes por telefone e não abra payloads em canal compartilhado.
+
+Contenha com a menor ação reversível: pause a publicação da filial afetada se a
+verdade da loja estiver incorreta; mantenha pedidos já aceitos e reconcilie cada
+desfecho pelo fluxo auditado. Não apague tickets, auditoria ou outbox. Resolva
+apenas depois de duas janelas de 15 minutos normais e de um pedido sintético
+completo e cancelado na sandbox.
+
+### MaWallRateLimitDependencyDenied
+
+Trate como **SEV1**: a política fail-closed recusou uma rota de autenticação ou
+mutação crítica porque o contador Redis compartilhado não estava confiável.
+Confirme readiness de Redis, conectividade privada, erro sanitizado e a taxa de
+5xx/503. Não mude para contador local: em múltiplas réplicas isso multiplicaria
+o teto e reabriria abuso/duplicidade.
+
+Recupere Redis, espere readiness e a métrica estabilizarem, e valide login,
+refresh e um comando idempotente controlado. Não reenvie pedido cujo resultado
+seja incerto com outra chave. Encerre somente após duas janelas de coleta sem
+novo deny e com o monitor sintético saudável.
+
+### MaWallExternalWatchdogDown
+
+Trate como **SEV1** porque a segunda zona de observação deixou de ser visível ao
+Prometheus. Confira primeiro a rota e o token do `/metrics`; em seguida consulte
+o estado do Cron/KV no painel Cloudflare sem copiar bindings ou valores secretos.
+Se a Cloudflare estiver totalmente indisponível, use a notificação nativa do
+provedor ou uma sonda de terceira zona. Não conclua que API, backup e synthetic
+estão saudáveis enquanto o watchdog estiver ausente.
+
+### MaWallExternalCheckUnhealthy
+
+Trate como **SEV1** para `api-ready`, `api-fleet`, backup ou corrupção e como
+**SEV2** para uma superfície isolada. Use apenas `environment`, `check`, `status`
+e o código sanitizado do Worker; não abra bodies brutos. Contenha a capacidade
+afetada, valide o endpoint diretamente de outra rede e encerre só após recovery
+deduplicado e duas observações saudáveis.
+
+### MaWallBackupStaleExternal
+
+Trate como **SEV1** e congele qualquer release. Confirme o manifest `COMMITTED`,
+o HEAD/metadados do ciphertext, checksums financeiros e a idade calculada pelo
+Worker. Execute backup extraordinário e restore em banco novo; nunca sobrescreva
+produção. Resolva apenas após novo backup verificado e restore reconciliado.
+
+### MaWallSyntheticStaleExternal
+
+Trate como **SEV1**: a jornada create → track → cancel da filial sandbox não
+registrou sucesso dentro do deadman diário. Confira o cron Railway, o journal
+persistente, o último estágio sanitizado e a entrega do heartbeat ao Worker.
+Nunca troque a idempotency key de uma tentativa incerta. Recupere/reconcilie o
+journal antes de criar outra jornada e confirme tracking terminal cancelado.
+
+### MaWallPostgresObservabilityBlind
+
+Trate como **SEV1**: o snapshot de capacidade do PostgreSQL está ausente,
+inválido ou velho, portanto storage e conexões podem se esgotar sem aviso. A
+API continua emitindo a série com valor zero; ausência também dispara pelo
+`or vector(0)`, então silêncio nunca é interpretado como saúde.
+
+Confirme, nesta ordem: scrape autenticado de `/api/metrics`, valor positivo de
+`DATABASE_STORAGE_LIMIT_BYTES`, acesso da API ao PostgreSQL e idade de
+`restaurant_os_postgres_snapshot_age_seconds`. O probe não registra URL,
+connection string, nome de banco ou mensagem bruta. Enquanto estiver cego,
+acompanhe manualmente storage, `max_connections`, sessões e fila do pool no
+painel do provedor. Encerre somente após dois snapshots consecutivos com
+`restaurant_os_postgres_observability_ready = 1` e todos os ratios finitos.
+
+### MaWallPostgresStorageHigh
+
+Trate como **SEV2**. O banco permaneceu entre 80% e 90% do limite configurado
+por 15 minutos. Confirme que `DATABASE_STORAGE_LIMIT_BYTES` corresponde ao
+limite efetivo do plano, compare crescimento de 24 horas e sete dias e separe
+dados úteis, índices, WAL/temporários do provedor e bloat. Não apague pedidos,
+pagamentos, auditoria ou outbox e não execute `VACUUM FULL` em produção sem uma
+janela e plano de lock.
+
+Abra capacidade antes da projeção de esgotamento ou aplique retenção já
+aprovada e auditada. Resolva apenas quando o ratio ficar abaixo de 80% durante
+duas janelas de coleta e o limite configurado tiver sido reconciliado com o
+painel do provedor.
+
+### MaWallPostgresStorageCritical
+
+Trate como **SEV1**. O uso chegou a 90% do limite e qualquer pico, migration ou
+reindex pode tornar o banco somente leitura ou indisponível. Congele releases e
+operações que ampliem storage, confirme um backup recente e restore verificável
+e expanda o volume/plano antes de manutenção pesada. Se a expansão depender do
+provedor, mantenha o freeze e vigilância humana até a confirmação externa.
+
+Não faça exclusão ad hoc para “ganhar espaço”. Retenção só pode usar o job
+versionado e preservar suas evidências. Encerre após o provedor confirmar a nova
+capacidade, o ratio permanecer abaixo de 80% e um snapshot saudável refletir o
+novo `DATABASE_STORAGE_LIMIT_BYTES`.
+
+### MaWallPostgresConnectionsHigh
+
+Trate como **SEV2**. O servidor permaneceu entre 80% e 90% de
+`max_connections` por dez minutos. Compare sessões totais do servidor, sessões
+do banco atual e `restaurant_os_postgres_pool_connections` nos estados
+`total`, `idle` e `busy`. Verifique rollout com duas versões simultâneas,
+autoscaling, jobs, consoles administrativos e transações longas antes de mudar
+qualquer limite.
+
+Não aumente o pool de cada réplica isoladamente: o orçamento é
+`réplicas × pool máximo + jobs + reserva administrativa`, sempre abaixo de
+`max_connections`. Resolva após duas janelas abaixo de 80% e com o orçamento de
+conexões documentado para a quantidade máxima de réplicas.
+
+### MaWallPostgresConnectionsCritical
+
+Trate como **SEV1**. O servidor está em 90% ou mais e pode recusar readiness,
+pedidos e pagamentos. Pause rollout/autoscaling, identifique o processo que
+abriu as sessões e reduza concorrência na borda reversível. Encerre sessão
+somente quando owner, estado e ausência de transação útil estiverem provados;
+uma sessão “idle in transaction” pode carregar trabalho ainda não reconciliado.
+
+Preserve a reserva administrativa e não reinicie todas as réplicas ao mesmo
+tempo. Se o teto do plano for insuficiente, expansão do provedor é parede
+externa e o incidente continua aberto. Resolva após a razão ficar abaixo de 80%
+por duas janelas e o tráfego crítico completar sem recusa de conexão.
+
+### MaWallPostgresPoolWaiting
+
+Trate como **SEV1**. Há requisições aguardando slot do pool da API por pelo
+menos dois minutos; latência, timeouts e reinícios de readiness podem formar uma
+cascata mesmo quando o servidor ainda aceita conexões. Correlacione
+`restaurant_os_postgres_pool_waiting_requests`, conexões `busy`, p95 HTTP,
+transações longas e o release atual. Procure vazamento de client/transaction e
+consulta lenta antes de aumentar capacidade.
+
+Não eleve o pool além do orçamento global e não desabilite readiness. Contenha
+reduzindo concorrência não crítica ou revertendo o release causador, preserve
+idempotency keys de mutações incertas e reconcilie seus efeitos. Encerre depois
+de duas janelas com fila zero, latência normal e nenhuma transação crítica em
+estado desconhecido.
 
 ### MaWallAlertDeliveryFailing
 
@@ -399,6 +537,18 @@ Trate inicialmente como SEV2 e promova a SEV1 se pedidos, pagamentos, caixa ou
 integrações operacionais estiverem divergentes. Compare idade do evento mais
 antigo, taxa de publicação, falhas e capacidade do broker/relay. Escalar réplicas
 só é seguro após confirmar `SKIP LOCKED`, fencing e idempotência ponta a ponta.
+
+### MaWallInboxDuplicateStorm
+
+Trate como SEV2. A idempotência está **funcionando** — cada duplicata é uma
+reentrega absorvida sem efeito colateral — mas o volume no mesmo consumidor
+indica um parceiro reenviando em loop ou uma confirmação (ack) que parou de
+andar, e o evento novo pode estar represado atrás das reentregas. Compare
+`restaurant_os_inbox_deliveries_total` por `outcome` (`duplicate` versus
+`processed`) para o consumidor do alerta: `processed` parado junto com
+`duplicate` subindo significa fila represada, não só ruído do parceiro. Não
+silencie a série nem desligue a deduplicação; o conserto é destravar o consumo
+ou o ack do parceiro, nunca aceitar a duplicata.
 
 ### MaWallHttpLatencyP95High
 

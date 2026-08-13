@@ -1,0 +1,99 @@
+# Monitor sintético do pedido público
+
+O serviço `synthetic-monitor` executa, a cada 15 minutos, a menor jornada que
+prova o caminho público de ponta a ponta: status autoritativo, catálogo, envio
+idempotente, tracking, cancelamento idempotente e confirmação pelo tracking.
+Ele nunca usa Pix, entrega, provedor externo ou uma filial comercial.
+
+| Campo do painel     | Valor obrigatório                                              |
+| ------------------- | -------------------------------------------------------------- |
+| Custom Config File  | `/restaurant-os/deploy/railway/synthetic-monitor/railway.json` |
+| Cron                | `*/15 * * * *` (UTC)                                           |
+| Restart policy      | `NEVER`, zero retries                                          |
+| Réplicas            | `1`                                                            |
+| Domínio/healthcheck | nenhum                                                         |
+| Volume              | montar em `/var/lib/mawall-synthetic`                          |
+
+Railway monta o volume como `root`. O entrypoint versionado confirma
+`RAILWAY_VOLUME_MOUNT_PATH`, entrega somente esse diretÃ³rio ao UID/GID 10003
+com modo `0700` e derruba privilÃ©gios antes de iniciar o Node. NÃ£o configure
+`RAILWAY_RUN_UID`: remover esse bootstrap faz a imagem perder a capacidade de
+preparar o mount, e executar o monitor inteiro como root amplia o impacto de
+qualquer falha. Mount ausente ou divergente termina com
+`SYNTHETIC_REQUIRED_VOLUME_MISSING` antes de criar pedido.
+
+## Travas antes de ativar
+
+Crie uma filial exclusiva cujo nome público contenha claramente “Synthetic
+Sandbox”. Publique nela um único produto barato, simples e sem modificadores
+obrigatórios. Mantenha retirada ligada, Pix online desligado, aceite automático
+desligado e horário aberto para a janela do monitor. Nenhum pedido de pessoa
+real entra nessa filial.
+
+O processo fica inerte enquanto `SYNTHETIC_MONITOR_ENABLED` não for exatamente
+`true`. Mesmo ligado, ele recusa criar qualquer pedido sem as duas confirmações
+independentes:
+
+- `SYNTHETIC_EFFECTS_ACK=CREATE_AND_CANCEL_SANDBOX_ORDER`;
+- `SYNTHETIC_SANDBOX_PROOF`, SHA-256 calculado sobre origem, slug, produto e
+  nome esperado. Qualquer troca de alvo invalida a prova.
+
+O journal é escrito com modo `0600` antes do primeiro POST. Ele contém somente
+a identidade fixa do robô e o snapshot do comando; nunca é impresso. Se a
+resposta se perder ou o processo cair, a próxima execução repete os mesmos bytes
+e a mesma chave antes de criar algo novo. O arquivo só é removido depois que o
+GET de tracking confirma `CANCELADO`.
+
+## Variáveis
+
+| Variável                        | Origem                                   | Segredo                           |
+| ------------------------------- | ---------------------------------------- | --------------------------------- |
+| `SYNTHETIC_MONITOR_ENABLED`     | Railway; começar `false`                 | não                               |
+| `SYNTHETIC_API_ORIGIN`          | origem HTTPS da API                      | não                               |
+| `SYNTHETIC_STORE_SLUG`          | filial sandbox                           | não, mas não registrar em alertas |
+| `SYNTHETIC_EXPECTED_STORE_NAME` | nome público exato                       | não                               |
+| `SYNTHETIC_PRODUCT_ID`          | produto simples da sandbox               | não                               |
+| `SYNTHETIC_PRODUCT_QUANTITY`    | padrão `1`                               | não                               |
+| `SYNTHETIC_MAX_TOTAL_CENTS`     | teto de dano; padrão `5000`              | não                               |
+| `SYNTHETIC_SANDBOX_PROOF`       | prova SHA-256 do alvo                    | não                               |
+| `SYNTHETIC_EFFECTS_ACK`         | literal de confirmação                   | não                               |
+| `SYNTHETIC_ENVIRONMENT`         | `staging`/`production`                   | não                               |
+| `SYNTHETIC_WATCHDOG_URL`        | endpoint `/heartbeat` do Worker          | não                               |
+| `SYNTHETIC_WATCHDOG_TOKEN`      | secret compartilhado com o Worker        | sim                               |
+| `APP_GIT_SHA`                   | SHA completo do release                  | não                               |
+| `SYNTHETIC_STATE_FILE`          | `/var/lib/mawall-synthetic/pending.json` | não                               |
+| `RAILWAY_VOLUME_MOUNT_PATH`     | injetada pelo volume; deve ser o mount   | não                               |
+
+Não configurar telefone, nome ou observação por variável: o código usa uma
+identidade fixa que não pertence a uma pessoa. O serviço não recebe token de
+operador, credencial de banco, segredo Pix ou token de tracking pré-existente.
+
+## Falha e recuperação
+
+O processo sai diferente de zero, mantém o journal e envia ao watchdog somente
+`environment`, `observedAt`, `releaseSha`, `status`, `stage` e um código
+sanitizado. Nunca envia corpo HTTP, URL completa, slug, produto, pedido, bearer,
+telefone ou nome.
+
+1. Confirme o código e a etapa no alerta.
+2. Não apague o journal para “destravar”: isso pode abandonar um pedido.
+3. Corrija disponibilidade/configuração e execute novamente o mesmo serviço.
+4. Confirme que o tracking chegou a `CANCELADO` e que o journal desapareceu.
+5. Se o ticket ainda estiver na caixa da sandbox, recuse/cancele pela operação
+   auditada e registre o incidente; nunca ajuste o banco manualmente.
+6. Só então reconheça o alerta no receiver externo.
+
+## Drill
+
+Em staging, com acompanhamento humano:
+
+1. use slug inválido e confirme alerta após a execução;
+2. restaure o slug e confirme evento de recuperação;
+3. derrube a API após o POST de criação e antes do cancelamento;
+4. suba a API e confirme replay idêntico, cancelamento único e journal limpo;
+5. remova temporariamente o produto e confirme `SYNTHETIC_PRODUCT_UNAVAILABLE`;
+6. confirme que nenhum alerta/log contém a identidade fixa, slug ou bearer.
+
+As ações no painel Railway, o volume persistente, a criação da filial sandbox e
+o token do watchdog são paredes externas. O código e seus contratos permanecem
+seguros e desligados até esses itens serem configurados.

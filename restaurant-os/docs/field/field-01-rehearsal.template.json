@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "environment": "staging",
+  "releaseSha": null,
+  "releaseManifestSha256": null,
+  "startedAt": null,
+  "completedAt": null,
+  "operator": null,
+  "flows": [
+    {
+      "id": "login-mfa-logout",
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    {
+      "id": "cash-open-close-reopen",
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    {
+      "id": "cash-movement-reconciliation",
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    {
+      "id": "table-order-kds-bill-payment",
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    {
+      "id": "modifier-cancellation",
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    {
+      "id": "stock-consequence",
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    {
+      "id": "public-pickup-accept-tracking",
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    {
+      "id": "refresh-timeout-doubletap-offline-return",
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    {
+      "id": "worker-api-failure",
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    {
+      "id": "alert-runbook",
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    {
+      "id": "restore-evidence",
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    {
+      "id": "application-rollback",
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    }
+  ],
+  "criteria": {
+    "crossTenantLeaks": null,
+    "duplicateEffects": null,
+    "totalDivergences": null,
+    "unknownFinancialStates": null,
+    "falseNormalEmptyStates": null,
+    "openUnconditionalP0": null,
+    "alertsReceived": false,
+    "rollbackExecutable": false,
+    "restoreVerified": false,
+    "backupAgeHours": null
+  },
+  "training": {
+    "operatorRole": null,
+    "completedAt": null,
+    "comprehensionChecked": false,
+    "emergencyChannelTested": false,
+    "evidenceRef": null
+  },
+  "moderatedStudy": {
+    "participantCount": null,
+    "cohorts": {
+      "age60Plus": null,
+      "lowDigitalFamiliarity": null,
+      "lowVision": null,
+      "assistiveTechnologyOrKeyboard": null,
+      "motorLimitation": null,
+      "basicAndroidMobileNetwork": null
+    },
+    "startedAt": null,
+    "completedAt": null,
+    "taskCompletionRate": null,
+    "totalUnderstandingRate": null,
+    "operatorFailureVsEmptyRate": null,
+    "financialOrPrivacyErrors": null,
+    "accessibilityImpossibleTasks": null,
+    "evidenceRef": null,
+    "abandonmentEvidenceRef": null
+  },
+  "decision": "NO_GO"
+}

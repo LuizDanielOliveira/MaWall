@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "environment": "staging",
+  "releaseSha": "0000000000000000000000000000000000000000",
+  "startedAt": "2026-01-01T00:00:00.000Z",
+  "completedAt": "2026-01-01T00:30:00.000Z",
+  "operator": "named-human-role",
+  "drills": [
+    { "id": "worker-critical-stopped", "alertCode": "WORKER_CRITICAL_MISSING", "receivedAt": null, "acknowledgedAt": null, "acknowledgedBy": null, "escalatedAt": null, "escalatedTo": null, "recoveredAt": null, "receiver": null, "evidenceRef": null },
+    { "id": "controlled-5xx", "alertCode": "HTTP_5XX_RATE_HIGH", "receivedAt": null, "acknowledgedAt": null, "acknowledgedBy": null, "escalatedAt": null, "escalatedTo": null, "recoveredAt": null, "receiver": null, "evidenceRef": null },
+    { "id": "backup-stale", "alertCode": "BACKUP_STALE", "receivedAt": null, "acknowledgedAt": null, "acknowledgedBy": null, "escalatedAt": null, "escalatedTo": null, "recoveredAt": null, "receiver": null, "evidenceRef": null },
+    { "id": "synthetic-slug-broken", "alertCode": "SYNTHETIC_HTTP_404", "receivedAt": null, "acknowledgedAt": null, "acknowledgedBy": null, "escalatedAt": null, "escalatedTo": null, "recoveredAt": null, "receiver": null, "evidenceRef": null },
+    { "id": "test-queue-backlog", "alertCode": "JOBS_OLDEST_PENDING_HIGH", "receivedAt": null, "acknowledgedAt": null, "acknowledgedBy": null, "escalatedAt": null, "escalatedTo": null, "recoveredAt": null, "receiver": null, "evidenceRef": null }
+  ]
+}

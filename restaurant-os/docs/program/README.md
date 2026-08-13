@@ -5,17 +5,17 @@
 > decide qual é o candidato; o evaluator decide se alguma prova ainda é ativa.
 
 ```yaml
-baseline_sha: 6f73c8f8eac3271577515e3c72a8bcbd6522bded
-generated_at: 2026-08-10
+baseline_sha: 8545cd717d0fd493be9640f9ac725846b6d024cb
+generated_at: 2026-08-12
 p0_total: 26
 p0_open: 26
 ```
 
-| Fonte canônica | Retrato relido em 10/08/2026 |
+| Fonte canônica | Retrato relido em 12/08/2026 |
 | --- | --- |
-| Candidato técnico de produto (pré-projeção) | `6f73c8f8eac3271577515e3c72a8bcbd6522bded` (`6f73c8f8`), branch `codex/gpt-sinapse-help-integration-hub` |
-| Control plane externo observado nesta releitura | baseline `ef8301e98b48172972ceaf602707c9d0c79bc9cb`, 1 commit atrás do candidato |
-| Snapshot histórico de registry, blockers e drift | `2864e6a8d1e93f0aad27672c94d3366317cbda55`, 7 commits atrás do candidato |
+| Candidato técnico de produto (pré-projeção) | `8545cd717d0fd493be9640f9ac725846b6d024cb` (`8545cd71`), branch `codex/rel-00-20260811` |
+| Control plane externo observado nesta releitura | baseline `e80bdbb4c06a68afdfc4489adb3f7d049d640e19`, 29 commits atrás do candidato |
+| Snapshot histórico de registry, blockers e drift | `2864e6a8d1e93f0aad27672c94d3366317cbda55`, 38 commits atrás do candidato |
 | Registry | 119 capabilities |
 | Blockers | 25, todos `resolution_state: OPEN` |
 | Risks | 12: 8 P0 e 4 P1, todos ativos (`OPEN` ou `BLOCKED`) |
@@ -34,6 +34,12 @@ derivados deste diretório são:
   históricos;
 - [`../../scripts/check-program-truth.mjs`](../../scripts/check-program-truth.mjs):
   catraca de âncora, frescor, autoconsistência e rederivação.
+
+Hoje essa catraca é manual: os workflows `CI` e `Security` mantêm apenas
+`workflow_dispatch`, porque os disparos automáticos foram desligados após o
+esgotamento da cota de GitHub Actions. `gate:local` inclui Program Truth antes
+do push, mas execução local não cria required check nem substitui proteção de
+branch e revisão independente; por isso `BLK-GITHUB-GOV-001` permanece aberto.
 
 ## A correção do control plane, em uma frase
 
@@ -55,8 +61,8 @@ primeiro sem fingir o segundo.
 
 ## (a) Qual é o SHA candidato técnico
 
-**`6f73c8f8eac3271577515e3c72a8bcbd6522bded`** (`6f73c8f8`), na branch
-`codex/gpt-sinapse-help-integration-hub`, em 10/08/2026.
+**`8545cd717d0fd493be9640f9ac725846b6d024cb`** (`8545cd71`), na branch
+`codex/rel-00-20260811`, em 12/08/2026.
 
 ```powershell
 git rev-parse HEAD
@@ -64,20 +70,22 @@ git log -1 --format=%cs
 git rev-list --count 2864e6a8d1e93f0aad27672c94d3366317cbda55..HEAD
 ```
 
-Dos sete commits após o snapshot histórico `2864e6a8`, cinco implementam
-fundações governadas de IA/feature flags, leituras limitadas de
-integrações/pedidos, Central de Ajuda, Integration Hub e escopo de tenant no
-envio de alertas. O sexto rederiva a verdade do programa e o sétimo restaura o
-orçamento de lint type-aware nos testes da API. Isso é evidência de mudança de
-código, não promoção de maturidade. O evaluator foi executado contra a árvore
-do candidato técnico (`subject_tree_hash`
-`sha256:cf535696302d22aa5d734ebfc968a7ec740bb8eb96b2b73427673231bfaa100c`)
+O candidato está 29 commits à frente do baseline operacional `e80bdbb4` do
+control plane e 38 à frente do snapshot histórico `2864e6a8` do registry e dos
+blockers. O delta desde `e80bdbb4` mede 360 arquivos, 50.263 adições e 7.994
+remoções; inclui mudanças de produto, dados, UX, observabilidade, build e
+deploy. Os quatro commits finais acrescentam capabilities canônicas, identidade
+de build/frontends, verificação fail-closed do candidato de release e resolução
+efetivamente `OFF` para configurações contraditórias. Isso é evidência de
+mudança de código, não promoção de maturidade. O evaluator foi
+executado contra a árvore commitada do candidato
+(`subject_tree_hash`
+`sha256:a0be542166ea9308e4f02add5376845cc98cf8564f85ae17921acb5a613ba934`)
 e devolveu todas as 119 capabilities como `UNPROVEN`.
 
-O commit que versiona esta projeção fica deliberadamente um commit à frente do
-candidato técnico medido. Ele altera somente estes documentos derivados; não
-transforma a própria projeção em nova prova de produto nem reutiliza o hash da
-árvore anterior como se descrevesse o HEAD documental.
+Alterações não commitadas não pertencem à attestation do evaluator. Qualquer
+commit técnico posterior exige nova leitura same-SHA; versionar esta projeção
+também não transforma a árvore anterior em prova nova de produto.
 
 ## (b) Quais P0 estão abertos
 
@@ -101,15 +109,15 @@ avaliação ativa confiável. Ambos contam como abertos; somente o literal
 | `PGM-EVIDENCE-001` | UNPROVEN | G-1 | READY | — | Validar schema e índice de evidências |
 | `PGM-GIT-GOV-001` | UNPROVEN | G-1 | BLOCKED_AUTHORITY | — | `BLK-GITHUB-GOV-001` |
 | `PILOT-JOURNEY-001` | UNPROVEN | G2 | BLOCKED_DEPENDENCY | — | `BLK-BACKUP-001`, `BLK-DESIGN-PARTNERS-001` |
-| `PAY-FINANCIAL-FLOOR-001` | UNPROVEN | G0 | READY | EVIDENCE_ADDED · `c2a6e78d` · Δ61 | Reexecutar e anexar evidence same-tree |
-| `MNY-SEED-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar guards/cascatas no candidato |
-| `PAY-DLV-SETTLE-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar concorrência e claim atômico |
-| `INV-DLV-CLOSE-HOOK-001` | UNPROVEN | G0 | BLOCKED_DEPENDENCY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar fechamento canônico e hook |
-| `PAY-WALLET-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar settle/link/reversão concorrentes |
-| `ORD-PUBLIC-CAS-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar CAS antes da materialização |
-| `INV-NEGATIVE-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar writers e saldo sob corrida |
-| `RBAC-STREET-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ7 | Revalidar ceiling e matriz negativa |
-| `TEN-GUARD-001` | UNPROVEN | G1 | BLOCKED_AUTHORITY | EVIDENCE_ADDED · `c2a6e78d` · Δ61 | `BLK-TENANT-ENFORCE-001` |
+| `PAY-FINANCIAL-FLOOR-001` | UNPROVEN | G0 | READY | EVIDENCE_ADDED · `c2a6e78d` · Δ92 | Reexecutar e anexar evidence same-tree |
+| `MNY-SEED-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ38 | Revalidar guards/cascatas no candidato |
+| `PAY-DLV-SETTLE-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ38 | Revalidar concorrência e claim atômico |
+| `INV-DLV-CLOSE-HOOK-001` | UNPROVEN | G0 | BLOCKED_DEPENDENCY | BASELINE_DRIFT · `2864e6a8` · Δ38 | Revalidar fechamento canônico e hook |
+| `PAY-WALLET-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ38 | Revalidar settle/link/reversão concorrentes |
+| `ORD-PUBLIC-CAS-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ38 | Revalidar CAS antes da materialização |
+| `INV-NEGATIVE-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ38 | Revalidar writers e saldo sob corrida |
+| `RBAC-STREET-001` | UNPROVEN | G0 | READY | BASELINE_DRIFT · `2864e6a8` · Δ38 | Revalidar ceiling e matriz negativa |
+| `TEN-GUARD-001` | UNPROVEN | G1 | BLOCKED_AUTHORITY | EVIDENCE_ADDED · `c2a6e78d` · Δ92 | `BLK-TENANT-ENFORCE-001` |
 | `OPS-ALERT-001` | UNPROVEN | G1 | BLOCKED_DECISION | — | `BLK-ALERT-OWNER-001` |
 | `OPS-DLQ-001` | UNPROVEN | G1 | BLOCKED_AUTHORITY | — | `BLK-DLQ-AUTH-001` |
 | `OPS-BACKUP-001` | UNPROVEN | G1 | BLOCKED_BACKUP_OWNER | — | `BLK-BACKUP-001` |
@@ -138,10 +146,12 @@ Authority).** O evaluator derivou G-1, G0, G1, G2, G3, G4, G5 e G6 como
 
 G-1 exige pacote/registry/ledger/evidence íntegros e governança de Git
 observada. O pacote valida, mas `PGM-GIT-GOV-001` continua preso a
-`BLK-GITHUB-GOV-001`; por isso esta projeção não chama G-1 de provado. G0 exige
-as oito capabilities de dinheiro/dado/autoridade e não admite waiver para
-dinheiro duplicado, disclosure cross-tenant ou caminho destrutivo
-irrecuperável. Hoje as oito estão `UNPROVEN` no evaluator.
+`BLK-GITHUB-GOV-001`. O gate manual de Program Truth mede estes documentos, mas
+não satisfaz o required check/reviewer que o control plane exige para
+`CI_PROVEN`; por isso esta projeção não chama G-1 de provado. G0 exige as oito
+capabilities de dinheiro/dado/autoridade e não admite waiver para dinheiro
+duplicado, disclosure cross-tenant ou caminho destrutivo irrecuperável. Hoje as
+oito estão `UNPROVEN` no evaluator.
 
 ## (d) O que depende de humano ou provider
 
@@ -194,7 +204,8 @@ dos documentos históricos. Nenhum plano datado promove capability.
 ## Como conferir
 
 ```powershell
-pnpm check:program-truth
+node --version # deve imprimir v22.23.1
+node .\scripts\check-program-truth.mjs
 
 wsl -d Ubuntu -- bash -lc "cd /home/luiz/mawall-programa-mestre-v3 && \
   /home/luiz/.mawall-program-v3-venv/bin/python -B \
@@ -203,6 +214,7 @@ wsl -d Ubuntu -- bash -lc "cd /home/luiz/mawall-programa-mestre-v3 && \
   --repo-root /mnt/c/Users/Luiz/Documents/GitHub/MaWall --compact"
 ```
 
-O primeiro comando prova âncora/frescor/autoconsistência/rederivação destes três
-documentos. O segundo relê a fonte externa e atesta o candidato real. Nenhum
-deles autoriza deploy, escrita em produção ou promoção de maturidade.
+O primeiro gate manual prova âncora/frescor/autoconsistência/rederivação destes
+três documentos. O segundo relê a fonte externa e atesta o candidato real.
+Nenhum deles cria required check, autoriza deploy, escrita em produção ou
+promoção de maturidade.

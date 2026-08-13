@@ -122,18 +122,21 @@ fixado com hash pelo campo `packageManager`; nao use `latest` em producao.
 
 ### Semantica dos manifests
 
-- Todos habilitam Corepack, instalam pelo lockfile imutavel, geram Prisma Client
-  e compilam somente o workspace `api`.
+- API e workers habilitam Corepack, instalam pelo lockfile imutavel, geram
+  Prisma Client e compilam somente o workspace `api`. Web e Menu compilam seus
+  proprios workspaces; os servicos Docker de backup, watchdog, broker e monitor
+  sintetico usam contextos allowlisted e nao executam `pnpm install`.
 - A API executa `deploy:preflight:api` antes de `prisma migrate deploy` e repete
   o preflight antes de `start:prod`.
 - Cada worker executa `deploy:preflight:worker`; o consumer executa
   `deploy:preflight:consumer`. Todos aguardam o catalogo estrito e **nunca**
   executam migration.
 - A API so recebe trafego quando `GET /api/health/ready` retorna `200`.
-- O Web usa a imagem estatica do Railpack/Caddy (sem `startCommand`) e so recebe
-  trafego quando o proprio proxy responde `GET /api/health/ready` com `200`;
-  isso falha o rollout se `API_PROXY_UPSTREAM` estiver ausente ou inalcançavel.
-- `ON_FAILURE` tem tres tentativas, evitando um crash loop ilimitado.
+- Web e Menu so recebem trafego quando seus proprios servidores respondem
+  `GET /healthz` com `200`. A prontidao da API e validada separadamente em
+  `GET /api/health/ready`; o smoke pos-deploy cruza as duas superficies.
+- Nos servicos de aplicacao, `ON_FAILURE` tem tres tentativas, evitando um crash
+  loop ilimitado. Crons de execucao unica usam `NEVER` e zero retries.
 - Overlap preserva disponibilidade durante a troca. Draining concede 45 s para
   API, 60 s para critical/outbound/consumer e 90 s para analytics encerrarem
   conexoes, telemetria e leases apos SIGTERM.
@@ -216,6 +219,13 @@ de decifrar seu secret handle. Nao consulte nem copie `secretRef` no diagnostico
 
 Configure na API, conforme o dominio real, `CORS_ORIGIN`, `FRONTEND_URL`,
 cookies e `TRUST_PROXY`.
+
+Em producao, `TRUST_PROXY` aceita somente a allowlist de IPs/CIDRs dos proxies
+que realmente conectam ao processo. Nao use contagem numerica de saltos: o host
+publico da API e o caminho privado via Caddy podem ter comprimentos diferentes,
+e um caminho mais curto transforma `X-Forwarded-For` fornecido pelo cliente em
+`req.ip`. Meça os peers no ambiente publicado antes de preencher a variavel; o
+repositorio deliberadamente nao inventa a faixa da Railway.
 
 ### Sessao mobile first-party
 
@@ -302,8 +312,10 @@ configFingerprint}` — a resposta para "qual build rodava as 14h?" mora no
   no bundle. `GET <web>/version.json` e `GET <menu>/version.json` saem com
   `Cache-Control: no-store` (Caddyfile no web, `serve.mjs` no menu): um stamp
   imutavel em cache aprovaria promocao com base num commit que nao esta mais no
-  ar. Importa porque o healthcheck do web aponta para a API e o do menu e `/`:
-  nenhum dos dois prova qual bundle esta servido — o `version.json` prova.
+  ar. Os dois healthchecks usam `/healthz` e falham fechado ao ler esse mesmo
+  manifesto local, provando o artefato sem acoplar a promocao a API. O smoke
+  ainda consulta `/version.json` para comparar o SHA publico com API, workers e
+  consumer; readiness individual nao certifica coordenacao da frota.
 
 ## Recuperacao segura da chave MFA
 

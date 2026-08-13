@@ -1,18 +1,18 @@
 # Paredes externas — 25 blockers abertos
 
 ```yaml
-generated_at: 2026-08-10
+generated_at: 2026-08-12
 blockers_total: 25
 source: blockers.yml (control plane, somente leitura)
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 7
+source_snapshot_drift: 38
 ```
 
 > **Projeção, não fonte.** Esta página foi relida item a item de
 > `\\wsl.localhost\Ubuntu\home\luiz\mawall-programa-mestre-v3\blockers.yml`.
 > Esse SHA é o snapshot histórico declarado por `blockers.yml`, não o baseline
-> operacional corrente do pacote. Ele está sete commits atrás do candidato Git
-> `6f73c8f8`, mas já contém os 25 blockers permanentes das frentes GPT/Sinapse,
+> operacional corrente do pacote. Ele está 38 commits atrás do candidato Git
+> `8545cd71`, mas já contém os 25 blockers permanentes das frentes GPT/Sinapse,
 > Help e Integration Hub.
 
 Todos os 25 têm `resolution_state: OPEN`. Nenhum fecha apenas com código. O
@@ -41,6 +41,11 @@ trabalho local default-off que não produza efeito externo.
 - **Ação humana:** habilitar proteção de `main`, required checks e revisão independente; conceder leitura dos checks ao auditor.
 - **Evidência que fecha:** export/screenshot sanitizado do ruleset e PR de teste efetivamente bloqueado.
 - **Trabalho independente:** manter CODEOWNERS, release policy e workflows alinhados.
+- **Estado observado no repositório:** os workflows `CI` e `Security` mantêm
+  somente `workflow_dispatch`; os disparos automáticos foram desligados por
+  cota e a bateria migrou para `gate:local` antes do push. Essa decisão torna o
+  gate local e manual, mas não produz required check nem PR bloqueado; portanto,
+  não fecha este blocker do control plane.
 
 ### `BLK-RELEASE-SCOPE-001` · Escopo W1 ainda é TEMPLATE
 
@@ -249,9 +254,10 @@ trabalho local default-off que não produza efeito externo.
 ## Como regenerar esta projeção
 
 ```powershell
-$blockers = '//wsl.localhost/Ubuntu/home/luiz/mawall-programa-mestre-v3/blockers.yml'
-Select-String -Path $blockers -Pattern 'snapshot_sha:|^  - id:|owner_role:|state:|resolution_state:|next_human_action:|completion_evidence:'
-pnpm check:program-truth
+$programBlockers = '//wsl.localhost/Ubuntu/home/luiz/mawall-programa-mestre-v3/blockers.yml'
+Select-String -Path $programBlockers -Pattern 'snapshot_sha:|^  - id:|owner_role:|state:|resolution_state:|next_human_action:|completion_evidence:'
+node --version # deve imprimir v22.23.1
+node .\scripts\check-program-truth.mjs
 ```
 
 Ao regenerar, confira todos os IDs, `state`, `resolution_state`, `owner_role`,

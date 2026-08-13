@@ -1,6 +1,6 @@
 # Pedidos JIT pré-montados
 
-Toda ação com efeito externo ou produtivo exige aprovação *just-in-time*
+Toda ação com efeito externo ou produtivo exige aprovação _just-in-time_
 específica: um pedido, um alvo, uma janela. Aprovação de uma não vale para outra
 finalidade.
 
@@ -14,7 +14,7 @@ Fluxo obrigatório, em ordem:
 1. o agente monta o pedido e calcula `canonical_request_hash` e
    `canonical_action_digest`;
 2. você responde autorizando aquele `change_id` e aqueles hashes exatos;
-3. a aprovação vira um *receipt* `LIVE`, validado e **reservado atomicamente**
+3. a aprovação vira um _receipt_ `LIVE`, validado e **reservado atomicamente**
    antes do efeito;
 4. outro sistema executa o efeito — o runtime JIT nunca executa nada;
 5. o mesmo executor reconcilia o alvo e só então consome o receipt, anexando
@@ -90,32 +90,48 @@ jit_request:
 
 ---
 
-## JIT-3 — Tenant guard de `log` para `enforce` (depende de `BLK-TENANT-ENFORCE-001`)
+## JIT-3 — Tenant guard de `log` para canário API (depende de `BLK-TENANT-ENFORCE-001`)
 
 ```yaml
 jit_request:
+  change_id: "CHG-<YYYYMMDD>-TENANT-001"
   change_kind: "FLAG"
   capability_id: "TEN-GUARD-001"
-  operation_effect: "Mudar TENANT_GUARD_MODE de log para enforce em canary."
+  operation_effect: "Mudar somente a API de log para canary."
   target_environment: "PRODUCTION"
-  target_service: "API"
-  exact_action: "Aplicar enforce a UMA filial/tenant do canary, mantendo o restante em log."
+  target_service: "API somente; workers/consumer retidos em beforeDeploymentId"
+  canonical_scope_hash: "sha256:<64-hex>"
+  exact_action: "Definir mode=canary, JSON aprovado e BACKGROUND_JOB_SCHEDULERS_ENABLED=false em UMA API candidate; não redeployar workers/consumer."
   expected_effect: "Violacao passa a falhar fechada; zero vazamento; falso positivo dentro do limite aprovado."
   blast_radius: "Somente o tenant/filial do canary."
   preconditions:
+    - "JSON validado pelo parser do mesmo SHA e ownership tenant/filial provado no DB."
+    - "apiBeforeDeploymentId e beforeDeploymentId de cada worker/consumer registrados."
+    - "Compatibilidade N/N-1 do banco comprovada; nenhuma migration contract/drop."
+    - "Candidate API sem ownership de schedulers; enqueues HTTP duráveis permanecem habilitados."
     - "Janela de observacao concluida sem violacao nao explicada."
     - "Runbook de falso positivo pronto."
   abort_conditions:
     - "Falso positivo acima do limite acordado."
     - "Qualquer requisicao legitima bloqueada sem explicacao."
   rollback:
-    - "Voltar a variavel para log no canary."
+    - "Redeploy exato do apiBeforeDeploymentId; não editar scope no lugar."
     - "Nunca voltar a entregar dado contraditorio como solucao permanente."
   evidence_expected:
     - "Metricas da janela de observacao"
     - "Zero leak comprovado"
     - "Rollback exercitado"
+    - "Janela 60 min + 24 h e scopeHash sem IDs brutos"
 ```
+
+Neste receipt, filial define a coorte do rollout do Tenant Guard; não declara
+isolamento de dados entre filiais. Esse controle continua no contrato separado
+de query-scoping por branch.
+
+A promoção posterior para `TENANT_GUARD_MODE=enforce` em API + todos os
+workers/consumer exige **novo** `change_id`/receipt JIT, o mesmo SHA aprovado,
+remoção do JSON canário e veredito da frota inteira. Ver
+`docs/runbooks/tenant-guard-canary.md`.
 
 ---
 

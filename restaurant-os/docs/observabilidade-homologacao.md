@@ -290,13 +290,13 @@ envelhece), o runbook existe, o `promtool` testa cada uma no CI e os receivers d
 Alertmanager leem os destinos de arquivos. Faltam **valores**, e nenhum deles é
 código:
 
-| #   | Valor                            | Onde entra                                                                                                              | Depende de quem                                                |
-| --- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| 1   | `METRICS_TOKEN`, 32+ caracteres  | variáveis do serviço da API na Railway **e** arquivo apontado por `METRICS_TOKEN_FILE`; os dois lados exatamente iguais | **já feito** — ver nota abaixo                                 |
-| 2   | Host público da API              | bloco `PRODUCAO` comentado em `deploy/observability/prometheus/prometheus.yml`, nos dois jobs                           | **já preenchido**                                              |
-| 3   | URL do destino de alerta         | arquivo apontado por `ALERT_WEBHOOK_URL_FILE`, lido por `url_file` em `alertmanager.yml`                                | **decisão do dono**: exige escolher o provedor e criar a conta |
-| 3b  | URL do destino de gravidade alta | arquivo apontado por `ALERT_WEBHOOK_URL_CRITICAL_FILE`                                                                  | **decisão do dono**, mesma conta do item 3                     |
-| 3c  | URL da sonda de heartbeat        | arquivo apontado por `ALERT_HEARTBEAT_URL_FILE`                                                                         | **decisão do dono**: sonda externa, ver Watchdog abaixo        |
+| #   | Valor                           | Onde entra                                                                                                              | Depende de quem                                       |
+| --- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| 1   | `METRICS_TOKEN`, 32+ caracteres | variáveis do serviço da API na Railway **e** arquivo apontado por `METRICS_TOKEN_FILE`; os dois lados exatamente iguais | **já feito** — ver nota abaixo                        |
+| 2   | Host público da API             | `MAWALL_OBSERVABILITY_API_HOST`, consumido pelo renderer do template de produção v1                                     | **parede externa**: confirmar o host promovido        |
+| 3   | URL `/alerts` do Worker         | três arquivos `ALERT_*_URL_FILE`; os nomes lógicos continuam distintos, mas apontam para o mesmo Worker                 | **decisão do dono**: exige route/conta Cloudflare     |
+| 3b  | Bearer do Worker                | `WATCHDOG_INGEST_TOKEN` no Worker e arquivo `WATCHDOG_INGEST_TOKEN_FILE` montado em Prometheus e Alertmanager           | **decisão do dono**: gerar/guardar fora do Git        |
+| 3c  | Canal humano                    | exatamente um secret Discord ou Telegram no Worker externo                                                              | **decisão do dono**: criar canal e testar recebimento |
 
 ##### Escalonamento por gravidade
 
@@ -309,26 +309,24 @@ o sinal que importa, porque os dois chegam pelo mesmo lugar.
 O `alertmanager.yml` roteia por sub-rota, e **a ordem importa** (vence o
 primeiro `matchers` que casar):
 
-| Ordem | Rota                 | Casa com                                   | Repete | Destino                   |
-| ----- | -------------------- | ------------------------------------------ | ------ | ------------------------- |
-| 1     | `heartbeat-watchdog` | `alertname = "Watchdog"`                   | 1 min  | sonda externa (3c)        |
-| 2     | `entrega-degradada`  | `alertname = "MaWallAlertDeliveryFailing"` | 1 h    | **3b e 3 ao mesmo tempo** |
-| 3     | `plantao-critico`    | `severity =~ critical\|sev0\|sev1`         | 30 min | canal barulhento (3b)     |
-| 4     | `plantao-webhook`    | `severity =~ warning\|info`                | 12 h   | plantão padrão (3)        |
-| —     | rota-pai             | qualquer outra coisa                       | 4 h    | plantão padrão (3)        |
+| Ordem | Rota                 | Casa com                                   | Repete | Destino                      |
+| ----- | -------------------- | ------------------------------------------ | ------ | ---------------------------- |
+| 1     | `heartbeat-watchdog` | `alertname = "Watchdog"`                   | 1 min  | `/alerts`, apenas deadman    |
+| 2     | `entrega-degradada`  | `alertname = "MaWallAlertDeliveryFailing"` | 1 h    | duas tentativas `/alerts`    |
+| 3     | `plantao-critico`    | `severity =~ critical\|sev0\|sev1`         | 30 min | `/alerts`, prioridade alta   |
+| 4     | `plantao-webhook`    | `severity =~ warning\|info`                | 12 h   | `/alerts`, prioridade normal |
+| —     | rota-pai             | qualquer outra coisa                       | 4 h    | `/alerts`, fail-safe         |
 
 A rota-pai continua notificando de propósito: alerta com `severity` não prevista
 cai nela em vez de desaparecer. O gate afirma a **ordem** (crítico repete antes
 de warning), não os valores absolutos — a política pode ser ajustada, a inversão
 não.
 
-Três invariantes do gate são **absolutas**, e não relativas ao que a config diz:
-as rotas 1, 3 e 4 têm de apontar para receivers **distintos entre si**; todo
-receiver alcançável por roteamento (inclusive o da rota-pai) precisa ter bloco de
-entrega; e o receiver da rota 2 precisa falar em **dois ou mais** destinos. Por
-isso não existe mais um receiver mudo (`null-local`) declarado no arquivo:
-apontar a rota-pai para ele desmontava o escalonamento inteiro com uma linha, sem
-quebrar nada que se pudesse ver.
+Três invariantes do gate são **absolutas**: as rotas 1, 3 e 4 mantêm receivers
+lógicos distintos para que seus intervalos não colapsem; todo receiver
+alcançável (inclusive o da rota-pai) tem entrega; e cada webhook usa Bearer lido
+de `/run/secrets/watchdog_ingest_token`. Os nomes pertencem a uma allowlist do
+Worker, que rejeita qualquer forwarder arbitrário e descarta annotations livres.
 
 ##### Watchdog: a sonda que alarma pelo silêncio
 
@@ -337,23 +335,16 @@ resto desta página depende das mesmas duas peças (Prometheus avaliando,
 Alertmanager entregando): se elas morrerem, **nenhum** alerta dispara, e a caixa
 de entrada silenciosa fica idêntica à de uma noite tranquila.
 
-O destino do item 3c **não** é uma caixa de plantão: é uma sonda externa de
-heartbeat (Healthchecks.io, Dead Man's Snitch, Better Stack, Grafana Cloud),
-configurada para **período de 1 min, tolerância de 5 min, e acordar o plantão
-quando o POST parar de chegar**. Ela precisa viver fora desta infraestrutura —
-uma sonda hospedada no mesmo lugar que vigia morre junto com o que deveria
-denunciar. Detalhes e checklist de diagnóstico em
-[Watchdog](./resposta-a-incidentes.md#watchdog).
+O destino é o Worker externo. O alerta constante `Watchdog` renova o heartbeat
+do Alertmanager sem notificar uma pessoa; ausência por 25 horas aciona o deadman.
+Como o Worker também pode cair, notificações nativas Cloudflare ou uma sonda de
+terceira zona continuam como parede externa recomendada. Detalhes e checklist
+em [Watchdog](./resposta-a-incidentes.md#watchdog).
 
-**O batimento não cobre os canais de plantão.** Ele sai pela rota 1, com a URL do
-item 3c; o incidente sai pelas rotas 3 e 4, com as URLs 3b e 3. Rotacionar a URL
-crítica com um typo deixa todo POST de SEV0 em 404 **com a sonda externa verde** —
-a falha só existe no log do container. Quem denuncia isso é o
-[`MaWallAlertDeliveryFailing`](./resposta-a-incidentes.md#mawallalertdeliveryfailing),
-que lê `alertmanager_notifications_failed_total` (já coletado pelo job
-`alertmanager` do `prometheus.yml`) e sai pela rota 2, em difusão nos dois canais
-de plantão — mandar "algum destino parou" por um destino só é apostar que não foi
-justo aquele.
+O batimento e os incidentes usam o mesmo boundary autenticado, mas estados
+distintos: `Watchdog` só renova o deadman; firing/resolved vira alerta sanitizado
+e deduplicado. `MaWallAlertDeliveryFailing` ainda expõe falhas parciais do
+Alertmanager, enquanto a ausência total é coberta pelo deadman do Worker.
 
 O contador só anda quando há **tentativa** de entrega: uma URL errada num canal
 que ainda não precisou ser usado permanece invisível até o primeiro alerta
@@ -371,6 +362,67 @@ drill de alerta, que é o motivo de o drill existir.
 > parte maior, que a tabela não mostra: **não existe Prometheus nem Alertmanager
 > coletando produção**. A pilha deste repositório é local, presa a `127.0.0.1`.
 
+##### Configuração de produção versionada e fail-closed
+
+A fonte de produção é
+`deploy/observability/prometheus/prometheus.production.v1.yml.tmpl`. Ela contém
+blocos **ativos** para alertas, `remote_write`, API, readiness e watchdog. O
+bloco comentado de `prometheus.yml` é apenas memória operacional do ambiente
+local e não satisfaz nenhum gate. O comando
+`pnpm check:production-observability` remove comentários antes de validar e
+falha se qualquer placeholder, autenticação, HTTPS, label de produção ou
+allowlist de séries deixar de estar ativo.
+
+O renderer recebe somente estes nomes; valores ausentes ou inseguros encerram o
+processo sem gerar arquivo:
+
+| Variável                                          | Conteúdo permitido                                                      |
+| ------------------------------------------------- | ----------------------------------------------------------------------- |
+| `MAWALL_OBSERVABILITY_API_HOST`                   | hostname DNS público da API, minúsculo, sem protocolo, porta ou caminho |
+| `MAWALL_OBSERVABILITY_WATCHDOG_HOST`              | hostname DNS público do Worker, no mesmo formato                        |
+| `MAWALL_OBSERVABILITY_REMOTE_WRITE_URL`           | URL HTTPS sem usuário, senha, query ou fragmento                        |
+| `MAWALL_OBSERVABILITY_METRICS_TOKEN_FILE`         | caminho distinto sob `/run/secrets/`                                    |
+| `MAWALL_OBSERVABILITY_WATCHDOG_TOKEN_FILE`        | caminho distinto sob `/run/secrets/`                                    |
+| `MAWALL_OBSERVABILITY_REMOTE_WRITE_USERNAME_FILE` | caminho distinto sob `/run/secrets/`                                    |
+| `MAWALL_OBSERVABILITY_REMOTE_WRITE_PASSWORD_FILE` | caminho distinto sob `/run/secrets/`                                    |
+
+Os quatro últimos valores são **caminhos**, nunca o conteúdo dos segredos. O
+renderer rejeita path traversal e reutilização do mesmo arquivo para duas
+credenciais, exige que cada mount seja arquivo regular e não vazio, recusa
+destino HTTP/localhost e não imprime inputs nem o YAML; o único log de sucesso é
+`PRODUCTION_OBSERVABILITY_RENDERED`. Dentro do runtime que já recebeu os
+arquivos montados:
+
+```sh
+pnpm check:production-observability
+pnpm observability:production:render -- --output /etc/prometheus/prometheus.yml
+promtool check config /etc/prometheus/prometheus.yml
+```
+
+O template e o checker estão completos. Hosts promovidos, URL/usuário/token do
+`remote_write`, arquivos montados e canal humano são paredes externas; até que
+o dono os forneça e o drill confirme recepção, produção permanece `NO_GO` para
+monitoramento automático, sem impedir a validação hermética do release.
+
+##### Capacidade PostgreSQL
+
+A API publica um snapshot de baixa cardinalidade a cada 15 segundos. Ele não
+expõe URL, nome de banco, tenant ou query:
+
+| Sinal                                                                                                                                     | Decisão operacional                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `restaurant_os_postgres_observability_ready` e `restaurant_os_postgres_snapshot_age_seconds`                                              | distinguem saúde de silêncio/staleness         |
+| `restaurant_os_postgres_database_size_bytes`, `restaurant_os_postgres_storage_limit_bytes` e `restaurant_os_postgres_storage_usage_ratio` | medem tamanho contra o limite real do provedor |
+| `restaurant_os_postgres_connections_used`, `restaurant_os_postgres_connections_limit` e `restaurant_os_postgres_connection_usage_ratio`   | medem sessões contra `max_connections`         |
+| `restaurant_os_postgres_pool_connections{state="total                                                                                     | idle                                           | busy"}`, `restaurant_os_postgres_pool_waiting_requests`e`restaurant_os_postgres_pool_usage_ratio` | mostram saturação e fila do pool da API |
+
+`DATABASE_STORAGE_LIMIT_BYTES` é obrigatório e positivo em produção; ele deve
+ser reconciliado com o limite efetivo do plano após qualquer expansão. O gate
+exige painéis para tamanho/ratio de storage, ratio de conexões e espera do pool,
+além das seis regras testadas: cegueira, bandas de 80%/90% para storage e
+conexões e espera do pool. Resposta e critérios de encerramento ficam em
+[resposta a incidentes](./resposta-a-incidentes.md#mawallpostgresobservabilityblind).
+
 ##### Caminho recomendado para o item 3: Grafana Cloud (plano grátis)
 
 Escolhido porque resolve as DUAS metades com uma conta só — ele hospeda o
@@ -387,7 +439,8 @@ O que o dono faz, uma vez:
    (um número) e um **token** que ela gera na hora;
 3. gravar cada um no arquivo de secret correspondente do compose — nunca no YAML,
    que o gate de higiene de segredo reprova;
-4. descomentar o bloco `PRODUCAO` de `prometheus.yml` e subir a pilha;
+4. preencher as variáveis do renderer, gerar o YAML v1 e validá-lo com
+   `promtool check config` antes de subir a pilha;
 5. em **Alerting → Contact points**, apontar para o canal de plantão (e-mail,
    Telegram, app do celular) e colar a URL de webhook resultante no arquivo do
    `ALERT_WEBHOOK_URL_FILE`.
@@ -397,9 +450,10 @@ existe **de propósito**: a entrega falha alto no log do Alertmanager em vez de
 sumir em silêncio. É a diferença entre "ninguém foi avisado" e "ninguém percebeu
 que ninguém foi avisado".
 
-O `remote_write` comentado no mesmo bloco não é um quarto valor: seu endpoint e
-suas credenciais chegam junto com a conta do item 3, se o provedor escolhido
-também receber métricas. Se o provedor só notificar, basta o item 3.
+O `remote_write` ativo do template v1 exige endpoint e dois arquivos de
+credencial. Eles chegam junto com a conta do item 3 quando o provedor também
+recebe métricas. O renderer não aceita omitir esse destino: sem retenção externa
+de métricas, a configuração de produção falha fechada.
 
 Ordem de execução, porque uma etapa depende da anterior — e a primeira é
 **bloqueante**: o preflight roda no `preDeploy` e no `startCommand` do serviço

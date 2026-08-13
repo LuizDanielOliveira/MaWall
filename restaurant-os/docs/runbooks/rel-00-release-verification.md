@@ -51,18 +51,45 @@ checkout. O comando deve receber exatamente o que será julgado.
 4. o snapshot deve estar versionado no próprio candidato, ter o perfil beta
    exato, identidade do schema atual e apontar somente para commits reais
    ancestrais;
-5. `check:program-truth` deve passar;
-6. as flags do snapshot devem corresponder exatamente ao catálogo canônico
+5. a instalação com lockfile congelado e a geração do Prisma Client devem
+   passar no Node/pnpm exatos;
+6. `check:program-truth` deve passar;
+7. isolamento de tenant, escopo de consultas, registro das integrações,
+   recovery, deploy e observabilidade devem passar nos contratos centrais;
+8. as flags do snapshot devem corresponder exatamente ao catálogo canônico
    `RELEASE_CAPABILITY_DEFINITIONS` do backend;
-7. todas as migrations adicionadas ou alteradas desde `candidate.baseSha` são
-   analisadas pelo mesmo parser do rollback drill; drop, delete/truncate,
-   alteração incompatível e SQL procedural não demonstravelmente aditivo
-   bloqueiam o candidato;
-8. admin e storefront são reconstruídos com `APP_GIT_SHA=<candidateSha>`;
-9. os dois `version.json` e as meta tags passam no contrato existente, e o modo
-   strict exige SHA não nulo e igual ao candidato;
-10. os scans existentes de credenciais de fixture e de segredos nos bundles
+9. API deve passar lint, typecheck, build, unitários, integração e E2E em bancos
+   descartáveis; a integração canônica inclui MONEY-01;
+10. os canários JOB-01 devem provar processos reais com estado descartável;
+11. admin deve passar lint/typecheck/testes e storefront deve passar
+    typecheck/testes puros e DOM;
+12. todas as migrations adicionadas ou alteradas desde `candidate.baseSha` são
+    analisadas pelo mesmo parser do rollback drill; drop, delete/truncate,
+    alteração incompatível e SQL procedural não demonstravelmente aditivo
+    bloqueiam o candidato;
+13. backup, synthetic, watchdog externo, configuração Prometheus/Alertmanager e
+    imagens de produção devem passar;
+14. admin e storefront são reconstruídos com `APP_GIT_SHA=<candidateSha>` e
+    passam os gates reais de Chromium/Firefox/jornada;
+15. os dois `version.json` e as meta tags passam no contrato existente, e o modo
+    strict exige SHA não nulo e igual ao candidato;
+16. os scans existentes de credenciais de fixture e de segredos nos bundles
     devem passar.
+
+O STOP-SHIP do tenant guard tem promoção em duas fases, fora deste PASS local:
+primeiro API-only em `canary`, retendo deployment IDs N-1 de workers/consumer;
+depois de 60 min + 24 h e novo receipt JIT, `enforce` no mesmo SHA em toda a
+frota. Não inclua workers/consumer no primeiro redeploy. O procedimento, matriz
+N/N-1, abort e evidência estão em
+[`tenant-guard-canary.md`](./tenant-guard-canary.md).
+
+As suites com banco exigem `TEST_DATABASE_URL` apontando para um PostgreSQL
+local autorizado a criar e remover bancos descartáveis. Os canários de jobs
+também exigem Redis/Redpanda locais. Docker e navegadores reais são requisitos
+do gate: ferramenta ausente ou teste pulado não vira PASS.
+
+`SITE-01` não faz parte deste candidato por decisão do dono e deve ser tratado
+em trabalho separado. O verificador não constrói, testa nem publica o site.
 
 O primeiro erro encerra o gate com código diferente de zero. Isso é intencional:
 nenhuma etapa posterior pode transformar um preflight inválido em PASS.
@@ -87,15 +114,16 @@ e não o trate como prova de deploy.
 
 ## Interpretação
 
-- `PASS` significa que a fundação local listada acima passou para aquele SHA.
+- `PASS` significa que toda a bateria local listada acima passou para aquele
+  SHA, inclusive bancos descartáveis, processos, Docker e navegador.
 - `NO_GO` significa que o candidato não pode ser promovido; consulte
   `failedPhase` e a fase com `status: "FAIL"`.
 - ausência de evidence não é PASS. Em particular, argumento de SHA ausente ou
   malformado termina antes da criação do diretório porque não existe identidade
   confiável para nomeá-lo.
-- PASS local não cobre credenciais, estado da nuvem, deployment IDs, backup,
-  restore, PostgreSQL de produção, browser real de staging ou observação após
-  deploy.
+- PASS local não cobre credenciais, estado da nuvem, deployment IDs, backup
+  real/frescura R2, restore de produção, browser credentialed de staging ou
+  observação após deploy.
 
 ## Rollback
 
