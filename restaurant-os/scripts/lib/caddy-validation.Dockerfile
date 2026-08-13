@@ -7,10 +7,12 @@ ARG RAILPACK_RUNTIME_IMAGE=ghcr.io/railwayapp/railpack-runtime:mise-2026.3.17
 
 FROM ${RAILPACK_BUILDER_IMAGE} AS caddy-package
 ARG CADDY_VERSION=2.11.4
+# O tarball do caddy extrai o binario na RAIZ do diretorio (sem bin/): o
+# mise install-into deixa /railpack/caddy/caddy, medido contra a imagem real.
 RUN mise install-into "caddy@${CADDY_VERSION}" /railpack/caddy \
-    && /railpack/caddy/bin/caddy version | grep -F "v${CADDY_VERSION}"
+    && /railpack/caddy/caddy version | grep -F "v${CADDY_VERSION}"
 
 FROM ${RAILPACK_RUNTIME_IMAGE}
 COPY --from=caddy-package /railpack/caddy /railpack/caddy
-ENV PATH="/railpack/caddy/bin:${PATH}"
-ENTRYPOINT ["/railpack/caddy/bin/caddy"]
+ENV PATH="/railpack/caddy:${PATH}"
+ENTRYPOINT ["/railpack/caddy/caddy"]
