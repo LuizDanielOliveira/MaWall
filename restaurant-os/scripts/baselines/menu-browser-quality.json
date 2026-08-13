@@ -1,8 +1,23 @@
 {
-  "version": 1,
+  "version": 2,
   "purpose": "Catraca de esforco e pontos de abandono da loja publica (apps/menu), medida em Chromium headless. Cada numero e 'quanto menor, melhor': o gate reprova quando sobe e apenas avisa quando desce.",
   "countingRule": "um passo = uma interacao; preencher um campo conta um passo e um campo digitado; rolagem nao e passo",
   "updateCommand": "pnpm check:menu:browser:update",
+  "safetyDecisions": [
+    {
+      "id": "explicit-cash-change-2026-08-13",
+      "entries": [
+        "desktop:modifier-item",
+        "desktop:pickup-simple",
+        "mobile:modifier-item",
+        "mobile:pickup-simple"
+      ],
+      "metric": "steps",
+      "delta": 1,
+      "interaction": "tap: Levo o valor exato (decisao explicita de troco)",
+      "rationale": "Escolher explicitamente se precisa de troco evita assumir valor exato e enviar um ticket financeiro ambiguo; esta excecao aprovada altera somente um passo nos quatro percursos de retirada que concluem o mesmo checkout em dinheiro."
+    }
+  ],
   "entries": {
     "desktop:cart-eight-items": {
       "numbers": {
@@ -179,7 +194,7 @@
     },
     "desktop:modifier-item": {
       "numbers": {
-        "steps": 7,
+        "steps": 8,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 2,
@@ -216,13 +231,14 @@
           "tap: Continuar",
           "type: Telefone com DDD",
           "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
           "tap: Enviar pedido"
         ]
       }
     },
     "desktop:pickup-simple": {
       "numbers": {
-        "steps": 5,
+        "steps": 6,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 2,
@@ -259,6 +275,7 @@
           "tap: Continuar",
           "type: Telefone com DDD",
           "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
           "tap: Enviar pedido"
         ]
       }
@@ -433,7 +450,7 @@
     },
     "mobile:modifier-item": {
       "numbers": {
-        "steps": 8,
+        "steps": 9,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 3,
@@ -470,13 +487,14 @@
           "tap: Continuar",
           "type: Telefone com DDD",
           "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
           "tap: Enviar pedido"
         ]
       }
     },
     "mobile:pickup-simple": {
       "numbers": {
-        "steps": 6,
+        "steps": 7,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 3,
@@ -511,6 +529,7 @@
           "tap: Continuar",
           "type: Telefone com DDD",
           "type: Nome",
+          "tap: Levo o valor exato (decisao explicita de troco)",
           "tap: Enviar pedido"
         ]
       }

@@ -52,6 +52,7 @@ writeFileSync(
     builtAt: new Date().toISOString(),
     migrationHead: schema.migrationHead,
     schemaFingerprint: schema.schemaFingerprint,
+    datamodelFingerprint: schema.datamodelFingerprint,
   })}\n`,
 );
 console.log(

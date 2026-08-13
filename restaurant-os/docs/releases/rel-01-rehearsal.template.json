@@ -1,0 +1,202 @@
+{
+  "schemaVersion": 1,
+  "releaseId": null,
+  "environment": "staging",
+  "candidateSha": null,
+  "baseSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+  "migrationHead": null,
+  "featureFlags": {
+    "PUBLIC_STOREFRONT": "true",
+    "PUBLIC_PICKUP": "true",
+    "PUBLIC_DELIVERY": "false",
+    "PUBLIC_PIX_ONLINE": "false",
+    "AI_MODE": "off",
+    "IFOOD_ENABLED": "false",
+    "INTEGRATION_WRITES_ENABLED": "false",
+    "IMPERSONATION_ENABLED": "false",
+    "SELF_SERVICE_ONBOARDING": "false",
+    "DELIVERY_ENABLED": "false",
+    "PUBLIC_COUPON": "false",
+    "PUBLIC_ADDRESS_MAP": "false"
+  },
+  "runtimePrerequisites": {
+    "PUBLIC_STORE_ENABLED": "true"
+  },
+  "approvedBy": null,
+  "executedBy": null,
+  "startedAt": null,
+  "finishedAt": null,
+  "backup": {
+    "backupId": null,
+    "manifestSha256": null,
+    "ciphertextSha256": null,
+    "verifiedAt": null,
+    "ageHours": null,
+    "restoreDrillEvidenceRef": null
+  },
+  "evidence": {
+    "localEvidenceSha256": null,
+    "localEvidenceRef": null,
+    "candidateManifestSha256": null,
+    "programTruthDigest": null,
+    "schemaFingerprint": null,
+    "datamodelFingerprint": null
+  },
+  "services": {
+    "api": {
+      "disposition": "DEPLOYED",
+      "beforeDeploymentId": null,
+      "afterDeploymentId": null,
+      "publishedSha": null,
+      "expectedConfigFingerprint": null,
+      "configFingerprint": null,
+      "health": "PENDING",
+      "evidenceRef": null
+    },
+    "db-backup": {
+      "disposition": "DEPLOYED",
+      "beforeDeploymentId": null,
+      "afterDeploymentId": null,
+      "publishedSha": null,
+      "expectedConfigFingerprint": null,
+      "configFingerprint": null,
+      "health": "PENDING",
+      "evidenceRef": null
+    },
+    "db-backup-watchdog": {
+      "disposition": "DEPLOYED",
+      "beforeDeploymentId": null,
+      "afterDeploymentId": null,
+      "publishedSha": null,
+      "expectedConfigFingerprint": null,
+      "configFingerprint": null,
+      "health": "PENDING",
+      "evidenceRef": null
+    },
+    "kafka-consumer": {
+      "disposition": "DEPLOYED",
+      "beforeDeploymentId": null,
+      "afterDeploymentId": null,
+      "publishedSha": null,
+      "expectedConfigFingerprint": null,
+      "configFingerprint": null,
+      "health": "PENDING",
+      "evidenceRef": null
+    },
+    "menu": {
+      "disposition": "DEPLOYED",
+      "beforeDeploymentId": null,
+      "afterDeploymentId": null,
+      "publishedSha": null,
+      "expectedConfigFingerprint": null,
+      "configFingerprint": null,
+      "health": "PENDING",
+      "evidenceRef": null
+    },
+    "redpanda": {
+      "disposition": "UNCHANGED",
+      "beforeDeploymentId": null,
+      "afterDeploymentId": null,
+      "publishedSha": null,
+      "expectedConfigFingerprint": null,
+      "configFingerprint": null,
+      "health": "PENDING",
+      "evidenceRef": null
+    },
+    "synthetic-monitor": {
+      "disposition": "DEPLOYED",
+      "beforeDeploymentId": null,
+      "afterDeploymentId": null,
+      "publishedSha": null,
+      "expectedConfigFingerprint": null,
+      "configFingerprint": null,
+      "health": "PENDING",
+      "evidenceRef": null
+    },
+    "web": {
+      "disposition": "DEPLOYED",
+      "beforeDeploymentId": null,
+      "afterDeploymentId": null,
+      "publishedSha": null,
+      "expectedConfigFingerprint": null,
+      "configFingerprint": null,
+      "health": "PENDING",
+      "evidenceRef": null
+    },
+    "worker": {
+      "disposition": "DEPLOYED",
+      "beforeDeploymentId": null,
+      "afterDeploymentId": null,
+      "publishedSha": null,
+      "expectedConfigFingerprint": null,
+      "configFingerprint": null,
+      "health": "PENDING",
+      "evidenceRef": null
+    },
+    "worker-analytics": {
+      "disposition": "DEPLOYED",
+      "beforeDeploymentId": null,
+      "afterDeploymentId": null,
+      "publishedSha": null,
+      "expectedConfigFingerprint": null,
+      "configFingerprint": null,
+      "health": "PENDING",
+      "evidenceRef": null
+    },
+    "worker-outbound": {
+      "disposition": "DEPLOYED",
+      "beforeDeploymentId": null,
+      "afterDeploymentId": null,
+      "publishedSha": null,
+      "expectedConfigFingerprint": null,
+      "configFingerprint": null,
+      "health": "PENDING",
+      "evidenceRef": null
+    }
+  },
+  "smoke": {
+    "api": { "result": "PENDING", "observedAt": null, "evidenceRef": null },
+    "fleet": { "result": "PENDING", "observedAt": null, "evidenceRef": null },
+    "admin": { "result": "PENDING", "observedAt": null, "evidenceRef": null },
+    "menu": { "result": "PENDING", "observedAt": null, "evidenceRef": null },
+    "synthetic": {
+      "result": "PENDING",
+      "observedAt": null,
+      "evidenceRef": null
+    },
+    "browser": { "result": "PENDING", "observedAt": null, "evidenceRef": null }
+  },
+  "rollback": {
+    "targetSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+    "services": {
+      "api": { "disposition": "ROLLED_BACK", "deploymentId": null },
+      "db-backup": { "disposition": "ROLLED_BACK", "deploymentId": null },
+      "db-backup-watchdog": {
+        "disposition": "ROLLED_BACK",
+        "deploymentId": null
+      },
+      "kafka-consumer": { "disposition": "ROLLED_BACK", "deploymentId": null },
+      "menu": { "disposition": "ROLLED_BACK", "deploymentId": null },
+      "redpanda": { "disposition": "RETAINED", "deploymentId": null },
+      "synthetic-monitor": {
+        "disposition": "ROLLED_BACK",
+        "deploymentId": null
+      },
+      "web": { "disposition": "ROLLED_BACK", "deploymentId": null },
+      "worker": { "disposition": "ROLLED_BACK", "deploymentId": null },
+      "worker-analytics": {
+        "disposition": "ROLLED_BACK",
+        "deploymentId": null
+      },
+      "worker-outbound": { "disposition": "ROLLED_BACK", "deploymentId": null }
+    },
+    "nMinusOneSchemaCompatible": false,
+    "startedAt": null,
+    "finishedAt": null,
+    "rtoMs": null,
+    "publishedShaVerified": false,
+    "smokeVerified": false,
+    "result": "PENDING"
+  },
+  "decision": "NO_GO"
+}

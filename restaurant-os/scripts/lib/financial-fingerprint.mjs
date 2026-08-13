@@ -94,6 +94,13 @@ export const FINANCIAL_TABLES = Object.freeze(
       group: "status",
     },
     {
+      table: "RefundIntent",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["amountCents", "providerRefundedCents"],
+      group: "status",
+    },
+    {
       table: "ExternalPaymentRecord",
       scope: ["tenantId", "branchId"],
       identity: ["id"],
@@ -170,9 +177,25 @@ export const FINANCIAL_TABLES = Object.freeze(
         "cashChangeCents",
         "deliveryFeeCents",
         "subtotalCents",
+        "discountCents",
         "totalCents",
       ],
       group: "status",
+    },
+    {
+      table: "Coupon",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["amountOffCents", "minSubtotalCents"],
+      group: "type",
+    },
+    {
+      table: "Courier",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["payFixedCents", "payPerKmCents", "payZoneCents"],
+      moneyArrays: ["payZoneCents"],
+      group: "payModel",
     },
     {
       table: "DeliveryOrder",
@@ -285,6 +308,8 @@ export const FINANCIAL_TABLES = Object.freeze(
         "publicOrderMaxTotalCents",
         "publicOrderMaxChangeCents",
         "publicOrderChangeHourlyCapCents",
+        "publicOrderHourlyValueCapCents",
+        "publicOrderPrepayAboveCents",
       ],
       group: null,
     },
@@ -423,6 +448,9 @@ export function narrowToPresentColumns(
       ...entry,
       scope: entry.scope.filter((column) => available.has(column)),
       money,
+      moneyArrays: (entry.moneyArrays ?? []).filter((column) =>
+        available.has(column),
+      ),
       group: entry.group && available.has(entry.group) ? entry.group : null,
     });
   }
@@ -434,31 +462,48 @@ function aggregateExpression(entry) {
     (column) => textExpression(column),
   );
   const orderBy = entry.identity.map(quoteIdentifier).join(", ");
+  const { joins, sums } = arrayMoneyJoins(entry);
   const parts = [`'rows', count(*)::text`];
   for (const column of entry.money) {
-    parts.push(
-      `'sum_${column}', coalesce(sum(${quoteIdentifier(column)}), 0)::text`,
-    );
+    const sumExpression = sums.get(column) ?? quoteIdentifier(column);
+    parts.push(`'sum_${column}', coalesce(sum(${sumExpression}), 0)::text`);
   }
   parts.push(
     `'digest', md5(coalesce(string_agg(concat_ws('|', ${digestColumns.join(", ")}), chr(10) ORDER BY ${orderBy}), ''))`,
   );
-  return `(SELECT json_build_object(${parts.join(", ")}) FROM ${quoteIdentifier(entry.table)})`;
+  return `(SELECT json_build_object(${parts.join(", ")}) FROM ${quoteIdentifier(entry.table)}${joins})`;
 }
 
 function groupExpression(entry) {
+  const { joins, sums } = arrayMoneyJoins(entry);
   const parts = [`'rows', count(*)::text`];
   for (const column of entry.money) {
-    parts.push(
-      `'sum_${column}', coalesce(sum(${quoteIdentifier(column)}), 0)::text`,
-    );
+    const sumExpression = sums.get(column) ?? quoteIdentifier(column);
+    parts.push(`'sum_${column}', coalesce(sum(${sumExpression}), 0)::text`);
   }
   return (
     `(SELECT coalesce(json_object_agg(bucket.key, bucket.value), '{}'::json) FROM (` +
     `SELECT ${textExpression(entry.group)} AS key, json_build_object(${parts.join(", ")}) AS value ` +
-    `FROM ${quoteIdentifier(entry.table)} GROUP BY ${textExpression(entry.group)}` +
+    `FROM ${quoteIdentifier(entry.table)}${joins} GROUP BY ${textExpression(entry.group)}` +
     `) bucket)`
   );
+}
+
+function arrayMoneyJoins(entry) {
+  const sums = new Map();
+  const joins = (entry.moneyArrays ?? [])
+    .map((column, index) => {
+      const alias = `money_array_${index}`;
+      sums.set(column, `${alias}.amount`);
+      return (
+        ` LEFT JOIN LATERAL (` +
+        `SELECT coalesce(sum(element), 0) AS amount ` +
+        `FROM unnest(${quoteIdentifier(column)}) element` +
+        `) ${alias} ON TRUE`
+      );
+    })
+    .join("");
+  return { joins, sums };
 }
 
 /**

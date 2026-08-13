@@ -35,6 +35,60 @@ export const BETA_BRANCH_CAPABILITIES = Object.freeze({
   CASH_CARD_ON_DELIVERY: "per-branch",
 });
 
+// Excecoes revisadas para a janela base..candidate. A identidade inclui o
+// statement normalizado pelo mesmo parser da policy: qualquer byte semantico
+// diferente volta a ser bloqueado. Nunca adicione curingas aqui.
+export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
+  {
+    path: "services/api/prisma/migrations/20260812010000_tenant_isolation_public_coupon_relations/migration.sql",
+    rule: "drop-constraint",
+    statementSha256:
+      "92b5d1069c0ca5f08fe2d2f1e4c8dfbe1b1e624ef9a94d8efef0f6200c21bad9",
+    rationale:
+      "remove FK simples redundante somente depois de ADD e VALIDATE da FK composta tenant-branch com o mesmo CASCADE",
+  },
+  {
+    path: "services/api/prisma/migrations/20260812010000_tenant_isolation_public_coupon_relations/migration.sql",
+    rule: "drop-constraint",
+    statementSha256:
+      "fc395f7db89a46c89f9a0331b574c8b95e22112ef44c854f2c060217a007e1e3",
+    rationale:
+      "remove FK SET NULL que anularia NO ACTION composta; N-1 nao possui rota de delete de Coupon",
+  },
+  {
+    path: "services/api/prisma/migrations/20260812043000_money01_regionalization_expand/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "48bd4bc2018eeef8b996a746fe5664626ee8a2672c1d0a3f2ee0c21f9355e8b4",
+    rationale:
+      "backfill Branch somente a partir da autoridade regional legada, sob lock e na mesma transacao",
+  },
+  {
+    path: "services/api/prisma/migrations/20260812043000_money01_regionalization_expand/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "d572f9d977aef5d4f1f8bca5b87c45a872f70d36900af41fa0e3965c5021681b",
+    rationale:
+      "funcao de espelhamento unidirecional que preserva writers N-1 durante rolling deploy",
+  },
+  {
+    path: "services/api/prisma/migrations/20260812043000_money01_regionalization_expand/migration.sql",
+    rule: "function-or-procedure",
+    statementSha256:
+      "26ea875203c672ae88b6be431ce485fbeb72f09a27b26df436801722f8e74293",
+    rationale:
+      "trigger de compatibilidade N-1 exercitado pela suite PostgreSQL MONEY-01",
+  },
+  {
+    path: "services/api/prisma/migrations/20260812045000_pub01_public_order_idempotency/migration.sql",
+    rule: "data-write",
+    statementSha256:
+      "3cf25903c2dd98213010c1953ccfe1fdef05be563a4b53a8bc2d69dbcad30a8b",
+    rationale:
+      "scrub fail-closed transforma receipt publico com bearer em FAILED legado sem abrir a lane retryable versionada",
+  },
+]);
+
 export const RELEASE_SERVICES = Object.freeze([
   "api",
   "db-backup",
@@ -42,6 +96,7 @@ export const RELEASE_SERVICES = Object.freeze([
   "kafka-consumer",
   "menu",
   "redpanda",
+  "synthetic-monitor",
   "web",
   "worker",
   "worker-analytics",
@@ -160,6 +215,7 @@ export function candidateManifestProblems(manifest) {
       "branchCapabilities",
       "candidate",
       "releaseId",
+      "runtimePrerequisites",
       "schema",
       "schemaVersion",
       "services",
@@ -201,6 +257,22 @@ export function candidateManifestProblems(manifest) {
   }
   if (!/^[a-z0-9][a-z0-9-]{2,63}$/u.test(String(manifest.releaseId ?? ""))) {
     problems.push("releaseId deve ser um identificador humano em kebab-case");
+  }
+
+  if (!plainObject(manifest.runtimePrerequisites)) {
+    problems.push("runtimePrerequisites deve ser um objeto");
+  } else {
+    exactKeys(
+      manifest.runtimePrerequisites,
+      ["PUBLIC_STORE_ENABLED"],
+      "runtimePrerequisites",
+      problems,
+    );
+    if (manifest.runtimePrerequisites.PUBLIC_STORE_ENABLED !== "true") {
+      problems.push(
+        'runtimePrerequisites.PUBLIC_STORE_ENABLED deve ser "true" para compatibilidade N-1',
+      );
+    }
   }
 
   if (!plainObject(manifest.branchCapabilities)) {
@@ -323,12 +395,23 @@ export function migrationPolicyFindings(files) {
       .map(classifyStatement);
     for (const entry of entries) {
       if (!blocksBetaMigration(entry)) continue;
+      const statementSha256 = createHash("sha256")
+        .update(entry.statement, "utf8")
+        .digest("hex");
+      if (
+        REVIEWED_BETA_MIGRATION_EXCEPTIONS.some(
+          (exception) =>
+            exception.path === file.path &&
+            exception.rule === entry.rule &&
+            exception.statementSha256 === statementSha256,
+        )
+      ) {
+        continue;
+      }
       findings.push({
         path: file.path,
         rule: entry.rule,
-        statementSha256: createHash("sha256")
-          .update(entry.statement, "utf8")
-          .digest("hex"),
+        statementSha256,
         reason: migrationFindingReason(entry),
       });
     }
@@ -340,7 +423,7 @@ export function migrationHistoryProblems(nameStatusOutput) {
   return String(nameStatusOutput ?? "")
     .split(/\r?\n/u)
     .filter(Boolean)
-    .map((line) => `migration versionada removida ou renomeada: ${line}`);
+    .map((line) => `migration historica alterada, removida ou renomeada: ${line}`);
 }
 
 export function strictVersionIdentityProblems(
@@ -456,9 +539,7 @@ function blocksBetaMigration(entry) {
     "desconhecido",
   ]);
   if (definitelyBlocked.has(entry.rule)) return true;
-  if (entry.rule === "data-write") {
-    return /^(?:DELETE|TRUNCATE)\b/iu.test(entry.statement);
-  }
+  if (entry.rule === "data-write") return true;
   return /^DROP\b|\bDROP\s+(?:COLUMN|CONSTRAINT|DEFAULT|NOT\s+NULL)\b/iu.test(
     entry.statement,
   );
@@ -471,7 +552,7 @@ function migrationFindingReason(entry) {
     return "efeito nao demonstravelmente aditivo; revisao explicita obrigatoria";
   }
   if (entry.rule === "data-write") {
-    return "DELETE/TRUNCATE e proibido no candidato beta";
+    return "escrita de dados exige excecao exata e revisada no candidato beta";
   }
   return "operacao destrutiva, irreversivel ou incompativel com N-1";
 }

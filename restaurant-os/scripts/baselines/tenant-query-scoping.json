@@ -61,7 +61,6 @@
     "services/api/src/reservations/reservations.service.ts": 4,
     "services/api/src/roles/roles.service.ts": 3,
     "services/api/src/secrets/nuvem-fiscal-secrets.preflight.ts": 1,
-    "services/api/src/settings/settings.service.ts": 2,
     "services/api/src/shifts/shifts.service.ts": 3,
     "services/api/src/simulator/simulator.service.ts": 1,
     "services/api/src/table-sessions/table-session-state.projection.ts": 3,

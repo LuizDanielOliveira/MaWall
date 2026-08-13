@@ -28,12 +28,13 @@
  * `startCompressedPreview`): recomprimir o mesmo asset imutavel a cada request
  * media o zlib sincrono do harness dentro do LCP, nao o app.
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   stat,
@@ -57,19 +58,32 @@ import {
   mergeStructuralBaselineEntries,
   structuralContractDifferences,
 } from "./lib/structural-visual-contract.mjs";
+import {
+  buildBrowserQualityCaseMatrix,
+  createBrowserQualityThemeReport,
+  createCaseEvidenceDocument,
+  createEvidenceFingerprints,
+  createShardEvidenceDocument,
+  parseBrowserQualityOptions,
+  partitionBrowserQualityCases,
+  progressLine,
+  WEB_BROWSER_ACCESSIBILITY_CHECKS,
+  WEB_BROWSER_CASES_PER_THEME,
+  writeCaseEvidence,
+  writeShardEvidence,
+} from "./lib/web-browser-quality-evidence.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 // D3: o gate audita os dois temas. "--theme=dark" roda a matriz completa em
 // dark (localStorage ros-theme injetado antes do boot) contra uma baseline
 // própria; sem a flag, comportamento idêntico ao histórico (light).
-const requestedTheme = process.argv.includes("--theme=dark") ? "dark" : "light";
-const visualBaselinePath = resolve(
-  root,
-  requestedTheme === "dark"
-    ? "scripts/baselines/web-browser-quality.dark.json"
-    : "scripts/baselines/web-browser-quality.json",
-);
-const updateVisualBaseline = process.argv.includes("--update-baseline");
+const visualBaselinePaths = Object.freeze({
+  light: resolve(root, "scripts/baselines/web-browser-quality.json"),
+  dark: resolve(root, "scripts/baselines/web-browser-quality.dark.json"),
+});
+let requestedTheme = "light";
+let visualBaselinePath = visualBaselinePaths.light;
+let updateVisualBaseline = false;
 let previewUrl;
 const testedPages = [
   { path: "/login", readySelector: "main h1", minimumInteractiveControls: 2 },
@@ -210,19 +224,10 @@ const viewports = [
   { name: "desktop", width: 1440, height: 900, deviceScaleFactor: 1 },
   { name: "wide", width: 1920, height: 920, deviceScaleFactor: 1 },
 ];
-const requestedRoutes = process.argv
-  .filter((argument) => argument.startsWith("--route="))
-  .map((argument) => argument.slice("--route=".length));
-const requestedViewports = process.argv
-  .filter((argument) => argument.startsWith("--viewport="))
-  .map((argument) => argument.slice("--viewport=".length));
-const scopedAudit = requestedRoutes.length > 0 || requestedViewports.length > 0;
-const auditedPages = requestedRoutes.length
-  ? testedPages.filter((page) => requestedRoutes.includes(page.path))
-  : testedPages;
-const auditedViewports = requestedViewports.length
-  ? viewports.filter((viewport) => requestedViewports.includes(viewport.name))
-  : viewports;
+const fullBrowserQualityCaseMatrix = buildBrowserQualityCaseMatrix(
+  testedPages,
+  viewports,
+);
 const budget = {
   cumulativeLayoutShift: 0.1,
   largestContentfulPaintMs: 2_500,
@@ -232,11 +237,63 @@ const budget = {
   stylesheetTransferBytes: 160 * 1024,
 };
 
+assert(
+  fullBrowserQualityCaseMatrix.length === WEB_BROWSER_CASES_PER_THEME,
+  `WEB_BROWSER_CANONICAL_MATRIX_SIZE:${fullBrowserQualityCaseMatrix.length}/${WEB_BROWSER_CASES_PER_THEME}`,
+);
+
+function browserQualityPolicyDescriptor() {
+  return {
+    version: 1,
+    structuralBaselineVersion: 2,
+    budgets: budget,
+    accessibilityChecks: WEB_BROWSER_ACCESSIBILITY_CHECKS,
+    cases: fullBrowserQualityCaseMatrix.map((entry) => ({
+      id: entry.id,
+      ordinal: entry.ordinal,
+      path: entry.path,
+      readySelector: entry.page.readySelector,
+      minimumInteractiveControls: entry.page.minimumInteractiveControls ?? 1,
+      viewport: {
+        name: entry.viewport.name,
+        width: entry.viewport.width,
+        height: entry.viewport.height,
+        deviceScaleFactor: entry.viewport.deviceScaleFactor,
+        mobile: Boolean(entry.viewport.mobile),
+        phone: Boolean(entry.viewport.phone),
+      },
+    })),
+  };
+}
+
 async function main() {
+  const options = parseBrowserQualityOptions(process.argv.slice(2), {
+    cwd: root,
+  });
+  requestedTheme = options.theme;
+  visualBaselinePath = visualBaselinePaths[requestedTheme];
+  updateVisualBaseline = options.updateBaseline;
+  const auditedPages = options.requestedRoutes.length
+    ? testedPages.filter((page) => options.requestedRoutes.includes(page.path))
+    : testedPages;
+  const auditedViewports = options.requestedViewports.length
+    ? viewports.filter((viewport) =>
+        options.requestedViewports.includes(viewport.name),
+      )
+    : viewports;
+  const scopedCaseMatrix = buildBrowserQualityCaseMatrix(
+    auditedPages,
+    auditedViewports,
+  );
+  const shard = options.shard ?? { index: 1, total: 1 };
+  const auditCases = options.shard
+    ? partitionBrowserQualityCases(fullBrowserQualityCaseMatrix, shard)
+    : scopedCaseMatrix;
   let preview;
   let browser;
   let browserProfile;
   let visualArtifactsDirectory;
+  let evidenceFingerprints;
 
   try {
     assert(
@@ -274,39 +331,126 @@ async function main() {
       browserOutput,
     });
 
+    if (options.evidenceDir) {
+      evidenceFingerprints = await createEvidenceFingerprints({
+        root,
+        theme: requestedTheme,
+        sourceSha: sourceRevision(),
+        distDirectory: resolve(root, "apps/web/dist"),
+        baselinePaths: visualBaselinePaths,
+        policy: browserQualityPolicyDescriptor(),
+        browserVersion,
+      });
+    }
+
     const results = [];
+    const caseEvidence = [];
     assert(auditedPages.length > 0, "WEB_BROWSER_UNKNOWN_ROUTE_FILTER");
     assert(auditedViewports.length > 0, "WEB_BROWSER_UNKNOWN_VIEWPORT_FILTER");
-    for (const viewport of auditedViewports) {
-      for (const page of auditedPages) {
-        if (viewport.waiterOnly && !page.path.startsWith("/waiter/")) continue;
-        // Rotas de detalhe do garçom são de celular: não as audite em tablet.
-        if (page.waiterMobileOnly && !viewport.phone) continue;
-        // A tela de contenção só existe abaixo do limiar.
-        if (page.phoneOnly && !viewport.phone) continue;
-        // Em largura de celular o shell operacional não monta (trava de
-        // viewport). Só /waiter, /login, as seções de consulta e a própria
-        // tela de contenção são auditáveis.
-        if (
-          viewport.phone &&
-          !page.phoneOnly &&
-          !page.path.startsWith("/waiter/") &&
-          page.path !== "/login" &&
-          !page.consultation
-        ) {
-          continue;
+    for (const caseDefinition of auditCases) {
+      const { page, viewport } = caseDefinition;
+      emitProgress(options.progress, {
+        event: "case-start",
+        runId: options.runId,
+        theme: requestedTheme,
+        shard,
+        case: {
+          id: caseDefinition.id,
+          ordinal: caseDefinition.ordinal,
+        },
+      });
+      // A matriz ja foi filtrada por `buildBrowserQualityCaseMatrix`; daqui em
+      // diante cada entrada atribuida ao shard precisa gerar evidencia.
+      let result;
+      try {
+        result = await auditPage({
+          browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
+          visualArtifactsDirectory,
+          ...page,
+          viewport,
+        });
+      } catch (error) {
+        if (options.evidenceDir) {
+          const document = createCaseEvidenceDocument({
+            runId: options.runId,
+            theme: requestedTheme,
+            shard,
+            caseDefinition,
+            fingerprints: evidenceFingerprints,
+            error,
+          });
+          await writeCaseEvidence({
+            evidenceDir: options.evidenceDir,
+            document,
+          });
         }
-        results.push(
-          await auditPage({
-            browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
-            visualArtifactsDirectory,
-            ...page,
-            viewport,
-          }),
-        );
+        emitProgress(options.progress, {
+          event: "case-error",
+          runId: options.runId,
+          theme: requestedTheme,
+          shard,
+          case: {
+            id: caseDefinition.id,
+            ordinal: caseDefinition.ordinal,
+          },
+          error: error instanceof Error ? error.message : String(error),
+        });
+        throw error;
       }
+      results.push(result);
+      if (options.evidenceDir) {
+        const document = createCaseEvidenceDocument({
+          runId: options.runId,
+          theme: requestedTheme,
+          shard,
+          caseDefinition,
+          fingerprints: evidenceFingerprints,
+          result,
+        });
+        await writeCaseEvidence({
+          evidenceDir: options.evidenceDir,
+          document,
+        });
+        caseEvidence.push(document);
+      }
+      emitProgress(options.progress, {
+        event: "case-complete",
+        runId: options.runId,
+        theme: requestedTheme,
+        shard,
+        case: {
+          id: caseDefinition.id,
+          ordinal: caseDefinition.ordinal,
+        },
+        status: result.failures.length > 0 ? "failed" : "passed",
+        completed: results.length,
+        assigned: auditCases.length,
+      });
     }
     assert(results.length > 0, "WEB_BROWSER_EMPTY_ROUTE_VIEWPORT_MATRIX");
+
+    if (options.evidenceDir) {
+      const shardDocument = createShardEvidenceDocument({
+        runId: options.runId,
+        theme: requestedTheme,
+        shard,
+        fingerprints: evidenceFingerprints,
+        caseDocuments: caseEvidence,
+      });
+      const path = await writeShardEvidence({
+        evidenceDir: options.evidenceDir,
+        document: shardDocument,
+      });
+      emitProgress(options.progress, {
+        event: "shard-complete",
+        runId: options.runId,
+        theme: requestedTheme,
+        shard,
+        status: shardDocument.status,
+        cases: shardDocument.cases,
+        evidence: path,
+      });
+    }
 
     const qualityFailures = results.flatMap((result) =>
       result.failures.map(
@@ -314,19 +458,24 @@ async function main() {
       ),
     );
     const baseline =
-      qualityFailures.length === 0 && (!scopedAudit || updateVisualBaseline)
+      qualityFailures.length === 0 &&
+      !options.evidenceDir &&
+      (!options.scopedAudit || updateVisualBaseline)
         ? await auditStructuralBaseline(results, {
             baselinePath: visualBaselinePath,
             update: updateVisualBaseline,
-            merge: scopedAudit,
+            merge: options.scopedAudit,
+            theme: requestedTheme,
           })
         : {
             failures: [],
             summary: {
               mode: "skipped",
-              reason: scopedAudit
-                ? "scoped route/viewport audit"
-                : "quality failures must be resolved before baseline evaluation",
+              reason: options.evidenceDir
+                ? "baseline evaluation is deferred to the exact two-theme evidence aggregator"
+                : options.scopedAudit
+                  ? "scoped route/viewport audit"
+                  : "quality failures must be resolved before baseline evaluation",
             },
           };
     const failures = [...qualityFailures, ...baseline.failures];
@@ -344,70 +493,28 @@ async function main() {
       );
     }
 
-    console.log(
-      JSON.stringify(
-        {
+    const report = options.evidenceDir
+      ? {
           gate: "web-browser-quality",
+          mode: "shard-evidence",
+          runId: options.runId,
+          theme: requestedTheme,
+          shard,
           browser: browserVersion.Browser,
-          visualBaseline: baseline.summary,
-          screenshots: {
-            policy:
-              "Temporary PNGs are retained only during baseline updates for human review; their SHA-256 values are diagnostic and non-blocking.",
-            directory:
-              updateVisualBaseline || requestedTheme === "dark"
-                ? visualArtifactsDirectory
-                : null,
-          },
-          pages: results.map(
-            ({
-              path,
-              readySelector,
-              viewport,
-              finalUrl,
-              performance,
-              visual,
-              interaction,
-            }) => ({
-              path,
-              readySelector,
-              viewport,
-              finalUrl,
-              performance,
-              visual,
-              interaction,
-            }),
-          ),
-          accessibilityChecks: [
-            "document language and viewport",
-            "landmarks and heading hierarchy",
-            "accessible controls and images",
-            "duplicate ids and ARIA focus traps",
-            "keyboard focus visibility",
-            "WCAG AA text contrast",
-            "horizontal overflow at mobile and desktop widths",
-            "deterministic screenshot capture with SHA-256 evidence",
-            "floor selection keeps its target visible outside contextual safe insets",
-            "floor locator stays out of the permanent canvas and opens on demand",
-            "floor movement radar is confined to Flow mode",
-            "floor command rail remains reachable without browser zoom",
-            "table primary action opens its operational modal",
-            "free and occupied table flows use the v2 modal surface",
-            "MFA fits every viewport without global page scrolling",
-            "three-level navigation preserves rail proportions, containment and dialog bounds",
-            "alert bell badge and dropdown stay inside their composition",
-            "delivery uses vector vehicle markers without emoji",
-            "delivery courier action opens its accessible modal",
-            "legacy customer, reservation, access and platform dialogs stay contained, trap focus and restore their trigger",
-            "short laptop viewport validates sticky actions and internal dialog scrolling",
-            "font readiness and image decode before screenshot capture",
-            "cross-machine Chromium baseline with geometry, color, border and radius evidence",
-            "fatal-runtime-error and unhandled-rejection detection",
-          ],
-        },
-        null,
-        2,
-      ),
-    );
+          cases: results.length,
+          evidenceDirectory: options.evidenceDir,
+          fingerprints: evidenceFingerprints,
+        }
+      : createBrowserQualityThemeReport({
+          browser: browserVersion.Browser,
+          baseline: baseline.summary,
+          results,
+          screenshotsDirectory:
+            updateVisualBaseline || requestedTheme === "dark"
+              ? visualArtifactsDirectory
+              : null,
+        });
+    console.log(JSON.stringify(report, null, 2));
 
     void browserOutput;
   } finally {
@@ -423,7 +530,7 @@ async function main() {
     if (
       visualArtifactsDirectory &&
       !updateVisualBaseline &&
-      requestedTheme !== "dark"
+      (options.evidenceDir || requestedTheme !== "dark")
     ) {
       await rm(visualArtifactsDirectory, {
         recursive: true,
@@ -458,6 +565,17 @@ async function auditPage({
     // Every route gets a cold network budget. Reusing one browser profile is
     // useful for speed, but HTTP cache reuse would under-report later routes.
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+    // Host isolation: Kaspersky can rewrite even a loopback HTTP response and
+    // prepend its synchronous `gc.kis.v2.scr.kaspersky-labs.com/main.js`
+    // before our document CSP. On restricted runners that injected request
+    // never completes, so the HTML parser stops before `<body>` and the app
+    // emits zero requests. This is not a product dependency (the app CSP does
+    // not allow it); blocking only the known host mutation keeps every app
+    // asset/API request and every quality assertion intact. The menu browser
+    // gate applies the same machine-isolation rule.
+    await cdp.send("Network.setBlockedURLs", {
+      urls: ["*kaspersky-labs.com*", "*kis.v2.scr*"],
+    });
     await cdp.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     });
@@ -1938,6 +2056,17 @@ function authenticatedQualityFixtureScript() {
       prepMinutesMin: 20,
       prepMinutesMax: 40,
       notice: null,
+    },
+    // Minimal branch context is intentionally separate from protected
+    // BranchSettings. Every authenticated surface needs this endpoint to
+    // configure currency, timezone and locale, including users without
+    // `settings.view` such as the waiter fixture.
+    "/api/settings/regionalization": {
+      tenantId: "quality-tenant",
+      branchId: "quality-branch",
+      timeZone: "America/Sao_Paulo",
+      currency: "BRL",
+      locale: "pt-BR",
     },
     "/api/settings/branch": {
       id: "quality-branch-settings",
@@ -4616,53 +4745,53 @@ async function browserInteractionAudit(pathname) {
      * abre AO LADO do painel, e o painel continua na tela. E isso que precisa
      * ser verdade no navegador, porque e o motivo da mudanca.
      */
-    const chatTrigger = document.querySelector('[data-sinapse-toggle-chat]');
+    const chatTrigger = document.querySelector("[data-sinapse-toggle-chat]");
     if (chatTrigger instanceof HTMLElement) {
       chatTrigger.click();
     }
     const chatDock = await waitFor(() => {
-      const candidate = document.querySelector('.syn-chat-dock');
+      const candidate = document.querySelector(".syn-chat-dock");
       return isVisible(candidate) ? candidate : null;
     }, 5_000);
     // O painel PRECISA continuar visivel com a gaveta aberta — e o contrato
     // inteiro da mudanca. Se ele sumir, voltamos a tela que engole a anterior.
     const dashboardStillVisible = isVisible(
-      document.querySelector('.syn-center'),
+      document.querySelector(".syn-center"),
     );
     const composerVisible = isVisible(
-      document.querySelector('.syn-chat-dock .bchat-composer'),
+      document.querySelector(".syn-chat-dock .bchat-composer"),
     );
     result.checks.push({
-      name: 'sinapse-chat-dock',
+      name: "sinapse-chat-dock",
       opened: Boolean(chatDock),
       dashboardStillVisible,
       composerVisible,
-      triggerExpanded: chatTrigger?.getAttribute('aria-expanded') ?? null,
+      triggerExpanded: chatTrigger?.getAttribute("aria-expanded") ?? null,
     });
     if (!chatDock) {
-      failures.push('Sinapse chat dock does not open');
+      failures.push("Sinapse chat dock does not open");
     }
     if (!dashboardStillVisible) {
       failures.push(
-        'Sinapse chat dock replaces the command center instead of sitting beside it',
+        "Sinapse chat dock replaces the command center instead of sitting beside it",
       );
     }
     if (!composerVisible) {
-      failures.push('Sinapse chat dock opens without a reachable composer');
+      failures.push("Sinapse chat dock opens without a reachable composer");
     }
-    if (chatTrigger?.getAttribute('aria-expanded') !== 'true') {
-      failures.push('Sinapse chat trigger does not report its expanded state');
+    if (chatTrigger?.getAttribute("aria-expanded") !== "true") {
+      failures.push("Sinapse chat trigger does not report its expanded state");
     }
 
     if (chatTrigger instanceof HTMLElement) {
       chatTrigger.click();
     }
     const chatClosed = await waitFor(
-      () => !document.querySelector('.syn-chat-dock') || null,
+      () => !document.querySelector(".syn-chat-dock") || null,
       4_000,
     );
     if (!chatClosed) {
-      failures.push('Sinapse chat dock does not collapse back');
+      failures.push("Sinapse chat dock does not collapse back");
     }
   }
 
@@ -5991,12 +6120,15 @@ async function browserInteractionAudit(pathname) {
         ),
       );
       const workPanel = await waitFor(() =>
-        document.querySelector(".table-operation-v2.is-work .salon-comanda-pad, .table-operation-v2.is-work .salon-comanda"),
+        document.querySelector(
+          ".table-operation-v2.is-work .salon-comanda-pad, .table-operation-v2.is-work .salon-comanda",
+        ),
       );
       const occupiedRect = rect(dialog);
       const modernOccupiedState =
         dialog?.classList.contains("table-operation-v2") ?? false;
-      const productCount = dialog?.querySelectorAll(".pad-tile, .salon-prod").length ?? 0;
+      const productCount =
+        dialog?.querySelectorAll(".pad-tile, .salon-prod").length ?? 0;
       const primaryAction = dialog?.querySelector(
         ".table-operation-v2-primary-action, .salon-order-send",
       );
@@ -6042,7 +6174,9 @@ async function browserInteractionAudit(pathname) {
         failures.push("occupied table modal escapes the viewport");
       }
 
-      const customizerTrigger = dialog?.querySelector(".pad-tile-config, .salon-prod-config");
+      const customizerTrigger = dialog?.querySelector(
+        ".pad-tile-config, .salon-prod-config",
+      );
       if (!(customizerTrigger instanceof HTMLElement)) {
         failures.push("table operation fixture exposes no product customizer");
       } else {
@@ -7034,6 +7168,24 @@ function sha256(value) {
   return createHash("sha256").update(value).digest("hex");
 }
 
+function sourceRevision() {
+  const configured =
+    process.env.BROWSER_QUALITY_SOURCE_SHA ?? process.env.GITHUB_SHA;
+  const revision = configured
+    ? String(configured).trim()
+    : execFileSync("git", ["rev-parse", "HEAD"], {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+  return revision.toLowerCase();
+}
+
+function emitProgress(enabled, event) {
+  const line = progressLine(enabled, event);
+  if (line) process.stderr.write(`${line}\n`);
+}
+
 function isPng(value) {
   return (
     value.byteLength >= 8 &&
@@ -7050,7 +7202,7 @@ function isPng(value) {
 
 async function auditStructuralBaseline(
   results,
-  { baselinePath, update, merge = false },
+  { baselinePath, update, merge = false, theme = requestedTheme },
 ) {
   const baselineLabel = relative(root, baselinePath).replaceAll("\\", "/");
   const entries = Object.fromEntries(
@@ -7105,7 +7257,7 @@ async function auditStructuralBaseline(
     screenshotPolicy:
       "PNG SHA-256 values are diagnostic evidence only; pixel hashes do not block cross-OS builds.",
     updateCommand:
-      requestedTheme === "dark"
+      theme === "dark"
         ? "pnpm check:web:browser:dark:update"
         : "pnpm check:web:browser:update",
     entries: manifestEntries,
@@ -7268,7 +7420,17 @@ async function waitForDocument(cdp, timeoutMs) {
     if (state === "complete") return;
     await delay(100);
   }
-  throw new Error("WEB_DOCUMENT_LOAD_TIMEOUT");
+  const diagnostics = await evaluate(cdp, () => ({
+    readyState: document.readyState,
+    url: globalThis.location.href,
+    title: document.title,
+    bodyBytes: document.body?.innerHTML.length ?? 0,
+    resourceCount: performance.getEntriesByType("resource").length,
+    runtimeErrors: globalThis.__restaurantQuality?.runtimeErrors ?? [],
+  })).catch((error) => ({
+    diagnosticError: error instanceof Error ? error.message : String(error),
+  }));
+  throw new Error(`WEB_DOCUMENT_LOAD_TIMEOUT:${JSON.stringify(diagnostics)}`);
 }
 
 /**
@@ -7492,6 +7654,29 @@ async function startCompressedPreview(port) {
     [".woff2", "font/woff2"],
   ]);
   const compressible = new Set([".css", ".html", ".js", ".json", ".svg"]);
+
+  // Brotli q9 is intentionally close to the production transfer shape, but it
+  // is CPU-heavy and synchronous. Compressing the first entry bundle inside
+  // the first browser request blocks this preview's event loop while Chrome's
+  // document-load clock is already running. That made the first route time out
+  // with zero mocked API calls while the immediately following route passed.
+  // Prime every immutable artifact before the server advertises readiness so
+  // navigation measures the built application, not the harness compressor.
+  async function primeBrotli(directory) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const file = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        await primeBrotli(file);
+      } else if (
+        entry.isFile() &&
+        compressible.has(extname(file).toLowerCase())
+      ) {
+        brotliFor(file, await readFile(file));
+      }
+    }
+  }
+  await primeBrotli(distribution);
+
   const server = createHttpServer(async (request, response) => {
     try {
       const pathname = decodeURIComponent(
@@ -7607,10 +7792,13 @@ if (isEntrypoint) {
 }
 
 export {
+  auditStructuralBaseline,
   authenticatedQualityFixtureScript,
   availablePort,
+  browserQualityPolicyDescriptor,
   captureOutput,
   CdpClient,
+  fullBrowserQualityCaseMatrix,
   launchBrowser,
   loginQualityFixtureScript,
   requestJson,
@@ -7618,4 +7806,5 @@ export {
   stopPreview,
   waitForBrowserJson,
   waitForHttp,
+  visualBaselinePaths,
 };

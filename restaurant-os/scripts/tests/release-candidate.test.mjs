@@ -11,6 +11,7 @@ import {
   candidateIdentityProblems,
   candidateManifestProblems,
   migrationPolicyFindings,
+  REVIEWED_BETA_MIGRATION_EXCEPTIONS,
   migrationHistoryProblems,
   parseExpectedToolchain,
   parseGitStatus,
@@ -199,10 +200,15 @@ test("migration policy barra operacoes destrutivas inclusive em ALTER multiacao"
       path: "services/api/prisma/migrations/20260812000200_bad_data/migration.sql",
       sql: 'DELETE FROM "Order";',
     },
+    {
+      path: "services/api/prisma/migrations/20260812000201_bad_finance/migration.sql",
+      sql: 'UPDATE "Bill" SET "paidCents" = 0;',
+    },
   ]);
-  assert.equal(destructive.length, 2);
+  assert.equal(destructive.length, 3);
   assert.equal(destructive[0].rule, "drop-column");
   assert.equal(destructive[1].rule, "data-write");
+  assert.equal(destructive[2].rule, "data-write");
   assert.ok(
     destructive.every((finding) => !Object.hasOwn(finding, "statement")),
   );
@@ -218,15 +224,68 @@ test("migration policy barra operacoes destrutivas inclusive em ALTER multiacao"
   );
 });
 
-test("historico de migration recusa delete e rename", () => {
+test("migration exceptions are exact path, rule and statement digests", () => {
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 6);
+  assert.equal(
+    new Set(
+      REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(
+        ({ path, rule, statementSha256 }) =>
+          `${path}:${rule}:${statementSha256}`,
+      ),
+    ).size,
+    REVIEWED_BETA_MIGRATION_EXCEPTIONS.length,
+  );
+  for (const exception of REVIEWED_BETA_MIGRATION_EXCEPTIONS) {
+    assert.match(exception.path, /^services\/api\/prisma\/migrations\//u);
+    assert.match(exception.statementSha256, /^[0-9a-f]{64}$/u);
+    assert.ok(exception.rationale.length >= 40);
+  }
+
+  const reviewed = REVIEWED_BETA_MIGRATION_EXCEPTIONS[0];
+  assert.equal(
+    migrationPolicyFindings([
+      {
+        path: reviewed.path,
+        sql: 'UPDATE "Bill" SET "paidCents" = 0;',
+      },
+    ]).length,
+    1,
+    "a reviewed path never authorizes another statement",
+  );
+});
+
+test("PUB-01 scrub exception authorizes only the fail-closed legacy transition", async () => {
+  const path =
+    "services/api/prisma/migrations/20260812045000_pub01_public_order_idempotency/migration.sql";
+  const sql = await readFile(join(process.cwd(), path), "utf8");
+  assert.deepEqual(migrationPolicyFindings([{ path, sql }]), []);
+
+  const unsafeRetryLane = sql.replace(
+    '"fingerprintVersion" = NULL',
+    '"fingerprintVersion" = 1',
+  );
+  const findings = migrationPolicyFindings([{ path, sql: unsafeRetryLane }]);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].rule, "data-write");
+  assert.notEqual(
+    findings[0].statementSha256,
+    REVIEWED_BETA_MIGRATION_EXCEPTIONS.find(
+      (exception) => exception.path === path,
+    )?.statementSha256,
+  );
+});
+
+test("historico de migration recusa alteracao, delete e rename", () => {
   assert.deepEqual(migrationHistoryProblems(""), []);
   const problems = migrationHistoryProblems(
-    "D\tservices/api/prisma/migrations/old/migration.sql\n" +
+    "M\tservices/api/prisma/migrations/existing/migration.sql\n" +
+      "D\tservices/api/prisma/migrations/old/migration.sql\n" +
       "R100\tservices/api/prisma/migrations/a/migration.sql\tservices/api/prisma/migrations/b/migration.sql\n",
   );
-  assert.equal(problems.length, 2);
-  assert.match(problems[0], /removida/u);
-  assert.match(problems[1], /renomeada/u);
+  assert.equal(problems.length, 3);
+  assert.match(problems[0], /alterada/u);
+  assert.match(problems[1], /removida/u);
+  assert.match(problems[2], /renomeada/u);
 });
 
 test("identidade strict recusa commit null, SHA divergente e chaves extras", () => {
@@ -276,7 +335,10 @@ test("identidade strict recusa commit null, SHA divergente e chaves extras", () 
 });
 
 test("sanitizacao remove credenciais e tokens sem registrar o valor", () => {
-  const secret = "postgresql://alice:super-secret@db.example.com:5432/prod";
+  const secretUrl = new URL("postgresql://db.example.com:5432/prod");
+  secretUrl.username = "alice";
+  secretUrl.password = "super-secret";
+  const secret = secretUrl.toString();
   const token = "sk.eyJabcdefghijk.ABCDEFGHIJK";
   const sanitized = sanitizeEvidenceText(
     `falhou DATABASE_URL=${secret} token=${token}`,
@@ -314,6 +376,7 @@ function validManifest() {
       migrationCount: 188,
     },
     betaProfile: { ...BETA_PROFILE },
+    runtimePrerequisites: { PUBLIC_STORE_ENABLED: "true" },
     branchCapabilities: { CASH_CARD_ON_DELIVERY: "per-branch" },
     services: Object.fromEntries(
       RELEASE_SERVICES.map((service) => [

@@ -12,11 +12,8 @@ const artifactPath = resolve(
   "artifacts",
   "help-coverage.json",
 );
-const {
-  HELP_CATALOG,
-  buildHelpCoverageArtifact,
-  canonicalJson,
-} = await import("../packages/help-catalog/dist/index.js");
+const { HELP_CATALOG, buildHelpCoverageArtifact, canonicalJson } =
+  await import("../packages/help-catalog/dist/index.js");
 
 const args = new Set(process.argv.slice(2));
 const catalogCanonical = canonicalJson(HELP_CATALOG);
@@ -29,7 +26,12 @@ const output = canonicalJson(artifact);
 const uiContracts = [
   {
     path: "apps/web/src/components/ui/Drawer.tsx",
-    required: ["useDialogLifecycle", "createPortal", 'role="dialog"', 'aria-modal="true"'],
+    required: [
+      "useDialogLifecycle",
+      "createPortal",
+      'role="dialog"',
+      'aria-modal="true"',
+    ],
   },
   {
     path: "apps/web/src/components/help/HelpDrawer.tsx",
@@ -45,12 +47,20 @@ const uiContracts = [
       "useEffectiveFeatureFlags",
       'isEnabled("HELP_CENTER_ENABLED")',
     ],
-    forbidden: ["dangerouslySetInnerHTML", "localStorage", "isHelpCenterEnabled"],
+    forbidden: [
+      "dangerouslySetInnerHTML",
+      "localStorage",
+      "isHelpCenterEnabled",
+    ],
   },
   {
     path: "apps/web/src/components/help/help-feature.ts",
     required: ["HELP_CENTER_FLAG", "enabledHelpFlags"],
-    forbidden: ["localStorage", "mawall.features.help-center.enabled", "isHelpCenterEnabled"],
+    forbidden: [
+      "localStorage",
+      "mawall.features.help-center.enabled",
+      "isHelpCenterEnabled",
+    ],
   },
   {
     path: "apps/web/src/components/help/StandaloneHelpEntry.tsx",
@@ -96,7 +106,7 @@ const uiContracts = [
     required: [
       "useEffectiveFeatureFlags",
       'path === "/app/help"',
-      'path.startsWith("/app/integrations")',
+      "sectionRequiresCapability(dashboardRoute.section)",
       'effectiveFeatureFlags.status === "pending"',
     ],
   },
@@ -127,10 +137,12 @@ const uiProblems = [];
 for (const contract of uiContracts) {
   const source = await readFile(resolve(root, contract.path), "utf8");
   for (const marker of contract.required ?? []) {
-    if (!source.includes(marker)) uiProblems.push(`${contract.path}:missing:${marker}`);
+    if (!source.includes(marker))
+      uiProblems.push(`${contract.path}:missing:${marker}`);
   }
   for (const marker of contract.forbidden ?? []) {
-    if (source.includes(marker)) uiProblems.push(`${contract.path}:forbidden:${marker}`);
+    if (source.includes(marker))
+      uiProblems.push(`${contract.path}:forbidden:${marker}`);
   }
 }
 
@@ -168,7 +180,9 @@ if (uiProblems.length > 0) {
   process.stderr.write(`help UI contract failed:\n${uiProblems.join("\n")}\n`);
   process.exitCode = 1;
 } else {
-  process.stdout.write(`help UI contract: ${uiContracts.length} files passed\n`);
+  process.stdout.write(
+    `help UI contract: ${uiContracts.length} files passed\n`,
+  );
 }
 
 if (args.has("--require-reviewed") && artifact.status !== "READY") {

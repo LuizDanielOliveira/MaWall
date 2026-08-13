@@ -7,9 +7,9 @@
     "shaBinding": "operator-supplied-full-sha"
   },
   "schema": {
-    "migrationHead": "20260811180000_desistencia_do_cliente",
-    "schemaFingerprint": "sha256:33b62f19a4c7e8ca",
-    "migrationCount": 188
+    "migrationHead": "20260813020000_ai01_ai02_private_chat",
+    "schemaFingerprint": "sha256:a79bd382ec08ed3b",
+    "migrationCount": 195
   },
   "betaProfile": {
     "PUBLIC_STOREFRONT": "true",
@@ -24,6 +24,9 @@
     "DELIVERY_ENABLED": "false",
     "PUBLIC_COUPON": "false",
     "PUBLIC_ADDRESS_MAP": "false"
+  },
+  "runtimePrerequisites": {
+    "PUBLIC_STORE_ENABLED": "true"
   },
   "branchCapabilities": {
     "CASH_CARD_ON_DELIVERY": "per-branch"
@@ -70,6 +73,14 @@
       }
     },
     "redpanda": {
+      "platform": "railway",
+      "rollbackTarget": {
+        "gitSha": "1dcb53badf370fe3274e380974d97daae2b584f4",
+        "deploymentId": null,
+        "deploymentIdState": "EXTERNAL_INVENTORY_PENDING"
+      }
+    },
+    "synthetic-monitor": {
       "platform": "railway",
       "rollbackTarget": {
         "gitSha": "1dcb53badf370fe3274e380974d97daae2b584f4",

@@ -368,6 +368,14 @@ async function runScenario({
       cdp.send("Network.enable"),
     ]);
     await cdp.send("Network.setBypassServiceWorker", { bypass: true });
+    // Keep the real app/network journey isolated from a host-level Kaspersky
+    // response rewrite. Its parser-blocking script is injected before the
+    // built document CSP and hangs under restricted network access; it is not
+    // emitted by this artifact or allowed by the product policy. Only those
+    // known antivirus URLs are blocked, before the first navigation.
+    await cdp.send("Network.setBlockedURLs", {
+      urls: ["*kaspersky-labs.com*", "*kis.v2.scr*"],
+    });
     await cdp.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     });
@@ -1961,6 +1969,40 @@ function journeyApiDouble(seed) {
 
     if (method === "GET") {
       if (url.pathname === "/api/auth/me") return reply(seed.user);
+      if (url.pathname === "/api/feature-flags/effective") {
+        return reply({
+          flags: {
+            AI_OPENAI_ENABLED: false,
+            AI_CONVERSATIONS_V2_ENABLED: false,
+            AI_CONTEXTUAL_DRAWER_ENABLED: false,
+            INTEGRATION_HUB_V2_ENABLED: false,
+            HELP_CENTER_ENABLED: false,
+          },
+          releaseCapabilities: {
+            PUBLIC_STOREFRONT: false,
+            PUBLIC_PICKUP: false,
+            PUBLIC_DELIVERY: false,
+            PUBLIC_PIX_ONLINE: false,
+            AI_MODE: "off",
+            IFOOD_ENABLED: false,
+            INTEGRATION_WRITES_ENABLED: false,
+            IMPERSONATION_ENABLED: false,
+            SELF_SERVICE_ONBOARDING: false,
+            DELIVERY_ENABLED: false,
+            PUBLIC_COUPON: false,
+            PUBLIC_ADDRESS_MAP: false,
+          },
+        });
+      }
+      if (url.pathname === "/api/settings/regionalization") {
+        return reply({
+          tenantId: seed.user.tenantId,
+          branchId: seed.settings.branchId,
+          timeZone: seed.settings.timezone,
+          currency: seed.settings.currency,
+          locale: seed.settings.locale,
+        });
+      }
       if (url.pathname === "/api/settings/branch") return reply(seed.settings);
       if (url.pathname === "/api/settings/operational-flags") {
         return reply({});

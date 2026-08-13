@@ -2,6 +2,10 @@ import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  ProductionObservabilityContractError,
+  validateProductionObservabilityTemplate,
+} from "./lib/production-observability.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const observabilityRoot = resolve(root, "deploy/observability");
@@ -10,6 +14,8 @@ const paths = {
   compose: "deploy/observability/compose.yml",
   collector: "deploy/observability/otel-collector/config.yaml",
   prometheus: "deploy/observability/prometheus/prometheus.yml",
+  productionPrometheusTemplate:
+    "deploy/observability/prometheus/prometheus.production.v1.yml.tmpl",
   alertRules: "deploy/observability/prometheus/alerts.yml",
   alertTests: "deploy/observability/prometheus/alerts.test.yml",
   blackbox: "deploy/observability/blackbox/blackbox.yml",
@@ -23,6 +29,19 @@ const paths = {
     "deploy/observability/grafana/dashboards/restaurant-os-overview.json",
   incidentRunbook: "docs/resposta-a-incidentes.md",
   observabilityRunbook: "docs/observabilidade-homologacao.md",
+  watchdogRunbook: "docs/runbooks/observability-watchdog.md",
+  watchdogConfig: "services/external-watchdog/src/config.mjs",
+  watchdogIngest: "services/external-watchdog/src/ingest.mjs",
+  watchdogMetrics: "services/external-watchdog/src/metrics.mjs",
+  structuredLogger: "services/api/src/observability/structured-logger.ts",
+  httpObservability:
+    "services/api/src/observability/http-observability.interceptor.ts",
+  apiBootstrap: "services/api/src/api.bootstrap.ts",
+  workerBootstrap: "services/api/src/worker-bootstrap.ts",
+  apiMain: "services/api/src/main.ts",
+  workerMain: "services/api/src/worker.ts",
+  telemetryRuntime: "services/api/src/telemetry/telemetry.ts",
+  gracefulShutdown: "services/api/src/telemetry/graceful-shutdown.ts",
   workspace: "pnpm-workspace.yaml",
   kafkaPatch: "patches/kafkajs@2.2.4.patch",
 };
@@ -60,8 +79,21 @@ const requiredAlerts = [
   "MaWallOutboxDeadLetterPresent",
   "MaWallOutboxStaleProcessing",
   "MaWallOutboxBacklogOld",
+  "MaWallInboxDuplicateStorm",
   "MaWallHttpLatencyP95High",
   "MaWallHttpErrorRateHigh",
+  "MaWallPublicOrderCancellationSpike",
+  "MaWallRateLimitDependencyDenied",
+  "MaWallExternalWatchdogDown",
+  "MaWallExternalCheckUnhealthy",
+  "MaWallBackupStaleExternal",
+  "MaWallSyntheticStaleExternal",
+  "MaWallPostgresObservabilityBlind",
+  "MaWallPostgresStorageHigh",
+  "MaWallPostgresStorageCritical",
+  "MaWallPostgresConnectionsHigh",
+  "MaWallPostgresConnectionsCritical",
+  "MaWallPostgresPoolWaiting",
   "MaWallTelemetryTargetMissing",
   "MaWallIntegrationCommandBacklogOld",
   "MaWallIntegrationPollingStale",
@@ -136,6 +168,7 @@ for (const [name, path] of Object.entries(paths)) {
 checkCompose(files.get("compose"));
 checkCollector(files.get("collector"));
 checkPrometheus(files.get("prometheus"));
+checkProductionPrometheusTemplate(files.get("productionPrometheusTemplate"));
 checkAlertRules(files.get("alertRules"));
 checkAlertTests(files.get("alertTests"));
 checkBlackbox(files.get("blackbox"));
@@ -144,6 +177,8 @@ checkAlertmanagerSecretWiring(files.get("alertmanager"), files.get("compose"));
 checkTempo(files.get("tempo"));
 checkGrafana(files);
 checkRunbooks(files);
+checkStructuredLogging(files);
+checkExternalWatchdog(files);
 checkKafkaRuntimePatch(files);
 await checkSecretHygiene();
 
@@ -155,7 +190,7 @@ if (failures.length > 0) {
   process.exitCode = 1;
 } else {
   console.log(
-    "Operations contract passed: pinned local stack, tested alerts, dashboards, runbooks, Kafka runtime patch and secret hygiene",
+    "Operations contract passed: active production Prometheus v1, pinned local stack, tested alerts, dashboards, runbooks, Kafka runtime patch and secret hygiene",
   );
 }
 
@@ -187,6 +222,121 @@ function checkKafkaRuntimePatch(content) {
     "KAFKA_EMPTY_QUEUE_GUARD_MISSING",
     paths.kafkaPatch,
   );
+}
+
+function checkStructuredLogging(content) {
+  const logger = content.get("structuredLogger") ?? "";
+  for (const marker of [
+    "currentRequestCorrelation",
+    "resolveBuildIdentity",
+    "pseudonymousOperationalRef",
+    "safeErrorDescriptor",
+    "LOG_PSEUDONYM_KEY",
+    "FORBIDDEN_FIELD",
+  ]) {
+    invariant(
+      logger.includes(marker),
+      `STRUCTURED_LOGGER_GUARD_MISSING:${marker}`,
+      paths.structuredLogger,
+    );
+  }
+  invariant(
+    !/console\.(?:log|info|warn|error|debug)/.test(logger),
+    "STRUCTURED_LOGGER_CONSOLE_BYPASS",
+    paths.structuredLogger,
+  );
+
+  for (const [name, path] of [
+    ["apiBootstrap", paths.apiBootstrap],
+    ["workerBootstrap", paths.workerBootstrap],
+  ]) {
+    invariant(
+      content.get(name)?.includes("logger: new SafeStructuredLogger()"),
+      `PROCESS_STRUCTURED_LOGGER_NOT_WIRED:${name}`,
+      path,
+    );
+  }
+
+  const access = content.get("httpObservability") ?? "";
+  for (const marker of ["requestId", "traceId", "releaseSha", "tenantRef"]) {
+    invariant(
+      access.includes(marker),
+      `HTTP_LOG_FIELD_MISSING:${marker}`,
+      paths.httpObservability,
+    );
+  }
+  invariant(
+    access.includes("pseudonymousOperationalRef"),
+    "HTTP_TENANT_PSEUDONYM_MISSING",
+    paths.httpObservability,
+  );
+
+  for (const name of [
+    "apiMain",
+    "workerMain",
+    "telemetryRuntime",
+    "gracefulShutdown",
+  ]) {
+    invariant(
+      content.get(name)?.includes("releaseSha"),
+      `PROCESS_LOG_RELEASE_SHA_MISSING:${name}`,
+      paths[name],
+    );
+  }
+}
+
+function checkExternalWatchdog(content) {
+  const ingest = content.get("watchdogIngest") ?? "";
+  const config = content.get("watchdogConfig") ?? "";
+  const metrics = content.get("watchdogMetrics") ?? "";
+  const prometheus = content.get("productionPrometheusTemplate") ?? "";
+  const runbook = content.get("watchdogRunbook") ?? "";
+
+  for (const marker of [
+    "plantao-webhook",
+    "plantao-critico",
+    "heartbeat-watchdog",
+    "entrega-degradada",
+    "ALERTMANAGER_SEVERITIES",
+  ]) {
+    invariant(
+      ingest.includes(marker),
+      `WATCHDOG_INGEST_CONTRACT_MISSING:${marker}`,
+      paths.watchdogIngest,
+    );
+  }
+  invariant(
+    config.includes("WATCHDOG_INGEST_TOKEN"),
+    "WATCHDOG_INGEST_TOKEN_CONFIG_MISSING",
+    paths.watchdogConfig,
+  );
+  for (const metric of [
+    "mawall_external_check_healthy",
+    "mawall_external_check_age_seconds",
+    "mawall_backup_age_seconds",
+    "mawall_synthetic_last_success_age_seconds",
+  ]) {
+    invariant(
+      metrics.includes(metric),
+      `WATCHDOG_METRIC_MISSING:${metric}`,
+      paths.watchdogMetrics,
+    );
+    invariant(
+      prometheus.includes(metric) || runbook.includes(metric),
+      `WATCHDOG_METRIC_UNDOCUMENTED:${metric}`,
+      paths.watchdogRunbook,
+    );
+  }
+  for (const marker of [
+    'credentials_file: "@@WATCHDOG_TOKEN_FILE@@"',
+    "mawall-external-watchdog",
+  ]) {
+    invariant(
+      prometheus.includes(marker),
+      `WATCHDOG_PROMETHEUS_WIRING_MISSING:${marker}`,
+      paths.productionPrometheusTemplate,
+    );
+  }
 }
 
 function checkCompose(compose) {
@@ -454,6 +604,23 @@ function checkPrometheus(config) {
   }
 }
 
+function checkProductionPrometheusTemplate(template) {
+  if (!template) return;
+  try {
+    validateProductionObservabilityTemplate(template);
+  } catch (error) {
+    const code =
+      error instanceof ProductionObservabilityContractError
+        ? error.code
+        : "VALIDATION_FAILED";
+    invariant(
+      false,
+      `PRODUCTION_PROMETHEUS_TEMPLATE_INVALID:${code}`,
+      paths.productionPrometheusTemplate,
+    );
+  }
+}
+
 function checkAlertRules(rules) {
   if (!rules) return;
   const blocks = alertBlocks(rules);
@@ -555,6 +722,53 @@ function checkAlertRules(rules) {
     "ALERT_OUTBOX_READINESS_ABSENCE_MISSING",
     paths.alertRules,
   );
+
+  for (const name of [
+    "MaWallExternalWatchdogDown",
+    "MaWallExternalCheckUnhealthy",
+    "MaWallBackupStaleExternal",
+    "MaWallSyntheticStaleExternal",
+  ]) {
+    invariant(
+      handlesMissingSeries(blocks.get(name) ?? ""),
+      `ALERT_EXTERNAL_SERIES_ABSENCE_MISSING:${name}`,
+      paths.alertRules,
+    );
+  }
+
+  const postgresBlind = blocks.get("MaWallPostgresObservabilityBlind") ?? "";
+  invariant(
+    handlesMissingSeries(postgresBlind),
+    "ALERT_POSTGRES_OBSERVABILITY_ABSENCE_MISSING",
+    paths.alertRules,
+  );
+
+  const postgresSignals = new Map([
+    ["MaWallPostgresStorageHigh", "restaurant_os_postgres_storage_usage_ratio"],
+    [
+      "MaWallPostgresStorageCritical",
+      "restaurant_os_postgres_storage_usage_ratio",
+    ],
+    [
+      "MaWallPostgresConnectionsHigh",
+      "restaurant_os_postgres_connection_usage_ratio",
+    ],
+    [
+      "MaWallPostgresConnectionsCritical",
+      "restaurant_os_postgres_connection_usage_ratio",
+    ],
+    [
+      "MaWallPostgresPoolWaiting",
+      "restaurant_os_postgres_pool_waiting_requests",
+    ],
+  ]);
+  for (const [name, signal] of postgresSignals) {
+    invariant(
+      (blocks.get(name) ?? "").includes(signal),
+      `ALERT_POSTGRES_SIGNAL_MISSING:${name}:${signal}`,
+      paths.alertRules,
+    );
+  }
 
   const outboxDeadLetter = blocks.get("MaWallOutboxDeadLetterPresent") ?? "";
   invariant(
@@ -674,6 +888,19 @@ function checkAlertTests(tests) {
     "MaWallOutboxDeadLetterPresent",
     "MaWallOutboxStaleProcessing",
     "MaWallOutboxBacklogOld",
+    "MaWallInboxDuplicateStorm",
+    "MaWallPublicOrderCancellationSpike",
+    "MaWallRateLimitDependencyDenied",
+    "MaWallExternalWatchdogDown",
+    "MaWallExternalCheckUnhealthy",
+    "MaWallBackupStaleExternal",
+    "MaWallSyntheticStaleExternal",
+    "MaWallPostgresObservabilityBlind",
+    "MaWallPostgresStorageHigh",
+    "MaWallPostgresStorageCritical",
+    "MaWallPostgresConnectionsHigh",
+    "MaWallPostgresConnectionsCritical",
+    "MaWallPostgresPoolWaiting",
     // O pedido do marketplace parando de chegar e o unico modo de falha que
     // custa dinheiro sem produzir um unico erro: exigir teste promtool aqui
     // impede que a regra volte a nascer sem prova de que dispara.
@@ -969,14 +1196,29 @@ function checkAlertmanagerEscalation(config) {
 function checkAlertmanagerSecretWiring(config, compose) {
   if (!config || !compose) return;
 
-  const referenced = new Set(
+  const urlReferenced = new Set(
     [...config.matchAll(/url_file:\s*\/run\/secrets\/([A-Za-z0-9_.-]+)/g)].map(
       (match) => match[1],
     ),
   );
+  const credentialReferences = [
+    ...config.matchAll(
+      /credentials_file:\s*\/run\/secrets\/([A-Za-z0-9_.-]+)/g,
+    ),
+  ].map((match) => match[1]);
+  const referenced = new Set([...urlReferenced, ...credentialReferences]);
   invariant(
-    referenced.size > 0,
+    urlReferenced.size > 0,
     "ALERTMANAGER_NO_SECRET_BACKED_DESTINATION",
+    paths.alertmanager,
+  );
+  const webhookCount = [
+    ...config.matchAll(/^\s+-\s+send_resolved:\s*(?:true|false)\s*$/gm),
+  ].length;
+  invariant(
+    credentialReferences.length === webhookCount &&
+      credentialReferences.every((name) => name === "watchdog_ingest_token"),
+    `ALERTMANAGER_WATCHDOG_AUTH_INCOMPLETE:${credentialReferences.length}/${webhookCount}`,
     paths.alertmanager,
   );
 
@@ -1031,6 +1273,19 @@ function checkAlertmanagerSecretWiring(config, compose) {
       paths.compose,
     );
   }
+
+  const prometheusService = yamlBlock(compose, /^\s{2}prometheus:\s*$/);
+  const prometheusSecrets = prometheusService
+    ? yamlBlock(prometheusService, /^\s{4}secrets:\s*$/)
+    : null;
+  invariant(
+    Boolean(
+      prometheusSecrets &&
+      /^\s+-\s*watchdog_ingest_token\s*$/m.test(prometheusSecrets),
+    ),
+    "PROMETHEUS_WATCHDOG_SECRET_NOT_MOUNTED",
+    paths.compose,
+  );
 }
 
 function checkTempo(config) {
@@ -1124,6 +1379,16 @@ function checkGrafana(content) {
   for (const metric of [
     "restaurant_os_http_requests_total",
     "restaurant_os_http_request_duration_seconds",
+    "restaurant_os_public_order_tickets_total",
+    "restaurant_os_rate_limit_dependency_denied_total",
+    "mawall_external_check_healthy",
+    "mawall_external_check_age_seconds",
+    "mawall_backup_age_seconds",
+    "mawall_synthetic_last_success_age_seconds",
+    "restaurant_os_postgres_database_size_bytes",
+    "restaurant_os_postgres_storage_usage_ratio",
+    "restaurant_os_postgres_connection_usage_ratio",
+    "restaurant_os_postgres_pool_waiting_requests",
     "restaurant_os_dependency_ready",
     "restaurant_os_background_jobs_ready",
     "restaurant_os_background_jobs_workers_active",
@@ -1196,6 +1461,25 @@ function checkRunbooks(content) {
         observability.toLowerCase().includes(marker.toLowerCase()),
         `OBSERVABILITY_RUNBOOK_MARKER_MISSING:${marker}`,
         paths.observabilityRunbook,
+      );
+    }
+  }
+
+  const watchdog = content.get("watchdogRunbook");
+  if (watchdog) {
+    for (const marker of [
+      "WATCHDOG_ACTIVATION",
+      "WATCHDOG_INGEST_TOKEN",
+      "POST /heartbeat",
+      "POST /alerts",
+      "GET /metrics",
+      "Cloudflare",
+      "synthetic-monitor",
+    ]) {
+      invariant(
+        watchdog.toLowerCase().includes(marker.toLowerCase()),
+        `WATCHDOG_RUNBOOK_MARKER_MISSING:${marker}`,
+        paths.watchdogRunbook,
       );
     }
   }
@@ -1406,6 +1690,14 @@ function safeSecretValue(key, rawValue) {
     return true;
   }
   if (/^<[^>]+>$/.test(value)) return true;
+  if (
+    key.toLowerCase().endsWith("file") &&
+    /^@@(?:METRICS_TOKEN_FILE|WATCHDOG_TOKEN_FILE|REMOTE_WRITE_USERNAME_FILE|REMOTE_WRITE_PASSWORD_FILE)@@$/.test(
+      value,
+    )
+  ) {
+    return true;
+  }
   if (key.toLowerCase().endsWith("file") && value.startsWith("/")) return true;
   if (value.startsWith("/run/secrets/")) return true;
   if (/\$\{[^}]*:-/.test(value)) return false;

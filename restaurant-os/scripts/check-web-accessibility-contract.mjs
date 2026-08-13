@@ -30,6 +30,9 @@ const integrations = read(
 const partnerApplications = read(
   "apps/web/src/components/integrations/PartnerApplicationManager.tsx",
 );
+const remoteDataBoundary = read(
+  "apps/web/src/components/remote-data/RemoteDataBoundary.tsx",
+);
 const webhookPortal = read(
   "apps/web/src/components/integrations/WebhookDeliveryPortal.tsx",
 );
@@ -67,7 +70,18 @@ const contracts = [
     reports.includes("aria-labelledby={`report-tab-${tab}`}"),
     "named tab panel",
   ],
-  [reports.includes('role="status"'), "loading live status"],
+  [
+    reports.includes("<RemoteDataBoundary") &&
+      reports.includes("state={reportState}") &&
+      proximos(
+        remoteDataBoundary,
+        'state === "initial-loading"',
+        'role="status"',
+        420,
+      ) &&
+      proximos(remoteDataBoundary, 'role="status"', 'aria-live="polite"', 120),
+    "loading live status",
+  ],
   [reports.includes('role="alert"'), "error live alert"],
   [reports.includes('aria-live="polite"'), "polite report updates"],
   [impact.includes("<details"), "keyboard-native metric drilldown"],
@@ -121,9 +135,14 @@ const contracts = [
     "named partner applications region",
   ],
   [
-    partnerApplications.includes(
-      'aria-controls={credentialOpen ? "partner-credential-form" : undefined}',
-    ),
+    proximos(
+      partnerApplications,
+      "aria-expanded={credentialOpen}",
+      '"partner-credential-form"',
+      240,
+    ) &&
+      partnerApplications.includes("{credentialOpen && (") &&
+      partnerApplications.includes('id="partner-credential-form"'),
     "mounted partner credential controls",
   ],
   [
@@ -261,9 +280,7 @@ const contracts = [
       browserQuality.includes(
         "selected floor table is not fully visible outside the contextual drawer",
       ) &&
-      browserQuality.includes(
-        "floor movement dock covers a table",
-      ),
+      browserQuality.includes("floor movement dock covers a table"),
     "dynamic floor camera, dock and mobile viewport audit",
   ],
   [

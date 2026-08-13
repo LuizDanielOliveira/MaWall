@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { BETA_PROFILE, RELEASE_SERVICES } from "../lib/release-candidate.mjs";
+import {
+  PREFLIGHT_PHASES,
+  executeReleasePreflight,
+} from "../lib/release-preflight.mjs";
+import { REL00_REQUIRED_PHASES } from "../lib/release-rehearsal.mjs";
+import { pgClientVersion } from "../lib/release-runner.mjs";
+
+const SHA = "a".repeat(40);
+const BASE_SHA = "b".repeat(40);
+const BRANCH = "codex/rel-00-20260811";
+const ALLOWED = "?? restaurant-os/.claude/settings.local.json\n";
+
+test("as fases do preflight sao subconjunto ordenado do catalogo REL-00", () => {
+  const indices = PREFLIGHT_PHASES.map((name) =>
+    REL00_REQUIRED_PHASES.indexOf(name),
+  );
+  assert.ok(
+    indices.every((index) => index >= 0),
+    "toda fase do preflight existe no catalogo REL-00",
+  );
+  assert.deepEqual(
+    [...indices].sort((left, right) => left - right),
+    indices,
+    "a ordem relativa do catalogo REL-00 e preservada",
+  );
+});
+
+test("preflight limpo aprova todas as fases e registra o cliente PostgreSQL", async () => {
+  const evidence = await executeReleasePreflight({
+    candidateSha: SHA,
+    candidateBranch: BRANCH,
+    deps: fakeDeps(),
+  });
+
+  assert.equal(evidence.result, "PASS");
+  assert.equal(evidence.failedPhase, null);
+  assert.deepEqual(
+    evidence.phases.map((phase) => phase.name),
+    [...PREFLIGHT_PHASES],
+  );
+  assert.ok(evidence.phases.every((phase) => phase.status === "PASS"));
+  assert.equal(evidence.releaseId, "rel-00-beta-foundation");
+  assert.equal(evidence.candidate.baseSha, BASE_SHA);
+  assert.equal(evidence.runner.pnpm, "11.9.0");
+  assert.deepEqual(evidence.runner.postgresClient, {
+    tool: "pg_dump",
+    source: "pg_dump --version",
+    version: "16.4",
+    reason: null,
+  });
+});
+
+test("preflight reprova worktree suja simulada e para na fase, fail-closed", async () => {
+  const evidence = await executeReleasePreflight({
+    candidateSha: SHA,
+    candidateBranch: BRANCH,
+    deps: fakeDeps({
+      gitStatus: `${ALLOWED} M restaurant-os/package.json\n`,
+    }),
+  });
+
+  assert.equal(evidence.result, "NO_GO");
+  assert.equal(evidence.failedPhase, "clean-worktree");
+  const failed = evidence.phases.at(-1);
+  assert.equal(failed.name, "clean-worktree");
+  assert.equal(failed.status, "FAIL");
+  assert.match(failed.failure, /restaurant-os\/package\.json/u);
+  // Fases posteriores (manifesto, migrations, program truth) NAO executam.
+  assert.equal(evidence.phases.length, 3);
+});
+
+test("toolchain divergente reprova antes de olhar worktree ou manifesto", async () => {
+  const evidence = await executeReleasePreflight({
+    candidateSha: SHA,
+    candidateBranch: BRANCH,
+    deps: { ...fakeDeps(), nodeVersion: "24.0.0" },
+  });
+
+  assert.equal(evidence.result, "NO_GO");
+  assert.equal(evidence.failedPhase, "exact-toolchain");
+  assert.match(evidence.phases.at(-1).failure, /24\.0\.0/u);
+  assert.equal(evidence.phases.length, 2);
+});
+
+test("pg_dump ausente vira registro null com motivo, nunca erro", async () => {
+  const evidence = await executeReleasePreflight({
+    candidateSha: SHA,
+    candidateBranch: BRANCH,
+    deps: fakeDeps({
+      pgClient: () =>
+        pgClientVersion(() => ({ error: { code: "ENOENT" }, status: null })),
+    }),
+  });
+
+  assert.equal(evidence.result, "PASS");
+  assert.equal(evidence.runner.postgresClient.version, null);
+  assert.match(evidence.runner.postgresClient.reason, /ENOENT/u);
+});
+
+test("program truth reprovado encerra o preflight em NO_GO", async () => {
+  const evidence = await executeReleasePreflight({
+    candidateSha: SHA,
+    candidateBranch: BRANCH,
+    deps: fakeDeps({
+      runProgramTruth: async () => ({ code: 1, stderr: "documento defasado" }),
+    }),
+  });
+
+  assert.equal(evidence.result, "NO_GO");
+  assert.equal(evidence.failedPhase, "program-truth");
+  assert.match(evidence.phases.at(-1).failure, /documento defasado/u);
+});
+
+test("pgClientVersion extrai a versao real do pg_dump quando presente", () => {
+  const found = pgClientVersion(() => ({
+    error: undefined,
+    status: 0,
+    stdout: "pg_dump (PostgreSQL) 16.4\n",
+  }));
+  assert.deepEqual(found, {
+    tool: "pg_dump",
+    source: "pg_dump --version",
+    version: "16.4",
+    reason: null,
+  });
+
+  const broken = pgClientVersion(() => ({
+    error: undefined,
+    status: 0,
+    stdout: "saida inesperada\n",
+  }));
+  assert.equal(broken.version, null);
+  assert.match(broken.reason, /sem versao reconhecivel/u);
+});
+
+function fakeDeps(overrides = {}) {
+  const gitStatus = overrides.gitStatus ?? ALLOWED;
+  const git = async (args) => {
+    const key = args.join(" ");
+    if (key === "rev-parse HEAD") return `${SHA}\n`;
+    if (key === "branch --show-current") return `${BRANCH}\n`;
+    if (key.includes("status --porcelain=v1")) return gitStatus;
+    throw new Error(`fake git sem resposta para: ${key}`);
+  };
+  git.exitCode = async () => 0;
+
+  return {
+    git,
+    pnpmVersion: async () => "11.9.0",
+    packageJson: {
+      engines: { node: "22.23.1" },
+      packageManager: "pnpm@11.9.0+sha512.integrity",
+    },
+    verifyManifest: async () => ({
+      candidateManifest: validManifest(),
+      actualSchema: {
+        migrationHead: "20260813020000_ai01_ai02_private_chat",
+        schemaFingerprint: "sha256:a79bd382ec08ed3b",
+        migrationCount: 195,
+      },
+    }),
+    migrationFiles: async () => [],
+    runProgramTruth: async () => ({ code: 0, stderr: "" }),
+    pgClient: () => ({
+      tool: "pg_dump",
+      source: "pg_dump --version",
+      version: "16.4",
+      reason: null,
+    }),
+    nodeVersion: "22.23.1",
+    ...overrides,
+  };
+}
+
+function validManifest() {
+  return {
+    schemaVersion: 1,
+    releaseId: "rel-00-beta-foundation",
+    candidate: {
+      branch: BRANCH,
+      baseSha: BASE_SHA,
+      shaBinding: "operator-supplied-full-sha",
+    },
+    schema: {
+      migrationHead: "20260813020000_ai01_ai02_private_chat",
+      schemaFingerprint: "sha256:a79bd382ec08ed3b",
+      migrationCount: 195,
+    },
+    betaProfile: { ...BETA_PROFILE },
+    runtimePrerequisites: { PUBLIC_STORE_ENABLED: "true" },
+    branchCapabilities: { CASH_CARD_ON_DELIVERY: "per-branch" },
+    services: Object.fromEntries(
+      RELEASE_SERVICES.map((service) => [
+        service,
+        {
+          platform: "railway",
+          rollbackTarget: {
+            gitSha: BASE_SHA,
+            deploymentId: null,
+            deploymentIdState: "EXTERNAL_INVENTORY_PENDING",
+          },
+        },
+      ]),
+    ),
+  };
+}

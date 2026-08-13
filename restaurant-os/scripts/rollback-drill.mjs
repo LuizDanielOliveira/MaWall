@@ -556,15 +556,18 @@ async function deployPlan() {
   console.log("");
   console.log("COMANDOS (executados por quem tem acesso ao painel/CLI):");
   console.log(
-    "  1. Railway > servico > Deployments > selecionar o deployment do SHA alvo > Redeploy",
+    `  1. Em um terminal, iniciar a medicao ANTES do Redeploy e deixa-la rodando:\n` +
+      `       node scripts/rollback-drill.mjs deploy verify --sha=${target}`,
   );
-  console.log("     ou:  railway redeploy --service <servico> --yes");
-  console.log("  2. Cronometrar a volta ate as origens servirem o alvo:");
+  console.log("  2. Em outro terminal/janela, disparar a volta do artefato:");
   console.log(
-    `       node scripts/rollback-drill.mjs deploy verify --sha=${target}`,
+    "       Railway > servico > Deployments > selecionar o deployment do SHA alvo > Redeploy",
   );
   console.log(
-    "  3. Registrar o RTO medido em docs/recuperacao-rpo-rto.md (tabela MEDIDO).",
+    "       O CLI `railway redeploy` NAO seleciona N-1: ele repete apenas o deployment mais recente.",
+  );
+  console.log(
+    "  3. Quando a sonda terminar, registrar o RTO medido em docs/recuperacao-rpo-rto.md (tabela MEDIDO).",
   );
   console.log("");
   console.log(

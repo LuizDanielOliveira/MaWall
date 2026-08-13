@@ -167,7 +167,7 @@ const CLOCK_EPOCH = "2026-08-10T15:00:00.000Z";
 const FILL_TIME_MS = 4_000;
 
 /**
- * DOIS VIEWPORTS, e a razao de cada um.
+ * VIEWPORTS DA CATRACA HISTORICA.
  *
  * `mobile` (390) e a autoridade: a loja publica chega por link de WhatsApp e
  * Instagram, e a tabela de baseline da §5.0 foi escrita para o celular. Abaixo
@@ -185,10 +185,86 @@ const FILL_TIME_MS = 4_000;
  * decide o layout aqui e a LARGURA, e ela e exata. Tamanho de alvo continua
  * sendo medido em pixel de CSS, que nao depende daquela flag.
  */
-const VIEWPORTS = [
+const RATCHET_VIEWPORTS = [
   { name: "mobile", width: 390, height: 844, deviceScaleFactor: 1 },
   { name: "desktop", width: 1280, height: 800, deviceScaleFactor: 1 },
 ];
+
+/**
+ * Matriz absoluta do PUB-03. Ela nao depende da baseline historica: cada caso
+ * precisa satisfazer os limites do plano agora. Separar as duas coisas evita
+ * fabricar entradas novas numa baseline que ainda registra divida antiga.
+ */
+const PUB03_VIEWPORTS = [
+  { name: "mobile-320", width: 320, height: 568, deviceScaleFactor: 1 },
+  { name: "mobile-360", width: 360, height: 800, deviceScaleFactor: 1 },
+  { name: "mobile-390", width: 390, height: 844, deviceScaleFactor: 1 },
+  { name: "desktop", width: 1280, height: 800, deviceScaleFactor: 1 },
+];
+
+const PUB03_SCENARIOS = [
+  ...PUB03_VIEWPORTS.map((viewport) => ({
+    id: `${viewport.name}-light`,
+    viewport,
+    colorScheme: "light",
+    fullJourney: true,
+    keyboard: true,
+  })),
+  ...PUB03_VIEWPORTS.filter((viewport) =>
+    ["mobile-390", "desktop"].includes(viewport.name),
+  ).map((viewport) => ({
+    id: `${viewport.name}-dark`,
+    viewport,
+    colorScheme: "dark",
+    keyboard: true,
+  })),
+  ...PUB03_VIEWPORTS.filter((viewport) =>
+    ["mobile-390", "desktop"].includes(viewport.name),
+  ).map((viewport) => ({
+    id: `${viewport.name}-forced-colors`,
+    viewport,
+    colorScheme: "light",
+    forcedColors: true,
+    keyboard: true,
+  })),
+  {
+    id: "mobile-390-text-200",
+    viewport: PUB03_VIEWPORTS.find(
+      (viewport) => viewport.name === "mobile-390",
+    ),
+    colorScheme: "light",
+    textScale: 2,
+    keyboard: true,
+  },
+  {
+    id: "mobile-360-android-slow",
+    viewport: PUB03_VIEWPORTS.find(
+      (viewport) => viewport.name === "mobile-360",
+    ),
+    colorScheme: "light",
+    android: true,
+    slowNetwork: true,
+    keyboard: true,
+  },
+  ...PUB03_VIEWPORTS.filter((viewport) =>
+    ["mobile-320", "desktop"].includes(viewport.name),
+  ).map((viewport) => ({
+    id: `${viewport.name}-extreme-100-items-cart-8`,
+    viewport,
+    colorScheme: "light",
+    extremeContent: true,
+    seededCart: 8,
+    keyboard: true,
+  })),
+];
+
+const CONDITIONAL_JOURNEY_IDS = new Set([
+  "delivery-simple",
+  "delivery-pin-adjust",
+]);
+const includeConditionalDelivery = process.argv.includes(
+  "--include-conditional-delivery",
+);
 
 /** Alvo minimo de toque em controle destrutivo (§5.0). */
 const DESTRUCTIVE_TARGET_PX = 44;
@@ -199,6 +275,9 @@ const requestedJourneys = process.argv
 const requestedViewports = process.argv
   .filter((argument) => argument.startsWith("--viewport="))
   .map((argument) => argument.slice("--viewport=".length));
+const requestedPub03Scenarios = process.argv
+  .filter((argument) => argument.startsWith("--pub03-scenario="))
+  .map((argument) => argument.slice("--pub03-scenario=".length));
 const scopedAudit =
   requestedJourneys.length > 0 || requestedViewports.length > 0;
 
@@ -264,12 +343,16 @@ async function main() {
 
     const auditedJourneys = requestedJourneys.length
       ? JOURNEYS.filter((journey) => requestedJourneys.includes(journey.id))
-      : JOURNEYS;
+      : includeConditionalDelivery
+        ? JOURNEYS
+        : JOURNEYS.filter(
+            (journey) => !CONDITIONAL_JOURNEY_IDS.has(journey.id),
+          );
     const auditedViewports = requestedViewports.length
-      ? VIEWPORTS.filter((viewport) =>
+      ? RATCHET_VIEWPORTS.filter((viewport) =>
           requestedViewports.includes(viewport.name),
         )
-      : VIEWPORTS;
+      : RATCHET_VIEWPORTS;
     assert(auditedJourneys.length > 0, "MENU_BROWSER_UNKNOWN_JOURNEY_FILTER");
     assert(auditedViewports.length > 0, "MENU_BROWSER_UNKNOWN_VIEWPORT_FILTER");
 
@@ -287,6 +370,11 @@ async function main() {
       }
     }
     assert(results.length > 0, "MENU_BROWSER_EMPTY_MATRIX");
+
+    const pub03 = await auditPub03Matrix({
+      browserHttpUrl: `http://127.0.0.1:${debuggingPort}`,
+      previewUrl,
+    });
 
     // Falha DURA e diferente de catraca: aqui entra o que impede a medicao de
     // existir (o percurso nao chegou ao fim, o dublê nao foi chamado). Um
@@ -314,19 +402,25 @@ async function main() {
             },
           };
 
-    const failures = [...hardFailures, ...baseline.failures];
+    const failures = [
+      ...hardFailures,
+      ...baseline.failures,
+      ...pub03.failures.map((failure) => `PUB-03: ${failure}`),
+    ];
     if (failures.length > 0) {
+      const evidence = {
+        journeys: results.map(({ journey, viewport, measurement }) => ({
+          journey,
+          viewport,
+          measurement,
+        })),
+        pub03,
+      };
       throw new Error(
         [
           "MENU_BROWSER_QUALITY_FAILED",
           ...failures.map((failure) => `- ${failure}`),
-          `EVIDENCE:${JSON.stringify(
-            results.map(({ journey, viewport, measurement }) => ({
-              journey,
-              viewport,
-              measurement,
-            })),
-          )}`,
+          `EVIDENCE:${JSON.stringify(evidence)}`,
         ].join("\n"),
       );
     }
@@ -341,6 +435,23 @@ async function main() {
           server: "apps/menu/serve.mjs (createSpaServer) — o mesmo de producao",
           baseline: baseline.summary,
           improvements: baseline.improvements,
+          betaCertification: pub03,
+          capabilityProfiles: {
+            beta: {
+              pickup: true,
+              delivery: false,
+              coupon: false,
+              addressMap: false,
+              evidence:
+                "fixture efetivo do navegador; a UI precisa esconder entrega, cupom e mapa",
+            },
+            conditionalDelivery: {
+              status: includeConditionalDelivery ? "requested" : "not-run",
+              command:
+                "node scripts/check-menu-browser-quality.mjs --include-conditional-delivery",
+              pin: "exige artefato construido com VITE_MAPBOX_PUBLIC_TOKEN e habilitacao externa explicita; nao participa do PASS beta",
+            },
+          },
           determinism: {
             clock: `controlado pelo harness a partir de ${CLOCK_EPOCH}; avancado ${FILL_TIME_MS}ms antes do envio para passar a barreira antirrobo de 3s (public-order.service.ts:40)`,
             longTimers:
@@ -491,7 +602,7 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport }) {
         slug: SLUG,
         seededCart: journey.seededCart ?? null,
         menu: MENU_FIXTURE,
-        store: STORE_FIXTURE,
+        store: storeFixtureForJourney(journey),
         quote: QUOTE_FIXTURE,
       })});`,
     });
@@ -549,6 +660,860 @@ async function auditJourney({ browserHttpUrl, previewUrl, journey, viewport }) {
  * elemento invisivel e o toque falha por "sem area visivel", que e um sintoma
  * tres passos a frente da causa.
  */
+const PUB03_BUDGET = Object.freeze({
+  largestContentfulPaintMs: 2_500,
+  interactionToNextPaintMs: 200,
+  cumulativeLayoutShift: 0.1,
+});
+
+async function auditPub03Matrix({ browserHttpUrl, previewUrl }) {
+  const scenarios = requestedPub03Scenarios.length
+    ? PUB03_SCENARIOS.filter((scenario) =>
+        requestedPub03Scenarios.includes(scenario.id),
+      )
+    : PUB03_SCENARIOS;
+  assert(scenarios.length > 0, "MENU_PUB03_UNKNOWN_SCENARIO_FILTER");
+
+  const results = [];
+  for (const scenario of scenarios) {
+    results.push(
+      await auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }),
+    );
+  }
+  const failures = results.flatMap((result) =>
+    result.failures.map((failure) => `${result.id}: ${failure}`),
+  );
+
+  return {
+    status: failures.length === 0 ? "pass" : "fail",
+    profile: "beta-hermetic",
+    budgets: PUB03_BUDGET,
+    scenarios: results,
+    accessibility: {
+      automatedEngine:
+        "DOM semantics + Chromium Accessibility.getFullAXTree (artefato real)",
+      axe: {
+        status: "not-run",
+        reason:
+          "axe-core nao esta instalado no workspace; o gate nao injeta uma biblioteca ausente nem chama uma sonda nativa de axe",
+      },
+      assistiveTechnology: {
+        status: "external-manual-wall",
+        required: ["NVDA no Windows", "VoiceOver no Safari/iOS"],
+      },
+    },
+    mediaPipeline: {
+      status: "external-contract-wall",
+      reason:
+        "a API publica fornece somente uma imageUrl arbitraria; sem variantes autoritativas nao e seguro fabricar AVIF/WebP/srcset trocando extensoes",
+      alreadyEnforced:
+        "dimensoes, lazy/eager adequados, decoding async e referrerPolicy no componente",
+    },
+    conditionalPin: {
+      participatesInBetaPass: false,
+      reason:
+        "PUBLIC_DELIVERY e PUBLIC_ADDRESS_MAP ficam hard-off no beta hermetico; o percurso exige habilitacao externa e VITE_MAPBOX_PUBLIC_TOKEN",
+    },
+    failures,
+  };
+}
+
+async function auditPub03Scenario({ browserHttpUrl, previewUrl, scenario }) {
+  const target = await requestJson(
+    `${browserHttpUrl}/json/new?${encodeURIComponent("about:blank")}`,
+    { method: "PUT" },
+  );
+  const cdp = await CdpClient.connect(target.webSocketDebuggerUrl);
+  const surfaceAudits = [];
+  const sheetAudits = [];
+  const failures = [];
+  let skipLinkAudit = null;
+
+  try {
+    await Promise.all([
+      cdp.send("Page.enable"),
+      cdp.send("Runtime.enable"),
+      cdp.send("Network.enable"),
+      cdp.send("Accessibility.enable"),
+    ]);
+    await cdp.send("Network.setBypassServiceWorker", { bypass: true });
+    await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await cdp.send("Network.setBlockedURLs", {
+      urls: ["*kaspersky-labs.com*", "*kis.v2.scr*"],
+    });
+    if (scenario.slowNetwork) {
+      await cdp.send("Network.emulateNetworkConditions", {
+        offline: false,
+        latency: 150,
+        downloadThroughput: 200_000,
+        uploadThroughput: 75_000,
+        connectionType: "cellular4g",
+      });
+    }
+    if (scenario.android) {
+      await cdp.send("Network.setUserAgentOverride", {
+        userAgent:
+          "Mozilla/5.0 (Linux; Android 13; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36",
+        platform: "Android",
+      });
+    }
+
+    const mediaFeatures = [
+      { name: "prefers-reduced-motion", value: "reduce" },
+      { name: "prefers-color-scheme", value: scenario.colorScheme },
+    ];
+    if (scenario.forcedColors) {
+      mediaFeatures.push(
+        { name: "forced-colors", value: "active" },
+        { name: "prefers-contrast", value: "more" },
+      );
+    }
+    await cdp.send("Emulation.setEmulatedMedia", { features: mediaFeatures });
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: scenario.viewport.width,
+      height: scenario.viewport.height,
+      deviceScaleFactor: scenario.viewport.deviceScaleFactor,
+      mobile: Boolean(scenario.android),
+      screenWidth: scenario.viewport.width,
+      screenHeight: scenario.viewport.height,
+    });
+    await cdp.send("Emulation.setTouchEmulationEnabled", {
+      enabled: Boolean(scenario.android),
+      maxTouchPoints: scenario.android ? 5 : 1,
+    });
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `(${deterministicEnvironment.toString()})(${JSON.stringify({
+        epoch: CLOCK_EPOCH,
+        slug: SLUG,
+        seededCart: scenario.seededCart ?? null,
+        menu: scenario.extremeContent ? EXTREME_MENU_FIXTURE : MENU_FIXTURE,
+        store: STORE_FIXTURE,
+        quote: QUOTE_FIXTURE,
+        textScale: scenario.textScale ?? 1,
+      })});`,
+    });
+    await cdp.send("Page.navigate", { url: `${previewUrl}/pedir/${SLUG}` });
+    await waitForCondition(
+      cdp,
+      () => document.readyState === "complete",
+      undefined,
+      20_000,
+      `document.readyState (${scenario.id})`,
+    );
+    await waitForCondition(
+      cdp,
+      () => {
+        const card = document.querySelector(".shop-card__hit");
+        return Boolean(card) && card.getBoundingClientRect().height > 0;
+      },
+      undefined,
+      12_000,
+      `cardapio pronto (${scenario.id})`,
+    );
+    await waitForStableStructure(cdp, 5_000);
+
+    const journey = {
+      id: `pub03-${scenario.id}`,
+      seededCart: scenario.seededCart,
+      expectsOrder: false,
+    };
+    const session = createSession({
+      cdp,
+      viewport: scenario.viewport,
+      journey,
+    });
+    const capture = async (label) => {
+      await waitForStableStructure(cdp, 5_000);
+      const audit = await evaluateWithArgument(cdp, pub03RuntimeAudit, {
+        label,
+        expected: {
+          colorScheme: scenario.colorScheme,
+          forcedColors: Boolean(scenario.forcedColors),
+          textScale: scenario.textScale ?? 1,
+          android: Boolean(scenario.android),
+        },
+      });
+      surfaceAudits.push(audit);
+      failures.push(...audit.failures.map((failure) => `${label}: ${failure}`));
+      return audit;
+    };
+
+    await capture("catalogo");
+    if (scenario.keyboard) {
+      skipLinkAudit = await auditSkipLink(cdp);
+      failures.push(
+        ...skipLinkAudit.failures.map((failure) => `skip link: ${failure}`),
+      );
+      const opener = await keyboardReach(cdp, ".shop-card__hit", 240);
+      await dispatchKey(cdp, "Space");
+      await waitForCondition(
+        cdp,
+        () => Boolean(document.querySelector(".shop-sheet [role='dialog']")),
+        undefined,
+        8_000,
+        `sheet de produto (${scenario.id})`,
+      );
+      const sheet = await auditOpenSheet(cdp, {
+        label: "configurador",
+        openerSelector: ".shop-card__hit",
+        openerFingerprint: opener.fingerprint,
+      });
+      sheetAudits.push(sheet);
+      failures.push(
+        ...sheet.failures.map((failure) => `configurador: ${failure}`),
+      );
+      await capture("configurador");
+      await dispatchKey(cdp, "Escape");
+      await waitForCondition(
+        cdp,
+        () => !document.querySelector(".shop-sheet [role='dialog']"),
+        undefined,
+        8_000,
+        `fechar sheet por Escape (${scenario.id})`,
+      );
+      const restored = await evaluate(cdp, () =>
+        Boolean(document.activeElement?.matches?.(".shop-card__hit")),
+      );
+      if (!restored) {
+        failures.push(
+          `configurador: Escape nao restaurou foco em ${opener.fingerprint}`,
+        );
+      }
+    }
+
+    if (scenario.fullJourney) {
+      await session.tap(".shop-card__add", {
+        label: "Adicionar item no perfil beta",
+      });
+      const scope = await openOrderSurface(session);
+      if (scope === ".shop-sheet") {
+        const sheet = await auditOpenSheet(cdp, {
+          label: "sacola",
+          openerSelector: ".shop-orderbar__btn",
+        });
+        sheetAudits.push(sheet);
+        failures.push(...sheet.failures.map((failure) => `sacola: ${failure}`));
+      }
+      await capture("sacola");
+      await session.tap(`${scope} .shop-order__cta`, { label: "Continuar" });
+      await session.waitFor(".shop-co");
+      const betaState = await evaluate(cdp, () => ({
+        deliveryChoice: [...document.querySelectorAll(".shop-choice")].some(
+          (element) => (element.textContent ?? "").includes("Entrega"),
+        ),
+        coupon: Boolean(document.querySelector(".shop-co__coupon")),
+        map: Boolean(document.querySelector(".shop-map, .shop-pin")),
+        pickupHint: (document.body.textContent ?? "")
+          .toLocaleLowerCase()
+          .includes("retir"),
+      }));
+      if (betaState.deliveryChoice || betaState.coupon || betaState.map) {
+        failures.push(
+          `checkout beta expos capacidade hard-off: ${JSON.stringify(betaState)}`,
+        );
+      }
+      if (!betaState.pickupHint) {
+        failures.push("checkout beta nao explicou a modalidade de retirada");
+      }
+      await capture("checkout");
+      await fillIdentityAndSend(session);
+      await capture("tracking");
+    } else if (scenario.seededCart) {
+      const scope = await openOrderSurface(session);
+      if (scope === ".shop-sheet") {
+        const sheet = await auditOpenSheet(cdp, {
+          label: "sacola-oito-itens",
+          openerSelector: ".shop-orderbar__btn",
+        });
+        sheetAudits.push(sheet);
+        failures.push(
+          ...sheet.failures.map((failure) => `sacola-oito-itens: ${failure}`),
+        );
+      }
+      await capture("sacola-oito-itens");
+    }
+
+    await delay(650);
+    const performance = await evaluate(cdp, pub03PerformanceAudit);
+    if (
+      !performance.lcpSupported ||
+      performance.largestContentfulPaintMs <= 0
+    ) {
+      failures.push("LCP nao foi mensurado pelo PerformanceObserver");
+    } else if (
+      performance.largestContentfulPaintMs >
+      PUB03_BUDGET.largestContentfulPaintMs
+    ) {
+      failures.push(
+        `LCP ${performance.largestContentfulPaintMs}ms excede ${PUB03_BUDGET.largestContentfulPaintMs}ms`,
+      );
+    }
+    if (!performance.eventTimingSupported) {
+      failures.push(
+        "Event Timing API indisponivel; INP nao pode ser certificado",
+      );
+    } else if (
+      performance.interactionToNextPaintUpperBoundMs >
+      PUB03_BUDGET.interactionToNextPaintMs
+    ) {
+      failures.push(
+        `INP ${performance.interactionToNextPaintUpperBoundMs}ms excede ${PUB03_BUDGET.interactionToNextPaintMs}ms`,
+      );
+    }
+    if (
+      performance.cumulativeLayoutShift > PUB03_BUDGET.cumulativeLayoutShift
+    ) {
+      failures.push(
+        `CLS ${performance.cumulativeLayoutShift} excede ${PUB03_BUDGET.cumulativeLayoutShift}`,
+      );
+    }
+    const runtimeErrors = await evaluate(
+      cdp,
+      () => globalThis.__menuGate?.runtimeErrors ?? [],
+    );
+    if (runtimeErrors.length > 0) {
+      failures.push(
+        `erros de runtime: ${JSON.stringify(runtimeErrors.slice(0, 4))}`,
+      );
+    }
+
+    return {
+      id: scenario.id,
+      viewport: {
+        name: scenario.viewport.name,
+        width: scenario.viewport.width,
+        height: scenario.viewport.height,
+      },
+      profile: {
+        colorScheme: scenario.colorScheme,
+        forcedColors: Boolean(scenario.forcedColors),
+        textScale: scenario.textScale ?? 1,
+        android: Boolean(scenario.android),
+        network: scenario.slowNetwork
+          ? "150ms RTT, 1.6Mbps down, 600Kbps up"
+          : "local sem throttling",
+        content: scenario.extremeContent
+          ? "100 itens sem foto, nomes longos, sacola com oito itens"
+          : "fixture representativo",
+      },
+      performance,
+      surfaceAudits,
+      sheetAudits,
+      skipLinkAudit,
+      failures,
+    };
+  } catch (error) {
+    failures.push(
+      `cenario interrompido: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return {
+      id: scenario.id,
+      viewport: scenario.viewport,
+      profile: scenario,
+      performance: null,
+      surfaceAudits,
+      sheetAudits,
+      skipLinkAudit,
+      failures,
+    };
+  } finally {
+    cdp.close();
+    await fetch(`${browserHttpUrl}/json/close/${target.id}`).catch(() => {});
+  }
+}
+
+async function auditSkipLink(cdp) {
+  const reached = await keyboardReach(cdp, ".shop-skip", 2);
+  const geometry = await evaluate(cdp, () => {
+    const element = document.activeElement;
+    if (!(element instanceof HTMLAnchorElement)) return { present: false };
+    const rect = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(
+      Math.max(0, Math.min(innerWidth - 1, rect.left + rect.width / 2)),
+      Math.max(0, Math.min(innerHeight - 1, rect.top + rect.height / 2)),
+    );
+    return {
+      present: element.matches(".shop-skip"),
+      name: (element.textContent ?? "").trim(),
+      href: element.getAttribute("href"),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+      fullyVisible:
+        rect.left >= 0 &&
+        rect.top >= 0 &&
+        rect.right <= innerWidth &&
+        rect.bottom <= innerHeight,
+      reachable: Boolean(hit && (hit === element || element.contains(hit))),
+      targetPresent: Boolean(
+        element.hash && document.getElementById(element.hash.slice(1)),
+      ),
+    };
+  });
+  const failures = [];
+  if (!geometry.present || !geometry.name) {
+    failures.push("nao recebeu foco real nem nome acessivel");
+  }
+  if (!geometry.fullyVisible || !geometry.reachable) {
+    failures.push("nao ficou visivel e alcancavel quando focado por Tab");
+  }
+  if (geometry.width < 44 || geometry.height < 44) {
+    failures.push(`alvo focado mede ${geometry.width}x${geometry.height}px`);
+  }
+  if (geometry.href !== "#conteudo-principal" || !geometry.targetPresent) {
+    failures.push("destino #conteudo-principal ausente ou divergente");
+  }
+  await dispatchKey(cdp, "Enter");
+  const activated = await evaluate(
+    cdp,
+    () => globalThis.location.hash === "#conteudo-principal",
+  );
+  if (!activated) failures.push("Enter nao navegou ao conteudo principal");
+  return { ...reached, geometry, activated, failures };
+}
+
+async function keyboardReach(cdp, selector, maximumTabs) {
+  for (let index = 0; index <= maximumTabs; index += 1) {
+    const active = await evaluate(
+      cdp,
+      (candidate) => {
+        const element = document.activeElement;
+        if (!(element instanceof HTMLElement) || !element.matches(candidate)) {
+          return null;
+        }
+        const rect = element.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return null;
+        return {
+          fingerprint: `${element.tagName.toLowerCase()}.${[...element.classList].join(".")}:${(element.textContent ?? "").trim().slice(0, 80)}`,
+        };
+      },
+      selector,
+    );
+    if (active) return { ...active, tabs: index };
+    await dispatchKey(cdp, "Tab");
+  }
+  throw new Error(
+    `MENU_KEYBOARD_TARGET_UNREACHABLE:${selector}:mais de ${maximumTabs} Tabs`,
+  );
+}
+
+async function dispatchKey(cdp, key, { shift = false } = {}) {
+  const codes = {
+    Tab: { code: "Tab", windowsVirtualKeyCode: 9 },
+    Enter: { code: "Enter", windowsVirtualKeyCode: 13 },
+    Space: { code: "Space", windowsVirtualKeyCode: 32 },
+    Escape: { code: "Escape", windowsVirtualKeyCode: 27 },
+  };
+  const detail = codes[key];
+  assert(detail, `MENU_UNKNOWN_KEY:${key}`);
+  const emittedKey = key === "Space" ? " " : key;
+  const modifiers = shift ? 8 : 0;
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key: emittedKey,
+    code: detail.code,
+    windowsVirtualKeyCode: detail.windowsVirtualKeyCode,
+    modifiers,
+  });
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: emittedKey,
+    code: detail.code,
+    windowsVirtualKeyCode: detail.windowsVirtualKeyCode,
+    modifiers,
+  });
+  await settleFrames(cdp);
+}
+
+async function auditOpenSheet(
+  cdp,
+  { label, openerSelector, openerFingerprint = null },
+) {
+  const dom = await evaluate(
+    cdp,
+    ({ expectedOpener, expectedFingerprint }) => {
+      const dialog = document.querySelector(".shop-sheet [role='dialog']");
+      const layer = dialog?.closest(".shop-sheet");
+      const active = document.activeElement;
+      const labelledBy = dialog?.getAttribute("aria-labelledby");
+      const heading = labelledBy ? document.getElementById(labelledBy) : null;
+      const inertOutside = [...document.querySelectorAll("[inert]")].filter(
+        (element) => !layer?.contains(element),
+      ).length;
+      return {
+        present: Boolean(dialog),
+        ariaModal: dialog?.getAttribute("aria-modal") === "true",
+        hasAccessibleTitle: Boolean(
+          heading && (heading.textContent ?? "").trim().length > 0,
+        ),
+        focusInside: Boolean(dialog && active && dialog.contains(active)),
+        focusOnHeading: active === heading,
+        inertOutside,
+        openerSelector: expectedOpener,
+        openerFingerprint: expectedFingerprint,
+      };
+    },
+    { expectedOpener: openerSelector, expectedFingerprint: openerFingerprint },
+  );
+
+  const failures = [];
+  if (!dom.present) failures.push("dialog semantico nao esta presente");
+  if (!dom.ariaModal) failures.push("dialog sem aria-modal=true");
+  if (!dom.hasAccessibleTitle) failures.push("dialog sem nome acessivel");
+  if (!dom.focusInside || !dom.focusOnHeading) {
+    failures.push("foco inicial nao esta no titulo dentro do dialog");
+  }
+  if (dom.inertOutside < 1) failures.push("fundo nao foi isolado com inert");
+
+  for (let index = 0; index < 12; index += 1) {
+    await dispatchKey(cdp, "Tab");
+    const escaped = await evaluate(cdp, () => {
+      const dialog = document.querySelector(".shop-sheet [role='dialog']");
+      return !dialog || !dialog.contains(document.activeElement);
+    });
+    if (escaped) {
+      failures.push(`Tab escapou do dialog na iteracao ${index + 1}`);
+      break;
+    }
+  }
+  await dispatchKey(cdp, "Tab", { shift: true });
+  const reverseEscaped = await evaluate(cdp, () => {
+    const dialog = document.querySelector(".shop-sheet [role='dialog']");
+    return !dialog || !dialog.contains(document.activeElement);
+  });
+  if (reverseEscaped) failures.push("Shift+Tab escapou do dialog");
+
+  const tree = await cdp.send("Accessibility.getFullAXTree");
+  const relevantRoles = new Set([
+    "button",
+    "link",
+    "textbox",
+    "radio",
+    "checkbox",
+    "dialog",
+  ]);
+  const visibleNodes = (tree.nodes ?? []).filter((node) => !node.ignored);
+  const dialogs = visibleNodes.filter((node) => node.role?.value === "dialog");
+  const unnamed = visibleNodes
+    .filter((node) => relevantRoles.has(node.role?.value))
+    .filter((node) => !String(node.name?.value ?? "").trim())
+    .map((node) => node.role?.value);
+  if (dialogs.length !== 1) {
+    failures.push(`arvore AX expoe ${dialogs.length} dialogs, esperado 1`);
+  }
+  if (unnamed.length > 0) {
+    failures.push(`arvore AX contem controles sem nome: ${unnamed.join(", ")}`);
+  }
+
+  return {
+    label,
+    dom,
+    focusTrapIterations: 12,
+    chromiumAccessibilityTree: {
+      dialogCount: dialogs.length,
+      unnamedControls: unnamed,
+    },
+    axe: {
+      status: "not-run",
+      reason: "axe-core ausente do workspace",
+    },
+    failures,
+  };
+}
+
+function pub03PerformanceAudit() {
+  const navigation = performance.getEntriesByType("navigation")[0];
+  const gate = globalThis.__menuGate;
+  const vitals = gate?.vitals ?? {};
+  const observedInp = Number(vitals.inp ?? 0);
+  const samples = Number(vitals.inpSamples ?? 0);
+  return {
+    largestContentfulPaintMs: Math.round(Number(vitals.lcp ?? 0)),
+    lcpSupported:
+      typeof PerformanceObserver !== "undefined" &&
+      PerformanceObserver.supportedEntryTypes?.includes(
+        "largest-contentful-paint",
+      ),
+    cumulativeLayoutShift: Number(Number(vitals.cls ?? 0).toFixed(4)),
+    interactionToNextPaintMs: Math.round(observedInp),
+    interactionToNextPaintUpperBoundMs:
+      samples > 0 ? Math.round(observedInp) : 16,
+    interactionSamples: samples,
+    eventTimingSupported: Boolean(vitals.eventTimingSupported),
+    eventTimingCensoring:
+      samples > 0
+        ? null
+        : "nenhum evento >=16ms; o limite superior mensuravel e 16ms",
+    loadMs: Math.round(navigation?.loadEventEnd ?? 0),
+  };
+}
+
+function pub03RuntimeAudit({ label, expected }) {
+  const failures = [];
+  const rendered = (element) => {
+    if (element.closest("[aria-hidden='true'], [hidden]")) return false;
+    if (element.matches(".shop-skip") && element !== document.activeElement) {
+      return false;
+    }
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    return (
+      style.display !== "none" &&
+      style.visibility !== "hidden" &&
+      style.contentVisibility !== "hidden" &&
+      rect.width > 0 &&
+      rect.height > 0
+    );
+  };
+  const describe = (element) =>
+    `<${element.tagName.toLowerCase()}.${[...element.classList]
+      .slice(0, 3)
+      .join(
+        ".",
+      )}> "${(element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 70)}"`;
+  const accessibleName = (element) => {
+    const aria = element.getAttribute("aria-label");
+    if (aria?.trim()) return aria.trim();
+    const labelledBy = element.getAttribute("aria-labelledby");
+    if (labelledBy) {
+      const value = labelledBy
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ")
+        .trim();
+      if (value) return value;
+    }
+    const controlLabel = element.labels?.[0]?.textContent?.trim();
+    if (controlLabel) return controlLabel;
+    if (element instanceof HTMLInputElement) {
+      if (element.placeholder?.trim()) return element.placeholder.trim();
+    }
+    return (element.textContent ?? "").replace(/\s+/g, " ").trim();
+  };
+
+  const mainCount = document.querySelectorAll("main, [role='main']").length;
+  if (mainCount !== 1) {
+    failures.push(`ha ${mainCount} landmarks main no documento`);
+  }
+  const duplicateIds = [...document.querySelectorAll("[id]")]
+    .map((element) => element.id)
+    .filter((id, index, all) => id && all.indexOf(id) !== index);
+  if (duplicateIds.length > 0) {
+    failures.push(
+      `ids duplicados: ${[...new Set(duplicateIds)].slice(0, 8).join(", ")}`,
+    );
+  }
+
+  const horizontalOverflow =
+    document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  const overflowSources = [...document.querySelectorAll("body *")]
+    .filter(rendered)
+    .map((element) => ({ element, rect: element.getBoundingClientRect() }))
+    .filter(({ rect }) => rect.left < -1 || rect.right > innerWidth + 1)
+    .slice(0, 8)
+    .map(
+      ({ element, rect }) =>
+        `${describe(element)} [${Math.round(rect.left)}, ${Math.round(rect.right)}]`,
+    );
+  const overflowContext = Object.fromEntries(
+    [
+      "html",
+      "body",
+      "#root",
+      ".shop",
+      ".shop-layout",
+      ".shop-layout__rail",
+      ".shop-cats",
+      ".shop-cats__list",
+    ]
+      .map((selector) => [selector, document.querySelector(selector)])
+      .filter(([, element]) => element)
+      .map(([selector, element]) => {
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return [
+          selector,
+          {
+            clientWidth: element.clientWidth,
+            scrollWidth: element.scrollWidth,
+            left: Math.round(rect.left),
+            right: Math.round(rect.right),
+            width: Math.round(rect.width),
+            overflowX: style.overflowX,
+            paddingInline: `${style.paddingLeft} ${style.paddingRight}`,
+          },
+        ];
+      }),
+  );
+  if (horizontalOverflow > 1) {
+    failures.push(
+      `overflow horizontal global de ${horizontalOverflow}px${
+        overflowSources.length > 0 ? `: ${overflowSources.join("; ")}` : ""
+      }`,
+    );
+  }
+
+  const modal = document.querySelector(".shop-sheet [role='dialog']");
+  const activeSurface = modal ?? document;
+  const controls = [
+    ...activeSurface.querySelectorAll(
+      "a[href], button, input:not([type='hidden']), textarea, select, [role='button'], [role='link'], [role='radio'], [role='checkbox']",
+    ),
+  ].filter((element) => rendered(element) && !element.disabled);
+  const unnamed = controls.filter((element) => !accessibleName(element));
+  if (unnamed.length > 0) {
+    failures.push(
+      `controles sem nome: ${unnamed.slice(0, 6).map(describe).join("; ")}`,
+    );
+  }
+
+  const undersized = [];
+  const covered = [];
+  for (const control of controls) {
+    const target =
+      control instanceof HTMLInputElement &&
+      ["radio", "checkbox"].includes(control.type)
+        ? (control.labels?.[0] ?? control)
+        : control;
+    const rect = target.getBoundingClientRect();
+    if (rect.width + 0.1 < 44 || rect.height + 0.1 < 44) {
+      undersized.push(
+        `${describe(control)} ${Math.round(rect.width)}x${Math.round(rect.height)}`,
+      );
+    }
+    /* Alcance real, nao uma fotografia da primeira dobra. Cada controle e
+     * rolado ao centro como um usuario faria antes do hit-test; a posicao de
+     * todos os containers e restaurada logo depois para a sonda ser aditiva. */
+    const scrolling = [document.scrollingElement];
+    for (
+      let ancestor = target.parentElement;
+      ancestor;
+      ancestor = ancestor.parentElement
+    ) {
+      if (
+        ancestor.scrollHeight > ancestor.clientHeight + 1 ||
+        ancestor.scrollWidth > ancestor.clientWidth + 1
+      ) {
+        scrolling.push(ancestor);
+      }
+    }
+    const positions = [...new Set(scrolling.filter(Boolean))].map(
+      (element) => ({
+        element,
+        left: element.scrollLeft,
+        top: element.scrollTop,
+      }),
+    );
+    target.scrollIntoView({
+      block: "center",
+      inline: "center",
+      behavior: "instant",
+    });
+    const reached = target.getBoundingClientRect();
+    const left = Math.max(0, reached.left);
+    const right = Math.min(innerWidth, reached.right);
+    const top = Math.max(0, reached.top);
+    const bottom = Math.min(innerHeight, reached.bottom);
+    if (right <= left || bottom <= top) {
+      covered.push(
+        `${describe(control)} nao alcancou a janela depois de scrollIntoView`,
+      );
+      for (const position of positions.reverse()) {
+        position.element.scrollLeft = position.left;
+        position.element.scrollTop = position.top;
+      }
+      continue;
+    }
+    const hit = document.elementFromPoint(
+      (left + right) / 2,
+      (top + bottom) / 2,
+    );
+    if (!hit) {
+      covered.push(
+        `${describe(control)} sem hit target depois de scrollIntoView`,
+      );
+    } else if (target !== hit && !target.contains(hit)) {
+      covered.push(`${describe(control)} coberto por ${describe(hit)}`);
+    }
+    for (const position of positions.reverse()) {
+      position.element.scrollLeft = position.left;
+      position.element.scrollTop = position.top;
+    }
+  }
+  if (undersized.length > 0) {
+    failures.push(
+      `alvos abaixo de 44x44: ${undersized.slice(0, 6).join("; ")}`,
+    );
+  }
+  if (covered.length > 0) {
+    failures.push(`controles obstruidos: ${covered.slice(0, 6).join("; ")}`);
+  }
+
+  const smallForms = controls.filter((element) => {
+    if (!element.matches("input, textarea, select")) return false;
+    return Number.parseFloat(getComputedStyle(element).fontSize) + 0.01 < 16;
+  });
+  if (smallForms.length > 0) {
+    failures.push(
+      `campos abaixo de 16px: ${smallForms.slice(0, 6).map(describe).join("; ")}`,
+    );
+  }
+  const smallText = [
+    ...activeSurface.querySelectorAll("p, li, dt, dd, label, span, em, small"),
+  ]
+    .filter(rendered)
+    .filter((element) => (element.textContent ?? "").trim())
+    .filter(
+      (element) =>
+        Number.parseFloat(getComputedStyle(element).fontSize) + 0.01 < 14,
+    );
+  if (smallText.length > 0) {
+    failures.push(
+      `texto de apoio abaixo de 14px: ${smallText.slice(0, 6).map(describe).join("; ")}`,
+    );
+  }
+
+  const theme = {
+    dark: matchMedia("(prefers-color-scheme: dark)").matches,
+    forcedColors: matchMedia("(forced-colors: active)").matches,
+    reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+    rootFontPx: Number.parseFloat(
+      getComputedStyle(document.documentElement).fontSize,
+    ),
+    android: /Android/.test(navigator.userAgent),
+  };
+  if (theme.dark !== (expected.colorScheme === "dark")) {
+    failures.push(`tema ${expected.colorScheme} nao foi aplicado`);
+  }
+  if (theme.forcedColors !== expected.forcedColors) {
+    failures.push("emulacao de alto contraste nao corresponde ao perfil");
+  }
+  if (!theme.reducedMotion)
+    failures.push("prefers-reduced-motion nao esta ativo");
+  if (expected.textScale === 2 && theme.rootFontPx < 31.9) {
+    failures.push(`texto 200% nao foi aplicado (raiz ${theme.rootFontPx}px)`);
+  }
+  if (theme.android !== expected.android) {
+    failures.push("user agent Android nao corresponde ao perfil");
+  }
+
+  return {
+    label,
+    mainCount,
+    activeSurface: modal ? "dialog" : "document",
+    horizontalOverflow,
+    overflowSources,
+    overflowContext,
+    controls: controls.length,
+    unnamedControls: unnamed.length,
+    undersizedTargets: undersized,
+    coveredControls: covered,
+    smallFormControls: smallForms.length,
+    smallSupportText: smallText.length,
+    theme,
+    failures,
+  };
+}
+
 async function openOrderSurface(session) {
   const barVisible = await session.visible(".shop-orderbar__btn");
   if (barVisible) {
@@ -575,6 +1540,14 @@ async function fillIdentityAndSend(session) {
       label: "Nome",
     },
   );
+  // Dinheiro exige uma decisão explícita sobre troco. O fixture da jornada
+  // representa cliente com valor exato; deixá-lo em `null` mede apenas a
+  // validação incompleta do próprio roteiro e não chega ao POST.
+  if (await session.visible(".shop-change__choice label:first-child")) {
+    await session.tap(".shop-change__choice label:first-child", {
+      label: "Levo o valor exato (decisao explicita de troco)",
+    });
+  }
   // O relogio anda AQUI, e nao no fim: o cliente leva tempo preenchendo, e e
   // esse tempo que a barreira antirrobo mede. Avancar depois do toque de envio
   // chegaria tarde — `elapsedMs` e calculado no momento do envio (`App.tsx:237`).
@@ -1702,11 +2675,58 @@ function deterministicEnvironment(config) {
     runtimeErrors: [],
     longTimers: [],
     calls: {},
+    vitals: {
+      cls: 0,
+      lcp: 0,
+      inp: 0,
+      inpSamples: 0,
+      eventTimingSupported:
+        typeof PerformanceObserver !== "undefined" &&
+        PerformanceObserver.supportedEntryTypes?.includes("event"),
+    },
     advanceClock(amount) {
       gate.clockOffsetMs += amount;
     },
   };
   globalThis.__menuGate = gate;
+
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (!entry.hadRecentInput) gate.vitals.cls += entry.value;
+      }
+    }).observe({ type: "layout-shift", buffered: true });
+  } catch {
+    /* Chromium sem Layout Instability API: a certificacao falha fechada. */
+  }
+  try {
+    new PerformanceObserver((list) => {
+      const entries = list.getEntries();
+      const last = entries[entries.length - 1];
+      if (last) gate.vitals.lcp = Math.max(gate.vitals.lcp, last.startTime);
+    }).observe({ type: "largest-contentful-paint", buffered: true });
+  } catch {
+    /* Chromium sem LCP: a certificacao falha fechada. */
+  }
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (!entry.interactionId) continue;
+        gate.vitals.inp = Math.max(gate.vitals.inp, entry.duration);
+        gate.vitals.inpSamples += 1;
+      }
+    }).observe({ type: "event", buffered: true, durationThreshold: 16 });
+  } catch {
+    gate.vitals.eventTimingSupported = false;
+  }
+
+  if (config.textScale === 2) {
+    document.addEventListener(
+      "DOMContentLoaded",
+      () => document.documentElement.style.setProperty("font-size", "200%"),
+      { once: true },
+    );
+  }
 
   const record = (kind, value) => {
     const message =
@@ -1745,6 +2765,20 @@ function deterministicEnvironment(config) {
   }
   Object.setPrototypeOf(GateDate, NativeDate);
   globalThis.Date = GateDate;
+
+  // O checkout mede a barreira antirrobo por `performance.now()`, que e
+  // monotônico e não acompanha o construtor Date acima. Sem espelhar o mesmo
+  // avanço controlado, os percursos do próprio gate chegam ao POST com
+  // `elapsedMs: 0` e passam pelo aceite-sombra do fixture, em vez de exercer
+  // o caminho normal que pretendem auditar.
+  const nativePerformanceNow = globalThis.performance.now.bind(
+    globalThis.performance,
+  );
+  const performanceEpoch = nativePerformanceNow();
+  Object.defineProperty(globalThis.performance, "now", {
+    configurable: true,
+    value: () => performanceEpoch + gate.clockOffsetMs,
+  });
 
   // Temporizador longo NAO e agendado. O de 60s (status da loja) e o de 15s
   // (acompanhamento) trocam texto da tela no meio de uma medicao; o de 6s
@@ -1868,7 +2902,18 @@ function deterministicEnvironment(config) {
     }
     if (method === "GET" && path.endsWith("/status")) {
       count("status");
-      return json({ open: true });
+      // O parser publico e deliberadamente estrito: disponibilidade aberta
+      // sem relogio autoritativo nao libera checkout. O dublê precisa emitir
+      // o contrato integral, como faria a API, ou o gate estaria medindo a
+      // falha do proprio fixture em vez dos percursos da loja.
+      const serverNow = "2026-08-10T15:00:00.000Z";
+      return json({
+        open: true,
+        reason: null,
+        nextOpenAt: null,
+        serverNow,
+        staleAfter: "2026-08-10T15:05:00.000Z",
+      });
     }
     if (method === "POST" && path.endsWith("/quote")) {
       count("quote");
@@ -1955,13 +3000,33 @@ const STORE_FIXTURE = {
   slug: SLUG,
   logoUrl: null,
   currency: "BRL",
+  locale: "pt-BR",
+  timezone: "America/Sao_Paulo",
   accentColor: null,
+  coverUrl: null,
+  description: null,
+  addressLabel: null,
+  contactPhone: null,
   prepMinutes: { min: 25, max: 40 },
   notice: null,
   minOrderCents: 2_000,
   maxChangeCents: 10_000,
-  fulfillment: { pickup: true, delivery: true },
+  fulfillment: { pickup: true, delivery: false },
+  capabilities: { coupon: false, addressMap: false },
+  cartSession: "browser-quality-session",
 };
+
+function storeFixtureForJourney(journey) {
+  if (!CONDITIONAL_JOURNEY_IDS.has(journey.id)) return STORE_FIXTURE;
+  return {
+    ...STORE_FIXTURE,
+    fulfillment: { pickup: true, delivery: true },
+    capabilities: {
+      coupon: false,
+      addressMap: journey.id === "delivery-pin-adjust",
+    },
+  };
+}
 
 const MENU_FIXTURE = {
   categories: [
@@ -2069,6 +3134,25 @@ const MENU_FIXTURE = {
   ],
 };
 
+const EXTREME_MENU_FIXTURE = {
+  categories: [
+    {
+      id: "cat-extreme",
+      name: "Pratos artesanais com nomes extensos para validar quebra de linha sem cortar informacao",
+      items: Array.from({ length: 100 }, (_, index) => ({
+        id: `prod-extreme-${index + 1}`,
+        name: `Prato artesanal numero ${index + 1} com ingredientes selecionados e um nome deliberadamente muito longo`,
+        description:
+          "Descricao extensa sem fotografia: ingredientes da estacao, preparo sob demanda e observacoes importantes que precisam refluir sem criar rolagem lateral.",
+        priceCents: 2_500 + index,
+        imageUrl: null,
+        available: true,
+        modifierGroups: [],
+      })),
+    },
+  ],
+};
+
 const QUOTE_FIXTURE = {
   address: {
     street: "Praca da Se",
@@ -2170,9 +3254,10 @@ async function auditRatchet(results, { update, scoped }) {
   );
 
   if (update) {
-    const existing = existsSync(baselinePath)
-      ? (JSON.parse(await readFile(baselinePath, "utf8")).entries ?? {})
+    const existingDocument = existsSync(baselinePath)
+      ? JSON.parse(await readFile(baselinePath, "utf8"))
       : {};
+    const existing = existingDocument.entries ?? {};
     const entries = scoped ? { ...existing } : {};
     for (const [key, value] of measured) entries[key] = value;
     await mkdir(resolve(baselinePath, ".."), { recursive: true });
@@ -2180,12 +3265,13 @@ async function auditRatchet(results, { update, scoped }) {
       baselinePath,
       `${JSON.stringify(
         {
-          version: 1,
+          version: existingDocument.version ?? 1,
           purpose:
             "Catraca de esforco e pontos de abandono da loja publica (apps/menu), medida em Chromium headless. Cada numero e 'quanto menor, melhor': o gate reprova quando sobe e apenas avisa quando desce.",
           countingRule:
             "um passo = uma interacao; preencher um campo conta um passo e um campo digitado; rolagem nao e passo",
           updateCommand: "pnpm check:menu:browser:update",
+          safetyDecisions: existingDocument.safetyDecisions ?? [],
           entries: sortedEntries(entries),
         },
         null,
@@ -2267,7 +3353,10 @@ async function auditRatchet(results, { update, scoped }) {
   // que falta e o filtro, e nao a tela.
   if (!scoped) {
     for (const key of Object.keys(baselineEntries)) {
-      if (!measured.has(key)) {
+      const journeyId = key.slice(key.indexOf(":") + 1);
+      const intentionallyExternal =
+        !includeConditionalDelivery && CONDITIONAL_JOURNEY_IDS.has(journeyId);
+      if (!measured.has(key) && !intentionallyExternal) {
         failures.push(
           `baseline contem entrada obsoleta ${key}; rode pnpm check:menu:browser:update`,
         );
@@ -2554,6 +3643,10 @@ async function waitForCondition(cdp, callback, argument, timeoutMs, label) {
     url: globalThis.location.href,
     title: document.title,
     body: document.body?.innerText?.replace(/\s+/g, " ").trim().slice(0, 400),
+    alerts: [...document.querySelectorAll('[role="alert"]')]
+      .map((node) => node.textContent?.replace(/\s+/g, " ").trim())
+      .filter(Boolean),
+    network: globalThis.__menuGate?.calls ?? {},
     errors: globalThis.__menuGate?.runtimeErrors ?? [],
   })).catch(() => ({}));
   throw new Error(

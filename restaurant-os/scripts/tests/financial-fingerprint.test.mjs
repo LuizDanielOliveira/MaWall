@@ -253,6 +253,20 @@ model Gorjeta {
   ]);
 });
 
+test("RefundIntent entra no restore financeiro por status e escopo", () => {
+  const refundIntent = FINANCIAL_TABLES.find(
+    (entry) => entry.table === "RefundIntent",
+  );
+
+  assert.deepEqual(refundIntent, {
+    table: "RefundIntent",
+    scope: ["tenantId", "branchId"],
+    identity: ["id"],
+    money: ["amountCents", "providerRefundedCents"],
+    group: "status",
+  });
+});
+
 test("o gerador de SQL recusa identificador que nao e identificador", () => {
   const hostileColumn = [
     {
@@ -311,6 +325,27 @@ test("a consulta de presenca pergunta COLUNAS, nao so tabelas", () => {
       `${entry.table} fora da consulta de presenca`,
     );
   }
+});
+
+test("array monetario de Courier e somado por elemento sem multiplicar linhas", () => {
+  const courier = FINANCIAL_TABLES.filter((entry) => entry.table === "Courier");
+  const sql = buildFingerprintSql(
+    {
+      Courier: [
+        "tenantId",
+        "branchId",
+        "id",
+        "payModel",
+        "payFixedCents",
+        "payPerKmCents",
+        "payZoneCents",
+      ],
+    },
+    courier,
+  );
+  assert.match(sql, /LEFT JOIN LATERAL/u);
+  assert.match(sql, /unnest\("payZoneCents"\)/u);
+  assert.match(sql, /sum\(money_array_0\.amount\)/u);
 });
 
 test("coluna do contrato que ainda nao existe no alvo sai da query em vez de mata-la", () => {

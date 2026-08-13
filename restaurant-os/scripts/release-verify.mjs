@@ -1,16 +1,14 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
-import { dirname, relative, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { basename, dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 
 import {
   candidateIdentityProblems,
-  candidateManifestProblems,
-  canonicalCapabilityKeyProblems,
-  migrationHistoryProblems,
   migrationPolicyFindings,
   parseExpectedToolchain,
   parseGitStatus,
@@ -20,13 +18,24 @@ import {
   worktreeProblems,
   writeJsonAtomic,
 } from "./lib/release-candidate.mjs";
-import { schemaIdentity } from "./lib/schema-identity.mjs";
+import {
+  CommandFailure,
+  candidateMigrationFiles,
+  createGitRunner,
+  pnpmInvocation,
+  pnpmVersion,
+  runCaptured,
+  verifyVersionedCandidateManifest,
+} from "./lib/release-runner.mjs";
+import {
+  createHermeticViteBuildEnvironment,
+  validateHermeticViteArtifacts,
+} from "./lib/hermetic-vite-build.mjs";
+import { REL00_REQUIRED_PHASES } from "./lib/release-rehearsal.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(projectRoot, "..");
-const manifestRepoPath =
-  "restaurant-os/docs/releases/rel-00-beta-candidate.json";
-const migrationPathspec = ":(top)restaurant-os/services/api/prisma/migrations";
+const git = createGitRunner({ cwd: repositoryRoot });
 const frontendArtifacts = Object.freeze([
   {
     id: "admin",
@@ -39,17 +48,6 @@ const frontendArtifacts = Object.freeze([
     manifest: "apps/menu/dist/version.json",
   },
 ]);
-
-// Declarada ANTES do bloco de top-level await. Classes ficam em temporal dead
-// zone ate a avaliacao chegar nelas; deixa-la no fim faria o proprio tratamento
-// de erro falhar antes de conseguir gravar o NO_GO.
-class CommandFailure extends Error {
-  constructor(exitCode, messageValue) {
-    super(messageValue);
-    this.name = "CommandFailure";
-    this.exitCode = exitCode || 1;
-  }
-}
 
 const candidateSha = flagValue("--candidate-sha");
 const candidateBranch = flagValue("--candidate-branch");
@@ -78,7 +76,7 @@ const evidencePath = resolve(
 const evidence = {
   schemaVersion: 1,
   releaseId: null,
-  gate: "REL-00-preliminary",
+  gate: "REL-00-candidate-verification",
   candidate: {
     sha: candidateSha,
     branch: candidateBranch,
@@ -88,6 +86,8 @@ const evidence = {
   startedAt: new Date().toISOString(),
   finishedAt: null,
   result: "RUNNING",
+  programTruthDigest: null,
+  runtimePrerequisites: null,
   failedPhase: null,
   runner: {
     node: process.versions.node,
@@ -106,12 +106,23 @@ const evidence = {
       "versioned beta/rollback snapshot",
       "strict Prisma schema identity",
       "canonical backend release-capability keys",
+      "frozen lockfile installation",
       "Program Truth gate",
+      "tenant, integration-registration, recovery, deployment and operations contracts",
+      "API lint, typecheck, build, unit, integration and end-to-end suites",
+      "database-backed MONEY-01 coverage through the canonical integration suite",
+      "JOB-01 process canaries with disposable PostgreSQL/Redis/Redpanda state",
+      "admin lint, typecheck and complete contract suite",
+      "storefront typecheck and complete pure/DOM contract suite",
       "hermetic encrypted-backup and restore contracts",
+      "synthetic storefront transaction contract",
+      "external watchdog contract (default-inert, no cloud write)",
+      "Prometheus, Alertmanager, dashboard and component configuration validation",
       "versioned Railway deployment contract",
-      "backup and watchdog production image builds",
+      "backup, watchdog and synthetic production image builds",
       "candidate migration destructive-policy scan",
       "candidate-stamped admin/storefront builds",
+      "admin Chromium/Firefox/journey gates and storefront Chromium gate",
       "strict non-null artifact identity",
       "existing fixture and frontend secret scans",
     ],
@@ -119,11 +130,15 @@ const evidence = {
       "deploy/promotion",
       "cloud credentials and deployment IDs",
       "backup freshness and restore drill",
-      "browser/staging/production smoke",
+      "credentialed staging/production smoke",
       "full REL-01 release and rollback rehearsal",
+    ],
+    excluded: [
+      "SITE-01 and site deployment, deferred by the owner to a separate effort",
     ],
   },
 };
+let phaseCursor = 0;
 
 try {
   const actualSha = (await git(["rev-parse", "HEAD"])).trim();
@@ -145,7 +160,7 @@ try {
   );
   const expectedToolchain = parseExpectedToolchain(packageJson);
   await phase("exact-toolchain", async () => {
-    const actualPnpm = await pnpmVersion();
+    const actualPnpm = await pnpmVersion({ cwd: projectRoot });
     evidence.runner.pnpm = actualPnpm;
     assertNoProblems(
       toolchainProblems({
@@ -177,54 +192,19 @@ try {
 
   let candidateManifest;
   await phase("versioned-candidate-manifest", async () => {
-    await git(["ls-files", "--error-unmatch", "--", manifestRepoPath]);
-    candidateManifest = JSON.parse(
-      await git(["show", `${candidateSha}:${manifestRepoPath}`]),
-    );
-    assertNoProblems(candidateManifestProblems(candidateManifest));
-    if (candidateManifest.candidate.branch !== candidateBranch) {
-      throw new Error(
-        `manifest candidate.branch ${candidateManifest.candidate.branch} diverge de ${candidateBranch}`,
-      );
-    }
-    await assertCommit(candidateManifest.candidate.baseSha);
-    await assertAncestor(candidateManifest.candidate.baseSha, candidateSha);
-    for (const [service, config] of Object.entries(
-      candidateManifest.services,
-    )) {
-      await assertCommit(config.rollbackTarget.gitSha);
-      await assertAncestor(config.rollbackTarget.gitSha, candidateSha);
-      if (
-        config.rollbackTarget.gitSha !== candidateManifest.candidate.baseSha
-      ) {
-        throw new Error(`rollback target divergente para ${service}`);
-      }
-    }
+    // Validacao completa compartilhada com o release:preflight — snapshot
+    // versionado no proprio SHA, ancestralidade, schema e chaves canonicas.
+    const verified = await verifyVersionedCandidateManifest({
+      candidateSha,
+      candidateBranch,
+      git,
+      projectRoot,
+    });
+    candidateManifest = verified.candidateManifest;
+    const actualSchema = verified.actualSchema;
     evidence.releaseId = candidateManifest.releaseId;
+    evidence.runtimePrerequisites = candidateManifest.runtimePrerequisites;
     evidence.candidate.baseSha = candidateManifest.candidate.baseSha;
-    const actualSchema = schemaIdentity(
-      resolve(projectRoot, "services/api/prisma/migrations"),
-    );
-    if (
-      actualSchema.migrationHead !== candidateManifest.schema.migrationHead ||
-      actualSchema.schemaFingerprint !==
-        candidateManifest.schema.schemaFingerprint ||
-      actualSchema.migrationCount !== candidateManifest.schema.migrationCount
-    ) {
-      throw new Error(
-        `schema identity diverge do snapshot: atual=${JSON.stringify(actualSchema)} manifesto=${JSON.stringify(candidateManifest.schema)}`,
-      );
-    }
-    const capabilitySource = await git([
-      "show",
-      `${candidateSha}:restaurant-os/services/api/src/config/release-capabilities.ts`,
-    ]);
-    assertNoProblems(
-      canonicalCapabilityKeyProblems({
-        source: capabilitySource,
-        manifestProfile: candidateManifest.betaProfile,
-      }),
-    );
     evidence.candidate.schema = actualSchema;
     return {
       releaseId: candidateManifest.releaseId,
@@ -235,17 +215,140 @@ try {
     };
   });
 
+  // Rejeite migrations destrutivas antes de instalar, gerar clientes, criar
+  // bancos descartaveis ou construir imagens do candidato.
+  await phase("candidate-migration-policy", async () => {
+    const files = await candidateMigrationFiles({
+      baseSha: candidateManifest.candidate.baseSha,
+      headSha: candidateSha,
+      git,
+    });
+    const findings = migrationPolicyFindings(files);
+    if (findings.length > 0) {
+      const summary = findings
+        .map(
+          (finding) =>
+            `${finding.path} [${finding.rule}] ${finding.statementSha256.slice(0, 12)}`,
+        )
+        .join("; ");
+      throw new Error(
+        `${findings.length} migration finding(s) bloqueante(s): ${summary}`,
+      );
+    }
+    return { filesInspected: files.map((file) => file.path), findings: 0 };
+  });
+
+  await pnpmPhase("frozen-lockfile-install", ["install", "--frozen-lockfile"]);
+  await pnpmPhase("money-core-build", [
+    "--filter",
+    "@restaurant-os/money-core",
+    "build",
+  ]);
+  await pnpmPhase("prisma-client-generate", ["--filter", "api", "db:generate"]);
+
   await commandPhase("program-truth", process.execPath, [
     "scripts/check-program-truth.mjs",
   ]);
+  await phase("program-truth-attestation", async () => {
+    const files = [
+      "docs/program/current-state.md",
+      "docs/program/README.md",
+      "docs/program/blockers.md",
+    ];
+    const hash = createHash("sha256");
+    for (const path of files) {
+      hash.update(path);
+      hash.update("\0");
+      hash.update(await readFile(resolve(projectRoot, path)));
+      hash.update("\0");
+    }
+    evidence.programTruthDigest = `sha256:${hash.digest("hex")}`;
+    return { digest: evidence.programTruthDigest, files };
+  });
+  await commandPhase("tenant-isolation-contract", process.execPath, [
+    "scripts/check-tenant-isolation.mjs",
+  ]);
+  await commandPhase("tenant-query-scoping-contract", process.execPath, [
+    "scripts/check-tenant-query-scoping.mjs",
+  ]);
+  await commandPhase("public-store-isolation-contract", process.execPath, [
+    "scripts/check-public-store-isolation.mjs",
+  ]);
+  await commandPhase("integration-registration-contract", process.execPath, [
+    "scripts/check-integration-specs-registered.mjs",
+  ]);
+  await commandPhase("operations-contract", process.execPath, [
+    "scripts/check-operations-contract.mjs",
+  ]);
+  await commandPhase("recovery-coverage-contract", process.execPath, [
+    "scripts/check-recovery-readiness.mjs",
+    "--coverage-only",
+  ]);
+  await pnpmPhase("recovery-contract-tests", ["check:recovery-contract"]);
+  await pnpmPhase("api-lint", ["--filter", "api", "lint"]);
+  await pnpmPhase("api-typecheck", ["--filter", "api", "typecheck"]);
+  await pnpmPhase("api-build", ["--filter", "api", "build"]);
+  await pnpmPhase("api-unit", ["--filter", "api", "test:unit"]);
+  await pnpmPhase("admin-lint", ["--filter", "@restaurant-os/web", "lint"]);
+  await pnpmPhase("admin-typecheck", [
+    "--filter",
+    "@restaurant-os/web",
+    "typecheck",
+  ]);
+  await pnpmPhase("admin-contract-tests", [
+    "--filter",
+    "@restaurant-os/web",
+    "test",
+  ]);
+  await pnpmPhase("storefront-typecheck", [
+    "--filter",
+    "@restaurant-os/menu",
+    "typecheck",
+  ]);
+  await pnpmPhase("storefront-contract-tests", [
+    "--filter",
+    "@restaurant-os/menu",
+    "test",
+  ]);
+  // Estas suites criam bancos descartaveis. O runner exige TEST_DATABASE_URL
+  // explicitamente e nunca usa DATABASE_URL como fallback; ausencia de infra e
+  // NO_GO, nao skip silencioso.
+  await pnpmPhase("api-postgres-integration", [
+    "--filter",
+    "api",
+    "test:integration",
+  ]);
+  await pnpmPhase("api-postgres-e2e", ["--filter", "api", "test:e2e"]);
+  await pnpmPhase("job01-process-canary", ["test:job01:canary"]);
   await commandPhase("backup-contract", process.execPath, [
     "--test",
     "services/db-backup/test/backup-restore.test.mjs",
     "services/db-backup/test/deployment-contract.test.mjs",
     "services/db-backup/test/watchdog-config.test.mjs",
   ]);
+  await commandPhase("synthetic-monitor-contract", process.execPath, [
+    "--test",
+    "services/synthetic-monitor/test/synthetic-monitor.test.mjs",
+  ]);
+  await commandPhase("external-watchdog-contract", process.execPath, [
+    "--test",
+    "services/external-watchdog/test/config.test.mjs",
+    "services/external-watchdog/test/ingest.test.mjs",
+    "services/external-watchdog/test/metrics.test.mjs",
+    "services/external-watchdog/test/scheduled.test.mjs",
+  ]);
+  await commandPhase("observability-drill-contract", process.execPath, [
+    "--test",
+    "scripts/tests/observability-drill.test.mjs",
+  ]);
   await commandPhase("deploy-contract", process.execPath, [
     "scripts/check-deploy-contract.mjs",
+  ]);
+  await pnpmPhase("observability-config-validation", [
+    "observability:validate",
+  ]);
+  await pnpmPhase("production-observability-contract", [
+    "check:production-observability",
   ]);
   await commandPhase("build-backup-image", "docker", [
     "build",
@@ -263,35 +366,26 @@ try {
     `restaurant-os-db-backup-watchdog:release-${candidateSha}`,
     ".",
   ]);
+  await commandPhase("build-synthetic-monitor-image", "docker", [
+    "build",
+    "--file",
+    "deploy/railway/synthetic-monitor/Dockerfile",
+    "--tag",
+    `restaurant-os-synthetic-monitor:release-${candidateSha}`,
+    ".",
+  ]);
 
-  await phase("candidate-migration-policy", async () => {
-    const files = await candidateMigrationFiles(
-      candidateManifest.candidate.baseSha,
-      candidateSha,
-    );
-    const findings = migrationPolicyFindings(files);
-    if (findings.length > 0) {
-      const summary = findings
-        .map(
-          (finding) =>
-            `${finding.path} [${finding.rule}] ${finding.statementSha256.slice(0, 12)}`,
-        )
-        .join("; ");
-      throw new Error(
-        `${findings.length} migration finding(s) bloqueante(s): ${summary}`,
-      );
-    }
-    return { filesInspected: files.map((file) => file.path), findings: 0 };
+  await commandPhase(
+    "caddy-config-validation",
+    process.execPath,
+    ["scripts/lib/caddy-config-validation.mjs"],
+    { phaseTool: { name: "caddy", version: "2.11.4" } },
+  );
+
+  const buildEnvironment = createHermeticViteBuildEnvironment({
+    parentEnv: process.env,
+    candidateSha,
   });
-
-  const buildEnvironment = {
-    ...process.env,
-    APP_GIT_SHA: candidateSha,
-    RELEASE_CANDIDATE: "true",
-  };
-  // Uma variavel da Railway herdada de outro contexto nao pode disputar a
-  // identidade do build local. APP_GIT_SHA e a fonte explicita deste gate.
-  delete buildEnvironment.RAILWAY_GIT_COMMIT_SHA;
   await pnpmPhase("build-admin", ["--filter", "@restaurant-os/web", "build"], {
     env: buildEnvironment,
   });
@@ -300,11 +394,40 @@ try {
     ["--filter", "@restaurant-os/menu", "build"],
     { env: buildEnvironment },
   );
+  await commandPhase(
+    "storefront-artifact-budget",
+    process.execPath,
+    ["--test", "apps/menu/performance-budget.test.mjs"],
+    {
+      env: { ...buildEnvironment, MENU_ARTIFACT_REQUIRED: "1" },
+    },
+  );
+  const browserEnvironment = { ...buildEnvironment };
+  for (const name of [
+    "CHROME_BIN",
+    "EDGE_BIN",
+    "FIREFOX_BIN",
+    "WEB_FIREFOX_SMOKE",
+    "WEB_QUALITY_ENFORCE",
+  ]) {
+    if (process.env[name] !== undefined) {
+      browserEnvironment[name] = process.env[name];
+    }
+  }
+  await pnpmPhase("admin-browser-quality", ["check:web:quality"], {
+    env: browserEnvironment,
+  });
+  await pnpmPhase("storefront-browser-quality", ["check:menu:browser"], {
+    env: browserEnvironment,
+  });
 
   await commandPhase("release-identity-format", process.execPath, [
     "scripts/check-release-identity.mjs",
   ]);
   await phase("release-identity-strict", async () => {
+    const hermeticArtifacts = await validateHermeticViteArtifacts({
+      projectRoot,
+    });
     const inspected = [];
     for (const artifact of frontendArtifacts) {
       const manifest = JSON.parse(
@@ -324,11 +447,17 @@ try {
         configFingerprint: manifest.configFingerprint,
       });
     }
-    return { artifacts: inspected };
+    return { artifacts: inspected, hermeticArtifacts };
   });
 
   await pnpmPhase("fixture-secret-scan", ["check:fixture-credentials"]);
   await pnpmPhase("frontend-secret-scan", ["check:web:secrets"]);
+
+  if (phaseCursor !== REL00_REQUIRED_PHASES.length) {
+    throw new Error(
+      `catalogo REL-00 incompleto: executadas=${phaseCursor} requeridas=${REL00_REQUIRED_PHASES.length}`,
+    );
+  }
 
   evidence.result = "PASS";
   evidence.finishedAt = new Date().toISOString();
@@ -349,12 +478,12 @@ try {
   if (!evidence.failedPhase) evidence.failedPhase = "bootstrap";
   await persistEvidence().catch((writeError) => {
     console.error(
-      `[release:verify] ERRO ao persistir evidence atomico: ${sanitizeEvidenceText(message(writeError))}`,
+      `[release:verify] ERRO ao persistir evidence atomico: ${sanitizeLogLine(message(writeError))}`,
     );
   });
   console.error("");
   console.error(
-    `[release:verify] NO_GO em ${evidence.failedPhase}: ${sanitizeEvidenceText(message(error))}`,
+    `[release:verify] NO_GO em ${evidence.failedPhase}: ${sanitizeLogLine(message(error))}`,
   );
   console.error(
     `[release:verify] evidence: ${relative(projectRoot, evidencePath).replaceAll("\\", "/")}`,
@@ -363,133 +492,113 @@ try {
 }
 
 async function phase(name, action) {
+  const expectedName = REL00_REQUIRED_PHASES[phaseCursor];
+  if (name !== expectedName) {
+    evidence.failedPhase = name;
+    throw new Error(
+      `fase REL-00 fora de ordem: esperada=${expectedName ?? "END"} recebida=${name}`,
+    );
+  }
+  phaseCursor += 1;
   const record = {
     name,
+    candidateSha,
     startedAt: new Date().toISOString(),
     finishedAt: null,
     status: "RUNNING",
     exitCode: null,
-    summary: null,
+    tool: { name: "node", version: process.versions.node },
+    artifactSha256: null,
+    testSummary: emptyTestSummary(),
+    logRef: null,
     failure: null,
   };
   evidence.phases.push(record);
   console.log(`[release:verify] ${name}...`);
+  let phaseLog = "";
+  let phaseSummary = null;
   try {
-    record.summary = (await action()) ?? null;
+    const outcome = (await action()) ?? null;
+    if (outcome?.__phaseEvidence === true) {
+      phaseLog = outcome.log;
+      record.tool = outcome.tool;
+      record.testSummary = outcome.testSummary;
+      phaseSummary = outcome.summary;
+    } else {
+      phaseSummary = outcome;
+    }
     record.status = "PASS";
     record.exitCode = 0;
   } catch (error) {
     record.status = "FAIL";
     record.exitCode = error instanceof CommandFailure ? error.exitCode : 1;
-    record.failure = sanitizeEvidenceText(message(error));
+    record.failure = sanitizeLogLine(message(error));
+    phaseLog =
+      error instanceof CommandFailure && error.sanitizedLog
+        ? error.sanitizedLog
+        : record.failure;
     evidence.failedPhase = name;
     throw error;
   } finally {
     record.finishedAt = new Date().toISOString();
+    if (!phaseLog) {
+      phaseLog = JSON.stringify({
+        name,
+        status: record.status,
+        summary: phaseSummary,
+        failure: record.failure,
+      });
+    }
+    const persistedLog = await persistPhaseLog(name, phaseLog);
+    record.logRef = persistedLog.ref;
+    record.artifactSha256 = persistedLog.sha256;
     await persistEvidence();
   }
 }
 
 async function commandPhase(name, command, args, options = {}) {
   return phase(name, async () => {
-    const exitCode = await run(command, args, options);
-    return { exitCode };
+    const { phaseTool, ...runOptions } = options;
+    const tool = phaseTool ?? (await commandToolIdentity(command));
+    const result = await run(command, args, runOptions);
+    const testSummary = summarizeTests(result.sanitizedLog);
+    if (
+      testSummary.status === "PASS" &&
+      (testSummary.failed > 0 ||
+        testSummary.skipped > 0 ||
+        testSummary.total !==
+          testSummary.passed + testSummary.failed + testSummary.skipped ||
+        /\b[1-9]\d*\s+(?:failed|skipped|todo)\b/iu.test(result.sanitizedLog))
+    ) {
+      throw new CommandFailure(
+        1,
+        `${name} registrou fail/skip/todo ou contagem inconsistente`,
+        result.sanitizedLog,
+      );
+    }
+    return {
+      __phaseEvidence: true,
+      log: result.sanitizedLog,
+      tool,
+      testSummary,
+      summary: { exitCode: result.exitCode },
+    };
   });
 }
 
 async function pnpmPhase(name, args, options = {}) {
   const invocation = pnpmInvocation(args);
-  return commandPhase(name, invocation.command, invocation.args, options);
-}
-
-async function candidateMigrationFiles(baseSha, headSha) {
-  const removedOrRenamed = await git([
-    "diff",
-    "--name-status",
-    "--diff-filter=DR",
-    `${baseSha}..${headSha}`,
-    "--",
-    migrationPathspec,
-  ]);
-  assertNoProblems(migrationHistoryProblems(removedOrRenamed));
-  const output = await git([
-    "diff",
-    "--name-only",
-    "--diff-filter=ACM",
-    `${baseSha}..${headSha}`,
-    "--",
-    migrationPathspec,
-  ]);
-  const paths = output
-    .split(/\r?\n/u)
-    .map((entry) => entry.trim())
-    .filter((entry) => /\/migration\.sql$/u.test(entry));
-  return Promise.all(
-    paths.map(async (repoPath) => ({
-      path: repoPath.replace(/^restaurant-os\//u, ""),
-      sql: await git(["show", `${headSha}:${repoPath}`]),
-    })),
-  );
-}
-
-async function assertCommit(sha) {
-  await git(["cat-file", "-e", `${sha}^{commit}`]);
-}
-
-async function assertAncestor(ancestor, descendant) {
-  const result = await runCaptured("git", [
-    "merge-base",
-    "--is-ancestor",
-    ancestor,
-    descendant,
-  ]);
-  if (result.code !== 0) {
-    throw new Error(`${ancestor} nao e ancestral de ${descendant}`);
-  }
+  return commandPhase(name, invocation.command, invocation.args, {
+    ...options,
+    phaseTool: {
+      name: "pnpm",
+      version: evidence.runner.pnpm ?? "unresolved",
+    },
+  });
 }
 
 function assertNoProblems(problems) {
   if (problems.length > 0) throw new Error(problems.join("; "));
-}
-
-async function pnpmVersion() {
-  const invocation = pnpmInvocation(["--version"]);
-  const result = await runCaptured(invocation.command, invocation.args, {
-    cwd: projectRoot,
-  });
-  if (result.code !== 0) {
-    throw new Error("pnpm --version falhou");
-  }
-  return result.stdout.trim();
-}
-
-function pnpmInvocation(args) {
-  // Quando o script veio de `pnpm release:verify`, reutilizar exatamente o
-  // pnpm que o iniciou evita resolver outro shim global. Executa o .cjs com o
-  // mesmo Node que acabou de passar no gate de versao.
-  const execPath = String(process.env.npm_execpath ?? "").trim();
-  if (/\.(?:c?js|mjs)$/iu.test(execPath)) {
-    return { command: process.execPath, args: [execPath, ...args] };
-  }
-  if (process.platform === "win32") {
-    return {
-      command: process.env.ComSpec ?? "cmd.exe",
-      args: ["/d", "/s", "/c", "pnpm.cmd", ...args],
-    };
-  }
-  return { command: "pnpm", args };
-}
-
-function git(args) {
-  return runCaptured("git", args).then((result) => {
-    if (result.code !== 0) {
-      throw new CommandFailure(
-        result.code,
-        `git ${args[0] ?? ""} falhou: ${result.stderr.trim()}`,
-      );
-    }
-    return result.stdout;
-  });
 }
 
 function run(command, args, { env = process.env } = {}) {
@@ -497,44 +606,146 @@ function run(command, args, { env = process.env } = {}) {
     const child = spawn(command, args, {
       cwd: projectRoot,
       env,
-      stdio: "inherit",
+      stdio: ["ignore", "pipe", "pipe"],
       shell: process.platform === "win32" && command.endsWith(".cmd"),
     });
+    const buffers = { stdout: "", stderr: "" };
+    let sanitizedLog = "";
+    const consume = (kind, chunk) => {
+      buffers[kind] += chunk;
+      const lines = buffers[kind].split(/\r?\n/u);
+      buffers[kind] = lines.pop() ?? "";
+      for (const line of lines) {
+        const sanitized = sanitizeLogLine(line);
+        const target = kind === "stdout" ? process.stdout : process.stderr;
+        target.write(`${sanitized}\n`);
+        sanitizedLog = appendBoundedLog(sanitizedLog, `${sanitized}\n`);
+      }
+    };
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => consume("stdout", chunk));
+    child.stderr.on("data", (chunk) => consume("stderr", chunk));
     child.once("error", (error) => rejectPromise(error));
     child.once("exit", (code) => {
+      for (const kind of ["stdout", "stderr"]) {
+        if (!buffers[kind]) continue;
+        const sanitized = sanitizeLogLine(buffers[kind]);
+        const target = kind === "stdout" ? process.stdout : process.stderr;
+        target.write(`${sanitized}\n`);
+        sanitizedLog = appendBoundedLog(sanitizedLog, `${sanitized}\n`);
+      }
       const exitCode = code ?? 1;
-      if (exitCode === 0) resolvePromise(0);
+      if (exitCode === 0) resolvePromise({ exitCode, sanitizedLog });
       else
         rejectPromise(
-          new CommandFailure(exitCode, `${command} terminou com ${exitCode}`),
+          new CommandFailure(
+            exitCode,
+            `${basename(command)} terminou com ${exitCode}`,
+            sanitizedLog,
+          ),
         );
     });
   });
 }
 
-function runCaptured(command, args, { cwd = repositoryRoot } = {}) {
-  return new Promise((resolvePromise, rejectPromise) => {
-    const child = spawn(command, args, {
-      cwd,
-      env: process.env,
-      stdio: ["ignore", "pipe", "pipe"],
-      shell: false,
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-    });
-    child.once("error", rejectPromise);
-    child.once("exit", (code) =>
-      resolvePromise({ code: code ?? 1, stdout, stderr }),
-    );
+async function commandToolIdentity(command) {
+  if (resolve(command) === resolve(process.execPath)) {
+    return { name: "node", version: process.versions.node };
+  }
+  const name = basename(command).replace(/\.(?:cmd|exe)$/iu, "");
+  const result = await runCaptured(command, ["--version"], {
+    cwd: projectRoot,
   });
+  if (result.code !== 0) {
+    throw new CommandFailure(result.code, `${name} --version falhou`);
+  }
+  const version = `${result.stdout}\n${result.stderr}`.match(
+    /\b\d+\.\d+(?:\.\d+)?(?:[-+][A-Za-z0-9.-]+)?\b/u,
+  )?.[0];
+  if (!version) throw new Error(`versao de ${name} nao identificada`);
+  return { name, version };
+}
+
+async function persistPhaseLog(name, value) {
+  const index = String(phaseCursor).padStart(2, "0");
+  const ref = `artifacts/release/${candidateSha}/logs/${index}-${name}.log`;
+  const target = resolve(projectRoot, ref);
+  const sanitized = `${sanitizeReleaseLog(value).trimEnd()}\n`;
+  await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+  await writeFile(target, sanitized, { encoding: "utf8", mode: 0o600 });
+  return {
+    ref,
+    sha256: `sha256:${createHash("sha256").update(sanitized).digest("hex")}`,
+  };
+}
+
+function sanitizeReleaseLog(value) {
+  return String(value ?? "")
+    .split(/\r?\n/u)
+    .map(sanitizeLogLine)
+    .join("\n")
+    .slice(0, 2_000_000);
+}
+
+function sanitizeLogLine(value) {
+  return sanitizeEvidenceText(value)
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu, "[REDACTED_EMAIL]")
+    .replace(/\+?55\D*\d{2}\D*\d{4,5}\D*\d{4}/gu, "[REDACTED_PHONE]")
+    .replace(/C:\\Users\\[^\\\s]+/giu, "C:\\Users\\[REDACTED]")
+    .replace(/\/Users\/[^/\s]+/gu, "/Users/[REDACTED]")
+    .replace(/\/home\/[^/\s]+/gu, "/home/[REDACTED]");
+}
+
+function appendBoundedLog(current, addition) {
+  const limit = 2_000_000;
+  if (current.length >= limit) return current;
+  const available = limit - current.length;
+  return current + addition.slice(0, available);
+}
+
+function emptyTestSummary() {
+  return {
+    status: "NOT_APPLICABLE",
+    passed: null,
+    failed: null,
+    skipped: null,
+    total: null,
+  };
+}
+
+function summarizeTests(log) {
+  const plain = String(log ?? "").replace(/\u001b\[[0-9;]*m/gu, "");
+  const tapTotal = lastIntegerMatch(plain, /^# tests\s+(\d+)\s*$/gmu);
+  if (tapTotal !== null) {
+    const passed = lastIntegerMatch(plain, /^# pass\s+(\d+)\s*$/gmu) ?? 0;
+    const failed = lastIntegerMatch(plain, /^# fail\s+(\d+)\s*$/gmu) ?? 0;
+    const skipped =
+      (lastIntegerMatch(plain, /^# skipped\s+(\d+)\s*$/gmu) ?? 0) +
+      (lastIntegerMatch(plain, /^# todo\s+(\d+)\s*$/gmu) ?? 0);
+    return { status: "PASS", passed, failed, skipped, total: tapTotal };
+  }
+  const passed = lastIntegerMatch(plain, /(?:^|\s)(\d+)\s+passed\b/gimu);
+  const failed = lastIntegerMatch(plain, /(?:^|\s)(\d+)\s+failed\b/gimu) ?? 0;
+  const skipped =
+    (lastIntegerMatch(plain, /(?:^|\s)(\d+)\s+skipped\b/gimu) ?? 0) +
+    (lastIntegerMatch(plain, /(?:^|\s)(\d+)\s+todo\b/gimu) ?? 0);
+  if (passed !== null) {
+    return {
+      status: "PASS",
+      passed,
+      failed,
+      skipped,
+      total: passed + failed + skipped,
+    };
+  }
+  return emptyTestSummary();
+}
+
+function lastIntegerMatch(value, expression) {
+  let result = null;
+  for (const match of value.matchAll(expression)) result = Number(match[1]);
+  return Number.isSafeInteger(result) ? result : null;
 }
 
 function persistEvidence() {

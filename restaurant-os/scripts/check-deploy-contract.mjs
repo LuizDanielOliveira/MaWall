@@ -36,6 +36,7 @@ const PANEL_CONFIG_RUNBOOK_OVERRIDES = new Map([
   ["db-backup", "docs/runbooks/backup-r2.md"],
   ["db-backup-watchdog", "docs/runbooks/backup-r2.md"],
   ["redpanda", "docs/onda3-kafka-broker-railway.md"],
+  ["synthetic-monitor", "docs/runbooks/synthetic-monitor.md"],
 ]);
 
 const [
@@ -52,6 +53,10 @@ const [
   dbBackupWatchdogManifest,
   dbBackupWatchdogDockerfile,
   dbBackupWatchdogDockerignore,
+  syntheticMonitorManifest,
+  syntheticMonitorDockerfile,
+  syntheticMonitorDockerignore,
+  syntheticMonitorEntrypoint,
   redpandaManifest,
   redpandaDockerfile,
   redpandaEntrypoint,
@@ -77,6 +82,10 @@ const [
   readJson("deploy/railway/db-backup-watchdog/railway.json"),
   readText("deploy/railway/db-backup-watchdog/Dockerfile"),
   readText("deploy/railway/db-backup-watchdog/Dockerfile.dockerignore"),
+  readJson("deploy/railway/synthetic-monitor/railway.json"),
+  readText("deploy/railway/synthetic-monitor/Dockerfile"),
+  readText("deploy/railway/synthetic-monitor/Dockerfile.dockerignore"),
+  readText("deploy/railway/synthetic-monitor/entrypoint.sh"),
   readJson("deploy/railway/redpanda/railway.json"),
   readText("deploy/railway/redpanda/Dockerfile"),
   readText("deploy/railway/redpanda/broker-entrypoint.sh"),
@@ -130,6 +139,12 @@ validateBackupCronManifest({
   command: "watchdog",
   uid: 10002,
   requiresRestoreTools: false,
+});
+validateSyntheticMonitorManifest({
+  manifest: syntheticMonitorManifest,
+  dockerfile: syntheticMonitorDockerfile,
+  dockerignore: syntheticMonitorDockerignore,
+  entrypoint: syntheticMonitorEntrypoint,
 });
 
 for (const [name, manifest, sourcePattern] of [
@@ -342,7 +357,7 @@ for (const workflow of workflows) {
 }
 
 console.log(
-  "Railway deploy contract passed: release-trigger roster, web/menu/API manifests, backup/watchdog crons, migration owner, lane workers, TLS/SASL Kafka broker, consumer and readiness gates",
+  "Railway deploy contract passed: release-trigger roster, web/menu/API manifests, backup/watchdog/synthetic crons, migration owner, lane workers, TLS/SASL Kafka broker, consumer and readiness gates",
 );
 
 function validateWebManifest(manifest, rootManifest) {
@@ -584,6 +599,97 @@ function validateBackupCronManifest({
       !dockerignore.includes("!.env") &&
       !dockerignore.includes("!node_modules"),
     `${prefix}_DOCKER_CONTEXT_NOT_ALLOWLISTED`,
+  );
+}
+
+/** A sonda funcional e um cron sem porta publica e sem dependencias npm. */
+function validateSyntheticMonitorManifest({
+  manifest,
+  dockerfile,
+  dockerignore,
+  entrypoint,
+}) {
+  const expectedPatterns = [
+    "/restaurant-os/services/synthetic-monitor/src/**",
+    "/restaurant-os/deploy/railway/synthetic-monitor/**",
+  ];
+  invariant(
+    manifest.build?.builder === "DOCKERFILE" &&
+      manifest.build?.dockerfilePath ===
+        "deploy/railway/synthetic-monitor/Dockerfile" &&
+      JSON.stringify(manifest.build?.watchPatterns) ===
+        JSON.stringify(expectedPatterns),
+    "SYNTHETIC_MONITOR_BUILD_CONTRACT_INVALID",
+  );
+  const deploy = manifest.deploy ?? {};
+  invariant(
+    deploy.cronSchedule === "*/15 * * * *" &&
+      deploy.requiredMountPath === "/var/lib/mawall-synthetic" &&
+      deploy.restartPolicyType === "NEVER" &&
+      deploy.restartPolicyMaxRetries === 0 &&
+      deploy.numReplicas === 1 &&
+      deploy.startCommand === undefined &&
+      deploy.healthcheckPath === undefined &&
+      deploy.domain === undefined,
+    "SYNTHETIC_MONITOR_LIFECYCLE_CONTRACT_INVALID",
+  );
+  invariant(
+    Object.keys(deploy).sort().join(",") ===
+      [
+        "cronSchedule",
+        "numReplicas",
+        "requiredMountPath",
+        "restartPolicyMaxRetries",
+        "restartPolicyType",
+      ]
+        .sort()
+        .join(","),
+    "SYNTHETIC_MONITOR_UNREVIEWED_DEPLOY_SETTING",
+  );
+  invariant(
+    /node:22\.23\.1-bookworm-slim@sha256:[a-f0-9]{64}/u.test(dockerfile) &&
+      dockerfile.includes("RUN command -v setpriv >/dev/null") &&
+      dockerfile.includes("HEALTHCHECK NONE") &&
+      dockerfile.includes("STOPSIGNAL SIGTERM") &&
+      dockerfile.includes(
+        'ENTRYPOINT ["/usr/local/bin/mawall-synthetic-entrypoint"]',
+      ) &&
+      dockerfile.includes(
+        'CMD ["/usr/local/bin/node", "/opt/mawall-synthetic/src/cli.mjs"]',
+      ) &&
+      dockerfile.includes(
+        "SYNTHETIC_STATE_FILE=/var/lib/mawall-synthetic/pending.json",
+      ) &&
+      !/\bUSER\s+(?:root|0)(?::0)?\s*$/mu.test(dockerfile),
+    "SYNTHETIC_MONITOR_IMAGE_RUNTIME_CONTRACT_INVALID",
+  );
+  invariant(
+    entrypoint.startsWith("#!/bin/sh\nset -eu\n") &&
+      entrypoint.includes(
+        'readonly expected_mount="/var/lib/mawall-synthetic"',
+      ) &&
+      entrypoint.includes(
+        '"${RAILWAY_VOLUME_MOUNT_PATH:-}" != "${expected_mount}"',
+      ) &&
+      entrypoint.includes('chown "${runtime_uid}:${runtime_gid}"') &&
+      entrypoint.includes('chmod 0700 "${expected_mount}"') &&
+      entrypoint.includes('--reuid="${runtime_uid}"') &&
+      entrypoint.includes('--regid="${runtime_gid}"') &&
+      entrypoint.includes("--clear-groups") &&
+      entrypoint.includes("--no-new-privs") &&
+      entrypoint.includes('-- "$@"'),
+    "SYNTHETIC_MONITOR_VOLUME_PRIVILEGE_DROP_INVALID",
+  );
+  invariant(
+    dockerignore.startsWith("**") &&
+      dockerignore.includes("!services/synthetic-monitor/src/*.mjs") &&
+      dockerignore.includes("!deploy/railway/synthetic-monitor/Dockerfile") &&
+      dockerignore.includes(
+        "!deploy/railway/synthetic-monitor/entrypoint.sh",
+      ) &&
+      !dockerignore.includes("!.env") &&
+      !dockerignore.includes("!node_modules"),
+    "SYNTHETIC_MONITOR_DOCKER_CONTEXT_NOT_ALLOWLISTED",
   );
 }
 
