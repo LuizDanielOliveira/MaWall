@@ -731,7 +731,12 @@ tests:
       - eval_time: 4m
         alertname: MaWallPublicOrderCancellationSpike
         exp_alerts: []
+      # A +2/min, increase[15m] extrapolado cruza 5 em t=3m; com for: 5m o
+      # alerta segue pendente ate 7m e so dispara em 8m.
       - eval_time: 7m
+        alertname: MaWallPublicOrderCancellationSpike
+        exp_alerts: []
+      - eval_time: 8m
         alertname: MaWallPublicOrderCancellationSpike
         exp_alerts:
           - exp_labels:
