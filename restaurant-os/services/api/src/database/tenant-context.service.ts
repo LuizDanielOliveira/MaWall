@@ -24,6 +24,7 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
     'UsersService.resolveIdentity',
     'AuthService.resolveIdentity',
   ],
+  'partner-credential-resolution': ['PartnerApiKeyGuard.canActivate'],
   'identity-action': [
     'IdentityActionService.requestPasswordReset',
     'IdentityActionService.complete',
@@ -298,6 +299,17 @@ export class TenantContextService {
 
   bindPublicStoreTenant(tenantId: string, branchId: string) {
     this.bindTenantScope({ tenantId, branchId, source: 'public-store' });
+  }
+
+  /**
+   * Vincula o tenant DA CREDENCIAL autenticada da Partner API (nunca um valor
+   * vindo do request). É o espelho de `bindAuthenticatedTenant` para a
+   * superfície credenciada sem JWT: sem este bind, todo o pipeline da rota
+   * (quota, guards de scope, handler) rodaria sem TenantScope e o guard de
+   * isolamento — corretamente — derrubaria a requisição.
+   */
+  bindPartnerApiTenant(tenantId: string, branchId: string | null) {
+    this.bindTenantScope({ tenantId, branchId, source: 'partner-api' });
   }
 
   private bindTenantScope(input: {

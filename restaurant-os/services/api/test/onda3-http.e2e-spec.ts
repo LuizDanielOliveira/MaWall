@@ -16,6 +16,7 @@ import cookieParser from 'cookie-parser';
 import request, { type Response } from 'supertest';
 import type { App } from 'supertest/types';
 import { PrismaService } from '../src/database/prisma.service';
+import { TenantContextService } from '../src/database/tenant-context.service';
 import { IntegrationSyncService } from '../src/integrations/integration-sync.service';
 
 jest.setTimeout(120_000);
@@ -66,9 +67,15 @@ const TEST_ENVIRONMENT = {
   SECRETS_MASTER_KEY: '22'.repeat(32),
   SECRETS_MASTER_KEY_VERSION: '1',
   MFA_STEP_UP_TTL_SECONDS: '300',
-  // The worker boundary is invoked explicitly to avoid a scheduler race.
+  // The worker boundary is invoked explicitly to avoid a scheduler race:
+  // BACKGROUND_JOBS_MODE=off means no queue producer and no scheduled tick,
+  // so INTEGRATION_SYNC_ENABLED=true cannot start a background sync here.
+  // Both integration flags stay declared because the release-capability guard
+  // resolves INTEGRATION_WRITES_ENABLED only when the sync gate is also true;
+  // outside production this is a legitimate test profile.
   BACKGROUND_JOBS_MODE: 'off',
-  INTEGRATION_SYNC_ENABLED: 'false',
+  INTEGRATION_SYNC_ENABLED: 'true',
+  INTEGRATION_WRITES_ENABLED: 'true',
 } as const;
 
 type TestIdentity = {
@@ -78,9 +85,22 @@ type TestIdentity = {
   email: string;
 };
 
+/**
+ * O kernel idempotente exige `Idempotency-Key` em toda mutacao com policy
+ * `http`. Cada request deste spec e um comando NOVO, entao cada chamada recebe
+ * uma chave propria — reutilizar a chave transformaria a segunda tentativa em
+ * replay do receipt e o teste deixaria de exercitar o handler.
+ */
+let idempotencySequence = 0;
+function nextIdempotencyKey(label: string) {
+  idempotencySequence += 1;
+  return `onda3-http-e2e-${label}-${idempotencySequence}`;
+}
+
 describe('Onda 3 HTTP control plane (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  let tenantContext: TenantContextService;
   let jwt: JwtService;
   let config: ConfigService;
   let integrationSync: IntegrationSyncService;
@@ -110,6 +130,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
       await app.init();
 
       prisma = app.get(PrismaService);
+      tenantContext = app.get(TenantContextService);
       jwt = app.get(JwtService);
       config = app.get(ConfigService);
       integrationSync = app.get(IntegrationSyncService);
@@ -202,7 +223,8 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     expect(requireArray(body.metrics, 'impact metrics')).not.toHaveLength(0);
   });
 
-  it('protege mutacao comercial por superadmin e step-up MFA recente sem bypass do guard', async () => {
+  it('protege mutacao comercial por superadmin e step-up MFA recente sem bypass do guard', () =>
+    tenantContext.runWithTenant(TENANT_A_ID, async () => {
     const now = Date.now();
     const body = {
       planCode: 'FOUNDATION_TRIAL',
@@ -254,6 +276,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
         'Authorization',
         `Bearer ${await tokenFor(SUPERADMIN, { stepUp: true })}`,
       )
+      .set('Idempotency-Key', nextIdempotencyKey('commercial-subscription'))
       .send(body)
       .expect(201);
     const assignedBody = requireRecord(
@@ -278,13 +301,17 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
           'onboarding.guided',
       ),
     ).toBe(true);
-  });
+  }));
 
-  it('executa onboarding real, recusa carimbo do cliente, isola run de outro tenant e trava go-live sem emissor fiscal homologado', async () => {
+  // Guard enforce: `seedGoLiveFacts` escreve fixtures do tenant A com prisma
+  // direto no meio do fluxo, entao o corpo roda inteiro em TenantScope.
+  it('executa onboarding real, recusa carimbo do cliente, isola run de outro tenant e trava go-live sem emissor fiscal homologado', () =>
+    tenantContext.runWithTenant(TENANT_A_ID, async () => {
     const token = await tokenFor(MANAGER);
     const started = await request(app.getHttpServer())
       .post('/api/onboarding/start')
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', nextIdempotencyKey('onboarding-start'))
       .send({
         targetAt: new Date(Date.now() + 14 * 24 * 60 * 60_000).toISOString(),
       })
@@ -320,11 +347,13 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     await request(app.getHttpServer())
       .post(`/api/onboarding/${runId}/steps/${requiredKeys[0]}`)
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', nextIdempotencyKey('onboarding-step'))
       .send({ status: 'COMPLETED' })
       .expect(409);
     await request(app.getHttpServer())
       .post(`/api/onboarding/${runId}/steps/${requiredKeys[0]}`)
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', nextIdempotencyKey('onboarding-step'))
       .send({
         status: 'COMPLETED',
         evidence: {
@@ -340,6 +369,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     await request(app.getHttpServer())
       .post(`/api/onboarding/${runId}/steps/${requiredKeys[0]}`)
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', nextIdempotencyKey('onboarding-step'))
       .send({ status: 'SKIPPED' })
       .expect(409);
 
@@ -348,11 +378,13 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     await request(app.getHttpServer())
       .post(`/api/onboarding/${TENANT_B_RUN_ID}/steps/business_profile`)
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', nextIdempotencyKey('onboarding-foreign'))
       .send({ status: 'IN_PROGRESS' })
       .expect(400);
     await request(app.getHttpServer())
       .post(`/api/onboarding/${TENANT_B_RUN_ID}/steps/business_profile/verify`)
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', nextIdempotencyKey('onboarding-foreign'))
       .send({})
       .expect(400);
 
@@ -361,6 +393,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     const blocked = await request(app.getHttpServer())
       .post(`/api/onboarding/${runId}/steps/catalog/verify`)
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', nextIdempotencyKey('onboarding-verify'))
       .send({})
       .expect(201);
     expect(stepOf(blocked, 'catalog')).toMatchObject({
@@ -380,6 +413,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     await request(app.getHttpServer())
       .post(`/api/onboarding/${runId}/complete`)
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', nextIdempotencyKey('onboarding-complete'))
       .send({})
       .expect(409);
 
@@ -392,6 +426,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
       const verified = await request(app.getHttpServer())
         .post(`/api/onboarding/${runId}/steps/${key}/verify`)
         .set('Authorization', `Bearer ${token}`)
+        .set('Idempotency-Key', nextIdempotencyKey('onboarding-verify'))
         .send({})
         .expect(201);
       expect({ key, ...stepOf(verified, key) }).toMatchObject({
@@ -410,6 +445,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     const fiscal = await request(app.getHttpServer())
       .post(`/api/onboarding/${runId}/steps/fiscal_setup/verify`)
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', nextIdempotencyKey('onboarding-verify'))
       .send({})
       .expect(201);
     expect(stepOf(fiscal, 'fiscal_setup')).toMatchObject({
@@ -426,6 +462,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     const goLive = await request(app.getHttpServer())
       .post(`/api/onboarding/${runId}/steps/go_live_review/verify`)
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', nextIdempotencyKey('onboarding-verify'))
       .send({})
       .expect(201);
     expect(stepOf(goLive, 'go_live_review')).toMatchObject({
@@ -443,6 +480,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     await request(app.getHttpServer())
       .post(`/api/onboarding/${runId}/complete`)
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', nextIdempotencyKey('onboarding-complete'))
       .send({})
       .expect(409);
 
@@ -466,9 +504,13 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
       'payments_setup',
       'impact_baseline',
     ]);
-  });
+  }));
 
-  it('fecha sync, assessment, replay integral e nova reconciliacao da integracao com tenant e step-up', async () => {
+  // Guard enforce: o corpo usa prisma direto (fixtures/asserts do tenant A),
+  // entao roda inteiro em TenantScope; cada request HTTP re-entra no proprio
+  // escopo do lado do servidor sem conflito.
+  it('fecha sync, assessment, replay integral e nova reconciliacao da integracao com tenant e step-up', () =>
+    tenantContext.runWithTenant(TENANT_A_ID, async () => {
     const passwordToken = await tokenFor(MANAGER);
     const stepUpToken = await tokenFor(MANAGER, { stepUp: true });
 
@@ -511,12 +553,14 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/integrations/connections')
       .set('Authorization', `Bearer ${stepUpToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-connection'))
       .send({ ...connectionBody, mode: 'WRITE' })
       .expect(400);
 
     const created = await request(app.getHttpServer())
       .post('/api/integrations/connections')
       .set('Authorization', `Bearer ${stepUpToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-connection'))
       .send(connectionBody)
       .expect(201);
     const publicId = requireString(
@@ -533,12 +577,14 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
         `/api/integrations/connections/${TENANT_B_CONNECTION_PUBLIC_ID}/test`,
       )
       .set('Authorization', `Bearer ${stepUpToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-test'))
       .send({})
       .expect(400);
 
     const health = await request(app.getHttpServer())
       .post(`/api/integrations/connections/${publicId}/test`)
       .set('Authorization', `Bearer ${stepUpToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-test'))
       .send({})
       .expect(201);
     expect(requireRecord(jsonBody(health), 'integration health')).toMatchObject(
@@ -551,6 +597,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     const queued = await request(app.getHttpServer())
       .post(`/api/integrations/connections/${publicId}/sync/products`)
       .set('Authorization', `Bearer ${passwordToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-sync'))
       .send({})
       .expect(202);
     const queuedBody = requireRecord(jsonBody(queued), 'integration sync');
@@ -562,7 +609,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     const syncRunId = requireString(queuedBody.id, 'integration sync run id');
     await expect(activeIntegrationRunCount()).resolves.toBe(1);
 
-    const initialProcessed = await integrationSync.processPending(1);
+    const initialProcessed = await processPendingAsWorker(1);
     expect(initialProcessed).toHaveLength(1);
     expect(initialProcessed[0]).toMatchObject({
       id: syncRunId,
@@ -615,12 +662,14 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
         `/api/integrations/connections/${TENANT_B_CONNECTION_PUBLIC_ID}/reconcile`,
       )
       .set('Authorization', `Bearer ${passwordToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-reconcile'))
       .send({})
       .expect(400);
 
     const firstReconciliation = await request(app.getHttpServer())
       .post(`/api/integrations/connections/${publicId}/reconcile`)
       .set('Authorization', `Bearer ${passwordToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-reconcile'))
       .send({})
       .expect(201);
     const firstAssessment = requireRecord(
@@ -714,6 +763,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
         `/api/integrations/connections/${publicId}/reconciliation/issues/${missingIssueId}/map`,
       )
       .set('Authorization', `Bearer ${stepUpToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-map-issue'))
       .send({
         localEntityId: mappedProduct.id,
         confirm: 'fixture-product-1',
@@ -750,6 +800,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     const driftReconciliation = await request(app.getHttpServer())
       .post(`/api/integrations/connections/${publicId}/reconcile`)
       .set('Authorization', `Bearer ${passwordToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-reconcile'))
       .send({})
       .expect(201);
     const driftAssessment = requireRecord(
@@ -895,6 +946,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
         `/api/integrations/connections/${TENANT_B_CONNECTION_PUBLIC_ID}/replay/products`,
       )
       .set('Authorization', `Bearer ${stepUpToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-replay'))
       .send({ ...replayBody, confirm: TENANT_B_CONNECTION_PUBLIC_ID })
       .expect(400);
 
@@ -907,12 +959,14 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     await request(app.getHttpServer())
       .post(`/api/integrations/connections/${publicId}/replay/products`)
       .set('Authorization', `Bearer ${stepUpToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-replay'))
       .send({ ...replayBody, confirm: 'identificador-incorreto' })
       .expect(400);
 
     const replayQueued = await request(app.getHttpServer())
       .post(`/api/integrations/connections/${publicId}/replay/products`)
       .set('Authorization', `Bearer ${stepUpToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-replay'))
       .send(replayBody)
       .expect(202);
     const replayQueuedBody = requireRecord(
@@ -960,7 +1014,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     ).toMatchObject({ id: replayRunId, status: 'PENDING' });
     await expect(activeIntegrationRunCount()).resolves.toBe(1);
 
-    const replayProcessed = await integrationSync.processPending(1);
+    const replayProcessed = await processPendingAsWorker(1);
     expect(replayProcessed).toHaveLength(1);
     expect(replayProcessed[0]).toMatchObject({
       id: replayRunId,
@@ -1077,6 +1131,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     const secondReconciliation = await request(app.getHttpServer())
       .post(`/api/integrations/connections/${publicId}/reconcile`)
       .set('Authorization', `Bearer ${passwordToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-reconcile'))
       .send({})
       .expect(201);
     const secondAssessment = requireRecord(
@@ -1217,6 +1272,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     const sourceRevision = await request(app.getHttpServer())
       .patch(`/api/integrations/connections/${publicId}`)
       .set('Authorization', `Bearer ${stepUpToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-update'))
       .send({ config: revisionTwoConfig })
       .expect(200);
     const sourceRevisionBody = requireRecord(
@@ -1272,11 +1328,13 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     await request(app.getHttpServer())
       .post(`/api/integrations/connections/${publicId}/test`)
       .set('Authorization', `Bearer ${stepUpToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-test'))
       .send({})
       .expect(201);
     const revisionTwoQueued = await request(app.getHttpServer())
       .post(`/api/integrations/connections/${publicId}/sync/products`)
       .set('Authorization', `Bearer ${passwordToken}`)
+      .set('Idempotency-Key', nextIdempotencyKey('integration-sync'))
       .send({})
       .expect(202);
     const revisionTwoQueuedBody = requireRecord(
@@ -1305,7 +1363,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
       });
     await expect(activeIntegrationRunCount()).resolves.toBe(1);
 
-    const failedProcessed = await integrationSync.processPending(1);
+    const failedProcessed = await processPendingAsWorker(1);
     expect(failedProcessed).toHaveLength(1);
     expect(failedProcessed[0]).toMatchObject({
       id: failedRunId,
@@ -1367,9 +1425,10 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
       assessmentId: secondAssessmentId,
       gatePassed: false,
     });
-  });
+  }));
 
-  it('emite credencial uma vez e aplica autenticacao, scopes, quota e isolamento na Partner API', async () => {
+  it('emite credencial uma vez e aplica autenticacao, scopes, quota e isolamento na Partner API', () =>
+    tenantContext.runWithTenant(TENANT_A_ID, async () => {
     const passwordToken = await tokenFor(MANAGER);
     const stepUpToken = await tokenFor(MANAGER, { stepUp: true });
     const applicationBody = {
@@ -1466,7 +1525,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
         },
       }),
     ).resolves.toBeGreaterThanOrEqual(1);
-  });
+  }));
 
   it('protege lifecycle de webhook por step-up, bloqueia app de outro tenant e retorna segredo no-store', async () => {
     const passwordToken = await tokenFor(MANAGER);
@@ -1565,6 +1624,19 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
   }
 
   async function seedControlPlane() {
+    // Guard enforce: a fixture cria DOIS tenants e suas arvores, entao entra
+    // pelo SystemScope allowlisted de fixtures antes de tocar o banco.
+    await tenantContext.runWithSystemScope(
+      {
+        name: 'test-fixture',
+        owner: 'TenantIsolationTestHarness',
+        reason: 'Semear o control plane do e2e HTTP no banco descartavel',
+      },
+      () => seedControlPlaneRecords(),
+    );
+  }
+
+  async function seedControlPlaneRecords() {
     await prisma.tenant.upsert({
       where: { id: TENANT_A_ID },
       update: { name: 'HTTP E2E' },
@@ -1623,6 +1695,26 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
           passwordHash: 'not-used-by-http-e2e',
           authVersion: 1,
           status: UserStatus.ACTIVE,
+        },
+      });
+    }
+
+    // O StepUpGuard distingue quem NUNCA cadastrou segundo fator
+    // (MFA_ENROLLMENT_REQUIRED) de quem cadastrou e precisa confirmar de novo
+    // (MFA_STEP_UP_REQUIRED). Este spec prova a segunda verdade, entao a
+    // fixture habilita uma credencial TOTP real no banco. O envelope e
+    // sintetico de proposito: nenhum teste aqui decifra o segredo — a prova de
+    // step-up entra pelo proprio JWT.
+    for (const userId of [SUPERADMIN_ID, MANAGER_ID]) {
+      await prisma.multiFactorCredential.upsert({
+        where: { userId },
+        update: {},
+        create: {
+          userId,
+          secretCiphertext: Buffer.from('onda3-http-e2e-mfa-ciphertext'),
+          secretIv: Buffer.alloc(12, 1),
+          secretAuthTag: Buffer.alloc(16, 2),
+          keyVersion: 1,
         },
       });
     }
@@ -1834,6 +1926,25 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
     return prisma.integrationSyncRun.count({
       where: { status: { in: ['PENDING', 'RUNNING'] } },
     });
+  }
+
+  /**
+   * A fronteira do worker, chamada do jeito que a producao chama: o
+   * BackgroundJobProcessor executa `processPending` dentro de um SystemScope
+   * allowlisted ('background-job-execution'), porque a fila de execucoes e
+   * deliberadamente cross-tenant. O harness usa o proprio escopo allowlisted
+   * de teste para espelhar essa fronteira sem afrouxar o guard sobre o resto
+   * do corpo do teste, que segue em TenantScope.
+   */
+  function processPendingAsWorker(limit: number) {
+    return tenantContext.runWithSystemScope(
+      {
+        name: 'test-fixture',
+        owner: 'TenantIsolationTestHarness',
+        reason: 'Executar o worker de integracao como a producao o executa',
+      },
+      () => integrationSync.processPending(limit),
+    );
   }
 
   async function tokenFor(

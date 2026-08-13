@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import type { ExecutionContext } from '@nestjs/common';
+import { TenantContextService } from '../database/tenant-context.service';
 import { PartnerApiKeyGuard } from './partner-api-key.guard';
 import {
   digestPartnerApiKey,
@@ -72,6 +73,33 @@ describe('PartnerApiKeyGuard', () => {
         where: { prefix: `test:${generated.prefix}` },
       }),
     );
+  });
+
+  it('resolve a credencial em SystemScope e vincula o tenant dela ao contexto da requisição', async () => {
+    const { generated, prisma, config } = fixture();
+    const tenantContext = new TenantContextService();
+    const guard = new PartnerApiKeyGuard(
+      prisma as never,
+      config,
+      tenantContext,
+    );
+    // O middleware de request abre um contexto vazio antes dos guards; o bind
+    // do guard precisa preencher ESTE store com o tenant da credencial.
+    await tenantContext.open(async () => {
+      await expect(
+        guard.canActivate(contextFor(generated.key).context),
+      ).resolves.toBe(true);
+      expect(tenantContext.current()).toMatchObject({
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        scope: expect.objectContaining({
+          kind: 'tenant',
+          tenantId: 'tenant-a',
+          branchId: 'branch-a',
+          source: 'partner-api',
+        }),
+      });
+    });
   });
 
   it('rejeita segredo incorreto sem revelar estado da chave', async () => {

@@ -1,8 +1,4 @@
-import {
-  ConflictException,
-  INestApplication,
-  ValidationPipe,
-} from '@nestjs/common';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -12,6 +8,7 @@ import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { BackgroundJobsService } from '../src/background-jobs/background-jobs.service';
 import { PrismaService } from '../src/database/prisma.service';
+import { TenantContextService } from '../src/database/tenant-context.service';
 
 const TENANT_ID = '11111111-1111-4111-8111-111111111111';
 const SUPERADMIN_ID = '22222222-2222-4222-8222-222222222222';
@@ -180,67 +177,63 @@ describe('BackgroundJobsAdminController (e2e)', () => {
     expect(backgroundJobs.discardDeadLetter).not.toHaveBeenCalled();
   });
 
-  it('aceita redrive e discard apenas com DTO, ator e step-up válidos', async () => {
+  // CONTRATO NOVO (d8e3894): redrive e discard por HTTP sao paredes
+  // CANONICAL_DEFAULT_OFF ate o comando administrativo possuir receipt
+  // transacional. Guards (CSRF, superadmin, step-up, throttle) continuam
+  // rodando ANTES da parede; o handler nunca e alcancado. O caminho feliz do
+  // redrive/discard real segue provado no integration spec do servico
+  // (background-dead-letter-resolution.redis.integration.spec.ts).
+  it('mantém redrive e discard fechados pela parede default-off mesmo com ator e step-up válidos', async () => {
     const token = await tokenFor('superadmin', true);
 
     await privilegedPost('redrive', token, {
       confirmation: `REDRIVE:${DEAD_LETTER_ID}`,
       reason: 'Causa corrigida e replay aprovado',
-    }).expect(201);
+    })
+      .expect(503)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({
+          code: 'IDEMPOTENCY_DEFAULT_OFF_CAPABILITY_DISABLED',
+        });
+      });
 
-    await privilegedPost('discard', token, discardBody()).expect(201);
+    await privilegedPost('discard', token, discardBody())
+      .expect(503)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({
+          code: 'IDEMPOTENCY_DEFAULT_OFF_CAPABILITY_DISABLED',
+        });
+      });
 
-    expect(backgroundJobs.redriveDeadLetter).toHaveBeenCalledWith(
-      expect.objectContaining({
-        deadLetterJobId: DEAD_LETTER_ID,
-        actor: {
-          tenantId: TENANT_ID,
-          branchId: null,
-          userId: SUPERADMIN_ID,
-        },
-      }),
-    );
-    expect(backgroundJobs.discardDeadLetter).toHaveBeenCalledWith(
-      expect.objectContaining({
-        expectedGroupKey: GROUP_KEY,
-        expectedScopeRevision: SCOPE_REVISION,
-        category: 'DEPLOYMENT_VERSION_SKEW',
-      }),
-    );
+    // A parede fica antes do handler: nenhum efeito colateral acontece.
+    expect(backgroundJobs.redriveDeadLetter).not.toHaveBeenCalled();
+    expect(backgroundJobs.discardDeadLetter).not.toHaveBeenCalled();
   });
 
-  it('rejeita DTO inválido e propaga conflito de escopo como 409', async () => {
+  it('a parede default-off não vira oráculo: DTO inválido recebe a mesma resposta fechada', async () => {
     const token = await tokenFor('superadmin', true);
 
     await privilegedPost('discard', token, {
       ...discardBody(),
       expectedScopeRevision: 'not-a-sha256',
       unexpected: true,
-    }).expect(400);
-    expect(backgroundJobs.discardDeadLetter).not.toHaveBeenCalled();
-
-    backgroundJobs.discardDeadLetter.mockRejectedValueOnce(
-      new ConflictException({
-        code: 'BACKGROUND_DEAD_LETTER_SCOPE_CHANGED',
-        message: 'O escopo mudou; gere um novo preview.',
-      }),
-    );
-    await privilegedPost('discard', token, discardBody())
-      .expect(409)
+    })
+      .expect(503)
       .expect(({ body }) => {
         expect(body).toMatchObject({
-          code: 'BACKGROUND_DEAD_LETTER_SCOPE_CHANGED',
+          code: 'IDEMPOTENCY_DEFAULT_OFF_CAPABILITY_DISABLED',
         });
       });
+    expect(backgroundJobs.discardDeadLetter).not.toHaveBeenCalled();
   });
 
-  it('aplica o rate limit específico de cinco mutações por minuto', async () => {
+  it('aplica o rate limit específico de cinco mutações por minuto antes da parede', async () => {
     const token = await tokenFor('superadmin', true);
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      await privilegedPost('discard', token, discardBody()).expect(201);
+      await privilegedPost('discard', token, discardBody()).expect(503);
     }
     await privilegedPost('discard', token, discardBody()).expect(429);
-    expect(backgroundJobs.discardDeadLetter).toHaveBeenCalledTimes(5);
+    expect(backgroundJobs.discardDeadLetter).not.toHaveBeenCalled();
   });
 
   function discardBody() {
@@ -254,6 +247,21 @@ describe('BackgroundJobsAdminController (e2e)', () => {
   }
 
   async function seedIdentities() {
+    // Guard enforce: a fixture cria o tenant-raiz e usuarios, entao entra
+    // pelo SystemScope allowlisted de fixtures antes de tocar o banco.
+    await app
+      .get(TenantContextService)
+      .runWithSystemScope(
+        {
+          name: 'test-fixture',
+          owner: 'TenantIsolationTestHarness',
+          reason: 'Semear identidades do e2e de admin de jobs',
+        },
+        () => seedIdentityRecords(),
+      );
+  }
+
+  async function seedIdentityRecords() {
     await prisma.tenant.upsert({
       where: { id: TENANT_ID },
       update: {},
@@ -281,6 +289,23 @@ describe('BackgroundJobsAdminController (e2e)', () => {
         },
       });
     }
+    // O StepUpGuard distingue quem NUNCA cadastrou segundo fator
+    // (MFA_ENROLLMENT_REQUIRED) de quem cadastrou e precisa confirmar de novo
+    // (MFA_STEP_UP_REQUIRED). Este spec prova a segunda verdade, entao a
+    // fixture habilita uma credencial TOTP real para o superadmin. O envelope
+    // e sintetico: nenhum teste aqui decifra o segredo — a prova de step-up
+    // entra pelo proprio JWT.
+    await prisma.multiFactorCredential.upsert({
+      where: { userId: SUPERADMIN_ID },
+      update: {},
+      create: {
+        userId: SUPERADMIN_ID,
+        secretCiphertext: Buffer.from('background-jobs-e2e-mfa-ciphertext'),
+        secretIv: Buffer.alloc(12, 1),
+        secretAuthTag: Buffer.alloc(16, 2),
+        keyVersion: 1,
+      },
+    });
   }
 
   function privilegedPost(

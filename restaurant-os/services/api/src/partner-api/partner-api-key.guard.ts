@@ -2,12 +2,14 @@ import {
   type CanActivate,
   type ExecutionContext,
   Injectable,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
 import {
   parsePartnerApiKey,
   verifyPartnerApiKeyDigest,
@@ -19,10 +21,18 @@ import {
 
 @Injectable()
 export class PartnerApiKeyGuard implements CanActivate {
+  private readonly tenantContext: TenantContextService;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
-  ) {}
+    // Fallback real construído com o MESMO ConfigService: specs antigos
+    // constroem o guard com dois argumentos e o contexto continua funcional
+    // (bind vira no-op sem store aberto) sem herdar env global mutada.
+    @Optional() tenantContext?: TenantContextService,
+  ) {
+    this.tenantContext = tenantContext ?? new TenantContextService(config);
+  }
 
   async canActivate(context: ExecutionContext) {
     if (this.config.get<string>('PARTNER_API_ENABLED', 'false') !== 'true') {
@@ -44,21 +54,33 @@ export class PartnerApiKeyGuard implements CanActivate {
       throw invalidCredential();
     }
 
-    const credential = await this.prisma.apiCredential.findUnique({
-      where: { prefix: `${parsed.environment}:${parsed.prefix}` },
-      select: {
-        id: true,
-        tenantId: true,
-        branchId: true,
-        applicationId: true,
-        secretHash: true,
-        scopes: true,
-        expiresAt: true,
-        revokedAt: true,
-        lastUsedAt: true,
-        application: { select: { status: true } },
+    // A credencial é resolvida por prefixo GLOBAL antes de o tenant ser
+    // conhecido — mesmo desenho do `identity-resolution` do login por senha.
+    // O SystemScope allowlisted cobre somente esta leitura; o restante da
+    // requisição roda vinculado ao tenant da credencial (bind abaixo).
+    const credential = await this.tenantContext.runWithSystemScope(
+      {
+        name: 'partner-credential-resolution',
+        owner: 'PartnerApiKeyGuard.canActivate',
+        reason: 'Resolver a credencial global da Partner API antes do tenant',
       },
-    });
+      () =>
+        this.prisma.apiCredential.findUnique({
+          where: { prefix: `${parsed.environment}:${parsed.prefix}` },
+          select: {
+            id: true,
+            tenantId: true,
+            branchId: true,
+            applicationId: true,
+            secretHash: true,
+            scopes: true,
+            expiresAt: true,
+            revokedAt: true,
+            lastUsedAt: true,
+            application: { select: { status: true } },
+          },
+        }),
+    );
     const pepper = this.config.get<string>('PARTNER_API_KEY_PEPPER');
     if (
       !credential ||
@@ -79,6 +101,14 @@ export class PartnerApiKeyGuard implements CanActivate {
       branchId: credential.branchId,
       scopes: normalizePartnerScopes(credential.scopes),
     };
+
+    // Liga o enforcement runtime de isolamento (tenant-guard do Prisma) ao
+    // tenant DA CREDENCIAL — o espelho do bind que o JwtAuthGuard faz para
+    // sessões de usuário.
+    this.tenantContext.bindPartnerApiTenant(
+      credential.tenantId,
+      credential.branchId,
+    );
 
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000);
     if (!credential.lastUsedAt || credential.lastUsedAt < fiveMinutesAgo) {

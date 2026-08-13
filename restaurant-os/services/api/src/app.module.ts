@@ -70,6 +70,11 @@ import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      // As suites com banco (run-db-suite) montam TODO o ambiente do processo
+      // filho e apagam as fontes Redis/Kafka de proposito; carregar o .env do
+      // operador aqui furaria o hermetismo (ex.: REDIS_HOST local viraria
+      // runtime queue dentro da prova e2e).
+      ignoreEnvFile: process.env.DB_SUITE_RUN_ID !== undefined,
       envFilePath: '.env',
       validate: validateEnv,
     }),

@@ -1159,6 +1159,72 @@ describe('tenant-guard', () => {
       ).toBeNull();
     });
 
+    it('statement_timeout local é aceito nas duas formas e nada além dele', () => {
+      expect(
+        resolveTenantRawSqlIntent(
+          '$executeRaw',
+          [Prisma.sql`SET LOCAL statement_timeout = '8000ms'`],
+          'tenant-a',
+        ),
+      ).toBe('local-statement-timeout');
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRaw',
+          [
+            Prisma.sql`
+              SELECT set_config(
+                'statement_timeout',
+                ${'2000ms'},
+                true
+              ) AS "statementTimeout"
+            `,
+          ],
+          'tenant-a',
+        ),
+      ).toBe('local-statement-timeout');
+      // Valor do parâmetro que não é uma duração não prova intenção nenhuma.
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRaw',
+          [
+            Prisma.sql`SELECT set_config('statement_timeout', ${`0; DROP TABLE "User"`}, true)`,
+          ],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      // O GUC é fixado no texto: search_path redirecionaria tabelas inteiras.
+      expect(
+        resolveTenantRawSqlIntent(
+          '$executeRaw',
+          [Prisma.sql`SET LOCAL search_path TO "public"`],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRaw',
+          [Prisma.sql`SELECT set_config('search_path', ${'evil'}, true)`],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      // Composição com segundo statement continua falhando fechada.
+      expect(
+        resolveTenantRawSqlIntent(
+          '$executeRawUnsafe',
+          [`SET LOCAL statement_timeout = '8000ms'; SELECT 1`],
+          'tenant-a',
+        ),
+      ).toBeNull();
+      // `set_config` sem escopo local contaminaria a conexão do pool.
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRaw',
+          [Prisma.sql`SELECT set_config('statement_timeout', ${'2000ms'}, false)`],
+          'tenant-a',
+        ),
+      ).toBeNull();
+    });
+
     it('findForeignTenantId acha tenant alheio em qualquer profundidade e ignora o próprio', () => {
       const proprio = {
         users: [{ tenantId: 't1', roles: [{ role: { tenantId: 't1' } }] }],

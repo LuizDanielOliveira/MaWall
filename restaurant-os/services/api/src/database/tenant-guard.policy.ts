@@ -5,6 +5,7 @@ export type TenantGuardAction = 'observe' | 'enforce';
 export type TenantContextSource =
   | 'http-jwt'
   | 'public-store'
+  | 'partner-api'
   | 'provider-webhook'
   | 'kafka'
   | 'internal'

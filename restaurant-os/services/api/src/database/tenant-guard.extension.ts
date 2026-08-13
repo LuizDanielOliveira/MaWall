@@ -680,7 +680,10 @@ export function withInheritedTenantScopedUniqueWhere(
 
 type RawSqlStatement = { text: string; values: unknown[] };
 
-export type TenantRawSqlIntent = 'advisory-lock' | 'tenant-predicate';
+export type TenantRawSqlIntent =
+  | 'advisory-lock'
+  | 'local-statement-timeout'
+  | 'tenant-predicate';
 
 function rawSqlStatement(
   operation: string,
@@ -762,6 +765,40 @@ function isAdvisoryLockOnly(text: string): boolean {
   );
 }
 
+/**
+ * Teto de tempo LOCAL à transação corrente, e nada além disso. As duas formas
+ * aceitas (`SET LOCAL statement_timeout = '<duração literal>'` e
+ * `SELECT set_config('statement_timeout', <duração>, true)`) não leem nem
+ * escrevem linha de tenant nenhum. O nome do GUC é exigido no TEXTO do
+ * statement: um `set_config` com nome dinâmico (p.ex. `search_path`)
+ * redirecionaria tabelas inteiras e continua falhando fechado.
+ */
+function isLocalStatementTimeoutOnly(statement: RawSqlStatement): boolean {
+  const normalized = normalizeRawSql(statement.text);
+  if (normalized.includes(';')) return false;
+  const duration = `\\d+(?:\\.\\d+)?\\s*(?:us|ms|s|min|h|d)?`;
+  if (
+    new RegExp(`^SET LOCAL statement_timeout = '${duration}'$`, 'i').test(
+      normalized,
+    )
+  ) {
+    return true;
+  }
+  const match = new RegExp(
+    `^SELECT set_config\\(\\s*'statement_timeout'\\s*,\\s*` +
+      `(?:'${duration}'|__TENANT_RAW_PARAM_(\\d+)__)\\s*,\\s*true\\s*\\)` +
+      `(?: AS "?[A-Za-z_][A-Za-z0-9_]*"?)?$`,
+    'i',
+  ).exec(normalized);
+  if (!match) return false;
+  if (match[1] === undefined) return true;
+  const value = statement.values[Number(match[1])];
+  return (
+    typeof value === 'string' &&
+    new RegExp(`^${duration}$`, 'i').test(value.trim())
+  );
+}
+
 function hasTenantPredicate(statement: RawSqlStatement, tenantId: string) {
   const normalized = normalizeRawSql(statement.text);
   // Um classificador textual não deve fingir que entende álgebra SQL arbitrária.
@@ -792,8 +829,10 @@ function hasTenantPredicate(statement: RawSqlStatement, tenantId: string) {
 
 /**
  * Contrato explícito do SQL cru. Locks consultivos são aceitos somente quando
- * o statement inteiro é a chamada de lock; SQL de dados precisa provar um
- * predicado `tenantId = <parâmetro exatamente igual ao TenantScope>`.
+ * o statement inteiro é a chamada de lock; `statement_timeout` local segue a
+ * mesma regra (o statement inteiro é o ajuste do teto de tempo desta
+ * transação); SQL de dados precisa provar um predicado
+ * `tenantId = <parâmetro exatamente igual ao TenantScope>`.
  * Um parâmetro decorativo ou um predicado anulável por OR/UNION nunca constitui
  * prova; composições que o classificador não demonstra seguras falham fechadas.
  */
@@ -805,6 +844,9 @@ export function resolveTenantRawSqlIntent(
   const statement = rawSqlStatement(operation, args);
   if (!statement) return null;
   if (isAdvisoryLockOnly(statement.text)) return 'advisory-lock';
+  if (isLocalStatementTimeoutOnly(statement)) {
+    return 'local-statement-timeout';
+  }
   if (hasTenantPredicate(statement, tenantId)) return 'tenant-predicate';
   return null;
 }
