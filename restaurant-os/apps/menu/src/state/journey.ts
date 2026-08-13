@@ -60,6 +60,20 @@ function ordinalOf(step: JourneyStep): number {
   }
 }
 
+/** Resposta atrasada nunca faz a comida andar para tras na tela. */
+export function advanceJourney(
+  current: JourneyStep | null,
+  incoming: JourneyStep | null,
+): JourneyStep | null {
+  if (!incoming) return current;
+  if (!current) return incoming;
+  const terminalRank = (value: JourneyStep) =>
+    value === "RECUSADO" || value === "EXPIRADO" || value === "CANCELADO"
+      ? 100
+      : ordinalOf(value);
+  return terminalRank(incoming) >= terminalRank(current) ? incoming : current;
+}
+
 type Ladder = Array<{ key: TrailKey; at: number }>;
 
 const PICKUP_LADDER: Ladder = [
@@ -83,11 +97,9 @@ const DELIVERY_LADDER: Ladder = [
  * A escada de quem REABRIU O LINK e ainda nao sabe a modalidade.
  *
  * O comprovante que sobrevive ao F5 traz o token, e o token traz a jornada —
- * mas NAO traz se o pedido era entrega ou retirada: a allow-list da rota nao
- * carrega isso e nao vai carregar por conveniencia de desenho. Enquanto a
- * modalidade for desconhecida, a escada para no que vale para as duas. Chutar
- * "saiu para entrega" para quem vai buscar no balcao seria inventar um degrau
- * que nunca vai acontecer.
+ * Antes de a primeira leitura autoritativa chegar, a escada para no que vale
+ * para as duas modalidades. O contrato atual traz `fulfillment`; manter o
+ * fallback neutro evita inferência durante a primeira pintura ou rollback.
  */
 const UNKNOWN_LADDER: Ladder = [
   { key: "sent", at: 0 },
@@ -171,6 +183,19 @@ export function isTerminal(step: JourneyStep): boolean {
 /** Desfecho ruim: a tela troca o simbolo e a acao principal vira falar com a loja. */
 export function isBadEnding(step: JourneyStep): boolean {
   return step === "RECUSADO" || step === "EXPIRADO" || step === "CANCELADO";
+}
+
+/**
+ * O cliente ainda pode desistir POR AQUI?
+ *
+ * So enquanto a loja nao decidiu. Depois do aceite a comida ja esta sendo
+ * preparada, e o servidor responde 409 com essa mesma regra — o cancelamento
+ * (`POST /s/:slug/t/:token/cancel`) e um CAS que so transiciona a partir de
+ * `PENDING_REVIEW`. A tela nao oferece o gesto em nenhum outro degrau: um
+ * botao de cancelar que sempre falha ensinaria o cliente a ignorar botoes.
+ */
+export function canCancel(step: JourneyStep | null): boolean {
+  return step === "PENDING_REVIEW";
 }
 
 /**

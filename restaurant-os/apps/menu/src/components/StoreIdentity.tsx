@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { formatDateTime } from '@restaurant-os/money-core';
 import type { Fulfillment, Store } from '../api';
 import { money } from '../format';
 import { initialsOf } from '../state/menu-view';
+import type { StoreAvailabilityObservation } from '../state/store-availability';
 import { t } from '../strings';
 
 /**
@@ -30,16 +32,19 @@ import { t } from '../strings';
  */
 export function StoreIdentity({
   store,
-  open,
+  availability,
   fulfillment,
   itemCount,
+  primary,
   onSearch,
   onOpenOrder,
 }: {
   store: Store | null;
-  open: boolean;
+  availability: StoreAvailabilityObservation;
   fulfillment: Fulfillment;
   itemCount: number;
+  /** Apenas o cardápio possui o título principal da página. */
+  primary: boolean;
   /**
    * Ausente nos passos que NÃO têm busca. A lupa era renderizada nos quatro
    * passos e o `searchRef` apontava para um input já desmontado em dois deles:
@@ -50,7 +55,26 @@ export function StoreIdentity({
   onSearch?: () => void;
   onOpenOrder: () => void;
 }) {
-  const compact = useStickyHeader();
+  const { compact, sentinelRef } = useStickyHeader();
+  const open = availability.state === 'open';
+  const stateLabel =
+    availability.state === 'open'
+      ? t.store.openNow
+      : availability.state === 'closed'
+        ? t.store.closedNow
+        : availability.state === 'stale'
+          ? t.store.statusStale
+          : t.store.statusChecking;
+  const closedDetail = availability.state === 'closed'
+    ? closedReason(availability.reason)
+    : null;
+  const nextOpen = availability.nextOpenAt && store
+    ? formatDateTime(
+        new Date(availability.nextOpenAt),
+        { locale: store.locale, timeZone: store.timezone },
+        { weekday: 'long', hour: '2-digit', minute: '2-digit' },
+      )
+    : null;
 
   if (!store) {
     return (
@@ -68,7 +92,7 @@ export function StoreIdentity({
 
   return (
     <>
-      <StoreCover store={store} compact={compact} />
+      <StoreCover store={store} />
       <header className="shop-identity">
         <div className="shop-identity__inner">
           <StoreMark store={store} />
@@ -79,9 +103,11 @@ export function StoreIdentity({
               ao título do passo novo — sem isso ele caía no `body` e quem
               navega por teclado recomeçava do topo do documento a cada tela.
             */}
-            <h1 data-step-title="menu" tabIndex={-1}>
-              {store.name}
-            </h1>
+            {primary ? (
+              <h1 data-step-title="menu" tabIndex={-1}>{store.name}</h1>
+            ) : (
+              <p className="shop-identity__name">{store.name}</p>
+            )}
 
             <p className="shop-identity__ops">
               <span
@@ -90,7 +116,7 @@ export function StoreIdentity({
                 }
               >
                 <i aria-hidden="true" />
-                {open ? t.store.openNow : t.store.closedNow}
+                {stateLabel}
               </span>
               <span aria-hidden="true">·</span>
               <span>
@@ -108,11 +134,20 @@ export function StoreIdentity({
                 <>
                   <span aria-hidden="true">·</span>
                   <span>
-                    {t.store.minOrder(money(store.minOrderCents, store.currency))}
+                    {t.store.minOrder(
+                      money(store.minOrderCents, store),
+                    )}
                   </span>
                 </>
               ) : null}
             </p>
+            {closedDetail || nextOpen ? (
+              <p className="shop-identity__closed-detail">
+                {closedDetail}
+                {closedDetail && nextOpen ? ' · ' : null}
+                {nextOpen ? t.store.nextOpen(nextOpen) : null}
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -122,6 +157,20 @@ export function StoreIdentity({
           </p>
         ) : null}
       </header>
+
+      <div ref={sentinelRef} className="shop-sticky-sentinel" aria-hidden="true" />
+
+      {store.description ? (
+        <section className="shop-about" aria-labelledby="shop-about-title">
+          <h2 id="shop-about-title">{t.store.aboutTitle}</h2>
+          <p>{store.description}</p>
+          <p className="shop-platform-credit">{t.store.platformCredit}</p>
+        </section>
+      ) : (
+        <p className="shop-platform-credit shop-platform-credit--solo">
+          {t.store.platformCredit}
+        </p>
+      )}
 
       {/* Barra reduzida: aparece ao rolar e devolve as duas ações que a pessoa
           procura quando já está no meio do cardápio — buscar e ver o pedido. */}
@@ -139,7 +188,7 @@ export function StoreIdentity({
               }
             >
               <i aria-hidden="true" />
-              {open ? t.store.openNow : t.store.closedNow}
+              {stateLabel}
             </span>
           </div>
           {onSearch ? (
@@ -190,18 +239,39 @@ export function StoreIdentity({
  *    abaixo, e um leitor de tela anunciando "capa de Mel" antes do nome só
  *    atrasa quem já sabe onde está.
  */
-function StoreCover({ store, compact }: { store: Store; compact: boolean }) {
+function StoreCover({ store }: { store: Store }) {
   const [failed, setFailed] = useState(false);
   const url = store.coverUrl;
 
   // `https:` porque a CSP da página é `img-src 'self' data: https:` — um
   // endereço `http://` seria bloqueado pelo navegador e o cliente veria um vazio
   // sem explicação. O painel já avisa isso na hora de colar; aqui é a rede.
-  if (!url || failed || compact || !/^https:\/\//i.test(url)) return null;
+  if (!url || !/^https:\/\//i.test(url)) return null;
+
+  if (failed) {
+    return (
+      <div className="shop-cover" aria-hidden="true">
+        <div className="shop-cover__fallback">
+          <span>{initialsOf(store.name)}</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="shop-cover" aria-hidden="true">
-      <img src={url} alt="" loading="eager" onError={() => setFailed(true)} />
+      <img
+        src={url}
+        alt=""
+        width={1200}
+        height={630}
+        sizes="(max-width: 1344px) 100vw, 1344px"
+        loading="eager"
+        fetchPriority="high"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+      />
     </div>
   );
 }
@@ -219,6 +289,9 @@ function StoreMark({ store, small }: { store: Store; small?: boolean }) {
         onError={() => setFailed(true)}
         loading="eager"
         decoding="async"
+        width={small ? 36 : 64}
+        height={small ? 36 : 64}
+        referrerPolicy="no-referrer"
       />
     );
   }
@@ -240,25 +313,37 @@ function StoreMark({ store, small }: { store: Store; small?: boolean }) {
  */
 function useStickyHeader() {
   const [compact, setCompact] = useState(false);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    let frame = 0;
-    const onScroll = () => {
-      if (frame) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = 0;
-        const y = window.scrollY;
-        setCompact((current) => (current ? y > 96 : y > 148));
-      });
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (frame) window.cancelAnimationFrame(frame);
-    };
+    const sentinel = sentinelRef.current;
+    if (!sentinel) return;
+    const Observer = (
+      window as Window & {
+        IntersectionObserver?: typeof IntersectionObserver;
+      }
+    ).IntersectionObserver;
+    if (typeof Observer !== 'function') {
+      const onScroll = () => setCompact(sentinel.getBoundingClientRect().top < 0);
+      onScroll();
+      window.addEventListener('scroll', onScroll, { passive: true });
+      return () => window.removeEventListener('scroll', onScroll);
+    }
+    const observer = new Observer(([entry]) => {
+      setCompact(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+    });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
   }, []);
 
-  return compact;
+  return { compact, sentinelRef };
+}
+
+function closedReason(reason: string | null): string | null {
+  if (reason === 'CLOSED_BY_SCHEDULE') return t.store.closedBySchedule;
+  if (reason === 'CLOSED_BY_PAUSE') return t.store.closedByPause;
+  if (reason === 'NO_SHIFT') return t.store.noShift;
+  return null;
 }
 
 function SearchGlyph() {

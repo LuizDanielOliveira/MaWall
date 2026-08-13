@@ -19,6 +19,8 @@
  * como decisao, e o que esta pagina precisa e um mapa de quatro linhas.
  */
 
+import type { Fulfillment } from '../api';
+
 export type Step = 'menu' | 'checkout' | 'address' | 'done';
 
 export type Route = {
@@ -106,4 +108,44 @@ export function bootRoute(pathname: string): Route {
   const route = routeFromPath(pathname);
   if (route.step === 'done' && !route.token) return { step: 'menu' };
   return route;
+}
+
+/**
+ * `/endereco` E UM PASSO QUE SO EXISTE NA ENTREGA.
+ *
+ * Um deep link (ou o Voltar/Avancar do navegador) pode abrir esse caminho com
+ * a memoria em `PICKUP` — e ai a tela de endereco cotaria uma entrega que o
+ * cliente nao escolheu. A modalidade e IMPOSTA pelo caminho: pisar em
+ * `/endereco` vira entrega; qualquer outro passo restaura o que o historico
+ * carimbou ou mantem o que esta.
+ *
+ * `historic` chega como `unknown` de proposito: `event.state` e o que alguem
+ * gravou no historico do navegador, nao um tipo confiavel.
+ */
+export function restoredFulfillment(
+  step: Step,
+  historic: unknown,
+  current: Fulfillment,
+): Fulfillment {
+  if (step === 'address') return 'DELIVERY';
+  if (historic === 'PICKUP' || historic === 'DELIVERY') return historic;
+  return current;
+}
+
+/**
+ * O boot em `/endereco` contra as modalidades da LOJA.
+ *
+ * A imposicao acima assume que a entrega existe. Quando a loja nao entrega, o
+ * passo degrada para o checkout — o cardapio continua a um Voltar de distancia
+ * — em vez de abrir um formulario de CEP que so termina em recusa. `null` em
+ * `fulfillment` significa "nao mexa": o padrao (retirada) ja esta certo.
+ */
+export function enforceAddressBoot(
+  step: Step,
+  deliveryAvailable: boolean,
+): { step: Step; fulfillment: Fulfillment | null } {
+  if (step !== 'address') return { step, fulfillment: null };
+  return deliveryAvailable
+    ? { step: 'address', fulfillment: 'DELIVERY' }
+    : { step: 'checkout', fulfillment: null };
 }

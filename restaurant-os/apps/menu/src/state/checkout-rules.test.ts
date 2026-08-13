@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { submitBlock, validateChange } from './checkout-rules.ts';
+import { money } from '../format.ts';
+import { t } from '../strings.ts';
+
+/**
+ * O que estes testes protegem: NENHUM caminho de submit atravessa as travas do
+ * botao. O botao ja bloqueia com `disabled` e com o slot do CTA, mas Enter e
+ * submit programatico chegam ao handler direto — e o handler repete tudo por
+ * `submitBlock`, que e puro e mora aqui justamente para ser provado por
+ * comando (o gate de navegador nao alcanca esta loja).
+ */
+
+const BRL = { currency: 'BRL', locale: 'pt-BR' };
+
+test('dinheiro sem escolha de troco bloqueia o envio', () => {
+  // `needsChange === null` = o cliente escolheu dinheiro e NAO respondeu se
+  // precisa de troco. Mandar assim faria o entregador sair sem saber quanto
+  // levar — o servidor tambem recusa, mas descobrir la e descobrir depois de
+  // digitar o formulario inteiro.
+  assert.equal(
+    validateChange({
+      needsChange: null,
+      tendered: '',
+      totalCents: 5_000,
+      maxChangeCents: 10_000,
+      ...BRL,
+    }),
+    t.payment.changeRequired,
+  );
+});
+
+test('as outras respostas do troco continuam com as regras do servidor', () => {
+  const base = { totalCents: 5_000, maxChangeCents: 10_000, ...BRL };
+  // "Levo o valor certo": nada a validar.
+  assert.equal(validateChange({ needsChange: false, tendered: '', ...base }), null);
+  // Precisa de troco com valor valido acima do total: passa.
+  assert.equal(
+    validateChange({ needsChange: true, tendered: '60,00', ...base }),
+    null,
+  );
+  // Valor ilegivel, abaixo do total e troco acima do teto da filial: bloqueiam.
+  assert.equal(
+    validateChange({ needsChange: true, tendered: 'abc', ...base }),
+    t.payment.changeInvalid,
+  );
+  assert.equal(
+    validateChange({ needsChange: true, tendered: '40,00', ...base }),
+    t.payment.changeTooLow(money(5_000, BRL)),
+  );
+  assert.equal(
+    validateChange({
+      needsChange: true,
+      tendered: '200,00',
+      ...base,
+    }),
+    t.payment.changeTooHigh(money(10_000, BRL)),
+  );
+});
+
+/** Um envio que passaria em tudo — cada caso quebra UMA trava. */
+function prontoParaEnviar() {
+  return {
+    availability: 'open' as const,
+    hasStore: true,
+    itemCount: 2,
+    minimumReached: true,
+    maximumBlocked: false,
+    fulfillment: 'DELIVERY' as const,
+    storeFulfillment: { pickup: true, delivery: true },
+    addressReady: true,
+    phoneValid: true,
+    nameValid: true,
+    changeError: null,
+  };
+}
+
+test('formulario valido nao e bloqueado', () => {
+  assert.equal(submitBlock(prontoParaEnviar()), null);
+});
+
+test('Enter com a loja fechada (ou incerta) nao envia', () => {
+  for (const availability of ['closed', 'unknown', 'stale'] as const) {
+    assert.deepEqual(
+      submitBlock({ ...prontoParaEnviar(), availability }),
+      { title: t.errors.storeUnavailable },
+      availability,
+    );
+  }
+});
+
+test('Enter sem endereco confirmado na entrega nao envia', () => {
+  assert.deepEqual(
+    submitBlock({ ...prontoParaEnviar(), addressReady: false }),
+    { title: t.checkout.needAddress },
+  );
+});
+
+test('Enter abaixo do minimo (ou acima do teto) nao envia', () => {
+  assert.deepEqual(
+    submitBlock({ ...prontoParaEnviar(), minimumReached: false }),
+    { title: t.errors.minimumOrder },
+  );
+  assert.deepEqual(
+    submitBlock({ ...prontoParaEnviar(), maximumBlocked: true }),
+    { title: t.errors.maximumOrder },
+  );
+});
+
+test('sacola vazia e loja ausente respondem antes de qualquer campo', () => {
+  assert.deepEqual(submitBlock({ ...prontoParaEnviar(), itemCount: 0 }), {
+    title: t.errors.emptyOrder,
+  });
+  assert.deepEqual(submitBlock({ ...prontoParaEnviar(), hasStore: false }), {
+    title: t.errors.emptyOrder,
+  });
+});
+
+test('modalidade que a loja desligou nao atravessa', () => {
+  assert.deepEqual(
+    submitBlock({
+      ...prontoParaEnviar(),
+      storeFulfillment: { pickup: true, delivery: false },
+    }),
+    { title: t.errors.fulfillmentUnavailable },
+  );
+  assert.deepEqual(
+    submitBlock({
+      ...prontoParaEnviar(),
+      fulfillment: 'PICKUP',
+      storeFulfillment: { pickup: false, delivery: true },
+    }),
+    { title: t.errors.fulfillmentUnavailable },
+  );
+});
+
+test('telefone e nome invalidos bloqueiam e apontam o campo do foco', () => {
+  assert.deepEqual(
+    submitBlock({ ...prontoParaEnviar(), phoneValid: false }),
+    { title: t.errors.phone, focus: 'phone' },
+  );
+  assert.deepEqual(submitBlock({ ...prontoParaEnviar(), nameValid: false }), {
+    title: t.errors.name,
+    focus: 'name',
+  });
+});
+
+test('o erro de troco do dinheiro fecha a lista de travas', () => {
+  assert.deepEqual(
+    submitBlock({
+      ...prontoParaEnviar(),
+      changeError: t.payment.changeRequired,
+    }),
+    { title: t.payment.changeRequired },
+  );
+});
+
+test('a ordem das travas e a da tela: loja antes de campo', () => {
+  // Nao adianta acusar o telefone de um pedido que a loja fechada nao vai
+  // receber — o primeiro motivo mostrado tem de ser o que resolve mais.
+  assert.deepEqual(
+    submitBlock({
+      ...prontoParaEnviar(),
+      availability: 'closed',
+      phoneValid: false,
+      changeError: t.payment.changeRequired,
+    }),
+    { title: t.errors.storeUnavailable },
+  );
+});

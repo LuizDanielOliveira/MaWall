@@ -1,3 +1,8 @@
+import {
+  MAX_MONEY_INPUT_CENTS,
+  checkedAddCents,
+  checkedMultiplyCents,
+} from '@restaurant-os/money-core';
 import type { CouponRule, Quote } from '../api';
 
 /**
@@ -55,7 +60,10 @@ export function discountFor(
   const bruto =
     rule.type === 'PERCENT'
       ? Math.floor(
-          (totals.subtotalCents * Math.min(rule.percentOff ?? 0, 100)) / 100,
+          checkedMultiplyCents(
+            totals.subtotalCents,
+            Math.min(rule.percentOff ?? 0, 100),
+          ) / 100,
         )
       : (rule.amountOffCents ?? 0);
 
@@ -68,9 +76,9 @@ export function totalWithCoupon(totals: {
   feeCents: number;
   discountCents: number;
 }): number {
-  return Math.max(
-    0,
-    totals.subtotalCents + totals.feeCents - totals.discountCents,
+  return checkedAddCents(
+    [totals.subtotalCents, totals.feeCents, -totals.discountCents],
+    { minCents: 0, maxCents: MAX_MONEY_INPUT_CENTS },
   );
 }
 

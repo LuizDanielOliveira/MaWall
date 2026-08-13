@@ -1,19 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { MenuCategory, MenuItem, Store } from '../api';
-import { CategoryNav } from '../components/CategoryNav';
-import { MenuSearch } from '../components/MenuSearch';
-import { MobileOrderBar, OrderPanel } from '../components/OrderPanel';
-import { ProductCard } from '../components/ProductCard';
-import type { CartLine } from '../state/cart';
-import { StoreContact } from '../components/StoreContact';
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { MenuCategory, MenuItem, Store } from "../api";
+import { CategoryNav } from "../components/CategoryNav";
+import { MenuSearch } from "../components/MenuSearch";
+import { MobileOrderBar, OrderPanel } from "../components/OrderPanel";
+import { ProductCard } from "../components/ProductCard";
+import type { CartLine } from "../state/cart";
+import type { StoreAvailability } from "../state/store-availability";
+import { preferredScrollBehavior } from "../state/motion";
+import { StoreContact } from "../components/StoreContact";
 import {
   activeSectionId,
   countItems,
   filterMenu,
   maximumOrderState,
   minimumOrderState,
-} from '../state/menu-view';
-import { t } from '../strings';
+} from "../state/menu-view";
+import { t } from "../strings";
 
 /**
  * A VITRINE.
@@ -31,7 +33,8 @@ export function MenuScreen({
   store,
   categories,
   cart,
-  open,
+  availability,
+  orderingEnabled,
   onPick,
   onQuickAdd,
   onCheckout,
@@ -48,7 +51,8 @@ export function MenuScreen({
     subtotalCents: number;
     stepQuantity: (index: number, delta: number) => void;
   };
-  open: boolean;
+  availability: StoreAvailability;
+  orderingEnabled: boolean;
   onPick: (item: MenuItem) => void;
   onQuickAdd: (item: MenuItem) => void;
   onCheckout: () => void;
@@ -57,7 +61,8 @@ export function MenuScreen({
   onRemoveLine: (index: number) => void;
   searchRef: RefObject<HTMLInputElement | null>;
 }) {
-  const [term, setTerm] = useState('');
+  const open = availability === "open" && orderingEnabled;
+  const [term, setTerm] = useState("");
   const [active, setActive] = useState<string | null>(null);
   const sectionRefs = useRef(new Map<string, HTMLElement>());
 
@@ -107,7 +112,9 @@ export function MenuScreen({
           if (!node) return null;
           return { id: section.id, top: node.offsetTop };
         })
-        .filter((value): value is { id: string; top: number } => value !== null);
+        .filter(
+          (value): value is { id: string; top: number } => value !== null,
+        );
       setActive(activeSectionId(positions, window.scrollY));
     };
     const onScroll = () => {
@@ -115,11 +122,11 @@ export function MenuScreen({
       frame = window.requestAnimationFrame(measure);
     };
     measure();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
     return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
       if (frame) window.cancelAnimationFrame(frame);
     };
   }, [sections]);
@@ -137,12 +144,15 @@ export function MenuScreen({
           onPick={(id) => {
             const node = sectionRefs.current.get(id);
             if (!node) return;
-            window.scrollTo({ top: node.offsetTop - 96, behavior: 'smooth' });
+            window.scrollTo({
+              top: node.offsetTop - 96,
+              behavior: preferredScrollBehavior(),
+            });
           }}
         />
       </aside>
 
-      <main className="shop-layout__main" id="cardapio">
+      <main className="shop-layout__main" id="conteudo-principal">
         <MenuSearch
           ref={searchRef}
           value={term}
@@ -152,8 +162,20 @@ export function MenuScreen({
 
         {!open ? (
           <div className="shop-notice is-closed" role="status">
-            <strong>{t.menu.closedBanner}</strong>
-            <span>{t.menu.closedBannerHint}</span>
+            <strong>
+              {!orderingEnabled
+                ? t.menu.orderingUnavailableBanner
+                : availability === "closed"
+                  ? t.menu.closedBanner
+                  : t.menu.statusUnknownBanner}
+            </strong>
+            <span>
+              {!orderingEnabled
+                ? t.menu.orderingUnavailableHint
+                : availability === "closed"
+                  ? t.menu.closedBannerHint
+                  : t.menu.statusUnknownHint}
+            </span>
           </div>
         ) : null}
 
@@ -168,7 +190,7 @@ export function MenuScreen({
           <EmptyState
             title={t.menu.searchNone(term)}
             body={t.menu.searchEmptyHint}
-            action={{ label: t.menu.searchClear, onClick: () => setTerm('') }}
+            action={{ label: t.menu.searchClear, onClick: () => setTerm("") }}
           />
         ) : (
           sections.map((section) => (
@@ -191,6 +213,7 @@ export function MenuScreen({
                     key={item.id}
                     item={item}
                     currency={store.currency}
+                    locale={store.locale}
                     quantityInOrder={inOrder.get(item.id) ?? 0}
                     disabled={!open}
                     onOpen={onPick}
@@ -209,6 +232,7 @@ export function MenuScreen({
           <OrderPanel
             lines={cart.lines}
             currency={store.currency}
+            locale={store.locale}
             subtotalCents={cart.subtotalCents}
             minimum={minimum}
             maximum={maximum}
@@ -225,6 +249,7 @@ export function MenuScreen({
         count={cart.count}
         subtotalCents={cart.subtotalCents}
         currency={store.currency}
+        locale={store.locale}
         minimum={minimum}
         maximum={maximum}
         onOpen={onOpenOrder}
@@ -270,7 +295,7 @@ function MenuSkeleton() {
   return (
     <div className="shop-layout" aria-busy="true">
       <aside className="shop-layout__rail" />
-      <main className="shop-layout__main">
+      <main className="shop-layout__main" id="conteudo-principal">
         <div className="shop-skeleton shop-skeleton--search" />
         {[0, 1].map((section) => (
           <section key={section} className="shop-section">

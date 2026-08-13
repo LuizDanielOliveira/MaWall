@@ -45,7 +45,9 @@ export function Sheet({
   wide?: boolean;
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const layerRef = useRef<HTMLDivElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const closeRef = useRef(onClose);
   const titleId = useId();
   const descId = useId();
   /** Deslocamento do arrasto em curso. Zero = a camada está no lugar dela. */
@@ -60,16 +62,34 @@ export function Sheet({
   const [dragged, setDragged] = useState(false);
   const grab = useRef<{ pointerId: number; startY: number } | null>(null);
 
+  closeRef.current = onClose;
+
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    headingRef.current?.focus();
+    const layer = layerRef.current;
+    const inerted: Array<{ element: HTMLElement; wasInert: boolean }> = [];
+    // `aria-modal` descreve a camada; `inert` impede que teclado, leitor de tela
+    // e automacao ainda alcancem a pagina de tras. Como a camada vive dentro do
+    // mesmo root React, isolamos os irmaos em cada nivel ate chegar ao body.
+    let branch: HTMLElement | null = layer;
+    while (branch?.parentElement) {
+      for (const sibling of Array.from(branch.parentElement.children)) {
+        if (sibling === branch || !(sibling instanceof HTMLElement)) continue;
+        const wasInert = sibling.inert;
+        if (!wasInert) sibling.inert = true;
+        inerted.push({ element: sibling, wasInert });
+      }
+      if (branch.parentElement === document.body) break;
+      branch = branch.parentElement;
+    }
+    headingRef.current?.focus({ preventScroll: true });
 
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        onClose();
+        closeRef.current();
         return;
       }
       if (event.key !== 'Tab') return;
@@ -92,18 +112,29 @@ export function Sheet({
       }
     };
 
+    const containFocus = (event: FocusEvent) => {
+      const panel = panelRef.current;
+      if (panel && !panel.contains(event.target as Node)) {
+        headingRef.current?.focus({ preventScroll: true });
+      }
+    };
+
     document.addEventListener('keydown', onKey, true);
+    document.addEventListener('focusin', containFocus, true);
     return () => {
       document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('focusin', containFocus, true);
       document.body.style.overflow = previousOverflow;
+      for (const { element, wasInert } of inerted) element.inert = wasInert;
       // Devolver o foco é o que faz o teclado continuar de onde parou em vez de
       // voltar para o topo do documento.
-      opener?.focus?.();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div
+      ref={layerRef}
       className="shop-sheet"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();

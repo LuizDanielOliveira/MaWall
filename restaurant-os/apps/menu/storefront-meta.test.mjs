@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { injectStorefrontMeta } from './serve.mjs';
+import { hardenTrackingHtml, injectStorefrontMeta } from './serve.mjs';
 
 /**
  * O que estes testes protegem: o link da loja circula com o nome, a foto e a
@@ -50,6 +50,19 @@ test('a loja aparece no titulo, no og:title e no favicon', () => {
     !html.includes('<!--STOREFRONT-META-->'),
     'a marca tem de ser consumida',
   );
+});
+
+test('canonical aponta para a loja e nunca inclui bearer de tracking', () => {
+  const html = injectStorefrontMeta(
+    HTML,
+    CANTINA,
+    'https://pedidos.exemplo.com/pedir/cantina-do-ze',
+  );
+  assert.match(
+    html,
+    /rel="canonical" href="https:\/\/pedidos\.exemplo\.com\/pedir\/cantina-do-ze"/,
+  );
+  assert.ok(!html.includes('/p/token-secreto'));
 });
 
 test('duas lojas diferentes produzem HTML diferente', () => {
@@ -177,6 +190,75 @@ test('sem loja o HTML sai intacto — e e o mesmo de um slug que nao existe', ()
 });
 
 /**
+ * O COMPROVANTE NAO ENTRA EM INDICE — a meta do documento, nao so o header.
+ *
+ * O `index.html` manda indexar (`index, follow`) porque a LOJA e para ser
+ * achavel. A rota com token e o oposto: a URL e um bearer. O header
+ * `X-Robots-Tag` ja dizia isso, mas header se perde em cache/proxy e robo que
+ * so le corpo nao o ve — o criterio do stop-ship pede a meta tambem.
+ */
+test('a rota com token troca a meta robots por noindex e mantem o canonical da loja', () => {
+  const token = 'aB3dEf7hJ9kMnPqRsTuVwXyZ0123456789';
+  const html = hardenTrackingHtml(HTML, `/pedir/cantina-do-ze/p/${token}`, '');
+
+  assert.match(
+    html,
+    /<meta name="robots" content="noindex, nofollow, noarchive" \/>/,
+  );
+  assert.ok(!html.includes('index, follow'), 'a meta permissiva tem de sumir');
+  // UMA meta robots: duas em conflito deixam o robo escolher.
+  assert.equal(html.split('name="robots"').length - 1, 1);
+  // O canonical aponta para a LOJA — nunca para o caminho com o bearer.
+  assert.match(html, /rel="canonical" href="\/pedir\/cantina-do-ze"/);
+  assert.ok(!html.includes(token), 'o token nao pode vazar para o corpo');
+});
+
+test('a origem publica entra no canonical do tracking quando declarada', () => {
+  const html = hardenTrackingHtml(
+    HTML,
+    '/pedir/cantina-do-ze/p/aB3dEf7hJ9kMnPqRsTuVwXyZ0123456789',
+    'https://pedidos.exemplo.com',
+  );
+  assert.match(
+    html,
+    /rel="canonical" href="https:\/\/pedidos\.exemplo\.com\/pedir\/cantina-do-ze"/,
+  );
+});
+
+test('o endurecimento nao duplica o canonical injetado pela identidade', () => {
+  // Quando a API respondeu, `injectStorefrontMeta` ja colocou o canonical da
+  // loja. O endurecimento troca a meta robots e NAO acrescenta um segundo
+  // canonical — dois canonicals tambem viram escolha do robo.
+  const comIdentidade = injectStorefrontMeta(
+    HTML,
+    CANTINA,
+    'https://pedidos.exemplo.com/pedir/cantina-do-ze',
+  );
+  const html = hardenTrackingHtml(
+    comIdentidade,
+    '/pedir/cantina-do-ze/p/aB3dEf7hJ9kMnPqRsTuVwXyZ0123456789',
+    'https://pedidos.exemplo.com',
+  );
+  assert.equal(html.split('rel="canonical"').length - 1, 1);
+  assert.match(
+    html,
+    /<meta name="robots" content="noindex, nofollow, noarchive" \/>/,
+  );
+});
+
+test('as rotas SEM token continuam indexaveis', () => {
+  // O cardapio e a razao de a loja existir na busca. O endurecimento e do
+  // comprovante, nao do site.
+  for (const pathname of [
+    '/pedir/cantina-do-ze',
+    '/pedir/cantina-do-ze/fechar',
+    '/pedir/cantina-do-ze/enviado',
+  ]) {
+    assert.equal(hardenTrackingHtml(HTML, pathname, ''), HTML, pathname);
+  }
+});
+
+/**
  * O COMPROVANTE QUE SOBREVIVE AO F5 — a metade que e do SERVIDOR.
  *
  * O gate de navegador do repositorio sobe `apps/web/dist` e navega rotas
@@ -216,12 +298,51 @@ test('recarregar o link com token devolve o app, e nao 404', async () => {
     // HTML de entrada nunca e cacheado: um comprovante servido de cache
     // mostraria o pedido de ontem.
     assert.equal(resposta.headers.get('cache-control'), 'no-store');
-    // O caminho completo do pedido nao pode vazar para terceiros pelo referer.
+    // O bearer na URL nao viaja em referer nem entra em indice/cache de busca.
     assert.equal(
       resposta.headers.get('referrer-policy'),
-      'origin-when-cross-origin',
+      'no-referrer',
     );
-    assert.match(await resposta.text(), /<html/);
+    assert.equal(
+      resposta.headers.get('x-robots-tag'),
+      'noindex, nofollow, noarchive',
+    );
+    assert.equal(
+      resposta.headers.get('link'),
+      '</pedir/cantina-do-ze>; rel="canonical"',
+    );
+    const html = await resposta.text();
+    assert.match(html, /<html/);
+    assert.ok(!html.includes(token));
+    // O criterio do stop-ship: a meta do DOCUMENTO diz noindex, nao so o
+    // header — e o canonical do corpo aponta para a loja, sem o bearer.
+    assert.match(
+      html,
+      /<meta name="robots" content="noindex, nofollow, noarchive" \/>/,
+    );
+    assert.ok(!html.includes('index, follow'));
+    assert.match(html, /rel="canonical" href="\/pedir\/cantina-do-ze"/);
+
+    // Contraprova: o cardapio continua com a meta permissiva de fabrica.
+    const cardapio = await fetch(`${base}/pedir/cantina-do-ze`);
+    const cardapioHtml = await cardapio.text();
+    assert.match(cardapioHtml, /<meta name="robots" content="index, follow" \/>/);
+    assert.ok(!cardapioHtml.includes('noindex'));
+
+    const head = await fetch(`${base}/pedir/cantina-do-ze/p/${token}`, {
+      method: 'HEAD',
+    });
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(
+      head.headers.get('x-robots-tag'),
+      'noindex, nofollow, noarchive',
+    );
+    assert.equal(
+      head.headers.get('link'),
+      '</pedir/cantina-do-ze>; rel="canonical"',
+    );
+    assert.equal(await head.text(), '');
 
     // Contraprova: asset ausente continua 404. Entregar HTML com content-type
     // de JS quebraria o carregamento de chunk em silencio.

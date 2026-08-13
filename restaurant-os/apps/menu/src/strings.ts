@@ -14,56 +14,71 @@
  */
 export const t = {
   store: {
-    openNow: 'Aberto agora',
-    closedNow: 'Fechado',
+    openNow: "Aberto agora",
+    closedNow: "Fechado",
+    statusChecking: "Conferindo se está aberto",
+    statusStale: "Status temporariamente indisponível",
     // Faixa, não promessa: cozinha não é determinística e prometer "30 min"
     // cria uma dívida que a operação paga no telefone.
     prepRange: (min: number, max: number) => `${min} a ${max} min de preparo`,
     // Fala do RESULTADO, não do processo: o cliente quer saber quando come.
     prepReady: (min: number, max: number) => `Pronto em ${min}–${max} min`,
-    pickupOnly: 'Retirada no balcão',
+    pickupOnly: "Retirada no balcão",
     minOrder: (value: string) => `Pedido mínimo ${value}`,
+    nextOpen: (value: string) => `Abre novamente em ${value}`,
+    closedBySchedule: "Fora do horário de atendimento",
+    closedByPause: "Pedidos pausados pelo restaurante",
+    noShift: "Atendimento ainda não iniciado",
+    aboutTitle: "Sobre o restaurante",
+    platformCredit: "Pedidos online por MaWall",
   },
 
   menu: {
-    searchPlaceholder: 'Buscar no cardápio',
-    searchEmpty: 'Nenhum item com esse nome.',
-    searchEmptyHint: 'Tente outra palavra ou veja as categorias.',
-    searchClear: 'Limpar busca',
+    searchPlaceholder: "Buscar no cardápio",
+    searchEmpty: "Nenhum item com esse nome.",
+    searchEmptyHint: "Tente outra palavra ou veja as categorias.",
+    searchClear: "Limpar busca",
     searchCount: (n: number) =>
-      n === 1 ? '1 item encontrado' : `${n} itens encontrados`,
+      n === 1 ? "1 item encontrado" : `${n} itens encontrados`,
     searchNone: (term: string) => `Nenhum item encontrado para “${term}”.`,
-    soldOut: 'Esgotado',
-    soldOutLong: 'Este item acabou por hoje e não pode ser adicionado.',
-    empty: 'O cardápio ainda não foi publicado.',
-    emptyHint: 'Fale com o restaurante para saber o que tem hoje.',
-    closedBanner: 'A loja está fechada agora.',
+    soldOut: "Esgotado",
+    soldOutLong: "Este item acabou por hoje e não pode ser adicionado.",
+    empty: "O cardápio ainda não foi publicado.",
+    emptyHint: "Fale com o restaurante para saber o que tem hoje.",
+    closedBanner: "A loja está fechada agora.",
     closedBannerHint:
-      'Você pode ver o cardápio, mas não dá para enviar pedido agora.',
+      "Você pode ver o cardápio, mas não dá para enviar pedido agora.",
+    statusUnknownBanner: "Estamos conferindo se a loja está aceitando pedidos.",
+    statusUnknownHint:
+      "Você pode ver o cardápio; o envio fica bloqueado até o status voltar.",
+    orderingUnavailableBanner:
+      "Esta loja não está recebendo pedidos pelo site agora.",
+    orderingUnavailableHint:
+      "Você pode ver o cardápio, mas retirada e entrega estão indisponíveis.",
     // O aviso do topo rola embora. Quem chega pelo Instagram e toca num prato
     // precisa da mesma frase NO PONTO DO TOQUE, senão conclui que o site
     // quebrou — o card ficava com aparência normal e o toque não fazia nada.
-    closedItem: 'A loja está fechada e não aceita pedidos agora.',
-    closedItemHint: 'Dá para escolher agora e enviar quando ela reabrir.',
+    closedItem: "A loja está fechada e não aceita pedidos agora.",
+    closedItemHint: "Dá para escolher agora e enviar quando ela reabrir.",
   },
 
   item: {
-    add: 'Adicionar',
+    add: "Adicionar",
     addNamed: (name: string) => `Adicionar ${name} ao pedido`,
-    addToOrder: 'Adicionar ao pedido',
-    update: 'Atualizar item',
-    unitPrice: 'por unidade',
+    addToOrder: "Adicionar ao pedido",
+    update: "Atualizar item",
+    unitPrice: "por unidade",
     inOrder: (n: number) => `${n} no pedido`,
-    decrease: 'Diminuir quantidade',
-    increase: 'Aumentar quantidade',
+    decrease: "Diminuir quantidade",
+    increase: "Aumentar quantidade",
     decreaseNamed: (name: string) => `Diminuir quantidade de ${name}`,
     increaseNamed: (name: string) => `Aumentar quantidade de ${name}`,
-    noteLabel: 'Alguma observação?',
-    notePlaceholder: 'Ex.: sem cebola, molho à parte',
+    noteLabel: "Alguma observação?",
+    notePlaceholder: "Ex.: sem cebola, molho à parte",
     // Diz o que a observação NÃO resolve. Sem isso o cliente pede troca de item
     // ali e descobre na entrega que não valeu.
-    noteHint: 'A cozinha lê antes de preparar. Trocas de item não entram aqui.',
-    close: 'Fechar',
+    noteHint: "A cozinha lê antes de preparar. Trocas de item não entram aqui.",
+    close: "Fechar",
     added: (name: string, total: string) =>
       `${name} adicionado ao pedido. Total ${total}.`,
 
@@ -71,59 +86,67 @@ export const t = {
     // pelo mesmo código que a valida — aqui ficam só as frases da tela.
     requiredProgress: (done: number, total: number) =>
       done === total
-        ? 'Escolhas obrigatórias concluídas.'
+        ? "Escolhas obrigatórias concluídas."
         : `${done} de ${total} escolhas obrigatórias concluídas.`,
     groupMissing: (faltam: number) =>
-      faltam === 1 ? 'Falta escolher 1 opção.' : `Faltam escolher ${faltam} opções.`,
-    optionOut: 'Indisponível',
+      faltam === 1
+        ? "Falta escolher 1 opção."
+        : `Faltam escolher ${faltam} opções.`,
+    noAdditional: "Sem adicional",
+    optionOut: "Indisponível",
   },
 
   cart: {
-    title: 'Seu pedido',
-    empty: 'Seu pedido está vazio.',
-    emptyHint: 'Escolha um item do cardápio para começar.',
-    emptyAction: 'Ver o cardápio',
-    edit: 'Editar',
+    title: "Seu pedido",
+    empty: "Seu pedido está vazio.",
+    emptyHint: "Escolha um item do cardápio para começar.",
+    emptyAction: "Ver o cardápio",
+    edit: "Editar",
     // O rótulo visível é curto e o acessível diz DE QUEM: numa lista de seis
     // linhas, seis botões "Remover" iguais não dizem qual sai.
     editNamed: (name: string) => `Editar ${name}`,
     removeNamed: (name: string) => `Remover ${name} do pedido`,
-    view: 'Ver pedido',
+    view: "Ver pedido",
     openWithCount: (n: number) =>
-      `Ver pedido, ${n} ${n === 1 ? 'item' : 'itens'}`,
+      `Ver pedido, ${n} ${n === 1 ? "item" : "itens"}`,
     removed: (name: string) => `${name} removido do pedido.`,
-    undo: 'Desfazer',
+    undo: "Desfazer",
     missing: (falta: string) => `Faltam ${falta}`,
     minMissing: (falta: string) => `Faltam ${falta} para o pedido mínimo`,
-    minReached: 'Pedido mínimo atingido.',
+    minReached: "Pedido mínimo atingido.",
     // Teto do link. O botão É a frase, como no pedido mínimo, e diz QUANTO
     // passou — "tire R$ 42,00" é acionável; "pedido muito grande" não é.
     overTotal: (excesso: string) => `Tire ${excesso} para enviar`,
     overTotalHint: (teto: string, excesso: string) =>
       `Este link envia até ${teto} por pedido. Tire ${excesso} da sacola ou fale com a loja.`,
     overItems: (excesso: number) =>
-      excesso === 1 ? 'Tire 1 item para enviar' : `Tire ${excesso} itens para enviar`,
+      excesso === 1
+        ? "Tire 1 item para enviar"
+        : `Tire ${excesso} itens para enviar`,
     overItemsHint: (teto: number) =>
       `Este link envia até ${teto} itens por pedido. Para pedidos maiores, fale com a loja.`,
     // O cardápio muda durante o serviço; o cliente precisa saber ANTES de pagar.
-    changedTitle: 'Seu pedido precisa de uma atualização',
-    changedRemoved: (name: string) => `${name} ficou indisponível e saiu do pedido.`,
+    changedTitle: "Seu pedido precisa de uma atualização",
+    changedRemoved: (name: string) =>
+      `${name} ficou indisponível e saiu do pedido.`,
+    changedInvalid: (name: string) =>
+      `${name} precisa ser configurado novamente e saiu do pedido.`,
     changedRepriced: (name: string, from: string, to: string) =>
       `${name} passou de ${from} para ${to}.`,
-    changedAck: 'Entendi',
-    remove: 'Remover',
-    subtotal: 'Subtotal',
+    changedAck: "Entendi",
+    remove: "Remover",
+    subtotal: "Subtotal",
     // O desconto tem linha PRÓPRIA, e não some dentro do total: um total menor
     // sem uma linha explicando de onde veio a diferença faz o cliente conferir
     // a conta três vezes e ligar para a loja.
-    discount: 'Desconto',
-    pickupNoFee: 'Sem taxa na retirada',
-    deliveryFee: 'Taxa de entrega',
+    discount: "Desconto",
+    pickupNoFee: "Sem taxa na retirada",
+    deliveryFee: "Taxa de entrega",
     // A taxa só existe depois da cotação. Enquanto não existe, a linha diz
     // isso — em vez de mostrar R$ 0,00 e virar cobrança surpresa no fim.
-    deliveryFeePending: 'Informe o endereço',
-    total: 'Total',
-    checkout: 'Continuar',
+    deliveryFeePending: "Informe o endereço",
+    total: "Total",
+    checkout: "Continuar",
     // O botão É a frase quando falta valor. Botão cinza sem explicação faz o
     // cliente achar que o site quebrou.
     minOrderGap: (falta: string, minimo: string) =>
@@ -131,165 +154,189 @@ export const t = {
   },
 
   checkout: {
-    pageTitle: 'Finalizar pedido',
-    whoTitle: 'Quem vai receber',
-    payTitle: 'Como você vai pagar',
+    pageTitle: "Finalizar pedido",
+    whoTitle: "Quem vai receber",
+    payTitle: "Como você vai pagar",
     reviewOrder: (n: number) =>
-      `Ver o pedido · ${n} ${n === 1 ? 'item' : 'itens'}`,
+      `Ver o pedido · ${n} ${n === 1 ? "item" : "itens"}`,
     // Diz o que a observação geral NÃO faz. Sem isso o cliente pede "tirar a
     // cebola do segundo lanche" aqui e a cozinha não tem como saber qual é.
-    noteHint: 'Recado para a loja. Trocas de item são feitas em cada produto.',
-    slow: 'Estamos confirmando seu pedido. Não feche esta página.',
-    title: 'Só falta você se identificar',
-    phoneLabel: 'Telefone com DDD',
-    phoneHint: 'É por ele que a loja fala com você se precisar.',
-    nameLabel: 'Nome',
-    namePlaceholder: 'Como te chamar',
-    noteLabel: 'Observação do pedido',
-    notePlaceholder: 'Ex.: chego às 20h',
-    submit: 'Enviar pedido',
-    submitting: 'Enviando…',
-    payAtPickup: 'Você paga na retirada.',
-    payAtDelivery: 'Você paga na entrega.',
+    noteHint: "Recado para a loja. Trocas de item são feitas em cada produto.",
+    slow: "Estamos confirmando seu pedido. Não feche esta página.",
+    title: "Só falta você se identificar",
+    phoneLabel: "Telefone com DDD",
+    phoneHint: "É por ele que a loja fala com você se precisar.",
+    nameLabel: "Nome",
+    namePlaceholder: "Como te chamar",
+    noteLabel: "Observação do pedido",
+    notePlaceholder: "Ex.: chego às 20h",
+    submit: "Enviar pedido",
+    submitting: "Enviando…",
+    payAtPickup: "Você paga na retirada.",
+    payAtDelivery: "Você paga na entrega.",
     // O slot do CTA vira a frase que falta cumprir, como no pedido mínimo. É
     // um BOTÃO e leva ao passo que falta: com cara de botão e sem resposta ao
     // toque, o único caminho era um controle no meio da página até onde o
     // cliente não rolou.
-    needAddress: 'Informe o endereço para enviar.',
-    needAddressAction: 'Informe o endereço para enviar. Toque para preencher.',
-    back: 'Voltar',
+    needAddress: "Informe o endereço para enviar.",
+    needAddressAction: "Informe o endereço para enviar. Toque para preencher.",
+    back: "Voltar",
     // O resumo do checkout deixou de ser leitura: corrigir uma quantidade não
     // pode custar dois passos para trás.
-    editableSummary: 'Ajuste o pedido aqui mesmo, se precisar.',
-    forgetData: 'Esquecer meus dados neste aparelho',
-    forgetDataDone: 'Pronto. Este aparelho não guarda mais seus dados.',
+    editableSummary: "Ajuste o pedido aqui mesmo, se precisar.",
+    forgetData: "Esquecer meus dados neste aparelho",
+    forgetDataDone: "Pronto. Este aparelho não guarda mais seus dados.",
     forgetDataHint:
-      'Nome, telefone e endereço ficam guardados só neste aparelho, para você não redigitar.',
+      "Apaga nome, telefone, endereço e links de pedidos guardados.",
+    rememberData: "Lembrar meus dados neste aparelho",
+    rememberDataHint:
+      "Opcional. Sem marcar, nome, telefone e endereço não ficam guardados depois desta visita.",
+    privacyLink: "Como usamos estes dados",
+    privacyBody:
+      "Nome, telefone e endereço seguem para o restaurante concluir este pedido. Este aparelho só os guarda para a próxima visita se você marcar a opção acima.",
+    recoverOrder: "Verificar o pedido sem duplicar",
+    recoveringOrder: "Verificando pedido…",
   },
 
   coupon: {
-    title: 'Cupom de desconto',
-    placeholder: 'Digite o código',
-    apply: 'Aplicar',
-    checking: 'Conferindo…',
+    title: "Cupom de desconto",
+    placeholder: "Digite o código",
+    apply: "Aplicar",
+    checking: "Conferindo…",
     // Diz o CÓDIGO aplicado: numa loja que roda três promoções, "cupom
     // aplicado" não conta ao cliente qual delas ele conseguiu.
     applied: (code: string) => `Cupom ${code} aplicado.`,
-    remove: 'Remover cupom',
+    remove: "Remover cupom",
     // UMA frase para toda recusa — código que não existe, vencido, esgotado,
     // fora da modalidade ou sacola abaixo do mínimo. Não é preguiça de
     // escrever cinco: uma frase por motivo diria ao robô quais códigos EXISTEM,
     // e existir é a metade cara de descobrir uma promoção. O custo aceito é
     // real: quem está a R$ 12 do mínimo não é avisado disso.
-    refused: 'Não foi possível aplicar este cupom.',
+    refused: "Não foi possível aplicar este cupom.",
     refusedHint:
-      'Confira o código com a loja. Ele pode ter vencido, ter acabado ou não valer para este pedido.',
+      "Confira o código com a loja. Ele pode ter vencido, ter acabado ou não valer para este pedido.",
     // Frete grátis é promoção da casa e ninguém digitou nada para ganhá-la: a
     // linha de desconto precisa dizer isso, senão o cliente procura o cupom que
     // ele não usou.
-    freeShipping: 'Frete grátis desta loja',
+    freeShipping: "Frete grátis desta loja",
   },
 
   orders: {
     // "Pedir de novo" sem conta: a lista mora NESTE aparelho. Não há busca por
     // telefone e não vai haver — telefone é enumerável, e um formulário
     // "digite seu telefone" é um dump da agenda de clientes da loja.
-    title: 'Seus últimos pedidos aqui',
-    hint: 'Ficam guardados só neste aparelho.',
-    again: 'Pedir de novo',
-    track: 'Acompanhar',
+    title: "Seus últimos pedidos aqui",
+    hint: "Ficam guardados só neste aparelho.",
+    again: "Pedir de novo",
+    track: "Acompanhar",
     when: (data: string) => `Pedido em ${data}`,
-    items: (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`,
+    items: (n: number) => `${n} ${n === 1 ? "item" : "itens"}`,
     // O que NÃO voltou precisa ser dito com nome. Uma sacola que reaparece
     // menor sem explicação é o cliente conferindo o total e não achando o erro.
-    rebuilt: 'Adicionamos ao seu pedido o que ainda está no cardápio.',
+    rebuilt: "Adicionamos ao seu pedido o que ainda está no cardápio.",
     missing: (nomes: string) => `Fora do cardápio hoje: ${nomes}.`,
-    missingAll: 'Nenhum item deste pedido está no cardápio hoje.',
-    forget: 'Apagar meus pedidos deste aparelho',
-    forgotten: 'Pronto. Este aparelho não guarda mais seus pedidos.',
+    missingAll: "Nenhum item deste pedido está no cardápio hoje.",
+    // Linha cujo complemento mudou não entra sozinha na sacola: o cliente
+    // confirma no configurador. Sem esta frase, o item que não voltou parece
+    // ter sumido sem explicação.
+    review: (nomes: string) =>
+      `As opções mudaram e precisam ser confirmadas: ${nomes}.`,
+    forget: "Apagar meus pedidos deste aparelho",
+    forgotten: "Pronto. Este aparelho não guarda mais seus pedidos.",
   },
 
   fulfillment: {
-    title: 'Como você quer receber',
-    pickup: 'Retirar no balcão',
-    delivery: 'Entrega no endereço',
+    title: "Como você quer receber",
+    pickup: "Retirar no balcão",
+    delivery: "Entrega no endereço",
     // Cada opção diz o que CUSTA e quem se desloca. Sem isso o cliente escolhe
     // entrega e descobre a taxa duas telas depois.
-    pickupHint: 'Você busca no restaurante. Sem taxa.',
-    deliveryHint: 'Um entregador leva até você. A taxa depende da distância.',
-    setAddress: 'Informar endereço',
-    changeAddress: 'Trocar endereço',
+    pickupHint: "Você busca no restaurante. Sem taxa.",
+    deliveryHint: "Um entregador leva até você. A taxa depende da distância.",
+    setAddress: "Informar endereço",
+    changeAddress: "Trocar endereço",
   },
 
   address: {
-    title: 'Para onde vamos entregar',
-    postalCodeLabel: 'CEP',
-    postalCodePlaceholder: '00000-000',
-    postalCodeHint: 'Rua, bairro e cidade vêm preenchidos.',
-    looking: 'Buscando o endereço…',
-    numberLabel: 'Número',
-    numberPlaceholder: 'Ex.: 1024',
-    complementLabel: 'Complemento',
-    complementOptional: 'opcional',
-    complementPlaceholder: 'Ex.: apto 42, bloco B',
-    referenceLabel: 'Ponto de referência',
-    referencePlaceholder: 'Ex.: portão verde ao lado da farmácia',
+    title: "Para onde vamos entregar",
+    postalCodeLabel: "CEP",
+    postalCodePlaceholder: "00000-000",
+    postalCodeHint: "Rua, bairro e cidade vêm preenchidos.",
+    looking: "Buscando o endereço…",
+    numberLabel: "Número",
+    numberPlaceholder: "Ex.: 1024",
+    withoutNumber: "Endereço sem número",
+    complementLabel: "Complemento",
+    complementOptional: "opcional",
+    complementPlaceholder: "Ex.: apto 42, bloco B",
+    referenceLabel: "Ponto de referência",
+    referencePlaceholder: "Ex.: portão verde ao lado da farmácia",
     // Diz o BENEFÍCIO operacional, não "ajude a gente": referência é o que
     // impede a ligação do entregador na porta errada.
-    referenceHint: 'Uma referência evita o entregador ligar procurando você.',
+    referenceHint: "Uma referência evita o entregador ligar procurando você.",
 
-    useLocation: 'Usar minha localização',
-    locating: 'Lendo a localização…',
+    useLocation: "Usar minha localização",
+    locating: "Lendo a localização…",
     // Negar a permissão não é erro e não trava nada. A frase não insiste e não
     // volta a pedir.
-    locationDenied: 'Seguimos com o endereço digitado. Se quiser, ajuste o ponto no mapa.',
-    locationFailed: 'Não deu para ler a localização agora. O endereço digitado já serve.',
-    locationDone: 'Localização usada para marcar o ponto.',
+    locationDenied:
+      "Seguimos com o endereço digitado. Se quiser, ajuste o ponto no mapa.",
+    locationFailed:
+      "Não deu para ler a localização agora. O endereço digitado já serve.",
+    locationDone: "Localização usada para marcar o ponto.",
 
-    pinTitle: 'Confirme o ponto da entrega',
-    pinHint: 'O entregador vai até este ponto.',
-    pinAdjust: 'Ajustar ponto',
-    pinDrag: 'Arraste o mapa até o pino ficar na entrada. As setas do teclado também movem.',
-    pinSave: 'Confirmar ponto',
-    pinCancel: 'Manter como estava',
-    pinMoveLabel: 'Mover o mapa para posicionar o pino',
-    pinCredit: '© Mapbox © OpenStreetMap',
+    pinTitle: "Confirme o ponto da entrega",
+    pinHint: "O entregador vai até este ponto.",
+    pinAdjust: "Ajustar ponto",
+    pinDrag:
+      "Arraste o mapa até o pino ficar na entrada. As setas do teclado também movem.",
+    pinSave: "Confirmar ponto",
+    pinCancel: "Manter como estava",
+    pinReset: "Voltar ao ponto inicial",
+    pinMoveLabel: "Mover o mapa para posicionar o pino",
+    pinValue: (latitude: string, longitude: string) =>
+      `Ponto selecionado: latitude ${latitude}, longitude ${longitude}.`,
+    pinCredit: "© Mapbox © OpenStreetMap",
     // Aproximado é um aviso, não um bloqueio: o pedido continua possível.
-    pinApproximate: 'A marcação está aproximada. Ajuste o ponto para o entregador não errar a porta.',
+    pinApproximate:
+      "A marcação está aproximada. Ajuste o ponto para o entregador não errar a porta.",
     // Sem token de mapa a tela não quebra: some o mapa, fica o endereço.
-    mapUnavailable: 'Confira o endereço acima antes de continuar.',
+    mapUnavailable: "Confira o endereço acima antes de continuar.",
 
-    feeLabel: 'Taxa de entrega',
+    feeLabel: "Taxa de entrega",
     etaLabel: (minutes: number) => `${minutes} min até a porta`,
     distanceLabel: (km: string) => `${km} km do restaurante`,
 
     // Fora da área NÃO é culpa de quem mora longe. A frase diz o que sobra.
-    outOfRange: 'Este endereço está fora da área de entrega.',
-    outOfRangeHint: 'A retirada no balcão continua disponível para este pedido.',
-    switchToPickup: 'Mudar para retirada',
+    outOfRange: "Este endereço está fora da área de entrega.",
+    outOfRangeHint:
+      "A retirada no balcão continua disponível para este pedido.",
+    switchToPickup: "Mudar para retirada",
 
-    needNumber: 'Digite o número para calcular a taxa.',
-    needPostalCode: 'Informe o CEP e o número para continuar.',
+    needNumber: "Digite o número para calcular a taxa.",
+    needPostalCode: "Informe o CEP e o número para continuar.",
     // O bloqueio é um BOTÃO e leva ao campo que falta: com cara de botão e sem
     // resposta ao toque, o cliente tocava, nada acontecia, e não havia como
     // saber qual dos dois campos era o problema.
     needPostalCodeAction:
-      'Informe o CEP e o número para continuar. Toque para preencher.',
+      "Informe o CEP e o número para continuar. Toque para preencher.",
     outOfRangeAction:
-      'Este endereço está fora da área de entrega. Toque para ver a saída.',
-    postalCodeUnknown: 'Não encontramos esse CEP.',
-    postalCodeUnknownHint: 'Confira os oito dígitos com o carteiro do bairro ou tente o CEP da rua.',
+      "Este endereço está fora da área de entrega. Toque para ver a saída.",
+    postalCodeUnknown: "Não encontramos esse CEP.",
+    postalCodeUnknownHint:
+      "Confira os oito dígitos com o carteiro do bairro ou tente o CEP da rua.",
     // A tela ficou velha (aba aberta desde ontem, chave trocada no servidor).
     // O app já tentou renovar a sessão sozinho e refazer a cotação; se o
     // cliente está lendo isto, aquilo não bastou. A dica NÃO manda conferir o
     // CEP: o endereço está certo, quem envelheceu foi a página.
-    staleSession: 'Esta página ficou aberta tempo demais.',
+    staleSession: "Esta página ficou aberta tempo demais.",
     staleSessionHint:
-      'Recarregue para atualizar a loja. Sua sacola e seu endereço continuam guardados.',
-    reload: 'Recarregar a loja',
-    quoteFailed: 'Não conseguimos calcular a taxa agora.',
-    quoteFailedHint: 'Confira o CEP e o número, ou tente de novo em alguns segundos.',
-    quoteTooMany: 'Muitas consultas em pouco tempo.',
+      "Recarregue para atualizar a loja. Sua sacola e seu endereço continuam guardados.",
+    reload: "Recarregar a loja",
+    quoteFailed: "Não conseguimos calcular a taxa agora.",
+    quoteFailedHint:
+      "Confira o CEP e o número, ou tente de novo em alguns segundos.",
+    quoteTooMany: "Muitas consultas em pouco tempo.",
     // A janela deste teto é de DEZ minutos. "Aguarde alguns segundos" fazia o
     // cliente obedecer, falhar de novo e desistir achando que o site quebrou.
     // Quando o servidor declara `Retry-After`, é o número dele que vai para a
@@ -297,148 +344,188 @@ export const t = {
     quoteTooManyWait: (espera: string) =>
       `Tente de novo em ${espera}, ou escolha retirar no balcão.`,
     quoteTooManyHint:
-      'Espere um pouco antes de tentar de novo, ou escolha retirar no balcão.',
+      "Espere um pouco antes de tentar de novo, ou escolha retirar no balcão.",
     // Teto AGREGADO da loja, não da pessoa que está na tela. "Confira o CEP e o
     // número" (a dica genérica) mandaria o cliente reler um endereço que está
     // certo; a saída aqui é esperar ou trocar de modalidade.
-    quotaExhausted: 'A loja atingiu o limite de consultas de entrega desta hora.',
+    quotaExhausted:
+      "A loja atingiu o limite de consultas de entrega desta hora.",
     quotaExhaustedHint:
-      'Tente de novo em alguns minutos ou escolha retirar no balcão.',
+      "Tente de novo em alguns minutos ou escolha retirar no balcão.",
 
-    confirm: 'Usar este endereço',
-    confirming: 'Calculando…',
-    back: 'Voltar para a sacola',
+    confirm: "Usar este endereço",
+    confirming: "Calculando…",
+    back: "Voltar para a sacola",
   },
 
   payment: {
-    title: 'Como você vai pagar',
-    cash: 'Dinheiro',
-    card: 'Cartão na entrega',
-    pix: 'Pix na entrega',
+    title: "Como você vai pagar",
+    cash: "Dinheiro",
+    card: "Cartão na entrega",
+    pix: "Pix na entrega",
     // Na retirada o pagamento acontece no balcão: "na entrega" faria o cliente
     // esperar em casa por um entregador que não vai sair.
-    cardPickup: 'Cartão na retirada',
-    pixPickup: 'Pix na retirada',
+    cardPickup: "Cartão na retirada",
+    pixPickup: "Pix na retirada",
     // Pergunta pelo VALOR, não pelo troco: o cliente sabe com quanto vai pagar,
     // a conta é nossa.
-    changeTitle: 'Precisa de troco?',
-    changeNo: 'Levo o valor certo',
-    changeYes: 'Vou pagar com',
-    changeFor: 'Troco para quanto?',
-    changePlaceholder: 'Ex.: 50,00',
+    changeTitle: "Precisa de troco?",
+    changeNo: "Levo o valor certo",
+    changeYes: "Vou pagar com",
+    changeFor: "Troco para quanto?",
+    changePlaceholder: "Ex.: 50,00",
     // Mostrar o troco calculado tira a dúvida antes de o entregador sair.
     changeResult: (troco: string) => `Troco de ${troco}`,
-    changeBelow: 'Esse valor é menor que o total do pedido.',
+    changeBelow: "Esse valor é menor que o total do pedido.",
     changeOverLimit: (teto: string) => `Esta loja leva troco de até ${teto}.`,
-    noteLabel: 'Observação do pagamento',
-    notePlaceholder: 'Ex.: vou pagar com nota de 100',
+    noteLabel: "Observação do pagamento",
+    notePlaceholder: "Ex.: vou pagar com nota de 100",
 
     // Cada forma diz ONDE e QUANDO se paga. Sem isso, "Pix na entrega" parece
     // um checkout online que a loja não tem.
-    cashHint: 'Você paga em dinheiro na entrega.',
-    cardHint: 'A maquininha vai junto com o pedido.',
-    pixHint: 'O Pix é feito na entrega, com o entregador.',
-    atPickup: 'Você paga no balcão, ao retirar.',
+    cashHint: "Você paga em dinheiro na entrega.",
+    cardHint: "A maquininha vai junto com o pedido.",
+    pixHint: "O Pix é feito na entrega, com o entregador.",
+    atPickup: "Você paga no balcão, ao retirar.",
 
     // PAGAR AGORA, dentro do site. Só aparece onde a loja habilitou — e a
     // frase diz que o código sai na próxima tela, para ninguém achar que o
     // pedido já foi cobrado ao tocar no card.
-    pixOnline: 'Pix agora',
-    pixOnlineHint: 'O código sai na confirmação do pedido.',
+    pixOnline: "Pix agora",
+    pixOnlineHint: "O código sai na confirmação do pedido.",
     // Quando a loja EXIGE o pré-pagamento acima de um valor, as outras formas
     // somem. Sem esta frase o cliente que sempre pagou em dinheiro conclui que
     // a página quebrou.
     prepayRequired: (teto: string) =>
       `Acima de ${teto}, esta loja recebe só por Pix na hora do pedido.`,
-    needsChange: 'Precisa de troco?',
-    exactAmount: 'Levo o valor exato',
-    needChange: 'Vou precisar de troco',
+    needsChange: "Precisa de troco?",
+    exactAmount: "Levo o valor exato",
+    needChange: "Vou precisar de troco",
     changeBack: (troco: string) => `Troco de ${troco}.`,
     changeCap: (teto: string) => `Esta loja leva troco de até ${teto}.`,
-    changeInvalid: 'Informe com quanto você vai pagar. Ex.: 50,00',
+    changeInvalid: "Informe com quanto você vai pagar. Ex.: 50,00",
+    changeRequired: "Escolha se precisa de troco.",
     changeTooLow: (total: string) =>
       `Precisa ser pelo menos ${total}, que é o total do pedido.`,
     changeTooHigh: (teto: string) => `Esta loja leva troco de até ${teto}.`,
   },
 
   track: {
-    title: 'Pedido enviado',
+    title: "Pedido enviado",
     // A verdade operacional: o restaurante ainda vai confirmar. Dizer
     // "confirmado" aqui seria mentir sobre o estado.
-    pendingTitle: 'Aguardando a confirmação da loja',
-    pendingBody: 'Assim que a cozinha aceitar, seu pedido entra na fila.',
-    acceptedTitle: 'Pedido aceito',
-    acceptedBody: 'A loja confirmou e vai começar o preparo.',
+    pendingTitle: "Aguardando a confirmação da loja",
+    pendingBody: "Assim que a cozinha aceitar, seu pedido entra na fila.",
+    acceptedTitle: "Pedido aceito",
+    acceptedBody: "A loja confirmou e vai começar o preparo.",
     // A jornada que o ticket público passou a acompanhar. Antes destas frases a
     // tela parava em "aceito" e o cliente ligava para perguntar se já tinha
     // saído — o passo mais ligado para a loja não tinha resposta na tela.
-    preparingTitle: 'Em preparo',
-    preparingBody: 'A cozinha está preparando seu pedido.',
-    readyTitle: 'Pedido pronto',
-    readyBody: 'Saiu da cozinha e vai para a entrega.',
-    readyPickupTitle: 'Pronto para retirar',
-    readyPickupBody: 'Pode buscar no balcão.',
-    dispatchedTitle: 'Saiu para entrega',
-    dispatchedBody: 'O pedido está a caminho do endereço que você informou.',
-    deliveredTitle: 'Pedido entregue',
-    deliveredBody: 'Se algo não chegou como você pediu, fale com o restaurante.',
-    rejectedTitle: 'A loja não pôde aceitar',
-    rejectedBody: 'Nada foi cobrado. Fale com o restaurante para entender.',
+    preparingTitle: "Em preparo",
+    preparingBody: "A cozinha está preparando seu pedido.",
+    readyTitle: "Pedido pronto",
+    readyBody: "Saiu da cozinha e vai para a entrega.",
+    readyPickupTitle: "Pronto para retirar",
+    readyPickupBody: "Pode buscar no balcão.",
+    dispatchedTitle: "Saiu para entrega",
+    dispatchedBody: "O pedido está a caminho do endereço que você informou.",
+    deliveredTitle: "Pedido entregue",
+    deliveredBody:
+      "Se algo não chegou como você pediu, fale com o restaurante.",
+    rejectedTitle: "A loja não pôde aceitar",
+    rejectedBody: "Nada foi cobrado. Fale com o restaurante para entender.",
     // O motivo é escrito pelo restaurante PARA o cliente. Sem ele, "não pôde
     // aceitar" manda a pessoa esperar comida que ninguém vai fazer.
-    rejectReasonLabel: 'O que a loja informou',
+    rejectReasonLabel: "O que a loja informou",
     // Cancelado depois do aceite. Nada de "nada foi cobrado" aqui: no
     // cancelamento pós-aceite o dinheiro pode já ter mudado de lugar, e a tela
     // não afirma o que não sabe.
-    cancelledTitle: 'O pedido foi cancelado',
-    cancelledBody: 'Fale com o restaurante para entender e resolver.',
-    expiredTitle: 'O pedido expirou sem resposta',
-    expiredBody: 'Nada foi cobrado. Se ainda quiser, faça um novo pedido.',
+    cancelledTitle: "O pedido foi cancelado",
+    cancelledBody: "Fale com o restaurante para entender e resolver.",
+    expiredTitle: "O pedido expirou sem resposta",
+    expiredBody: "Nada foi cobrado. Se ainda quiser, faça um novo pedido.",
     // Reabrir o link busca o pedido no servidor: existe um instante entre
     // abrir a página e a resposta chegar, e ele precisa dizer o que está
     // acontecendo em vez de piscar uma confirmação vazia.
-    loadingTitle: 'Carregando seu pedido',
-    loadingBody: 'Buscando a situação mais recente com a loja.',
+    loadingTitle: "Carregando seu pedido",
+    loadingBody: "Buscando a situação mais recente com a loja.",
 
     // PAGAMENTO POR PIX, dentro do site. Cada frase termina numa ação: pagar,
     // esperar ou combinar com a loja.
-    payTitle: 'Pagamento por Pix',
+    payTitle: "Pagamento por Pix",
     payHowTo:
-      'Abra o app do banco, escolha Pix copia e cola e cole o código abaixo.',
-    payCopy: 'Copiar código Pix',
-    payCopied: 'Código copiado',
-    payQrAlt: 'QR Code do Pix deste pedido',
+      "Abra o app do banco, escolha Pix copia e cola e cole o código abaixo.",
+    payCopy: "Copiar código Pix",
+    payCopied: "Código copiado",
+    payCopyFailed:
+      "Não foi possível copiar. Selecione o código acima e copie manualmente.",
+    payQrAlt: "QR Code do Pix deste pedido",
     payExpiresIn: (tempo: string) => `O código vale por mais ${tempo}.`,
-    payPaid: 'Pagamento confirmado. A loja já foi avisada.',
+    payPaid: "Pagamento confirmado. A loja já foi avisada.",
     payExpired:
-      'O código venceu. Fale com o restaurante para combinar o pagamento.',
-    payRefunded:
-      'O pagamento está sendo devolvido pelo mesmo Pix. Pode levar alguns minutos.',
+      "O código venceu. Fale com o restaurante para combinar o pagamento.",
+    payRefunded: "O pagamento foi devolvido pelo mesmo Pix.",
     // 202 sem cobrança: o provedor caiu e o pedido entrou assim mesmo. Não é
     // erro — o pedido existe, só o código não saiu.
     payUnavailable:
-      'Não foi possível gerar o código agora. Seu pedido entrou e o pagamento pode ser combinado na entrega.',
+      "Não foi possível gerar o código agora. Seu pedido entrou e o pagamento pode ser combinado diretamente com o restaurante.",
     // Reabriu o link: o código existe, mas nasceu na tela do envio e não é
     // guardado no aparelho. Dizer "não foi possível gerar" aqui seria mentir
     // sobre uma cobrança que está de pé.
     payPendingNoCode:
-      'Pagamento ainda não confirmado. Se você já pagou, o estado muda aqui em alguns instantes.',
-    saveLink: 'Guarde este link para acompanhar.',
-    newOrder: 'Fazer outro pedido',
-    copyLink: 'Copiar link do pedido',
-    linkCopied: 'Link copiado',
+      "Pagamento ainda não confirmado. Se você já pagou, o estado muda aqui em alguns instantes.",
+    saveLink: "Guarde este link para acompanhar.",
+
+    // CANCELAR O PEDIDO — só existe enquanto a loja não decidiu. Duas etapas
+    // de propósito: um toque acidental não pode desfazer um jantar.
+    cancelAction: "Cancelar pedido",
+    cancelConfirmTitle: "Cancelar este pedido?",
+    cancelConfirmBody:
+      "A loja ainda não confirmou. Cancelando agora, o pedido não será preparado.",
+    // Só aparece quando o pedido nasceu com cobrança Pix: quem já pagou
+    // precisa saber que o dinheiro volta ANTES de decidir.
+    cancelRefundNote:
+      "Se você já pagou por Pix, o valor volta pelo mesmo Pix.",
+    cancelConfirm: "Cancelar o pedido",
+    cancelKeep: "Manter o pedido",
+    cancelling: "Cancelando…",
+    // 409: o aceite venceu a corrida. A frase não pede novo clique — a partir
+    // daqui só a loja resolve, e a tela mostra o caminho até ela.
+    cancelConflict:
+      "A loja já aceitou este pedido e a comida está sendo preparada. Para cancelar agora, fale com o restaurante.",
+    cancelFailed: "Não foi possível cancelar agora. Tente de novo.",
+    // Desfecho ruim com cobrança ainda pendente: o código continua colável no
+    // app do banco, e a tela precisa dizer para NÃO pagar.
+    payVoidPending:
+      "Não pague este código. Se você já pagou, o valor volta pelo mesmo Pix.",
+
+    newOrder: "Fazer outro pedido",
+    resolveBeforeNew:
+      "Estamos confirmando este envio. Aguarde a verificação antes de fazer outro pedido.",
+    copyLink: "Copiar link do pedido",
+    linkCopied: "Link copiado",
+    copyFailed:
+      "Não foi possível copiar o link. Use a barra de endereço do navegador.",
+    shareLink: "Compartilhar pedido",
+    shareTitle: "Acompanhar pedido",
+    shareFailed:
+      "Não foi possível abrir o compartilhamento. Copie o link do pedido.",
+    pixFiveMinutes: "O código Pix vence em cinco minutos.",
+    pixOneMinute: "O código Pix vence em um minuto.",
+    pixExpiredAnnouncement: "O código Pix venceu.",
+    statusChanged: (status: string) => `Situação atualizada: ${status}.`,
 
     // Fatos que o cliente confere depois, sem precisar chamar a loja.
     // Onde retirar. A tela dizia "Retirada no balcão" sem NUNCA dizer qual
     // balcão: o cliente terminava o pedido e ia procurar o restaurante no
     // Google, com o nome que ele leu no topo.
-    factWhere: 'Onde retirar',
-    factStore: 'Restaurante',
-    factHow: 'Como receber',
-    factWhen: 'Previsão',
-    factPayment: 'Pagamento',
-    factTotal: 'Total',
-    factPlacedAt: 'Pedido feito',
+    factWhere: "Onde retirar",
+    factStore: "Restaurante",
+    factHow: "Como receber",
+    factWhen: "Previsão",
+    factPayment: "Pagamento",
+    factTotal: "Total",
+    factPlacedAt: "Pedido feito",
     // A janela PROMETIDA, com hora de relógio. A faixa "20 a 40 min" sozinha
     // recomeçava toda vez que o cliente abria a tela: uma hora depois ela ainda
     // prometia os mesmos 40 minutos.
@@ -447,31 +534,32 @@ export const t = {
     // A trilha da jornada. Cada degrau é uma coisa que ACONTECE com a comida —
     // a palavra do quarto muda com a modalidade, porque "pronto" não faz
     // ninguém sair de casa e "pronto para retirar" faz.
-    timelineLabel: 'Situação do pedido',
-    trailSent: 'Pedido enviado',
-    trailAccepted: 'Confirmado pela loja',
-    trailPreparing: 'Em preparo',
-    trailReady: 'Pronto',
-    trailReadyPickup: 'Pronto para retirar',
-    trailDispatched: 'Saiu para entrega',
-    trailDelivered: 'Entregue',
-    trailPickedUp: 'Retirado',
+    timelineLabel: "Situação do pedido",
+    trailSent: "Pedido enviado",
+    trailAccepted: "Confirmado pela loja",
+    trailPreparing: "Em preparo",
+    trailReady: "Pronto",
+    trailReadyPickup: "Pronto para retirar",
+    trailDispatched: "Saiu para entrega",
+    trailDelivered: "Entregue",
+    trailPickedUp: "Retirado",
     // Quem reabriu o link não diz à tela se era entrega ou retirada, e a
     // resposta do servidor também não. O último degrau precisa de uma palavra
     // que seja verdade nos dois casos.
-    trailConcluded: 'Pedido concluído',
-    stepNow: 'agora',
+    trailConcluded: "Pedido concluído",
+    stepNow: "agora",
     updatedAt: (hora: string) => `Atualizado às ${hora}`,
     // O acompanhamento engolia toda falha e continuava perguntando de 15 em 15
     // segundos para sempre: token inválido e "a loja está demorando" ficavam
     // indistinguíveis, e a tela afirmava estar atualizada quando não estava.
-    staleTitle: 'Não conseguimos atualizar o pedido.',
+    staleTitle: "Não conseguimos atualizar o pedido.",
     staleHint:
-      'O último estado mostrado acima continua valendo. Toque para tentar de novo.',
-    staleRetry: 'Atualizar agora',
-    goneTitle: 'Este link de acompanhamento não responde mais.',
+      "O último estado mostrado acima continua valendo. Toque para tentar de novo.",
+    staleRetry: "Atualizar agora",
+    waitingFreshness: "Conferindo a atualização com a loja…",
+    goneTitle: "Este link de acompanhamento não responde mais.",
     goneHint:
-      'Pode ter expirado. Se o pedido já foi enviado, fale com o restaurante antes de pedir de novo.',
+      "Pode ter expirado. Se o pedido já foi enviado, fale com o restaurante antes de pedir de novo.",
     // Offline diz qual foi o ÚLTIMO estado conhecido, em vez de girar para
     // sempre fingindo que ainda está buscando.
     offline: (estado: string) =>
@@ -480,36 +568,45 @@ export const t = {
 
   errors: {
     // Cada erro diz o que aconteceu E o que fazer. Nenhum culpa o cliente.
-    storeClosed: 'A loja fechou agora há pouco.',
-    storeClosedHint: 'Seu pedido não foi enviado. Volte no próximo horário.',
-    itemGone: 'Um item da sacola acabou.',
-    itemGoneHint: 'Revise a sacola para continuar.',
-    tooLarge: 'O pedido passou do limite aceito pelo link.',
-    tooLargeHint: 'Para pedidos grandes, ligue para a loja.',
+    storeClosed: "A loja fechou agora há pouco.",
+    storeClosedHint: "Seu pedido não foi enviado. Volte no próximo horário.",
+    itemGone: "Um item da sacola acabou.",
+    itemGoneHint: "Revise a sacola para continuar.",
+    tooLarge: "O pedido passou do limite aceito pelo link.",
+    tooLargeHint: "Para pedidos grandes, ligue para a loja.",
     // A cotação envelhece: taxa e distância congeladas há muito tempo não valem
     // mais. Recalcular é um toque, e o cliente precisa saber ONDE tocar.
-    quoteStale: 'A taxa desta entrega precisa ser calculada de novo.',
-    quoteStaleHint: 'Toque em trocar endereço e confirme o ponto outra vez.',
-    phone: 'Confira o telefone: use DDD e número.',
-    name: 'Escreva um nome para a loja te chamar.',
-    network: 'Não conseguimos falar com a loja.',
-    networkHint: 'Confira sua conexão e tente de novo.',
+    quoteStale: "A taxa desta entrega precisa ser calculada de novo.",
+    quoteStaleHint: "Toque em trocar endereço e confirme o ponto outra vez.",
+    phone: "Confira o telefone: use DDD e número.",
+    name: "Escreva um nome para a loja te chamar.",
+    network: "Não conseguimos falar com a loja.",
+    networkHint: "Confira sua conexão e tente de novo.",
     // Falha de REDE no envio: não afirmamos que o pedido não foi feito. O
     // servidor pode ter recebido, e a chave idempotente cobre o reenvio —
     // dizer "não enviado" faria o cliente ligar por um pedido já na cozinha.
-    sendUnknown: 'Não conseguimos confirmar o envio.',
+    sendUnknown: "Não conseguimos confirmar o envio.",
     sendUnknownHint:
-      'O pedido pode ter chegado. Toque em enviar de novo: se já tiver chegado, ele não será duplicado.',
+      "O pedido pode ter chegado. Verifique com a mesma chave; não edite nem envie outro pedido enquanto isso.",
+    storeUnavailable:
+      "Ainda não conseguimos confirmar se a loja está aceitando pedidos.",
+    emptyOrder: "Escolha pelo menos um item antes de enviar.",
+    minimumOrder: "O pedido ainda não atingiu o valor mínimo da loja.",
+    maximumOrder: "O pedido passou do limite aceito por este link.",
+    fulfillmentUnavailable: "Esta modalidade não está disponível nesta loja.",
+    paymentUnavailable: "Esta forma de pagamento não está disponível agora.",
+    storageRequired:
+      "Não foi possível guardar este envio com segurança neste aparelho. Libere o armazenamento do site e tente novamente.",
     // Sucesso opaco com total ZERADO. O servidor responde assim de propósito
     // contra robô e não muda; a defesa é toda do lado do cliente. Ao contrário
     // da falha de rede, aqui sabemos que nada nasceu — por isso a frase pode
     // mandar reenviar sem ressalva.
-    notPlaced: 'O pedido não foi registrado.',
+    notPlaced: "O pedido não foi registrado.",
     notPlacedHint:
-      'Nada chegou à cozinha. Toque em enviar de novo — sua sacola está intacta.',
-    notFound: 'Este link não existe mais.',
-    notFoundHint: 'Peça o endereço atualizado ao restaurante.',
-    retry: 'Tentar de novo',
+      "Nada chegou à cozinha. Toque em enviar de novo — sua sacola está intacta.",
+    notFound: "Este link não existe mais.",
+    notFoundHint: "Peça o endereço atualizado ao restaurante.",
+    retry: "Tentar de novo",
   },
 
   // Falar com a loja. Quatro frases mandavam o cliente "falar com o
@@ -517,20 +614,12 @@ export const t = {
   // que o pedido já não pode andar sozinho. Só aparece quando a filial
   // publicou um telefone; sem ele, a frase antiga continua valendo.
   contact: {
-    call: 'Falar com a loja',
+    call: "Falar com a loja",
     callNamed: (loja: string) => `Ligar para ${loja}`,
   },
 
   a11y: {
-    loading: 'Carregando',
-    cartCount: (n: number) => `${n} ${n === 1 ? 'item' : 'itens'} na sacola`,
+    loading: "Carregando",
+    cartCount: (n: number) => `${n} ${n === 1 ? "item" : "itens"} na sacola`,
   },
 } as const;
-
-/** Centavos para moeda. Uma função só, porque o app inteiro fala em centavos. */
-export function money(cents: number, currency = 'BRL') {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency,
-  }).format(cents / 100);
-}

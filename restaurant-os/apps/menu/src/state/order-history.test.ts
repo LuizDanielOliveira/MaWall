@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { MenuItem } from '../api.ts';
 import {
+  HISTORY_TTL_MS,
   forgetOrders,
   readOrders,
   rebuildCart,
@@ -70,29 +72,59 @@ function pedido(patch: Partial<PastOrder> = {}): PastOrder {
 }
 
 function cardapio(
-  options: { disponivel?: boolean; baconDisponivel?: boolean } = {},
-) {
+  options: {
+    disponivel?: boolean;
+    baconDisponivel?: boolean;
+    /** Simula o grupo obrigatorio que a loja criou DEPOIS do pedido guardado. */
+    pontoObrigatorio?: boolean;
+  } = {},
+): Map<string, MenuItem> {
+  const modifierGroups: MenuItem['modifierGroups'] = [
+    {
+      id: 'extras',
+      name: 'Extras',
+      description: null,
+      minSelected: 0,
+      maxSelected: 0,
+      required: false,
+      rule: 'Escolha a vontade',
+      options: [
+        {
+          id: 'bacon',
+          name: 'Bacon',
+          priceCents: 400,
+          available: options.baconDisponivel !== false,
+        },
+      ],
+    },
+  ];
+  if (options.pontoObrigatorio) {
+    modifierGroups.push({
+      id: 'ponto',
+      name: 'Ponto da carne',
+      description: null,
+      minSelected: 1,
+      maxSelected: 1,
+      required: true,
+      rule: 'Escolha 1 opcao',
+      options: [
+        { id: 'bem', name: 'Bem passado', priceCents: 0, available: true },
+      ],
+    });
+  }
   return new Map([
     [
       'burger',
       {
         id: 'burger',
         name: 'Hamburguer Artesanal',
+        description: null,
+        imageUrl: null,
         // O preco SUBIU desde o pedido guardado. E o numero que precisa
         // aparecer na sacola.
         priceCents: 3_200,
         available: options.disponivel !== false,
-        modifierGroups: [
-          {
-            options: [
-              {
-                id: 'bacon',
-                priceCents: 400,
-                available: options.baconDisponivel !== false,
-              },
-            ],
-          },
-        ],
+        modifierGroups,
       },
     ],
   ]);
@@ -198,9 +230,10 @@ test('esquecer apaga a lista inteira', () => {
 });
 
 test('pedir de novo usa o preco de HOJE, nunca o guardado', () => {
-  const { lines, missing } = rebuildCart(pedido(), cardapio());
+  const { lines, missing, review } = rebuildCart(pedido(), cardapio());
 
   assert.deepEqual(missing, []);
+  assert.deepEqual(review, []);
   assert.equal(lines.length, 1);
   // R$ 32,00 do produto + R$ 4,00 do bacon = R$ 36,00. O pedido guardado dizia
   // R$ 90,00 no total; nada disso volta.
@@ -211,30 +244,55 @@ test('pedir de novo usa o preco de HOJE, nunca o guardado', () => {
 });
 
 test('item que saiu do cardapio nao volta, e a tela sabe o nome dele', () => {
-  const { lines, missing } = rebuildCart(
+  const { lines, missing, review } = rebuildCart(
     pedido(),
     cardapio({ disponivel: false }),
   );
   assert.deepEqual(lines, []);
+  assert.deepEqual(review, []);
   // Sumir em silencio e como o cliente confere o total, acha estranho, e nao
   // tem como descobrir o que mudou.
   assert.deepEqual(missing, ['Hamburguer']);
 });
 
-test('complemento aposentado sai, mas a linha continua de pe', () => {
-  const { lines, missing } = rebuildCart(
+test('complemento aposentado poe a linha em REVISAO, nao mudada na sacola', () => {
+  const { lines, missing, review } = rebuildCart(
     pedido(),
     cardapio({ baconDisponivel: false }),
   );
   assert.deepEqual(missing, []);
-  assert.deepEqual(lines[0].modifiers, []);
-  // Sem o bacon: so o preco do produto. Recusar a linha inteira por causa de
-  // uma opcao aposentada seria perder a venda.
-  assert.equal(lines[0].priceCents, 3_200);
+  // A linha NAO entra sozinha: entrar sem o bacon seria vender um lanche
+  // diferente do que o cliente acha que somou — o comportamento antigo
+  // descartava a opcao em silencio e seguia com a linha de pe.
+  assert.deepEqual(lines, []);
+  // O rascunho leva o que SOBREVIVEU, para o configurador abrir preenchido e
+  // o cliente confirmar o resto.
+  assert.deepEqual(review, [
+    {
+      productId: 'burger',
+      name: 'Hamburguer Artesanal',
+      quantity: 2,
+      note: 'sem cebola',
+      modifiers: [],
+    },
+  ]);
+});
+
+test('grupo que virou obrigatorio exige confirmacao, preservando o que vale', () => {
+  const { lines, missing, review } = rebuildCart(
+    pedido(),
+    cardapio({ pontoObrigatorio: true }),
+  );
+  assert.deepEqual(lines, []);
+  assert.deepEqual(missing, []);
+  assert.equal(review.length, 1);
+  // O bacon continua no rascunho: a unica coisa que falta e o ponto da carne,
+  // e e exatamente isso que o configurador vai pedir.
+  assert.deepEqual(review[0].modifiers, [{ modifierId: 'bacon', quantity: 1 }]);
 });
 
 test('produto que nunca existiu neste cardapio nao vira linha', () => {
-  const { lines, missing } = rebuildCart(
+  const { lines, missing, review } = rebuildCart(
     pedido({
       lines: [
         {
@@ -249,5 +307,74 @@ test('produto que nunca existiu neste cardapio nao vira linha', () => {
     cardapio(),
   );
   assert.deepEqual(lines, []);
+  assert.deepEqual(review, []);
   assert.deepEqual(missing, ['Pizza']);
+});
+
+/*
+ * O TTL DO ENVELOPE (§29.8): noventa dias contados da ultima escrita, expirado
+ * NA LEITURA. O historico carrega tokens de acompanhamento — um aparelho
+ * vendido ou emprestado nao pode entregar os comprovantes de um ano atras.
+ */
+
+test('o historico dentro do prazo volta, e o vencido volta vazio — na leitura', () => {
+  const agora = 1_754_000_000_000;
+  const store = fakeStore();
+  rememberOrder(pedido(), store, agora);
+
+  const envelope = JSON.parse(String(store.dump()));
+  assert.equal(envelope.savedAt, agora);
+  assert.equal(envelope.expiresAt, agora + HISTORY_TTL_MS);
+  assert.equal(HISTORY_TTL_MS, 90 * 24 * 60 * 60 * 1000);
+
+  assert.equal(
+    readOrders('cantina', store, agora + HISTORY_TTL_MS - 1).length,
+    1,
+  );
+  assert.deepEqual(readOrders('cantina', store, agora + HISTORY_TTL_MS), []);
+});
+
+test('cada pedido novo renova o carimbo dos noventa dias', () => {
+  const agora = 1_754_000_000_000;
+  const store = fakeStore();
+  rememberOrder(pedido({ token: 'a', placedAt: 1 }), store, agora);
+  const depois = agora + 80 * 24 * 60 * 60 * 1000;
+  rememberOrder(pedido({ token: 'b', placedAt: 2 }), store, depois);
+
+  // O pedido antigo sobrevive alem do prazo ORIGINAL dele: o carimbo e do
+  // envelope, e quem continua pedindo o renova sem perceber.
+  assert.equal(
+    readOrders('cantina', store, agora + HISTORY_TTL_MS + 1).length,
+    2,
+  );
+  assert.deepEqual(readOrders('cantina', store, depois + HISTORY_TTL_MS), []);
+});
+
+test('o formato antigo (array cru) e aceito, e a proxima escrita envelopa', () => {
+  // Tratar o array antigo como lixo apagaria acompanhamentos de pedidos ainda
+  // na cozinha no dia do deploy.
+  const legado = fakeStore(JSON.stringify([pedido({ token: 'legado' })]));
+  assert.equal(readOrders('cantina', legado).length, 1);
+
+  const agora = 1_754_000_000_000;
+  rememberOrder(pedido({ token: 'novo', placedAt: 2 }), legado, agora);
+  const envelope = JSON.parse(String(legado.dump()));
+  assert.equal(envelope.orders.length, 2);
+  assert.equal(envelope.expiresAt, agora + HISTORY_TTL_MS);
+});
+
+test('envelope sem carimbo legivel e tratado como vazio', () => {
+  assert.deepEqual(
+    readOrders(undefined, fakeStore(JSON.stringify({ orders: [pedido()] }))),
+    [],
+  );
+  assert.deepEqual(
+    readOrders(
+      undefined,
+      fakeStore(
+        JSON.stringify({ orders: [pedido()], savedAt: 1, expiresAt: 'nunca' }),
+      ),
+    ),
+    [],
+  );
 });

@@ -11,22 +11,27 @@ import { OrderPanel } from '../components/OrderPanel';
 import {
   CashChangeField,
   PaymentSelector,
-  validateChange,
 } from '../components/PaymentSelector';
-import { isValidPhone, maskPhone, parseMoneyToCents } from '../format';
+import { submitBlock, validateChange } from '../state/checkout-rules';
+import {
+  MAX_MONEY_INPUT_CENTS,
+  MAX_PUBLIC_ORDER_CENTS,
+  brazilPhoneDigits,
+  isValidPhone,
+  maskPhone,
+  parseMoney,
+} from '../format';
 import type { AddressForm } from './AddressStep';
 import { FulfillmentPicker } from './FulfillmentPicker';
 import type { useCart } from '../state/cart';
-import {
-  hasStoredCustomer,
-  readCustomer,
-  writeCustomer,
-} from '../state/customer';
+import type { CustomerMemory } from '../state/customer';
 import { StoreContact } from '../components/StoreContact';
 import { checkoutTotals, serverUnderstandsCoupons } from '../state/coupon';
 import { maximumOrderState, minimumOrderState } from '../state/menu-view';
 import { coerceIntent, onlinePixPolicy } from '../state/online-payment';
-import { money, t } from '../strings';
+import type { StoreAvailability } from '../state/store-availability';
+import { money } from '../format';
+import { t } from '../strings';
 
 type Cart = ReturnType<typeof useCart>;
 
@@ -49,7 +54,7 @@ type Cart = ReturnType<typeof useCart>;
 export function CheckoutScreen({
   store,
   cart,
-  open,
+  availability,
   fulfillment,
   onFulfillmentChange,
   deliveryForm,
@@ -61,11 +66,17 @@ export function CheckoutScreen({
   onEditLine,
   onRemoveLine,
   onForget,
+  customer,
+  rememberCustomer,
+  onCustomerChange,
+  onRememberCustomer,
+  transactionState,
+  onRecover,
   onSubmit,
 }: {
   store: Store | null;
   cart: Cart;
-  open: boolean;
+  availability: StoreAvailability;
   fulfillment: Fulfillment;
   onFulfillmentChange: (next: Fulfillment) => void;
   deliveryForm: AddressForm | null;
@@ -88,6 +99,12 @@ export function CheckoutScreen({
   onRemoveLine: (index: number) => void;
   /** Apaga o que este aparelho lembra, incluindo o endereço que mora no App. */
   onForget: () => void;
+  customer: Pick<CustomerMemory, 'name' | 'phone'>;
+  rememberCustomer: boolean;
+  onCustomerChange: (customer: { name: string; phone: string }) => void;
+  onRememberCustomer: (remember: boolean) => void;
+  transactionState: 'idle' | 'sending' | 'unknown' | 'recovering';
+  onRecover: () => Promise<void>;
   onSubmit: (form: {
     name: string;
     phone: string;
@@ -110,10 +127,9 @@ export function CheckoutScreen({
    * telefone e nome em todo pedido. Nada disto viaja para o servidor por causa
    * daqui: o envio manda os mesmos campos de sempre, na mesma hora.
    */
-  const remembered = useRef(readCustomer());
-  const [name, setName] = useState(remembered.current.name);
+  const [name, setName] = useState(customer.name);
   const [phone, setPhone] = useState(() =>
-    remembered.current.phone ? maskPhone(remembered.current.phone) : '',
+    customer.phone ? maskPhone(customer.phone) : '',
   );
   const [forgotten, setForgotten] = useState(false);
   const [note, setNote] = useState('');
@@ -153,8 +169,7 @@ export function CheckoutScreen({
   const nameRef = useRef<HTMLInputElement | null>(null);
   const errorRef = useRef<HTMLParagraphElement | null>(null);
 
-  const currency = store?.currency ?? 'BRL';
-  const digits = phone.replace(/\D/g, '');
+  const digits = brazilPhoneDigits(phone);
   const phoneValid = isValidPhone(phone);
   const nameValid = name.trim().length >= 2;
 
@@ -175,9 +190,10 @@ export function CheckoutScreen({
   const totals = checkoutTotals({
     subtotalCents: cart.subtotalCents,
     feeCents,
-    quote: delivering ? deliveryQuote : null,
+    quote: deliveryQuote,
   });
   const totalCents = totals.totalCents;
+  const formattedTotal = store ? money(totalCents, store) : '';
   // Entrega sem cotacao nao pode virar pedido: o servidor grava taxa e distancia
   // a partir do token, e sem token o ticket sairia sem endereco.
   const addressReady = !delivering || deliveryQuote !== null;
@@ -191,6 +207,22 @@ export function CheckoutScreen({
     store?.maxOrderCents,
     store?.maxItems,
   );
+  const publicTotalOverCents = Math.max(
+    0,
+    totalCents - MAX_PUBLIC_ORDER_CENTS,
+  );
+  const maximumTotalOverCents = Math.max(
+    publicTotalOverCents,
+    maximum.reason === 'total' ? maximum.overCents : 0,
+  );
+  const maximumBlocked = maximum.blocked || publicTotalOverCents > 0;
+  const maximumReason = maximumTotalOverCents > 0 ? 'total' : maximum.reason;
+  const minimum = minimumOrderState(
+    cart.subtotalCents,
+    store?.minOrderCents ?? 0,
+  );
+  const open = availability === 'open';
+  const locked = transactionState !== 'idle';
 
   /*
    * A POLITICA DE PRE-PAGAMENTO DA LOJA, recalculada a cada centavo.
@@ -207,13 +239,14 @@ export function CheckoutScreen({
   }, [effectiveIntent, intent]);
 
   const isCash = effectiveIntent === 'CASH_ON_DELIVERY';
-  const changeError = isCash
+  const changeError = isCash && store
     ? validateChange({
         needsChange,
         tendered,
         totalCents,
-        maxChangeCents: store?.maxChangeCents ?? 10_000,
-        currency,
+        maxChangeCents: store.maxChangeCents,
+        currency: store.currency,
+        locale: store.locale,
       })
     : null;
 
@@ -239,26 +272,52 @@ export function CheckoutScreen({
   // qualquer momento (o cliente toca em "Informar endereco" no meio do nome), e
   // e exatamente essa troca que zerava os campos.
   useEffect(() => {
-    writeCustomer({ name: name.trim(), phone: digits });
-  }, [name, digits]);
+    onCustomerChange({ name, phone: digits });
+  }, [name, digits, onCustomerChange]);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (sending) return;
+    if (sending || locked) return;
 
     // Foco no PRIMEIRO campo invalido, na ordem da tela. Um toast dizendo
     // "confira os dados" obriga o cliente a caçar qual deles.
     setTouched({ phone: true, name: true });
-    if (!phoneValid) {
-      phoneRef.current?.focus();
-      return setError({ title: t.errors.phone });
+    // O handler repete TODAS as travas do botao — em `submitBlock`, que e puro
+    // e provado por comando. Enter e submit programatico nao podem atravessar
+    // uma loja desconhecida/fechada nem uma sacola fora dos limites apenas
+    // porque o atributo `disabled` foi contornado.
+    const blocked = submitBlock({
+      availability,
+      hasStore: Boolean(store),
+      itemCount: cart.count,
+      minimumReached: minimum.reached,
+      maximumBlocked,
+      fulfillment,
+      storeFulfillment: store?.fulfillment ?? null,
+      addressReady,
+      phoneValid,
+      nameValid,
+      changeError,
+    });
+    if (blocked) {
+      if (blocked.focus === 'phone') phoneRef.current?.focus();
+      if (blocked.focus === 'name') nameRef.current?.focus();
+      return setError({ title: blocked.title });
     }
-    if (!nameValid) {
-      nameRef.current?.focus();
-      return setError({ title: t.errors.name });
-    }
-    if (changeError) {
-      return setError({ title: changeError });
+    if (!store) return;
+
+    const parsedTendered =
+      isCash && needsChange
+        ? parseMoney(tendered, store, {
+            minCents: 0,
+            maxCents: MAX_MONEY_INPUT_CENTS,
+            allowNegative: false,
+          })
+        : null;
+    // Defesa do handler: `changeError` já bloqueia isto, mas o valor enviado
+    // nunca depende apenas da apresentação ter mostrado o erro.
+    if (parsedTendered && !parsedTendered.ok) {
+      return setError({ title: t.payment.changeInvalid });
     }
 
     setSending(true);
@@ -277,7 +336,7 @@ export function CheckoutScreen({
           // O troco so viaja quando o cliente pediu troco. Mandar o total como
           // "pago com" faria o entregador sair com dinheiro trocado a toa.
           tenderedCents:
-            isCash && needsChange ? parseMoneyToCents(tendered) : null,
+            parsedTendered?.ok ? parsedTendered.cents : null,
           note: '',
         },
       });
@@ -316,6 +375,16 @@ export function CheckoutScreen({
     }
   }
 
+  if (!store) {
+    return (
+      <div className="shop-layout" aria-busy="true">
+        <span className="shop-sr" role="status">
+          {t.a11y.loading}
+        </span>
+      </div>
+    );
+  }
+
   /*
    * O resumo deixou de ser SOMENTE LEITURA.
    *
@@ -337,10 +406,11 @@ export function CheckoutScreen({
       ) : null}
       <OrderPanel
         lines={cart.lines}
-        currency={currency}
+        currency={store.currency}
+        locale={store.locale}
         subtotalCents={cart.subtotalCents}
-        minimum={minimumOrderState(cart.subtotalCents, store?.minOrderCents ?? 0)}
-        disabled={sending || !open}
+        minimum={minimum}
+        disabled={sending || locked || !open}
         onEdit={onEditLine}
         onRemove={onRemoveLine}
         onStepQuantity={cart.stepQuantity}
@@ -351,7 +421,7 @@ export function CheckoutScreen({
       <div className="shop-co__totals">
         <div className="shop-co__row">
           <span>{t.cart.subtotal}</span>
-          <strong>{money(cart.subtotalCents, currency)}</strong>
+          <strong>{money(cart.subtotalCents, store)}</strong>
         </div>
         {/* A linha de taxa existe MESMO sendo zero: a ausência dela faz o
             cliente desconfiar que aparecerá uma cobrança depois. */}
@@ -360,7 +430,7 @@ export function CheckoutScreen({
           <strong>
             {delivering && !deliveryQuote
               ? t.cart.deliveryFeePending
-              : money(feeCents, currency)}
+              : money(feeCents, store)}
           </strong>
         </div>
         {/* O desconto tem LINHA PRÓPRIA, com sinal. Um total menor sem linha
@@ -379,24 +449,34 @@ export function CheckoutScreen({
                       : ''
                   }`}
             </span>
-            <strong>-{money(totals.discountCents, currency)}</strong>
+            <strong>-{money(totals.discountCents, store)}</strong>
           </div>
         ) : null}
         <div className="shop-co__row is-total">
           <span>{t.cart.total}</span>
-          <strong>{money(totalCents, currency)}</strong>
+          <output aria-live="polite" aria-atomic="true">
+            {formattedTotal}
+          </output>
         </div>
       </div>
     </div>
   );
 
   return (
-    <form className="shop-co" onSubmit={handleSubmit} noValidate>
+    <form
+      id="conteudo-principal"
+      role="main"
+      aria-labelledby="checkout-title"
+      className="shop-co"
+      onSubmit={handleSubmit}
+      noValidate
+    >
       <header className="shop-co__head">
         <button
           type="button"
           className="shop-co__back"
           onClick={onBack}
+          disabled={locked}
           aria-label={t.checkout.back}
         >
           <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -404,7 +484,7 @@ export function CheckoutScreen({
           </svg>
         </button>
         <div>
-          <h1 data-step-title="checkout" tabIndex={-1}>
+          <h1 id="checkout-title" data-step-title="checkout" tabIndex={-1}>
             {t.checkout.pageTitle}
           </h1>
           <p>
@@ -426,7 +506,7 @@ export function CheckoutScreen({
               aria-expanded={summaryOpen}
             >
               <span>{t.checkout.reviewOrder(cart.count)}</span>
-              <strong>{money(totalCents, currency)}</strong>
+              <strong>{formattedTotal}</strong>
               <svg
                 viewBox="0 0 20 20"
                 aria-hidden="true"
@@ -441,6 +521,7 @@ export function CheckoutScreen({
           <FulfillmentPicker
             value={fulfillment}
             available={store?.fulfillment ?? null}
+            disabled={locked}
             onChange={onFulfillmentChange}
           />
 
@@ -468,6 +549,7 @@ export function CheckoutScreen({
                 className="shop-btn shop-btn--ghost"
                 style={{ marginTop: '0.75rem' }}
                 onClick={onEditAddress}
+                disabled={locked}
               >
                 {deliveryQuote
                   ? t.fulfillment.changeAddress
@@ -488,11 +570,12 @@ export function CheckoutScreen({
             que ele viu no Instagram é mentira da loja. No dia em que a rota
             passar a repassar, ele acende sozinho.
 
-            Hoje isso restringe o cupom à ENTREGA: é a modalidade em que esta
-            tela já tem uma cotação nas mãos. A retirada entra quando a rota
-            aceitar cotar sem endereço (`fulfillment: 'PICKUP'`).
+            A capacidade vale para a cotação da modalidade atual. Retirada e
+            entrega mantêm tokens separados; taxa zero ou endereço vazio nunca
+            são usados para inferir suporte.
           */}
-          {delivering && serverUnderstandsCoupons(deliveryQuote) ? (
+          {store.capabilities.coupon &&
+          serverUnderstandsCoupons(deliveryQuote) ? (
             <section className="shop-co__block">
               <h2 className="shop-co__blocktitle">{t.coupon.title}</h2>
               {deliveryQuote?.coupon?.applied && couponCode ? (
@@ -500,11 +583,17 @@ export function CheckoutScreen({
                   <span>{t.coupon.applied(deliveryQuote.coupon.code ?? couponCode)}</span>
                   <button
                     type="button"
-                    disabled={couponBusy || sending}
-                    onClick={() => {
-                      setCouponDraft('');
+                    disabled={couponBusy || sending || locked}
+                    onClick={async () => {
+                      setCouponBusy(true);
                       setCouponRefused(false);
-                      void onApplyCoupon('');
+                      try {
+                        const ok = await onApplyCoupon('');
+                        if (ok) setCouponDraft('');
+                        setCouponRefused(!ok);
+                      } finally {
+                        setCouponBusy(false);
+                      }
                     }}
                   >
                     {t.coupon.remove}
@@ -523,6 +612,7 @@ export function CheckoutScreen({
                       autoComplete="off"
                       spellCheck={false}
                       maxLength={32}
+                      disabled={locked}
                       value={couponDraft}
                       onChange={(event) => {
                         setCouponDraft(event.target.value.slice(0, 32));
@@ -535,7 +625,7 @@ export function CheckoutScreen({
                   <button
                     type="button"
                     className="shop-btn shop-btn--ghost"
-                    disabled={couponBusy || sending || !couponDraft.trim()}
+                    disabled={couponBusy || sending || locked || !couponDraft.trim()}
                     onClick={async () => {
                       setCouponBusy(true);
                       setCouponRefused(false);
@@ -571,6 +661,8 @@ export function CheckoutScreen({
                 inputMode="numeric"
                 autoComplete="tel"
                 value={phone}
+                maxLength={16}
+                disabled={locked}
                 onChange={(event) => setPhone(maskPhone(event.target.value))}
                 onBlur={() => setTouched((c) => ({ ...c, phone: true }))}
                 placeholder="(11) 98765-4321"
@@ -595,6 +687,8 @@ export function CheckoutScreen({
                 type="text"
                 autoComplete="name"
                 value={name}
+                maxLength={80}
+                disabled={locked}
                 onChange={(event) => setName(event.target.value)}
                 onBlur={() => setTouched((c) => ({ ...c, name: true }))}
                 placeholder={t.checkout.namePlaceholder}
@@ -607,21 +701,38 @@ export function CheckoutScreen({
               ) : null}
             </label>
 
-            {/*
-              O gesto de esquecer. Dado guardado no aparelho de uma pessoa
-              precisa de uma porta de saída VISÍVEL — não de um item escondido
-              em configuração que esta página nem tem. Só aparece quando há o
-              que esquecer.
-            */}
+            <label className="shop-field">
+              <span className="shop-co__forget">
+                <input
+                  type="checkbox"
+                  checked={rememberCustomer}
+                  disabled={locked}
+                  onChange={(event) => onRememberCustomer(event.target.checked)}
+                />
+                <span>{t.checkout.rememberData}</span>
+              </span>
+              <span className="shop-field__hint">
+                {t.checkout.rememberDataHint}
+              </span>
+            </label>
+
+            <a className="shop-co__privacy-link" href="#privacidade-dados">
+              {t.checkout.privacyLink}
+            </a>
+            <p className="shop-field__hint" id="privacidade-dados">
+              {t.checkout.privacyBody}
+            </p>
+
             {forgotten ? (
               <p className="shop-field__hint" role="status">
                 {t.checkout.forgetDataDone}
               </p>
-            ) : hasStoredCustomer(remembered.current) ? (
+            ) : (
               <p className="shop-co__forget">
                 <span>{t.checkout.forgetDataHint}</span>
                 <button
                   type="button"
+                  disabled={locked}
                   onClick={() => {
                     setName('');
                     setPhone('');
@@ -632,7 +743,7 @@ export function CheckoutScreen({
                   {t.checkout.forgetData}
                 </button>
               </p>
-            ) : null}
+            )}
           </section>
 
           <section className="shop-co__block">
@@ -651,7 +762,9 @@ export function CheckoutScreen({
               }}
               pickup={!delivering}
               online={online}
-              currency={currency}
+              currency={store.currency}
+              locale={store.locale}
+              disabled={locked}
             />
 
             {/* O troco se conta sobre o total COM a taxa: perguntar sobre o
@@ -659,13 +772,15 @@ export function CheckoutScreen({
             {isCash ? (
               <CashChangeField
                 totalCents={totalCents}
-                maxChangeCents={store?.maxChangeCents ?? 10_000}
-                currency={currency}
+                maxChangeCents={store.maxChangeCents}
+                currency={store.currency}
+                locale={store.locale}
                 needsChange={needsChange}
                 tendered={tendered}
                 onNeedsChange={setNeedsChange}
                 onTendered={setTendered}
                 error={changeError}
+                disabled={locked}
               />
             ) : null}
 
@@ -677,6 +792,7 @@ export function CheckoutScreen({
                 onChange={(event) => setNote(event.target.value.slice(0, 280))}
                 placeholder={t.checkout.notePlaceholder}
                 maxLength={280}
+                disabled={locked}
               />
               <span className="shop-field__hint">{t.checkout.noteHint}</span>
             </label>
@@ -705,6 +821,7 @@ export function CheckoutScreen({
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
+              disabled={locked}
               value={trap}
               onChange={(event) => setTrap(event.target.value)}
             />
@@ -728,6 +845,20 @@ export function CheckoutScreen({
             <p className="shop-co__slow" role="status">
               {t.checkout.slow}
             </p>
+          ) : null}
+          {transactionState === 'unknown' ? (
+            <div className="shop-error" role="alert">
+              <strong>{t.errors.sendUnknown}</strong> {t.errors.sendUnknownHint}
+              <div>
+                <button
+                  type="button"
+                  className="shop-btn shop-btn--ghost"
+                  onClick={() => void onRecover()}
+                >
+                  {t.checkout.recoverOrder}
+                </button>
+              </div>
+            </div>
           ) : null}
         </div>
 
@@ -762,16 +893,27 @@ export function CheckoutScreen({
             enviar", tocava, nada acontecia, e o único caminho era um controle
             no meio da página até onde ele não tinha rolado.
           */}
-          {maximum.blocked ? (
+          {!minimum.reached ? (
+            <button
+              type="button"
+              className="shop-btn shop-btn--blocked"
+              onClick={onBack}
+              disabled={locked}
+            >
+              {t.cart.minMissing(money(minimum.missingCents, store))}
+              <BlockedArrow />
+            </button>
+          ) : maximumBlocked ? (
             // O teto vem ANTES da falta de endereço: não adianta mandar
             // preencher o endereço de um pedido que o servidor vai recusar.
             <button
               type="button"
               className="shop-btn shop-btn--blocked"
               onClick={onBack}
+              disabled={locked}
             >
-              {maximum.reason === 'total'
-                ? t.cart.overTotal(money(maximum.overCents, currency))
+              {maximumReason === 'total'
+                ? t.cart.overTotal(money(maximumTotalOverCents, store))
                 : t.cart.overItems(maximum.overItems)}
               <BlockedArrow />
             </button>
@@ -780,6 +922,7 @@ export function CheckoutScreen({
               type="button"
               className="shop-btn shop-btn--blocked"
               onClick={onEditAddress}
+              disabled={locked}
               aria-label={t.checkout.needAddressAction}
             >
               {t.checkout.needAddress}
@@ -789,11 +932,15 @@ export function CheckoutScreen({
             <button
               type="submit"
               className="shop-btn shop-btn--primary"
-              disabled={sending || !open || cart.count === 0}
+              disabled={sending || locked || !open || cart.count === 0}
             >
-              {sending ? t.checkout.submitting : t.checkout.submit}
+              {transactionState === 'recovering'
+                ? t.checkout.recoveringOrder
+                : sending
+                  ? t.checkout.submitting
+                  : t.checkout.submit}
               <span className="shop-btn__spacer" />
-              {money(totalCents, currency)}
+              {formattedTotal}
             </button>
           )}
         </div>

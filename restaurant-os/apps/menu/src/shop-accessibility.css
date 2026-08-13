@@ -1,0 +1,318 @@
+/*
+ * Invariantes PUB-03. Este arquivo e carregado por ultimo para que tamanho de
+ * toque, tipografia legivel, foco e reflow nao dependam do componente que veio
+ * antes. A malha continua em multiplos de 4 px: 8, 12, 16, 24, 32 e 44.
+ */
+
+.shop {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.shop :where(p, li, dt, dd, label, button, input, textarea, select) {
+  font-size: 1rem;
+}
+
+.shop span,
+.shop em,
+.shop small {
+  font-size: max(0.875rem, 1em);
+}
+
+.shop .shop-state-dot {
+  font-size: 0.875rem !important;
+}
+
+.shop h1,
+.shop .shop-identity__name {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  line-height: 1.2;
+}
+
+.shop h2 {
+  line-height: 1.25;
+}
+
+.shop button,
+.shop [role="button"] {
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+}
+
+.shop input:not([type="radio"]):not([type="checkbox"]),
+.shop textarea,
+.shop select {
+  min-block-size: 2.75rem;
+  font-size: 1rem;
+}
+
+.shop label:has(> input[type="radio"]),
+.shop label:has(> input[type="checkbox"]) {
+  min-block-size: 2.75rem;
+}
+
+.shop a:focus-visible,
+.shop button:focus-visible,
+.shop input:focus-visible,
+.shop textarea:focus-visible,
+.shop select:focus-visible,
+.shop [tabindex]:focus-visible {
+  outline: 3px solid var(--ros-focus, #164e63);
+  outline-offset: 3px;
+}
+
+.shop-skip {
+  position: fixed;
+  z-index: 10000;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  min-block-size: 2.75rem;
+  padding: 0.625rem 1rem;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #111827;
+  box-shadow: 0 0 0 3px #111827;
+  transform: translateY(-200%);
+}
+
+.shop-skip:focus {
+  transform: translateY(0);
+}
+
+.shop-identity__name {
+  margin: 0;
+  font-family: var(--shop-display, inherit);
+  font-weight: 700;
+  color: var(--ros-ink);
+  overflow-wrap: anywhere;
+}
+
+.shop-identity__closed-detail {
+  margin: 0.25rem 0 0;
+  color: var(--ros-ink-muted);
+}
+
+.shop-sticky-sentinel {
+  block-size: 1px;
+  inline-size: 100%;
+}
+
+.shop-cover__fallback {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  aspect-ratio: 1200 / 630;
+  border-radius: 1rem;
+  background: var(--ros-brand-soft, #eef2ff);
+  color: var(--ros-brand-action);
+  font-family: var(--shop-display, inherit);
+  font-size: clamp(2rem, 8vw, 5rem);
+  font-weight: 700;
+}
+
+.shop-about {
+  max-inline-size: 84rem;
+  margin: 0 auto;
+  padding: 1.5rem var(--shop-gutter) 0;
+}
+
+.shop-about h2,
+.shop-about p {
+  margin: 0;
+}
+
+.shop-about p + p {
+  margin-block-start: 0.5rem;
+}
+
+.shop-platform-credit {
+  color: var(--ros-ink-muted);
+  font-size: 0.875rem !important;
+}
+
+.shop-platform-credit--solo {
+  max-inline-size: 84rem;
+  margin: 0.75rem auto 0;
+  padding-inline: var(--shop-gutter);
+}
+
+.shop-fulfillment,
+.shop-change {
+  min-inline-size: 0;
+  margin-block-start: 1.75rem;
+  padding: 0;
+  border: 0;
+}
+
+.shop-fulfillment > legend,
+.shop-change > legend {
+  padding: 0;
+}
+
+.shop-choice,
+.shop-change__choice label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  cursor: pointer;
+}
+
+.shop-choice input,
+.shop-change__choice input {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin: 0;
+  accent-color: var(--ros-brand-action);
+}
+
+.shop-choice:has(input:checked) {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  font-weight: 600;
+}
+
+.shop-change__choice label {
+  flex: 1 1 9rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--ros-line);
+  border-radius: 0.75rem;
+}
+
+.shop-change__choice label.is-on {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-soft);
+}
+
+.shop-sheet__grab {
+  min-block-size: 2.75rem;
+  touch-action: none;
+}
+
+.shop img,
+.shop svg,
+.shop video,
+.shop canvas {
+  max-inline-size: 100%;
+}
+
+.shop :where(h1, h2, h3, p, li, strong, em, span, dd, dt) {
+  overflow-wrap: anywhere;
+}
+
+/*
+ * Alguns componentes antigos usam seletores mais especificos para microcopy.
+ * O tamanho minimo continua sendo parte da interface, inclusive em resumo,
+ * pedido minimo e acompanhamento; nao e um detalhe que pode cair para 11-13px.
+ */
+.shop :where(p, li, dt, dd, label, em, small) {
+  font-size: 0.875rem !important;
+}
+
+/* A barra de envio e fixa no celular; o ultimo campo precisa conseguir rolar
+ * por inteiro para cima dela, inclusive com teclado virtual e texto ampliado. */
+.shop-co__main {
+  padding-block-end: calc(7rem + env(safe-area-inset-bottom));
+}
+
+.shop-co__privacy-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+}
+
+.shop-cats,
+.shop-cats__list {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.shop-cats__list {
+  inline-size: 100%;
+}
+
+/* A faixa de categorias tem sua propria rolagem horizontal. O grid externo
+ * nao pode herdar o scrollWidth interno no reflow de texto a 200%. */
+.shop-layout {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: clip;
+}
+
+.shop-conf__foot,
+.shop-change__choice,
+.shop-co__coupon,
+.shop-past__actions,
+.shop-identity__ops,
+.shop-identity__meta,
+.shop-done2__facts > div {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 22rem) {
+  .shop-conf__foot {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .shop-conf__cta,
+  .shop-co__coupon button,
+  .shop-past__actions > * {
+    inline-size: 100%;
+  }
+
+  .shop-card__thumb {
+    inline-size: 4.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop *,
+  .shop *::before,
+  .shop *::after,
+  .shop-skip {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .shop *,
+  .shop *::before,
+  .shop *::after {
+    box-shadow: none !important;
+  }
+
+  .shop button,
+  .shop input,
+  .shop textarea,
+  .shop select,
+  .shop-choice,
+  .shop-pay__card,
+  .shop-mod__option,
+  .shop-card {
+    border: 1px solid ButtonText;
+  }
+
+  .shop :checked + *,
+  .shop .is-on,
+  .shop [aria-current="step"] {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .shop a:focus-visible,
+  .shop button:focus-visible,
+  .shop input:focus-visible,
+  .shop textarea:focus-visible,
+  .shop select:focus-visible,
+  .shop [tabindex]:focus-visible {
+    outline-color: Highlight;
+  }
+}

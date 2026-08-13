@@ -14,11 +14,16 @@ import "./shop.css";
 import "./shop-v2.css";
 import "./shop-checkout.css";
 import "./error-boundary.css";
+// Ultimo de proposito: estes sao invariantes de acesso/reflow, nao um tema.
+import "./shop-accessibility.css";
 
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
     <StrictMode>
+      <a className="shop-skip" href="#conteudo-principal">
+        Pular para o conteúdo
+      </a>
       <PublicErrorBoundary
         surface="public-application"
         resetKey={location.pathname}

@@ -79,6 +79,8 @@ const PUBLIC_ORIGIN = (process.env.STOREFRONT_PUBLIC_ORIGIN ?? '')
 
 /** Mesmo formato de slug que o app e o servidor reconhecem. */
 const STORE_PATH = /^\/pedir\/([a-z0-9][a-z0-9-]{1,48}[a-z0-9])(?:\/|$)/;
+const TRACKING_PATH =
+  /^\/pedir\/([a-z0-9][a-z0-9-]{1,48}[a-z0-9])\/p\/[^/]+\/?$/;
 
 /**
  * Cache CURTO da consulta por slug.
@@ -237,6 +239,7 @@ export function injectStorefrontMeta(html, store, canonicalUrl = null) {
   if (canonicalUrl) {
     tags.push(
       `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`,
+      `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`,
     );
   }
   if (accent) {
@@ -274,7 +277,7 @@ async function storefrontHtml(html, pathname) {
   return injectStorefrontMeta(
     html,
     store,
-    PUBLIC_ORIGIN ? `${PUBLIC_ORIGIN}/pedir/${slug}` : null,
+    PUBLIC_ORIGIN ? `${PUBLIC_ORIGIN}/pedir/${slug}` : `/pedir/${slug}`,
   );
 }
 
@@ -328,6 +331,68 @@ export const SECURITY_HEADERS = Object.freeze({
   // WhatsApp e Instagram, que buscam a previa.
   'Cross-Origin-Resource-Policy': 'cross-origin',
 });
+
+/**
+ * O COMPROVANTE NAO ENTRA EM INDICE — tambem pela META, nao so pelo header.
+ *
+ * O `index.html` declara `robots: index, follow` de fabrica (a loja E para ser
+ * indexavel), e a rota de tracking so era protegida pelo `X-Robots-Tag`. Um
+ * cache ou proxy que descarte headers, ou um robo que so leia o corpo, veria o
+ * HTML mandando indexar uma URL que carrega bearer. Aqui a meta do documento
+ * passa a dizer o mesmo que o header — e o canonical do corpo aponta para a
+ * LOJA, nunca para o caminho com token, igual ao `Link` de `trackingHeaders`.
+ *
+ * Pura e exportada pelo mesmo motivo de `injectStorefrontMeta`: regra sem
+ * teste dentro de um handler de HTTP e regra que ninguem mede.
+ */
+export function hardenTrackingHtml(
+  html,
+  pathname,
+  publicOrigin = PUBLIC_ORIGIN,
+) {
+  const match = TRACKING_PATH.exec(pathname.toLowerCase());
+  if (!match) return html;
+
+  const robots =
+    '<meta name="robots" content="noindex, nofollow, noarchive" />';
+  // Troca a PRIMEIRA meta robots e apaga qualquer outra: duas metas em
+  // conflito deixam o robo escolher, e a escolha errada indexa o bearer.
+  let replaced = false;
+  let out = html.replace(/<meta\s+name="robots"[^>]*>/gi, () => {
+    if (replaced) return '';
+    replaced = true;
+    return robots;
+  });
+  if (!replaced) out = out.replace(/<head>/i, (head) => `${head}\n    ${robots}`);
+
+  // Canonical so quando a injecao de identidade nao o colocou: dois canonicals
+  // tambem viram escolha do robo. Os dois caminhos produzem a MESMA URL — a da
+  // loja, sem token.
+  if (!/rel="canonical"/i.test(out)) {
+    const canonical = publicOrigin
+      ? `${publicOrigin}/pedir/${match[1]}`
+      : `/pedir/${match[1]}`;
+    out = out.replace(
+      '</head>',
+      `  <link rel="canonical" href="${escapeHtml(canonical)}" />\n  </head>`,
+    );
+  }
+  return out;
+}
+
+/** Privacidade adicional apenas no comprovante que carrega bearer na URL. */
+export function trackingHeaders(pathname) {
+  const match = TRACKING_PATH.exec(pathname.toLowerCase());
+  if (!match) return {};
+  const canonical = PUBLIC_ORIGIN
+    ? `${PUBLIC_ORIGIN}/pedir/${match[1]}`
+    : `/pedir/${match[1]}`;
+  return {
+    'X-Robots-Tag': 'noindex, nofollow, noarchive',
+    'Referrer-Policy': 'no-referrer',
+    Link: `<${canonical}>; rel="canonical"`,
+  };
+}
 
 /**
  * Resolve o caminho pedido dentro do diretório servido.
@@ -447,6 +512,10 @@ export function createSpaServer(distribution = DIST) {
     }
 
     const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
+    const responseSecurityHeaders = {
+      ...SECURITY_HEADERS,
+      ...trackingHeaders(pathname),
+    };
 
     // O healthcheck do storefront prova o artefato DESTE servico. Consultar a
     // home aprovava qualquer HTML generico; consultar a API acoplaria o deploy
@@ -473,7 +542,7 @@ export function createSpaServer(distribution = DIST) {
       pathname === VERSION_ALIAS_PATH ? VERSION_MANIFEST_PATH : pathname;
     const requested = resolveRequestPath(servedPathname, distribution);
     if (!requested) {
-      response.writeHead(400, SECURITY_HEADERS).end();
+      response.writeHead(400, responseSecurityHeaders).end();
       return;
     }
 
@@ -485,7 +554,7 @@ export function createSpaServer(distribution = DIST) {
       // com content-type de JS quebraria o carregamento de chunk em silêncio.
       if (!metadata?.isFile()) {
         if (extname(servedPathname)) {
-          response.writeHead(404, SECURITY_HEADERS).end();
+          response.writeHead(404, responseSecurityHeaders).end();
           return;
         }
         file = resolve(distribution, 'index.html');
@@ -494,10 +563,15 @@ export function createSpaServer(distribution = DIST) {
       const extension = extname(file).toLowerCase();
       let raw = await readFile(file);
       // A identidade da loja entra ANTES da compressão e do `Content-Length`:
-      // injetar depois entregaria um corpo com tamanho declarado errado.
+      // injetar depois entregaria um corpo com tamanho declarado errado. O
+      // endurecimento do tracking vem DEPOIS da identidade, para valer também
+      // sobre o canonical que ela injeta.
       if (extension === '.html') {
         raw = Buffer.from(
-          await storefrontHtml(raw.toString('utf8'), pathname),
+          hardenTrackingHtml(
+            await storefrontHtml(raw.toString('utf8'), pathname),
+            pathname,
+          ),
           'utf8',
         );
       }
@@ -508,7 +582,7 @@ export function createSpaServer(distribution = DIST) {
       );
 
       response.writeHead(200, {
-        ...SECURITY_HEADERS,
+        ...responseSecurityHeaders,
         'Cache-Control': cacheControlFor(extension, pathname),
         'Content-Type':
           CONTENT_TYPES.get(extension) ?? 'application/octet-stream',
@@ -522,7 +596,7 @@ export function createSpaServer(distribution = DIST) {
       // Nunca serializa caminho nem stack para o cliente.
       response
         .writeHead(500, {
-          ...SECURITY_HEADERS,
+          ...responseSecurityHeaders,
           'Content-Type': 'text/plain; charset=utf-8',
         })
         .end('internal error');

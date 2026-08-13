@@ -1,5 +1,5 @@
 import type { PaymentIntent } from '../api';
-import { money, parseMoneyToCents } from '../format';
+import { MAX_MONEY_INPUT_CENTS, money, parseMoney } from '../format';
 import { paymentCardsFor, type OnlinePixPolicy } from '../state/online-payment';
 import { t } from '../strings';
 
@@ -24,12 +24,16 @@ export function PaymentSelector({
   pickup,
   online,
   currency,
+  locale,
+  disabled = false,
 }: {
   value: PaymentIntent | null;
   onChange: (intent: PaymentIntent) => void;
   pickup: boolean;
   online: OnlinePixPolicy;
   currency: string;
+  locale: string;
+  disabled?: boolean;
 }) {
   // A lista vem PRONTA do módulo puro: este componente não descreve cartão
   // nenhum, e é isso que faz o conjunto de formas de pagamento ser provável por
@@ -49,7 +53,9 @@ export function PaymentSelector({
           que a página quebrou. */}
       {online.mandatory ? (
         <p className="shop-note" role="note">
-          {t.payment.prepayRequired(money(online.thresholdCents, currency))}
+          {t.payment.prepayRequired(
+            money(online.thresholdCents, { currency, locale }),
+          )}
         </p>
       ) : null}
 
@@ -66,6 +72,7 @@ export function PaymentSelector({
                 name="payment"
                 value={option.intent}
                 checked={selected}
+                disabled={disabled}
                 onChange={() => onChange(option.intent)}
               />
               <Glyph kind={option.glyph} />
@@ -96,45 +103,56 @@ export function CashChangeField({
   totalCents,
   maxChangeCents,
   currency,
+  locale,
   needsChange,
   tendered,
   onNeedsChange,
   onTendered,
   error,
+  disabled = false,
 }: {
   totalCents: number;
   maxChangeCents: number;
   currency: string;
+  locale: string;
   needsChange: boolean | null;
   tendered: string;
   onNeedsChange: (needs: boolean) => void;
   onTendered: (value: string) => void;
   error: string | null;
+  disabled?: boolean;
 }) {
-  const cents = parseMoneyToCents(tendered);
+  const parsed = parseMoney(tendered, { currency, locale }, {
+    minCents: 0,
+    maxCents: MAX_MONEY_INPUT_CENTS,
+    allowNegative: false,
+  });
+  const cents = parsed.ok ? parsed.cents : null;
   const changeCents =
     cents !== null && cents >= totalCents ? cents - totalCents : null;
 
   return (
-    <div className="shop-change">
-      <p className="shop-field__label">{t.payment.needsChange}</p>
+    <fieldset className="shop-change" disabled={disabled}>
+      <legend className="shop-field__label">{t.payment.needsChange}</legend>
       <div className="shop-change__choice">
-        <button
-          type="button"
-          className={needsChange === false ? 'is-on' : ''}
-          onClick={() => onNeedsChange(false)}
-          aria-pressed={needsChange === false}
-        >
-          {t.payment.exactAmount}
-        </button>
-        <button
-          type="button"
-          className={needsChange === true ? 'is-on' : ''}
-          onClick={() => onNeedsChange(true)}
-          aria-pressed={needsChange === true}
-        >
-          {t.payment.needChange}
-        </button>
+        <label className={needsChange === false ? 'is-on' : ''}>
+          <input
+            type="radio"
+            name="cash-change"
+            checked={needsChange === false}
+            onChange={() => onNeedsChange(false)}
+          />
+          <span>{t.payment.exactAmount}</span>
+        </label>
+        <label className={needsChange === true ? 'is-on' : ''}>
+          <input
+            type="radio"
+            name="cash-change"
+            checked={needsChange === true}
+            onChange={() => onNeedsChange(true)}
+          />
+          <span>{t.payment.needChange}</span>
+        </label>
       </div>
 
       {needsChange ? (
@@ -143,8 +161,9 @@ export function CashChangeField({
           <input
             inputMode="decimal"
             value={tendered}
+            disabled={disabled}
             onChange={(event) => onTendered(event.target.value)}
-            placeholder={money(totalCents, currency)}
+            placeholder={money(totalCents, { currency, locale })}
             aria-invalid={error ? 'true' : undefined}
             aria-describedby={error ? 'change-error' : 'change-hint'}
           />
@@ -155,41 +174,24 @@ export function CashChangeField({
           ) : (
             <span className="shop-field__hint" id="change-hint">
               {changeCents !== null
-                ? t.payment.changeBack(money(changeCents, currency))
-                : t.payment.changeCap(money(maxChangeCents, currency))}
+                ? t.payment.changeBack(
+                    money(changeCents, { currency, locale }),
+                  )
+                : t.payment.changeCap(
+                    money(maxChangeCents, { currency, locale }),
+                  )}
             </span>
           )}
         </label>
       ) : null}
-    </div>
+    </fieldset>
   );
 }
 
-/**
- * Valida o troco com as MESMAS regras do servidor.
- *
- * Devolve a mensagem ou null. Exportada para o checkout poder bloquear o envio
- * e para o teste poder fixar cada limite sem montar a tela.
- */
-export function validateChange(input: {
-  needsChange: boolean | null;
-  tendered: string;
-  totalCents: number;
-  maxChangeCents: number;
-  currency: string;
-}): string | null {
-  if (input.needsChange !== true) return null;
-  const cents = parseMoneyToCents(input.tendered);
-  if (cents === null) return t.payment.changeInvalid;
-  if (cents < input.totalCents) {
-    return t.payment.changeTooLow(money(input.totalCents, input.currency));
-  }
-  const change = cents - input.totalCents;
-  if (input.maxChangeCents > 0 && change > input.maxChangeCents) {
-    return t.payment.changeTooHigh(money(input.maxChangeCents, input.currency));
-  }
-  return null;
-}
+// `validateChange` (o troco com as MESMAS regras do servidor) mudou para
+// `state/checkout-rules.ts`: os testes rodam por Node puro e nao conseguem
+// importar um `.tsx`. A regra continua uma so; este componente recebe o erro
+// pronto via prop.
 
 function Glyph({ kind }: { kind: 'cash' | 'card' | 'pix' }) {
   if (kind === 'card') {

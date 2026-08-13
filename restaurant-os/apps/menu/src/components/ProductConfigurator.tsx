@@ -1,10 +1,15 @@
+import {
+  MAX_PUBLIC_ORDER_CENTS,
+  checkedMultiplyCents,
+} from '@restaurant-os/money-core';
 import { useRef, useState } from 'react';
 import type { MenuItem, ModifierChoice } from '../api';
 import { money } from '../format';
 import { hueOf, initialsOf } from '../state/menu-view';
+import { preferredScrollBehavior } from '../state/motion';
 import {
   allSatisfied,
-  extraCents,
+  configuredUnitCents,
   firstInvalidGroup,
   fromChoices,
   groupStates,
@@ -44,6 +49,7 @@ export type ConfiguratorDraft = {
 export function ProductConfigurator({
   item,
   currency,
+  locale,
   initial,
   editing,
   onClose,
@@ -51,6 +57,7 @@ export function ProductConfigurator({
 }: {
   item: MenuItem;
   currency: string;
+  locale: string;
   initial?: ConfiguratorDraft;
   editing: boolean;
   onClose: () => void;
@@ -68,8 +75,16 @@ export function ProductConfigurator({
   const states = groupStates(item, selection);
   const progress = requiredProgress(states);
   const ready = allSatisfied(states);
-  const unitCents = item.priceCents + extraCents(item, selection);
-  const totalCents = unitCents * quantity;
+  const unitCents = configuredUnitCents(item, selection);
+  const maxQuantity = Math.max(
+    1,
+    Math.min(20, Math.floor(MAX_PUBLIC_ORDER_CENTS / unitCents)),
+  );
+  const orderQuantity = Math.min(quantity, maxQuantity);
+  const totalCents = checkedMultiplyCents(unitCents, orderQuantity, {
+    minCents: 0,
+    maxCents: MAX_PUBLIC_ORDER_CENTS,
+  });
 
   return (
     <Sheet
@@ -80,11 +95,13 @@ export function ProductConfigurator({
       footer={
         <div className="shop-conf__foot">
           <Stepper
-            value={quantity}
+            value={orderQuantity}
             name={item.name}
             onStep={(delta) =>
               // Funcional: dois toques rapidos precisam somar dois, nao um.
-              setQuantity((current) => Math.max(1, Math.min(20, current + delta)))
+              setQuantity((current) =>
+                Math.max(1, Math.min(maxQuantity, current + delta)),
+              )
             }
           />
           <button
@@ -98,12 +115,15 @@ export function ProductConfigurator({
                 // foi escolhido. Um toast dizendo "complete as opções" obriga o
                 // cliente a caçar qual delas.
                 const node = groupRefs.current.get(invalid.group.id);
-                node?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                node?.scrollIntoView({
+                  block: 'center',
+                  behavior: preferredScrollBehavior(),
+                });
                 node?.focus();
                 return;
               }
               onConfirm({
-                quantity,
+                quantity: orderQuantity,
                 note: note.trim(),
                 modifiers: toChoices(selection),
               });
@@ -113,7 +133,7 @@ export function ProductConfigurator({
             aria-describedby={!ready && attempted ? 'conf-blocked' : undefined}
           >
             <span>{editing ? t.item.update : t.item.addToOrder}</span>
-            <strong>{money(totalCents, currency)}</strong>
+            <strong>{money(totalCents, { currency, locale })}</strong>
           </button>
         </div>
       }
@@ -121,7 +141,7 @@ export function ProductConfigurator({
       <ConfiguratorHero item={item} />
 
       <p className="shop-conf__price">
-        {money(item.priceCents, currency)}
+        {money(item.priceCents, { currency, locale })}
         <em>{t.item.unitPrice}</em>
       </p>
 
@@ -174,6 +194,32 @@ export function ProductConfigurator({
             ) : null}
 
             <div className="shop-mod__options">
+              {single && state.min === 0 ? (
+                <label
+                  className={
+                    state.chosen === 0
+                      ? 'shop-mod__option is-on'
+                      : 'shop-mod__option'
+                  }
+                >
+                  <input
+                    type="radio"
+                    name={state.group.id}
+                    checked={state.chosen === 0}
+                    onChange={() =>
+                      setSelection((current) => {
+                        const next = { ...current };
+                        for (const option of state.group.options) {
+                          delete next[option.id];
+                        }
+                        return next;
+                      })
+                    }
+                  />
+                  <span className="shop-mod__mark" aria-hidden="true" />
+                  <span className="shop-mod__label">{t.item.noAdditional}</span>
+                </label>
+              ) : null}
               {state.group.options.map((option) => {
                 const chosen = (selection[option.id] ?? 0) > 0;
                 // Bloqueia o que ainda NÃO está marcado quando o grupo encheu:
@@ -213,7 +259,7 @@ export function ProductConfigurator({
                       {!option.available
                         ? t.item.optionOut
                         : option.priceCents > 0
-                          ? `+ ${money(option.priceCents, currency)}`
+                          ? `+ ${money(option.priceCents, { currency, locale })}`
                           : ''}
                     </span>
                   </label>
@@ -261,6 +307,10 @@ function ConfiguratorHero({ item }: { item: MenuItem }) {
         alt=""
         loading="eager"
         decoding="async"
+        width={900}
+        height={600}
+        sizes="(max-width: 48rem) 100vw, 45rem"
+        referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
       />
     </div>

@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, ShopError, type Coordinate, type Quote } from '../api';
-import { describeWait } from '../format';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, ShopError, type Coordinate, type Quote } from "../api";
+import { describeWait } from "../format";
 import {
   isStaleCartSession,
   type QuoteAsk,
   type QuoteMemory,
-} from '../state/quote-session';
-import { money, t } from '../strings';
-import { BlockedArrow } from './CheckoutScreen';
+} from "../state/quote-session";
+import { money } from "../format";
+import { t } from "../strings";
+import { BlockedArrow } from "./CheckoutScreen";
 
 /**
  * Rascunho do endereco.
@@ -19,6 +20,7 @@ import { BlockedArrow } from './CheckoutScreen';
 export type AddressForm = {
   postalCode: string;
   number: string;
+  withoutNumber: boolean;
   complement: string;
   reference: string;
   pin: Coordinate | null;
@@ -26,17 +28,18 @@ export type AddressForm = {
 };
 
 export const EMPTY_ADDRESS_FORM: AddressForm = {
-  postalCode: '',
-  number: '',
-  complement: '',
-  reference: '',
+  postalCode: "",
+  number: "",
+  withoutNumber: false,
+  complement: "",
+  reference: "",
   pin: null,
   gps: null,
 };
 
 /** Mascara so de exibicao; o servidor recebe os 8 digitos limpos. */
 function maskPostalCode(raw: string) {
-  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  const digits = raw.replace(/\D/g, "").slice(0, 8);
   return digits.length > 5
     ? `${digits.slice(0, 5)}-${digits.slice(5)}`
     : digits;
@@ -52,22 +55,24 @@ function maskPostalCode(raw: string) {
 function payloadOf(
   form: AddressForm,
   cart?: { subtotalCents: number; couponCode: string | null },
+  allowMap = true,
 ): QuoteAsk {
   return {
     postalCode: form.postalCode,
-    number: form.number.trim(),
+    number: form.withoutNumber ? "S/N" : form.number.trim(),
+    fulfillment: "DELIVERY",
     complement: form.complement.trim() || undefined,
     reference: form.reference.trim() || undefined,
-    pin: form.pin ?? undefined,
-    gps: form.gps ?? undefined,
+    pin: allowMap ? (form.pin ?? undefined) : undefined,
+    gps: allowMap ? (form.gps ?? undefined) : undefined,
     subtotalCents: cart?.subtotalCents,
     couponCode: cart?.couponCode || undefined,
   };
 }
 
 /** Identidade do que foi cotado: se muda, o token na mao nao vale mais. */
-function keyOf(form: AddressForm) {
-  return JSON.stringify(payloadOf(form));
+function keyOf(form: AddressForm, allowMap = true) {
+  return JSON.stringify(payloadOf(form, undefined, allowMap));
 }
 
 /**
@@ -83,27 +88,30 @@ function keyOf(form: AddressForm) {
  * regra que a cotacao devolveu — e o valor que vale continua sendo o que o
  * servidor recalcula no envio.
  */
-function quoteKeyOf(form: AddressForm) {
+function quoteKeyOf(form: AddressForm, allowMap = true) {
   return JSON.stringify([
     form.postalCode,
-    form.number.trim(),
-    form.pin,
-    form.gps,
+    form.withoutNumber ? "S/N" : form.number.trim(),
+    allowMap ? form.pin : null,
+    allowMap ? form.gps : null,
   ]);
 }
 
 export function AddressStep({
   slug,
   currency,
+  locale,
   initial,
   memory,
   cart,
+  allowMap,
   onConfirm,
   onPickup,
   onBack,
 }: {
   slug: string;
   currency: string;
+  locale: string;
   initial: AddressForm | null;
   /**
    * A memoria de cotacao da SESSAO — vem de fora porque esta tela e montada e
@@ -122,6 +130,8 @@ export function AddressStep({
    * comportamento certo para uma tela que nao teria como mostrar o desconto.
    */
   cart?: { subtotalCents: number; couponCode: string | null };
+  /** Kill switch autoritativo; sem ele nem GPS, pino ou imagem externa montam. */
+  allowMap: boolean;
   onConfirm: (form: AddressForm, quote: Quote) => void;
   onPickup: () => void;
   onBack: () => void;
@@ -163,6 +173,24 @@ export function AddressStep({
     setForm((current) => ({ ...current, ...fields }));
   }, []);
 
+  useEffect(() => {
+    if (allowMap) return;
+    // Revogacao durante a sessao: escondido nao significa removido. Apague as
+    // coordenadas, invalide a cotacao e interrompa qualquer resposta em voo
+    // para que um PIN/GPS antigo nao reapareca no proximo request.
+    attempt.current += 1;
+    askedRef.current = null;
+    setForm((current) =>
+      current.pin || current.gps
+        ? { ...current, pin: null, gps: null }
+        : current,
+    );
+    setQuote(null);
+    setQuotedKey(null);
+    setLocationNote(null);
+    setLocating(false);
+  }, [allowMap]);
+
   /*
    * A SACOLA E LIDA DE UMA REF, e nao das dependencias de `runQuote`.
    *
@@ -180,13 +208,13 @@ export function AddressStep({
   const runQuote = useCallback(
     async (current: AddressForm): Promise<Quote | null> => {
       const mine = ++attempt.current;
-      const key = keyOf(current);
-      askedRef.current = quoteKeyOf(current);
+      const key = keyOf(current, allowMap);
+      askedRef.current = quoteKeyOf(current, allowMap);
       setLoading(true);
       try {
         const result = await memory.quote(
           (request) => api.quote(slug, request),
-          payloadOf(current, cartRef.current),
+          payloadOf(current, cartRef.current, allowMap),
         );
         if (mine !== attempt.current) return null;
         setQuote(result);
@@ -271,7 +299,7 @@ export function AddressStep({
     // `memory` e o MESMO objeto por toda a sessao (o App o cria uma vez),
     // entao `runQuote` continua estavel — o efeito de disparo automatico
     // depende disso para nao re-cotar a cada render.
-    [slug, memory],
+    [slug, memory, allowMap],
   );
 
   /**
@@ -289,11 +317,16 @@ export function AddressStep({
    * numero da casa saiu daqui e passou a cotar no BLUR — ver o campo. O debounce
    * continua curto porque estes tres ja nao repetem.
    */
-  const autoKey = JSON.stringify([form.postalCode, form.pin, form.gps]);
+  const autoKey = JSON.stringify([
+    form.postalCode,
+    form.withoutNumber,
+    allowMap ? form.pin : null,
+    allowMap ? form.gps : null,
+  ]);
 
   useEffect(() => {
     if (form.postalCode.length !== 8) return;
-    if (askedRef.current === quoteKeyOf(formRef.current)) return;
+    if (askedRef.current === quoteKeyOf(formRef.current, allowMap)) return;
     const timer = setTimeout(() => {
       void runQuote(formRef.current);
     }, 420);
@@ -313,13 +346,18 @@ export function AddressStep({
   function quoteOnBlur() {
     const current = formRef.current;
     if (loading) return;
-    if (current.postalCode.length !== 8 || !current.number.trim()) return;
-    if (askedRef.current === quoteKeyOf(current)) return;
+    if (
+      current.postalCode.length !== 8 ||
+      (!current.withoutNumber && !current.number.trim())
+    )
+      return;
+    if (askedRef.current === quoteKeyOf(current, allowMap)) return;
     void runQuote(current);
   }
 
   function requestLocation() {
-    if (!('geolocation' in navigator)) {
+    if (!allowMap) return;
+    if (!("geolocation" in navigator)) {
       setLocationNote(t.address.locationFailed);
       return;
     }
@@ -354,9 +392,11 @@ export function AddressStep({
     );
   }
 
-  const inSync = quote !== null && quotedKey === keyOf(form);
+  const inSync = quote !== null && quotedKey === keyOf(form, allowMap);
   const withinRange = quote?.delivery.withinRange ?? false;
-  const complete = form.postalCode.length === 8 && form.number.trim().length > 0;
+  const complete =
+    form.postalCode.length === 8 &&
+    (form.withoutNumber || form.number.trim().length > 0);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -373,16 +413,28 @@ export function AddressStep({
   const resolved = quote?.address;
   const distanceKm =
     quote && quote.delivery.distanceMeters > 0
-      ? (quote.delivery.distanceMeters / 1000).toFixed(1).replace('.', ',')
+      ? (quote.delivery.distanceMeters / 1000).toFixed(1).replace(".", ",")
       : null;
 
   return (
-    <form className="shop-wrap" onSubmit={handleSubmit} noValidate>
-      <div style={{ paddingTop: '1.25rem' }}>
+    <form
+      id="conteudo-principal"
+      role="main"
+      aria-labelledby="address-title"
+      className="shop-wrap"
+      onSubmit={handleSubmit}
+      noValidate
+    >
+      <div style={{ paddingTop: "1.25rem" }}>
         {/* `h1`, e nao `h2`: e o titulo DESTE passo, e e para ele que o foco
             vai na troca de tela. Um `h2` solto deixava a pagina sem cabecalho
             de nivel 1 no unico passo em que o cabecalho da loja nao aparece. */}
-        <h1 className="shop-section__title" data-step-title="address" tabIndex={-1}>
+        <h1
+          id="address-title"
+          className="shop-section__title"
+          data-step-title="address"
+          tabIndex={-1}
+        >
           {t.address.title}
         </h1>
 
@@ -395,15 +447,21 @@ export function AddressStep({
             autoComplete="postal-code"
             enterKeyHint="next"
             value={maskPostalCode(form.postalCode)}
+            maxLength={9}
+            aria-invalid={
+              form.postalCode.length > 0 && form.postalCode.length !== 8
+            }
             onChange={(event) =>
               patch({
-                postalCode: event.target.value.replace(/\D/g, '').slice(0, 8),
+                postalCode: event.target.value.replace(/\D/g, "").slice(0, 8),
               })
             }
             placeholder={t.address.postalCodePlaceholder}
           />
           <p className="shop-field__hint">
-            {loading && !resolved ? t.address.looking : t.address.postalCodeHint}
+            {loading && !resolved
+              ? t.address.looking
+              : t.address.postalCodeHint}
           </p>
         </label>
 
@@ -412,7 +470,7 @@ export function AddressStep({
             que o entregador nunca veria. */}
         {resolved ? (
           <p className="shop-resolved" role="status">
-            {resolved.street ? `${resolved.street}, ` : ''}
+            {resolved.street ? `${resolved.street}, ` : ""}
             {resolved.district}
             <span className="shop-resolved__city">
               {resolved.city} · {resolved.state}
@@ -428,6 +486,9 @@ export function AddressStep({
             inputMode="numeric"
             enterKeyHint="next"
             value={form.number}
+            maxLength={12}
+            required={!form.withoutNumber}
+            disabled={form.withoutNumber}
             onChange={(event) =>
               patch({ number: event.target.value.slice(0, 12) })
             }
@@ -436,9 +497,23 @@ export function AddressStep({
           />
         </label>
 
+        <label className="shop-check shop-address__without-number">
+          <input
+            type="checkbox"
+            checked={form.withoutNumber}
+            onChange={(event) =>
+              patch({
+                withoutNumber: event.target.checked,
+                number: event.target.checked ? "S/N" : "",
+              })
+            }
+          />
+          <span>{t.address.withoutNumber}</span>
+        </label>
+
         <label className="shop-field">
           <span className="shop-field__label">
-            {t.address.complementLabel}{' '}
+            {t.address.complementLabel}{" "}
             <span className="shop-field__optional">
               {t.address.complementOptional}
             </span>
@@ -454,7 +529,7 @@ export function AddressStep({
 
         <label className="shop-field">
           <span className="shop-field__label">
-            {t.address.referenceLabel}{' '}
+            {t.address.referenceLabel}{" "}
             <span className="shop-field__optional">
               {t.address.complementOptional}
             </span>
@@ -469,17 +544,19 @@ export function AddressStep({
           <p className="shop-field__hint">{t.address.referenceHint}</p>
         </label>
 
-        <button
-          type="button"
-          className="shop-btn shop-btn--ghost"
-          style={{ marginTop: '1rem' }}
-          onClick={requestLocation}
-          disabled={locating}
-        >
-          {locating ? t.address.locating : t.address.useLocation}
-        </button>
+        {allowMap ? (
+          <button
+            type="button"
+            className="shop-btn shop-btn--ghost"
+            style={{ marginTop: "1rem" }}
+            onClick={requestLocation}
+            disabled={locating}
+          >
+            {locating ? t.address.locating : t.address.useLocation}
+          </button>
+        ) : null}
 
-        {locationNote ? (
+        {allowMap && locationNote ? (
           <p className="shop-note" role="status">
             {locationNote}
           </p>
@@ -487,7 +564,7 @@ export function AddressStep({
 
         {/* O passo que evita o erro mais caro da operacao: entregar na porta
             errada. So aparece quando ha coordenada — sem ela, o mapa mentiria. */}
-        {quote?.coordinate ? (
+        {allowMap && quote?.coordinate ? (
           <PinConfirm
             center={quote.coordinate}
             preciseEnough={quote.precision.preciseEnough}
@@ -499,25 +576,32 @@ export function AddressStep({
           <div className="shop-quote">
             <div className="shop-quote__row">
               <span>{t.address.feeLabel}</span>
-              <strong>{money(quote.delivery.feeCents, currency)}</strong>
+              <strong>
+                {money(quote.delivery.feeCents, { currency, locale })}
+              </strong>
             </div>
             <p className="shop-quote__meta">
               {quote.delivery.etaMinutes
                 ? t.address.etaLabel(quote.delivery.etaMinutes)
                 : null}
-              {quote.delivery.etaMinutes && distanceKm ? ' · ' : null}
+              {quote.delivery.etaMinutes && distanceKm ? " · " : null}
               {distanceKm ? t.address.distanceLabel(distanceKm) : null}
             </p>
           </div>
         ) : null}
 
         {quote && !withinRange ? (
-          <div className="shop-note" role="status" ref={outOfRangeRef} tabIndex={-1}>
+          <div
+            className="shop-note"
+            role="status"
+            ref={outOfRangeRef}
+            tabIndex={-1}
+          >
             <strong>{t.address.outOfRange}</strong> {t.address.outOfRangeHint}
             <button
               type="button"
               className="shop-btn shop-btn--ghost"
-              style={{ marginTop: '0.75rem' }}
+              style={{ marginTop: "0.75rem" }}
               onClick={onPickup}
             >
               {t.address.switchToPickup}
@@ -537,7 +621,7 @@ export function AddressStep({
                 <button
                   type="button"
                   className="shop-btn shop-btn--ghost"
-                  style={{ marginTop: '0.75rem' }}
+                  style={{ marginTop: "0.75rem" }}
                   onClick={() => location.reload()}
                 >
                   {t.address.reload}
@@ -552,7 +636,7 @@ export function AddressStep({
                 <button
                   type="button"
                   className="shop-btn shop-btn--ghost"
-                  style={{ marginTop: '0.75rem' }}
+                  style={{ marginTop: "0.75rem" }}
                   onClick={onPickup}
                 >
                   {t.address.switchToPickup}
@@ -565,7 +649,7 @@ export function AddressStep({
         <button
           type="button"
           className="shop-btn shop-btn--ghost"
-          style={{ marginTop: '1rem' }}
+          style={{ marginTop: "1rem" }}
           onClick={onBack}
         >
           {t.address.back}
@@ -590,7 +674,7 @@ export function AddressStep({
                 // quem ja digitou o CEP de volta para o CEP nao diz nada.
                 const alvo =
                   form.postalCode.length === 8 ? numberRef : postalRef;
-                alvo.current?.scrollIntoView({ block: 'center' });
+                alvo.current?.scrollIntoView({ block: "center" });
                 alvo.current?.focus();
               }}
               aria-label={t.address.needPostalCodeAction}
@@ -606,7 +690,7 @@ export function AddressStep({
                 // A saida ja existe na tela — "Mudar para retirada" dentro do
                 // aviso. O toque leva ate ela em vez de decidir pelo cliente:
                 // trocar a modalidade sozinho seria mexer no pedido dele.
-                outOfRangeRef.current?.scrollIntoView({ block: 'center' });
+                outOfRangeRef.current?.scrollIntoView({ block: "center" });
                 outOfRangeRef.current?.focus();
               }}
               aria-label={t.address.outOfRangeAction}
@@ -624,7 +708,7 @@ export function AddressStep({
               {quote && inSync && withinRange ? (
                 <>
                   <span className="shop-btn__spacer" />
-                  {money(quote.delivery.feeCents, currency)}
+                  {money(quote.delivery.feeCents, { currency, locale })}
                 </>
               ) : null}
             </button>
@@ -638,8 +722,7 @@ export function AddressStep({
 /* ── Confirmacao do pino ────────────────────────────────────────────────── */
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_PUBLIC_TOKEN as
-  | string
-  | undefined;
+  string | undefined;
 
 /** Largura logica pedida a API estatica. A conversao de pixel depende dela. */
 const MAP_WIDTH = 640;
@@ -707,13 +790,13 @@ function PinConfirm({
   // raro, e um listener aqui custaria um render a cada mudanca de sistema.
   const dark = useMemo(
     () =>
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-color-scheme: dark)').matches,
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-color-scheme: dark)").matches,
     [],
   );
 
   const source = MAPBOX_TOKEN
-    ? `https://api.mapbox.com/styles/v1/mapbox/${dark ? 'dark-v11' : 'streets-v12'}/static/${center.longitude.toFixed(6)},${center.latitude.toFixed(6)},${MAP_ZOOM},0/${MAP_WIDTH}x${MAP_HEIGHT}@2x?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`
+    ? `https://api.mapbox.com/styles/v1/mapbox/${dark ? "dark-v11" : "streets-v12"}/static/${center.longitude.toFixed(6)},${center.latitude.toFixed(6)},${MAP_ZOOM},0/${MAP_WIDTH}x${MAP_HEIGHT}@2x?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`
     : null;
 
   function clamp(x: number, y: number) {
@@ -739,7 +822,7 @@ function PinConfirm({
 
       {source ? (
         <>
-          <div className={`shop-map ${adjusting ? 'shop-map--adjust' : ''}`}>
+          <div className={`shop-map ${adjusting ? "shop-map--adjust" : ""}`}>
             <img
               ref={imageRef}
               className="shop-map__img"
@@ -749,6 +832,7 @@ function PinConfirm({
               height={MAP_HEIGHT}
               draggable={false}
               decoding="async"
+              referrerPolicy="no-referrer"
               style={{
                 transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
               }}
@@ -775,8 +859,9 @@ function PinConfirm({
             {adjusting ? (
               <div
                 className="shop-map__grab"
-                role="application"
+                role="group"
                 aria-label={t.address.pinMoveLabel}
+                aria-describedby="pin-instructions pin-value"
                 tabIndex={0}
                 onPointerDown={(event) => {
                   drag.current = {
@@ -831,7 +916,25 @@ function PinConfirm({
           ajuste manda o cliente procurar um controle que nao esta na tela. */}
       {!source ? null : adjusting ? (
         <>
-          <p className="shop-field__hint">{t.address.pinDrag}</p>
+          <p className="shop-field__hint" id="pin-instructions">
+            {t.address.pinDrag}
+          </p>
+          <output className="shop-field__hint" id="pin-value">
+            {t.address.pinValue(
+              panToCoordinate(
+                center,
+                offset.x,
+                offset.y,
+                imageRef.current?.getBoundingClientRect().width ?? MAP_WIDTH,
+              ).latitude.toFixed(6),
+              panToCoordinate(
+                center,
+                offset.x,
+                offset.y,
+                imageRef.current?.getBoundingClientRect().width ?? MAP_WIDTH,
+              ).longitude.toFixed(6),
+            )}
+          </output>
           <div className="shop-pin__actions">
             <button
               type="button"
@@ -839,6 +942,13 @@ function PinConfirm({
               onClick={commit}
             >
               {t.address.pinSave}
+            </button>
+            <button
+              type="button"
+              className="shop-btn shop-btn--ghost"
+              onClick={() => setOffset({ x: 0, y: 0 })}
+            >
+              {t.address.pinReset}
             </button>
             <button
               type="button"
@@ -860,7 +970,7 @@ function PinConfirm({
           <button
             type="button"
             className="shop-btn shop-btn--ghost"
-            style={{ marginTop: '0.75rem' }}
+            style={{ marginTop: "0.75rem" }}
             onClick={() => setAdjusting(true)}
           >
             {t.address.pinAdjust}

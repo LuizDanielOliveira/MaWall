@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import {
@@ -5,6 +7,83 @@ import {
   publicConfigFingerprint,
   publicConfigInputs,
 } from './public-config-fingerprint.mjs';
+
+const HERMETIC_VITE_PROFILE_ENV = 'MAWALL_HERMETIC_VITE_PROFILE_JSON';
+const HERMETIC_VITE_DISABLED_ENV_PREFIX = 'MAWALL_VITE_AUTOMATIC_ENV_DISABLED_';
+const HERMETIC_VITE_ENV_DIRECTORY = fileURLToPath(
+  new URL('../../scripts/lib/hermetic-vite-env/', import.meta.url),
+);
+
+type HermeticPublicProfile = {
+  publicEnv: Record<string, string>;
+  contentSecurityPolicy: string;
+  expectedFingerprint: string;
+};
+
+/** Mesma fronteira hermetica do admin, aplicada ao artefato publico separado. */
+function loadHermeticPublicProfile(): HermeticPublicProfile | null {
+  const serialized = process.env[HERMETIC_VITE_PROFILE_ENV];
+  if (!serialized) return null;
+  if (process.env.RELEASE_CANDIDATE !== 'true') {
+    throw new Error('HERMETIC_VITE_PROFILE_REQUIRES_RELEASE_CANDIDATE');
+  }
+  const inheritedViteKeys = Object.keys(process.env).filter((name) =>
+    name.toUpperCase().startsWith('VITE_'),
+  );
+  if (inheritedViteKeys.length > 0) {
+    throw new Error(
+      `HERMETIC_VITE_INHERITED_ENV:${inheritedViteKeys.sort().join(',')}`,
+    );
+  }
+
+  let profile: unknown;
+  try {
+    profile = JSON.parse(serialized);
+  } catch {
+    throw new Error('HERMETIC_VITE_PROFILE_JSON_INVALID');
+  }
+  const document = profile as {
+    schemaVersion?: unknown;
+    profileId?: unknown;
+    applications?: { menu?: Partial<HermeticPublicProfile> };
+  };
+  if (document?.schemaVersion !== 1 || document.profileId !== 'rel00-beta-v1') {
+    throw new Error('HERMETIC_VITE_PROFILE_IDENTITY_INVALID');
+  }
+  const application = document.applications?.menu;
+  if (
+    !application ||
+    !application.publicEnv ||
+    typeof application.publicEnv !== 'object'
+  ) {
+    throw new Error('HERMETIC_VITE_MENU_PROFILE_INVALID');
+  }
+  const actualKeys = Object.keys(application.publicEnv).sort();
+  const expectedKeys = [...MENU_PUBLIC_CONFIG_KEYS].sort();
+  if (actualKeys.join(',') !== expectedKeys.join(',')) {
+    throw new Error('HERMETIC_VITE_MENU_PUBLIC_KEYS_INVALID');
+  }
+  if (
+    expectedKeys.some(
+      (key) =>
+        typeof (application.publicEnv as Record<string, unknown>)[key] !==
+        'string',
+    ) ||
+    typeof application.contentSecurityPolicy !== 'string' ||
+    !/^sha256:[0-9a-f]{16}$/.test(application.expectedFingerprint ?? '')
+  ) {
+    throw new Error('HERMETIC_VITE_MENU_VALUES_INVALID');
+  }
+  const forbiddenFiles = readdirSync(HERMETIC_VITE_ENV_DIRECTORY).filter(
+    (name) => /^\.env(?:\.|$)/.test(name),
+  );
+  if (forbiddenFiles.length > 0) {
+    throw new Error(
+      `HERMETIC_VITE_ENV_DIRECTORY_DIRTY:${forbiddenFiles.sort().join(',')}`,
+    );
+  }
+  return application as HermeticPublicProfile;
+}
 
 /**
  * App SEPARADO do `apps/web`, e não uma rota dentro dele. Três razões
@@ -192,21 +271,40 @@ function buildCsp(env: Record<string, string>): string {
 }
 
 export default defineConfig(({ mode }) => {
-  // Prefixo vazio: `loadEnv` precisa enxergar VITE_API_URL tanto do arquivo
-  // `.env` quanto do ambiente do build (é assim que a Railway a entrega).
-  const env = loadEnv(mode, process.cwd(), '');
+  const hermetic = loadHermeticPublicProfile();
+  // Fora do candidato, o prefixo vazio mantem o comportamento de dev/Railway.
+  // No candidato, o perfil explicito e a unica fonte publica.
+  const env = hermetic?.publicEnv ?? loadEnv(mode, process.cwd(), '');
   // Antes do CSP porque um token errado invalida o artefato inteiro: nao ha
   // build parcialmente correto para salvar.
   assertPublicMapboxToken(env);
   const csp = buildCsp(env);
-  const stamp = buildIdentityStamp(
-    publicConfigFingerprint(
-      publicConfigInputs(env, MENU_PUBLIC_CONFIG_KEYS, csp),
-    ),
+  const configFingerprint = publicConfigFingerprint(
+    publicConfigInputs(env, MENU_PUBLIC_CONFIG_KEYS, csp),
   );
+  if (hermetic) {
+    if (csp !== hermetic.contentSecurityPolicy) {
+      throw new Error('HERMETIC_VITE_MENU_CSP_MISMATCH');
+    }
+    if (configFingerprint !== hermetic.expectedFingerprint) {
+      throw new Error('HERMETIC_VITE_MENU_FINGERPRINT_MISMATCH');
+    }
+  }
+  const stamp = buildIdentityStamp(configFingerprint);
+  const explicitPublicDefines = hermetic
+    ? Object.fromEntries(
+        MENU_PUBLIC_CONFIG_KEYS.map((key) => [
+          `import.meta.env.${key}`,
+          JSON.stringify(env[key] ?? ''),
+        ]),
+      )
+    : {};
 
   return {
+    envDir: hermetic ? HERMETIC_VITE_ENV_DIRECTORY : undefined,
+    envPrefix: hermetic ? HERMETIC_VITE_DISABLED_ENV_PREFIX : 'VITE_',
     define: {
+      ...explicitPublicDefines,
       'import.meta.env.VITE_APP_COMMIT': JSON.stringify(stamp.commit ?? ''),
       'import.meta.env.VITE_APP_BUILT_AT': JSON.stringify(stamp.builtAt),
     },
@@ -226,6 +324,12 @@ export default defineConfig(({ mode }) => {
     build: {
       target: 'es2022',
       cssCodeSplit: false,
+      // O workspace e injetado fora de node_modules e publica CommonJS para o
+      // Nest/API. Sem este include, o plugin CommonJS do Rollup nao o visita e
+      // o browser tenta tratar `exports.*` como ESM, perdendo named exports.
+      commonjsOptions: {
+        include: [/node_modules/, /packages[\\/]money-core[\\/]/],
+      },
       rollupOptions: {
         output: {
           // Um único chunk de aplicação: nesta escala, dividir custa mais em

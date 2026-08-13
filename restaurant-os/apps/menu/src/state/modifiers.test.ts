@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { MenuItem } from '../api.ts';
+import { MAX_PUBLIC_ORDER_CENTS } from '../format.ts';
 import {
   allSatisfied,
+  configuredUnitCents,
   extraCents,
   firstInvalidGroup,
   fromChoices,
@@ -111,6 +113,15 @@ test('preco extra soma so o que foi escolhido', () => {
   assert.equal(extraCents(BURGER, {}), 0);
   assert.equal(extraCents(BURGER, { 'o-mal': 1, 'o-bacon': 1 }), 500);
   assert.equal(extraCents(BURGER, { 'o-bacon': 1, 'o-ovo': 1 }), 800);
+});
+
+test('configuracao monetaria acima do teto falha fechado', () => {
+  const expensive: MenuItem = {
+    ...BURGER,
+    priceCents: MAX_PUBLIC_ORDER_CENTS,
+    modifierGroups: [ADICIONAIS],
+  };
+  assert.throws(() => configuredUnitCents(expensive, { 'o-bacon': 1 }));
 });
 
 test('ida e volta entre selecao e o formato enviado', () => {

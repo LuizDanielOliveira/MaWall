@@ -1,3 +1,5 @@
+import { brazilPhoneDigits } from '../format.ts';
+
 /**
  * O QUE O CLIENTE JA DIGITOU, GUARDADO NO APARELHO DELE.
  *
@@ -36,17 +38,20 @@ export type CustomerMemory = {
   phone: string;
   /** O ultimo endereco CONFIRMADO. Pino e GPS nao entram — ver abaixo. */
   address: StoredAddress | null;
+  /** So `true` autoriza persistir PII neste aparelho. */
+  remembered: boolean;
 };
 
 /** O minimo do `Storage` que este modulo usa. */
 export type MemoryStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-const KEY = 'shop:customer:v1';
+const KEY = 'shop:customer:v2';
 
 export const EMPTY_CUSTOMER: CustomerMemory = {
   name: '',
   phone: '',
   address: null,
+  remembered: false,
 };
 
 /**
@@ -113,10 +118,14 @@ export function readCustomer(
       return EMPTY_CUSTOMER;
     }
     const record = parsed as Record<string, unknown>;
+    if (record.version !== 2 || record.remembered !== true) {
+      return EMPTY_CUSTOMER;
+    }
     return {
       name: textOf(record.name, LIMITS.name),
-      phone: textOf(record.phone, 32).replace(/\D/g, '').slice(0, LIMITS.phone),
+      phone: brazilPhoneDigits(textOf(record.phone, 32)).slice(0, LIMITS.phone),
       address: addressOf(record.address),
+      remembered: true,
     };
   } catch {
     return EMPTY_CUSTOMER;
@@ -133,15 +142,22 @@ export function readCustomer(
 export function writeCustomer(
   patch: Partial<CustomerMemory>,
   storage: MemoryStore | null = deviceStorage(),
+  remember = false,
 ): void {
   if (!storage) return;
   try {
+    if (!remember) {
+      storage.removeItem(KEY);
+      return;
+    }
     const next: CustomerMemory = { ...readCustomer(storage), ...patch };
     storage.setItem(
       KEY,
       JSON.stringify({
+        version: 2,
+        remembered: true,
         name: next.name.slice(0, LIMITS.name),
-        phone: next.phone.replace(/\D/g, '').slice(0, LIMITS.phone),
+        phone: brazilPhoneDigits(next.phone).slice(0, LIMITS.phone),
         address: next.address ? addressOf(next.address) : null,
       }),
     );
@@ -167,8 +183,9 @@ export function forgetCustomer(
 /** Ha algo guardado? E o que decide se o gesto de esquecer aparece na tela. */
 export function hasStoredCustomer(memory: CustomerMemory): boolean {
   return (
-    memory.name.trim().length > 0 ||
-    memory.phone.length > 0 ||
-    memory.address !== null
+    memory.remembered &&
+    (memory.name.trim().length > 0 ||
+      memory.phone.length > 0 ||
+      memory.address !== null)
   );
 }

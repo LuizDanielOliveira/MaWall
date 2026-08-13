@@ -18,6 +18,7 @@ import { t } from '../strings';
 export function OrderPanel({
   lines,
   currency,
+  locale,
   subtotalCents,
   minimum,
   disabled,
@@ -31,6 +32,7 @@ export function OrderPanel({
 }: {
   lines: CartLine[];
   currency: string;
+  locale: string;
   subtotalCents: number;
   minimum: MinimumOrderState;
   maximum?: MaximumOrderState;
@@ -117,7 +119,7 @@ export function OrderPanel({
                   onStep={(delta) => onStepQuantity(index, delta)}
                 />
                 <strong className="shop-order__value">
-                  {money(line.priceCents * line.quantity, currency)}
+                  {money(line.priceCents * line.quantity, { currency, locale })}
                 </strong>
               </div>
             </div>
@@ -129,7 +131,7 @@ export function OrderPanel({
         <div className="shop-order__totals">
           <div className="shop-order__row">
             <span>{t.cart.subtotal}</span>
-            <strong>{money(subtotalCents, currency)}</strong>
+            <strong>{money(subtotalCents, { currency, locale })}</strong>
           </div>
         </div>
       ) : null}
@@ -139,6 +141,7 @@ export function OrderPanel({
           minimum={minimum}
           maximum={maximum}
           currency={currency}
+          locale={locale}
           disabled={disabled}
           onCheckout={onCheckout}
         />
@@ -159,6 +162,7 @@ export function OrderFooter({
   minimum,
   maximum,
   currency,
+  locale,
   disabled,
   onCheckout,
 }: {
@@ -170,6 +174,7 @@ export function OrderFooter({
    */
   maximum?: MaximumOrderState;
   currency: string;
+  locale: string;
   disabled: boolean;
   onCheckout: () => void;
 }) {
@@ -177,7 +182,7 @@ export function OrderFooter({
   return (
     <>
       {minimum.required && !over ? (
-        <MinimumProgress minimum={minimum} currency={currency} />
+        <MinimumProgress minimum={minimum} currency={currency} locale={locale} />
       ) : null}
 
       {/* O teto explica a si mesmo ACIMA do botão, com o número que o cliente
@@ -187,8 +192,8 @@ export function OrderFooter({
         <p className="shop-min__over" role="status">
           {over.reason === 'total'
             ? t.cart.overTotalHint(
-                money(over.maxTotalCents, currency),
-                money(over.overCents, currency),
+                money(over.maxTotalCents, { currency, locale }),
+                money(over.overCents, { currency, locale }),
               )
             : t.cart.overItemsHint(over.maxItems)}
         </p>
@@ -202,11 +207,11 @@ export function OrderFooter({
       >
         {over
           ? over.reason === 'total'
-            ? t.cart.overTotal(money(over.overCents, currency))
+            ? t.cart.overTotal(money(over.overCents, { currency, locale }))
             : t.cart.overItems(over.overItems)
           : minimum.reached
             ? t.cart.checkout
-            : t.cart.missing(money(minimum.missingCents, currency))}
+            : t.cart.missing(money(minimum.missingCents, { currency, locale }))}
       </button>
     </>
   );
@@ -222,9 +227,11 @@ export function OrderFooter({
 function MinimumProgress({
   minimum,
   currency,
+  locale,
 }: {
   minimum: MinimumOrderState;
   currency: string;
+  locale: string;
 }) {
   return (
     <div
@@ -237,7 +244,9 @@ function MinimumProgress({
       <p>
         {minimum.reached
           ? t.cart.minReached
-          : t.cart.minMissing(money(minimum.missingCents, currency))}
+          : t.cart.minMissing(
+              money(minimum.missingCents, { currency, locale }),
+            )}
       </p>
     </div>
   );
@@ -300,6 +309,7 @@ export function MobileOrderBar({
   count,
   subtotalCents,
   currency,
+  locale,
   minimum,
   maximum,
   onOpen,
@@ -307,6 +317,7 @@ export function MobileOrderBar({
   count: number;
   subtotalCents: number;
   currency: string;
+  locale: string;
   minimum: MinimumOrderState;
   maximum?: MaximumOrderState;
   onOpen: () => void;
@@ -327,14 +338,20 @@ export function MobileOrderBar({
           {maximum?.blocked ? (
             <em>
               {maximum.reason === 'total'
-                ? t.cart.overTotal(money(maximum.overCents, currency))
+                ? t.cart.overTotal(
+                    money(maximum.overCents, { currency, locale }),
+                  )
                 : t.cart.overItems(maximum.overItems)}
             </em>
           ) : !minimum.reached ? (
-            <em>{t.cart.minMissing(money(minimum.missingCents, currency))}</em>
+            <em>
+              {t.cart.minMissing(
+                money(minimum.missingCents, { currency, locale }),
+              )}
+            </em>
           ) : null}
         </span>
-        <strong>{money(subtotalCents, currency)}</strong>
+        <strong>{money(subtotalCents, { currency, locale })}</strong>
       </button>
     </div>
   );

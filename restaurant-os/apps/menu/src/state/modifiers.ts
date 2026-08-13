@@ -1,3 +1,8 @@
+import {
+  MAX_PUBLIC_ORDER_CENTS,
+  checkedAddCents,
+  checkedMultiplyCents,
+} from '@restaurant-os/money-core';
 import type { MenuItem, ModifierChoice, ModifierGroup } from '../api';
 
 /**
@@ -71,13 +76,28 @@ export function requiredProgress(states: GroupState[]): {
 
 /** Quanto os complementos somam ao preco unitario. */
 export function extraCents(item: MenuItem, selection: Selection): number {
-  let total = 0;
+  const values: number[] = [];
   for (const group of item.modifierGroups) {
     for (const option of group.options) {
-      total += option.priceCents * (selection[option.id] ?? 0);
+      values.push(
+        checkedMultiplyCents(option.priceCents, selection[option.id] ?? 0),
+      );
     }
   }
-  return total;
+  return checkedAddCents(values, {
+    minCents: 0,
+    maxCents: MAX_PUBLIC_ORDER_CENTS,
+  });
+}
+
+export function configuredUnitCents(
+  item: MenuItem,
+  selection: Selection,
+): number {
+  return checkedAddCents([item.priceCents, extraCents(item, selection)], {
+    minCents: 0,
+    maxCents: MAX_PUBLIC_ORDER_CENTS,
+  });
 }
 
 /**

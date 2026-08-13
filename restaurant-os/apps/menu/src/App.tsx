@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  MAX_MONEY_INPUT_CENTS,
+  MAX_PUBLIC_ORDER_CENTS,
+  formatDateTime,
+} from "@restaurant-os/money-core";
+import {
   api,
   newClientRequestId,
   SHOP_REFUSED,
@@ -10,6 +15,8 @@ import {
   type OnlineCharge,
   type OrderStatus,
   type PaymentIntent,
+  type PlaceOrderPayload,
+  type PlaceOrderResult,
   type Quote,
   type Store,
 } from "./api";
@@ -22,6 +29,7 @@ import { Sheet } from "./components/Sheet";
 import { StoreIdentity } from "./components/StoreIdentity";
 import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
 import { money } from "./format";
+import { afterMotion, preferredScrollBehavior } from "./state/motion";
 import {
   AddressStep,
   EMPTY_ADDRESS_FORM,
@@ -31,11 +39,25 @@ import { CheckoutScreen } from "./screens/CheckoutScreen";
 import { DoneScreen } from "./screens/DoneScreen";
 import { MenuScreen } from "./screens/MenuScreen";
 import { ACCENT_STYLE_ID, accentStyleSheet } from "./state/accent";
-import { useCart, type CartChange, type CartLine } from "./state/cart";
-import { forgetCustomer, readCustomer, writeCustomer } from "./state/customer";
+import { checkoutTotals } from "./state/coupon";
+import {
+  addCartLine,
+  cartSubtotalCents,
+  reconcileLines,
+  useCart,
+  type CartChange,
+  type CartLine,
+} from "./state/cart";
+import {
+  forgetCustomer,
+  readCustomer,
+  writeCustomer,
+  type CustomerMemory,
+} from "./state/customer";
 import { stepFromOrderStatus } from "./state/journey";
 import { maximumOrderState, minimumOrderState } from "./state/menu-view";
-import { extraCents, fromChoices, summarize } from "./state/modifiers";
+import { configuredUnitCents, fromChoices, summarize } from "./state/modifiers";
+import { onlinePixPolicy, paymentCardsFor } from "./state/online-payment";
 import {
   forgetOrders,
   readOrders,
@@ -45,8 +67,38 @@ import {
 } from "./state/order-history";
 import { createQuoteMemory, type QuoteMemory } from "./state/quote-session";
 import {
+  createOrderTransaction,
+  forgetOrderTransaction,
+  isReplayOrderTransaction,
+  markAttempt,
+  markConfirmed,
+  markRejected,
+  markUnknown,
+  orderTransactionStorageKey,
+  readOrderTransaction,
+  verifyOrderTransaction,
+  withOrderSubmissionLock,
+  writeOrderTransaction,
+  type PublicOrderTransaction,
+  type ReplayOrderTransaction,
+} from "./state/public-order-transaction";
+import { reconcilePublicCapabilities } from "./state/public-capabilities";
+import {
+  observeAvailability,
+  staleAvailability,
+  UNKNOWN_AVAILABILITY,
+  type StoreAvailabilityObservation,
+} from "./state/store-availability";
+import { startSerialPolling } from "./state/serial-poll";
+import {
+  shouldRefreshMenu,
+  type MenuRefreshTrigger,
+} from "./state/menu-refresh";
+import {
   bootRoute,
+  enforceAddressBoot,
   pathFor,
+  restoredFulfillment,
   routeFromPath,
   slugFromPath,
   type Step,
@@ -82,7 +134,8 @@ export function App() {
   const boot = useMemo(() => bootRoute(window.location.pathname), []);
   const [store, setStore] = useState<Store | null>(null);
   const [categories, setCategories] = useState<MenuCategory[] | null>(null);
-  const [open, setOpen] = useState(true);
+  const [availability, setAvailability] =
+    useState<StoreAvailabilityObservation>(UNKNOWN_AVAILABILITY);
   const [loadError, setLoadError] = useState<ShopError | null>(null);
   const [step, setStep] = useState<Step>(boot.step);
   /**
@@ -125,7 +178,8 @@ export function App() {
     token: string;
     status: OrderStatus;
     totalCents: number;
-    paymentIntent: PaymentIntent;
+    paymentIntent: PaymentIntent | null;
+    fulfillment: Fulfillment | null;
     /**
      * O QR do Pix, quando o pedido nasceu para ser pago agora. Fica SO em
      * memoria: nada de pagamento vai para o `localStorage`, e quem recarrega
@@ -147,7 +201,13 @@ export function App() {
   // ninguem confirmou hoje. O texto do endereco volta; a coordenada e refeita.
   const [addressForm, setAddressForm] = useState<AddressForm | null>(() => {
     const saved = readCustomer().address;
-    return saved ? { ...EMPTY_ADDRESS_FORM, ...saved } : null;
+    return saved
+      ? {
+          ...EMPTY_ADDRESS_FORM,
+          ...saved,
+          withoutNumber: saved.number.trim().toUpperCase() === "S/N",
+        }
+      : null;
   });
   const [quote, setQuote] = useState<Quote | null>(null);
   /**
@@ -171,8 +231,30 @@ export function App() {
   const [pastOrders, setPastOrders] = useState<PastOrder[]>(() =>
     slug ? readOrders(slug) : [],
   );
-  /** O que "pedir de novo" nao conseguiu trazer de volta. Ver `rebuildCart`. */
-  const [rebuilt, setRebuilt] = useState<{ missing: string[] } | null>(null);
+  /** O que "pedir de novo" nao trouxe de volta ou pos em revisao. */
+  const [rebuilt, setRebuilt] = useState<{
+    missing: string[];
+    review: string[];
+  } | null>(null);
+  /**
+   * A FILA DE REVISAO do "pedir de novo".
+   *
+   * Linha cuja configuracao guardada nao se sustenta no cardapio de hoje NAO
+   * entra na sacola sozinha (ver `rebuildCart`): ela abre o configurador com o
+   * que sobreviveu preenchido, e o cliente confirma. Uma ref, e nao estado —
+   * so as aberturas SEGUINTES a consomem, e um `setState` dentro de updater
+   * rodaria duas vezes sob StrictMode.
+   */
+  const reviewQueueRef = useRef<
+    Array<{ item: MenuItem; draft: ConfiguratorDraft }>
+  >([]);
+  /** Abre o proximo item da fila de revisao, ou fecha a camada. */
+  const openNextReview = useCallback(() => {
+    const [next, ...rest] = reviewQueueRef.current;
+    reviewQueueRef.current = rest;
+    if (next) setSheet({ item: next.item, editingIndex: null, draft: next.draft });
+    else setSheet(null);
+  }, []);
   /**
    * O token da última cotação ACEITA, guardado pela sessão inteira.
    *
@@ -195,12 +277,64 @@ export function App() {
   }));
 
   const cart = useCart(slug ?? "none");
+  const initialCustomer = useRef(readCustomer());
+  const [customer, setCustomer] = useState<
+    Pick<CustomerMemory, "name" | "phone">
+  >({
+    name: initialCustomer.current.name,
+    phone: initialCustomer.current.phone,
+  });
+  const [rememberCustomer, setRememberCustomer] = useState(
+    initialCustomer.current.remembered,
+  );
+  const openedAt = useRef(
+    typeof performance === "undefined" ? 0 : performance.now(),
+  );
+  const [transaction, setTransaction] = useState<PublicOrderTransaction | null>(
+    () => (slug ? readOrderTransaction(slug) : null),
+  );
+  const transactionRef = useRef(transaction);
+  transactionRef.current = transaction;
+  const [transactionState, setTransactionState] = useState<
+    "idle" | "sending" | "unknown" | "recovering"
+  >(() =>
+    transaction?.outcome.state === "prepared" ||
+    transaction?.outcome.state === "unknown"
+      ? "recovering"
+      : "idle",
+  );
+  const submissionLocked =
+    transactionState === "sending" ||
+    transactionState === "unknown" ||
+    transactionState === "recovering";
+  const submissionLockedRef = useRef(submissionLocked);
+  submissionLockedRef.current = submissionLocked;
 
-  // Uma identidade por sacola, criada quando a sacola nasce e mantida entre
-  // tentativas: é o que faz o reenvio colidir na chave única do servidor em vez
-  // de virar um segundo pedido na cozinha.
-  const [clientRequestId, setClientRequestId] = useState(newClientRequestId);
-  const [openedAt] = useState(() => Date.now());
+  // Outra aba pode iniciar ou resolver o mesmo comando. O evento de storage
+  // atualiza imediatamente a trava desta aba; ela nunca continua editavel com
+  // uma visao velha enquanto o POST da irma esta em voo.
+  useEffect(() => {
+    if (!slug) return;
+    const key = orderTransactionStorageKey(slug);
+    const synchronize = (event: StorageEvent) => {
+      if (event.key !== key) return;
+      const saved = readOrderTransaction(slug);
+      transactionRef.current = saved;
+      setTransaction(saved);
+      if (!saved) {
+        setTransactionState("idle");
+      } else if (saved.outcome.state === "unknown") {
+        setTransactionState("unknown");
+      } else if (
+        saved.outcome.state === "prepared" ||
+        saved.outcome.state === "confirmed"
+      ) {
+        setTransactionState("recovering");
+      }
+    };
+    window.addEventListener("storage", synchronize);
+    return () => window.removeEventListener("storage", synchronize);
+  }, [slug]);
 
   /**
    * CADA PASSO TEM ENDERECO.
@@ -211,12 +345,14 @@ export function App() {
    */
   const goTo = useCallback(
     (next: Step, options?: { replace?: boolean; token?: string | null }) => {
+      if (submissionLockedRef.current && next !== "checkout" && next !== "done")
+        return;
       setStep(next);
       if (!slug) return;
       // O token entra no CAMINHO quando existe: `/pedir/:slug/p/:token` e o
       // endereco que sobrevive ao F5, e e ele que o botao "copiar link" copia.
-      // `Referrer-Policy: origin-when-cross-origin` ja esta no servidor
-      // estatico, entao o token nao viaja no referer para terceiros.
+      // O servidor estático promove o tracking para `no-referrer`; o bearer
+      // nunca viaja para terceiros.
       const url = pathFor(slug, {
         step: next,
         token: options?.token ?? undefined,
@@ -225,10 +361,10 @@ export function App() {
       // checkout de sacola VAZIA. Voltar para ele seria oferecer ao cliente uma
       // tela morta em vez do cardapio.
       if (options?.replace)
-        window.history.replaceState({ step: next }, "", url);
-      else window.history.pushState({ step: next }, "", url);
+        window.history.replaceState({ step: next, fulfillment }, "", url);
+      else window.history.pushState({ step: next, fulfillment }, "", url);
     },
-    [slug],
+    [slug, fulfillment],
   );
 
   const placedRef = useRef(false);
@@ -241,9 +377,28 @@ export function App() {
     // reescrito e o da ROTA DE ABERTURA inteira, com token: montar so o passo
     // apagaria o token da barra de enderecos no primeiro render — o
     // comprovante morreria exatamente na tela que existe para guarda-lo.
-    window.history.replaceState({ step: boot.step }, "", pathFor(slug, boot));
-    const onPop = () => {
+    window.history.replaceState(
+      { step: boot.step, fulfillment },
+      "",
+      pathFor(slug, boot),
+    );
+    const onPop = (event: PopStateEvent) => {
+      if (submissionLockedRef.current) {
+        window.history.pushState(
+          { step: "checkout" },
+          "",
+          pathFor(slug, { step: "checkout" }),
+        );
+        return;
+      }
       const next = routeFromPath(window.location.pathname);
+      // `/endereco` IMPOE a entrega; os outros passos restauram o que o
+      // historico carimbou. A regra mora em `steps.ts`, onde tem teste — um
+      // deep link em `/endereco` com a memoria em retirada nao pode cotar uma
+      // entrega que o cliente nao escolheu.
+      setFulfillment((current) =>
+        restoredFulfillment(next.step, event.state?.fulfillment, current),
+      );
       setTrackToken(next.token ?? null);
       // Voltar para `/enviado` sem pedido em memoria cai no cardapio; voltar
       // para `/p/:token` continua valendo, porque o token se reidrata sozinho.
@@ -256,6 +411,16 @@ export function App() {
     // troca de passo e o Voltar deixaria de funcionar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
+
+  useEffect(() => {
+    if (!submissionLocked) return;
+    const guard = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [submissionLocked]);
 
   /**
    * A troca de passo devolve a tela ao topo e o foco ao titulo do passo novo.
@@ -300,13 +465,49 @@ export function App() {
         // servidor nunca zera — e ele e a condicao para o campo virar
         // obrigatorio. Nao mandar deixa a defesa teorica para sempre.
         quoteMemory.adoptSession(loadedStore.cartSession);
-        // O padrao e retirada, mas existe loja que SO entrega. O cabecalho e a
-        // primeira e unica chance de corrigir isso antes de o cliente montar a
-        // sacola inteira e levar uma recusa no envio.
-        if (
+        const pickupAvailable = loadedStore.fulfillment?.pickup === true;
+        const deliveryAvailable = loadedStore.fulfillment?.delivery === true;
+        if (!pickupAvailable && !deliveryAvailable) {
+          // O cardapio continua legivel e a sacola continua local, mas nenhum
+          // passo de pedido pode nascer de uma modalidade que o payload
+          // autoritativo acabou de negar.
+          setQuote(null);
+          setCouponCode("");
+          setFulfillment("PICKUP");
+          if (boot.step !== "menu") {
+            setStep("menu");
+            window.history.replaceState(
+              { step: "menu", fulfillment: "PICKUP" },
+              "",
+              pathFor(slug, { step: "menu" }),
+            );
+          }
+          return;
+        }
+        // O padrao e retirada, mas `/endereco` so existe na entrega: o boot
+        // nesse caminho impoe a modalidade, e loja sem entrega degrada o passo
+        // para o checkout. A regra mora em `steps.ts` (`enforceAddressBoot`),
+        // onde tem teste — e o cabecalho e a primeira e unica chance de
+        // corrigir isso antes de o cliente montar a sacola inteira e levar uma
+        // recusa no envio.
+        const enforced = enforceAddressBoot(
+          boot.step,
+          loadedStore.fulfillment?.delivery === true,
+        );
+        if (enforced.fulfillment) {
+          setFulfillment(enforced.fulfillment);
+        } else if (enforced.step !== boot.step) {
+          setStep(enforced.step);
+          window.history.replaceState(
+            { step: enforced.step, fulfillment: "PICKUP" },
+            "",
+            pathFor(slug, { step: enforced.step }),
+          );
+        } else if (
           loadedStore.fulfillment?.pickup === false &&
           loadedStore.fulfillment?.delivery === true
         ) {
+          // Existe loja que SO entrega: a modalidade padrao corrige aqui.
           setFulfillment("DELIVERY");
         }
       })
@@ -325,6 +526,45 @@ export function App() {
       controller.abort();
     };
   }, [slug, quoteMemory]);
+
+  // O cardapio e revalidado ao voltar para a aba/focar a janela. O navegador
+  // negocia o ETag; esta tela so adota a representacao validada e reconcilia.
+  // A DECISAO de revalidar mora em `shouldRefreshMenu` — pura e com teste por
+  // gatilho; aqui ficam so os listeners.
+  useEffect(() => {
+    if (!slug || step === "done") return;
+    let cancelled = false;
+    let running = false;
+    const refresh = async (trigger: MenuRefreshTrigger) => {
+      if (
+        !shouldRefreshMenu({
+          trigger,
+          step,
+          visibility: document.visibilityState,
+          inFlight: running,
+        })
+      )
+        return;
+      running = true;
+      try {
+        const fresh = await api.menu(slug);
+        if (!cancelled) setCategories(fresh.categories);
+      } catch {
+        // A copia atual continua visivel; o submit revalida e falha fechado.
+      } finally {
+        running = false;
+      }
+    };
+    const onFocus = () => void refresh("focus");
+    const onVisible = () => void refresh("visibility");
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [slug, step]);
 
   /**
    * A cor da filial vira o acento da página: o link é da marca do restaurante.
@@ -364,20 +604,39 @@ export function App() {
   // seria a pior hora possível.
   useEffect(() => {
     if (!slug || step === "done") return;
+    let cancelled = false;
     let controller: AbortController | null = null;
-    const check = () => {
-      controller?.abort();
+    let staleTimer = 0;
+    const check = async () => {
       controller = new AbortController();
-      api
-        .status(slug, { signal: controller.signal })
-        .then((result) => setOpen(result.open))
-        .catch(() => undefined);
+      try {
+        const result = await api.status(slug, { signal: controller.signal });
+        if (cancelled) return;
+        const receivedAt = performance.now();
+        const observed = observeAvailability(result, receivedAt);
+        setAvailability(observed);
+        window.clearTimeout(staleTimer);
+        if (observed.state === "open" && observed.staleAt !== null) {
+          staleTimer = window.setTimeout(
+            () => setAvailability((current) => staleAvailability(current)),
+            Math.max(0, observed.staleAt - receivedAt),
+          );
+        }
+      } catch (caught) {
+        if (
+          !cancelled &&
+          (!(caught instanceof ShopError) || caught.code !== "request_aborted")
+        ) {
+          setAvailability((current) => staleAvailability(current));
+        }
+      }
     };
-    check();
-    const timer = setInterval(check, 60_000);
+    const stopPolling = startSerialPolling(check, 25_000);
     return () => {
+      cancelled = true;
+      stopPolling();
       controller?.abort();
-      clearInterval(timer);
+      window.clearTimeout(staleTimer);
     };
   }, [slug, step]);
 
@@ -440,40 +699,38 @@ export function App() {
    */
   const applyCoupon = useCallback(
     async (code: string): Promise<boolean> => {
-      if (!slug) return false;
-      // Remover e uma cotacao sem cupom: o token precisa voltar a ser um token
-      // sem desconto, senao o envio continuaria carregando o cupom antigo.
-      if (!code) {
-        setCouponCode("");
-        if (addressForm && fulfillment === "DELIVERY") {
-          const fresh = await quoteMemory
-            .quote((request) => api.quote(slug, request), {
-              postalCode: addressForm.postalCode,
-              number: addressForm.number.trim(),
-              complement: addressForm.complement.trim() || undefined,
-              reference: addressForm.reference.trim() || undefined,
-              pin: addressForm.pin ?? undefined,
-              gps: addressForm.gps ?? undefined,
-              subtotalCents: cart.subtotalCents,
-            })
-            .catch(() => null);
-          if (fresh) setQuote(fresh);
-        }
-        return true;
-      }
-
-      if (!addressForm || fulfillment !== "DELIVERY") return false;
+      if (!slug || !store?.capabilities.coupon) return false;
+      if (fulfillment === "DELIVERY" && !addressForm) return false;
 
       const fresh = await quoteMemory
         .quote((request) => api.quote(slug, request), {
-          postalCode: addressForm.postalCode,
-          number: addressForm.number.trim(),
-          complement: addressForm.complement.trim() || undefined,
-          reference: addressForm.reference.trim() || undefined,
-          pin: addressForm.pin ?? undefined,
-          gps: addressForm.gps ?? undefined,
+          fulfillment,
+          postalCode:
+            fulfillment === "DELIVERY" ? addressForm?.postalCode : undefined,
+          number:
+            fulfillment === "DELIVERY"
+              ? addressForm?.withoutNumber
+                ? "S/N"
+                : addressForm?.number.trim()
+              : undefined,
+          complement:
+            fulfillment === "DELIVERY"
+              ? addressForm?.complement.trim() || undefined
+              : undefined,
+          reference:
+            fulfillment === "DELIVERY"
+              ? addressForm?.reference.trim() || undefined
+              : undefined,
+          pin:
+            fulfillment === "DELIVERY" && store.capabilities.addressMap
+              ? (addressForm?.pin ?? undefined)
+              : undefined,
+          gps:
+            fulfillment === "DELIVERY" && store.capabilities.addressMap
+              ? (addressForm?.gps ?? undefined)
+              : undefined,
           subtotalCents: cart.subtotalCents,
-          couponCode: code,
+          couponCode: code || undefined,
         })
         .catch(() => null);
 
@@ -481,12 +738,251 @@ export function App() {
       // A cotacao nova vale de qualquer jeito (endereco, taxa e prazo podem ter
       // mudado); so o CODIGO depende de o cupom ter pegado.
       setQuote(fresh);
+      if (!code) {
+        setCouponCode("");
+        return true;
+      }
       if (!fresh.coupon?.applied) return false;
       setCouponCode(code);
       return true;
     },
-    [slug, addressForm, fulfillment, cart.subtotalCents, quoteMemory],
+    [slug, store, addressForm, fulfillment, cart.subtotalCents, quoteMemory],
   );
+
+  // A mesma autoridade de cupom atende retirada; sem esta cotacao inicial o
+  // campo ficaria escondido apesar de o servidor suportar a modalidade.
+  useEffect(() => {
+    if (
+      !slug ||
+      step !== "checkout" ||
+      fulfillment !== "PICKUP" ||
+      cart.count === 0 ||
+      !store?.capabilities.coupon ||
+      quote
+    )
+      return;
+    let cancelled = false;
+    void quoteMemory
+      .quote((request) => api.quote(slug, request), {
+        fulfillment: "PICKUP",
+        subtotalCents: cart.subtotalCents,
+      })
+      .then((fresh) => {
+        if (!cancelled) setQuote(fresh);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    slug,
+    step,
+    fulfillment,
+    cart.count,
+    cart.subtotalCents,
+    quote,
+    quoteMemory,
+    store,
+  ]);
+
+  const completePlacement = useCallback(
+    async (
+      result: PlaceOrderResult,
+      submittedPayload: PlaceOrderPayload | null = null,
+    ) => {
+      if (!slug) return;
+      let trackedPlacedAt: number | null = null;
+      let trackedFulfillment: Fulfillment | null = null;
+      try {
+        // Um outcome antes incerto so libera nova chave depois de o token
+        // idempotente tambem resolver no tracking.
+        const tracked = await api.track(slug, result.trackingToken);
+        const parsed = Date.parse(tracked.placedAt);
+        if (Number.isFinite(parsed)) trackedPlacedAt = parsed;
+        trackedFulfillment = tracked.fulfillment;
+      } catch {
+        // O POST confirmou o ticket. O envelope `confirmed` permanece para o
+        // proximo F5 refazer esta verificacao sem gerar uma chave nova.
+      }
+
+      if (trackedPlacedAt !== null && rememberCustomer) {
+        rememberOrder({
+          slug,
+          token: result.trackingToken,
+          placedAt: trackedPlacedAt,
+          totalCents: result.totalCents,
+          lines: cart.lines.map((line) => ({
+            productId: line.productId,
+            name: line.name,
+            quantity: line.quantity,
+            note: line.note,
+            modifiers: line.modifiers ?? [],
+          })),
+        });
+        setPastOrders(readOrders(slug));
+      }
+
+      // O payload ainda em memoria sustenta a primeira pintura; quando o
+      // tracking respondeu, o ticket e a autoridade inclusive apos F5.
+      const resolvedFulfillment =
+        trackedFulfillment ?? submittedPayload?.fulfillment ?? null;
+      if (resolvedFulfillment) setFulfillment(resolvedFulfillment);
+      setTrackToken(result.trackingToken);
+      setPlaced({
+        token: result.trackingToken,
+        status: result.status,
+        totalCents: result.totalCents,
+        paymentIntent: submittedPayload?.paymentIntent ?? null,
+        fulfillment: resolvedFulfillment,
+        charge: submittedPayload ? (result.payment ?? null) : null,
+      });
+      cart.clear();
+      setQuote(null);
+      setCouponCode("");
+      goTo("done", { replace: true, token: result.trackingToken });
+      if (trackedPlacedAt !== null) {
+        // Mantem o tombstone confirmado ate "Novo pedido" explicito. Outra aba
+        // que ficou com a sacola antiga encontra este tombstone e abre o mesmo
+        // tracking, em vez de gerar outra UUID.
+        setTransactionState("idle");
+      } else {
+        setTransactionState("unknown");
+      }
+    },
+    [slug, cart, goTo, rememberCustomer],
+  );
+
+  const sendFrozen = useCallback(
+    async (frozen: ReplayOrderTransaction) => {
+      if (!slug) return;
+      const attempted = markAttempt(frozen);
+      const submittedPayload = JSON.parse(
+        attempted.snapshot,
+      ) as PlaceOrderPayload;
+      // A transicao para `attempts > 0` precisa estar duravel antes do POST.
+      // Se ela falhar, nenhum byte cruza a rede: caso contrario um F5 tardio
+      // poderia tratar como descartavel um comando que talvez tenha sido aceito.
+      if (!writeOrderTransaction(slug, attempted)) {
+        transactionRef.current = frozen;
+        setTransaction(frozen);
+        setTransactionState(
+          frozen.outcome.state === "unknown" || frozen.outcome.attempts > 0
+            ? "unknown"
+            : "idle",
+        );
+        throw new ShopError(SHOP_REFUSED, t.errors.storageRequired);
+      }
+      transactionRef.current = attempted;
+      setTransaction(attempted);
+      try {
+        const result = await api.placeOrderSnapshot(
+          slug,
+          attempted.snapshot,
+          attempted.key,
+        );
+        if (result.totalCents <= 0) {
+          const rejected = markRejected(
+            attempted,
+            SHOP_REFUSED,
+            "opaque_zero_total",
+          );
+          writeOrderTransaction(slug, rejected);
+          transactionRef.current = rejected;
+          setTransaction(rejected);
+          setTransactionState("idle");
+          throw new ShopError(SHOP_REFUSED, t.errors.notPlaced);
+        }
+        const confirmed = markConfirmed(attempted, result);
+        // Fecha a janela resposta -> F5 antes de qualquer navegacao/render.
+        writeOrderTransaction(slug, confirmed);
+        transactionRef.current = confirmed;
+        setTransaction(confirmed);
+        await completePlacement(result, submittedPayload);
+      } catch (caught) {
+        if (
+          caught instanceof ShopError &&
+          (caught.status === 0 ||
+            caught.status >= 500 ||
+            caught.kind === "malformed" ||
+            caught.kind === "unavailable")
+        ) {
+          const unknown = markUnknown(attempted);
+          writeOrderTransaction(slug, unknown);
+          transactionRef.current = unknown;
+          setTransaction(unknown);
+          setTransactionState("unknown");
+        } else if (!(
+          caught instanceof ShopError && caught.status === SHOP_REFUSED
+        )) {
+          const rejected = markRejected(
+            attempted,
+            caught instanceof ShopError ? caught.status : -1,
+            caught instanceof ShopError ? caught.code : "client_error",
+          );
+          writeOrderTransaction(slug, rejected);
+          transactionRef.current = rejected;
+          setTransaction(rejected);
+          setTransactionState("idle");
+        }
+        throw caught;
+      }
+    },
+    [slug, completePlacement],
+  );
+
+  const recoverOrder = useCallback(async () => {
+    if (!slug) return;
+    await withOrderSubmissionLock(slug, async () => {
+      const saved = readOrderTransaction(slug) ?? transactionRef.current;
+      if (!saved) return setTransactionState("idle");
+      if (!(await verifyOrderTransaction(saved))) {
+        forgetOrderTransaction(slug);
+        transactionRef.current = null;
+        setTransaction(null);
+        setTransactionState("idle");
+        throw new ShopError(SHOP_REFUSED, t.errors.notPlaced);
+      }
+      if (saved.outcome.state === "confirmed") {
+        setTransactionState("recovering");
+        await completePlacement(saved.outcome.result as PlaceOrderResult);
+      } else if (isReplayOrderTransaction(saved)) {
+        setTransactionState("recovering");
+        try {
+          await sendFrozen(saved);
+        } catch {
+          // `sendFrozen` classificou e persistiu o desfecho.
+        }
+      } else {
+        setTransactionState("idle");
+      }
+    });
+  }, [slug, completePlacement, sendFrozen]);
+
+  useEffect(() => {
+    const saved = transactionRef.current;
+    if (
+      !slug ||
+      !saved ||
+      (saved.outcome.state !== "prepared" &&
+        saved.outcome.state !== "unknown" &&
+        saved.outcome.state !== "confirmed")
+    ) {
+      return;
+    }
+    if (
+      boot.step !== "done" ||
+      !boot.token ||
+      saved.outcome.state !== "confirmed" ||
+      saved.outcome.result.trackingToken === boot.token
+    ) {
+      goTo("checkout", { replace: true });
+    } else {
+      return;
+    }
+    void recoverOrder();
+    // Executa uma vez no boot; a rotina muda o proprio envelope.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug]);
 
   const submit = useCallback(
     async (form: {
@@ -501,114 +997,202 @@ export function App() {
       };
     }) => {
       if (!slug) return;
-      const result = await api.placeOrder(slug, {
-        clientRequestId,
-        customerName: form.name,
-        customerPhone: form.phone,
-        note: form.note || undefined,
-        // O campo e EXPLICITO de proposito — implicito foi como o canal ficou
-        // fixo em TAKEAWAY sem ninguem perceber.
-        fulfillment,
-        // Só o token vai. Taxa, distancia e coordenada gravadas no ticket saem
-        // dele no servidor: mandar o valor daqui seria deixar o preco da
-        // entrega na mao de quem paga.
-        quoteToken:
-          fulfillment === "DELIVERY"
-            ? (quote?.quoteToken ?? undefined)
-            : undefined,
-        paymentIntent: form.payment.intent,
-        cashTenderedCents: form.payment.tenderedCents,
-        paymentIntentNote: form.payment.note || undefined,
-        website: form.trap || undefined,
-        elapsedMs: Date.now() - openedAt,
-        items: cart.lines.map((line) => ({
-          productId: line.productId,
-          quantity: line.quantity,
-          note: line.note ?? undefined,
-          // Só ids e quantidades. O preço dos complementos é recalculado no
-          // servidor a partir do cardápio, pelo mesmo motivo do troco.
-          modifiers: line.modifiers?.length ? line.modifiers : undefined,
-        })),
-      });
-      /*
-       * A CONFIRMAÇÃO É RECUSADA quando o total volta zerado.
-       *
-       * O servidor responde à isca de robô com um sucesso OPACO: token que não
-       * resolve e `totalCents: 0`. Isso é proposital e não muda — é o que
-       * impede o robô de descobrir que foi barrado. Mas o cliente de carne e
-       * osso pode cair nela por acidente: basta o autofill preencher o campo
-       * escondido. Nesse mundo a tela mostrava "Total R$ 0,00", limpava a
-       * sacola e deixava a pessoa esperando comida que nunca foi pedida.
-       *
-       * Aqui a sacola NÃO é limpa e a identidade do envio NÃO é trocada: o
-       * cliente toca em enviar de novo e o pedido segue, com a mesma garantia
-       * de não duplicar.
-       */
-      if (result.totalCents <= 0) {
-        throw new ShopError(SHOP_REFUSED, t.errors.notPlaced);
-      }
+      await withOrderSubmissionLock(slug, async () => {
+        const stored = readOrderTransaction(slug);
+        if (
+          stored &&
+          (stored.outcome.state === "prepared" ||
+            stored.outcome.state === "unknown" ||
+            stored.outcome.state === "confirmed")
+        ) {
+          transactionRef.current = stored;
+          setTransaction(stored);
+          setTransactionState("recovering");
+          if (stored.outcome.state === "confirmed") {
+            await completePlacement(stored.outcome.result as PlaceOrderResult);
+          } else if (isReplayOrderTransaction(stored)) {
+            await sendFrozen(stored);
+          }
+          return;
+        }
 
-      /*
-       * O APARELHO LEMBRA DESTE PEDIDO (D3).
-       *
-       * ANTES de limpar a sacola, que e a proxima linha — depois dela as linhas
-       * ja nao existem e o "pedir de novo" nasceria vazio.
-       *
-       * Guarda o que o cliente ESCOLHEU (ids, quantidades, observacao,
-       * complementos) e o total que o SERVIDOR devolveu. Preco de item nao
-       * entra: ele e relido do cardapio na hora de reconstruir, porque preco
-       * tem uma fonte so — a mesma razao pela qual o servidor revalida preco no
-       * aceite.
-       */
-      rememberOrder({
-        slug,
-        token: result.trackingToken,
-        placedAt: Date.now(),
-        totalCents: result.totalCents,
-        lines: cart.lines.map((line) => ({
-          productId: line.productId,
-          name: line.name,
-          quantity: line.quantity,
-          note: line.note,
-          modifiers: line.modifiers ?? [],
-        })),
-      });
-      setPastOrders(readOrders(slug));
+        const [freshStore, freshMenu, freshStatus] = await Promise.all([
+          api.store(slug),
+          api.menu(slug),
+          api.status(slug),
+        ]);
+        const observed = observeAvailability(freshStatus, performance.now());
+        setStore(freshStore);
+        setCategories(freshMenu.categories);
+        setAvailability(observed);
+        if (observed.state !== "open") {
+          throw new ShopError(409, t.errors.storeUnavailable);
+        }
 
-      // O TOKEN ENTRA NA URL AGORA, e nao quando o cliente for procurar.
-      // Antes disto "copiar link do pedido" copiava `/pedir/:slug`: quem
-      // colasse abria o cardapio, e quem recarregasse perdia o pedido de vista.
-      setTrackToken(result.trackingToken);
-      setPlaced({
-        token: result.trackingToken,
-        status: result.status,
-        // O total vem do SERVIDOR, não da soma local: ele é a autoridade sobre
-        // preço e taxa, e mostrar a conta do cliente ao lado de outra do
-        // servidor é como uma divergência de centavos vira uma ligação.
-        totalCents: result.totalCents,
-        paymentIntent: form.payment.intent,
-        // AUSENTE NAO E ERRO: o provedor pode ter caido, e o servidor foi
-        // construido para nao derrubar o pedido por isso. A tela de
-        // acompanhamento diz para combinar o pagamento na entrega — o pedido
-        // existe, so o QR nao saiu.
-        charge: result.payment ?? null,
+        const capabilityState = reconcilePublicCapabilities({
+          store: freshStore,
+          fulfillment,
+          couponCode,
+          quoteCouponApplied: quote?.coupon?.applied,
+          quotePrecisionSource: quote?.precision.source,
+          hasPin: Boolean(addressForm?.pin),
+          hasGps: Boolean(addressForm?.gps),
+        });
+        if (!freshStore.capabilities.coupon) setCouponCode("");
+        if (!freshStore.capabilities.addressMap && addressForm) {
+          setAddressForm({ ...addressForm, pin: null, gps: null });
+        }
+        if (capabilityState.couponRevoked || capabilityState.mapRevoked) {
+          // O snapshot que assinou token/cupom perdeu autoridade enquanto o
+          // cliente preenchia o checkout. Preserve sacola e dados de contato,
+          // descarte apenas o envelope revogado e exija nova confirmacao.
+          setQuote(null);
+          throw new ShopError(409, t.errors.fulfillmentUnavailable);
+        }
+
+        const available = new Map(
+          freshMenu.categories
+            .flatMap((category) => category.items)
+            .filter((item) => item.available)
+            .map((item) => [item.id, item] as const),
+        );
+        const reconciled = reconcileLines(cart.lines, available);
+        if (reconciled.changes.length > 0) {
+          cart.reconcile(available);
+          setChanges(reconciled.changes);
+          throw new ShopError(400, t.cart.changedTitle);
+        }
+        if (
+          !minimumOrderState(cart.subtotalCents, freshStore.minOrderCents)
+            .reached ||
+          maximumOrderState(
+            cart.subtotalCents,
+            cart.count,
+            freshStore.maxOrderCents,
+            freshStore.maxItems,
+          ).blocked
+        ) {
+          throw new ShopError(400, t.errors.itemGone);
+        }
+        if (
+          (fulfillment === "PICKUP" && !freshStore.fulfillment.pickup) ||
+          (fulfillment === "DELIVERY" && !freshStore.fulfillment.delivery) ||
+          (fulfillment === "DELIVERY" && !quote?.quoteToken) ||
+          (Boolean(couponCode) && !quote?.quoteToken)
+        ) {
+          throw new ShopError(409, t.errors.fulfillmentUnavailable);
+        }
+        const totals = checkoutTotals({
+          subtotalCents: cart.subtotalCents,
+          feeCents:
+            fulfillment === "DELIVERY" ? (quote?.delivery.feeCents ?? 0) : 0,
+          quote,
+        });
+        if (totals.totalCents > MAX_PUBLIC_ORDER_CENTS) {
+          throw new ShopError(400, t.errors.maximumOrder);
+        }
+        const paymentPolicy = onlinePixPolicy(
+          freshStore.onlinePayment,
+          totals.totalCents,
+        );
+        if (
+          !paymentCardsFor(paymentPolicy, fulfillment === "PICKUP").some(
+            (option) => option.intent === form.payment.intent,
+          )
+        ) {
+          throw new ShopError(400, t.errors.paymentUnavailable);
+        }
+        const tendered = form.payment.tenderedCents;
+        if (form.payment.intent === "CASH_ON_DELIVERY") {
+          if (
+            tendered !== null &&
+            (!Number.isSafeInteger(tendered) ||
+              tendered < totals.totalCents ||
+              tendered > MAX_MONEY_INPUT_CENTS ||
+              (freshStore.maxChangeCents > 0 &&
+                tendered - totals.totalCents > freshStore.maxChangeCents))
+          ) {
+            throw new ShopError(400, t.payment.changeInvalid);
+          }
+        } else if (tendered !== null) {
+          throw new ShopError(400, t.payment.changeInvalid);
+        }
+
+        const frozen = await createOrderTransaction(
+          (clientRequestId) =>
+            ({
+              clientRequestId,
+              customerName: form.name,
+              customerPhone: form.phone,
+              note: form.note || undefined,
+              fulfillment,
+              quoteToken: quote?.quoteToken ?? undefined,
+              paymentIntent: form.payment.intent,
+              cashTenderedCents: form.payment.tenderedCents,
+              paymentIntentNote: form.payment.note || undefined,
+              website: form.trap || undefined,
+              // Monotonic e congelado: o retry nunca recalcula elapsedMs.
+              elapsedMs: Math.max(
+                0,
+                Math.round(performance.now() - openedAt.current),
+              ),
+              items: cart.lines.map((line) => ({
+                productId: line.productId,
+                quantity: line.quantity,
+                note: line.note ?? undefined,
+                modifiers: line.modifiers?.length
+                  ? [...line.modifiers].sort((a, b) =>
+                      a.modifierId.localeCompare(b.modifierId),
+                    )
+                  : undefined,
+              })),
+            }) satisfies PlaceOrderPayload,
+          { id: newClientRequestId() },
+        );
+        // Persistido antes do primeiro byte de rede.
+        if (!writeOrderTransaction(slug, frozen)) {
+          // Sem uma copia duravel, F5/timeout nao tem como reenviar os mesmos
+          // bytes. O comando nao cruza a rede nesse estado.
+          throw new ShopError(SHOP_REFUSED, t.errors.storageRequired);
+        }
+        transactionRef.current = frozen;
+        setTransaction(frozen);
+        setTransactionState("sending");
+        await sendFrozen(frozen);
       });
-      cart.clear();
-      // Sacola nova, identidade nova: o próximo pedido não pode colidir com
-      // este e receber a resposta dele.
-      setClientRequestId(newClientRequestId());
-      // A cotação foi consumida por este pedido. Reaproveitar o token no
-      // próximo cobraria a taxa de uma distância que ninguém mediu de novo.
-      setQuote(null);
-      // E o cupom foi consumido junto: ele viajava DENTRO daquele token. Manter
-      // o código na tela do pedido seguinte prometeria um desconto que só
-      // existe depois de uma cotação nova — e cupom de uso único já teria sido
-      // debitado no aceite deste.
-      setCouponCode("");
-      goTo("done", { replace: true, token: result.trackingToken });
     },
-    [slug, clientRequestId, openedAt, cart, fulfillment, quote, goTo],
+    [
+      slug,
+      cart,
+      fulfillment,
+      quote,
+      couponCode,
+      addressForm,
+      completePlacement,
+      sendFrozen,
+    ],
   );
+
+  const orderingEnabled = Boolean(
+    store?.fulfillment.pickup || store?.fulfillment.delivery,
+  );
+  const open = availability.state === "open" && orderingEnabled;
+  const updateCustomer = useCallback(
+    (next: { name: string; phone: string }) => {
+      setCustomer(next);
+      writeCustomer(next, undefined, rememberCustomer);
+    },
+    [rememberCustomer],
+  );
+  const resolveTrackedOrder = useCallback((resolvedToken: string) => {
+    const saved = transactionRef.current;
+    if (
+      saved?.outcome.state === "confirmed" &&
+      saved.outcome.result.trackingToken === resolvedToken
+    ) {
+      setTransactionState("idle");
+    }
+  }, []);
 
   if (!slug || loadError?.status === 404) {
     return <Fallback title={t.errors.notFound} body={t.errors.notFoundHint} />;
@@ -651,19 +1235,29 @@ export function App() {
           token={token}
           initialStep={placed ? stepFromOrderStatus(placed.status) : null}
           initialTotalCents={placed?.totalCents ?? null}
-          // A modalidade e a forma de pagamento vivem SO na memoria desta sessao:
-          // a rota de acompanhamento nao as devolve, e nao vai devolver — a
-          // allow-list dela e fechada. Quem reabriu o link recebe `null` e a tela
-          // omite as linhas em vez de chutar.
-          fulfillment={placed ? fulfillment : null}
+          // Modalidade vem do tracking autoritativo. A forma de pagamento da
+          // primeira pintura fica só em memória; após F5 a tela não a inventa.
+          fulfillment={placed?.fulfillment ?? null}
           paymentLabel={
-            placed
-              ? paymentLabelOf(placed.paymentIntent, fulfillment === "PICKUP")
+            placed?.paymentIntent && placed.fulfillment
+              ? paymentLabelOf(
+                  placed.paymentIntent,
+                  placed.fulfillment === "PICKUP",
+                )
               : null
           }
           charge={placed?.charge ?? null}
           awaitingOnlinePayment={placed?.paymentIntent === "PIX_ONLINE"}
+          newOrderBlocked={submissionLocked}
+          onTrackingConfirmed={resolveTrackedOrder}
           onNewOrder={() => {
+            // Enquanto nem o tracking confirmou o token, apagar o tombstone
+            // permitiria que esta ou outra aba criasse uma segunda UUID.
+            if (submissionLockedRef.current) return;
+            forgetOrderTransaction(slug);
+            transactionRef.current = null;
+            setTransaction(null);
+            setTransactionState("idle");
             setPlaced(null);
             setTrackToken(null);
             goTo("menu");
@@ -688,6 +1282,7 @@ export function App() {
 
   /** Abre o configurador para EDITAR uma linha que já está na sacola. */
   const editLine = (index: number) => {
+    if (submissionLocked) return;
     const line = cart.lines[index];
     if (!line || !categories) return;
     const item = categories
@@ -709,33 +1304,74 @@ export function App() {
   };
 
   const removeLine = (index: number) => {
+    if (submissionLocked) return;
     const removed = cart.removeAt(index);
     if (removed) setUndo(removed);
+  };
+
+  const enterCheckout = async () => {
+    if (!slug || submissionLocked) return;
+    // O pre-checkout SEMPRE revalida (ver `shouldRefreshMenu`): e o ultimo
+    // instante antes de o cliente digitar nome e telefone.
+    if (
+      shouldRefreshMenu({
+        trigger: "checkout",
+        step,
+        visibility: document.visibilityState,
+        inFlight: false,
+      })
+    ) {
+      try {
+        const fresh = await api.menu(slug);
+        setCategories(fresh.categories);
+        const available = new Map(
+          fresh.categories
+            .flatMap((category) => category.items)
+            .filter((item) => item.available)
+            .map((item) => [item.id, item] as const),
+        );
+        const reconciled = reconcileLines(cart.lines, available);
+        if (reconciled.changes.length > 0) {
+          cart.reconcile(available);
+          setChanges(reconciled.changes);
+          return;
+        }
+      } catch {
+        // O submit faz a mesma leitura e falha fechado; a sacola nao se perde.
+      }
+    }
+    goTo("checkout");
   };
 
   return (
     <div className="shop">
       <StoreIdentity
         store={store}
-        open={open}
+        availability={availability}
         fulfillment={fulfillment}
         itemCount={cart.count}
+        primary={step === "menu"}
         // A lupa só existe onde a busca existe. Nos outros dois passos ela era
         // um botão morto: o `searchRef` apontava para um input desmontado, e o
         // toque não fazia absolutamente nada.
         onSearch={
           step === "menu"
             ? () => {
-                window.scrollTo({ top: 0, behavior: "smooth" });
-                window.setTimeout(() => searchRef.current?.focus(), 220);
+                window.scrollTo({
+                  top: 0,
+                  behavior: preferredScrollBehavior(),
+                });
+                afterMotion(() => searchRef.current?.focus(), 220);
               }
             : undefined
         }
-        onOpenOrder={() => setOrderOpen(true)}
+        onOpenOrder={() => {
+          if (!submissionLocked) setOrderOpen(true);
+        }}
       />
 
       {/* O pedido mudou por causa do cardápio: explica ANTES do checkout. */}
-      {changes.length > 0 && step === "menu" ? (
+      {changes.length > 0 && step === "menu" && store ? (
         <div className="shop-layout" style={{ paddingBottom: 0 }}>
           <div className="shop-changed" role="alert">
             <strong>{t.cart.changedTitle}</strong>
@@ -744,11 +1380,13 @@ export function App() {
                 <li key={index}>
                   {change.kind === "removed"
                     ? t.cart.changedRemoved(change.name)
-                    : t.cart.changedRepriced(
-                        change.name,
-                        money(change.fromCents, store?.currency ?? "BRL"),
-                        money(change.toCents, store?.currency ?? "BRL"),
-                      )}
+                    : change.kind === "invalid"
+                      ? t.cart.changedInvalid(change.name)
+                      : t.cart.changedRepriced(
+                          change.name,
+                          money(change.fromCents, store),
+                          money(change.toCents, store),
+                        )}
                 </li>
               ))}
             </ul>
@@ -771,7 +1409,7 @@ export function App() {
         telefone é enumerável e indexado, e o formulário "digite seu telefone"
         seria um dump da agenda de clientes da loja.
       */}
-      {step === "menu" && pastOrders.length > 0 && categories ? (
+      {step === "menu" && pastOrders.length > 0 && categories && store ? (
         <div className="shop-layout" style={{ paddingBottom: 0 }}>
           <section className="shop-past" aria-labelledby="past-orders-title">
             <header className="shop-past__head">
@@ -782,15 +1420,17 @@ export function App() {
               {pastOrders.slice(0, 3).map((order) => (
                 <li key={order.token} className="shop-past__item">
                   <div className="shop-past__facts">
-                    <strong>
-                      {money(order.totalCents, store?.currency ?? "BRL")}
-                    </strong>
+                    <strong>{money(order.totalCents, store)}</strong>
                     <span>
                       {t.orders.when(
-                        new Date(order.placedAt).toLocaleDateString("pt-BR", {
-                          day: "2-digit",
-                          month: "2-digit",
-                        }),
+                        formatDateTime(
+                          new Date(order.placedAt),
+                          {
+                            locale: store.locale,
+                            timeZone: store.timezone,
+                          },
+                          { day: "2-digit", month: "2-digit" },
+                        ),
                       )}{" "}
                       · {t.orders.items(order.lines.length)}
                     </span>
@@ -818,7 +1458,7 @@ export function App() {
                             .flatMap((category) => category.items)
                             .map((item) => [item.id, item] as const),
                         );
-                        const { lines, missing } = rebuildCart(
+                        const { lines, missing, review } = rebuildCart(
                           order,
                           available,
                         );
@@ -841,8 +1481,35 @@ export function App() {
                             line.quantity,
                           );
                         }
-                        setRebuilt({ missing });
-                        setOrderOpen(lines.length > 0);
+                        setRebuilt({
+                          missing,
+                          review: review.map((line) => line.name),
+                        });
+                        // Linha em revisão não entra sozinha: o configurador
+                        // abre com o que sobreviveu preenchido, e o cliente
+                        // confirma — uma linha por vez, na fila.
+                        const queue = review.flatMap((line) => {
+                          const item = available.get(line.productId);
+                          return item
+                            ? [
+                                {
+                                  item,
+                                  draft: {
+                                    quantity: line.quantity,
+                                    note: line.note ?? "",
+                                    modifiers: line.modifiers,
+                                  },
+                                },
+                              ]
+                            : [];
+                        });
+                        reviewQueueRef.current = queue;
+                        if (queue.length > 0) {
+                          setOrderOpen(false);
+                          openNextReview();
+                        } else {
+                          setOrderOpen(lines.length > 0);
+                        }
                       }}
                     >
                       {t.orders.again}
@@ -873,13 +1540,22 @@ export function App() {
         <div className="shop-layout" style={{ paddingBottom: 0 }}>
           <div className="shop-changed" role="status">
             <strong>
-              {rebuilt.missing.length > 0 && cart.count === 0
+              {rebuilt.missing.length > 0 &&
+              rebuilt.review.length === 0 &&
+              cart.count === 0
                 ? t.orders.missingAll
                 : t.orders.rebuilt}
             </strong>
-            {rebuilt.missing.length > 0 ? (
+            {rebuilt.missing.length > 0 || rebuilt.review.length > 0 ? (
               <ul>
-                <li>{t.orders.missing(rebuilt.missing.join(", "))}</li>
+                {rebuilt.missing.length > 0 ? (
+                  <li>{t.orders.missing(rebuilt.missing.join(", "))}</li>
+                ) : null}
+                {/* O que NAO entrou sozinho porque as opcoes mudaram. Sem esta
+                    linha, o item em revisao parece ter sumido sem motivo. */}
+                {rebuilt.review.length > 0 ? (
+                  <li>{t.orders.review(rebuilt.review.join(", "))}</li>
+                ) : null}
               </ul>
             ) : null}
             <button type="button" onClick={() => setRebuilt(null)}>
@@ -899,33 +1575,38 @@ export function App() {
             store={store}
             categories={categories}
             cart={cart}
-            open={open}
+            availability={availability.state}
+            orderingEnabled={orderingEnabled}
             searchRef={searchRef}
             onPick={(item) => setSheet({ item, editingIndex: null })}
             onQuickAdd={(item) => {
-              cart.add({
+              if (!store) return;
+              const line = {
                 productId: item.id,
                 name: item.name,
                 priceCents: item.priceCents,
                 note: null,
-              });
+              };
+              const projected = addCartLine(cart.lines, line);
+              if (projected === cart.lines) {
+                setAnnouncement(t.errors.maximumOrder);
+                return;
+              }
+              cart.add(line);
               setAnnouncement(
                 t.item.added(
                   item.name,
-                  money(
-                    cart.subtotalCents + item.priceCents,
-                    store?.currency ?? "BRL",
-                  ),
+                  money(cartSubtotalCents(projected), store),
                 ),
               );
             }}
             onOpenOrder={() => setOrderOpen(true)}
             onEditLine={editLine}
             onRemoveLine={removeLine}
-            onCheckout={() => goTo("checkout")}
+            onCheckout={() => void enterCheckout()}
           />
         </PublicErrorBoundary>
-      ) : step === "address" ? (
+      ) : step === "address" && store ? (
         <PublicErrorBoundary
           surface="public-address"
           resetKey={`address:${slug}`}
@@ -933,9 +1614,11 @@ export function App() {
         >
           <AddressStep
             slug={slug}
-            currency={store?.currency ?? "BRL"}
+            currency={store.currency}
+            locale={store.locale}
             initial={addressForm}
             memory={quoteMemory}
+            allowMap={store.capabilities.addressMap}
             // A sacola viaja com a cotacao para o desconto poder ser calculado na
             // MESMA porta que calcula a taxa (D1): cupom nao ganha rota propria.
             cart={{ subtotalCents: cart.subtotalCents, couponCode }}
@@ -944,14 +1627,18 @@ export function App() {
               // O endereço CONFIRMADO é o que o aparelho lembra — não o
               // rascunho. Guardar cada tecla faria o próximo pedido nascer com
               // um CEP que o cliente estava justamente corrigindo.
-              writeCustomer({
-                address: {
-                  postalCode: confirmed.postalCode,
-                  number: confirmed.number,
-                  complement: confirmed.complement,
-                  reference: confirmed.reference,
+              writeCustomer(
+                {
+                  address: {
+                    postalCode: confirmed.postalCode,
+                    number: confirmed.number,
+                    complement: confirmed.complement,
+                    reference: confirmed.reference,
+                  },
                 },
-              });
+                undefined,
+                rememberCustomer,
+              );
               setQuote(confirmedQuote);
               goTo("checkout");
             }}
@@ -974,14 +1661,15 @@ export function App() {
           <CheckoutScreen
             store={store}
             cart={cart}
-            open={open}
+            availability={availability.state}
             fulfillment={fulfillment}
             onFulfillmentChange={(next) => {
               setFulfillment(next);
-              // Trocar para retirada apaga a cotação: manter a taxa na tela
-              // depois de escolher buscar no balcão seria cobrar por nada.
-              if (next === "PICKUP") setQuote(null);
-              else if (!quote) goTo("address");
+              // Modalidade nova invalida token e cupom da anterior. O texto do
+              // endereco fica como rascunho; nunca e cobrado enquanto retirada.
+              setQuote(null);
+              setCouponCode("");
+              if (next === "DELIVERY") goTo("address");
             }}
             deliveryForm={addressForm}
             deliveryQuote={quote}
@@ -991,10 +1679,32 @@ export function App() {
             onBack={() => goTo("menu")}
             onEditLine={editLine}
             onRemoveLine={removeLine}
+            customer={customer}
+            rememberCustomer={rememberCustomer}
+            onCustomerChange={updateCustomer}
+            onRememberCustomer={(remember) => {
+              setRememberCustomer(remember);
+              if (remember) {
+                writeCustomer(
+                  {
+                    ...customer,
+                    address: addressForm?.postalCode ? addressForm : null,
+                  },
+                  undefined,
+                  true,
+                );
+              } else {
+                forgetCustomer();
+              }
+            }}
+            transactionState={transactionState}
+            onRecover={recoverOrder}
             onForget={() => {
               // O endereço mora AQUI, e não no checkout: esquecer só o nome e o
               // telefone deixaria metade da identidade para trás.
               forgetCustomer();
+              setRememberCustomer(false);
+              setCustomer({ name: "", phone: "" });
               // O HISTÓRICO SAI JUNTO. "Esquecer meus dados neste aparelho" que
               // deixasse para trás a lista dos últimos pedidos — com o token de
               // cada um — cumpriria metade do que promete, e a metade que fica é
@@ -1014,9 +1724,15 @@ export function App() {
         <ProductConfigurator
           item={sheet.item}
           currency={store.currency}
+          locale={store.locale}
           initial={sheet.draft}
           editing={sheet.editingIndex !== null}
-          onClose={() => setSheet(null)}
+          onClose={() => {
+            // Fechar no meio da revisao e desistir DELA: as linhas restantes
+            // continuam fora da sacola, e o aviso ja disse os nomes.
+            reviewQueueRef.current = [];
+            setSheet(null);
+          }}
           onConfirm={({ quantity, note, modifiers }) => {
             const selection = fromChoices(modifiers);
             const line = {
@@ -1024,8 +1740,7 @@ export function App() {
               name: sheet.item.name,
               // O preço da LINHA já inclui os complementos. Guardar só o preço
               // base faria a sacola somar menos do que o servidor vai cobrar.
-              priceCents:
-                sheet.item.priceCents + extraCents(sheet.item, selection),
+              priceCents: configuredUnitCents(sheet.item, selection),
               note: note || null,
               modifiers,
               modifierSummary: summarize(sheet.item, selection) || null,
@@ -1033,18 +1748,22 @@ export function App() {
             if (sheet.editingIndex !== null) {
               cart.replace(sheet.editingIndex, line, quantity);
             } else {
+              const projected = addCartLine(cart.lines, line, quantity);
+              if (projected === cart.lines) {
+                setAnnouncement(t.errors.maximumOrder);
+                return;
+              }
               cart.add(line, quantity);
               setAnnouncement(
                 t.item.added(
                   sheet.item.name,
-                  money(
-                    cart.subtotalCents + sheet.item.priceCents * quantity,
-                    store.currency,
-                  ),
+                  money(cartSubtotalCents(projected), store),
                 ),
               );
             }
-            setSheet(null);
+            // Confirmou: se o "pedir de novo" deixou linhas em revisao, a
+            // proxima abre no lugar desta. Fila vazia so fecha a camada.
+            openNextReview();
           }}
         />
       ) : null}
@@ -1066,10 +1785,11 @@ export function App() {
                 minimum={minimum}
                 maximum={maximum}
                 currency={store.currency}
+                locale={store.locale}
                 disabled={!open}
                 onCheckout={() => {
                   setOrderOpen(false);
-                  goTo("checkout");
+                  void enterCheckout();
                 }}
               />
             ) : undefined
@@ -1078,6 +1798,7 @@ export function App() {
           <OrderPanel
             lines={cart.lines}
             currency={store.currency}
+            locale={store.locale}
             subtotalCents={cart.subtotalCents}
             minimum={minimum}
             disabled={!open}
@@ -1123,7 +1844,7 @@ function Fallback({
   action?: { label: string; onClick: () => void };
 }) {
   return (
-    <div className="shop">
+    <main className="shop" id="conteudo-principal">
       <div className="shop-wrap shop-state">
         <p className="shop-state__title">{title}</p>
         <p className="shop-state__body">{body}</p>
@@ -1138,6 +1859,6 @@ function Fallback({
           </button>
         ) : null}
       </div>
-    </div>
+    </main>
   );
 }

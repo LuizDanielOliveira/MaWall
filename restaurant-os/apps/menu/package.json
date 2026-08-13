@@ -3,19 +3,36 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "browserslist": [
+    "chrome >= 107",
+    "edge >= 107",
+    "firefox >= 104",
+    "safari >= 16.4",
+    "ios >= 16.4"
+  ],
   "scripts": {
+    "predev": "pnpm --filter @restaurant-os/money-core build",
     "dev": "vite --host 127.0.0.1 --port 5176",
+    "prebuild": "pnpm --filter @restaurant-os/money-core build",
     "build": "tsc -b && vite build",
+    "pretypecheck": "pnpm --filter @restaurant-os/money-core build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test ./src/state/*.test.ts ./*.test.mjs",
+    "pretest": "pnpm --filter @restaurant-os/money-core build",
+    "test": "node --test ./src/*.test.ts ./src/state/*.test.ts ./*.test.mjs",
     "preview": "vite preview --port 4174",
     "start": "node ./serve.mjs"
   },
   "dependencies": {
     "@fontsource-variable/hanken-grotesk": "^5.2.8",
     "@fontsource-variable/space-grotesk": "^5.2.10",
+    "@restaurant-os/money-core": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "dependenciesMeta": {
+    "@restaurant-os/money-core": {
+      "injected": true
+    }
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

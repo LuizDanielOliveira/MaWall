@@ -22,6 +22,7 @@ import { t } from '../strings';
 export function ProductCard({
   item,
   currency,
+  locale,
   quantityInOrder,
   disabled,
   onOpen,
@@ -29,6 +30,7 @@ export function ProductCard({
 }: {
   item: MenuItem;
   currency: string;
+  locale: string;
   /** Quanto já existe na sacola — vira o seletor no lugar do "+". */
   quantityInOrder: number;
   /** Loja fechada: dá para olhar, não dá para pedir. */
@@ -84,7 +86,7 @@ export function ProductCard({
             <span className="shop-card__desc">{item.description}</span>
           ) : null}
           <span className="shop-card__price">
-            {money(item.priceCents, currency)}
+            {money(item.priceCents, { currency, locale })}
             {soldOut ? (
               <em className="shop-card__state" id={`p-${item.id}-state`}>
                 {t.menu.soldOut}
@@ -155,6 +157,10 @@ function ProductImage({ item }: { item: MenuItem }) {
         alt=""
         loading="lazy"
         decoding="async"
+        width={320}
+        height={240}
+        sizes="(max-width: 48rem) 7.5rem, 10rem"
+        referrerPolicy="no-referrer"
         className={loaded ? 'is-loaded' : ''}
         onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}

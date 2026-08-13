@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { JourneyStep } from "../api.ts";
 import {
+  advanceJourney,
+  canCancel,
   isBadEnding,
   isTerminal,
   modalityOf,
@@ -9,6 +11,13 @@ import {
   stepFromTracked,
   trailFor,
 } from "./journey.ts";
+
+test("resposta atrasada nao regride a jornada", () => {
+  assert.equal(advanceJourney("SAIU_PARA_ENTREGA", "EM_PREPARO"), "SAIU_PARA_ENTREGA");
+  assert.equal(advanceJourney("EM_PREPARO", "PRONTO"), "PRONTO");
+  assert.equal(advanceJourney(null, "PENDING_REVIEW"), "PENDING_REVIEW");
+  assert.equal(advanceJourney("EM_PREPARO", "RECUSADO"), "RECUSADO");
+});
 
 /**
  * O que estes testes protegem: a escada da tela nunca promete um degrau que
@@ -126,6 +135,29 @@ test("o acompanhamento continua ate um estado terminal, e nao ate o aceite", () 
   ] as const) {
     assert.equal(isTerminal(fim), true, fim);
   }
+});
+
+test('"Cancelar pedido" so existe enquanto a loja nao decidiu', () => {
+  // A janela e a MESMA do CAS do servidor: `PENDING_REVIEW`, e nada mais. Um
+  // botao de cancelar num pedido aceito sempre falharia com 409 — e um botao
+  // que sempre falha ensina o cliente a ignorar botoes.
+  assert.equal(canCancel("PENDING_REVIEW"), true);
+  for (const depois of [
+    "ACEITO",
+    "EM_PREPARO",
+    "PRONTO",
+    "PRONTO_PARA_RETIRAR",
+    "SAIU_PARA_ENTREGA",
+    "ENTREGUE",
+    "RECUSADO",
+    "EXPIRADO",
+    "CANCELADO",
+  ] as const) {
+    assert.equal(canCancel(depois), false, depois);
+  }
+  // Quem reabriu o link e ainda nao tem resposta do servidor tambem nao ve o
+  // gesto: cancelar exige saber o estado, nao supor.
+  assert.equal(canCancel(null), false);
 });
 
 test("o 202 do envio entra na mesma lingua da jornada", () => {

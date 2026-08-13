@@ -1,7 +1,14 @@
+import {
+  MAX_MONEY_INPUT_CENTS,
+  MAX_PUBLIC_ORDER_CENTS,
+  parseExplicitInstant,
+} from "@restaurant-os/money-core";
 import type {
+  CancelOrderResult,
   MenuCategory,
   OnlineCharge,
-  OrderStatus,
+  PlaceOrderResult,
+  PublicStoreStatus,
   Quote,
   Store,
   TrackedOrder,
@@ -15,6 +22,21 @@ function record(value: unknown, label: string): JsonRecord {
     throw new Error(`${label}:object`);
   }
   return value as JsonRecord;
+}
+
+function exactKeys(
+  value: JsonRecord,
+  allowed: readonly string[],
+  label: string,
+): void {
+  const actual = Object.keys(value).sort();
+  const expected = [...allowed].sort();
+  if (
+    actual.length !== expected.length ||
+    actual.some((key, index) => key !== expected[index])
+  ) {
+    throw new Error(`${label}:keys`);
+  }
 }
 
 function array(value: unknown, label: string): unknown[] {
@@ -48,9 +70,19 @@ function finiteNumber(value: unknown, label: string): number {
 
 function nonNegativeInteger(value: unknown, label: string): number {
   const parsed = finiteNumber(value, label);
-  if (!Number.isInteger(parsed) || parsed < 0) {
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
     throw new Error(`${label}:non-negative-integer`);
   }
+  return parsed;
+}
+
+function moneyCents(
+  value: unknown,
+  label: string,
+  maxCents = MAX_PUBLIC_ORDER_CENTS,
+): number {
+  const parsed = nonNegativeInteger(value, label);
+  if (parsed > maxCents) throw new Error(`${label}:money-out-of-range`);
   return parsed;
 }
 
@@ -66,9 +98,19 @@ function optionalNonNegativeInteger(value: unknown, label: string): void {
 
 function timestamp(value: unknown, label: string): string {
   const parsed = string(value, label);
-  if (!Number.isFinite(Date.parse(parsed)))
+  try {
+    parseExplicitInstant(parsed);
+  } catch {
     throw new Error(`${label}:timestamp`);
+  }
   return parsed;
+}
+
+
+function requiredNullableString(value: unknown, label: string): void {
+  if (value !== null && typeof value !== "string") {
+    throw new Error(`${label}:nullable-string`);
+  }
 }
 
 function enumValue(
@@ -96,7 +138,7 @@ function validateCoupon(value: unknown, label: string): void {
   const coupon = record(value, label);
   boolean(coupon.applied, `${label}.applied`);
   nullableString(coupon.code, `${label}.code`);
-  nonNegativeInteger(coupon.discountCents, `${label}.discountCents`);
+  moneyCents(coupon.discountCents, `${label}.discountCents`);
   if (coupon.rule !== null) {
     const rule = record(coupon.rule, `${label}.rule`);
     enumValue(
@@ -105,11 +147,10 @@ function validateCoupon(value: unknown, label: string): void {
       `${label}.rule.type`,
     );
     optionalNonNegativeInteger(rule.percentOff, `${label}.rule.percentOff`);
-    optionalNonNegativeInteger(
-      rule.amountOffCents,
-      `${label}.rule.amountOffCents`,
-    );
-    nonNegativeInteger(rule.minSubtotalCents, `${label}.rule.minSubtotalCents`);
+    if (rule.amountOffCents !== null && rule.amountOffCents !== undefined) {
+      moneyCents(rule.amountOffCents, `${label}.rule.amountOffCents`);
+    }
+    moneyCents(rule.minSubtotalCents, `${label}.rule.minSubtotalCents`);
   }
 }
 
@@ -125,7 +166,7 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
       string(item.name, `${label}.name`);
       nullableString(item.description, `${label}.description`);
       nullableString(item.imageUrl, `${label}.imageUrl`);
-      nonNegativeInteger(item.priceCents, `${label}.priceCents`);
+      moneyCents(item.priceCents, `${label}.priceCents`);
       boolean(item.available, `${label}.available`);
       array(item.modifierGroups, `${label}.modifierGroups`).forEach(
         (rawGroup, groupIndex) => {
@@ -144,7 +185,7 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
               const option = record(rawOption, optionLabel);
               string(option.id, `${optionLabel}.id`);
               string(option.name, `${optionLabel}.name`);
-              nonNegativeInteger(
+              moneyCents(
                 option.priceCents,
                 `${optionLabel}.priceCents`,
               );
@@ -165,6 +206,7 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     string(store.name, "store.name");
     string(store.slug, "store.slug");
     string(store.currency, "store.currency");
+    string(store.locale, "store.locale");
     nullableString(store.logoUrl, "store.logoUrl");
     nullableString(store.accentColor, "store.accentColor");
     nullableString(store.notice, "store.notice");
@@ -172,10 +214,25 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     nullableString(store.description, "store.description");
     nullableString(store.addressLabel, "store.addressLabel");
     nullableString(store.contactPhone, "store.contactPhone");
-    nullableString(store.timezone, "store.timezone");
-    nonNegativeInteger(store.minOrderCents, "store.minOrderCents");
-    nonNegativeInteger(store.maxChangeCents, "store.maxChangeCents");
-    optionalNonNegativeInteger(store.maxOrderCents, "store.maxOrderCents");
+    string(store.timezone, "store.timezone");
+    // Valida o trio autoritativo no mesmo Intl que o Money Core usa. Um valor
+    // inválido não pode cair silenciosamente no locale/fuso do aparelho.
+    new Intl.NumberFormat(store.locale as string, {
+      style: "currency",
+      currency: store.currency as string,
+    }).format(0);
+    new Intl.DateTimeFormat(store.locale as string, {
+      timeZone: store.timezone as string,
+    }).format(0);
+    moneyCents(store.minOrderCents, "store.minOrderCents");
+    moneyCents(
+      store.maxChangeCents,
+      "store.maxChangeCents",
+      MAX_MONEY_INPUT_CENTS,
+    );
+    if (store.maxOrderCents !== null && store.maxOrderCents !== undefined) {
+      moneyCents(store.maxOrderCents, "store.maxOrderCents");
+    }
     optionalNonNegativeInteger(store.maxItems, "store.maxItems");
     const prep = record(store.prepMinutes, "store.prepMinutes");
     nonNegativeInteger(prep.min, "store.prepMinutes.min");
@@ -183,6 +240,9 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
     const fulfillment = record(store.fulfillment, "store.fulfillment");
     boolean(fulfillment.pickup, "store.fulfillment.pickup");
     boolean(fulfillment.delivery, "store.fulfillment.delivery");
+    const capabilities = record(store.capabilities, "store.capabilities");
+    boolean(capabilities.coupon, "store.capabilities.coupon");
+    boolean(capabilities.addressMap, "store.capabilities.addressMap");
     nullableString(store.cartSession, "store.cartSession");
     if (store.onlinePayment !== null && store.onlinePayment !== undefined) {
       const payment = record(store.onlinePayment, "store.onlinePayment");
@@ -191,7 +251,7 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
         ["disabled", "offered", "required"],
         "store.onlinePayment.pix",
       );
-      nonNegativeInteger(
+      moneyCents(
         payment.requiredAboveCents,
         "store.onlinePayment.requiredAboveCents",
       );
@@ -213,13 +273,23 @@ export const menuResponseV1: RuntimeSchema<{
   },
 });
 
-export const statusResponseV1: RuntimeSchema<{ open: boolean }> = Object.freeze(
+export const statusResponseV1: RuntimeSchema<PublicStoreStatus> = Object.freeze(
   {
     id: "public.status.response.v1",
     parse(value) {
       const status = record(value, "status");
+      exactKeys(
+        status,
+        ["open", "reason", "nextOpenAt", "serverNow", "staleAfter"],
+        "status",
+      );
       boolean(status.open, "status.open");
-      return value as { open: boolean };
+      requiredNullableString(status.reason, "status.reason");
+      requiredNullableString(status.nextOpenAt, "status.nextOpenAt");
+      if (status.nextOpenAt) timestamp(status.nextOpenAt, "status.nextOpenAt");
+      timestamp(status.staleAfter, "status.staleAfter");
+      timestamp(status.serverNow, "status.serverNow");
+      return value as PublicStoreStatus;
     },
   },
 );
@@ -247,7 +317,7 @@ export const quoteResponseV1: RuntimeSchema<Quote> = Object.freeze({
     boolean(precision.preciseEnough, "quote.precision.preciseEnough");
     const delivery = record(quote.delivery, "quote.delivery");
     boolean(delivery.withinRange, "quote.delivery.withinRange");
-    nonNegativeInteger(delivery.feeCents, "quote.delivery.feeCents");
+    moneyCents(delivery.feeCents, "quote.delivery.feeCents");
     nonNegativeInteger(
       delivery.distanceMeters,
       "quote.delivery.distanceMeters",
@@ -267,19 +337,14 @@ export const quoteResponseV1: RuntimeSchema<Quote> = Object.freeze({
         "discountCents",
         "totalCents",
       ]) {
-        nonNegativeInteger(totals[field], `quote.totals.${field}`);
+        moneyCents(totals[field], `quote.totals.${field}`);
       }
     }
     return value as Quote;
   },
 });
 
-export const orderResponseV1: RuntimeSchema<{
-  trackingToken: string;
-  status: OrderStatus;
-  totalCents: number;
-  payment?: OnlineCharge | null;
-}> = Object.freeze({
+export const orderResponseV1: RuntimeSchema<PlaceOrderResult> = Object.freeze({
   id: "public.order.response.v1",
   parse(value) {
     const order = record(value, "order");
@@ -295,67 +360,84 @@ export const orderResponseV1: RuntimeSchema<{
       ],
       "order.status",
     );
-    nonNegativeInteger(order.totalCents, "order.totalCents");
+    moneyCents(order.totalCents, "order.totalCents");
     if (order.payment !== undefined && order.payment !== null) {
       validateOnlineCharge(order.payment, "order.payment");
     }
     if (order.scheduledFor !== undefined) {
       timestamp(order.scheduledFor, "order.scheduledFor");
     }
-    return value as {
-      trackingToken: string;
-      status: OrderStatus;
-      totalCents: number;
-      payment?: OnlineCharge | null;
-    };
+    return value as PlaceOrderResult;
   },
 });
+
+/**
+ * O cancelamento devolve UM campo, e a lista de valores e fechada de proposito:
+ * o 200 so existe quando a intencao de quem clicou ("nao quero mais este
+ * pedido") ja esta satisfeita — cancelado por ele, recusado pela loja ou
+ * expirado. `ACEITO` nunca chega aqui: vira 409 na fronteira, porque fingir
+ * sucesso com a comida em preparo seria a mentira mais cara desta rota.
+ */
+export const cancelResponseV1: RuntimeSchema<CancelOrderResult> = Object.freeze(
+  {
+    id: "public.cancel.response.v1",
+    parse(value) {
+      const cancelled = record(value, "cancel");
+      exactKeys(cancelled, ["status"], "cancel");
+      enumValue(
+        cancelled.status,
+        ["CANCELADO", "RECUSADO", "EXPIRADO"],
+        "cancel.status",
+      );
+      return value as CancelOrderResult;
+    },
+  },
+);
 
 export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
   Object.freeze({
     id: "public.tracked-order.response.v1",
     parse(value) {
       const tracked = record(value, "trackedOrder");
-      nonNegativeInteger(tracked.totalCents, "trackedOrder.totalCents");
+      exactKeys(
+        tracked,
+        [
+          "journeyStep",
+          "fulfillment",
+          "promisedWindow",
+          "totalCents",
+          "placedAt",
+          "serverNow",
+          "rejectReason",
+          "paymentStatus",
+        ],
+        "trackedOrder",
+      );
+      moneyCents(tracked.totalCents, "trackedOrder.totalCents");
       timestamp(tracked.placedAt, "trackedOrder.placedAt");
-      if (tracked.status !== undefined) {
-        enumValue(
-          tracked.status,
-          [
-            "PENDING_REVIEW",
-            "ACCEPTED",
-            "REJECTED",
-            "EXPIRED",
-            "CANCELLED_BY_CUSTOMER",
-          ],
-          "trackedOrder.status",
-        );
-      }
-      if (tracked.journeyStep !== undefined) {
-        enumValue(
-          tracked.journeyStep,
-          [
-            "PENDING_REVIEW",
-            "ACEITO",
-            "EM_PREPARO",
-            "PRONTO",
-            "PRONTO_PARA_RETIRAR",
-            "SAIU_PARA_ENTREGA",
-            "ENTREGUE",
-            "RECUSADO",
-            "EXPIRADO",
-            "CANCELADO",
-          ],
-          "trackedOrder.journeyStep",
-        );
-      }
-      if (tracked.status === undefined && tracked.journeyStep === undefined) {
-        throw new Error("trackedOrder.state:missing");
-      }
-      if (
-        tracked.promisedWindow !== undefined &&
-        tracked.promisedWindow !== null
-      ) {
+      timestamp(tracked.serverNow, "trackedOrder.serverNow");
+      enumValue(
+        tracked.fulfillment,
+        ["PICKUP", "DELIVERY"],
+        "trackedOrder.fulfillment",
+      );
+      enumValue(
+        tracked.journeyStep,
+        [
+          "PENDING_REVIEW",
+          "ACEITO",
+          "EM_PREPARO",
+          "PRONTO",
+          "PRONTO_PARA_RETIRAR",
+          "SAIU_PARA_ENTREGA",
+          "ENTREGUE",
+          "RECUSADO",
+          "EXPIRADO",
+          "CANCELADO",
+        ],
+        "trackedOrder.journeyStep",
+      );
+      if (tracked.promisedWindow !== null) {
         const promised = record(
           tracked.promisedWindow,
           "trackedOrder.promisedWindow",
@@ -363,11 +445,11 @@ export const trackedOrderResponseV1: RuntimeSchema<TrackedOrder> =
         timestamp(promised.from, "trackedOrder.promisedWindow.from");
         timestamp(promised.to, "trackedOrder.promisedWindow.to");
       }
-      nullableString(tracked.rejectReason, "trackedOrder.rejectReason");
-      if (
-        tracked.paymentStatus !== undefined &&
-        tracked.paymentStatus !== null
-      ) {
+      requiredNullableString(
+        tracked.rejectReason,
+        "trackedOrder.rejectReason",
+      );
+      if (tracked.paymentStatus !== null) {
         enumValue(
           tracked.paymentStatus,
           ["PENDING", "PAID", "EXPIRED", "REFUNDED"],

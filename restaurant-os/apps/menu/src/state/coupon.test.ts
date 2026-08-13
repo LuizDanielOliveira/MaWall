@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { MAX_MONEY_INPUT_CENTS } from '../format.ts';
 import {
   checkoutTotals,
   discountFor,
@@ -169,6 +170,16 @@ test('sem cotacao nenhuma, a conta e subtotal + taxa', () => {
   });
   assert.equal(totais.discountCents, 0);
   assert.equal(totais.totalCents, 10_000);
+});
+
+test('total acima do teto monetario de entrada falha fechado', () => {
+  assert.throws(() =>
+    totalWithCoupon({
+      subtotalCents: MAX_MONEY_INPUT_CENTS,
+      feeCents: 1,
+      discountCents: 0,
+    }),
+  );
 });
 
 test('o campo do cupom so aparece quando o servidor devolve o eco', () => {

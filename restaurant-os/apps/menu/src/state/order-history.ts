@@ -1,4 +1,6 @@
+import type { MenuItem } from '../api';
 import type { CartLine } from './cart.ts';
+import { allSatisfied, fromChoices, groupStates } from './modifiers.ts';
 
 /**
  * ===========================================================================
@@ -71,6 +73,15 @@ const KEY = 'shop:orders:v1';
  *    ele fez em marco.
  */
 const MAX_ORDERS = 5;
+
+/**
+ * O HISTORICO NAO E PARA SEMPRE (§29.8). Noventa dias contados da ultima
+ * escrita — quem pede toda semana renova o carimbo sem perceber; o aparelho
+ * emprestado ou vendido nao carrega os tokens de acompanhamento de um ano
+ * atras. A expiracao acontece NA LEITURA, como a da sacola: o envelope leva o
+ * proprio vencimento e nao existe varredura.
+ */
+export const HISTORY_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
 /** Tetos por linha. Ver `sanitizeLine`. */
 const LIMITS = {
@@ -179,14 +190,20 @@ function sanitizeOrder(value: unknown): PastOrder | null {
 export function readOrders(
   slug?: string,
   storage: MemoryStore | null = deviceStorage(),
+  now: number = Date.now(),
 ): PastOrder[] {
   if (!storage) return [];
   try {
     const raw = storage.getItem(KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const orders = parsed
+    // O formato ANTIGO (array cru, sem carimbo) e aceito ate a proxima
+    // escrita, que envelopa e carimba — apagar o historico de todo mundo no
+    // dia do deploy seria perder acompanhamentos de pedidos ainda na cozinha.
+    const entries = Array.isArray(parsed)
+      ? parsed
+      : decodeHistoryEnvelope(parsed, now);
+    const orders = entries
       .map(sanitizeOrder)
       .filter((order): order is PastOrder => order !== null)
       .filter((order) => (slug ? order.slug === slug : true));
@@ -196,6 +213,20 @@ export function readOrders(
   } catch {
     return [];
   }
+}
+
+/** O envelope com carimbo. Vencido ou ilegivel, a lista e vazia — na leitura. */
+function decodeHistoryEnvelope(parsed: unknown, now: number): unknown[] {
+  if (!parsed || typeof parsed !== 'object') return [];
+  const envelope = parsed as Record<string, unknown>;
+  if (
+    typeof envelope.expiresAt !== 'number' ||
+    !Number.isFinite(envelope.expiresAt) ||
+    now >= envelope.expiresAt
+  ) {
+    return [];
+  }
+  return Array.isArray(envelope.orders) ? envelope.orders : [];
 }
 
 /**
@@ -209,17 +240,24 @@ export function readOrders(
 export function rememberOrder(
   order: PastOrder,
   storage: MemoryStore | null = deviceStorage(),
+  now: number = Date.now(),
 ): void {
   if (!storage) return;
   const clean = sanitizeOrder(order);
   if (!clean) return;
   try {
-    const current = readOrders(undefined, storage).filter(
+    const current = readOrders(undefined, storage, now).filter(
       (existing) => existing.token !== clean.token,
     );
+    // A escrita SEMPRE envelopa e carimba: e ela que promove o formato antigo
+    // e renova os noventa dias de quem continua pedindo.
     storage.setItem(
       KEY,
-      JSON.stringify([clean, ...current].slice(0, MAX_ORDERS)),
+      JSON.stringify({
+        orders: [clean, ...current].slice(0, MAX_ORDERS),
+        savedAt: now,
+        expiresAt: now + HISTORY_TTL_MS,
+      }),
     );
   } catch {
     // Cota estourada ou armazenamento bloqueado. Silencioso de proposito: isto
@@ -241,6 +279,22 @@ export function forgetOrders(
 }
 
 /**
+ * Uma linha que o "pedir de novo" NAO pode somar sozinho.
+ *
+ * Carrega o rascunho para o configurador abrir ja preenchido com o que
+ * SOBREVIVEU no cardapio de hoje — e o cliente confirmar o resto.
+ */
+export type ReviewLine = {
+  productId: string;
+  /** Nome de HOJE, para a tela dizer qual item precisa de confirmacao. */
+  name: string;
+  quantity: number;
+  note: string | null;
+  /** Escolhas que ainda existem e estao disponiveis. */
+  modifiers: Array<{ modifierId: string; quantity: number }>;
+};
+
+/**
  * O PEDIDO ANTIGO VIRA SACOLA — contra o cardapio de HOJE.
  *
  * Esta e a funcao inteira de "pedir de novo", e o que ela faz de mais
@@ -254,31 +308,33 @@ export function forgetOrders(
  * divergencia apareceria no pior lugar, depois de o cliente ja ter se
  * comprometido.
  *
- * DEVOLVE O QUE SOBROU E O QUE FALTOU, separados. Item esgotado ou saido do
- * cardapio nao pode reaparecer na sacola nem sumir em silencio: a tela precisa
- * dizer o nome do que nao voltou, senao o cliente confere o total, acha estranho
- * e nao tem como descobrir o que mudou. Complemento que a loja removeu tambem
- * sai — e a linha volta sem ele, porque um hamburguer sem o ponto da carne ainda
- * e um hamburguer, e recusar a linha inteira por causa de uma opcao aposentada
- * seria perder a venda.
+ * TRES SAIDAS, separadas, porque cada uma pede uma resposta diferente da tela:
+ *
+ *   - `lines`: a configuracao guardada continua valida item a item — entra na
+ *     sacola com nome e preco de hoje;
+ *   - `missing`: item esgotado ou fora do cardapio. Nao volta e a tela diz o
+ *     nome, senao o cliente confere o total, acha estranho e nao tem como
+ *     descobrir o que mudou;
+ *   - `review`: o item existe, mas a CONFIGURACAO guardada nao se sustenta no
+ *     cardapio de hoje — opcao aposentada, grupo que virou obrigatorio, teto
+ *     que baixou. Ela NAO entra na sacola por conta propria: entrar sem o
+ *     bacon que o cliente pediu (ou sem o ponto da carne que agora e
+ *     obrigatorio) e vender um lanche diferente do que ele acha que somou. A
+ *     linha volta como rascunho e o configurador abre para ele confirmar — a
+ *     mesma regra que a reconciliacao da sacola ja aplica (`reconcileLines`
+ *     marca `invalid` e remove), so que aqui com o caminho de conserto aberto.
  */
 export function rebuildCart(
   order: Pick<PastOrder, 'lines'>,
-  available: Map<
-    string,
-    {
-      id: string;
-      name: string;
-      priceCents: number;
-      available: boolean;
-      modifierGroups: Array<{
-        options: Array<{ id: string; priceCents: number; available: boolean }>;
-      }>;
-    }
-  >,
-): { lines: Array<Omit<CartLine, 'modifierSummary'>>; missing: string[] } {
+  available: Map<string, MenuItem>,
+): {
+  lines: Array<Omit<CartLine, 'modifierSummary'>>;
+  missing: string[];
+  review: ReviewLine[];
+} {
   const lines: Array<Omit<CartLine, 'modifierSummary'>> = [];
   const missing: string[] = [];
+  const review: ReviewLine[] = [];
 
   for (const line of order.lines) {
     const item = available.get(line.productId);
@@ -299,6 +355,22 @@ export function rebuildCart(
       return Boolean(option?.available);
     });
 
+    // A validacao e a MESMA do configurador e da reconciliacao (min/max por
+    // grupo, `required` valendo minimo 1): uma segunda conta aqui divergiria
+    // da que decide o botao "Adicionar".
+    const dropped = modifiers.length !== line.modifiers.length;
+    const satisfied = allSatisfied(groupStates(item, fromChoices(modifiers)));
+    if (dropped || !satisfied) {
+      review.push({
+        productId: item.id,
+        name: item.name,
+        quantity: line.quantity,
+        note: line.note,
+        modifiers,
+      });
+      continue;
+    }
+
     const extra = modifiers.reduce((total, choice) => {
       const option = options.get(choice.modifierId);
       return total + (option?.priceCents ?? 0) * choice.quantity;
@@ -315,5 +387,5 @@ export function rebuildCart(
     });
   }
 
-  return { lines, missing };
+  return { lines, missing, review };
 }

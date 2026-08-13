@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { MenuItem, ModifierGroup } from '../api.ts';
-import { reconcileLines, type CartLine } from './cart.ts';
+import { MAX_PUBLIC_ORDER_CENTS } from '../format.ts';
+import {
+  CART_TTL_MS,
+  addCartLine,
+  cartSubtotalCents,
+  decodeCartEnvelope,
+  encodeCartEnvelope,
+  reconcileLines,
+  replaceCartLine,
+  sanitizeCartLines,
+  setCartLineQuantity,
+  type CartLine,
+} from './cart.ts';
 
 /**
  * O que estes testes protegem: o total do botao e o total confirmado sao o
@@ -152,7 +164,7 @@ test('preco do produto que subiu continua sendo anunciado', () => {
   assert.equal(lines[0].priceCents, 950);
 });
 
-test('complemento que saiu do cardapio derruba o preco e AVISA', () => {
+test('complemento que saiu do cardapio remove a configuracao e AVISA', () => {
   const antes = linhaComBacon();
   const semBacon: MenuItem = {
     ...LANCHE,
@@ -161,17 +173,141 @@ test('complemento que saiu do cardapio derruba o preco e AVISA', () => {
 
   const { lines, changes } = reconcileLines([antes], cardapio(semBacon));
 
-  // A loja tirou o bacon do cardapio: a linha vale menos. Isso e mudanca de
-  // verdade e precisa ser dita — sumir com o complemento em silencio e como o
-  // cliente recebe um lanche diferente do que montou.
-  assert.equal(changes.length, 1);
-  assert.deepEqual(changes[0], {
-    kind: 'repriced',
-    name: 'Lanche da casa',
-    fromCents: 3800,
-    toCents: 3200,
+  assert.deepEqual(changes, [{ kind: 'invalid', name: 'Lanche da casa' }]);
+  assert.deepEqual(lines, []);
+});
+
+test('grupo que virou obrigatorio invalida linha antiga antes do submit', () => {
+  const required: MenuItem = {
+    ...LANCHE,
+    modifierGroups: [
+      {
+        ...grupo('ponto', [{ id: 'bem', name: 'Bem passado', priceCents: 0 }]),
+        required: true,
+        minSelected: 1,
+        maxSelected: 1,
+      },
+    ],
+  };
+  const line: CartLine = {
+    productId: LANCHE.id,
+    name: LANCHE.name,
+    priceCents: LANCHE.priceCents,
+    quantity: 1,
+    note: null,
+  };
+  assert.deepEqual(reconcileLines([line], cardapio(required)), {
+    lines: [],
+    changes: [{ kind: 'invalid', name: 'Lanche da casa' }],
   });
-  assert.equal(lines[0].priceCents, 3200);
+});
+
+test('linha do reorder em revisao so entra na sacola depois de satisfazer o grupo', () => {
+  // O "pedir de novo" nao soma sozinho uma linha cujo grupo virou obrigatorio:
+  // ela passa pelo configurador. Este teste prova a outra metade — a sacola
+  // continua recusando o rascunho sem escolha e aceitando o confirmado, entao
+  // nenhum caminho de UI consegue contrabandear a configuracao invalida.
+  const required: MenuItem = {
+    ...LANCHE,
+    modifierGroups: [
+      {
+        ...grupo('ponto', [{ id: 'bem', name: 'Bem passado', priceCents: 0 }]),
+        required: true,
+        minSelected: 1,
+        maxSelected: 1,
+      },
+    ],
+  };
+  const rascunhoSemEscolha: CartLine = {
+    productId: LANCHE.id,
+    name: LANCHE.name,
+    priceCents: LANCHE.priceCents,
+    quantity: 2,
+    note: null,
+    modifiers: [],
+  };
+  assert.deepEqual(reconcileLines([rascunhoSemEscolha], cardapio(required)), {
+    lines: [],
+    changes: [{ kind: 'invalid', name: 'Lanche da casa' }],
+  });
+
+  const confirmada: CartLine = {
+    ...rascunhoSemEscolha,
+    modifiers: [{ modifierId: 'bem', quantity: 1 }],
+  };
+  const { lines, changes } = reconcileLines([confirmada], cardapio(required));
+  assert.deepEqual(changes, []);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].quantity, 2);
+});
+
+test('storage descarta negativos, fracionarios, enormes e modifiers duplicados', () => {
+  const valid = linhaComBacon();
+  assert.deepEqual(
+    sanitizeCartLines([
+      valid,
+      { ...valid, quantity: -1 },
+      { ...valid, quantity: 1.5 },
+      { ...valid, priceCents: Number.MAX_SAFE_INTEGER },
+      {
+        ...valid,
+        modifiers: [
+          { modifierId: 'bacon', quantity: 1 },
+          { modifierId: 'bacon', quantity: 1 },
+        ],
+      },
+    ]),
+    [valid],
+  );
+});
+
+test('handlers repetem limites mesmo sem atributo disabled ou input numerico', () => {
+  const valid = linhaComBacon();
+  const { quantity: _quantity, ...withoutQuantity } = valid;
+  assert.deepEqual(addCartLine([], withoutQuantity, 0), []);
+  assert.deepEqual(addCartLine([], withoutQuantity, 1.5), []);
+  assert.deepEqual(
+    addCartLine([], { ...withoutQuantity, priceCents: -1 }, 1),
+    [],
+  );
+
+  const cart = [valid];
+  assert.equal(setCartLineQuantity(cart, 0, 1.5), cart);
+  assert.equal(setCartLineQuantity(cart, 0, 21), cart);
+  assert.equal(replaceCartLine(cart, 0, withoutQuantity, 0), cart);
+  assert.equal(
+    replaceCartLine(
+      cart,
+      0,
+      { ...withoutQuantity, priceCents: Number.NaN },
+      1,
+    ),
+    cart,
+  );
+  assert.equal(addCartLine(cart, withoutQuantity, 20)[0].quantity, 20);
+});
+
+test('subtotal e handlers falham fechado no teto monetario publico', () => {
+  const expensive: CartLine = {
+    productId: 'banquete',
+    name: 'Banquete',
+    priceCents: MAX_PUBLIC_ORDER_CENTS,
+    quantity: 1,
+    note: null,
+  };
+  const cart = [expensive];
+  assert.equal(cartSubtotalCents([expensive]), MAX_PUBLIC_ORDER_CENTS);
+  assert.equal(setCartLineQuantity(cart, 0, 2), cart);
+  assert.equal(
+    addCartLine(cart, {
+      productId: 'cafe',
+      name: 'Cafe',
+      priceCents: 1,
+      note: null,
+    }),
+    cart,
+  );
+  assert.deepEqual(sanitizeCartLines([expensive, { ...expensive }]), []);
 });
 
 test('item que sumiu do cardapio sai da sacola e e anunciado pelo nome', () => {
@@ -185,4 +321,78 @@ test('sacola vazia nao produz nem mudanca nem linha', () => {
   const { lines, changes } = reconcileLines([], cardapio(LANCHE));
   assert.deepEqual(changes, []);
   assert.deepEqual(lines, []);
+});
+
+/*
+ * O TTL DO ENVELOPE (§29.8): a sacola vale 24 horas contadas da ultima
+ * escrita, e a expiracao acontece NA LEITURA — nao ha timer nem varredura.
+ * O modo de quebrar e silencioso nos dois sentidos: expirar cedo demais apaga
+ * a sacola de quem fechou a aba para jantar; nao expirar nunca ressuscita uma
+ * sacola de semanas atras cheia de precos que a reconciliacao vai reescrever.
+ */
+
+test('a sacola dentro do prazo volta inteira, e a vencida volta vazia', () => {
+  const agora = 1_754_000_000_000;
+  const gravada = JSON.parse(encodeCartEnvelope([linhaComBacon()], agora));
+
+  // Um minuto antes de vencer: tudo de pe.
+  assert.deepEqual(
+    decodeCartEnvelope(gravada, agora + CART_TTL_MS - 60_000),
+    [linhaComBacon()],
+  );
+  // NO instante do vencimento (e depois dele): vazia, sem erro.
+  assert.deepEqual(decodeCartEnvelope(gravada, agora + CART_TTL_MS), []);
+  assert.deepEqual(
+    decodeCartEnvelope(gravada, agora + CART_TTL_MS + 1),
+    [],
+  );
+});
+
+test('a escrita carimba savedAt e expiresAt de 24 horas', () => {
+  const agora = 1_754_000_000_000;
+  const envelope = JSON.parse(encodeCartEnvelope([linhaComBacon()], agora));
+  assert.equal(envelope.savedAt, agora);
+  assert.equal(envelope.expiresAt, agora + CART_TTL_MS);
+  assert.equal(CART_TTL_MS, 24 * 60 * 60 * 1000);
+});
+
+test('o formato antigo (array cru) e aceito ate a proxima escrita carimbar', () => {
+  // Tratar o array antigo como lixo apagaria a sacola de todo mundo no dia do
+  // deploy. Ele entra UMA vez — e a primeira escrita do hook ja o envelopa.
+  const legado = [linhaComBacon()];
+  assert.deepEqual(decodeCartEnvelope(legado, Date.now()), legado);
+});
+
+test('envelope sem carimbo legivel nao e formato conhecido', () => {
+  const agora = Date.now();
+  // Objeto sem expiresAt, carimbo corrompido e lixo puro: sacola vazia, nunca
+  // uma excecao no meio da montagem da tela.
+  assert.deepEqual(decodeCartEnvelope({ lines: [linhaComBacon()] }, agora), []);
+  assert.deepEqual(
+    decodeCartEnvelope(
+      { lines: [linhaComBacon()], savedAt: agora, expiresAt: 'amanha' },
+      agora,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    decodeCartEnvelope(
+      { lines: [linhaComBacon()], savedAt: agora, expiresAt: Number.NaN },
+      agora,
+    ),
+    [],
+  );
+  assert.deepEqual(decodeCartEnvelope('nao e json valido', agora), []);
+  assert.deepEqual(decodeCartEnvelope(null, agora), []);
+});
+
+test('linhas adulteradas dentro de um envelope valido continuam sendo saneadas', () => {
+  const agora = Date.now();
+  const envelope = {
+    lines: [linhaComBacon(), { ...linhaComBacon(), quantity: 9_999 }],
+    savedAt: agora,
+    expiresAt: agora + CART_TTL_MS,
+  };
+  // O TTL nao substitui a leitura defensiva: as duas camadas valem juntas.
+  assert.deepEqual(decodeCartEnvelope(envelope, agora), [linhaComBacon()]);
 });

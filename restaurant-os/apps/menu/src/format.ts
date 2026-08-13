@@ -1,16 +1,37 @@
-/**
- * Formatação de entrada do cliente: telefone e dinheiro digitado.
- *
- * `money` continua vivendo em `strings.ts`, onde já estava, e é reexportado
- * daqui para os componentes novos terem um import só. Duas implementações de
- * moeda seria o caminho mais curto para a sacola e o checkout mostrarem
- * arredondamentos diferentes do mesmo total.
- */
-export { money } from './strings';
+import type { Regionalization } from '@restaurant-os/money-core';
+
+export {
+  MAX_MONEY_INPUT_CENTS,
+  MAX_PUBLIC_ORDER_CENTS,
+  formatMoney as money,
+  parseMoney,
+} from '@restaurant-os/money-core';
+
+export type MoneyRegionalization = Pick<
+  Regionalization,
+  'locale' | 'currency'
+>;
 
 /** Só os dígitos, para telefone e valores digitados. */
 export function digitsOf(value: string): string {
   return value.replace(/\D/g, '');
+}
+
+/**
+ * Aceita colagem/autofill nacional ou E.164 e so depois aplica o teto local.
+ * Cortar os primeiros 11 digitos antes de remover +55 transforma
+ * `+55 11 98765-4321` em `55 11987-6543`, um telefone diferente.
+ */
+export function brazilPhoneDigits(value: string): string {
+  const digits = digitsOf(value);
+  const national =
+    digits.startsWith('55') &&
+    (value.trimStart().startsWith('+') ||
+      digits.length === 12 ||
+      digits.length === 13)
+      ? digits.slice(2)
+      : digits;
+  return national.slice(0, 11);
 }
 
 /**
@@ -21,7 +42,7 @@ export function digitsOf(value: string): string {
  * por quê.
  */
 export function maskPhone(value: string): string {
-  const digits = digitsOf(value).slice(0, 11);
+  const digits = brazilPhoneDigits(value);
   if (digits.length <= 2) return digits;
   if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
   if (digits.length <= 10) {
@@ -32,7 +53,7 @@ export function maskPhone(value: string): string {
 
 /** Celular válido: DDD + 8 ou 9 dígitos. */
 export function isValidPhone(value: string): boolean {
-  const digits = digitsOf(value);
+  const digits = brazilPhoneDigits(value);
   return digits.length === 10 || digits.length === 11;
 }
 
@@ -49,20 +70,4 @@ export function describeWait(seconds: number): string {
   if (safe < 60) return `${safe} s`;
   const minutes = Math.ceil(safe / 60);
   return minutes === 1 ? '1 minuto' : `${minutes} minutos`;
-}
-
-/**
- * Converte o que o cliente digitou em centavos.
- *
- * Aceita "50", "50,00" e "R$ 50,00" — as três formas que aparecem quando se
- * pede "troco para quanto?". Devolve null quando não dá para entender, em vez
- * de zero: zero seria "não preciso de troco", que é outra resposta.
- */
-export function parseMoneyToCents(value: string): number | null {
-  const cleaned = value.replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}\b)/g, '');
-  if (!cleaned) return null;
-  const normalized = cleaned.replace(',', '.');
-  const parsed = Number.parseFloat(normalized);
-  if (!Number.isFinite(parsed) || parsed < 0) return null;
-  return Math.round(parsed * 100);
 }

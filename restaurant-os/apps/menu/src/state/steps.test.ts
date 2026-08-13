@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   bootRoute,
+  enforceAddressBoot,
   pathFor,
+  restoredFulfillment,
   routeFromPath,
   slugFromPath,
   type Step,
@@ -100,4 +102,51 @@ test('o passo nao depende da caixa do endereco digitado', () => {
   assert.deepEqual(routeFromPath('/PEDIR/Cantina-Do-Ze/FECHAR'), {
     step: 'checkout',
   });
+});
+
+test('/endereco IMPOE a entrega, inclusive sobre memoria em retirada', () => {
+  // Deep link (ou Voltar/Avancar) em `/endereco` com a memoria em PICKUP: a
+  // tela de endereco cotaria uma entrega que o cliente nao escolheu. O caminho
+  // manda — a modalidade vira DELIVERY, venha o historico com o que vier.
+  assert.equal(restoredFulfillment('address', 'PICKUP', 'PICKUP'), 'DELIVERY');
+  assert.equal(restoredFulfillment('address', undefined, 'PICKUP'), 'DELIVERY');
+  assert.equal(
+    restoredFulfillment('address', 'DELIVERY', 'DELIVERY'),
+    'DELIVERY',
+  );
+});
+
+test('fora de /endereco, o historico restaura e lixo mantem o atual', () => {
+  assert.equal(restoredFulfillment('checkout', 'PICKUP', 'DELIVERY'), 'PICKUP');
+  assert.equal(
+    restoredFulfillment('menu', 'DELIVERY', 'PICKUP'),
+    'DELIVERY',
+  );
+  // `event.state` e o que alguem gravou no historico do navegador — lixo nao
+  // pode virar modalidade.
+  assert.equal(restoredFulfillment('checkout', 'RETIRADA', 'PICKUP'), 'PICKUP');
+  assert.equal(restoredFulfillment('menu', undefined, 'DELIVERY'), 'DELIVERY');
+});
+
+test('boot em /endereco: com entrega vira DELIVERY, sem entrega degrada ao checkout', () => {
+  assert.deepEqual(enforceAddressBoot('address', true), {
+    step: 'address',
+    fulfillment: 'DELIVERY',
+  });
+  // Loja que so retira: abrir o formulario de CEP terminaria em recusa. O
+  // passo degrada para o checkout e a modalidade padrao (retirada) fica.
+  assert.deepEqual(enforceAddressBoot('address', false), {
+    step: 'checkout',
+    fulfillment: null,
+  });
+});
+
+test('boot fora de /endereco nao mexe em passo nem modalidade', () => {
+  for (const step of ['menu', 'checkout', 'done'] as const) {
+    assert.deepEqual(
+      enforceAddressBoot(step, true),
+      { step, fulfillment: null },
+      step,
+    );
+  }
 });

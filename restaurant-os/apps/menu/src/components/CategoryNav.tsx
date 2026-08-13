@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { MenuSection } from '../state/menu-view';
+import { preferredScrollBehavior } from '../state/motion';
 
 /**
  * NAVEGAÇÃO POR CATEGORIA.
@@ -34,7 +35,10 @@ export function CategoryNav({
     if (list.scrollWidth <= list.clientWidth) return;
     const target =
       active.offsetLeft - list.clientWidth / 2 + active.clientWidth / 2;
-    list.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
+    list.scrollTo({
+      left: Math.max(0, target),
+      behavior: preferredScrollBehavior(),
+    });
   }, [activeId]);
 
   if (sections.length <= 1) return null;

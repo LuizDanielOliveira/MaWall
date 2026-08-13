@@ -72,24 +72,25 @@ test('aparelho novo devolve vazio, e nao undefined', () => {
 test('ida e volta: o que a tela gravou e o que a tela le', () => {
   const store = fakeStore();
 
-  writeCustomer({ name: 'Ana Souza', phone: '11987654321' }, store);
-  writeCustomer({ address: ENDERECO }, store);
+  writeCustomer({ name: 'Ana Souza', phone: '11987654321' }, store, true);
+  writeCustomer({ address: ENDERECO }, store, true);
 
   assert.deepEqual(readCustomer(store), {
     name: 'Ana Souza',
     phone: '11987654321',
     address: ENDERECO,
+    remembered: true,
   });
 });
 
 test('gravar o endereco NAO apaga o nome escrito por outra tela', () => {
   const store = fakeStore();
-  writeCustomer({ name: 'Ana Souza', phone: '11987654321' }, store);
+  writeCustomer({ name: 'Ana Souza', phone: '11987654321' }, store, true);
 
   // O checkout e a tela de entrega sao telas diferentes e nenhuma conhece o
   // estado da outra. Escrever objeto inteiro de um lado zerava o outro — e o
   // sintoma aparecia so na volta de "Editar endereco".
-  writeCustomer({ address: ENDERECO }, store);
+  writeCustomer({ address: ENDERECO }, store, true);
 
   const memory = readCustomer(store);
   assert.equal(memory.name, 'Ana Souza');
@@ -104,6 +105,7 @@ test('telefone e CEP sao guardados so com digitos', () => {
       address: { ...ENDERECO, postalCode: '01310-100' },
     },
     store,
+    true,
   );
 
   const memory = readCustomer(store);
@@ -115,17 +117,17 @@ test('telefone e CEP sao guardados so com digitos', () => {
 
 test('conteudo malformado e descartado em silencio, campo a campo', () => {
   const store = fakeStore(
-    JSON.stringify({ name: 42, phone: ['1', '1'], address: 'Rua X, 10' }),
+    JSON.stringify({ version: 2, remembered: true, name: 42, phone: ['1', '1'], address: 'Rua X, 10' }),
   );
 
   const memory = readCustomer(store);
 
-  assert.deepEqual(memory, EMPTY_CUSTOMER);
+  assert.deepEqual(memory, { ...EMPTY_CUSTOMER, remembered: true });
 });
 
 test('endereco sem CEP completo nao volta para a tela', () => {
   const store = fakeStore(
-    JSON.stringify({ name: 'Ana', phone: '', address: { number: '1578' } }),
+    JSON.stringify({ version: 2, remembered: true, name: 'Ana', phone: '', address: { number: '1578' } }),
   );
 
   // Pre-preencher numero sem CEP monta um endereco que nao cota e nao entrega:
@@ -153,6 +155,7 @@ test('valor absurdamente longo e cortado no mesmo teto do campo da tela', () => 
       address: { ...ENDERECO, reference: 'r'.repeat(400) },
     },
     store,
+    true,
   );
 
   const memory = readCustomer(store);
@@ -163,12 +166,12 @@ test('valor absurdamente longo e cortado no mesmo teto do campo da tela', () => 
 
 test('aba anonima nao impede pedir: leitura, escrita e esquecer nao levantam', () => {
   assert.deepEqual(readCustomer(blockedStore), EMPTY_CUSTOMER);
-  assert.doesNotThrow(() => writeCustomer({ name: 'Ana' }, blockedStore));
+  assert.doesNotThrow(() => writeCustomer({ name: 'Ana' }, blockedStore, true));
   assert.doesNotThrow(() => forgetCustomer(blockedStore));
   // Sem armazenamento nenhum (o `deviceStorage` devolve null) o caminho e o
   // mesmo: memoria vazia, e nada quebra.
   assert.deepEqual(readCustomer(null), EMPTY_CUSTOMER);
-  assert.doesNotThrow(() => writeCustomer({ name: 'Ana' }, null));
+  assert.doesNotThrow(() => writeCustomer({ name: 'Ana' }, null, true));
   assert.doesNotThrow(() => forgetCustomer(null));
 });
 
@@ -177,6 +180,7 @@ test('esquecer apaga tudo, sem deixar meia identidade', () => {
   writeCustomer(
     { name: 'Ana', phone: '11987654321', address: ENDERECO },
     store,
+    true,
   );
   assert.ok(hasStoredCustomer(readCustomer(store)));
 
@@ -190,9 +194,22 @@ test('esquecer apaga tudo, sem deixar meia identidade', () => {
 test('so ha o que esquecer quando ha algo guardado', () => {
   assert.equal(hasStoredCustomer(EMPTY_CUSTOMER), false);
   assert.equal(hasStoredCustomer({ ...EMPTY_CUSTOMER, name: '  ' }), false);
-  assert.equal(hasStoredCustomer({ ...EMPTY_CUSTOMER, name: 'Ana' }), true);
   assert.equal(
-    hasStoredCustomer({ ...EMPTY_CUSTOMER, address: ENDERECO }),
+    hasStoredCustomer({ ...EMPTY_CUSTOMER, name: 'Ana', remembered: true }),
     true,
   );
+  assert.equal(
+    hasStoredCustomer({ ...EMPTY_CUSTOMER, address: ENDERECO, remembered: true }),
+    true,
+  );
+});
+
+test('PII so e persistida depois de opt-in explicito', () => {
+  const store = fakeStore();
+  writeCustomer({ name: 'Ana', phone: '+55 11 98765-4321' }, store, false);
+  assert.equal(store.dump(), null);
+
+  writeCustomer({ name: 'Ana', phone: '+55 11 98765-4321' }, store, true);
+  assert.equal(readCustomer(store).phone, '11987654321');
+  assert.equal(readCustomer(store).remembered, true);
 });

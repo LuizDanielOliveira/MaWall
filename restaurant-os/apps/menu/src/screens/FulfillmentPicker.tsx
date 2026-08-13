@@ -1,10 +1,14 @@
-import type { Fulfillment } from '../api';
-import { t } from '../strings';
+import type { Fulfillment } from "../api";
+import { t } from "../strings";
 
 const OPTIONS: Array<{ value: Fulfillment; label: string; hint: string }> = [
-  { value: 'PICKUP', label: t.fulfillment.pickup, hint: t.fulfillment.pickupHint },
   {
-    value: 'DELIVERY',
+    value: "PICKUP",
+    label: t.fulfillment.pickup,
+    hint: t.fulfillment.pickupHint,
+  },
+  {
+    value: "DELIVERY",
     label: t.fulfillment.delivery,
     hint: t.fulfillment.deliveryHint,
   },
@@ -21,11 +25,13 @@ const OPTIONS: Array<{ value: Fulfillment; label: string; hint: string }> = [
 export function FulfillmentPicker({
   value,
   available,
+  disabled = false,
   onChange,
 }: {
   value: Fulfillment;
   /** O que a loja aceita hoje. Ausente = ainda carregando o cabecalho. */
   available: { pickup: boolean; delivery: boolean } | null;
+  disabled?: boolean;
   onChange: (next: Fulfillment) => void;
 }) {
   // Enquanto a loja nao respondeu, oferecer so o que ja esta escolhido: piscar
@@ -33,13 +39,16 @@ export function FulfillmentPicker({
   // que estava ali e ver o toque virar outra coisa.
   const options = OPTIONS.filter((option) =>
     available
-      ? option.value === 'DELIVERY'
+      ? option.value === "DELIVERY"
         ? available.delivery
         : available.pickup
       : option.value === value,
   );
 
-  const selected = OPTIONS.find((option) => option.value === value);
+  // A selecao so existe se continua dentro do conjunto autoritativo. Buscar em
+  // OPTIONS fazia `available={pickup:false,delivery:false}` ainda anunciar o
+  // hint de retirada, exatamente quando retirada estava revogada.
+  const selected = options.find((option) => option.value === value);
 
   // Uma opcao so nao e uma escolha. O cabecalho e os dois botoes dariam ao
   // cliente a impressao de que existe outro caminho que ele nao esta vendo; a
@@ -49,7 +58,7 @@ export function FulfillmentPicker({
       <p
         className="shop-field__hint"
         role="status"
-        style={{ marginTop: '1.75rem' }}
+        style={{ marginTop: "1.75rem" }}
       >
         {selected.hint}
       </p>
@@ -57,25 +66,21 @@ export function FulfillmentPicker({
   }
 
   return (
-    <div style={{ marginTop: '1.75rem' }}>
-      <h2 className="shop-section__title">{t.fulfillment.title}</h2>
+    <fieldset className="shop-fulfillment" disabled={disabled}>
+      <legend className="shop-section__title">{t.fulfillment.title}</legend>
 
-      <div
-        role="radiogroup"
-        aria-label={t.fulfillment.title}
-        className="shop-choices"
-      >
+      <div className="shop-choices">
         {options.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={value === option.value}
-            className="shop-choice"
-            onClick={() => onChange(option.value)}
-          >
-            {option.label}
-          </button>
+          <label key={option.value} className="shop-choice">
+            <input
+              type="radio"
+              name="fulfillment"
+              value={option.value}
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+            />
+            <span>{option.label}</span>
+          </label>
         ))}
       </div>
 
@@ -87,6 +92,6 @@ export function FulfillmentPicker({
           {selected.hint}
         </p>
       ) : null}
-    </div>
+    </fieldset>
   );
 }

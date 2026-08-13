@@ -113,7 +113,8 @@ export function createQuoteMemory(options?: {
    */
   refreshSession?: SessionRefresh;
 }): QuoteMemory {
-  let token: string | undefined;
+  const tokens: Partial<Record<'PICKUP' | 'DELIVERY', string>> = {};
+  let lastMode: 'PICKUP' | 'DELIVERY' = 'DELIVERY';
   let session: string | undefined;
   let acceptedAt = 0;
   let issued = 0;
@@ -121,10 +122,16 @@ export function createQuoteMemory(options?: {
   return {
     async quote(call, ask) {
       const mine = ++issued;
+      const mode = ask.fulfillment === 'PICKUP' ? 'PICKUP' : 'DELIVERY';
+      lastMode = mode;
       // Le `session` na HORA da chamada, e nao uma vez: e o que faz a segunda
       // tentativa levar a sessao renovada em vez da que acabou de ser recusada.
       const ask1 = () =>
-        call({ ...ask, previousQuoteToken: token, cartSession: session });
+        call({
+          ...ask,
+          previousQuoteToken: tokens[mode],
+          cartSession: session,
+        });
 
       let result: Quote;
       try {
@@ -147,11 +154,11 @@ export function createQuoteMemory(options?: {
         acceptedAt = mine;
         // `|| token`: servidor sem token na resposta nao pode APAGAR o que ja
         // funcionava. Nao acontece hoje; custa uma palavra garantir.
-        token = result.quoteToken || token;
+        tokens[mode] = result.quoteToken || tokens[mode];
       }
       return result;
     },
-    replayToken: () => token,
+    replayToken: () => tokens[lastMode],
     cartSession: () => session,
     adoptSession: (next) => {
       session = next ?? undefined;

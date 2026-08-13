@@ -30,6 +30,18 @@ class RefusedByQuota extends Error {
   }
 }
 
+test('retirada e entrega nunca reaproveitam token uma da outra', async () => {
+  const backend = fakeStorefront(10);
+  const memory = createQuoteMemory();
+  const call = (request: QuoteRequest) => backend.quote(request);
+
+  await memory.quote(call, { postalCode: '01310100', number: '10' });
+  await memory.quote(call, { fulfillment: 'PICKUP', subtotalCents: 5_000 });
+  await memory.quote(call, { postalCode: '01310100', number: '10' });
+
+  assert.deepEqual(backend.seen.tokensSent, [undefined, undefined, 'tok-1']);
+});
+
 /** Espelho local de `quoteInputsFingerprint`: CEP, numero, pino e GPS. */
 function fingerprintOf(request: QuoteRequest) {
   return JSON.stringify([

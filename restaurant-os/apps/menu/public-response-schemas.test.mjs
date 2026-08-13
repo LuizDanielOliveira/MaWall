@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  cancelResponseV1,
   menuResponseV1,
   orderResponseV1,
   quoteResponseV1,
@@ -18,6 +19,7 @@ test("os seis contratos publicos aceitam as projecoes atuais do backend", () => 
     slug: "casa-luiz",
     logoUrl: null,
     currency: "BRL",
+    locale: "pt-BR",
     coverUrl: null,
     description: "Comida de verdade",
     addressLabel: "Rua Um, 20",
@@ -32,6 +34,7 @@ test("os seis contratos publicos aceitam as projecoes atuais do backend", () => 
     maxItems: 30,
     cartSession: "signed-session",
     fulfillment: { pickup: true, delivery: true },
+    capabilities: { coupon: true, addressMap: true },
     onlinePayment: { pix: "offered", requiredAboveCents: 20_000 },
   };
   assert.equal(storeResponseV1.parse(store), store);
@@ -76,7 +79,13 @@ test("os seis contratos publicos aceitam as projecoes atuais do backend", () => 
   };
   assert.equal(menuResponseV1.parse(menu), menu);
 
-  const status = { open: true };
+  const status = {
+    open: true,
+    reason: 'weekly_schedule',
+    nextOpenAt: null,
+    serverNow: now,
+    staleAfter: '2026-08-12T12:00:25.000Z',
+  };
   assert.equal(statusResponseV1.parse(status), status);
 
   const order = {
@@ -101,6 +110,8 @@ test("os seis contratos publicos aceitam as projecoes atuais do backend", () => 
     },
     totalCents: 2_500,
     placedAt: now,
+    fulfillment: "DELIVERY",
+    serverNow: now,
     rejectReason: null,
     paymentStatus: "PAID",
   };
@@ -159,6 +170,60 @@ test("contratos recusam enums novos, datas invalidas e filhos truncados", () => 
       categories: [{ id: "cat", name: "Nome", items: [{}] }],
     }),
   );
+});
+
+test("status e tracking exigem relogio autoritativo e allowlist exata", () => {
+  const status = {
+    open: true,
+    reason: null,
+    nextOpenAt: null,
+    serverNow: now,
+    staleAfter: "2026-08-12T12:00:25.000Z",
+  };
+  assert.throws(() =>
+    statusResponseV1.parse({ ...status, serverNow: undefined }),
+  );
+  assert.throws(() => statusResponseV1.parse({ ...status, debug: "secret" }));
+  assert.throws(() =>
+    statusResponseV1.parse({ ...status, serverNow: "2026-08-12T12:00:00" }),
+  );
+
+  const tracked = {
+    journeyStep: "PENDING_REVIEW",
+    fulfillment: "PICKUP",
+    promisedWindow: null,
+    totalCents: 2_500,
+    placedAt: now,
+    serverNow: now,
+    rejectReason: null,
+    paymentStatus: null,
+  };
+  assert.equal(trackedOrderResponseV1.parse(tracked), tracked);
+  assert.throws(() =>
+    trackedOrderResponseV1.parse({ ...tracked, fulfillment: undefined }),
+  );
+  assert.throws(() =>
+    trackedOrderResponseV1.parse({ ...tracked, customerPhone: "+5511999" }),
+  );
+});
+
+test("cancelamento devolve UM campo, so com desfechos que satisfazem a intencao", () => {
+  // O 200 desta rota so existe quando "nao quero mais este pedido" ja esta
+  // atendido — cancelado pelo cliente, recusado pela loja ou expirado. O
+  // segundo clique colide no mesmo corpo.
+  for (const status of ["CANCELADO", "RECUSADO", "EXPIRADO"]) {
+    const body = { status };
+    assert.equal(cancelResponseV1.parse(body), body);
+  }
+  // ACEITO nunca chega como 200: vira 409 na fronteira. Um schema que o
+  // aceitasse deixaria a tela mostrar "cancelado" para comida em preparo.
+  assert.throws(() => cancelResponseV1.parse({ status: "ACEITO" }));
+  assert.throws(() => cancelResponseV1.parse({ status: "PENDING_REVIEW" }));
+  // Allowlist exata: campo extra e contrato ampliado sem revisao.
+  assert.throws(() =>
+    cancelResponseV1.parse({ status: "CANCELADO", refundCents: 100 }),
+  );
+  assert.throws(() => cancelResponseV1.parse({}));
 });
 
 test("retry de pedido cancelado tem estado publico explicito", () => {

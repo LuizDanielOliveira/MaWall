@@ -1,3 +1,4 @@
+import { formatDateTime } from '@restaurant-os/money-core';
 import type { Store } from '../api';
 import { t } from '../strings';
 
@@ -45,26 +46,16 @@ export function StoreContact({
  * horario que nunca existiu na cozinha. O `timezone` era resolvido no servidor
  * e descartado antes de chegar aqui; agora ele viaja no cabecalho da loja.
  *
- * O `try` nao e decorativo: `Intl` LEVANTA `RangeError` para um identificador
- * de fuso que ele nao conhece, e o valor vem de uma coluna do banco. Uma
- * confirmacao de pedido nao pode virar tela branca por causa de um fuso escrito
- * errado no cadastro — sem fuso valido, cai no do aparelho, que e o
- * comportamento de antes.
+ * Locale e fuso são obrigatórios no contrato público e validados na borda. A
+ * UI nunca cai no locale ou no relógio do aparelho silenciosamente.
  */
-export function storeTime(at: number, timezone?: string | null): string {
-  const options: Intl.DateTimeFormatOptions = {
-    hour: '2-digit',
-    minute: '2-digit',
-  };
-  if (timezone) {
-    try {
-      return new Date(at).toLocaleTimeString('pt-BR', {
-        ...options,
-        timeZone: timezone,
-      });
-    } catch {
-      /* fuso desconhecido: segue com o do aparelho */
-    }
-  }
-  return new Date(at).toLocaleTimeString('pt-BR', options);
+export function storeTime(
+  at: number,
+  store: Pick<Store, 'locale' | 'timezone'>,
+): string {
+  return formatDateTime(
+    new Date(at),
+    { locale: store.locale, timeZone: store.timezone },
+    { hour: '2-digit', minute: '2-digit' },
+  );
 }

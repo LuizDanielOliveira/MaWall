@@ -39,7 +39,11 @@ export function PublicFailureScreen({
       ? diagnostic.releaseSha.slice(0, 12)
       : "build local";
   return (
-    <main className="shop shop-error-boundary" role="alert">
+    <main
+      id="conteudo-principal"
+      className="shop shop-error-boundary"
+      role="alert"
+    >
       <section className="shop-wrap shop-state">
         <p className="shop-state__title">Esta tela encontrou uma falha</p>
         <p className="shop-state__body">

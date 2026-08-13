@@ -4,15 +4,16 @@ import {
   HttpRequestFailure,
   type ApiErrorKind,
   type RuntimeSchema,
-} from "./http-contract";
+} from "./http-contract.ts";
 import {
+  cancelResponseV1,
   menuResponseV1,
   orderResponseV1,
   quoteResponseV1,
   statusResponseV1,
   storeResponseV1,
   trackedOrderResponseV1,
-} from "./public-response-schemas";
+} from "./public-response-schemas.ts";
 
 export type ModifierOption = {
   id: string;
@@ -54,6 +55,7 @@ export type Store = {
   slug: string;
   logoUrl: string | null;
   currency: string;
+  locale: string;
   accentColor: string | null;
   prepMinutes: { min: number; max: number };
   notice: string | null;
@@ -72,8 +74,8 @@ export type Store = {
   addressLabel?: string | null;
   /** Telefone da loja: é o que transforma um beco sem saída em um caminho. */
   contactPhone?: string | null;
-  /** Fuso da FILIAL. Sem ele a hora é a do aparelho — errada para quem viaja. */
-  timezone?: string | null;
+  /** Fuso IANA autoritativo da filial; nunca substituído pelo aparelho. */
+  timezone: string;
   description?: string | null;
   coverUrl?: string | null;
   /**
@@ -108,6 +110,8 @@ export type Store = {
    * clientes digitar CEP e conferir pino para receber uma recusa no envio.
    */
   fulfillment: { pickup: boolean; delivery: boolean };
+  /** Capacidades publicas efetivamente autorizadas pelo manifesto de release. */
+  capabilities: { coupon: boolean; addressMap: boolean };
   /**
    * A loja aceita pagamento DENTRO do site? Opcional pelo mesmo motivo dos
    * campos acima: contra uma API anterior a esta frente o campo nao vem, e a
@@ -184,31 +188,51 @@ export type JourneyStep =
   | "CANCELADO";
 
 /**
- * O corpo do acompanhamento. CINCO campos, e a lista e fechada no servidor com
+ * O corpo do acompanhamento. OITO campos, e a lista e fechada no servidor com
  * um teste de conjunto exato — nao ha endereco, entregador nem id de pedido
  * para ler aqui, e nao e esquecimento: o link circula em grupo de familia.
- *
- * `status` sobrevive no tipo como OPCIONAL pelo mesmo motivo dos campos do
- * cabecalho da loja: a pagina pode estar apontando para uma API anterior a esta
- * frente (rollback, deploy pela metade). Nesse mundo o corpo antigo chega, e a
- * traducao de `state/journey.ts` mantem a tela de pe em vez de deixa-la branca.
  */
 export type TrackedOrder = {
-  journeyStep?: JourneyStep;
-  status?: OrderStatus;
-  promisedWindow?: { from: string; to: string } | null;
+  journeyStep: JourneyStep;
+  promisedWindow: { from: string; to: string } | null;
   totalCents: number;
   placedAt: string;
-  rejectReason?: string | null;
+  /** Modalidade autoritativa do ticket, inclusive depois de F5/outro aparelho. */
+  fulfillment: Fulfillment;
+  /** Relogio autoritativo do servidor para a linha de frescor. */
+  serverNow: string;
+  rejectReason: string | null;
   /**
    * `null` quando o pedido nao tem cobranca online — o caso comum. E a UNICA
    * coisa que o acompanhamento conta sobre o pagamento: nada de id de cobranca,
    * nada do provedor, nada de valor pago separado do total.
    */
-  paymentStatus?: PaymentStatus | null;
+  paymentStatus: PaymentStatus | null;
 };
 
 export type Fulfillment = "PICKUP" | "DELIVERY";
+
+/**
+ * A resposta do cancelamento pelo cliente. UM campo, e so os desfechos que ja
+ * satisfazem a intencao de quem clicou: cancelado por ele, recusado pela loja
+ * ou expirado — o segundo clique devolve o mesmo corpo em vez de um erro.
+ * `ACEITO` nunca aparece aqui: o servidor responde 409, porque a comida ja
+ * esta sendo preparada e fingir sucesso deixaria o cliente esperando um
+ * cancelamento que nao houve.
+ */
+export type CancelOrderResult = {
+  status: Extract<JourneyStep, "CANCELADO" | "RECUSADO" | "EXPIRADO">;
+};
+
+export type PublicStoreStatus = {
+  open: boolean;
+  reason: string | null;
+  nextOpenAt: string | null;
+  /** Instante em que esta leitura deixa de ser segura para autorizar submit. */
+  staleAfter: string;
+  /** Nunca substituido pelo relogio civil do aparelho. */
+  serverNow: string;
+};
 
 export type Coordinate = { latitude: number; longitude: number };
 
@@ -220,8 +244,10 @@ export type Coordinate = { latitude: number; longitude: number };
  * ticket sair com um endereco que nao existe no CEP que o entregador vai usar.
  */
 export type QuoteRequest = {
-  postalCode: string;
-  number: string;
+  /** Retirada pode cotar cupom sem geocodificar um endereco inexistente. */
+  fulfillment?: Fulfillment;
+  postalCode?: string;
+  number?: string;
   complement?: string;
   reference?: string;
   /** Coordenada que o CLIENTE confirmou arrastando o pino. */
@@ -339,6 +365,35 @@ export type Quote = {
   quoteToken: string;
 };
 
+export type PlaceOrderPayload = {
+  clientRequestId: string;
+  customerName: string;
+  customerPhone: string;
+  note?: string;
+  items: Array<{
+    productId: string;
+    quantity: number;
+    note?: string;
+    modifiers?: ModifierChoice[];
+  }>;
+  fulfillment: Fulfillment;
+  quoteToken?: string;
+  paymentIntent: PaymentIntent;
+  cashTenderedCents?: number | null;
+  paymentIntentNote?: string;
+  website?: string;
+  /** Sinal antifraude congelado junto do restante do comando. */
+  elapsedMs: number;
+};
+
+export type PlaceOrderResult = {
+  trackingToken: string;
+  status: OrderStatus;
+  totalCents: number;
+  scheduledFor?: string;
+  payment?: OnlineCharge | null;
+};
+
 export class ShopError extends Error {
   readonly status: number;
   readonly retryAfterSeconds: number | null;
@@ -395,7 +450,7 @@ export const SHOP_REFUSED = -1;
  * divergirem.
  */
 const API_ROOT = (
-  (import.meta.env.VITE_API_URL as string | undefined) ?? "/api"
+  (import.meta.env?.VITE_API_URL as string | undefined) ?? "/api"
 ).replace(/\/+$/, "");
 
 const BASE = `${API_ROOT}/public/v1`;
@@ -537,7 +592,7 @@ export const api = {
     ),
 
   status: (slug: string, options?: { signal?: AbortSignal }) =>
-    request<{ open: boolean }>(
+    request<PublicStoreStatus>(
       `/s/${encodeURIComponent(slug)}/status`,
       undefined,
       { ...READ, ...options, schema: statusResponseV1 },
@@ -570,48 +625,21 @@ export const api = {
     );
   },
 
-  placeOrder: (
-    slug: string,
-    payload: {
-      clientRequestId: string;
-      customerName: string;
-      customerPhone: string;
-      note?: string;
-      items: Array<{
-        productId: string;
-        quantity: number;
-        note?: string;
-        modifiers?: ModifierChoice[];
-      }>;
-      fulfillment: Fulfillment;
-      // Obrigatorio quando `fulfillment` e DELIVERY. A TAXA nao vai daqui pelo
-      // mesmo motivo do troco: quem calcula e o servidor, e o token e o recibo
-      // de que ele ja calculou aquilo que o cliente viu na tela.
-      quoteToken?: string;
-      paymentIntent: PaymentIntent;
-      // O TROCO nao vai daqui: o servidor calcula. Enviar apenas com quanto o
-      // cliente vai pagar e o que impede "paguei com 200, devolva 195".
-      cashTenderedCents?: number | null;
-      paymentIntentNote?: string;
-      website?: string;
-      elapsedMs: number;
-    },
-  ) =>
-    request<{
-      trackingToken: string;
-      status: OrderStatus;
-      totalCents: number;
-      scheduledFor?: string;
-      /**
-       * A cobranca, quando o pedido nasceu para ser pago agora. AUSENTE nao e
-       * erro: o provedor pode ter caido, e o servidor foi construido para nao
-       * derrubar o pedido por isso. O pedido existe; so o QR nao saiu, e a tela
-       * manda combinar o pagamento na entrega em vez de mostrar uma falha.
-       */
-      payment?: OnlineCharge | null;
-    }>(
+  /**
+   * Envia os bytes que `public-order-transaction` congelou.
+   *
+   * A mesma UUID viaja no corpo (`clientRequestId`) e neste header. O retry nao
+   * recebe um objeto porque serializa-lo outra vez abriria espaco para trocar
+   * `elapsedMs`, ordem de modifiers ou qualquer outro byte depois do timeout.
+   */
+  placeOrderSnapshot: (slug: string, snapshot: string, key: string) =>
+    request<PlaceOrderResult>(
       `/s/${encodeURIComponent(slug)}/orders`,
-      { method: "POST", body: JSON.stringify(payload) },
+      {
+        method: "POST",
+        headers: { "Idempotency-Key": key },
+        body: snapshot,
+      },
       // Sem retry automático: quem decide reenviar um pedido é o cliente. Ver
       // o comentário de `request`.
       { timeoutMs: SEND_TIMEOUT_MS, schema: orderResponseV1 },
@@ -623,6 +651,23 @@ export const api = {
       undefined,
       { ...READ, ...options, schema: trackedOrderResponseV1 },
     ),
+
+  /**
+   * Cancela o proprio pedido, enquanto a loja ainda nao aceitou.
+   *
+   * A posse do token E a autorizacao — a mesma do acompanhamento. O servidor
+   * faz um CAS a partir de `PENDING_REVIEW`: depois do aceite a rota responde
+   * 409 mandando falar com a loja, e a tela traduz isso em frase, nao em
+   * retry. Sem repeticao automatica pelo mesmo motivo do envio: e um comando,
+   * e quem decide insistir e o cliente — a chave idempotente garante que o
+   * segundo toque colide no mesmo resultado em vez de virar segunda transicao.
+   */
+  cancel: (slug: string, token: string, key: string) =>
+    request<CancelOrderResult>(
+      `/s/${encodeURIComponent(slug)}/t/${encodeURIComponent(token)}/cancel`,
+      { method: "POST", headers: { "Idempotency-Key": key } },
+      { timeoutMs: SEND_TIMEOUT_MS, schema: cancelResponseV1 },
+    ),
 };
 
 /**
@@ -633,8 +678,15 @@ export const api = {
  * vez de virar dois pedidos na cozinha.
  */
 export function newClientRequestId() {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function") {
+    throw new Error("secure random UUID unavailable");
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0"));
+  return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10).join("")}`;
 }
