@@ -71,7 +71,7 @@ export function backupConfig(overrides = {}) {
       url: "https://alerts.example.invalid/backup",
       token: "test-alert-token",
     },
-    databaseUrl: "postgresql://test:test@127.0.0.1:5432/source",
+    databaseUrl: "postgresql://test@127.0.0.1:5432/source",
     ageRecipient:
       "age1testrecipient000000000000000000000000000000000000000000000",
     gitSha: "0123456789abcdef0123456789abcdef01234567",
@@ -97,7 +97,7 @@ export function restoreConfig(overrides = {}) {
   delete base.minimumPlaintextBytes;
   return {
     ...base,
-    restoreDatabaseUrl: "postgresql://test:test@127.0.0.1:5432/restore",
+    restoreDatabaseUrl: "postgresql://test@127.0.0.1:5432/restore",
     ageIdentityFile: "/offline/age-identity.txt",
     ...overrides,
   };

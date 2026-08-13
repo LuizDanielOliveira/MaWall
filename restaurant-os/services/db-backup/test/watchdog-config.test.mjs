@@ -117,7 +117,7 @@ test("restore config requires an isolated explicitly confirmed target", () => {
   delete environment.RAILWAY_GIT_COMMIT_SHA;
   Object.assign(environment, {
     RESTORE_DATABASE_URL:
-      "postgresql://restore:test@127.0.0.1:5432/mawall_restore_drill",
+      "postgresql://restore@127.0.0.1:5432/mawall_restore_drill",
     RESTORE_CONFIRM_DATABASE: "mawall_restore_drill",
     BACKUP_AGE_IDENTITY_FILE:
       process.platform === "win32"
@@ -145,7 +145,7 @@ test("restore config requires an isolated explicitly confirmed target", () => {
       readRestoreConfig({
         ...environment,
         RESTORE_DATABASE_URL:
-          "postgresql://restore:test@127.0.0.1:5432/postgres",
+          "postgresql://restore@127.0.0.1:5432/postgres",
         RESTORE_CONFIRM_DATABASE: "postgres",
       }),
     { code: "RESTORE_SYSTEM_DATABASE_FORBIDDEN" },
@@ -153,8 +153,12 @@ test("restore config requires an isolated explicitly confirmed target", () => {
 });
 
 test("PostgreSQL URL is split into libpq environment variables without a process-list secret", () => {
-  const url =
-    "postgresql://backup%40user:s3cr%3At@db.internal:6432/restaurant_os?schema=public&sslmode=require";
+  const parsed = new URL(
+    "postgresql://db.internal:6432/restaurant_os?schema=public&sslmode=require",
+  );
+  parsed.username = "backup@user";
+  parsed.password = "s3cr:t";
+  const url = parsed.toString();
   const environment = postgresEnvironment(url);
   assert.equal(environment.PGHOST, "db.internal");
   assert.equal(environment.PGPORT, "6432");
@@ -171,7 +175,7 @@ test("PostgreSQL URL is split into libpq environment variables without a process
 
 function validEnvironment() {
   return {
-    DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/source",
+    DATABASE_URL: "postgresql://test@127.0.0.1:5432/source",
     R2_ENDPOINT: "https://account.r2.cloudflarestorage.com",
     R2_BUCKET: "mawall-backups",
     R2_ACCESS_KEY_ID: "access",
